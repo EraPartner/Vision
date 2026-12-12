@@ -304,6 +304,18 @@ enum AnalysisExtensions {
         "convert", "lookup", "merge", "append", "calculate", "unpivot", "pivot",
     ]
 
+    /// The request's `steps`: absent is none; anything but an array of step objects is
+    /// refused, as the TypeScript `Array.isArray` check and step-type check do, rather than run
+    /// as no steps (Astra audit-102 #27).
+    static func preparationSteps(_ value: WireValue?) throws -> [WireObject] {
+        guard let value else { return [] }
+        guard let items = value.arrayValue else { try fail("At most 32 preparation steps are allowed") }
+        return try items.map { item in
+            guard let step = item.objectValue else { try fail("Unsupported preparation step: undefined") }
+            return step
+        }
+    }
+
     /// `prepareAnalysisData`.
     static func prepare(
         rows: [WireObject], columns: [WireObject], complete: Bool, steps: [WireObject]
@@ -401,9 +413,17 @@ enum AnalysisExtensions {
         let input = try boundedInput(step["input"]?.objectValue)
         let inputRows = input["rows"]?.arrayValue?.compactMap(\.objectValue) ?? []
         let inputColumns = input["columns"]?.arrayValue?.compactMap(\.objectValue) ?? []
-        let left = step["keys"]?.arrayValue?.compactMap(\.stringValue)
+        // Every key must be a column id: a dropped key would join on part of a compound key
+        // and give one account's value to another (Astra audit-102 #23).
+        func keyList(_ list: [WireValue]?) throws -> [String]? {
+            guard let list else { return nil }
+            let ids = list.compactMap(\.stringValue)
+            if ids.count != list.count { try fail("Lookup keys must be column ids") }
+            return ids
+        }
+        let left = try keyList(step["keys"]?.arrayValue)
             ?? [step["resultColumn"]?.stringValue ?? "undefined"]
-        let right = step["inputKeys"]?.arrayValue?.compactMap(\.stringValue)
+        let right = try keyList(step["inputKeys"]?.arrayValue)
             ?? [step["inputColumn"]?.stringValue ?? "undefined"]
         if left.isEmpty || left.count != right.count || left.count > 8 {
             try fail("Lookup requires one to eight corresponding keys")
@@ -426,9 +446,11 @@ enum AnalysisExtensions {
         }
         let bindings: [(inputId: String, outputId: String)]  // lint:allow raw-id the TypeScript lookup bindings' own column identifiers
         if let columns = step["columns"]?.arrayValue?.compactMap(\.objectValue) {
-            bindings = columns.compactMap { binding in
+            // A binding without both ids is refused, not dropped (Astra audit-102 #25).
+            bindings = try columns.map { binding in
                 guard let inputId = binding["inputId"]?.stringValue,
-                    let outputId = binding["outputId"]?.stringValue else { return nil }
+                    let outputId = binding["outputId"]?.stringValue
+                else { try fail("Lookup columns require inputId and outputId") }
                 return (inputId, outputId)
             }
         } else {
@@ -488,7 +510,11 @@ enum AnalysisExtensions {
     ) throws {
         try population(complete)
         let input = try boundedInput(step["input"]?.objectValue)
-        let inputRows = input["rows"]?.arrayValue?.compactMap(\.objectValue) ?? []
+        // A row that is not an object fails the step instead of being skipped (Astra
+        // audit-102 #26).
+        let rawRows = input["rows"]?.arrayValue ?? []
+        let inputRows = rawRows.compactMap(\.objectValue)
+        if inputRows.count != rawRows.count { try fail("Append input rows must be objects") }
         let inputColumns = input["columns"]?.arrayValue?.compactMap(\.objectValue) ?? []
         let matches = schema.count == inputColumns.count && schema.allSatisfy { column in
             guard let source = try? field(inputColumns, column["id"]) else { return false }
@@ -598,7 +624,9 @@ enum AnalysisExtensions {
         for id in groups { _ = try field(schema, id) }
         _ = try field(schema, step["nameColumn"])
         let measure = try field(schema, step["valueColumn"])
-        let aggregate = step["aggregate"]?.stringValue ?? "sum"
+        // `step.aggregate || "sum"`: a falsy value is the default, any other non-string fails
+        // the check below instead of becoming `sum` (Astra audit-102 #28).
+        let aggregate = step["aggregate"].isTruthy ? (step["aggregate"]?.stringValue ?? "") : "sum"
         let isCount = aggregate == "count"  // lint:allow string-literal-compare the TypeScript extension engine's own step, operation and type spellings
         let valueColumn = step["valueColumn"]?.stringValue ?? "undefined"
         let nameColumn = step["nameColumn"]?.stringValue ?? "undefined"
@@ -704,7 +732,8 @@ enum AnalysisExtensions {
         for id in groupColumns { _ = try field(columns, id) }
         let bucket = body["bucket"]?.stringValue ?? "month"
         let missing = body["missing"]?.stringValue ?? "null"
-        let aggregation = body["aggregation"]?.stringValue ?? "sum"
+        // The destructuring default covers only an absent value (Astra audit-102 #28).
+        let aggregation = body["aggregation"].map { $0.stringValue ?? "" } ?? "sum"
         let from = body["from"]?.stringValue
         let to = body["to"]?.stringValue
         let rolling = try jsonNumber(

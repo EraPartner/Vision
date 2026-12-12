@@ -230,10 +230,10 @@ enum AnalysisProposals {
                     switch operation.name {
                     case "add":  // lint:allow string-literal-compare the TypeScript contract's own saved-analysis, source and pointer spellings
                         array.append(operation.value ?? .null)
-                    case "remove":  // lint:allow string-literal-compare the TypeScript contract's own saved-analysis, source and pointer spellings
-                        // `splice(Number("-") = NaN → 0)`: the first element goes.
-                        if !array.isEmpty { array.remove(at: 0) }
                     default:
+                        // `-` names the slot past the end: there is nothing to remove or replace
+                        // there. The TypeScript `splice(NaN)` removed the first chart (Astra
+                        // audit-102 #18). Swift only.
                         throw VisualCompiler.Failure(message: "Proposal path does not exist: \(path)")
                     }
                     return .array(array)
@@ -291,7 +291,9 @@ enum AnalysisProposals {
 
     /// An array index must be decimal text inside the array.
     private static func checkArrayIndex(_ key: String, _ count: Int, _ path: String) throws {
+        // RFC 6901: no leading zero, so `/charts/01` is not the second chart (Astra audit-102 #17).
         guard !key.isEmpty, key.utf8.allSatisfy({ (48...57).contains($0) }),
+            key.utf8.count == 1 || key.utf8.first != UInt8(ascii: "0"),
             let index = Int(key), index < count
         else {
             throw VisualCompiler.Failure(message: "Proposal array index is invalid: \(path)")

@@ -276,5 +276,65 @@ import VisionNativeCore
             #expect(result.data.objectValue?["imported"] == .int(1))
         }
     }
+
+    // MARK: - Analysis proposals (audit-102 #17, #18)
+
+    /// Audit-102 #17 and #18: `/charts/01` and removing `/charts/-` are refused, not applied.
+    @Test func proposalPointersAreStrict() throws {
+        let shape = WireValue.object(WireObject([("charts", .array([.string("A"), .string("B")]))]))
+        typealias Op = AnalysisProposals.Operation
+        #expect(throws: (any Error).self) {
+            _ = try AnalysisProposals.apply(shape, [Op(name: "replace", path: "/charts/01", value: .string("C"))])
+        }
+        #expect(throws: (any Error).self) {
+            _ = try AnalysisProposals.apply(shape, [Op(name: "remove", path: "/charts/-", value: nil)])
+        }
+        let appended = try AnalysisProposals.apply(shape, [Op(name: "add", path: "/charts/-", value: .string("C"))])
+        #expect(appended.objectValue?["charts"]?.arrayValue?.count == 3)
+    }
+
+    // MARK: - Analysis preparation (audit-102 #23, #25-#28)
+
+    static func table(_ ids: [String]) -> WireValue {
+        .object(WireObject([
+            ("columns", .array(ids.map { id in
+                .object(WireObject([("id", .string(id)), ("label", .string(id)), ("type", .string("text"))]))
+            })),
+            ("rows", .array([.object(WireObject(ids.map { ($0, WireValue.string("x")) }))])),
+        ]))
+    }
+
+    static func refused(_ call: () throws -> Void) -> Bool {
+        do { try call(); return false } catch { return true }
+    }
+
+    /// Audit-102 #23, #25, #26, #27: malformed steps are refused instead of partly applied.
+    @Test func malformedPreparationStepsAreRefused() throws {
+        let columns = Self.table(["a", "b"]).objectValue?["columns"]?.arrayValue?.compactMap(\.objectValue) ?? []
+        let rows = [WireObject([("a", .string("x")), ("b", .string("y"))])]
+        func prepare(_ step: WireObject) throws {
+            _ = try AnalysisExtensions.prepare(rows: rows, columns: columns, complete: true, steps: [step])
+        }
+        // #23: a non-string second key.
+        #expect(Self.refused {
+            try prepare(WireObject([("type", .string("lookup")), ("keys", .array([.string("a"), .number(1)])),
+                ("inputKeys", .array([.string("a"), .string("b")])), ("input", Self.table(["a", "b", "c"]))]))
+        })
+        // #25: a binding without an output id.
+        #expect(Self.refused {
+            try prepare(WireObject([("type", .string("lookup")), ("keys", .array([.string("a")])),
+                ("inputKeys", .array([.string("a")])), ("input", Self.table(["a", "c"])),
+                ("columns", .array([.object(WireObject([("inputId", .string("c"))]))]))]))
+        })
+        // #26: a null input row.
+        var input = Self.table(["a", "b"]).objectValue ?? WireObject()
+        input["rows"] = .array([.null])
+        #expect(Self.refused {
+            try prepare(WireObject([("type", .string("append")), ("input", .object(input))]))
+        })
+        // #27: a string-valued steps field.
+        #expect(Self.refused { _ = try AnalysisExtensions.preparationSteps(.string("convert")) })
+        #expect(try AnalysisExtensions.preparationSteps(nil).isEmpty)
+    }
 }
 
