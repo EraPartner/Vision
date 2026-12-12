@@ -142,7 +142,7 @@ import VisionNativeCore
     @Test func viewZoomReachesTheShellChrome() {
         #expect(SidebarZoom.factor(zoom: 1, columnWidth: 248) == 1)
         #expect(SidebarZoom.factor(zoom: 1.2, columnWidth: 248) == 1.2)
-        #expect(SidebarZoom.factor(zoom: 3, columnWidth: 248) == 248 / 200)
+        #expect(SidebarZoom.factor(zoom: 3, columnWidth: 248) == CGFloat(248) / 200)
         #expect(SidebarZoom.factor(zoom: 3, columnWidth: 150) == 1)
         #expect(SidebarZoom.factor(zoom: 0.8, columnWidth: 248) == 0.8)
         let base = NativeShellOverlayHost.metrics(for: .palette)
