@@ -336,5 +336,18 @@ import VisionNativeCore
         #expect(Self.refused { _ = try AnalysisExtensions.preparationSteps(.string("convert")) })
         #expect(try AnalysisExtensions.preparationSteps(nil).isEmpty)
     }
+
+    // MARK: - Portfolio holdings (audit-102 #34)
+
+    /// Audit-102 #34: a purchase dated 2099 is not in today's holdings.
+    @Test func aFuturePurchaseIsNotHeldToday() async throws {
+        let live = try Live([
+            AstraReport4BackendTests.stock,
+            AstraReport4BackendTests.trade(id: 1, type: "buy", date: "2025-01-02", amount: "100", units: "10", price: "10"),
+            AstraReport4BackendTests.trade(id: 2, type: "buy", date: "2099-01-01", amount: "100", units: "10", price: "10"),
+        ])
+        let summary = try await live.database.run { session in try PortfolioSummaryService.summary(session) }
+        #expect(summary.totalPortfolioValue == 100)
+    }
 }
 

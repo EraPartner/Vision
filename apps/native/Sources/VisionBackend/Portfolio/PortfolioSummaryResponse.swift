@@ -124,9 +124,10 @@ enum PortfolioSummaryResponse {
         // `throughDate`: only transactions on or before this day replay (the tax dashboard's
         // realized-gain-per-year reads use it); the filter runs before anything derives from
         // the rows, as the TypeScript's `includedTxnRows` does.
-        if let throughDate {
-            txnRows = txnRows.filter { String($0.date.prefix(10)) <= throughDate }
-        }
+        // Without one, today: a purchase dated in the future is not in today's holdings (Astra
+        // audit-102 #34). Swift only.
+        let cutoff = throughDate ?? todayYmd
+        txnRows = txnRows.filter { String($0.date.prefix(10)) <= cutoff }
 
         var activeIds = Set<Int>()  // lint:allow raw-id investment ids
         var investmentCurrency: [Int: String] = [:]  // lint:allow raw-id investment ids
