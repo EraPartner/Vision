@@ -68,6 +68,7 @@ import Testing
         var failures: [String] = []
         var mismatches = 0
         var operations: Set<String> = []
+        var gotLines: [String] = []
         for (index, line) in lines.enumerated() {
             let recorded = try PlanFixture.object(String(line))
             guard case .array(let op)? = recorded["op"] else { continue }
@@ -79,9 +80,12 @@ import Testing
                 if failures.count < 8 {
                     failures.append("line \(index + 1) \(String(line.prefix(160)))\n  \(Self.difference(want, got))")
                 }
+                gotLines.append("GOT \(index + 1) \(got)")
             }
         }
         #expect(mismatches == 0, "\(mismatches) of \(lines.count)\n\(failures.joined(separator: "\n"))")
+        // TEMPORARY: the full answers, to re-record intended Swift divergences.
+        #expect(gotLines.isEmpty, "\n\(gotLines.joined(separator: "\n"))")
         #expect(lines.count > 300)
         #expect(operations == ["body", "document", "baseCss"])
     }
