@@ -68,17 +68,19 @@ public enum VisionDialogActionRole: Sendable {
 /// `.alert`/`.confirmationDialog` actions. List the Cancel first: the footer right-aligns the row
 /// with the default action last (`AlertDialogFooter`).
 ///
-/// A non-cancel action answers Return unless `isDefault` is `false`; give it `false` when a
-/// dialog has several such actions.
+/// A plain action answers Return unless `isDefault` is `false`; give it `false` when a dialog
+/// has several such actions. A destructive action (delete, discard, leave without saving) never
+/// answers Return unless `isDefault` is `true`: Return must not confirm data loss by default,
+/// like `NSAlert`, where the destructive button is not the key equivalent.
 public struct VisionDialogAction: View {
     private let title: String
     private let role: VisionDialogActionRole?
-    private let isDefault: Bool
+    private let isDefault: Bool?
     private let action: @MainActor () -> Void
     @Environment(\.visionDismissDialog) private var dismiss
 
     public init(
-        _ title: String, role: VisionDialogActionRole? = nil, isDefault: Bool = true,
+        _ title: String, role: VisionDialogActionRole? = nil, isDefault: Bool? = nil,
         action: @escaping @MainActor () -> Void = {}
     ) {
         self.title = title
@@ -87,10 +89,17 @@ public struct VisionDialogAction: View {
         self.action = action
     }
 
-    private var shortcut: KeyboardShortcut? {
-        if role == .cancel { return .cancelAction }
-        return isDefault ? .defaultAction : nil
+    /// The key that answers an action: Escape for Cancel, Return for a plain action, none for a
+    /// destructive one unless asked.
+    static func shortcut(role: VisionDialogActionRole?, isDefault: Bool?) -> KeyboardShortcut? {
+        switch role {
+        case .cancel: return .cancelAction
+        case .destructive: return isDefault == true ? .defaultAction : nil
+        case nil: return (isDefault ?? true) ? .defaultAction : nil
+        }
     }
+
+    private var shortcut: KeyboardShortcut? { Self.shortcut(role: role, isDefault: isDefault) }
 
     public var body: some View {
         let button = Button(role: role == .destructive ? .destructive : (role == .cancel ? .cancel : nil)) {

@@ -80,9 +80,11 @@ struct PlannedPaymentFormSheet: View {
             field("plannedForm.dueDate", error: .dueDate) {
                 VisionDateField(
                     day: form.dueDate, placeholder: strings.t(.plannedFormPickDate),
-                    invalid: form.visibleErrorKey(.dueDate) != nil, settings: settings, strings: strings,
+                    invalid: form.visibleErrorKey(.dueDate) != nil,
+                    accessibilityName: strings.t("plannedForm.dueDate"), settings: settings, strings: strings,
                     calendar: model.calendar
                 ) { day in form.setDueDate(day) }
+                .focused($focused, equals: .dueDate)
             }
             field("plannedForm.recipient") {
                 RecipientPicker(pickers: pickers, value: form.recipientId, disabled: saving, strings: strings) { id in
@@ -102,8 +104,10 @@ struct PlannedPaymentFormSheet: View {
             field("plannedForm.bankAccountRequired", error: .bank) {
                 AccountPicker(
                     pickers: pickers, value: form.bankAccount, placeholder: strings.t(.plannedFormBankPlaceholder),
-                    invalid: form.visibleErrorKey(.bank) != nil, strings: strings
+                    invalid: form.visibleErrorKey(.bank) != nil,
+                    accessibilityName: strings.t("plannedForm.bankAccountRequired"), strings: strings
                 ) { name, id in form.pickAccount(name: name, id: id) }
+                .focused($focused, equals: .bank)
             }
             switchGroup(
                 "plannedForm.loan", help: "plannedForm.loanDesc", isOn: $form.isLoan, disabled: false)

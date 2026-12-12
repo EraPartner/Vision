@@ -251,6 +251,13 @@ struct AccountHubRow: View {
             }
             .contentShape(Rectangle())
             .onTapGesture { model.openDetail(account) }
+            // A tab stop with the system focus ring: Return or Space opens the details, as a
+            // click does (the drift chip inside stays its own button).
+            .focusable(interactions: .activate)
+            .onKeyPress(keys: [.return, .space]) { _ in
+                model.openDetail(account)
+                return .handled
+            }
             .accessibilityElement(children: .contain)
             .accessibilityAddTraits(.isButton)
             .accessibilityLabel(label)

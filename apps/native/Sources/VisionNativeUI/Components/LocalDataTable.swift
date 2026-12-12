@@ -75,6 +75,9 @@ struct LocalDataTable<Row: Identifiable, Empty: View>: View {
     var maxBodyHeight: CGFloat?
     @State private var openFilter: String?
     @State private var widths: [String: CGFloat] = [:]
+    /// The filter button keyboard focus is on: it shows like a hovered one (Transactions does
+    /// the same), so a Tab onto it never lands on an invisible control.
+    @FocusState private var focusedFilter: String?
     @Environment(\.visionTheme) private var theme
 
     init(
@@ -381,7 +384,7 @@ struct LocalDataTable<Row: Identifiable, Empty: View>: View {
         }
         .buttonStyle(.plain)
         .accessibilityAddTraits(.isHeader)
-        .accessibilityValue(Text(verbatim: active.map { $0.ascending ? "ascending" : "descending" } ?? ""))
+        .accessibilityValue(Text(verbatim: TableAccessibility.sortValue(ascending: active?.ascending, strings: strings)))
     }
 
     private func filterButton(_ column: LocalDataColumn<Row>, hovered: Bool) -> some View {
@@ -395,7 +398,12 @@ struct LocalDataTable<Row: Identifiable, Empty: View>: View {
         }
         .buttonStyle(.borderless)
         .foregroundStyle(hasFilter ? theme.primary : theme.tertiaryLabel)
-        .opacity(hasFilter || hovered || openFilter == column.key ? 1 : 0)
+        .opacity(
+            LocalDataTableMetrics.showsFilterButton(
+                hasFilter: hasFilter, hovered: hovered, open: openFilter == column.key,
+                focused: focusedFilter == column.key) ? 1 : 0
+        )
+        .focused($focusedFilter, equals: column.key)
         .help(label)
         .accessibilityLabel(label)
         .popover(isPresented: filterPresented(column.key), arrowEdge: .bottom) {
@@ -594,4 +602,25 @@ enum LocalDataTableMetrics {
     static let resizeStep: CGFloat = 10
     /// `MAX_COLUMN_WIDTH`.
     static let maximumWidth: CGFloat = 2000
+
+    /// A column's filter button shows while it filters, is hovered, has its popover open or has
+    /// keyboard focus; otherwise it is hidden but still a tab stop.
+    static func showsFilterButton(hasFilter: Bool, hovered: Bool, open: Bool, focused: Bool) -> Bool {
+        hasFilter || hovered || open || focused
+    }
+}
+
+/// The spoken states of table controls, in the app language (they were English literals and
+/// `1`/`0`/`mixed`).
+enum TableAccessibility {
+    /// "Sorted ascending", "Sorted descending", or nothing for an unsorted column.
+    static func sortValue(ascending: Bool?, strings: any Localizing) -> String {
+        guard let ascending else { return "" }
+        return strings.t(ascending ? .ariaSortAscending : .ariaSortDescending)
+    }
+
+    /// A checkbox's state: checked, partly checked (some rows of a select-all), or not checked.
+    static func checkValue(checked: Bool, mixed: Bool = false, strings: any Localizing) -> String {
+        strings.t(checked ? .ariaChecked : mixed ? .ariaMixed : .ariaUnchecked)
+    }
 }

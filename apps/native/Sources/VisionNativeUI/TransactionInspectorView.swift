@@ -294,7 +294,8 @@ struct TransactionInspectorView: View {
             }
         case .bank:
             AccountPicker(
-                pickers: model.pickers, value: inspector.editingValue, placeholder: label, strings: strings
+                pickers: model.pickers, value: inspector.editingValue, placeholder: label, accessibilityName: label,
+                strings: strings
             ) { name, id in
                 inspector.editingValue = name
                 inspector.editingAccountId = id

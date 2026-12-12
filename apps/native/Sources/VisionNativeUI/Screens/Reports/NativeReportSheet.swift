@@ -73,7 +73,7 @@ public struct NativeReportSheet: View {
                     }
                 }.buttonStyle(.visionPrimary).keyboardShortcut(.defaultAction).disabled(!model.canSubmit)
             }.padding(24)
-        }.frame(width: 512, height: 660)
+        }.visionDialogFrame(width: 512, height: 660)
             .onDisappear { model.didDisappear() }
     }
     private func sectionLabel(_ text: String) -> some View {
