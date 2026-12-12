@@ -53,8 +53,10 @@ public struct AnalysisResultView: View {
                     if tab == "table" {
                         AnalysisResultTable(
                             result: result, datasets: model.datasets, shell: shell,
-                            onSort: { id in Task { await model.sort(by: id) } },
-                            onDrill: model.mode == .visual ? { row in Task { await model.drill(row: row) } } : nil)
+                            onSort: model.mode == .visual ? { id in Task { await model.sort(by: id) } } : nil,
+                            sort: model.mode == .visual ? model.plan.orderBy.first : nil,
+                            onDrill: model.mode == .visual && !model.queryOutdated
+                                ? { row in Task { await model.drill(row: row) } } : nil)
                         HStack {
                             Text(
                                 strings.t(

@@ -364,6 +364,7 @@ struct ImportReviewGroupView: View {
     let settings: NativeAppSettings
     let strings: any Localizing
     @Environment(\.visionTheme) var theme
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         let state = model.state(for: group)
@@ -372,7 +373,7 @@ struct ImportReviewGroupView: View {
         VStack(alignment: .leading, spacing: 0) {
             HStack(spacing: 12) {
                 Button {
-                    withAnimation(.snappy) { model.setExpanded(group, !expanded) }
+                    withAnimation(reduceMotion ? nil : .snappy) { model.setExpanded(group, !expanded) }
                 } label: {
                     HStack(spacing: 12) {
                         Image(systemName: "chevron.right")
@@ -395,7 +396,11 @@ struct ImportReviewGroupView: View {
                 }
                 .buttonStyle(.plain)
                 .accessibilityAddTraits(.isHeader)
-                .accessibilityValue(Text(strings.t(.importReviewRowCount, ["n": String(group.rowCount)])))
+                .accessibilityValue(
+                    Text(verbatim: [
+                        strings.t(.importReviewRowCount, ["n": String(group.rowCount)]),
+                        VisionDisclosureState.spoken(expanded: expanded, strings: strings),
+                    ].joined(separator: ", ")))
                 if state.isSaving {
                     ProgressView()
                         .controlSize(.mini)

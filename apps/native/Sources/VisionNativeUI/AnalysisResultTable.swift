@@ -5,7 +5,11 @@ struct AnalysisResultTable: View {
     let result: AnalysisResult
     var datasets: [AnalysisDataset] = []
     let shell: NativeShellModel
-    var onSort: (String) -> Void = { _ in }
+    /// Nil where the result cannot be re-sorted (SQL results, source-row drill-downs): the
+    /// headers are then plain text instead of sort buttons that do nothing.
+    var onSort: ((String) -> Void)? = nil
+    /// The result's current order, for the header arrow.
+    var sort: AnalysisOrder? = nil
     var onDrill: ((AnalysisRow) -> Void)? = nil
     @State private var mode = AnalysisValueDisplayMode.exact
     @State private var page = 0
@@ -32,13 +36,7 @@ struct AnalysisResultTable: View {
                 Grid(alignment: .leading, horizontalSpacing: 18, verticalSpacing: 0) {
                     GridRow {
                         ForEach(columns) { column in
-                            Button {
-                                onSort(column.id)
-                            } label: {
-                                Text(label(column.id))
-                                Image(systemName: "arrow.up.arrow.down").font(.caption2)
-                            }.buttonStyle(.plain).font(.caption.weight(.medium))
-                                .padding(.vertical, 10).accessibilityLabel(label(column.id))
+                            header(column)
                         }
                     }
                     ForEach(Array(loaded.enumerated()), id: \.offset) { _, row in
@@ -63,7 +61,11 @@ struct AnalysisResultTable: View {
                                 onDrill(row)
                                 return .handled
                             }.accessibilityElement(children: .contain)
-                            .accessibilityAction(named: Text(strings.t(.analysisSourceRows))) { onDrill?(row) }
+                            .accessibilityActions {
+                                if let onDrill {
+                                    Button(strings.t(.analysisSourceRows)) { onDrill(row) }
+                                }
+                            }
                     }
                 }.padding(.horizontal, 12).textSelection(.enabled)
             }.overlay(RoundedRectangle(cornerRadius: DesignTokens.Radius.md).stroke(theme.border))
@@ -86,6 +88,33 @@ struct AnalysisResultTable: View {
             }
         }.onChange(of: result) { page = 0 }
     }
+    @ViewBuilder private func header(_ column: AnalysisColumn) -> some View {
+        let active = sort?.id == column.id ? sort : nil
+        if let onSort {
+            Button {
+                onSort(column.id)
+            } label: {
+                Text(label(column.id))
+                Image(systemName: Self.sortSymbol(active)).font(.caption2)
+                    .foregroundStyle(active == nil ? theme.tertiaryLabel : theme.primary)
+                    .accessibilityHidden(true)
+            }.buttonStyle(.plain).font(.caption.weight(.medium))
+                .padding(.vertical, 10).accessibilityLabel(label(column.id))
+                .accessibilityAddTraits(.isHeader)
+                .accessibilityValue(
+                    Text(verbatim: TableAccessibility.sortValue(ascending: active.map { $0.direction != "desc" }, strings: strings)))
+        } else {
+            Text(label(column.id)).font(.caption.weight(.medium)).padding(.vertical, 10)
+                .accessibilityAddTraits(.isHeader)
+        }
+    }
+
+    /// The header arrow: up or down for the sorted column, the neutral pair otherwise.
+    static func sortSymbol(_ order: AnalysisOrder?) -> String {
+        guard let order else { return "arrow.up.arrow.down" }
+        return order.direction == "desc" ? "arrow.down" : "arrow.up"
+    }
+
     private static func modeKey(_ mode: AnalysisValueDisplayMode) -> String {
         switch mode {
         case .exact: return "analysis.exactValues"

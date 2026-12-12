@@ -189,12 +189,14 @@ struct PlannedPaymentFormSheet: View {
                 field("plannedForm.loanPrincipal", error: .loanPrincipal) {
                     TextField("", text: $form.loanPrincipal)
                         .textFieldStyle(.vision)
+                        .accessibilityLabel(strings.t("plannedForm.loanPrincipal"))
                         .focused($focused, equals: .loanPrincipal)
                         .onSubmit(save)
                 }
                 field("plannedForm.loanRate", error: .loanRate) {
                     TextField("", text: $form.loanRate)
                         .textFieldStyle(.vision)
+                        .accessibilityLabel(strings.t("plannedForm.loanRate"))
                         .focused($focused, equals: .loanRate)
                         .onSubmit(save)
                 }
@@ -203,6 +205,7 @@ struct PlannedPaymentFormSheet: View {
                 field("plannedForm.loanTermMonths", error: .loanTerm) {
                     TextField("", text: $form.loanTermMonths)
                         .textFieldStyle(.vision)
+                        .accessibilityLabel(strings.t("plannedForm.loanTermMonths"))
                         .focused($focused, equals: .loanTerm)
                         .onSubmit(save)
                 }

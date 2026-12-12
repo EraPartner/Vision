@@ -452,6 +452,12 @@ public struct PlannedPaymentsView: View {
         .buttonStyle(.plain)
         .visionTooltip(strings.t(.plannedPageNext7ItemTitle, ["name": payment.name]))
         .accessibilityLabel(strings.t(.plannedPageNext7ItemTitle, ["name": payment.name]))
+        // The amount and the paid mark are drawn but were not spoken.
+        .accessibilityValue(
+            Text(verbatim: [
+                MoneyText.text(payment.amount, currency: payment.currency, settings: settings),
+                payment.isExecuted ? strings.t(.plannedPageStatusPaid) : nil,
+            ].compactMap { $0 }.joined(separator: ", ")))
     }
 
     // MARK: Suggestions
