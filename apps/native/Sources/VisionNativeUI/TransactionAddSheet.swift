@@ -78,7 +78,7 @@ struct TransactionAddSheet: View {
                     AccountPicker(
                         pickers: pickers, value: draft.accountName,
                         placeholder: strings.t(.addTxnBankAccountPlaceholder), invalid: errors[.account] != nil,
-                        accessibilityName: strings.t("addTxn.fromAccount"), strings: strings
+                        accessibilityName: strings.t(.addTxnFromAccount), strings: strings
                     ) { name, id in form.pickAccount(name: name, id: id) }
                     .focused($focused, equals: .account)
                     .accessibilityHint(errorText(.account))
@@ -87,7 +87,7 @@ struct TransactionAddSheet: View {
                     AccountPicker(
                         pickers: pickers, value: draft.toAccountName,
                         placeholder: strings.t(.addTxnBankAccountPlaceholder), invalid: errors[.toAccount] != nil,
-                        accessibilityName: strings.t("addTxn.toAccount"), strings: strings
+                        accessibilityName: strings.t(.addTxnToAccount), strings: strings
                     ) { name, id in form.pickToAccount(name: name, id: id) }
                     .focused($focused, equals: .toAccount)
                     .accessibilityHint(errorText(.toAccount))

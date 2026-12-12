@@ -1,7 +1,7 @@
 import Foundation
 
 /// WCAG 2.1 contrast for the theme's own colours (frontend audit 2026-12-12, #3 and #5).
-public enum ThemeContrast {
+public enum ThemeContrast: Sendable {
     /// The relative luminance of a colour.
     public static func luminance(_ color: HSLColor) -> Double {
         func linear(_ value: Double) -> Double {

@@ -112,7 +112,7 @@ struct AnalysisResultTable: View {
     /// The header arrow: up or down for the sorted column, the neutral pair otherwise.
     static func sortSymbol(_ order: AnalysisOrder?) -> String {
         guard let order else { return "arrow.up.arrow.down" }
-        return order.direction == "desc" ? "arrow.down" : "arrow.up"
+        return order.direction == "desc" ? "arrow.down" : "arrow.up"  // lint:allow string-literal-compare the plan's wire spelling of the sort direction
     }
 
     private static func modeKey(_ mode: AnalysisValueDisplayMode) -> String {
