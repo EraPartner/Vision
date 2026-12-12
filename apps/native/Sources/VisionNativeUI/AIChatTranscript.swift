@@ -186,7 +186,12 @@ struct AIChatTextBubble: View {
         HStack(alignment: .top, spacing: 12) {
             if user { Spacer(minLength: 30) } else { AIChatAvatar(role: role) }
             HStack(alignment: .bottom, spacing: 3) {
-                Text(verbatim: content).font(.body).textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
+                Text(verbatim: content)
+                    .font(VisionFonts.font(DesignTokens.Typography.body, relativeTo: .body))
+                    .tracking(VisionTextRoleMetrics.tracking(DesignTokens.Typography.body))
+                    .lineSpacing(AIChatProse.lineSpacing)
+                    .textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
+                    .frame(maxWidth: AIChatProse.measure, alignment: .leading)
                 if streaming {
                     Rectangle().fill(theme.primary).frame(width: 2, height: 13)
                         .phaseAnimator([false, true]) { view, phase in view.opacity(reducedMotion || phase ? 1 : 0.25) }
@@ -203,6 +208,17 @@ struct AIChatTextBubble: View {
                 .shadow(color: Color.black.opacity(user ? 0.08 : 0), radius: 2, y: 1)
             if user { AIChatAvatar(role: role) } else { Spacer(minLength: 30) }
         }
+    }
+}
+
+/// The reading style of chat bubbles: the web's `type-body leading-relaxed` (line height 1.625 ×
+/// the 14 pt size) and a text measure of about 75 characters, so long replies do not run the
+/// transcript's full 768 pt width.
+enum AIChatProse {
+    static let measure: CGFloat = 560
+    static var lineHeight: CGFloat { CGFloat(DesignTokens.Typography.body.size) * 1.625 }
+    static var lineSpacing: CGFloat {
+        max(0, lineHeight - VisionTextRoleMetrics.naturalLineHeight(DesignTokens.Typography.body))
     }
 }
 

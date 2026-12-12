@@ -125,7 +125,10 @@ struct NativeSettingsAppearanceView: View {
                             set: { model.updateApp(["colorblindGainLoss": .bool($0 == "colorblind")]) }),
                         options: gainLossOptions, accessibilityLabel: strings.t(.settingsAppearanceGainLossColors),
                         expands: true
-                    ).frame(width: 200)
+                    )
+                    // At least 200 pt, wider when the chosen name needs it (`Kleurenblindveilig
+                    // (oranje verlies)` is 220 pt of text); the row stacks when it no longer fits.
+                    .frame(minWidth: 200)
                 }
             }
             NativeSettingsGroup(title: strings.t(.navPortfolio)) {

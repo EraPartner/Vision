@@ -39,15 +39,35 @@ enum MoneyDisplaySize: Sendable {
     static let currencyScale: CGFloat = 0.85
 }
 
+/// Gain above zero, loss below, neutral at zero: one rule for every coloured amount, so a loss
+/// reads as a loss on the Dashboard, Portfolio, Transactions and the account ledger alike.
+nonisolated enum MoneyTone: Equatable, Sendable {
+    case gain, loss, neutral
+
+    init(_ amount: Decimal) {
+        self = amount > 0 ? .gain : amount < 0 ? .loss : .neutral
+    }
+}
+
+extension MoneyTone {
+    func color(_ theme: VisionTheme, neutral: Color) -> Color {
+        switch self {
+        case .gain: return theme.gain
+        case .loss: return theme.loss
+        case .neutral: return neutral
+        }
+    }
+}
+
 /// `<Money amount currency signed />`: the amount in the app's number format and decimal
-/// places, in tabular digits, coloured like the web's money cells (`text-gain` for zero and
-/// above, the label colour below zero).
+/// places, in tabular digits, coloured by `MoneyTone` (gain above zero, loss below, the label
+/// colour at zero) unless `colored` is off.
 struct MoneyText: View {
     let amount: Decimal
     let currency: CurrencyCode
     let settings: NativeAppSettings
     var signed = true
-    /// The web colours positive amounts `text-gain`; a total may opt out.
+    /// Positive amounts take the gain colour and negative ones the loss colour; a total may opt out.
     var colored = true
     /// Hero figures roll their digits (`RollingNumber`), as `fmtParts` values do on the web.
     var rolling = false
@@ -59,7 +79,7 @@ struct MoneyText: View {
     var body: some View {
         let text = Self.text(amount, currency: currency, settings: settings, signed: signed)
         let separator = settings.numberFormat.locale.decimalSeparator?.first
-        let color = colored && amount >= 0 ? theme.gain : theme.foreground
+        let color = colored ? MoneyTone(amount).color(theme, neutral: theme.foreground) : theme.foreground
         Group {
             if rolling {
                 RollingNumber(value: text, decimalSeparator: separator, display: display)
@@ -74,7 +94,8 @@ struct MoneyText: View {
 
     /// Money.tsx micro-typography in one `Text`, so it still truncates and reads as one
     /// value: the currency symbol is smaller and medium weight, the decimal separator and
-    /// fraction smaller and dimmed.
+    /// fraction smaller. Neither is dimmed any more: at 85 % and 75 % opacity a gain's symbol
+    /// and cents fell to 3.95:1 and 3.26:1 on a white card (frontend audit 2026-12-12, #3).
     static func styled(
         _ text: String, decimalSeparator: Character?, color: Color, display: MoneyDisplaySize? = nil
     ) -> Text {
@@ -93,16 +114,16 @@ struct MoneyText: View {
             case .currency:
                 if let display {
                     result = Text(
-                        "\(result)\(run.font(display.font(scale: MoneyDisplaySize.currencyScale)).foregroundStyle(color.opacity(0.85)))")
+                        "\(result)\(run.font(display.font(scale: MoneyDisplaySize.currencyScale)).foregroundStyle(color))")
                 } else {
-                    result = Text("\(result)\(run.fontWeight(.medium).textScale(.secondary).foregroundStyle(color.opacity(0.85)))")
+                    result = Text("\(result)\(run.fontWeight(.medium).textScale(.secondary).foregroundStyle(color))")
                 }
             case .minor:
                 if let display {
                     result = Text(
-                        "\(result)\(run.font(display.font(scale: MoneyDisplaySize.fractionScale)).foregroundStyle(color.opacity(0.75)))")
+                        "\(result)\(run.font(display.font(scale: MoneyDisplaySize.fractionScale)).foregroundStyle(color))")
                 } else {
-                    result = Text("\(result)\(run.textScale(.secondary).foregroundStyle(color.opacity(0.75)))")
+                    result = Text("\(result)\(run.textScale(.secondary).foregroundStyle(color))")
                 }
             }
             start = end

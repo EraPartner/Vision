@@ -339,6 +339,7 @@ struct LocalDataTable<Row: Identifiable, Empty: View>: View {
                 .font(.callout.weight(.medium))
                 .foregroundStyle(theme.secondaryLabel)
                 .lineLimit(1)
+                .frame(maxWidth: .infinity, alignment: column.alignment)
                 .padding(.vertical, 11)
                 .accessibilityAddTraits(.isHeader)
         } else if column.isTitled {
@@ -346,9 +347,17 @@ struct LocalDataTable<Row: Identifiable, Empty: View>: View {
             // not the whole table with its rows.
             HoverTracking { hovered in
                 HStack(spacing: 4) {
-                    sortButton(column, hovered: hovered)
-                    filterButton(column, hovered: hovered)
-                    Spacer(minLength: 0)
+                    // A numeric (trailing) column's heading sits over its figures; the filter
+                    // control moves to the leading side so it never pushes the heading off them.
+                    if column.alignment.horizontal == .trailing {
+                        Spacer(minLength: 0)
+                        filterButton(column, hovered: hovered)
+                        sortButton(column, hovered: hovered)
+                    } else {
+                        sortButton(column, hovered: hovered)
+                        filterButton(column, hovered: hovered)
+                        Spacer(minLength: 0)
+                    }
                     ColumnResizeHandle(label: column.title, width: widthBinding(column))
                 }
             }

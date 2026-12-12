@@ -27,6 +27,8 @@ public struct VisionTheme: Equatable, Sendable {
     public var secondaryLabel: Color { Color(token: foregroundToken, opacity: palette.labelSecondaryAlpha) }
     /// `text-label-tertiary`.
     public var tertiaryLabel: Color { Color(token: foregroundToken, opacity: palette.labelTertiaryAlpha) }
+    /// An unchecked or unfocused control's edge at 3:1 against the card (WCAG non-text contrast).
+    public var controlBoundary: Color { Color(token: foregroundToken, opacity: palette.controlBoundaryAlpha) }
     public var card: Color { isPrintReport ? .white : Color(token: palette.card) }
     public var border: Color {
         Color(token: isPrintReport ? HSLColor(hue: 210, saturation: 10, lightness: 76) : palette.border)

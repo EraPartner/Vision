@@ -80,7 +80,12 @@ struct VisionFieldChromeModifier: ViewModifier {
     /// `hover:border-input`, `focus-visible:border-primary/60`, else `border-input/70`.
     private func borderColor(focused: Bool) -> Color {
         if focused { return theme.primary.opacity(0.6) }
-        return Color(token: theme.palette.input, opacity: hovering && isEnabled ? 1 : 0.7)
+        // The input token was 1.2-1.3:1 on a white card; the edge now reads at 3:1, a step
+        // stronger under the pointer.
+        if hovering && isEnabled {
+            return theme.foreground.opacity(min(1, theme.palette.controlBoundaryAlpha + 0.15))
+        }
+        return theme.controlBoundary
     }
 
     /// `inset 0 1px 0 0 foreground/0.04`: a 1 pt edge on the top that fades out over the first
@@ -109,7 +114,12 @@ struct VisionFieldChromeModifier: ViewModifier {
 struct VisionTextFieldStyle: TextFieldStyle {
     // swiftlint:disable:next identifier_name
     func _body(configuration: TextField<Self._Label>) -> some View {
-        configuration.textFieldStyle(.plain).modifier(VisionFieldChromeModifier())
+        configuration.textFieldStyle(.plain)
+            .transformEnvironment(\.font) { font in
+                // `type-body` like selects and text areas, unless the call site chose a font.
+                if font == nil { font = VisionControlMetrics.fieldFont }
+            }
+            .modifier(VisionFieldChromeModifier())
     }
 }
 
@@ -143,7 +153,7 @@ struct VisionDialogHeader: View {
                     .accessibilityAddTraits(.isHeader)
                 if let description, !description.isEmpty {
                     Text(description)
-                        .font(.body)
+                        .visionTextRole(DesignTokens.Typography.body, relativeTo: .body)
                         .foregroundStyle(theme.secondaryLabel)
                         .fixedSize(horizontal: false, vertical: true)
                 }
@@ -187,9 +197,15 @@ struct VisionDialogFooter<Content: View>: View {
     @ViewBuilder let content: Content
 
     var body: some View {
-        HStack(spacing: 8) {
-            Spacer(minLength: 0)
-            content
+        // A row while it fits; in a narrow dialog (long Dutch labels, View Zoom) the actions
+        // stack, still trailing, primary last, rather than being clipped.
+        ViewThatFits(in: .horizontal) {
+            HStack(spacing: 8) {
+                Spacer(minLength: 0)
+                content
+            }
+            VStack(alignment: .trailing, spacing: 8) { content }
+                .frame(maxWidth: .infinity, alignment: .trailing)
         }
     }
 }

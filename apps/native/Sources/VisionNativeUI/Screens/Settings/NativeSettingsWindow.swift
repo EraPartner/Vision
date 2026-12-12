@@ -94,7 +94,11 @@ public struct NativeSettingsWindow: View {
                     }
                 }.padding(.horizontal, 12).padding(.top, Layout.railTopInset)
                 Spacer()
-                Text(strings.t(.settingsAutosaveHint)).font(.caption).foregroundStyle(theme.tertiaryLabel)
+                // Supporting text (`type-footnote`, secondary label), not a faint caption.
+                Text(strings.t(.settingsAutosaveHint))
+                    .visionTextRole(DesignTokens.Typography.footnote, relativeTo: .footnote)
+                    .foregroundStyle(theme.secondaryLabel)
+                    .fixedSize(horizontal: false, vertical: true)
                     .padding(18)
             }.frame(width: Layout.railWidth).background(theme.foreground.opacity(0.025))
                 .accessibilityElement(children: .contain).accessibilityLabel(strings.t(.settingsTitle))

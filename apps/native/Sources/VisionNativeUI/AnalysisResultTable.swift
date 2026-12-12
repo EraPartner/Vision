@@ -43,7 +43,7 @@ struct AnalysisResultTable: View {
                         GridRow {
                             ForEach(columns) { column in
                                 Text(verbatim: display(row[column.id], column: column))
-                                    .font(mode == .raw ? .caption.monospaced() : .caption)
+                                    .font(mode == .raw ? .callout.monospaced() : .callout)
                                     .monospacedDigit().lineLimit(1).truncationMode(.tail).frame(
                                         maxWidth: 300, alignment: .leading
                                     )

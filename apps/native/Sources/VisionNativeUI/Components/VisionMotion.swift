@@ -117,15 +117,15 @@ struct RollingNumber: View {
             // `text-[0.85em]`: a smaller glyph. Text scale resizes the layout too; a scale
             // effect left each glyph's full-size slot, which spread the figures apart.
             if let display {
-                glyph.font(display.font(scale: MoneyDisplaySize.currencyScale)).opacity(0.85).padding(.trailing, 1)
+                glyph.font(display.font(scale: MoneyDisplaySize.currencyScale)).padding(.trailing, 1)
             } else {
-                glyph.fontWeight(.medium).textScale(.secondary).opacity(0.85).padding(.trailing, 1)
+                glyph.fontWeight(.medium).textScale(.secondary).padding(.trailing, 1)
             }
         case .minor:
             if let display {
-                glyph.font(display.font(scale: MoneyDisplaySize.fractionScale)).opacity(0.75)
+                glyph.font(display.font(scale: MoneyDisplaySize.fractionScale))
             } else {
-                glyph.textScale(.secondary).opacity(0.75)
+                glyph.textScale(.secondary)
             }
         }
     }

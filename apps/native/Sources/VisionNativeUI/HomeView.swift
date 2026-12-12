@@ -587,7 +587,9 @@ public struct HomeView: View {
                     routeRow(
                         AccountKinds.label(account), route: .accountDetail(account.id, since: nil),
                         subtitle: AccountProvenance.text(account, settings: settings, strings: strings),
-                        trailing: money(account.computedBalance ?? 0, currency: account.currency))
+                        trailing: money(account.computedBalance ?? 0, currency: account.currency),
+                        // The web widget marks an overdrawn balance as a loss.
+                        trailingIsLoss: (account.computedBalance ?? 0) < 0)
                     if let drift = AccountDrift.of(
                         account, today: VisionFormat.appDate(Date(), format: .isoDate), settings: settings,
                         strings: strings)
@@ -860,7 +862,8 @@ public struct HomeView: View {
     }
     private func routeRow(
         _ title: String, route: Destination, subtitle: String? = nil, trailing: String? = nil,
-        amount: (Decimal, CurrencyCode)? = nil, signed: Bool = true, colored: Bool = true, symbol: String? = nil
+        amount: (Decimal, CurrencyCode)? = nil, signed: Bool = true, colored: Bool = true, symbol: String? = nil,
+        trailingIsLoss: Bool = false
     ) -> some View {
         Button {
             navigate(route)
@@ -880,7 +883,7 @@ public struct HomeView: View {
                         amount: amount.0, currency: amount.1, settings: settings, signed: signed, colored: colored
                     ).fontWeight(.medium)
                 } else if let trailing {
-                    Text(trailing).monospacedDigit().foregroundStyle(theme.secondaryLabel)
+                    Text(trailing).monospacedDigit().foregroundStyle(trailingIsLoss ? theme.loss : theme.secondaryLabel)
                 }
                 Image(systemName: "chevron.right").font(.caption).foregroundStyle(theme.tertiaryLabel)
             }
@@ -1090,8 +1093,10 @@ struct HomeIncomeSpendingBar: View {
         VStack(alignment: .leading, spacing: 6) {
             Text(strings.t(.dashboardStatIncomeVsSpending)).font(.footnote).foregroundStyle(theme.secondaryLabel)
             GeometryReader { geometry in
-                HStack(spacing: 0) {
-                    Rectangle().fill(theme.gain).frame(width: geometry.size.width * fraction)
+                // A 2 pt gap of card colour parts the two fills: gain and loss alone differ by
+                // about 1.03:1 in luminance, so hue was the only cue.
+                HStack(spacing: 2) {
+                    Rectangle().fill(theme.gain).frame(width: max(0, geometry.size.width * fraction - 1))
                     Rectangle().fill(theme.loss)
                 }
             }
@@ -1105,6 +1110,14 @@ struct HomeIncomeSpendingBar: View {
                     "\(strings.t(.dashboardStatIncome)): \(amount(income)) (\(percent(incomeShare)))",
                     "\(strings.t(.dashboardStatSpending)): \(amount(spending)) (\(percent(spendingShare)))",
                 ].joined(separator: "; "))
+            // The shares in words under each end of the bar, so the split does not rest on colour.
+            HStack {
+                Text(verbatim: "\(strings.t(.dashboardStatIncome)) \(percent(incomeShare))")
+                Spacer(minLength: 8)
+                Text(verbatim: "\(strings.t(.dashboardStatSpending)) \(percent(spendingShare))")
+            }
+            .font(.caption).monospacedDigit().foregroundStyle(theme.secondaryLabel)
+            .accessibilityHidden(true)
         }
     }
 

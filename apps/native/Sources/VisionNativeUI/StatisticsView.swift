@@ -47,6 +47,18 @@ public struct StatisticsView: View {
         guard isPrinting else { return 220 }
         return min(120, max(0, (printPageWidth ?? 544) - 32) * 0.25)
     }
+    /// The narrowest a value column may get: the widest amount the table shows, at the 0.8
+    /// scale it may shrink to, plus the `px-3` padding (84 pt cut `-1.234.567,12 €`). The
+    /// table scrolls sideways when the columns no longer fit.
+    private var pivotAmountFloor: CGFloat {
+        var values = Array(model.pivotColumnTotals.values) + [model.pivotGrandTotal]
+        for group in model.pivotGroups {
+            values.append(contentsOf: group.values.values)
+            values.append(group.total)
+        }
+        let extremes = [values.min(), values.max()].compactMap { $0 }.map(money)
+        return StatisticsPivotMetrics.columnFloor(amounts: extremes)
+    }
     private var pivotColumnWidth: CGFloat {
         // The table fills the card (`w-full`, `min-w-[800px]`) and its auto-layout columns are as
         // narrow as a `px-3` amount, so twelve months and the total fit a wide card. A 110 pt floor
@@ -54,7 +66,7 @@ public struct StatisticsView: View {
         // it seemed to end two months early. Amounts scale down to 0.8 before they would clip.
         guard isPrinting else {
             let shared = (pivotWidth - pivotLabelWidth) / CGFloat(displayedPivotPeriods.count + 1)
-            return max(84, shared.isFinite ? shared : 0)
+            return max(pivotAmountFloor, shared.isFinite ? shared : 0)
         }
         let available = max(0, (printPageWidth ?? 544) - 32 - pivotLabelWidth)
         return min(72, available / CGFloat(displayedPivotPeriods.count + 1))
@@ -640,7 +652,13 @@ public struct StatisticsView: View {
                         .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain).monospacedDigit()
-                .visionTooltip(money(value)).accessibilityLabel(strings.t(.statsPagePivotDrillAria, ["label": name]))
+                .visionTooltip(money(value))
+                // The period is part of the name (each month's button read the same), and the
+                // amount is the value, not only the tooltip's hint.
+                .accessibilityLabel(
+                    Text(verbatim: strings.t(.statsPagePivotDrillAria, ["label": name]) + ", "
+                        + (period.map(periodLabel) ?? strings.t(.statsPageTotal))))
+                .accessibilityValue(Text(verbatim: money(value)))
             }
         }
     }
@@ -959,22 +977,21 @@ public struct StatisticsView: View {
             if flow.nodes.isEmpty {
                 Text(strings.t(.statsPageSankeyNoData)).foregroundStyle(theme.secondaryLabel)
             } else {
-                // No horizontal scroll view: inside one the flow took its 720 pt minimum
-                // instead of the card's width.
+                // The flow needs 720 pt. A card that wide or wider gives it its full width; a
+                // narrower one (a small window with the sidebar open) scrolls it sideways instead
+                // of the page clipping its right side. Inside a scroll view on a wide card the flow
+                // took its 720 pt minimum instead of the card's width, hence `ViewThatFits`.
                 Group {
-                    StatisticsFlowView(
-                        flow: flow, settings: settings, currency: currency, strings: strings,
-                        // Read only for a print: on screen the chart owns its hover, and reading
-                        // it here would redraw the whole page on every pointer move.
-                        initialNode: isPrinting ? model.printLocalState.selection["flowNode"] : nil,
-                        initialLink: isPrinting ? model.printLocalState.selection["flowLink"] : nil,
-                        onHoverChange: { node, link in
-                            if !isPrinting {
-                                model.printLocalState.selection["flowNode"] = node
-                                model.printLocalState.selection["flowLink"] = link
+                    if isPrinting {
+                        flowChart(flow)
+                    } else {
+                        ViewThatFits(in: .horizontal) {
+                            flowChart(flow).frame(minWidth: StatisticsView.flowMinimumWidth)
+                            ScrollView(.horizontal) {
+                                flowChart(flow).frame(width: StatisticsView.flowMinimumWidth)
                             }
                         }
-                    ).frame(minWidth: isPrinting ? 0 : 720)
+                    }
                     // `SankeyChart height = 420`.
                 }.frame(height: 420)
             }
@@ -986,6 +1003,24 @@ public struct StatisticsView: View {
             }
         }
     }
+    static let flowMinimumWidth: CGFloat = 720
+
+    private func flowChart(_ flow: StatisticsFlow) -> some View {
+        StatisticsFlowView(
+            flow: flow, settings: settings, currency: currency, strings: strings,
+            // Read only for a print: on screen the chart owns its hover, and reading
+            // it here would redraw the whole page on every pointer move.
+            initialNode: isPrinting ? model.printLocalState.selection["flowNode"] : nil,
+            initialLink: isPrinting ? model.printLocalState.selection["flowLink"] : nil,
+            onHoverChange: { node, link in
+                if !isPrinting {
+                    model.printLocalState.selection["flowNode"] = node
+                    model.printLocalState.selection["flowLink"] = link
+                }
+            }
+        )
+    }
+
     private var flowYears: [Int] {
         Array(
             Set((model.filtered?.years.map(\.year) ?? []) + [Calendar.current.component(.year, from: Date())])
@@ -1292,5 +1327,17 @@ private struct StatisticsStatCard<Value: View, Subtitle: View>: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         .visionCardBackground()
         .accessibilityElement(children: .combine)
+    }
+}
+
+enum StatisticsPivotMetrics {
+    static let minimumColumn: CGFloat = 84
+    /// The `minimumScaleFactor` the amounts may shrink to.
+    static let scale: CGFloat = 0.8
+    static func columnFloor(amounts: [String]) -> CGFloat {
+        let font = NSFont.monospacedDigitSystemFont(
+            ofSize: NSFont.preferredFont(forTextStyle: .body).pointSize, weight: .regular)
+        let widest = amounts.map { ($0 as NSString).size(withAttributes: [.font: font]).width }.max() ?? 0
+        return max(minimumColumn, ceil(widest * scale) + 26)
     }
 }

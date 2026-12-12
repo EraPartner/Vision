@@ -189,6 +189,8 @@ struct TaxTrendStripView: View {
                                     .strokeBorder(year.year == overview.year ? theme.primary.opacity(0.45) : .clear))
                         }
                         .buttonStyle(.plain)
+                        // The exact total in full, even when the card scales it down.
+                        .help(currency(year.calculation.totalPIT))
                         .accessibilityAddTraits(year.year == overview.year ? .isSelected : [])
                     }
                 }

@@ -109,6 +109,7 @@ struct VisionSelect<Value: Hashable>: View {
                     .font(VisionControlMetrics.fieldFont)
                     .foregroundStyle(selectedTitle == nil ? theme.tertiaryLabel : theme.foreground)
                     .lineLimit(1)
+                    .help(selectedTitle ?? "")
                 if expands { Spacer(minLength: 0) }
                 Image(systemName: "chevron.down")
                     .font(.system(size: 12, weight: .semibold))
@@ -219,7 +220,9 @@ private struct VisionSelectList<Value: Hashable>: View {
                     Text(option.title)
                         .font(VisionControlMetrics.fieldFont)
                         .foregroundStyle(theme.foreground)
-                        .lineLimit(1)
+                        // A long option wraps rather than being cut.
+                        .lineLimit(3)
+                        .fixedSize(horizontal: false, vertical: true)
                 }
                     .padding(.leading, 32)
                     .padding(.trailing, 8)

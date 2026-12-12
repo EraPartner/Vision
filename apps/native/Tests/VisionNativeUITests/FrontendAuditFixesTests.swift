@@ -76,4 +76,65 @@ import VisionNativeCore
         #expect(TableAccessibility.checkValue(checked: false, mixed: true, strings: dutch) == "Gedeeltelijk aangevinkt")
         #expect(TableAccessibility.checkValue(checked: false, strings: english) == "Not checked")
     }
+
+    // 1, 2: losses take the loss colour; zero is neutral.
+    @Test func moneyToneFollowsTheSign() {
+        #expect(MoneyTone(Decimal(-1)) == .loss)
+        #expect(MoneyTone(Decimal(0)) == .neutral)
+        #expect(MoneyTone(Decimal(string: "0.01")!) == .gain)
+    }
+
+    // 4: series past the six palette colours are dashed, so the first and seventh differ.
+    @Test func repeatedAnalysisColoursAreDashed() {
+        #expect(!AnalysisSeriesStyle.isDashed(0))
+        #expect(AnalysisSeriesStyle.isDashed(AnalysisSeriesStyle.paletteSize))
+        #expect(AnalysisSeriesStyle.dash(0).isEmpty)
+    }
+
+    // 6: the pivot column grows to the widest amount at its smallest scale.
+    @Test func pivotColumnFitsTheWidestAmount() {
+        let floor = StatisticsPivotMetrics.columnFloor(amounts: ["-1.234.567,12 €"])
+        #expect(floor > StatisticsPivotMetrics.minimumColumn)
+        #expect(StatisticsPivotMetrics.columnFloor(amounts: ["1 €"]) == StatisticsPivotMetrics.minimumColumn)
+    }
+
+    // 16: ordinary time entry is accepted and normalised.
+    @Test func appearanceTimeAcceptsOrdinaryEntry() {
+        #expect(NativeSettingsAppearanceTimeField.normalized("7:30") == "07:30")
+        #expect(NativeSettingsAppearanceTimeField.normalized("07:30") == "07:30")
+        #expect(NativeSettingsAppearanceTimeField.normalized("7.30") == "07:30")
+        #expect(NativeSettingsAppearanceTimeField.normalized("") == "")
+        #expect(NativeSettingsAppearanceTimeField.normalized("25:00") == nil)
+        #expect(NativeSettingsAppearanceTimeField.normalized("7:5") == nil)
+    }
+
+    // 37: the gutter grows past its minimum for long tick labels.
+    @Test func chartBuilderGutterFitsLongTicks() {
+        #expect(ResearchChartBuilderGutter.width(["1,234,567,890"]) > ResearchChartBuilderGutter.minimum)
+        #expect(ResearchChartBuilderGutter.width(["1"]) == ResearchChartBuilderGutter.minimum)
+    }
+
+    // 38: labels are thinned by width, and cut labels end in an ellipsis.
+    @Test func analysisLabelsAreWidthAware() {
+        #expect(AnalysisAxisLabels.stride(count: 4, width: 600) == 1)
+        #expect(AnalysisAxisLabels.stride(count: 40, width: 360) > 1)
+        let office = AnalysisAxisLabels.fit("Operating expense – office", width: 60)
+        #expect(office.hasSuffix("…"))
+        #expect(AnalysisAxisLabels.fit("Operating expense – office", width: 400) == "Operating expense – office")
+    }
+
+    // 42: a role carries its tracking and reaches its line height.
+    @Test func textRolesApplyTrackingAndLineHeight() {
+        let body = DesignTokens.Typography.body
+        #expect(VisionTextRoleMetrics.tracking(body) == CGFloat(body.tracking * body.size))
+        let total = VisionTextRoleMetrics.naturalLineHeight(body) + VisionTextRoleMetrics.lineSpacing(body)
+        #expect(total >= CGFloat(body.lineHeight) - 0.001)
+    }
+
+    // 44: chat replies use relaxed leading and a narrower measure than the transcript.
+    @Test func chatRepliesUseAProseMeasure() {
+        #expect(AIChatProse.measure < 768)
+        #expect(AIChatProse.lineHeight == CGFloat(DesignTokens.Typography.body.size) * 1.625)
+        #expect(AIChatProse.lineSpacing > VisionTextRoleMetrics.lineSpacing(DesignTokens.Typography.body))
+    }
 }

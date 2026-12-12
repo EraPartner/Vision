@@ -411,8 +411,9 @@ public struct NetWorthView: View {
                     Text(VisionFormat.appDate(row.snapshot.date, format: settings.dateFormat))
                 } else if case .number(let value) = row.rawValue(column) {
                     if column == .change {
+                        // Zero is no change: neutral, as in the headline (it was gain-coloured here).
                         Text(MoneyText.text(value, currency: currency, settings: settings)).monospacedDigit()
-                            .foregroundStyle(value < 0 ? theme.loss : theme.gain)
+                            .foregroundStyle(MoneyTone(value).color(theme, neutral: theme.secondaryLabel))
                     } else {
                         MoneyText(
                             amount: value, currency: currency, settings: settings, signed: false, colored: false

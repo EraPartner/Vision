@@ -85,7 +85,7 @@ struct StatisticsFlowView: View {
                         MoneyText(
                             amount: node.value, currency: currency, settings: settings, signed: false, colored: false
                         )
-                        .font(.system(size: 10)).foregroundStyle(theme.mutedForeground)
+                        .font(.system(size: 11)).foregroundStyle(theme.mutedForeground)
                         .lineLimit(1).fixedSize()
                         .frame(width: 0, height: 0, alignment: leading ? .trailing : .leading)
                         .position(x: anchorX, y: bounds.midY + 14)

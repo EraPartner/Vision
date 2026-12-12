@@ -533,9 +533,14 @@ struct AccountLedgerCard: View {
                         Text(row.categoryName ?? "—")
                             .foregroundStyle(theme.secondaryLabel)
                             .lineLimit(1)
-                        Text(MoneyText.text(row.amount, currency: row.currency, settings: settings, signed: true))
-                            .monospacedDigit()
-                            .foregroundStyle(row.amount < 0 ? theme.loss : (row.amount > 0 ? theme.gain : theme.secondaryLabel))
+                        // The same micro-typography as the balance beside it (smaller symbol and cents).
+                        MoneyText.styled(
+                            MoneyText.text(row.amount, currency: row.currency, settings: settings, signed: true),
+                            decimalSeparator: settings.numberFormat.locale.decimalSeparator?.first,
+                            color: row.amount < 0 ? theme.loss : (row.amount > 0 ? theme.gain : theme.secondaryLabel)
+                        )
+                        .monospacedDigit()
+                        .lineLimit(1)
                         if let balance = row.runningBalance {
                             MoneyText(amount: balance, currency: row.currency, settings: settings, signed: false, colored: false)
                                 .foregroundStyle(theme.secondaryLabel)

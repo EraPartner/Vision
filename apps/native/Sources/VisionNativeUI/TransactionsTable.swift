@@ -640,6 +640,9 @@ struct TransactionRowView: View, Equatable {
             if let balance = row.runningBalance {
                 MoneyText(amount: balance, currency: row.displayCurrency, settings: settings, signed: false, colored: false)
                     .foregroundStyle(theme.secondaryLabel)
+                    // A narrow column shrinks the figure a little, then the pointer shows all of it.
+                    .minimumScaleFactor(0.85)
+                    .help(MoneyText.text(balance, currency: row.displayCurrency, settings: settings, signed: false))
             } else {
                 Text(verbatim: "—").foregroundStyle(theme.tertiaryLabel)
             }
@@ -739,6 +742,8 @@ struct TransactionRowView: View, Equatable {
             MoneyText(amount: row.amount, currency: row.displayCurrency, settings: settings)
                 .fontWeight(.medium)
                 .strikethrough(!row.isActive)
+                .minimumScaleFactor(0.85)
+                .help(MoneyText.text(row.amount, currency: row.displayCurrency, settings: settings))
         }
     }
 

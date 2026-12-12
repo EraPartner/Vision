@@ -42,6 +42,7 @@ struct ChartLegendRow: View {
                     HStack(spacing: 8) {
                         swatch(item)
                         Text(item.label).font(font).foregroundStyle(theme.secondaryLabel)
+                            .fixedSize(horizontal: false, vertical: true)
                     }
                     .accessibilityElement(children: .combine)
                 }
@@ -81,7 +82,7 @@ private struct ChartLegendLayout: Layout {
     private func rows(_ subviews: Subviews, width: CGFloat) -> [Row] {
         var rows: [Row] = [Row()]
         for index in subviews.indices {
-            let size = subviews[index].sizeThatFits(.unspecified)
+            let size = Self.entrySize(subviews[index], width: width)
             var row = rows.removeLast()
             let gap = row.members.isEmpty ? 0 : horizontalSpacing
             if !row.members.isEmpty, row.width + gap + size.width > width {
@@ -96,6 +97,14 @@ private struct ChartLegendLayout: Layout {
         return rows
     }
 
+    /// An entry's ideal size, or, when one entry alone is wider than the legend, that width with
+    /// its label wrapped, so a long series name never runs past a narrow chart.
+    private static func entrySize(_ subview: LayoutSubview, width: CGFloat) -> CGSize {
+        let ideal = subview.sizeThatFits(.unspecified)
+        guard width.isFinite, ideal.width > width else { return ideal }
+        return subview.sizeThatFits(ProposedViewSize(width: width, height: nil))
+    }
+
     func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
         let laidOut = rows(subviews, width: proposal.width ?? .infinity)
         let height = laidOut.reduce(CGFloat(0)) { $0 + $1.height } + verticalSpacing * CGFloat(max(0, laidOut.count - 1))
@@ -108,7 +117,7 @@ private struct ChartLegendLayout: Layout {
         for row in rows(subviews, width: bounds.width) {
             var x = centered ? bounds.minX + max(0, (bounds.width - row.width) / 2) : bounds.minX
             for index in row.members {
-                let size = subviews[index].sizeThatFits(.unspecified)
+                let size = Self.entrySize(subviews[index], width: bounds.width)
                 subviews[index].place(at: CGPoint(x: x, y: y), proposal: ProposedViewSize(size))
                 x += size.width + horizontalSpacing
             }
