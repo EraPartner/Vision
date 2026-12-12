@@ -29,6 +29,8 @@ public struct ShellRootView: View {
     /// The last settled column widths, the frozen width's sources. A plain reference, so the
     /// per-frame writes of a window resize never invalidate the shell body.
     @State private var columnWidths = ShellColumnWidths()
+    /// The expanded sidebar's View Zoom factor (`SidebarZoom`), stored only when it changes.
+    @State private var sidebarZoom: CGFloat = 1
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
@@ -60,9 +62,11 @@ public struct ShellRootView: View {
             if !model.isSidebarVisible {
                 // The rail's first button starts below the lowered traffic lights (bottom edge 34 pt).
                 NativeSidebarRail(
-                    model: model, topInset: max(0, 48 - titlebarSafeInset),
+                    model: model, topInset: max(0, 48 - titlebarSafeInset) / ShellZoomLayout.clamped(model.pageZoom),
                     skipToContent: isNativeDetail ? { contentFocused = true } : nil
                 )
+                // View Zoom (audit 9): the rail grows with the zoom, as the web rail does.
+                .shellZoom(model.pageZoom)
                 .modifier(NativeShellKeyHandler(model: model))
                 .modifier(PageModalSidebarScrim(active: pageModalOpen))
                     .environment(\.colorScheme, theme.colorScheme)
@@ -173,7 +177,8 @@ public struct ShellRootView: View {
         let widths = columnWidths
         guard !reduceMotion, isNativeDetail, widths.detail > 0 else { return }
         // The rail takes its width from the screen when the sidebar closes.
-        frozenDetailWidth = opening ? widths.detail : widths.detail + widths.sidebar - NativeSidebarRail.width
+        frozenDetailWidth = opening ? widths.detail : widths.detail + widths.sidebar
+            - NativeSidebarRail.width * ShellZoomLayout.clamped(model.pageZoom)
         Task { @MainActor in
             try? await Task.sleep(for: .seconds(DesignTokens.Duration.normal + 0.12))
             frozenDetailWidth = nil
@@ -204,6 +209,8 @@ public struct ShellRootView: View {
         let theme = VisionTheme(selection: model.theme)
         NavigationSplitView(columnVisibility: $columnVisibility) {
             NativeSidebar(model: model, skipToContent: isNativeDetail ? { contentFocused = true } : nil)
+                // View Zoom (audit 9), capped so the column keeps a usable logical width.
+                .shellZoom(Double(sidebarZoom))
                 // ⌘K and the other shell shortcuts also answer while focus is in the sidebar.
                 .modifier(NativeShellKeyHandler(model: model))
                 // A page's dialog or sheet dims and blurs the sidebar too, as the web overlay
@@ -215,6 +222,8 @@ public struct ShellRootView: View {
                 .environment(\.colorScheme, theme.colorScheme)
                 .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width in
                     if frozenDetailWidth == nil, width > 0 { columnWidths.sidebar = width }
+                    let zoom = SidebarZoom.factor(zoom: model.pageZoom, columnWidth: width)
+                    if zoom != sidebarZoom { sidebarZoom = zoom }
                 }
                 // The window has no toolbar (the screen draws its topbar under the traffic
                 // lights); NativeTopbar, View › Toggle Sidebar and ⌃⌘S toggle the sidebar instead.
@@ -260,7 +269,8 @@ public struct ShellRootView: View {
                 get: { model.isPresentingNativeOverlay },
                 set: { if !$0 { Task { await model.closeNativeOverlay() } } }
             ),
-            metrics: NativeShellOverlayHost.metrics(for: model.nativeOverlayKind ?? lastOverlayKind),
+            metrics: NativeShellOverlayHost.metrics(
+                for: model.nativeOverlayKind ?? lastOverlayKind, zoom: model.pageZoom),
             accessibilityTitle: NativeShellOverlayHost.accessibilityTitle(
                 for: model.nativeOverlayKind ?? lastOverlayKind, strings: model.strings),
             onDismiss: {
@@ -269,11 +279,18 @@ public struct ShellRootView: View {
             }
         ) {
             NativeShellOverlayHost(shell: model)
+                // View Zoom (audit 9): Settings, the Command Palette, shortcut help and the
+                // other shell dialogs zoom with the page.
+                .shellZoom(model.pageZoom)
                 .environment(\.visionTheme, theme)
                 .environment(\.colorScheme, theme.colorScheme)
                 .environment(\.locale, Locale(identifier: model.strings.language.rawValue))
         }
         .onChange(of: model.nativeOverlayKind) { _, kind in if let kind { lastOverlayKind = kind } }
+        .onChange(of: model.pageZoom) { _, zoom in
+            let factor = SidebarZoom.factor(zoom: zoom, columnWidth: columnWidths.sidebar)
+            if factor != sidebarZoom { sidebarZoom = factor }
+        }
         .overlay(alignment: .bottom) {
             if let review = model.portfolioImports?.review {
                 PortfolioImportSuccessNotice(model: review, shell: model)

@@ -150,8 +150,7 @@ struct PortfolioExposureView: View {
             HStack(alignment: .firstTextBaseline, spacing: 8) {
                 MoneyText(
                     amount: item.amount, currency: currency, settings: shell.settings, signed: false,
-                    colored: false
-                ).font(Font.visionTitle3)
+                    colored: false, display: .title3)
                 Text(percent(item.percent)).font(.footnote).monospacedDigit().foregroundStyle(theme.secondaryLabel)
             }
             Text(shell.strings.t("portfolio.exposure." + item.key + "Hint"))

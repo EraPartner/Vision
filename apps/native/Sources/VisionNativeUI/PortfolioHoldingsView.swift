@@ -135,8 +135,7 @@ public struct PortfolioHoldingsView: View {
             .foregroundStyle(Color(token: theme.palette.mutedForeground).opacity(0.8))
             MoneyText(
                 amount: totals.totalPortfolioValue, currency: shell.settings.portfolioCurrency,
-                settings: shell.settings, signed: false, colored: false, rolling: true
-            ).font(.visionLargeTitle)
+                settings: shell.settings, signed: false, colored: false, rolling: true, display: .largeTitle)
             if isUnitBased {
                 PortfolioPriceFreshnessCaption(holdings: holdings, shell: shell)
             } else if assetClass == .realEstate {

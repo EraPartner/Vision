@@ -313,8 +313,9 @@ public struct PlannedPaymentsView: View {
                             .tracking(1.3)
                             .foregroundStyle(theme.secondaryLabel)
                         if let monthly {
-                            MoneyText(amount: monthly.total, currency: LedgerCurrency.display(settings), settings: settings)
-                                .font(.visionCardTitle)
+                            MoneyText(
+                                amount: monthly.total, currency: LedgerCurrency.display(settings), settings: settings,
+                                display: .title2)
                         } else {
                             SkeletonBar(width: 96, height: 28)
                                 .accessibilityLabel(strings.t(.commonLoading))

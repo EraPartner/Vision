@@ -132,8 +132,7 @@ public struct NetWorthView: View {
             // currency symbol and decimals.
             MoneyText(
                 amount: data.current.netWorth, currency: currency, settings: settings, signed: false,
-                colored: false, rolling: true
-            ).font(.visionLargeTitle)
+                colored: false, rolling: true, display: .largeTitle)
             HStack {
                 MoneyText.styled(
                     MoneyText.text(data.monthlyChange, currency: currency, settings: settings),

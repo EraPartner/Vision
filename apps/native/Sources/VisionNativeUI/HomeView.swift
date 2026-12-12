@@ -158,8 +158,7 @@ public struct HomeView: View {
                 .foregroundStyle(Color(token: theme.palette.mutedForeground).opacity(0.8))
             MoneyText(
                 amount: pace.current_month.total_spending, currency: currency, settings: settings,
-                signed: false, colored: false
-            ).font(.visionLargeTitle)
+                signed: false, colored: false, display: .largeTitle)
             Text(paceDescription(pace)).font(.callout).foregroundStyle(theme.secondaryLabel)
             if pace.unconvertedCount > 0 {
                 Text(strings.tc("common.fxUnavailableTransactions", pace.unconvertedCount))
@@ -412,8 +411,7 @@ public struct HomeView: View {
             if let worth = model.netWorth, worth.hasData {
                 MoneyText(
                     amount: worth.current.netWorth, currency: currency, settings: settings, signed: false,
-                    colored: false, rolling: rollsFigures
-                ).font(Font.visionTitle1)
+                    colored: false, rolling: rollsFigures, display: .title1)
                 netWorthChange(change: worth.monthlyChange, percent: worth.monthlyChangePercent)
                     .font(.footnote).monospacedDigit()
                 if !(worth.unconvertedCurrencies ?? []).isEmpty {
@@ -525,8 +523,7 @@ public struct HomeView: View {
         return card("dashboard.statCards", hero: latestNet >= 0 ? .gain : .loss) {
             Text(strings.t(.dashboardStatLastMonthNet)).font(.body.weight(.medium)).foregroundStyle(
                 theme.secondaryLabel)
-            MoneyText(amount: net, currency: currency, settings: settings, rolling: rollsFigures).font(
-                .visionLargeTitle)
+            MoneyText(amount: net, currency: currency, settings: settings, rolling: rollsFigures, display: .largeTitle)
             Text(selected?.id ?? strings.t(.dashboardStatMostRecentMonth)).foregroundStyle(
                 theme.secondaryLabel)
             if let latest = months.last, latest.total_income > 0 {

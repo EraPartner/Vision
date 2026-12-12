@@ -54,8 +54,7 @@ struct TransactionInspectorView: View {
                 Text(verbatim: subtitle)
                     .font(.footnote)
                     .foregroundStyle(theme.secondaryLabel)
-                MoneyText(amount: row.amount, currency: row.displayCurrency, settings: settings)
-                    .font(.visionLargeTitle)
+                MoneyText(amount: row.amount, currency: row.displayCurrency, settings: settings, display: .largeTitle)
                     .strikethrough(!row.isActive)
                     .padding(.top, 4)
             }

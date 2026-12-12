@@ -631,8 +631,7 @@ struct TransactionQuickLookSheet: View {
                 onClose: { model.closeQuickLook() })
             .keyboardShortcut(.cancelAction)
             VStack(alignment: .leading, spacing: 6) {
-                MoneyText(amount: row.amount, currency: row.displayCurrency, settings: settings)
-                    .font(.visionLargeTitle)
+                MoneyText(amount: row.amount, currency: row.displayCurrency, settings: settings, display: .largeTitle)
                     .strikethrough(!row.isActive)
                     .opacity(row.isActive ? 1 : 0.5)
                 Text(row.recipient(labels))

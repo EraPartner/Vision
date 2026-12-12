@@ -137,4 +137,22 @@ import VisionNativeCore
         #expect(AIChatProse.lineHeight == CGFloat(DesignTokens.Typography.body.size) * 1.625)
         #expect(AIChatProse.lineSpacing > VisionTextRoleMetrics.lineSpacing(DesignTokens.Typography.body))
     }
+
+    // 9: the sidebar zooms as far as its column keeps 200 logical points; dialogs widen.
+    @Test func viewZoomReachesTheShellChrome() {
+        #expect(SidebarZoom.factor(zoom: 1, columnWidth: 248) == 1)
+        #expect(SidebarZoom.factor(zoom: 1.2, columnWidth: 248) == 1.2)
+        #expect(SidebarZoom.factor(zoom: 3, columnWidth: 248) == 248 / 200)
+        #expect(SidebarZoom.factor(zoom: 3, columnWidth: 150) == 1)
+        #expect(SidebarZoom.factor(zoom: 0.8, columnWidth: 248) == 0.8)
+        let base = NativeShellOverlayHost.metrics(for: .palette)
+        let zoomed = NativeShellOverlayHost.metrics(for: .palette, zoom: 2)
+        #expect(zoomed.maxWidth == base.maxWidth.map { $0 * 2 })
+    }
+
+    // 9: zoomed content reports its scaled size, so a dialog grows instead of being cropped.
+    @Test func zoomedContentReportsItsScaledSize() {
+        let host = NSHostingView(rootView: Color.clear.frame(width: 100, height: 40).shellZoom(2))
+        #expect(host.fittingSize == CGSize(width: 200, height: 80))
+    }
 }
