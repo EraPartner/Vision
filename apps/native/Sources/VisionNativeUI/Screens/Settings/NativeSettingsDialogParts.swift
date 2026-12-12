@@ -42,7 +42,7 @@ struct NativeSettingsConfirmSheet: View {
                     .keyboardShortcut(.cancelAction)
                 Button(confirmLabel, role: destructive ? .destructive : nil, action: onConfirm)
                     .buttonStyle(.visionPrimary)
-                    .keyboardShortcut(.defaultAction)
+                    .keyboardShortcut(VisionDialogAction.shortcut(role: destructive ? .destructive : nil, isDefault: nil))
             }
         }
         .visionDialogPadding()

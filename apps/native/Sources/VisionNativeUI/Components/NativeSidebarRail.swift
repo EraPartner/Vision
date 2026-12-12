@@ -53,6 +53,9 @@ struct NativeSidebarRail: View {
     let model: NativeShellModel
     /// Clearance below the traffic lights that the window's own safe area does not reserve.
     let topInset: CGFloat
+    /// The expanded sidebar's Skip to content, kept while the sidebar is collapsed.
+    var skipToContent: (() -> Void)? = nil
+    @FocusState private var skipFocused: Bool
     @Environment(\.visionTheme) private var theme
 
     var body: some View {
@@ -82,6 +85,22 @@ struct NativeSidebarRail: View {
         .overlay(alignment: .top) {
             // The titlebar strip over the rail drags the window, as over the sidebar.
             WindowDragArea().frame(height: 28).ignoresSafeArea(.container, edges: .top)
+        }
+        .overlay(alignment: .topLeading) { skipLink }
+    }
+
+    /// `layout.skipToContent`, first in keyboard order and shown only while focused; wider than
+    /// the rail, it draws over the page while it shows.
+    @ViewBuilder private var skipLink: some View {
+        if let skipToContent {
+            Button(model.strings.t(.layoutSkipToContent), action: skipToContent)
+                .buttonStyle(.visionPrimary)
+                .fixedSize()
+                .focused($skipFocused)
+                .opacity(skipFocused ? 1 : 0)
+                .allowsHitTesting(skipFocused)
+                .padding(.top, topInset + 6)
+                .padding(.leading, 6)
         }
     }
 

@@ -80,9 +80,11 @@ struct PlannedPaymentFormSheet: View {
             field("plannedForm.dueDate", error: .dueDate) {
                 VisionDateField(
                     day: form.dueDate, placeholder: strings.t(.plannedFormPickDate),
-                    invalid: form.visibleErrorKey(.dueDate) != nil, settings: settings, strings: strings,
+                    invalid: form.visibleErrorKey(.dueDate) != nil,
+                    accessibilityName: strings.t(.plannedFormDueDate), settings: settings, strings: strings,
                     calendar: model.calendar
                 ) { day in form.setDueDate(day) }
+                .focused($focused, equals: .dueDate)
             }
             field("plannedForm.recipient") {
                 RecipientPicker(pickers: pickers, value: form.recipientId, disabled: saving, strings: strings) { id in
@@ -102,8 +104,10 @@ struct PlannedPaymentFormSheet: View {
             field("plannedForm.bankAccountRequired", error: .bank) {
                 AccountPicker(
                     pickers: pickers, value: form.bankAccount, placeholder: strings.t(.plannedFormBankPlaceholder),
-                    invalid: form.visibleErrorKey(.bank) != nil, strings: strings
+                    invalid: form.visibleErrorKey(.bank) != nil,
+                    accessibilityName: strings.t(.plannedFormBankAccountRequired), strings: strings
                 ) { name, id in form.pickAccount(name: name, id: id) }
+                .focused($focused, equals: .bank)
             }
             switchGroup(
                 "plannedForm.loan", help: "plannedForm.loanDesc", isOn: $form.isLoan, disabled: false)
@@ -185,12 +189,14 @@ struct PlannedPaymentFormSheet: View {
                 field("plannedForm.loanPrincipal", error: .loanPrincipal) {
                     TextField("", text: $form.loanPrincipal)
                         .textFieldStyle(.vision)
+                        .accessibilityLabel(strings.t(.plannedFormLoanPrincipal))
                         .focused($focused, equals: .loanPrincipal)
                         .onSubmit(save)
                 }
                 field("plannedForm.loanRate", error: .loanRate) {
                     TextField("", text: $form.loanRate)
                         .textFieldStyle(.vision)
+                        .accessibilityLabel(strings.t(.plannedFormLoanRate))
                         .focused($focused, equals: .loanRate)
                         .onSubmit(save)
                 }
@@ -199,6 +205,7 @@ struct PlannedPaymentFormSheet: View {
                 field("plannedForm.loanTermMonths", error: .loanTerm) {
                     TextField("", text: $form.loanTermMonths)
                         .textFieldStyle(.vision)
+                        .accessibilityLabel(strings.t(.plannedFormLoanTermMonths))
                         .focused($focused, equals: .loanTerm)
                         .onSubmit(save)
                 }

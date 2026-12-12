@@ -175,11 +175,14 @@ struct PortfolioTransactionForm: View {
             VisionDateField(
                 day: PlannedDay(ymd: draft?[keyPath: path], calendar: .current), placeholder: strings.t(key),
                 allowClear: allowClear,
-                invalid: model.issue?.field == id, settings: shell.settings, strings: strings, calendar: .current,
+                invalid: model.issue?.field == id, accessibilityName: strings.t(key), settings: shell.settings,
+                strings: strings, calendar: .current,
                 onChange: {
                     model.tradeDraft?[keyPath: path] = $0?.ymd ?? ""
                     model.clearIssue()
-                })
+                }
+            )
+            .focused($focused, equals: id)
             if let issue = model.issue, issue.field == id {
                 Text(strings.t(issue.key)).font(.footnote).foregroundStyle(theme.destructive)
             }

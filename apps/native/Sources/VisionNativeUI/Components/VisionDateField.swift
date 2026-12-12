@@ -11,14 +11,31 @@ struct VisionDateField: View {
     var clearLabel: String?
     var invalid = false
     var disabled = false
+    /// The field's own name (Start date, Due date). Without it two empty date fields on one form
+    /// both read the placeholder, and a filled one only its day.
+    var accessibilityName: String? = nil
     let settings: NativeAppSettings
     let strings: any Localizing
     let calendar: Calendar
     let onChange: (PlannedDay?) -> Void
     @State var isOpen = false
+    /// The last typed draft could not be read and was dropped when the popover closed; the
+    /// field keeps its previous day and says so until the next change.
+    @State var rejectedDraft = false
     @Environment(\.visionTheme) var theme
 
+    /// The spoken value: the day (or the placeholder), then the invalid-format message when the
+    /// last typed draft was dropped.
+    static func spokenValue(day: String?, placeholder: String, rejection: String?) -> String {
+        [day ?? placeholder, rejection].compactMap { $0 }.joined(separator: ". ")
+    }
+
+    private var rejection: String? {
+        rejectedDraft ? strings.t(.datePickerInvalidFormat, ["format": settings.dateFormat.rawValue]) : nil
+    }
+
     var body: some View {
+        let shown = day.map { $0.text(format: settings.dateFormat) }
         Button {
             isOpen.toggle()
         } label: {
@@ -36,18 +53,31 @@ struct VisionDateField: View {
         }
         .buttonStyle(.visionOutline)
         .disabled(disabled)
+        // A tab stop like `PickerButton`, so a form's validation can move focus here; Space,
+        // Return or Down opens the calendar.
+        .focusable(!disabled)
+        .onKeyPress(keys: [.space, .return, .downArrow]) { _ in
+            isOpen = true
+            return .handled
+        }
         .overlay(
             RoundedRectangle(cornerRadius: DesignTokens.Radius.control)
-                .strokeBorder(invalid ? theme.destructive : Color.clear, lineWidth: 1)
+                .strokeBorder(invalid || rejectedDraft ? theme.destructive : Color.clear, lineWidth: 1)
         )
+        .accessibilityLabel(Text(verbatim: accessibilityName ?? placeholder))
+        .accessibilityValue(Text(verbatim: Self.spokenValue(day: shown, placeholder: placeholder, rejection: rejection)))
+        .help(rejection ?? "")
+        .onChange(of: day) { rejectedDraft = false }
         .popover(isPresented: $isOpen, arrowEdge: .bottom) {
             VisionDatePopover(
                 day: day, allowClear: allowClear, clearLabel: clearLabel ?? strings.t(.commonClear),
                 settings: settings, strings: strings, calendar: calendar,
                 onChange: { next in
+                    rejectedDraft = false
                     onChange(next)
                 },
-                close: { isOpen = false }
+                close: { isOpen = false },
+                onRejectedOnClose: { rejectedDraft = true }
             )
             .environment(\.visionTheme, theme)
         }
@@ -65,6 +95,9 @@ struct VisionDatePopover: View {
     let calendar: Calendar
     let onChange: (PlannedDay?) -> Void
     let close: () -> Void
+    /// Closing the popover with a draft that does not parse keeps the previous day; the field
+    /// then marks itself so the dropped entry is not silent.
+    var onRejectedOnClose: () -> Void = {}
     @State var draft: String
     @State var inputError = false
     @FocusState private var inputFocused: Bool
@@ -72,8 +105,10 @@ struct VisionDatePopover: View {
 
     init(
         day: PlannedDay?, allowClear: Bool, clearLabel: String, settings: NativeAppSettings, strings: any Localizing,
-        calendar: Calendar, onChange: @escaping (PlannedDay?) -> Void, close: @escaping () -> Void
+        calendar: Calendar, onChange: @escaping (PlannedDay?) -> Void, close: @escaping () -> Void,
+        onRejectedOnClose: @escaping () -> Void = {}
     ) {
+        self.onRejectedOnClose = onRejectedOnClose
         self.day = day
         self.allowClear = allowClear
         self.clearLabel = clearLabel
@@ -89,6 +124,8 @@ struct VisionDatePopover: View {
 
     private var formatted: String { day.map { $0.text(format: format) } ?? "" }
 
+    private var invalidMessage: String { strings.t(.datePickerInvalidFormat, ["format": format.rawValue]) }
+
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             VStack(alignment: .leading, spacing: 6) {
@@ -98,7 +135,7 @@ struct VisionDatePopover: View {
                 TextField(format.rawValue, text: $draft)
                     .textFieldStyle(.vision)
                     .focused($inputFocused)
-                    .onSubmit(commitDraft)
+                    .onSubmit { commitDraft() }
                     .onChange(of: draft) {
                         if inputError { inputError = false }
                     }
@@ -106,11 +143,14 @@ struct VisionDatePopover: View {
                         if !focused { commitDraft() }
                     }
                     .accessibilityLabel(strings.t(.datePickerInputLabel, ["format": format.rawValue]))
+                    .accessibilityHint(Text(verbatim: inputError ? invalidMessage : ""))
                 if inputError {
-                    Text(strings.t(.datePickerInvalidFormat, ["format": format.rawValue]))
+                    Text(invalidMessage)
                         .font(.footnote)
                         .foregroundStyle(theme.destructive)
                         .accessibilityAddTraits(.isStaticText)
+                        // The message is not where VoiceOver's cursor is (the field keeps focus).
+                        .task { AccessibilityNotification.Announcement(invalidMessage).post() }
                 }
             }
             .padding(12)
@@ -145,11 +185,14 @@ struct VisionDatePopover: View {
         .frame(width: 280)
         .onDisappear {
             // Closing the popover leaves the typed field like a blur.
-            if draft != formatted && !draft.isEmpty { commitDraft() }
+            if draft != formatted && !draft.isEmpty {
+                if !commitDraft() { onRejectedOnClose() }
+            }
         }
     }
 
-    private func commitDraft() {
+    /// Commits the typed draft; `false` when it could not be read (the error then shows).
+    @discardableResult private func commitDraft() -> Bool {
         switch AppDateInput.commit(draft, current: day, format: format, allowClear: allowClear) {
         case .keep:
             inputError = false
@@ -164,7 +207,9 @@ struct VisionDatePopover: View {
             onChange(parsed)
         case .invalid:
             inputError = true
+            return false
         }
+        return true
     }
 
     private func select(_ picked: PlannedDay) {

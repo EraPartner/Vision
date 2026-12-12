@@ -158,8 +158,7 @@ public struct HomeView: View {
                 .foregroundStyle(Color(token: theme.palette.mutedForeground).opacity(0.8))
             MoneyText(
                 amount: pace.current_month.total_spending, currency: currency, settings: settings,
-                signed: false, colored: false
-            ).font(.visionLargeTitle)
+                signed: false, colored: false, display: .largeTitle)
             Text(paceDescription(pace)).font(.callout).foregroundStyle(theme.secondaryLabel)
             if pace.unconvertedCount > 0 {
                 Text(strings.tc("common.fxUnavailableTransactions", pace.unconvertedCount))
@@ -188,6 +187,7 @@ public struct HomeView: View {
                 .frame(height: 144)
                 .accessibilityElement()
                 .accessibilityLabel(strings.t(.homeChartAria))
+                .accessibilityValue(Text(verbatim: paceChartValue(pace)))
             HStack(spacing: 16) {
                 HStack(spacing: 6) {
                     Capsule().fill(theme.primary).frame(width: 16, height: 2)
@@ -202,12 +202,40 @@ public struct HomeView: View {
                     .frame(width: 16, height: 1)
                     Text(strings.t(.homeChartTypical))
                 }
+                if Self.showsProjection(pace) {
+                    HStack(spacing: 6) {
+                        Path { path in
+                            path.move(to: .zero)
+                            path.addLine(to: CGPoint(x: 16, y: 0))
+                        }
+                        .stroke(theme.primary.opacity(0.45), style: StrokeStyle(lineWidth: 2, dash: [2, 4]))
+                        .frame(width: 16, height: 2)
+                        Text(strings.t(.homeChartProjected))
+                    }
+                }
             }
             .font(.caption)
             .foregroundStyle(theme.secondaryLabel)
             .accessibilityHidden(true)
         }
     }
+    /// The chart draws the projection only while the month is still running.
+    static func showsProjection(_ pace: HomeSpendingPace) -> Bool {
+        pace.comparison.projected_monthly_total > 0 && pace.current_month.days_elapsed < pace.current_month.days_in_month
+    }
+
+    /// The plotted values, spoken: this month so far, the typical month, and the projection.
+    private func paceChartValue(_ pace: HomeSpendingPace) -> String {
+        var parts = ["\(strings.t(.homeChartThisMonth)): \(money(pace.current_month.total_spending))"]
+        if pace.past_6_months.avg_monthly_spending > 0 {
+            parts.append("\(strings.t(.homeChartTypical)): \(money(pace.past_6_months.avg_monthly_spending))")
+        }
+        if Self.showsProjection(pace) {
+            parts.append("\(strings.t(.homeChartProjected)): \(money(pace.comparison.projected_monthly_total))")
+        }
+        return parts.joined(separator: ", ")
+    }
+
     private var monthName: String {
         let locale = LanguageLocale.locale(strings.language)
         let format = FormatterCache.shared("home.monthName|\(locale.identifier)") { () -> DateFormatter in
@@ -383,8 +411,7 @@ public struct HomeView: View {
             if let worth = model.netWorth, worth.hasData {
                 MoneyText(
                     amount: worth.current.netWorth, currency: currency, settings: settings, signed: false,
-                    colored: false, rolling: rollsFigures
-                ).font(Font.visionTitle1)
+                    colored: false, rolling: rollsFigures, display: .title1)
                 netWorthChange(change: worth.monthlyChange, percent: worth.monthlyChangePercent)
                     .font(.footnote).monospacedDigit()
                 if !(worth.unconvertedCurrencies ?? []).isEmpty {
@@ -496,8 +523,7 @@ public struct HomeView: View {
         return card("dashboard.statCards", hero: latestNet >= 0 ? .gain : .loss) {
             Text(strings.t(.dashboardStatLastMonthNet)).font(.body.weight(.medium)).foregroundStyle(
                 theme.secondaryLabel)
-            MoneyText(amount: net, currency: currency, settings: settings, rolling: rollsFigures).font(
-                .visionLargeTitle)
+            MoneyText(amount: net, currency: currency, settings: settings, rolling: rollsFigures, display: .largeTitle)
             Text(selected?.id ?? strings.t(.dashboardStatMostRecentMonth)).foregroundStyle(
                 theme.secondaryLabel)
             if let latest = months.last, latest.total_income > 0 {
@@ -558,7 +584,9 @@ public struct HomeView: View {
                     routeRow(
                         AccountKinds.label(account), route: .accountDetail(account.id, since: nil),
                         subtitle: AccountProvenance.text(account, settings: settings, strings: strings),
-                        trailing: money(account.computedBalance ?? 0, currency: account.currency))
+                        trailing: money(account.computedBalance ?? 0, currency: account.currency),
+                        // The web widget marks an overdrawn balance as a loss.
+                        trailingIsLoss: (account.computedBalance ?? 0) < 0)
                     if let drift = AccountDrift.of(
                         account, today: VisionFormat.appDate(Date(), format: .isoDate), settings: settings,
                         strings: strings)
@@ -831,7 +859,8 @@ public struct HomeView: View {
     }
     private func routeRow(
         _ title: String, route: Destination, subtitle: String? = nil, trailing: String? = nil,
-        amount: (Decimal, CurrencyCode)? = nil, signed: Bool = true, colored: Bool = true, symbol: String? = nil
+        amount: (Decimal, CurrencyCode)? = nil, signed: Bool = true, colored: Bool = true, symbol: String? = nil,
+        trailingIsLoss: Bool = false
     ) -> some View {
         Button {
             navigate(route)
@@ -851,7 +880,7 @@ public struct HomeView: View {
                         amount: amount.0, currency: amount.1, settings: settings, signed: signed, colored: colored
                     ).fontWeight(.medium)
                 } else if let trailing {
-                    Text(trailing).monospacedDigit().foregroundStyle(theme.secondaryLabel)
+                    Text(trailing).monospacedDigit().foregroundStyle(trailingIsLoss ? theme.loss : theme.secondaryLabel)
                 }
                 Image(systemName: "chevron.right").font(.caption).foregroundStyle(theme.tertiaryLabel)
             }
@@ -1061,8 +1090,10 @@ struct HomeIncomeSpendingBar: View {
         VStack(alignment: .leading, spacing: 6) {
             Text(strings.t(.dashboardStatIncomeVsSpending)).font(.footnote).foregroundStyle(theme.secondaryLabel)
             GeometryReader { geometry in
-                HStack(spacing: 0) {
-                    Rectangle().fill(theme.gain).frame(width: geometry.size.width * fraction)
+                // A 2 pt gap of card colour parts the two fills: gain and loss alone differ by
+                // about 1.03:1 in luminance, so hue was the only cue.
+                HStack(spacing: 2) {
+                    Rectangle().fill(theme.gain).frame(width: max(0, geometry.size.width * fraction - 1))
                     Rectangle().fill(theme.loss)
                 }
             }
@@ -1076,6 +1107,14 @@ struct HomeIncomeSpendingBar: View {
                     "\(strings.t(.dashboardStatIncome)): \(amount(income)) (\(percent(incomeShare)))",
                     "\(strings.t(.dashboardStatSpending)): \(amount(spending)) (\(percent(spendingShare)))",
                 ].joined(separator: "; "))
+            // The shares in words under each end of the bar, so the split does not rest on colour.
+            HStack {
+                Text(verbatim: "\(strings.t(.dashboardStatIncome)) \(percent(incomeShare))")
+                Spacer(minLength: 8)
+                Text(verbatim: "\(strings.t(.dashboardStatSpending)) \(percent(spendingShare))")
+            }
+            .font(.caption).monospacedDigit().foregroundStyle(theme.secondaryLabel)
+            .accessibilityHidden(true)
         }
     }
 

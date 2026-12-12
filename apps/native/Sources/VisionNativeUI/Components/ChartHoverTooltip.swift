@@ -77,33 +77,37 @@ struct ChartHoverTooltip: View {
             anchor: anchor, size: size, visible: Self.visibleArea(bounds: bounds, scrollVisible: scrollVisible))
         VStack(alignment: .leading, spacing: 6) {
             if let title, !title.isEmpty {
+                // Normal case: an uppercased, tracked date or series title was hard to read.
                 Text(title)
-                    .font(.caption2.weight(.medium))
-                    .tracking(1.3)
-                    .textCase(.uppercase)
-                    .foregroundStyle(Color(token: theme.palette.mutedForeground).opacity(0.8))
+                    .font(.caption.weight(.medium))
+                    .foregroundStyle(Color(token: theme.palette.mutedForeground))
+                    .fixedSize(horizontal: false, vertical: true)
             }
             VStack(alignment: .leading, spacing: 4) {
                 ForEach(items) { item in
-                    HStack(spacing: 12) {
-                        HStack(spacing: 8) {
+                    // The amount keeps its full width; a long label wraps beside it instead.
+                    HStack(alignment: .firstTextBaseline, spacing: 12) {
+                        HStack(alignment: .firstTextBaseline, spacing: 8) {
                             if let color = item.color {
                                 Circle().fill(color).frame(width: 8, height: 8).accessibilityHidden(true)
                             }
                             Text(item.label).foregroundStyle(theme.foreground.opacity(0.8))
+                                .lineLimit(3)
+                                .fixedSize(horizontal: false, vertical: true)
                         }
                         Spacer(minLength: 0)
                         Text(item.value).fontWeight(.medium).monospacedDigit().foregroundStyle(theme.foreground)
+                            .lineLimit(1)
+                            .fixedSize()
+                            .layoutPriority(1)
                     }
-                    .lineLimit(1)
                 }
             }
         }
         .font(.footnote)
         .padding(.horizontal, 12)
         .padding(.vertical, 8)
-        .frame(minWidth: 140, maxWidth: 260, alignment: .leading)
-        .fixedSize()
+        .modifier(ChartTooltipWidth())
         .background(surface)
         .onGeometryChange(for: CGSize.self) { $0.size } action: { size = $0 }
         .offset(x: origin.x, y: origin.y)
@@ -141,5 +145,31 @@ struct ChartHoverTooltip: View {
                 .shadow(
                     color: Color(token: theme.palette.glassShadow, opacity: theme.isDark ? 0.25 : 0.1), radius: 14, y: 12)
         }
+    }
+}
+
+/// The tooltip's width: its ideal width between 140 and 260 pt, with the height it needs at that
+/// width, so long labels wrap inside the box instead of overflowing it.
+private struct ChartTooltipWidth: ViewModifier {
+    func body(content: Content) -> some View {
+        ChartTooltipWidthLayout { content }
+    }
+}
+
+struct ChartTooltipWidthLayout: Layout {
+    static let minimum: CGFloat = 140
+    static let maximum: CGFloat = 260
+
+    static func width(ideal: CGFloat) -> CGFloat { min(maximum, max(minimum, ideal)) }
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        guard let content = subviews.first else { return .zero }
+        let width = Self.width(ideal: content.sizeThatFits(.unspecified).width)
+        return CGSize(width: width, height: content.sizeThatFits(ProposedViewSize(width: width, height: nil)).height)
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        subviews.first?.place(
+            at: bounds.origin, proposal: ProposedViewSize(width: bounds.width, height: bounds.height))
     }
 }

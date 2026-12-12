@@ -97,9 +97,9 @@ private struct VisionSwitchControl: View {
                 .shadow(color: theme.primary.opacity(isOn ? 0.4 : 0), radius: 5, y: 2)
             // `inset 0 1px 2px foreground/0.08`
             visionInsetTopEdge(track, color: theme.foreground.opacity(0.08))
-            if isOn {
-                track.strokeBorder(theme.primary.opacity(0.6), lineWidth: VisionControlMetrics.borderWidth)
-            }
+            // The off track's edge at 3:1 on the card; the tint alone was about 1.2:1.
+            track.strokeBorder(
+                isOn ? theme.primary.opacity(0.6) : theme.controlBoundary, lineWidth: VisionControlMetrics.borderWidth)
             thumb
         }
         .frame(width: VisionToggleMetrics.switchWidth, height: VisionToggleMetrics.switchHeight)
@@ -165,7 +165,7 @@ private struct VisionCheckboxControl: View {
     private var border: Color {
         if isOn { return theme.primary }
         if hovering && isEnabled { return theme.primary.opacity(0.6) }
-        return Color(token: theme.palette.input, opacity: 0.8)
+        return theme.controlBoundary
     }
 }
 
@@ -209,7 +209,7 @@ private struct VisionRadioControl: View {
     private var border: Color {
         if isOn { return theme.primary }
         if hovering && isEnabled { return theme.primary.opacity(0.6) }
-        return Color(token: theme.palette.input, opacity: 0.8)
+        return theme.controlBoundary
     }
 }
 

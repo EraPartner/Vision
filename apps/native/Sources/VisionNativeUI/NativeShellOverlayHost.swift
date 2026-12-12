@@ -19,6 +19,16 @@ struct NativeShellOverlayHost: View {
 
     /// The dialog geometry of an overlay. Settings is `DashboardSettingsDialog`'s `max-w-4xl`,
     /// `h-[82vh]`, `p-0 gap-0`; the others size and pad themselves.
+    /// `metrics(for:)` at a View Zoom factor: the panel's width cap and padding grow with the
+    /// zoomed content (audit 9).
+    nonisolated static func metrics(for kind: NativeShellOverlayKind?, zoom: Double) -> VisionDialogMetrics {
+        var metrics = metrics(for: kind)
+        let factor = zoom.isFinite ? min(PageZoom.maximumFactor, max(PageZoom.minimumFactor, zoom)) : 1
+        metrics.maxWidth = metrics.maxWidth.map { $0 * CGFloat(factor) }
+        metrics.padding *= CGFloat(factor)
+        return metrics
+    }
+
     nonisolated static func metrics(for kind: NativeShellOverlayKind?) -> VisionDialogMetrics {
         switch kind {
         case .some(.settings):

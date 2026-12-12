@@ -53,7 +53,12 @@ struct NativeTopbar: View {
     /// under them already takes its own width of it.
     /// The traffic lights end about 74 pt in (`trafficLightPosition` x 20); the trigger keeps a
     /// 12 pt gap after them.
-    private static let trafficLightsWidth: CGFloat = 86 - NativeSidebarRail.width
+    /// The rail grows with View Zoom, so the room left beside it shrinks.
+    private var trafficLightsWidth: CGFloat {
+        max(0, 86 - NativeSidebarRail.width * ShellZoomLayout.clamped(model.pageZoom))
+    }
+    /// The inline title zooms with the page (audit 9) as far as the fixed-height bar holds it.
+    static let maximumTitleZoom = 2.5
 
     var body: some View {
         HStack(spacing: 0) {
@@ -66,6 +71,7 @@ struct NativeTopbar: View {
                     .foregroundStyle(theme.foreground)
                     .lineLimit(1)
                     .truncationMode(.tail)
+                    .shellZoom(min(model.pageZoom, Self.maximumTitleZoom))
                     .opacity(scrolled ? 1 : 0)
                     .offset(y: scrolled ? 0 : 4)
                     .allowsHitTesting(false)
@@ -74,7 +80,7 @@ struct NativeTopbar: View {
             Spacer(minLength: 0)
         }
         // `px-4`.
-        .padding(.leading, model.isSidebarVisible ? 16 : Self.trafficLightsWidth)
+        .padding(.leading, model.isSidebarVisible ? 16 : trafficLightsWidth)
         .padding(.trailing, 16)
         .frame(height: height)
         .frame(maxWidth: .infinity)

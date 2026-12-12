@@ -80,8 +80,50 @@ import Testing
         // tokens.css `:root` and skin-v2.css `:root.skin-v2`.
         #expect(selection.gain == HSLColor(hue: 36, saturation: 74, lightness: 33))
         selection.colorblindGainLoss = true
-        #expect(selection.gain == HSLColor(hue: 162, saturation: 84, lightness: 30))
+        // Darkened from 30 % to 27 % for 4.5:1 text contrast (frontend audit 2026-12-12, #3).
+        #expect(selection.gain == HSLColor(hue: 162, saturation: 84, lightness: 27))
         #expect(selection.loss == selection.palette.colorblindLoss)
+    }
+
+    /// Frontend audit 2026-12-12, #5: control edges reach 3:1 on the card, and no darker than needed.
+    @Test(arguments: ThemeVariant.allCases)
+    func controlBoundariesMeetNonTextContrast(_ variant: ThemeVariant) {
+        for appearance in [ThemeAppearance.light, .dark] {
+            let palette = DesignTokens.palette(variant, appearance)
+            let alpha = palette.controlBoundaryAlpha
+            #expect(alpha > 0 && alpha < 1, "\(variant) \(appearance)")
+            #expect(ThemeContrast.ratio(palette.foreground, palette.card) >= 3, "\(variant) \(appearance)")
+        }
+    }
+
+    @Test func defaultLightControlEdgeIsHalfTheLabelColour() {
+        // sRGB blend of the label colour over the white card: 0.46 is the first hundredth at 3:1.
+        #expect(DesignTokens.palette(.default, .light).controlBoundaryAlpha == 0.46)
+    }
+
+    /// Frontend audit 2026-12-12, #3: every gain and loss colour, with and without the colourblind
+    /// skin, reads at 4.5:1 or more on its palette's card and page background.
+    @Test(arguments: ThemeVariant.allCases)
+    func gainAndLossColoursMeetTextContrast(_ variant: ThemeVariant) {
+        func luminance(_ color: HSLColor) -> Double {
+            func linear(_ value: Double) -> Double {
+                value <= 0.03928 ? value / 12.92 : pow((value + 0.055) / 1.055, 2.4)
+            }
+            let rgb = color.rgb
+            return 0.2126 * linear(rgb.red) + 0.7152 * linear(rgb.green) + 0.0722 * linear(rgb.blue)
+        }
+        func contrast(_ first: HSLColor, _ second: HSLColor) -> Double {
+            let (a, b) = (luminance(first), luminance(second))
+            return (max(a, b) + 0.05) / (min(a, b) + 0.05)
+        }
+        for appearance in [ThemeAppearance.light, .dark] {
+            let palette = DesignTokens.palette(variant, appearance)
+            for color in [palette.gain, palette.loss, palette.colorblindGain, palette.colorblindLoss] {
+                for surface in [palette.card, palette.background] {
+                    #expect(contrast(color, surface) >= 4.5, "\(variant) \(appearance) \(color) on \(surface)")
+                }
+            }
+        }
     }
 
     @Test func todaysColoursAreKept() {

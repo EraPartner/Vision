@@ -1,3 +1,4 @@
+import AppKit
 import CoreText
 import SwiftUI
 import VisionNativeCore
@@ -32,6 +33,9 @@ nonisolated enum VisionFonts {
         }
         return available
     }
+
+    /// Whether a bundled face registered (registering the files on first use).
+    nonisolated static func isAvailable(_ name: String) -> Bool { registered.contains(name) }
 
     /// `type-large-title`, `type-title-1/2/3`: Fraunces 600 at the web size, scaled with
     /// Dynamic Type relative to `style`.
@@ -95,4 +99,35 @@ extension Font {
     static var visionTitle3: Font { VisionFonts.display(17, relativeTo: .title3) }
     /// `type-title-2`: `CardTitle`'s default.
     static var visionCardTitle: Font { VisionFonts.display(20, relativeTo: .title2) }
+}
+
+/// The parts of a `type-*` role that a `Font` cannot carry: tracking (`letter-spacing`, in em) and
+/// the extra leading that brings a line up to the role's `line-height`.
+nonisolated enum VisionTextRoleMetrics {
+    /// `letter-spacing` in points.
+    static func tracking(_ style: TypeStyle) -> CGFloat { CGFloat(style.tracking * style.size) }
+
+    /// Extra space between lines: the role's line height less the face's natural line height
+    /// (ascent + descent + leading of the bundled face, else the system font), never negative.
+    static func lineSpacing(_ style: TypeStyle) -> CGFloat {
+        max(0, CGFloat(style.lineHeight) - naturalLineHeight(style))
+    }
+
+    /// The line height the face gives on its own: ascent + descent + leading.
+    static func naturalLineHeight(_ style: TypeStyle) -> CGFloat {
+        let size = CGFloat(style.size)
+        let name = style.face == .display ? VisionFonts.displayName : VisionFonts.bodyFaceName(weight: style.weight)
+        let bundled = VisionFonts.isAvailable(name) ? NSFont(name: name, size: size) : nil
+        let font = bundled ?? NSFont.systemFont(ofSize: size)
+        return font.ascender - font.descender + font.leading
+    }
+}
+
+extension View {
+    /// Applies a whole `type-*` role: face, size and weight, tracking, and line height.
+    func visionTextRole(_ style: TypeStyle, relativeTo textStyle: Font.TextStyle) -> some View {
+        font(VisionFonts.font(style, relativeTo: textStyle))
+            .tracking(VisionTextRoleMetrics.tracking(style))
+            .lineSpacing(VisionTextRoleMetrics.lineSpacing(style))
+    }
 }

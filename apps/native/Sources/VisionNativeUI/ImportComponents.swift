@@ -254,6 +254,7 @@ struct ImportCustomSetup: View {
                         )
                         .textFieldStyle(.vision)
                         .frame(maxWidth: 120)
+                        .accessibilityLabel(strings.t(.importPageSkipRows))
                         Stepper(
                             strings.t(.importPageSkipRows),
                             value: Binding(get: { model.config.skipRows }, set: { model.config.skipRows = max(0, $0) }),
@@ -291,6 +292,7 @@ struct ImportCustomSetup: View {
                     if headers.isEmpty {
                         TextField(strings.t(field.placeholderKey), text: binding(field.keyPath))
                             .textFieldStyle(.vision)
+                            .accessibilityLabel(strings.t(field.labelKey))
                     } else {
                         VisionSelect(
                             selection: binding(field.keyPath),
@@ -408,6 +410,8 @@ struct ImportHeadersPanel: View {
                             Text(verbatim: cell.isEmpty ? "—" : cell)
                                 .lineLimit(1)
                                 .frame(maxWidth: 140, alignment: .leading)
+                                // A long cell is cut at 140 pt; the pointer reveals all of it.
+                                .help(cell)
                                 .foregroundStyle(isMapped ? theme.foreground : theme.secondaryLabel)
                         }
                     }
@@ -579,8 +583,11 @@ struct ImportHistoryCard: View {
                     Text(verbatim: summary)
                         .font(.footnote)
                         .foregroundStyle(theme.destructive)
-                        .lineLimit(1)
-                        .frame(maxWidth: 320, alignment: .leading)
+                        // Up to three lines, then the pointer shows the rest.
+                        .lineLimit(3)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .frame(maxWidth: 420, alignment: .leading)
+                        .help(summary)
                 }
             }
             Spacer(minLength: 8)
@@ -591,6 +598,7 @@ struct ImportHistoryCard: View {
                     Label(strings.t(.importHistoryResumeReview), systemImage: "doc.text.magnifyingglass")
                 }
                 .buttonStyle(.vision(.ghost, size: .sm))
+                .accessibilityLabel(Text(verbatim: "\(strings.t(.importHistoryResumeReview)): \(batch.title(strings))"))
             }
             if batch.canRollBack {
                 let rolling = model.rollingBack.contains(batch.id)
@@ -608,6 +616,7 @@ struct ImportHistoryCard: View {
                 }
                 .buttonStyle(.vision(.ghost, size: .sm))
                 .disabled(rolling)
+                .accessibilityLabel(Text(verbatim: "\(strings.t(.importHistoryRollback)): \(batch.title(strings))"))
             }
         }
         .padding(.vertical, 10)

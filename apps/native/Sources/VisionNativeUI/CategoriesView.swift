@@ -130,6 +130,7 @@ struct CategoryTreeRowView: View {
     let isExpanded: Bool
     let strings: any Localizing
     @Environment(\.visionTheme) private var theme
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     private var node: OpenAPI.CategoryNode { row.node }
     private var label: String { CategoryTree.pathLabel(node) }
@@ -138,7 +139,7 @@ struct CategoryTreeRowView: View {
         HStack(spacing: 8) {
             if row.isBranch {
                 Button {
-                    withAnimation(.snappy) { model.toggleExpanded(node.id) }
+                    withAnimation(reduceMotion ? nil : .snappy) { model.toggleExpanded(node.id) }
                 } label: {
                     Image(systemName: "chevron.right")
                         .imageScale(.small)
@@ -150,7 +151,7 @@ struct CategoryTreeRowView: View {
                 .foregroundStyle(theme.secondaryLabel)
                 .accessibilityLabel(
                     "\(strings.t(isExpanded ? "categoriesPage.collapseAll" : "categoriesPage.expandAll")): \(label)")
-                .accessibilityValue(Text(verbatim: isExpanded ? "expanded" : "collapsed"))
+                .accessibilityValue(Text(verbatim: VisionDisclosureState.spoken(expanded: isExpanded, strings: strings)))
             } else {
                 Color.clear
                     .frame(width: 20, height: 20)

@@ -54,8 +54,7 @@ struct TransactionInspectorView: View {
                 Text(verbatim: subtitle)
                     .font(.footnote)
                     .foregroundStyle(theme.secondaryLabel)
-                MoneyText(amount: row.amount, currency: row.displayCurrency, settings: settings)
-                    .font(.visionLargeTitle)
+                MoneyText(amount: row.amount, currency: row.displayCurrency, settings: settings, display: .largeTitle)
                     .strikethrough(!row.isActive)
                     .padding(.top, 4)
             }
@@ -294,7 +293,8 @@ struct TransactionInspectorView: View {
             }
         case .bank:
             AccountPicker(
-                pickers: model.pickers, value: inspector.editingValue, placeholder: label, strings: strings
+                pickers: model.pickers, value: inspector.editingValue, placeholder: label, accessibilityName: label,
+                strings: strings
             ) { name, id in
                 inspector.editingValue = name
                 inspector.editingAccountId = id

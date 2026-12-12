@@ -10,6 +10,7 @@ public struct AccountsView: View {
     private let model: AccountsModel
     private let shell: NativeShellModel
     @Environment(\.visionTheme) private var theme
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     public init(model: AccountsModel, shell: NativeShellModel) {
         self.model = model
@@ -153,7 +154,7 @@ public struct AccountsView: View {
         VStack(alignment: .leading, spacing: 8) {
             HStack(alignment: .firstTextBaseline) {
                 Button {
-                    withAnimation(.snappy) { model.archivedOpen.toggle() }
+                    withAnimation(reduceMotion ? nil : .snappy) { model.archivedOpen.toggle() }
                 } label: {
                     HStack(spacing: 6) {
                         Image(systemName: "chevron.right")
@@ -166,8 +167,10 @@ public struct AccountsView: View {
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
-                .accessibilityLabel(strings.t(.accountsGroupArchived))
-                .accessibilityValue(Text(verbatim: String(group.accounts.count)))
+                .accessibilityLabel(
+                    Text(verbatim: "\(strings.t(.accountsGroupArchived)) (\(group.accounts.count))"))
+                .accessibilityValue(
+                    Text(verbatim: VisionDisclosureState.spoken(expanded: model.archivedOpen, strings: strings)))
                 Spacer()
                 AccountSubtotalText(subtotal: model.subtotal(group), currency: model.displayCurrency, strings: strings, settings: settings)
             }
@@ -251,6 +254,13 @@ struct AccountHubRow: View {
             }
             .contentShape(Rectangle())
             .onTapGesture { model.openDetail(account) }
+            // A tab stop with the system focus ring: Return or Space opens the details, as a
+            // click does (the drift chip inside stays its own button).
+            .focusable(interactions: .activate)
+            .onKeyPress(keys: [.return, .space]) { _ in
+                model.openDetail(account)
+                return .handled
+            }
             .accessibilityElement(children: .contain)
             .accessibilityAddTraits(.isButton)
             .accessibilityLabel(label)

@@ -44,7 +44,7 @@ public struct NativeOnboardingView: View {
             footer
         }
         // The web wizard is `DialogContent sm:max-w-2xl` (672 pt).
-        .frame(width: 672, height: 650)
+        .visionDialogFrame(width: 672, height: 650)
         .background(theme.background)
         .environment(\.nativeNoticeCenter, shell.notices)
         .accessibilityLabel(strings.t(.onboardingWizardTitle))

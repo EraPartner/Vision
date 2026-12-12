@@ -79,12 +79,12 @@ struct ResearchCompareCorrelationView: View {
                                 ResearchCompareSymbolLabel(symbol: symbol, index: index).gridColumnAlignment(.leading)
                                 ForEach(data.symbols.indices, id: \.self) { column in
                                     let value = data.correlation[index][column]
-                                    Text(ResearchCompareStyle.fixed(value)).monospacedDigit().font(.callout)
+                                    Text(ResearchCompareStyle.fixed(value, locale: shell.settings.numberFormat.locale)).monospacedDigit().font(.callout)
                                         .frame(minWidth: 64).padding(10)
                                         .background(heat(value), in: RoundedRectangle(cornerRadius: 7))
                                         .accessibilityLabel(
                                             symbol + " / " + data.symbols[column] + ": "
-                                                + ResearchCompareStyle.fixed(value))
+                                                + ResearchCompareStyle.fixed(value, locale: shell.settings.numberFormat.locale))
                                 }
                             }
                         }
@@ -211,7 +211,7 @@ struct ResearchCompareFundamentalsView: View {
             let text = ResearchCompareStyle.compact(value)
             guard value != nil, let currency else { return text }
             return text + " " + currency
-        default: return ResearchCompareStyle.fixed(value)
+        default: return ResearchCompareStyle.fixed(value, locale: shell.settings.numberFormat.locale)
         }
     }
 }
