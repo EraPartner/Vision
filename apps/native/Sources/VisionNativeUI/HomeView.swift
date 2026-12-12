@@ -188,6 +188,7 @@ public struct HomeView: View {
                 .frame(height: 144)
                 .accessibilityElement()
                 .accessibilityLabel(strings.t(.homeChartAria))
+                .accessibilityValue(Text(verbatim: paceChartValue(pace)))
             HStack(spacing: 16) {
                 HStack(spacing: 6) {
                     Capsule().fill(theme.primary).frame(width: 16, height: 2)
@@ -202,12 +203,40 @@ public struct HomeView: View {
                     .frame(width: 16, height: 1)
                     Text(strings.t(.homeChartTypical))
                 }
+                if Self.showsProjection(pace) {
+                    HStack(spacing: 6) {
+                        Path { path in
+                            path.move(to: .zero)
+                            path.addLine(to: CGPoint(x: 16, y: 0))
+                        }
+                        .stroke(theme.primary.opacity(0.45), style: StrokeStyle(lineWidth: 2, dash: [2, 4]))
+                        .frame(width: 16, height: 2)
+                        Text(strings.t(.homeChartProjected))
+                    }
+                }
             }
             .font(.caption)
             .foregroundStyle(theme.secondaryLabel)
             .accessibilityHidden(true)
         }
     }
+    /// The chart draws the projection only while the month is still running.
+    static func showsProjection(_ pace: HomeSpendingPace) -> Bool {
+        pace.comparison.projected_monthly_total > 0 && pace.current_month.days_elapsed < pace.current_month.days_in_month
+    }
+
+    /// The plotted values, spoken: this month so far, the typical month, and the projection.
+    private func paceChartValue(_ pace: HomeSpendingPace) -> String {
+        var parts = ["\(strings.t(.homeChartThisMonth)): \(money(pace.current_month.total_spending))"]
+        if pace.past_6_months.avg_monthly_spending > 0 {
+            parts.append("\(strings.t(.homeChartTypical)): \(money(pace.past_6_months.avg_monthly_spending))")
+        }
+        if Self.showsProjection(pace) {
+            parts.append("\(strings.t(.homeChartProjected)): \(money(pace.comparison.projected_monthly_total))")
+        }
+        return parts.joined(separator: ", ")
+    }
+
     private var monthName: String {
         let locale = LanguageLocale.locale(strings.language)
         let format = FormatterCache.shared("home.monthName|\(locale.identifier)") { () -> DateFormatter in

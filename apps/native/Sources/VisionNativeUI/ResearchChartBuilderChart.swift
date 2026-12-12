@@ -1,3 +1,4 @@
+import AppKit
 import SwiftUI
 import VisionNativeCore
 
@@ -43,11 +44,25 @@ struct ResearchChartBuilderChart: View {
             rows: rows, marks: marks, logLeft: logLeft, oscillator: oscillator, references: referenceLines)
         VStack(alignment: .leading, spacing: 10) {
             GeometryReader { geometry in
-                let plot = CGRect(
-                    x: 58, y: 12, width: max(1, geometry.size.width - (hasRight ? 116 : 72)),
-                    height: max(1, geometry.size.height - 48))
                 let left = geometryNow.left
                 let right = geometryNow.right
+                // The gutters fit the widest tick label (a fixed 58 pt cut `1,234,567,890`).
+                let leftGutter = ResearchChartBuilderGutter.width(
+                    (0...4).map {
+                        ResearchChartBuilderChartText.tick(
+                            left.tick(Double($0) / 4), left: true, rebased: isRebased, oscillator: kind, settings: settings)
+                    })
+                let rightGutter =
+                    showsRight
+                    ? ResearchChartBuilderGutter.width(
+                        (0...4).map {
+                            ResearchChartBuilderChartText.tick(
+                                right.tick(Double($0) / 4), left: false, rebased: isRebased, oscillator: kind,
+                                settings: settings)
+                        }) : 14
+                let plot = CGRect(
+                    x: leftGutter, y: 12, width: max(1, geometry.size.width - leftGutter - rightGutter),
+                    height: max(1, geometry.size.height - 48))
                 ZStack(alignment: .topLeading) {
                     ResearchChartBuilderMarkLayer(
                         rows: rows, marks: marks, left: left, right: right, plot: plot, gain: theme.gain,
@@ -174,7 +189,12 @@ struct ResearchChartBuilderChart: View {
             }.frame(height: height).focusable().focused($focused).chartFocusRing(focused)
                 .onKeyPress(phases: .down) { press in
                     if oscillator != nil, press.modifiers.contains(.shift) { return .ignored }
-                    return ChartKeyboard.handle(press, scrub: &scrub, selected: &selected, count: rows.count)
+                    let result = ChartKeyboard.handle(press, scrub: &scrub, selected: &selected, count: rows.count)
+                    // The tooltip is not where VoiceOver is: speak the row the keys moved to.
+                    if case .handled = result, let selected, rows.indices.contains(selected) {
+                        AccessibilityNotification.Announcement(spokenRow(rows[selected])).post()
+                    }
+                    return result
                 }
                 .onChange(of: focused) { _, value in
                     if !value {
@@ -211,6 +231,11 @@ struct ResearchChartBuilderChart: View {
         Decimal(number).formatted(
             Decimal.FormatStyle(locale: shell.settings.numberFormat.locale).precision(.fractionLength(0...2)))
     }
+    /// The selected row as one sentence: its date, then each series and value.
+    private func spokenRow(_ row: AnalysisRow) -> String {
+        ([tooltipTitle(row)].compactMap { $0 } + tooltipItems(row).map { "\($0.label) \($0.value)" })
+            .joined(separator: ", ")
+    }
     private func tooltipTitle(_ row: AnalysisRow) -> String? {
         row["time"]?.decimalValue.map {
             VisionFormat.appDate(
@@ -225,7 +250,7 @@ struct ResearchChartBuilderChart: View {
                 value: oscillator == nil
                     ? value.formatted(
                         Decimal.FormatStyle(locale: shell.settings.numberFormat.locale).precision(
-                            .fractionLength(0...2))) : ResearchCompareStyle.fixed(value, digits: 2),
+                            .fractionLength(0...2))) : ResearchCompareStyle.fixed(value, digits: 2, locale: shell.settings.numberFormat.locale),
                 color: mark.color)
         }
     }
@@ -359,11 +384,23 @@ private struct ResearchChartBuilderMarkLayer: View, Equatable {
     }
 }
 
+/// The width of an axis gutter: the widest tick label at `.caption2` plus its 7 pt gap and a
+/// margin, never under the 58 pt the chart used before.
+enum ResearchChartBuilderGutter {
+    static let minimum: CGFloat = 58
+    static func width(_ labels: [String]) -> CGFloat {
+        let font = NSFont.systemFont(ofSize: NSFont.preferredFont(forTextStyle: .caption2).pointSize)
+        let widest = labels.map { ($0 as NSString).size(withAttributes: [.font: font]).width }.max() ?? 0
+        return max(minimum, ceil(widest) + 14)
+    }
+}
+
 private enum ResearchChartBuilderChartText {
     static func tick(_ value: Double, left: Bool, rebased: Bool, oscillator: ResearchChartOscillator?, settings: NativeAppSettings)
         -> String
     {
-        if oscillator != nil { return ResearchCompareStyle.fixed(Decimal(value), digits: oscillator == .rsi ? 0 : 2) }
+        if oscillator != nil { return ResearchCompareStyle.fixed(
+            Decimal(value), digits: oscillator == .rsi ? 0 : 2, locale: settings.numberFormat.locale) }
         return Decimal(value).formatted(
             Decimal.FormatStyle(locale: settings.numberFormat.locale).precision(
                 .fractionLength(0...(left && rebased ? 0 : 3))))

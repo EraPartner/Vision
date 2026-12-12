@@ -59,8 +59,12 @@ public struct ShellRootView: View {
         HStack(spacing: 0) {
             if !model.isSidebarVisible {
                 // The rail's first button starts below the lowered traffic lights (bottom edge 34 pt).
-                NativeSidebarRail(model: model, topInset: max(0, 48 - titlebarSafeInset))
-                    .modifier(PageModalSidebarScrim(active: pageModalOpen))
+                NativeSidebarRail(
+                    model: model, topInset: max(0, 48 - titlebarSafeInset),
+                    skipToContent: isNativeDetail ? { contentFocused = true } : nil
+                )
+                .modifier(NativeShellKeyHandler(model: model))
+                .modifier(PageModalSidebarScrim(active: pageModalOpen))
                     .environment(\.colorScheme, theme.colorScheme)
             }
             pageColumn(theme)
@@ -200,6 +204,8 @@ public struct ShellRootView: View {
         let theme = VisionTheme(selection: model.theme)
         NavigationSplitView(columnVisibility: $columnVisibility) {
             NativeSidebar(model: model, skipToContent: isNativeDetail ? { contentFocused = true } : nil)
+                // ⌘K and the other shell shortcuts also answer while focus is in the sidebar.
+                .modifier(NativeShellKeyHandler(model: model))
                 // A page's dialog or sheet dims and blurs the sidebar too, as the web overlay
                 // covers the whole window; shell overlays already cover it themselves.
                 .modifier(PageModalSidebarScrim(active: pageModalOpen))
@@ -819,6 +825,24 @@ struct NativeDetailStack: View {
     }
 }
 
+/// The shell's keyboard shortcuts (⌘K, ⌘/, G-sequences, history keys) for the views focus can
+/// be in: the screen, the sidebar and the collapsed rail.
+struct NativeShellKeyHandler: ViewModifier {
+    let model: NativeShellModel
+
+    func body(content: Content) -> some View {
+        content.onKeyPress(phases: .down) { press in
+            let modifiers = press.modifiers
+            let handled = model.handleKey(
+                press.characters, command: modifiers.contains(.command), control: modifiers.contains(.control),
+                option: modifiers.contains(.option), shift: modifiers.contains(.shift),
+                // A focused TextField or TextEditor edits through an NSText field editor.
+                typing: NSApp.keyWindow?.firstResponder is NSText)
+            return handled ? .handled : .ignored
+        }
+    }
+}
+
 struct NativeScreenContainer: View {
     let screen: NativeScreen
     let model: NativeShellModel
@@ -836,15 +860,7 @@ struct NativeScreenContainer: View {
             .focusable()
             .focusEffectDisabled()
             .focused($focused)
-            .onKeyPress(phases: .down) { press in
-                let modifiers = press.modifiers
-                let handled = model.handleKey(
-                    press.characters, command: modifiers.contains(.command), control: modifiers.contains(.control),
-                    option: modifiers.contains(.option), shift: modifiers.contains(.shift),
-                    // A focused TextField or TextEditor edits through an NSText field editor.
-                    typing: NSApp.keyWindow?.firstResponder is NSText)
-                return handled ? .handled : .ignored
-            }
+            .modifier(NativeShellKeyHandler(model: model))
             .onAppear { focused = true }
             // `ElectronBridge`'s window-level drop: a CSV dropped anywhere on a native screen
             // (outside the import dropzones, which take their own drops) goes to the import

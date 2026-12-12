@@ -133,8 +133,15 @@ enum ResearchCompareStyle {
         let colors = [palette.chart1, palette.chart2, palette.chart3, palette.chart4, palette.chart5, palette.chart6]
         return Color(token: colors[index % colors.count])
     }
-    static func fixed(_ value: Decimal?, digits: Int = 2) -> String {
+    /// A fixed number of fraction digits. Pass the app's number-format locale for anything shown
+    /// beside app-localized figures; without it the decimals are POSIX (`1234.50`).
+    static func fixed(_ value: Decimal?, digits: Int = 2, locale: Locale? = nil) -> String {
         guard let value, !value.isNaN else { return "—" }
+        if let locale {
+            return value.formatted(
+                Decimal.FormatStyle(locale: locale).precision(.fractionLength(digits)).grouping(.never)
+                    .rounded(rule: .toNearestOrAwayFromZero))
+        }
         let formatter = fixedFormatters.indices.contains(digits) ? fixedFormatters[digits] : fixedFormatter(digits)
         return formatter.string(from: NSDecimalNumber(decimal: value)) ?? VisionFormat.plain(value)
     }

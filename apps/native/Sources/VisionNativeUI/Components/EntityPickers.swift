@@ -86,6 +86,8 @@ struct PickerList: View {
     @State private var activeRow: String?
     /// True while the pointer made the last active-row change, so hover never scrolls the list.
     @State private var activeByPointer = false
+    /// True while an arrow key made the last change: only those are announced.
+    @State private var activeByKeyboard = false
     @Environment(\.visionTheme) var theme
 
     init(search: Binding<String>, searchPlaceholder: String, emptyText: String?, options: [PickerOption]) {
@@ -127,6 +129,13 @@ struct PickerList: View {
                         defer { activeByPointer = false }
                         guard let id, !activeByPointer else { return }
                         proxy.scrollTo(id)
+                        // Focus stays in the search field, so the highlighted row is spoken.
+                        if activeByKeyboard, let option = options.first(where: { $0.id == id }) {
+                            activeByKeyboard = false
+                            AccessibilityNotification.Announcement(
+                                PickerActiveRow.announcement(title: option.title, detail: option.detail)
+                            ).post()
+                        }
                     }
                 }
             }
@@ -143,6 +152,7 @@ struct PickerList: View {
 
     private func move(_ delta: Int) -> KeyPress.Result {
         guard !options.isEmpty else { return .ignored }
+        activeByKeyboard = true
         activeRow = PickerActiveRow.moved(activeRow, by: delta, in: options.map(\.id))
         return .handled
     }
@@ -190,6 +200,11 @@ struct PickerList: View {
 /// cmdk's active-item rules: the arrow keys step without wrapping (cmdk's `loop` is off), and a
 /// list change keeps the active row while it is still listed, else activates the first.
 nonisolated enum PickerActiveRow {
+    /// What VoiceOver hears when the arrow keys move the highlight: the row and its detail.
+    static func announcement(title: String, detail: String?) -> String {
+        [title, detail].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: ", ")
+    }
+
     static func moved(_ activeRow: String?, by delta: Int, in ids: [String]) -> String? {
         guard !ids.isEmpty else { return nil }
         guard let current = activeRow.flatMap({ ids.firstIndex(of: $0) }) else {

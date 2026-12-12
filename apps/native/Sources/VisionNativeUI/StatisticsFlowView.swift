@@ -64,8 +64,12 @@ struct StatisticsFlowView: View {
                         .allowsHitTesting(false)
                         .position(x: bounds.midX, y: bounds.midY)
                         .accessibilityLabel(label(node.node))
+                        // The bands are hidden; each node also says where its money goes.
                         .accessibilityValue(
-                            MoneyText.text(node.value, currency: currency, settings: settings, signed: false)
+                            Self.spokenValue(
+                                node: node.node, flow: flow, label: label,
+                                amount: { MoneyText.text($0, currency: currency, settings: settings, signed: false) },
+                                flowsTo: { amount, name in strings.t(.statsPageSankeyFlowsTo, ["amount": amount, "name": name]) })
                         )
                     // A zero-width frame anchors the text at the node's edge whatever its length;
                     // the web label is never truncated.
@@ -190,6 +194,18 @@ struct StatisticsFlowView: View {
         path.addCurve(to: CGPoint(x: tx, y: ty), control1: CGPoint(x: mx, y: sy), control2: CGPoint(x: mx, y: ty))
         return path
     }
+    /// A node's spoken value: its total, then each outgoing band ("€400 to Groceries").
+    static func spokenValue(
+        node: StatisticsFlow.Node, flow: StatisticsFlow, label: (StatisticsFlow.Node) -> String,
+        amount: (Decimal) -> String, flowsTo: (String, String) -> String
+    ) -> String {
+        let names = Dictionary(flow.nodes.map { ($0.id, label($0)) }, uniquingKeysWith: { first, _ in first })
+        let outgoing = flow.links.filter { $0.source == node.id }.map { link in
+            flowsTo(amount(link.value), names[link.target] ?? link.target)
+        }
+        return ([amount(node.value)] + outgoing).joined(separator: "; ")
+    }
+
     private func label(_ node: StatisticsFlow.Node) -> String {
         let keys = [
             "__income__": "income", "__spending__": "spending", "__funding_gap__": "fundingGap",
