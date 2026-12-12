@@ -257,5 +257,24 @@ import VisionNativeCore
         #expect(status == 400)
         #expect(try await live.text("SELECT amount AS v FROM planned_transactions WHERE id = \(plan)") == "-112.0000")
     }
+
+    // MARK: - Bank import commit (audit-102 #15)
+
+    /// Audit-102 #15: a commit refused because the account was closed returns the batch to
+    /// review, so the retry after reopening the account succeeds.
+    @Test func aRefusedCommitCanBeRetried() async throws {
+        let database = try AstraReport2BackendTests.database(
+            AstraReport2BackendTests.stagedBatch([(amount: "-25", sequence: nil)])
+                + ["UPDATE accounts SET is_active = 0, closed_at = \(AstraReport4BackendTests.stamp) WHERE id = 1"])
+        try await database.run { session throws in
+            #expect(AstraReport2BackendTests.status { _ = try ImportCommitArea.commit(session, batch: 30) } == 409)
+            let status = try session.row("SELECT status FROM import_batches WHERE id = 30")
+            #expect(try status?.optionalText("status") == "awaiting_review")
+            #expect(try session.row("SELECT id FROM transactions") == nil)
+            _ = try session.rows("UPDATE accounts SET is_active = 1, closed_at = NULL WHERE id = 1")
+            let result = try ImportCommitArea.commit(session, batch: 30)
+            #expect(result.data.objectValue?["imported"] == .int(1))
+        }
+    }
 }
 

@@ -81,7 +81,7 @@ enum ReportsArea {
         switch ValidationSchema.object(shape, .strip).parse(value) {
         case .success(let parsed):
             // A reversed custom range is refused rather than reported as empty (Astra report 9 #29).
-            if let from = parsed.objectValue?["from"]?.stringValue, let to = parsed.objectValue?["to"]?.stringValue,
+            if let fields = parsed?.objectValue, let from = fields["from"]?.stringValue, let to = fields["to"]?.stringValue,
                 from > to
             {
                 issues.append(ValidationIssue(path: [.key("to")], message: "to must not be before from"))
