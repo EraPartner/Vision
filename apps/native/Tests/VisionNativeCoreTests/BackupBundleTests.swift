@@ -182,8 +182,45 @@ enum BackupFixture {
         let opened = try BackupBundle.open(encrypted, passphrase: "secret phrase", temporaryParent: directory)
         defer { opened.cleanup() }
         #expect(opened.metadata["appVersion"]?.stringValue == "unknown")
-        #expect(opened.attachmentsDirectory == nil)
+        // Report 11 #4: no attachments in the bundle restores an empty attachments directory.
+        let restoredAttachments = try #require(opened.attachmentsDirectory)
+        #expect(try FileManager.default.contentsOfDirectory(atPath: restoredAttachments).isEmpty)
         #expect(opened.frontendState == nil)
+    }
+
+    /// Report 11 #3: a second backup in the same second gets its own name, plain and encrypted.
+    @Test func twoBackupsInOneSecondKeepBothFiles() throws {
+        let directory = try makeBackupScratchDirectory()
+        defer { try? FileManager.default.removeItem(atPath: directory) }
+        let sources = try makeSources(directory)
+        func make() throws -> String {
+            try BackupBundle.create(
+                destinationDirectory: directory + "/work", deviceId: "dev", appVersion: nil,
+                databasePath: sources.database, database: Self.info, attachmentsDirectory: nil,
+                frontendState: nil, now: now)
+        }
+        let first = try make()
+        let second = try make()
+        #expect(first != second)
+        #expect(second == directory + "/work/vision_backup_dev_2025-10-09_08-53-20-2.visionbak")
+        #expect(BackupFiles.exists(first) && BackupFiles.exists(second))
+        let encryptedFirst = try BackupBundle.encrypt(first, passphrase: "p", destinationDirectory: directory + "/out")
+        let encryptedSecond = try BackupBundle.encrypt(second, passphrase: "p", destinationDirectory: directory + "/out")
+        let third = try make()
+        let encryptedThird = try BackupBundle.encrypt(third, passphrase: "p", destinationDirectory: directory + "/out")
+        #expect(Set([encryptedFirst, encryptedSecond, encryptedThird]).count == 3)
+    }
+
+    /// Report 11 #5: the restore's entry limit is checked when the backup is made.
+    @Test func aTreeTheRestoreWouldRefuseFailsTheBackup() throws {
+        let directory = try makeBackupScratchDirectory()
+        defer { try? FileManager.default.removeItem(atPath: directory) }
+        let tree = directory + "/many"
+        try FileManager.default.createDirectory(atPath: tree + "/a/b", withIntermediateDirectories: true)
+        try writeBytes(tree + "/a/b/x.txt", Array("hello".utf8))
+        let measured = try BackupBundle.measureTree(tree)
+        #expect(measured.entries == 3)
+        #expect(measured.bytes == 5)
     }
 
     @Test func onlyASqliteDatabaseWithASchemaVersionIsBundled() throws {

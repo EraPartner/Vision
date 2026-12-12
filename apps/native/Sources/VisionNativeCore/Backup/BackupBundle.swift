@@ -85,6 +85,25 @@ public enum BackupBundle {
         "vision_backup_\(deviceId)_\(fileTimestamp(date)).visionbak"
     }
 
+    /// `path` when neither it nor its encrypted `.enc` twin exists in `directory`, otherwise
+    /// the first free `<stem>-2.visionbak`, `-3`, …: two backups in the same second no longer
+    /// share a name, so the second cannot replace the first (Astra report 11 #3). The names
+    /// keep the `vision_backup_<device>_` prefix and the extension retention matches on.
+    /// `encryptedOnly` checks the `.enc` names alone: the plain bundle being encrypted may sit
+    /// in `directory` itself.
+    static func uniqueBundleName(_ name: String, in directory: String, encryptedOnly: Bool = false) -> String {
+        let suffix = ".visionbak"
+        let stem = name.hasSuffix(suffix) ? String(name.dropLast(suffix.count)) : name
+        func taken(_ candidate: String) -> Bool {
+            let path = PathUtilities.join(directory, candidate)
+            return (!encryptedOnly && BackupFiles.exists(path)) || BackupFiles.exists("\(path).enc")
+        }
+        if !taken(name) { return name }
+        var counter = 2
+        while taken("\(stem)-\(counter)\(suffix)") { counter += 1 }
+        return "\(stem)-\(counter)\(suffix)"
+    }
+
     /// A JSON string literal, as `JSON.stringify` writes it.
     static func jsonString(_ value: String) -> String {
         (try? JSONValue.string(value).compactJSONString()) ?? "\"\""
@@ -143,7 +162,8 @@ public enum BackupBundle {
             throw BackupFailure("createBundle requires the database schema version")
         }
         try assertSqliteFile(databasePath)
-        let bundlePath = PathUtilities.join(destinationDirectory, fileName(deviceId: deviceId, date: now))
+        let bundlePath = PathUtilities.join(
+            destinationDirectory, uniqueBundleName(fileName(deviceId: deviceId, date: now), in: destinationDirectory))
         try BackupFiles.createDirectory(destinationDirectory, mode: 0o755)
         let partialPath = "\(bundlePath).partial"
         do {
@@ -155,6 +175,18 @@ public enum BackupBundle {
             try writer.addData(name: "metadata.json", data: Data(metadata.utf8), modified: now)
             try writer.addFile(name: databaseMember, path: databasePath)
             if let attachmentsDirectory, BackupFiles.exists(attachmentsDirectory) {
+                // The restore's entry and size limits, checked before writing: a backup that
+                // `extract` would refuse must fail now, not when it is needed (Astra report 11 #5).
+                let tree = try measureTree(attachmentsDirectory)
+                let databaseBytes = UInt64(BackupFiles.size(databasePath) ?? 0)
+                guard tree.entries + 3 <= maximumRestoreEntries else {
+                    throw BackupFailure(
+                        "Too many attachment files to back up (more than \(maximumRestoreEntries) entries).")
+                }
+                guard tree.bytes <= maximumRestoreBytes, databaseBytes <= maximumRestoreBytes - tree.bytes else {
+                    throw BackupFailure(
+                        "The backup would exceed the restorable size (\(maximumRestoreBytes) bytes).")
+                }
                 try addTree(writer, root: attachmentsDirectory, prefix: "attachments")
             }
             if let frontendState, frontendState.isTruthy {
@@ -169,6 +201,31 @@ public enum BackupBundle {
             throw error
         }
         return bundlePath
+    }
+
+    /// The entries `addTree` writes for `root` (one per directory and regular file) and the
+    /// bytes of its regular files.
+    static func measureTree(_ root: String) throws -> (entries: Int, bytes: UInt64) {
+        guard BackupFiles.isDirectory(root) else { throw BackupFailure("Attachment directory is not a directory") }
+        var entries = 0
+        var bytes: UInt64 = 0
+        for name in try FileManager.default.contentsOfDirectory(atPath: root) {
+            let path = PathUtilities.join(root, name)
+            var status = stat()
+            guard lstat(path, &status) == 0 else { continue }
+            switch status.st_mode & S_IFMT {
+            case S_IFDIR:
+                let inner = try measureTree(path)
+                entries += 1 + inner.entries
+                bytes += inner.bytes
+            case S_IFREG:
+                entries += 1
+                bytes += UInt64(max(status.st_size, 0))
+            default:  // lint:allow switch-default symlinks fail in addTree; other kinds are skipped there too
+                continue
+            }
+        }
+        return (entries, bytes)
     }
 
     /// `archive.directory(dir, prefix)`: a directory entry for every subdirectory and a file
@@ -208,7 +265,8 @@ public enum BackupBundle {
         guard !passphrase.isEmpty else { throw BackupFailure("encryptBundle requires a passphrase") }
         let directory = destinationDirectory ?? PathUtilities.dirname(bundlePath)
         try BackupFiles.createDirectory(directory, mode: 0o755)
-        let encryptedPath = PathUtilities.join(directory, "\(PathUtilities.basename(bundlePath)).enc")
+        let encryptedName = uniqueBundleName(PathUtilities.basename(bundlePath), in: directory, encryptedOnly: true)
+        let encryptedPath = PathUtilities.join(directory, "\(encryptedName).enc")
         let partialPath = "\(encryptedPath).partial"
         do {
             try EncryptedFile.encryptV2(
@@ -272,6 +330,12 @@ public enum BackupBundle {
                 throw BackupFailure("Bundle is missing \(databaseMember) — file may be corrupt.")
             }
             let attachments = PathUtilities.join(contents, "attachments")
+            // An empty attachments tree writes no zip entry. Restore it as an empty directory,
+            // so the restore still replaces the destination's attachments instead of keeping
+            // files of the previous database generation (Astra report 11 #4).
+            if !BackupFiles.exists(attachments) {
+                try BackupFiles.createDirectory(attachments)
+            }
             var frontendState: JSONValue?
             let statePath = PathUtilities.join(contents, "frontend-state.json")
             if BackupFiles.isRegularFile(statePath), let data = FileManager.default.contents(atPath: statePath) {
@@ -279,7 +343,7 @@ public enum BackupBundle {
             }
             return OpenedBundle(
                 metadata: metadata, databasePath: databasePath,
-                attachmentsDirectory: BackupFiles.exists(attachments) ? attachments : nil,
+                attachmentsDirectory: attachments,
                 frontendState: frontendState, temporaryDirectory: temporary)
         } catch {
             BackupFiles.remove(temporary)

@@ -69,8 +69,9 @@ public struct BackendAccountsService: AccountsService, Sendable {
             filters.isExecuted = false
             filters.active = true
             let page = try PlannedArea.getAll(session, filters, limit: 5000, offset: 0)
-            let list = try JSONValue.array(page.0.map(\.json)).decode(OpenAPI.PlannedTransactionList.self)
-            return AccountPlannedPage(rows: list.items.map(AccountPlannedRow.init), total: page.1)
+            // `getAll` answers the rows themselves, not a list object (Astra report 9 #5).
+            let rows = try JSONValue.array(page.0.map(\.json)).decode([OpenAPI.PlannedTransaction].self)
+            return AccountPlannedPage(rows: rows.map(AccountPlannedRow.init), total: page.1)
         }
     }
 

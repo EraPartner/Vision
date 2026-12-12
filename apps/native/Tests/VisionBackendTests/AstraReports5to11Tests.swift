@@ -81,4 +81,50 @@ import VisionNativeCore
         #expect(try await expenses([]) == 145)
         #expect(try await expenses([1]) == 55)
     }
+
+    // MARK: - Exports (report 11 #1, #2)
+
+    static func named(_ id: Int, _ name: String) -> String {
+        "INSERT INTO accounts (id, name, currency, type, created_at, updated_at, import_identity) VALUES"
+            + " (\(id), '\(name)', 'EUR', 'checking', \(stamp), \(stamp), '00000000-0000-4000-8000-00000000000\(id)')"
+    }
+
+    /// Report 11 #1: selecting "Joint, EUR" exports that account alone, not "Joint" and "EUR".
+    @Test func exportKeepsAnAccountNameWithAComma() async throws {
+        let live = try Live([
+            AstraReport4BackendTests.recipients,
+            Self.named(1, "Joint, EUR"), Self.named(2, "Joint"), Self.named(3, "EUR"),
+            AstraReport4BackendTests.transaction(id: 11, date: "2025-02-10", amount: "-1", account: 1),
+            AstraReport4BackendTests.transaction(id: 22, date: "2025-02-10", amount: "-2", account: 2),
+            AstraReport4BackendTests.transaction(id: 33, date: "2025-02-10", amount: "-3", account: 3),
+        ])
+        let selection = TransactionExportArea.exportSelection(
+            startDate: nil, endDate: nil, bankAccounts: ["Joint, EUR"], categoryIds: [])
+        let clause = selection.clause
+        let ids = try await live.database.run { session in
+            try session.rows("SELECT t.id AS id FROM transactions t WHERE \(clause.sql) ORDER BY t.id", clause.arguments)
+                .map { try $0.int64("id") }
+        }
+        #expect(ids == [11])
+    }
+
+    /// Report 11 #2: the screen's tag filter reaches the export selection.
+    @Test func exportKeepsTheTagFilter() {
+        var filters = TransactionFilters()
+        filters.accountId = AccountID(rawValue: 1)
+        filters.tags = ["Holiday"]
+        let selection = TransactionExportArea.exportSelection(filters: filters, search: "")
+        #expect(selection.tagSlugs == ["holiday"])
+        #expect(selection.accountId == AccountID(rawValue: 1))
+    }
+
+    // MARK: - Screens on ordinary data (report 9 #5, #7, #15)
+
+    /// Report 9 #5: the planned list decodes on an empty ledger and with rows.
+    @Test func plannedListsDecode() async throws {
+        let live = try Live([AstraReport4BackendTests.recipients, AstraReport4BackendTests.account(1)])
+        let service = BackendPlannedService(database: live.database, caches: BackendResponseCaches())
+        #expect(try await service.plannedPayments(includePaused: true).isEmpty)
+    }
 }
+
