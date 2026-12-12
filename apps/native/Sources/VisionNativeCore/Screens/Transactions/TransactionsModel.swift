@@ -734,7 +734,7 @@ public final class TransactionsModel {
                 self.visibilityBaseline = setting.expected.json
                 self.columnVisibility = TransactionColumnVisibility.read(setting.value)
             } catch {
-                if case .client(let failure)? = error as? APIError, failure.status == 404 {
+                if case .client(let failure) = APIError.wrapping(error), failure.status == 404 {
                     self?.visibilityBaseline = .object(["exists": .bool(false)])
                 }
             }
@@ -1078,7 +1078,7 @@ public final class TransactionsModel {
             await reload()
             await refreshNeedsCategoryCount()
         } catch {
-            if case .client(let failure)? = error as? APIError, failure.code == .conflict { return }
+            if case .client(let failure) = APIError.wrapping(error), failure.code == .conflict { return }
             post(.error, "transactions.createFailedTitle", detail: errorText(error))
         }
     }

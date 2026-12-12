@@ -287,7 +287,9 @@ public enum ResearchMarketActionStep: String, Sendable {
                 .success, key, ["name": quote?.symbol ?? "", "assetClass": assetClass, "type": trade.type])
             discardDrafts()
         } catch {
-            if case APIError.client(let client) = error, (400..<500).contains(client.status) {
+            // `wrapping`: the native service's `DomainError.validation` is a definite 400 too, so a
+            // corrected entry can be saved again (Astra report 11 #14).
+            if case .client(let client) = APIError.wrapping(error), (400..<500).contains(client.status) {
             } else if case APIError.invalidRequest = error {
             } else {
                 hasUncertainWrite = true
