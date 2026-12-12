@@ -224,7 +224,7 @@ enum RecipientPatterns {
     /// The wire-parsed object as the typed create input.
     static func createInput(_ body: WireObject) -> CreateInput {
         var priority: Int?
-        if case .number(let number)? = body["priority"] { priority = Int(number) }
+        if case .number(let number)? = body["priority"] { priority = IntegralDouble.saturating(number) }
         return CreateInput(
             pattern: body["pattern"]?.stringValue ?? "",
             kind: (body["pattern_kind"]?.stringValue).flatMap { MatchRuleKind(rawValue: $0) } ?? .literalPrefix,
@@ -240,7 +240,7 @@ enum RecipientPatterns {
             return nil
         }
         var priority: Int?
-        if case .number(let number)? = body["priority"] { priority = Int(number) }
+        if case .number(let number)? = body["priority"] { priority = IntegralDouble.saturating(number) }
         var notes: String??
         if let value = body["notes"] { notes = value == .null ? .some(nil) : .some(value.stringValue) }
         return UpdateInput(

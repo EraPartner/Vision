@@ -31,16 +31,18 @@ enum ReportTaxSections {
         let taxes = tob + withholding + sell + other
         let costs = taxes + fees
         let effectiveRate: Double? = grossBase.flatMap { $0 > 0 ? withholding / $0 * 100 : nil }
-        guard costs > 0 || dividends > 0 else {
+        var unconverted: [WireValue] = []
+        if case .array(let list)? = data["unconvertedCurrencies"] { unconverted = list }
+        // `nanToZero(Number(value))`.
+        let unconvertedCount = data["unconvertedCount"].n.isNaN ? 0 : data["unconvertedCount"].n
+        // Transactions left out for a missing rate are not "no transactions": the page shows
+        // the incomplete-totals warning instead (Astra report 9 #26).
+        guard costs > 0 || dividends > 0 || !unconverted.isEmpty else {
             return M.emptySection(
                 title: "Tax Summary", subtitle: "Overview of taxes and fees for \(taxYear)",
                 message: "No tax transactions found for the selected period.", heading: "No tax data")
         }
         let note = data["periodNote"].isTruthy ? "<p style=\"\(mutedStyle)\">\(data["periodNote"].s)</p>" : ""
-        var unconverted: [WireValue] = []
-        if case .array(let list)? = data["unconvertedCurrencies"] { unconverted = list }
-        // `nanToZero(Number(value))`.
-        let unconvertedCount = data["unconvertedCount"].n.isNaN ? 0 : data["unconvertedCount"].n
         let fxWarning =
             unconverted.isEmpty
             ? ""
@@ -360,8 +362,14 @@ enum ReportTaxSections {
             : "<p>Annual personal income tax is not included. It requires a full calendar year with its own configured profile or saved snapshot.</p>"
         let exemption = tables["dividendExemption"].isNullish ? "—" : F.currency(tables["dividendExemption"].n, "EUR")
         let rate = tables["dividendWHTRate"].isNullish ? "—" : F.percent(tables["dividendWHTRate"].n)
+        // A year without its own table borrows the latest one; say so instead of presenting it
+        // as that year's rules (Astra report 9 #23).
+        let subtitle =
+            tables["approximated"].isTruthy
+            ? "Reference bracket data for tax year \(NumberText.text(tables["approximatedFrom"].n)), shown as an approximation for \(taxYear)"
+            : "Reference bracket data for tax year \(taxYear)"
         return M.page(
-            title: "Belgian Tax Rules — \(taxYear)", subtitle: "Reference bracket data for tax year \(taxYear)",
+            title: "Belgian Tax Rules — \(taxYear)", subtitle: subtitle,
             content: """
 
       <div style="display:grid;grid-template-columns:1fr 1fr;gap:16px;margin-bottom:16px;">

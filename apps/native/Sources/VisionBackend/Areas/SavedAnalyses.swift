@@ -681,6 +681,9 @@ extension SavedAnalysesArea {
             throw routeValidation(
                 field, "Invalid input: expected number, received \(value?.validationTypeName ?? "undefined")")
         }
-        return Int(number)
+        guard let exact = Int(exactly: number) else {
+            throw routeValidation(field, "Too big: expected int to be <=9007199254740991")
+        }
+        return exact
     }
 }

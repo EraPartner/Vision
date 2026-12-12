@@ -255,7 +255,7 @@ enum AiToolsPlanned {
 
             let bank = try AggregationsArea.bankBalances(
                 session, request: AiToolsInsights.request([URLQueryItem(name: "currency", value: "EUR")]))
-            let payload = AiToolsInsights.data(bank) ?? WireObject()
+            let payload = AiToolsInsights.envelopeData(bank) ?? WireObject()
             let currentBalance: Double
             switch payload["total_net_position"] {
             case .number(let value):

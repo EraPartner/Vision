@@ -570,7 +570,7 @@ public final class PortfolioImportSessionModel {
         return error.localizedDescription
     }
     private static func isDefiniteRejection(_ error: any Error) -> Bool {
-        guard case .client(let failure)? = error as? APIError else { return false }
+        guard case .client(let failure) = APIError.wrapping(error) else { return false }
         return (400..<500).contains(failure.status)
     }
     private func reconcileUnknownWrite(batchIds: [PortfolioImportBatchNumericID]) async {

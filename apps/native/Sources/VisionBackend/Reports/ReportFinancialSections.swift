@@ -568,14 +568,22 @@ enum ReportFinancialSections {
                     label: "Net", value: F.currency(summary["net_amount"].n, currency), cls: F.sign(summary["net_amount"].n),
                     sub: "\(summary["transaction_count"].s) planned txns"),
             ], columns: 3, style: "margin-bottom:24px")
+        // Payments left out for a missing exchange rate (Astra report 9 #27).
+        let unconvertedCount = planned["unconverted_count"].isNullish ? 0 : planned["unconverted_count"].n
+        let unconvertedCurrencies = planned["unconverted_currencies"].items.map { $0 == .null ? "" : $0.s }
+            .joined(separator: ", ")
+        let fxWarning =
+            unconvertedCount > 0
+            ? "<p style=\"color:hsl(var(--warning, 38 92% 50%));font-size:11px;margin:0 0 12px;\"><strong>Incomplete:</strong> no exchange rate was available for \(escape(unconvertedCurrencies)); \(unconvertedCount == 1 ? "1 planned transaction was" : "\(NumberText.text(unconvertedCount)) planned transactions were") left out of these totals.</p>"
+            : ""
         let days = planned["daily_data"].items.prefix(31)
         if days.isEmpty {
             return M.page(
                 title: "Planned Outlook", subtitle: label,
                 content: """
 
-        \(kpi)
-        \(M.emptyNotice("No planned transactions found."))
+        \(kpi)\(fxWarning)
+        \(unconvertedCount > 0 ? "" : M.emptyNotice("No planned transactions found."))
 """, pageBreak: true)
         }
         let groups = days.map { day in
@@ -608,7 +616,7 @@ enum ReportFinancialSections {
             title: "Planned Outlook", subtitle: label,
             content: """
 
-      \(kpi)
+      \(kpi)\(fxWarning)
       \(groups)
 """, pageBreak: true)
     }

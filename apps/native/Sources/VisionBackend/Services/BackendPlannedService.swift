@@ -26,7 +26,7 @@ public struct BackendPlannedService: Sendable, PlannedPaymentsService, PlannedEd
             var filters = PlannedArea.Filters()
             filters.active = !includePaused
             let page = try PlannedArea.getAll(session, filters, limit: 1000, offset: 0)
-            return try JSONValue.array(page.0.map(\.json)).decode(OpenAPI.PlannedTransactionList.self).items
+            return try JSONValue.array(page.0.map(\.json)).decode([OpenAPI.PlannedTransaction].self)
         }
     }
 
@@ -112,8 +112,9 @@ public struct BackendPlannedService: Sendable, PlannedPaymentsService, PlannedEd
     public func recurringPatterns() async throws -> [PlannedRecurringPattern] {
         do {
             return try await call { session in
+                // The detector answers `{ patterns, total }`, not a bare array (Astra report 9 #7).
                 return try InfoArea.recurringPatterns(session, caches: caches).data
-                    .decode([PlannedRecurringPattern].self)
+                    .decode(RecurringPatternsAnswer.self).patterns
             }
         } catch is CancellationError {
             throw CancellationError()
@@ -170,13 +171,19 @@ public struct BackendPlannedService: Sendable, PlannedPaymentsService, PlannedEd
             guard let baseline = SettingsArea.Expectation(expectedJSON)
             else { throw DomainError.validation("Missing or invalid expected setting baseline") }
             let validated = try SettingsArea.validate(key: key.rawValue, value: valueJSON)
-            guard try SettingsArea.replace(session, key: key.rawValue, value: validated, expected: baseline).objectValue
-                != nil
+            // One write: a second `replace` with the same baseline would conflict with the first
+            // and report a failure for a save that landed (Astra report 9 #6).
+            let saved = try SettingsArea.replace(session, key: key.rawValue, value: validated, expected: baseline)
+            guard saved.objectValue != nil
             else { throw DomainError.internal("the saved setting record lost its shape") }
-            return try SettingsArea.replace(session, key: key.rawValue, value: validated, expected: baseline)
-                .envelopeValue.decode(OpenAPI.Setting.self)
+            return try saved.envelopeValue.decode(OpenAPI.Setting.self)
         }
     }
 
     // MARK: - The seam's helpers
+}
+
+/// `GET /api/info/recurring-patterns`' data: the detected patterns and their count.
+private struct RecurringPatternsAnswer: Decodable {
+    let patterns: [PlannedRecurringPattern]
 }

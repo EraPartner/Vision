@@ -1198,6 +1198,22 @@ enum TransactionsArea {
                     }
                 }
             }
+            // A debt is recorded in its transaction's currency: relabelling it would turn an
+            // €50 balance into $50 with no conversion (Astra audit-102 #4). Swift only.
+            if let index = sanitized.firstIndex(where: { $0.0 == "currency" }),  // lint:allow string-literal-compare the column key is a TypeScript literal
+                let next = sanitized[index].1.stringValue
+            {
+                let split = try session.row(
+                    """
+                    SELECT 1 AS n FROM transactions t \
+                     WHERE t.id = ? AND upper(trim(COALESCE(t.currency, 'EUR'))) <> upper(trim(?)) \
+                       AND EXISTS (SELECT 1 FROM transaction_splits s WHERE s.transaction_id = t.id)
+                    """, [id.sqlValue, .text(next)])
+                if split != nil {
+                    throw BackendHTTPError.validation(
+                        "Remove this transaction's splits before changing its currency")
+                }
+            }
             var changes: [(String, SQLValue)] = []
             for (key, value) in sanitized {
                 let column = key == "transaction_date" ? "date" : key  // lint:allow string-literal-compare the column key is a TypeScript literal
@@ -1225,11 +1241,19 @@ enum TransactionsArea {
                 let assignments = changes.map {
                     $0.0 == "amount" ? "amount = vision_numeric(?, 18, 4)" : "\($0.0) = ?"  // lint:allow string-literal-compare the column key is a TypeScript literal
                 }.joined(separator: ", ")
-                let updated = try session.rows(
-                    """
-                    UPDATE transactions SET \(assignments), updated_at = now() \
-                    WHERE id = ? RETURNING id
-                    """, changes.map(\.1) + [id.sqlValue])
+                let updated: [SQLRow]
+                do {
+                    updated = try session.rows(
+                        """
+                        UPDATE transactions SET \(assignments), updated_at = now() \
+                        WHERE id = ? RETURNING id
+                        """, changes.map(\.1) + [id.sqlValue])
+                } catch let error as DatabaseError where error.code == "23514" {  // lint:allow string-literal-compare SQLSTATE of trg_enforce_split_within_amount
+                    // An amount below the split total is the caller's input, not a server
+                    // fault (Astra audit-102 #9). Swift only.
+                    throw BackendHTTPError.validation(
+                        "Amount cannot be lower than the total already split from this transaction")
+                }
                 guard !updated.isEmpty else { return false }
             } else {
                 let exists = try session.row("SELECT id FROM transactions WHERE id = ?", [id.sqlValue])

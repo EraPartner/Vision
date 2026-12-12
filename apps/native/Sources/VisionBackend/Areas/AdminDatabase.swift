@@ -223,7 +223,10 @@ enum AdminDatabaseArea {
         guard let n = IntegralDouble.parse(value), n.isFinite, n.rounded(.towardZero) == n else {
             return fallback
         }
-        return Swift.min(Swift.max(Int(n), min), max)
+        // Clamp in Double first: `Int(1e20)` traps and would end the app (Astra report 10 #5).
+        if n <= Double(min) { return min }
+        if n >= Double(max) { return max }
+        return Int(n)
     }
 
     /// `listUserTables`: the main schema's ordinary tables, without SQLite's own and the
@@ -449,6 +452,13 @@ enum AdminDatabaseArea {
 
     /// `coerceInteger`: the kind's range check, then the driver's number form.
     static func coerceInteger(_ value: WireValue, _ kind: AdminColumnStorage.Kind) throws -> WireValue {
+        .number(Double(try integerValue(value, kind)))
+    }
+
+    /// `coerceInteger`'s exact value: a bigint past 2^53 stays the integer the caller wrote, as
+    /// the TypeScript keeps a `bigint` (Astra report 10 #2). Binding the `Double` form rounded
+    /// 9007199254740993 to ...992, so a delete or update could hit the neighbouring row.
+    static func integerValue(_ value: WireValue, _ kind: AdminColumnStorage.Kind) throws -> Int64 {
         var n = Int64(0)
         switch value {
         case .number(let number):
@@ -471,7 +481,18 @@ enum AdminDatabaseArea {
             kind == .integer
             ? (Int64(Int32.min), Int64(Int32.max)) : (Int64.min, Int64.max)
         if n < bounds.0 || n > bounds.1 { throw outOfRange(kind, value) }
-        return .number(Double(n))
+        return n
+    }
+
+    /// `coerceValue` then `toSqlParam`: an integer column binds the exact `Int64`.
+    static func boundValue(_ value: WireValue, _ storage: AdminColumnStorage?) throws -> SQLValue {
+        if value == .null { return .null }
+        switch storage?.kind {
+        case .integer?, .bigint?:
+            return .integer(try integerValue(value, storage?.kind ?? .bigint))
+        default:  // lint:allow switch-default every other kind goes through coerceValue
+            return try bound(try coerceValue(value, storage))
+        }
     }
 
     /// `coerceBoolean`.
@@ -693,8 +714,7 @@ extension AdminDatabaseArea {
             arguments.append(.text(containsFilterOps.contains(op) ? "%\(text)%" : "\(text)%"))
             return "ilike(\(columnText(col, store)), ?)"
         }
-        let coerced = try coerceValue(filter.value ?? .null, store)
-        arguments.append(try bound(coerced))
+        arguments.append(try boundValue(filter.value ?? .null, store))
         let decimalComparisons: [String: String] = [
             "eq": "dec_eq", "ne": "dec_ne", "lt": "dec_lt", "lte": "dec_le", "gt": "dec_gt",
             "gte": "dec_ge",
@@ -1059,7 +1079,7 @@ extension AdminDatabaseArea {
                     switch part {
                     case .value(let value): return value
                     case .column(let value, let storage):
-                        return try AdminDatabaseArea.bound(try AdminDatabaseArea.coerceValue(value, storage))
+                        return try AdminDatabaseArea.boundValue(value, storage)
                     }
                 }
             }

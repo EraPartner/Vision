@@ -155,7 +155,12 @@ private func sidebarDiagnostics(_ host: NSView) -> String {
 private final class ShellPresentationWindow<Content: View> {
     let window: NSWindow
     let host: NSHostingView<Content>
-    init(_ content: Content, host makeHost: (Content) -> NSHostingView<Content> = { NSHostingView(rootView: $0) }) {
+    // `@MainActor` on the closure type: Swift 6.4 checks the default argument's isolation
+    // apart from the initializer's, and `NSHostingView.init` is main-actor (Astra report 11).
+    init(
+        _ content: Content,
+        host makeHost: @MainActor (Content) -> NSHostingView<Content> = { NSHostingView(rootView: $0) }
+    ) {
         _ = NSApplication.shared
         host = makeHost(content)
         window = ShellPresentationNonKeyWindow(

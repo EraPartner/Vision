@@ -147,11 +147,12 @@ public struct BackendTransactionsService: Sendable, TransactionsService, Transac
             guard let baseline = SettingsArea.Expectation(expectedJSON)
             else { throw DomainError.validation("Missing or invalid expected setting baseline") }
             let validated = try SettingsArea.validate(key: key.rawValue, value: valueJSON)
-            guard try SettingsArea.replace(session, key: key.rawValue, value: validated, expected: baseline)
-                .objectValue != nil
+            // One write: a second `replace` with the same baseline would conflict with the first
+            // and report a failure for a save that landed (Astra report 9 #6).
+            let saved = try SettingsArea.replace(session, key: key.rawValue, value: validated, expected: baseline)
+            guard saved.objectValue != nil
             else { throw DomainError.internal("the saved setting record lost its shape") }
-            return try SettingsArea.replace(session, key: key.rawValue, value: validated, expected: baseline)
-                .envelopeValue.decode(OpenAPI.Setting.self)
+            return try saved.envelopeValue.decode(OpenAPI.Setting.self)
         }
     }
 

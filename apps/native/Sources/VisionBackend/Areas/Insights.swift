@@ -631,6 +631,10 @@ enum InsightsArea {
             guard value > 0 else {
                 throw BackendHTTPError.validation("Too small: expected number to be >0")
             }
+            // zod's `int()` stops at 2^53 - 1; `Int(1e20)` would trap (Astra report 6 #44).
+            guard value <= 9_007_199_254_740_991 else {
+                throw BackendHTTPError.validation("Too big: expected int to be <=9007199254740991")
+            }
             return Int(value)
         }
         if SubscriptionKinds.contains(kind) {
