@@ -197,9 +197,15 @@ public final class ResearchWatchlistAddModel {
             "currency": .string(draft.currency), "price_provider_id": .string(selected.symbol),
         ]
         if !draft.notes.isEmpty { body["notes"] = .string(draft.notes) }
-        if let current = quote?.price, current > 0, !current.isNaN { body["added_price"] = .number(current) }
         isSubmitting = true
         error = nil
+        // The initial price is saved in the target's currency (Astra report 11 #9).
+        if let current = quote?.price, current > 0, !current.isNaN, let code = CurrencyCode(rawValue: draft.currency) {
+            let rates = (try? await service.researchRatesToEur()) ?? [.eur: 1]
+            if let converted = ResearchMoney.converted(current, unit: quote?.currency, to: code, rates: rates) {
+                body["added_price"] = .number(converted)
+            }
+        }
         var success = false
         do {
             _ = try await service.researchCreateWatchlist(.object(body))

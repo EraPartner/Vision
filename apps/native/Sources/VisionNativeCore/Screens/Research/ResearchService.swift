@@ -26,6 +26,13 @@ public protocol ResearchService: Sendable {
     func researchCreateInvestment(_ input: TaxValue) async throws -> PortfolioInvestment
     func researchCreateTransaction(investmentId: InvestmentID, input: TaxValue) async throws -> PortfolioTransaction
     func researchPresentation(_ input: TaxValue) async throws -> TaxValue
+    /// The stored euro rates, for comparing a quote with a target in another currency.
+    func researchRatesToEur() async throws -> [CurrencyCode: Decimal]
+}
+
+extension ResearchService {
+    /// No stored rates: a quote in another currency than its target compares as unknown.
+    public func researchRatesToEur() async throws -> [CurrencyCode: Decimal] { [.eur: 1] }
 }
 public struct ResearchRequest<Operation: APIOperation, Value: Decodable & Sendable>: APIOperation {
     public typealias Response = Value
@@ -55,6 +62,13 @@ private struct ResearchCollection<Value: Decodable & Sendable>: Decodable, Senda
     let total: Int
 }
 extension APIClient: ResearchService {
+    public func researchRatesToEur() async throws -> [CurrencyCode: Decimal] {
+        let rates = try await send(OpenAPIOperations.GetExchangeRates(dbOnly: true))
+        var result: [CurrencyCode: Decimal] = [.eur: 1]
+        for rate in rates.rates where rate.rateToEur > 0 { result[rate.currency] = rate.rateToEur }
+        return result
+    }
+
     private func researchSnapshot<Operation: APIOperation, Value: Decodable & Sendable>(
         _ request: ResearchRequest<Operation, Value>
     ) async throws -> ResearchSnapshot<Value> {

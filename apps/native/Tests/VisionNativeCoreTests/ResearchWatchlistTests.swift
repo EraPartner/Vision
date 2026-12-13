@@ -54,6 +54,22 @@ import Testing
         #expect(await transport.requests.filter { $0.method == .patch }.isEmpty)
     }
 
+    /// Astra report 11 #9: a USD quote is compared with a EUR target in euros (0.8 per dollar).
+    @Test func quotesAreComparedInTheTargetsCurrency() async throws {
+        let transport = WatchlistTransport()
+        let model = ResearchWatchlistModel(service: client(transport))
+        await model.load()
+        let entries = await transport.lastBatch?["entries"]?.arrayValue ?? []
+        let prices = Dictionary(
+            uniqueKeysWithValues: entries.compactMap { entry -> (Decimal, Decimal?)? in
+                guard let id = entry["id"]?.decimalValue else { return nil }
+                return (id, entry["currentPrice"]?.decimalValue)
+            })
+        #expect(prices[2] == 100 && prices[1] == 120)
+        #expect(ResearchMoney.converted(100, unit: "CHF", to: "EUR", rates: [.eur: 1]) == nil)
+        #expect(ResearchMoney.converted(250, unit: "GBp", to: "GBP", rates: [:]) == Decimal(string: "2.5"))
+    }
+
     @Test func failedQuoteRefreshRetainsCacheAndOfflinePollDoesNothing() async throws {
         let transport = WatchlistTransport()
         let model = ResearchWatchlistModel(service: client(transport))
@@ -96,7 +112,8 @@ import Testing
         }
         #expect(await model.submit())
         let body = try #require(await transport.createBody)
-        #expect(body["added_price"] == .number(150) && body["target_price"] == .number(Decimal(string: "85.5")!))
+        // 150 USD in the GBP target at 0.8 and 1.2 euro per unit (Astra report 11 #9).
+        #expect(body["added_price"] == .number(100) && body["target_price"] == .number(Decimal(string: "85.5")!))
         #expect(body["currency"] == .string("GBP") && body["price_provider_id"] == .string("AAA"))
         #expect(!model.isPresented && model.draft.targetPrice.isEmpty && model.draft.notes.isEmpty)
         #expect(model.draft.currency == "GBP" && model.draft.assetClass == "etf")
@@ -123,7 +140,7 @@ import Testing
         await Task.yield()
         #expect(model.quote?.symbol == "BBB" && model.draft.assetClass == "crypto")
         #expect(await model.submit())
-        #expect(await transport.createBody?["added_price"] == .number(125))
+        #expect(await transport.createBody?["added_price"] == .number(100))
     }
 
     @Test func unacknowledgedCreateReadsBackAndNeverAutomaticallyRepeatsPOST() async throws {
@@ -384,6 +401,7 @@ private func watchlistItem(_ id: Int, _ symbol: String, target: Decimal) -> TaxV
 private actor WatchlistTransport: APITransport {
     private(set) var requests: [APIRequest] = []
     private(set) var presentationCalls = 0
+    private(set) var lastBatch: TaxValue?
     private(set) var patchBody: TaxValue?
     private(set) var createBody: TaxValue?
     private var items = [watchlistItem(2, "BBB", target: 90), watchlistItem(1, "AAA", target: 100)]
@@ -445,6 +463,19 @@ private actor WatchlistTransport: APITransport {
             }
             return try response(.object(["items": .array(snapshot), "total": .number(Decimal(snapshot.count))]))
         }
+        if path == "/api/info/exchange-rates" {
+            func rate(_ code: String, _ value: Decimal) -> TaxValue {
+                .object([
+                    "currency": .string(code), "rate_to_eur": .number(value), "rate_date": .string("2026-01-02"),
+                    "fetched_at": .string("2026-01-02T00:00:00.000Z"),
+                ])
+            }
+            return try response(
+                .object([
+                    "total_rates": .number(2), "rates": .array([rate("USD", Decimal(string: "0.8")!), rate("GBP", Decimal(string: "1.2")!)]),
+                    "source": .string("database"), "is_stale": .bool(false),
+                ]))
+        }
         if path == "/api/market/chart" {
             let range = q("range")
             if let gate = chartGate {
@@ -488,6 +519,7 @@ private actor WatchlistTransport: APITransport {
     /// The research presentation runs in the app: the transport only scripts and counts it.
     func presentation(_ body: TaxValue) async throws -> TaxValue {
         presentationCalls += 1
+        if body["kind"] == .string("watchlistBatch") { lastBatch = body }
         func list(_ target: Decimal?) -> TaxValue {
             .object([
                 "distancePercent": .number(target == 100 ? 50 : target == 200 ? -25 : 77),
