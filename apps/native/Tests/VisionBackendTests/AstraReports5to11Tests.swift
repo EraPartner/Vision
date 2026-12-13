@@ -667,6 +667,19 @@ import VisionNativeCore
         #expect(charts.flatMap { WireValue.parse(Data($0.utf8)) }?.arrayValue?.count == 1)
     }
 
+    /// Audit-102 #64: a saved analysis whose run fails answers the request's 400 with its cause,
+    /// not a bare server error.
+    @Test func aFailedSavedRunAnswersItsCause() async throws {
+        let live = try Live([
+            "INSERT INTO saved_analyses (id, definition_id, name, workspace, current_version) VALUES"
+                + " ('s1', 'analysis:d1', 'A', 'research', 1)",
+            "INSERT INTO saved_analysis_definition_versions (saved_analysis_id, version, definition_json) VALUES"
+                + " ('s1', 1, vision_jsonb('{\"source\":{\"kind\":\"custom-sql\",\"text\":\"SELECT 1 FROM missing_table\"}}'))",
+        ])
+        let (status, _) = try await live.send(.post, "/api/analysis/saved/s1/run")
+        #expect(status == 400)
+    }
+
     /// Audit-102 #19: positions replay a sale made after a broker transfer (10 bought, 10
     /// moved to broker 2, 4 sold there: 6 held).
     @Test func positionsKeepASaleAfterABrokerTransfer() async throws {

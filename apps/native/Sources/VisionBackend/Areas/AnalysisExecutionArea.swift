@@ -32,7 +32,13 @@ enum AnalysisExecutionArea {
         backend.serve(OpenAPIOperations.RunSavedAnalysis.self) { request in
             let id = try SavedAnalysesArea.pathId(request)
             return try await database.run { session in
-                HandlerResult(data: try SavedAnalysisRuns.run(session, id: id))
+                // The route's `inputError` catch: a failed run answers its cause, not a bare
+                // server error (Astra audit-102 #64).
+                do {
+                    return HandlerResult(data: try SavedAnalysisRuns.run(session, id: id))
+                } catch {
+                    throw inputError(error)
+                }
             }
         }
     }
@@ -107,6 +113,7 @@ enum AnalysisExecutionArea {
     /// `inputError`: a service error the route answers as an invalid analysis request.
     /// An error that already carries its HTTP status and code (an `AppError`) keeps them.
     static func inputError(_ error: any Error) -> any Error {
+        if let tagged = error as? SavedAnalysisRuns.TaggedRunFailure { return inputError(tagged.cause) }
         if error is BackendHTTPError { return error }
         let failure = failure(error)
         if isServerFault(failure) { return error }
