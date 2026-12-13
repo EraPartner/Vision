@@ -349,5 +349,36 @@ import VisionNativeCore
         let summary = try await live.database.run { session in try PortfolioSummaryService.summary(session) }
         #expect(summary.totalPortfolioValue == 100)
     }
+
+    /// Audit-102 #19: positions replay a sale made after a broker transfer (10 bought, 10
+    /// moved to broker 2, 4 sold there: 6 held).
+    @Test func positionsKeepASaleAfterABrokerTransfer() async throws {
+        typealias R3 = AstraReport3BackendTests
+        let database = try R3.database([
+            "PRAGMA foreign_keys = OFF",
+            R3.brokerage(id: 1), R3.brokerage(id: 2), R3.investment(id: 1, price: "150"),
+            "INSERT INTO portfolio_transactions (id, investment_id, type, date, amount, units, price_per_unit,"
+                + " currency, account_id, created_at, updated_at) VALUES (1, 1, 'buy', '2026-01-10',"
+                + " vision_numeric('1000', 18, 4), vision_numeric('10', 18, 8), vision_numeric('100', 18, 6), 'EUR', 1,"
+                + " \(R3.stamp), \(R3.stamp)), (2, 1, 'sell', '2026-01-20', vision_numeric('600', 18, 4),"
+                + " vision_numeric('4', 18, 8), vision_numeric('150', 18, 6), 'EUR', 2, \(R3.stamp), \(R3.stamp))",
+            "INSERT INTO portfolio_asset_transfers (id, investment_id, source_account_id, destination_account_id,"
+                + " date, units, fee_units, fee_basis_allocations, import_batch_id, staging_row_id, source_record_hash,"
+                + " dedup_fingerprint, dedup_fingerprint_version, created_at) VALUES (100, 1, 1, 2, '2026-01-15',"
+                + " vision_numeric('10', 18, 8), vision_numeric('0', 18, 8), vision_jsonb('{}'), 9, 90,"
+                + " '\(String(repeating: "a", count: 64))', '\(String(repeating: "b", count: 64))', 1, \(R3.stamp))",
+            "PRAGMA foreign_keys = ON",
+        ])
+        let plan = WireObject([
+            ("datasetId", .string("positions")), ("fields", .array([.string("investment_id"), .string("total_units")])),
+            ("reportingCurrency", .string("EUR")),
+        ])
+        let result = try await database.run { session in
+            try AnalysisFinancialDatasets.execute(session, plan: plan, requestId: nil, offset: nil, limit: nil)
+        }
+        let row = result["rows"]?.arrayValue?.first
+        let units = row?.objectValue?["total_units"] ?? row?.arrayValue?.last
+        #expect(units.map { Double($0.wireString) ?? -1 } == 6)
+    }
 }
 

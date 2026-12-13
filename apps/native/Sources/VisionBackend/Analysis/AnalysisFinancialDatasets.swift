@@ -356,13 +356,14 @@ enum AnalysisFinancialDatasets {
                 SELECT id,name,symbol,asset_class,currency,current_price,interest_rate FROM investments \
                 WHERE is_active = 1 ORDER BY id
                 """))
+        // The summary's event stream: trades plus custody transfers and asset adjustments, with
+        // each trade's income role, so a sale after a broker transfer and an in-kind dividend
+        // replay as the summary replays them (Astra audit-102 #19, #30); events dated after
+        // today are not in current positions (#34). Swift only.
+        let today = session.today()
         let events = try bounded(
-            try session.rows(
-                """
-                SELECT p.id,p.investment_id,p.account_id,p.type,to_char(p.date,'YYYY-MM-DD') AS date,p.amount,p.units,\
-                p.fees,p.taxes,p.currency,p.fx_rate_to_eur FROM portfolio_transactions p \
-                JOIN investments i ON i.id = p.investment_id WHERE i.is_active = 1 ORDER BY p.date,p.id
-                """))
+            try PortfolioSummaryService.mathRows(session, activeOnly: true)
+                .filter { String($0.date.prefix(10)) <= today })
         let rateRows = try session.rows(
             """
             SELECT currency_code,to_char(rate_date,'YYYY-MM-DD') AS rate_date,rate_to_eur \
@@ -373,12 +374,10 @@ enum AnalysisFinancialDatasets {
             rates[try row.text("currency_code"), default: []].append(
                 StoredRate(date: try row.text("rate_date"), rate: try row.text("rate_to_eur")))
         }
-        var eventsByInvestment: [Double: [SQLRow]] = [:]  // lint:allow raw-id investment ids
+        var eventsByInvestment: [Double: [PortfolioSummaryService.MathRow]] = [:]  // lint:allow raw-id investment ids
         for row in events {
-            let id = Double(try row.int64("investment_id"))
-            eventsByInvestment[id, default: []].append(row)
+            eventsByInvestment[Double(row.investmentId), default: []].append(row)
         }
-        let today = session.today()
         return try investments.map { inv in
             let id = Double(try inv.int64("id"))
             let native = try inv.optionalText("currency") ?? "EUR"
@@ -386,9 +385,11 @@ enum AnalysisFinancialDatasets {
             var missing = current.value == nil
             var txns: [PortfolioCore.Txn] = []
             for row in eventsByInvestment[id] ?? [] {
-                let rowCurrency = try row.text("currency")
-                let rowDate = try row.text("date")
-                let stamped = try row.optionalText("fx_rate_to_eur")
+                let rowCurrency = row.currency
+                let rowDate = String(row.date.prefix(10))
+                let stamped = row.fxRateToEur
+                // A custody transfer or asset adjustment moves units only: no amount to convert.
+                let unitsOnly = ["asset_transfer", "asset_adjustment"].contains(row.type)
                 let convertedValue: String?
                 if rowCurrency == currency {
                     convertedValue = "1"
@@ -399,19 +400,11 @@ enum AnalysisFinancialDatasets {
                     convertedValue = strictDatedConversion(
                         .one, from: rowCurrency, to: currency, date: rowDate, rates: rates).value
                 }
-                if convertedValue == nil { missing = true }
-                txns.append(
-                    PortfolioCore.Txn(
-                        id: Double(try row.int64("id")),
-                        type: try row.text("type"),
-                        date: rowDate,
-                        fxMultiplier: convertedValue.map { PortfolioCore.Numeric.text($0) },
-                        units: numeric(try row.optionalText("units")),
-                        amount: numeric(try row.optionalText("amount")),
-                        fees: numeric(try row.optionalText("fees")),
-                        taxes: numeric(try row.optionalText("taxes")),
-                        accountId: (try? row.optionalInt64("account_id")).flatMap { Double($0) },
-                        currency: rowCurrency))
+                if convertedValue == nil, !unitsOnly { missing = true }
+                var txn = PortfolioSummaryService.txn(row)
+                txn.date = rowDate
+                txn.fxMultiplier = (convertedValue ?? (unitsOnly ? "1" : nil)).map { PortfolioCore.Numeric.text($0) }
+                txns.append(txn)
             }
             let assetClass = try inv.text("asset_class")
             let core: PortfolioCore.PartitionedCore

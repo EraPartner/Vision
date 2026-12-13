@@ -391,7 +391,9 @@ enum PortfolioSummaryResponse {
             "nativeCurrentPrice": json(nativeCurrentPrice),
             "nativeAvgCostBasis": json(core.avgCostBasis.toNumber),
             "unrealizedGainPercent": json(unrealizedPercent),
-            "estimatedMonthlyRent": json(numberOrZero(latestRent?.amount)),
+            // In the summary currency, as `monthlyRent` is; nil when the rent cannot be
+            // converted (Astra audit-102 #35). Swift only.
+            "estimatedMonthlyRent": monthlyRent.map { json(round($0)) } ?? .null,
             "totalUnits": json(totalUnits),
             "currentPrice": json(currentPrice),
             "current_price": json(currentPrice),
@@ -850,8 +852,9 @@ enum PortfolioSummaryResponse {
                 "nativeCurrentPrice": json(nativePrice),
                 "nativeAvgCostBasis": json(core.avgCostBasis.toNumber),
                 "unrealizedGainPercent": json(unrealizedPercent),
-                "estimatedMonthlyRent": json(numberOrZero(
-                    txns.first(where: { $0.type == "rent_income" })?.amount)),  // lint:allow string-literal-compare the event type of the TypeScript filter
+                // The latest rent, converted like the other figures (Astra audit-102 #35).
+                "estimatedMonthlyRent": conv(decimal(numberOrZero(
+                    txns.last(where: { $0.type == "rent_income" })?.amount))),  // lint:allow string-literal-compare the event type of the TypeScript filter
                 "avgCostBasis": conv(core.avgCostBasis),
                 "realizedGain": conv(core.realizedGain),
                 "unrealizedGain": conv(core.unrealizedGain),
