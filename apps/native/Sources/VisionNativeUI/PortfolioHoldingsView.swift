@@ -383,24 +383,32 @@ public struct PortfolioHoldingsView: View {
             LocalDataColumn(
                 key: HoldingColumn.value.rawValue, title: strings.t(HoldingColumn.value.titleKey), width: 155, minWidth: 110, alignment: .trailing,
                 cell: { h in
-                    Text(money(h.currentValue, currency: h.currency)).monospacedDigit()
+                    if h.valuationUnavailable {
+                        Text(strings.t(.portfolioHoldingPriceUnavailable)).foregroundStyle(theme.secondaryLabel)
+                    } else {
+                        Text(money(h.currentValue, currency: h.currency)).monospacedDigit()
+                    }
                 }))
         result.append(
             LocalDataColumn(
                 key: HoldingColumn.unrealized.rawValue, title: strings.t(HoldingColumn.unrealized.titleKey), width: 190, minWidth: 130,
                 alignment: .trailing,
                 cell: { h in
-                    HStack(spacing: 8) {
-                        Text(money(h.unrealizedGain, signed: true)).foregroundStyle(
-                            h.unrealizedGain >= 0 ? theme.gain : theme.loss
-                        ).monospacedDigit()
-                        // `unrealizedPercentOf`: crypto keeps its total-return pill; the others show
-                        // the server's unrealized percent (0 when absent).
-                        let percent = assetClass == .crypto ? h.gainLossPercent : (h.unrealizedGainPercent ?? 0)
-                        DeltaPill(
-                            percent,
-                            label: VisionFormat.percent(
-                                percent, digits: 2, locale: shell.settings.numberFormat.locale))
+                    if h.valuationUnavailable {
+                        Text(strings.t(.portfolioHoldingPriceUnavailable)).foregroundStyle(theme.secondaryLabel)
+                    } else {
+                        HStack(spacing: 8) {
+                            Text(money(h.unrealizedGain, signed: true)).foregroundStyle(
+                                h.unrealizedGain >= 0 ? theme.gain : theme.loss
+                            ).monospacedDigit()
+                            // `unrealizedPercentOf`: crypto keeps its total-return pill; the others show
+                            // the server's unrealized percent (0 when absent).
+                            let percent = assetClass == .crypto ? h.gainLossPercent : (h.unrealizedGainPercent ?? 0)
+                            DeltaPill(
+                                percent,
+                                label: VisionFormat.percent(
+                                    percent, digits: 2, locale: shell.settings.numberFormat.locale))
+                        }
                     }
                 }))
         if optionalColumns.contains(.realized) {

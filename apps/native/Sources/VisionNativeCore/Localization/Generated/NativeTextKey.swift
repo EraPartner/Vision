@@ -2581,6 +2581,7 @@ public enum NativeTextKey: String, Sendable, Hashable {
     case portfolioHeroInPeriod = "portfolio.hero.inPeriod"
     case portfolioHeroInvested = "portfolio.hero.invested"
     case portfolioHeroValue = "portfolio.hero.value"
+    case portfolioHoldingPriceUnavailable = "portfolio.holding.priceUnavailable"
     case portfolioHoldings = "portfolio.holdings"
     case portfolioImportAutoDetect = "portfolioImport.autoDetect"
     case portfolioImportChooseFile = "portfolioImport.chooseFile"

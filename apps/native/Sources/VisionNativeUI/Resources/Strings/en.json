@@ -2573,6 +2573,7 @@
  "portfolio.hero.inPeriod": "in the last {period}",
  "portfolio.hero.invested": "Invested",
  "portfolio.hero.value": "Value",
+ "portfolio.holding.priceUnavailable": "No price",
  "portfolio.holdings": "Holdings",
  "portfolio.inKindIncome": "Income included in acquired units",
  "portfolio.inKindIncomeHint": "Retained as a separate income subtotal because its value is already represented by acquired units. It is not added again to gains. Tax treatment is not inferred.",

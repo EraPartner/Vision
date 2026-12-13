@@ -2573,6 +2573,7 @@
  "portfolio.hero.inPeriod": "in de afgelopen {period}",
  "portfolio.hero.invested": "Geïnvesteerd",
  "portfolio.hero.value": "Waarde",
+ "portfolio.holding.priceUnavailable": "Geen koers",
  "portfolio.holdings": "Posities",
  "portfolio.inKindIncome": "Inkomsten opgenomen in verworven eenheden",
  "portfolio.inKindIncomeHint": "Bewaard als afzonderlijk inkomstensubtotaal omdat de waarde al in de verworven eenheden zit. Ze worden niet opnieuw bij de winst opgeteld. De fiscale behandeling wordt niet afgeleid.",

@@ -350,6 +350,31 @@ import VisionNativeCore
         #expect(summary.totalPortfolioValue == 100)
     }
 
+    /// Audit-102 #31 (Tor, 2026-12-13): a holding with units but no stored quote is flagged
+    /// unavailable and left out of the totals, not counted as a -100% loss.
+    @Test func anUnpricedHoldingIsUnavailable() async throws {
+        typealias R4 = AstraReport4BackendTests
+        let live = try Live([
+            R4.stock,
+            "INSERT INTO investments (id, name, symbol, asset_class, currency, current_price, is_active,"
+                + " price_provider, created_at, updated_at) VALUES (2, 'Holding 2', 'H2', 'stock', 'EUR', NULL, 1,"
+                + " 'manual', \(R4.stamp), \(R4.stamp))",
+            R4.trade(id: 1, type: "buy", date: "2025-01-02", amount: "100", units: "10", price: "10"),
+            R4.trade(id: 2, type: "buy", date: "2025-01-02", amount: "50", units: "5", price: "10")
+                .replacingOccurrences(of: "VALUES (2, 1,", with: "VALUES (2, 2,"),
+        ])
+        let built = try await live.database.run { session in try PortfolioSummaryResponse.build(session) }
+        #expect(built.totalPortfolioValue == 100)
+        #expect(built.totals["totalInvested"].flatMap(PortfolioSummaryResponse.numberOf) == 100)
+        #expect(built.totals["totalGainLoss"].flatMap(PortfolioSummaryResponse.numberOf) == 0)
+        #expect(built.totals["valuationUnavailableCount"] == .int(1))
+        let unpriced = try #require(built.summaries.first { $0.id == 2 })
+        #expect(unpriced.valuationUnavailable)
+        #expect(unpriced.json["valuationUnavailable"] == .bool(true))
+        #expect(unpriced.json["gainLossPercent"].flatMap(PortfolioSummaryResponse.numberOf) == 0)
+        #expect(built.summaries.first { $0.id == 1 }?.valuationUnavailable == false)
+    }
+
     /// Audit-102 #19: positions replay a sale made after a broker transfer (10 bought, 10
     /// moved to broker 2, 4 sold there: 6 held).
     @Test func positionsKeepASaleAfterABrokerTransfer() async throws {
