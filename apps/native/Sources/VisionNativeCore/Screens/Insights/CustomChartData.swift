@@ -50,9 +50,15 @@ public struct CustomChartDraft: Equatable, Sendable, Encodable {
         dateRangeStart = chart.dateRangeStart?.description
         dateRangeEnd = chart.dateRangeEnd?.description
     }
+    /// The name prefix of automatic charts, which the saved-chart list hides.
+    public static let reservedNamePrefix = "autochart:"
+    /// A new name the list would hide right after saving (Astra report 11 #18).
+    public var nameIsReserved: Bool {
+        name.trimmingCharacters(in: .whitespacesAndNewlines).hasPrefix(Self.reservedNamePrefix)
+    }
     public var canSave: Bool {
         let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
-        return !trimmed.isEmpty && trimmed.count <= 500
+        return !trimmed.isEmpty && trimmed.count <= 500 && !nameIsReserved
             && (allCategories || allRecipients || allTags
                 || !categoryIds.isEmpty || !recipientIds.isEmpty || !tagIds.isEmpty)
     }

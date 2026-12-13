@@ -79,12 +79,16 @@ extension BackendHomeService: StatisticsService, SavedChartsService, StatisticsD
             let page = try SavedChartsArea.list(
                 session, page: PageParams.optional(limit: nil, offset: nil, maxLimit: 1000))
             return try page.data.decode(OpenAPIOperations.GetSavedCharts.Response.self).items
-                .filter { !$0.name.hasPrefix("autochart:") }
+                .filter { !$0.name.hasPrefix(CustomChartDraft.reservedNamePrefix) }
         }
     }
 
     public func saveChart(id: SavedChartID?, draft: CustomChartDraft) async throws -> OpenAPI.SavedChart {
-        try await call { session in
+        // A name the list hides would make the saved chart vanish at once (Astra report 11 #18).
+        if id == nil, draft.nameIsReserved {
+            throw BackendHTTPError.validation("name: Names starting with autochart: are reserved")
+        }
+        return try await call { session in
             let body = WireValue(try JSONValue(encoding: draft))
             let result: HandlerResult
             if let id {

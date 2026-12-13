@@ -1156,6 +1156,7 @@
  "customChart.builder.editTitle": "Edit chart",
  "customChart.builder.name": "Name",
  "customChart.builder.namePlaceholder": "e.g. Groceries over time",
+ "customChart.builder.nameReserved": "Names starting with autochart: are kept for automatic charts.",
  "customChart.builder.preview": "Live preview",
  "customChart.builder.save": "Save chart",
  "customChart.categoriesLabel": "Categories",

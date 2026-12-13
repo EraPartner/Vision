@@ -1164,6 +1164,7 @@ public enum NativeTextKey: String, Sendable, Hashable {
     case customChartBuilderEditTitle = "customChart.builder.editTitle"
     case customChartBuilderName = "customChart.builder.name"
     case customChartBuilderNamePlaceholder = "customChart.builder.namePlaceholder"
+    case customChartBuilderNameReserved = "customChart.builder.nameReserved"
     case customChartBuilderPreview = "customChart.builder.preview"
     case customChartBuilderSave = "customChart.builder.save"
     case customChartCategoriesLabel = "customChart.categoriesLabel"

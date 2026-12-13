@@ -12,7 +12,7 @@ public protocol SavedChartsService: Sendable {
 
 extension APIClient: SavedChartsService {
     public func savedCharts() async throws -> [OpenAPI.SavedChart] {
-        try await send(OpenAPIOperations.GetSavedCharts()).items.filter { !$0.name.hasPrefix("autochart:") }
+        try await send(OpenAPIOperations.GetSavedCharts()).items.filter { !$0.name.hasPrefix(CustomChartDraft.reservedNamePrefix) }
     }
     public func saveChart(id: SavedChartID?, draft: CustomChartDraft) async throws -> OpenAPI.SavedChart {
         let body = try APIBody.encode(draft)

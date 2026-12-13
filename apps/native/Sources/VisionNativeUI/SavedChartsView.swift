@@ -239,6 +239,10 @@ struct CustomChartBuilderSheet: View {
                             fieldLabel("customChart.builder.name")
                             TextField(strings.t(.customChartBuilderName), text: binding(\.name)).textFieldStyle(
                                 .vision)
+                            if draft.nameIsReserved {
+                                Text(strings.t(.customChartBuilderNameReserved)).font(.footnote)
+                                    .foregroundStyle(theme.destructive)
+                            }
                         }
                         VStack(alignment: .leading, spacing: 6) {
                             fieldLabel("customChart.chartType")

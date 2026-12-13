@@ -1156,6 +1156,7 @@
  "customChart.builder.editTitle": "Grafiek bewerken",
  "customChart.builder.name": "Naam",
  "customChart.builder.namePlaceholder": "bijv. Boodschappen in de tijd",
+ "customChart.builder.nameReserved": "Namen die met autochart: beginnen zijn voorbehouden aan automatische grafieken.",
  "customChart.builder.preview": "Live voorbeeld",
  "customChart.builder.save": "Grafiek opslaan",
  "customChart.categoriesLabel": "Categorieën",
