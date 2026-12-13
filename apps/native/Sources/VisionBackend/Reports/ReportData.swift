@@ -604,12 +604,14 @@ enum ReportData {
         var investments: [Int: Investment] = [:]  // lint:allow raw-id investment ids
         var investmentOrder: [Int] = []  // lint:allow raw-id investment ids
         var totalInKindIncome = PrecisionDecimal.zero
+        var inKindCount = 0
         var tally = AggregationsArea.UnconvertedTally()
         for row in rows {
             let currency = try row.text("currency")
             let amount = number(try numericText(row, "amount"))
             let rowRates = try dateRates(row)
             if try row.optionalText("income_recognition_role") == "included_in_units" {  // lint:allow string-literal-compare the stored income recognition role
+                inKindCount += 1
                 if let converted = CrossWorkspaceArea.convertWithRates(amount, currency, target, rowRates) {
                     totalInKindIncome = totalInKindIncome.plus(PortfolioSummaryResponse.decimal(converted))
                 } else {
@@ -663,7 +665,7 @@ enum ReportData {
                     ]))
             })
         data["totalInKindIncome"] = .number(totalInKindIncome.toNumber)
-        data["inKindIncomeCount"] = .number(Double(inKind.count))
+        data["inKindIncomeCount"] = .number(Double(inKindCount))
         data["unconvertedCount"] = .number(Double(tally.count))
         data["unconvertedCurrencies"] = .array(
             tally.currencies.sorted { Array($0.utf16).lexicographicallyPrecedes(Array($1.utf16)) }.map(WireValue.string))
