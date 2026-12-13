@@ -715,6 +715,24 @@ import VisionNativeCore
             .dateRangeStart == .string("2025-01-01"))
     }
 
+    /// Audit-102 #63: a financial report's date range written only in `querySpec.plan` is kept
+    /// for its runs.
+    @Test func aFinancialPlanRangeIsKept() async throws {
+        let database = try AstraReport3BackendTests.database([])
+        let body = try #require(WireValue.parse(Data(#"""
+            {"name":"FX","workspace":"portfolio","querySpec":{"mode":"visual","plan":{
+             "datasetId":"fx-history","fields":["date","currency","rate_to_eur"],
+             "from":"2025-01-01","to":"2025-12-31"}}}
+            """#.utf8)))
+        let stored = try await database.run { session -> String? in
+            _ = try SavedAnalysesArea.create(session, body: body)
+            return try session.row("SELECT parameters_json AS v FROM saved_analyses")?.optionalText("v")
+        }
+        let plan = stored.flatMap { WireValue.parse(Data($0.utf8)) }?.objectValue?["financialPlan"]?.objectValue
+        #expect(plan?["from"] == .string("2025-01-01"))
+        #expect(plan?["to"] == .string("2025-12-31"))
+    }
+
     /// Audit-102 #19: positions replay a sale made after a broker transfer (10 bought, 10
     /// moved to broker 2, 4 sold there: 6 held).
     @Test func positionsKeepASaleAfterABrokerTransfer() async throws {

@@ -287,7 +287,7 @@ extension SavedAnalysesArea {
         fields.workspace = try workspaceField(keys)
         fields.querySpec = try querySpecField(keys)
         try checkFieldKinds(keys)
-        fields.parameters = keys["parameters"]
+        fields.parameters = withFinancialPlan(keys["parameters"], fields.querySpec)
         fields.charts = keys["charts"]
         fields.sourceReferences = keys["sourceReferences"]
         fields.refreshMode = keys["refreshMode"]?.stringValue
@@ -313,7 +313,7 @@ extension SavedAnalysesArea {
         if keys["workspace"] != nil { fields.workspace = try workspaceField(keys) }
         fields.querySpec = try querySpecField(keys)
         try checkFieldKinds(keys)
-        fields.parameters = keys["parameters"]
+        fields.parameters = withFinancialPlan(keys["parameters"], fields.querySpec)
         fields.charts = keys["charts"]
         fields.sourceReferences = keys["sourceReferences"]
         fields.refreshMode = keys["refreshMode"]?.stringValue
@@ -322,6 +322,26 @@ extension SavedAnalysesArea {
         fields.assumptionValues = keys["assumptionValues"]
         fields.expectedVersion = keys["expectedVersion"]
         return fields
+    }
+
+    /// The financial plan keys a visual `querySpec.plan` carries, copied into
+    /// `parameters.financialPlan` (whose own keys win): the stored definition keeps only the
+    /// compiled source, so a range written only in the plan was lost at the next run (Astra
+    /// audit-102 #63). Swift only.
+    static func withFinancialPlan(_ parameters: WireValue?, _ querySpec: WireValue) -> WireValue? {
+        guard querySpec.objectValue?["mode"]?.stringValue == "visual",  // lint:allow string-literal-compare the TypeScript contract's own saved-analysis mode spelling
+            let plan = querySpec.objectValue?["plan"]?.objectValue,
+            AnalysisFinancialDatasets.isFinancialDataset(plan["datasetId"]?.stringValue)
+        else { return parameters }
+        var financial = WireObject()
+        for key in ["reportingCurrency", "from", "to", "symbol", "range", "costBasisMethod"] {
+            if let value = plan[key], value != .null { financial[key] = value }
+        }
+        guard !financial.entries.isEmpty else { return parameters }
+        var object = parameters?.objectValue ?? WireObject()
+        for (key, value) in object["financialPlan"]?.objectValue?.entries ?? [] { financial[key] = value }
+        object["financialPlan"] = .object(financial)
+        return .object(object)
     }
 
     /// `savedAnalysisFieldsShape`'s kinds: a wrongly typed chart list, reference list,
