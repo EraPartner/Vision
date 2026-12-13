@@ -998,6 +998,31 @@ import VisionNativeCore
         #expect(errors == 1)
     }
 
+    /// Audit-102 #99: after an asset fee in account 2, a purchase that names no account is
+    /// refused, so it cannot block a later sale from that account.
+    @Test func anUnassignedPurchaseAfterAnAssetFeeIsRefused() async throws {
+        typealias R4 = AstraReport4BackendTests
+        let live = try Live([
+            R4.stock, AstraReport3BackendTests.brokerage(id: 2),
+            R4.trade(id: 1, type: "buy", date: "2026-01-02", amount: "100", units: "10", price: "10"),
+            "UPDATE portfolio_transactions SET account_id = 2 WHERE id = 1",
+            "INSERT INTO portfolio_import_batches (id, adapter_name, status) VALUES (9, 'generic', 'complete')",
+            "INSERT INTO portfolio_import_staging_rows (id, batch_id, row_index, status) VALUES (90, 9, 0, 'committed')",
+            "INSERT INTO portfolio_asset_adjustments (id, investment_id, account_id, date, units, adjustment_kind,"
+                + " basis_policy, import_batch_id, staging_row_id, source_record_hash, dedup_fingerprint,"
+                + " dedup_fingerprint_version) VALUES (5, 1, 2, '2026-01-03', vision_numeric('1', 18, 8), 'asset_fee',"
+                + " 'carried', 9, 90, 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa', 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa', 1)",
+        ])
+        let (unassigned, _) = try await live.send(
+            .post, "/api/investments/1/transactions",
+            #"{"type":"buy","date":"2026-01-04","units":"1","price_per_unit":"10"}"#)
+        #expect(unassigned == 400)
+        let (sale, _) = try await live.send(
+            .post, "/api/investments/1/transactions",
+            #"{"type":"sell","date":"2026-01-05","units":"1","price_per_unit":"10","account_id":2}"#)
+        #expect(sale == 201)
+    }
+
     /// Audit-102 #19: positions replay a sale made after a broker transfer (10 bought, 10
     /// moved to broker 2, 4 sold there: 6 held).
     @Test func positionsKeepASaleAfterABrokerTransfer() async throws {

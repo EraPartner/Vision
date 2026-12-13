@@ -653,6 +653,21 @@ extension PortfolioTransactionsArea {
         ).map { try UnitEvent($0) }
     }
 
+    /// Whether the holding has a transfer or an asset adjustment: the custody history after
+    /// which the sale guard needs every lot assigned, so the purchase guard refuses an
+    /// unassigned acquisition on the same history (Astra audit-102 #99; Bun checked transfers
+    /// only).
+    static func hasCustodyHistory(_ session: BackendSession, _ investmentId: Int) throws -> Bool {  // lint:allow raw-id business table ids of the TypeScript route and repository reads
+        try session.row(
+            """
+            SELECT 1 AS found FROM portfolio_asset_transfers WHERE investment_id = ?
+            UNION ALL
+            SELECT 1 FROM portfolio_asset_adjustments WHERE investment_id = ?
+            LIMIT 1
+            """,
+            [.integer(Int64(investmentId)), .integer(Int64(investmentId))]) != nil
+    }
+
     /// `hasAssetTransfersForInvestment`.
     static func hasAssetTransfers(_ session: BackendSession, _ investmentId: Int) throws -> Bool {  // lint:allow raw-id business table ids of the TypeScript route and repository reads
         try session.row(
@@ -703,7 +718,7 @@ extension PortfolioTransactionsArea {
             !mutation.omitCandidate,
             !mutation.checkProjectedHistory,
             mutation.investmentId != 0,
-            try hasAssetTransfers(session, mutation.investmentId)
+            try hasCustodyHistory(session, mutation.investmentId)
         {
             throw BackendHTTPError.validation(
                 "Acquisitions must name their custody account when asset transfer history exists")
