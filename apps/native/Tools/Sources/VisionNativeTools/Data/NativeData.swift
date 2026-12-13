@@ -242,6 +242,24 @@ public enum NativeData {
             try? fileManager.removeItem(atPath: staging)
             throw error
         }
+        // The attachments are staged before anything is activated: a failed copy leaves the
+        // destination's database and attachments as they were, never a new database beside old
+        // attachments (Astra report 9 #2).
+        var stagingAttachments: String?
+        if fileManager.fileExists(atPath: source.attachments) {
+            let path = "\(destination.attachments).import-\(suffix)"
+            do {
+                try makeDirectory((destination.attachments as NSString).deletingLastPathComponent, intermediate: true)
+                if fileManager.fileExists(atPath: path) { throw ToolError("\(path) already exists") }
+                try fileManager.copyItem(atPath: source.attachments, toPath: path)
+            } catch {
+                try? fileManager.removeItem(atPath: staging)
+                if !(error is ToolError) { try? fileManager.removeItem(atPath: path) }
+                throw error
+            }
+            stagingAttachments = path
+        }
+
         var previousDatabase: String?
         if fileManager.fileExists(atPath: destination.database) {
             let previous = "\(destination.database).previous-\(suffix)"
@@ -251,22 +269,27 @@ public enum NativeData {
         try move(staging, destination.database)
         try fileManager.setAttributes([.posixPermissions: 0o700], ofItemAtPath: destination.database)
 
-        // The attachments: the same, when the source has any.
         var previousAttachments: String?
         var attachmentsCopied = false
-        if fileManager.fileExists(atPath: source.attachments) {
-            let stagingAttachments = "\(destination.attachments).import-\(suffix)"
-            try makeDirectory((destination.attachments as NSString).deletingLastPathComponent, intermediate: true)
-            if fileManager.fileExists(atPath: stagingAttachments) {
-                throw ToolError("\(stagingAttachments) already exists")
+        if let stagingAttachments {
+            do {
+                if fileManager.fileExists(atPath: destination.attachments) {
+                    let previous = "\(destination.attachments).previous-\(suffix)"
+                    try move(destination.attachments, previous)
+                    previousAttachments = previous
+                }
+                try move(stagingAttachments, destination.attachments)
+            } catch {
+                // Put the previous pair back, so the destination keeps a matching pair.
+                if let previousAttachments, !fileManager.fileExists(atPath: destination.attachments) {
+                    try? move(previousAttachments, destination.attachments)
+                }
+                if let previousDatabase {
+                    try? move(destination.database, "\(destination.database).failed-\(suffix)")
+                    try? move(previousDatabase, destination.database)
+                }
+                throw error
             }
-            try fileManager.copyItem(atPath: source.attachments, toPath: stagingAttachments)
-            if fileManager.fileExists(atPath: destination.attachments) {
-                let previous = "\(destination.attachments).previous-\(suffix)"
-                try move(destination.attachments, previous)
-                previousAttachments = previous
-            }
-            try move(stagingAttachments, destination.attachments)
             attachmentsCopied = true
         }
 
