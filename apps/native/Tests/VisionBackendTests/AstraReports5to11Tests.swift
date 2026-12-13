@@ -1173,6 +1173,18 @@ import VisionNativeCore
         #expect(decoded.bankAccountErrors == 2)
     }
 
+    /// Report 11 #13: the watchlist screen reads every entry, not the newest 50.
+    @Test func theWatchlistReadsPastFiftyEntries() async throws {
+        let values = (1...51).map { "('Item \($0)', 'stock', vision_numeric('1', 18, 6), \(Self.stamp), \(Self.stamp))" }
+        let live = try Live([
+            "INSERT INTO watchlist (name, asset_class, target_price, created_at, updated_at) VALUES " + values.joined(separator: ", ")
+        ])
+        let service = BackendResearchService(
+            database: live.database, caches: BackendResponseCaches(), fetcher: OverlapFetcher())
+        let page = try await service.researchWatchlist()
+        #expect(page.items.count == 51 && page.total == 51)
+    }
+
     /// Audit-102 #19: positions replay a sale made after a broker transfer (10 bought, 10
     /// moved to broker 2, 4 sold there: 6 held).
     @Test func positionsKeepASaleAfterABrokerTransfer() async throws {
