@@ -461,7 +461,7 @@ enum InfoArea {
         guard let caches else { return try detect() }
         return try caches.recurringPatterns.resolve(
             key: "patterns", ttlMs: 180_000,
-            nowMs: session.currentInstant().ms, stamp: nil, detect)
+            nowMs: session.currentInstant().ms, stamp: session.connectionStamp(), detect)
     }
 
     /// `detectInterval`: the most likely recurrence pattern of a series of intervals. The

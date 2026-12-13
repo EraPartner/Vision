@@ -121,7 +121,13 @@ public final class BackendSession {
     /// The write stamp of the response caches (ADR-273): this connection's identity and the
     /// row count its statements have changed.
     func changeStamp() -> BackendChangeStamp {
-        BackendChangeStamp(connection: ObjectIdentifier(connection), changes: connection.totalChanges)
+        BackendChangeStamp(connection: connection.serial, changes: connection.totalChanges)
+    }
+
+    /// The stamp of the connection alone: an entry keyed by time, not by writes, still drops
+    /// when a restore or reopen swaps the connection (Astra report 9 #12).
+    func connectionStamp() -> BackendChangeStamp {
+        BackendChangeStamp(connection: connection.serial, changes: 0)
     }
 
     private func statement<T>(_ body: () throws -> T) rethrows -> T {

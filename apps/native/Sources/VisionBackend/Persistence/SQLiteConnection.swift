@@ -1,5 +1,6 @@
 import Foundation
 import SQLite3
+import Synchronization
 
 /// A SQLite value as a statement returns it or a function receives it.
 public enum SQLValue: Sendable, Equatable, CustomStringConvertible {
@@ -49,6 +50,12 @@ public final class SQLiteConnection {
 
     let handle: OpaquePointer
     public let role: Role
+    /// This connection's open number, never reused within the process: the response caches'
+    /// identity of a connection. An object address could be reused by the connection a
+    /// restore opens, so a cached answer of the old file could survive (Astra report 9 #12).
+    let serial: UInt64 = SQLiteConnection.nextSerial.add(1, ordering: .relaxed).newValue
+
+    private static let nextSerial = Atomic<UInt64>(0)
 
     /// `resolveUniqueIndex`'s map of `table(col,…)` to the unique index or constraint
     /// name, read once on the first unique violation the connection reports.

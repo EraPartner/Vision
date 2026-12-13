@@ -1080,6 +1080,17 @@ import VisionNativeCore
         #expect(detected == .init(source: "nexo", sourceAccountIdentities: []))
     }
 
+    /// Report 9 #12: a reopened connection never shares the cache identity of a closed one, even
+    /// at the same address.
+    @Test func connectionStampsAreNeverReused() throws {
+        var serials = Set<UInt64>()
+        for _ in 0..<20 {
+            let connection = try SQLiteConnection(path: ":memory:")
+            serials.insert(connection.serial)
+        }
+        #expect(serials.count == 20)
+    }
+
     /// Audit-102 #19: positions replay a sale made after a broker transfer (10 bought, 10
     /// moved to broker 2, 4 sold there: 6 held).
     @Test func positionsKeepASaleAfterABrokerTransfer() async throws {

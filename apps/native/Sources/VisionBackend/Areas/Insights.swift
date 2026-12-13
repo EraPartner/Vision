@@ -384,7 +384,7 @@ enum InsightsArea {
     static func rawOutlierFindings(_ session: BackendSession, caches: BackendResponseCaches? = nil) throws -> [OutlierFinding] {
         if let caches {
             return try caches.outlierFindings.resolve(
-                key: "findings", ttlMs: 180_000, nowMs: session.currentInstant().ms, stamp: nil) {
+                key: "findings", ttlMs: 180_000, nowMs: session.currentInstant().ms, stamp: session.connectionStamp()) {
                 try rawOutlierFindingsUncached(session)
             }
         }
