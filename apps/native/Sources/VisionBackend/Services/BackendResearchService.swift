@@ -122,18 +122,18 @@ public struct BackendResearchService: Sendable, ResearchService, ForecastService
         // The screen has no paging, so it gets every entry: a 51st item no longer hides the
         // oldest one (Astra report 11 #13).
         try await call { session in
-            var items: [WireValue] = []
+            var items: [JSONValue] = []
             var total = 0
             repeat {
                 let page = PageParams(
                     limit: IntegralDouble(value: 5000), offset: IntegralDouble(value: Double(items.count)))
-                let data = try WatchlistArea.list(session, assetClass: nil, page: page).data.objectValue
-                let batch = data?["items"]?.arrayValue ?? []
-                total = data?["total"]?.numberValue.flatMap { Int(exactly: $0) } ?? 0
+                let data = try WatchlistArea.list(session, assetClass: nil, page: page).data
+                let batch = data["items"]?.arrayValue ?? []
+                total = data["total"]?.intValue ?? 0
                 items += batch
                 if batch.isEmpty { break }
             } while items.count < total
-            return try WireValue.object([
+            return try JSONValue.object([
                 "items": .array(items), "total": .int(items.count), "limit": .int(items.count), "offset": .int(0),
             ]).decode(ResearchWatchlistPage.self)
         }

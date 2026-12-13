@@ -1185,6 +1185,21 @@ import VisionNativeCore
         #expect(page.items.count == 51 && page.total == 51)
     }
 
+    /// Report 11 #19, #20: the chart and settings pickers read every active payee, past the
+    /// first page of 200 and 1,000.
+    @Test func payeePickersReadEveryActivePayee() async throws {
+        let values = (1...1001).map { "('Payee \($0)', 'PAYEE \($0)', 1, \(Self.stamp), \(Self.stamp))" }
+        let live = try Live([
+            "INSERT INTO recipients (name, normalized_name, is_active, created_at, updated_at) VALUES "
+                + values.joined(separator: ", ")
+        ])
+        let settings = try await BackendSettingsService(database: live.database).nativeSettingsRecipients()
+        #expect(settings.count == 1001)
+        let charts = try await BackendHomeService(database: live.database, caches: BackendResponseCaches())
+            .customChartRecipients()
+        #expect(charts.count == 1001)
+    }
+
     /// Audit-102 #19: positions replay a sale made after a broker transfer (10 bought, 10
     /// moved to broker 2, 4 sold there: 6 held).
     @Test func positionsKeepASaleAfterABrokerTransfer() async throws {

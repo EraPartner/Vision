@@ -133,12 +133,7 @@ extension BackendHomeService: StatisticsService, SavedChartsService, StatisticsD
 
     public func customChartRecipients() async throws -> [OpenAPI.Recipient] {
         try await call { session in
-            let filters = RecipientsArea.ListFilters(
-                limit: IntegralDouble(value: 200), offset: IntegralDouble(value: 0),
-                name: nil, search: nil, sortBy: nil, sortDir: nil, defaultCategoryId: nil,
-                active: true, uncategorized: false)
-            return try RecipientsArea.list(session, filters).data
-                .decode(OpenAPIOperations.GetRecipients.Response.self).items
+            try RecipientsArea.allActive(session).decode([OpenAPI.Recipient].self)
         }
     }
 

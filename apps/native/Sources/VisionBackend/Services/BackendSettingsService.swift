@@ -71,18 +71,10 @@ public struct BackendSettingsService: NativeSettingsService, Sendable {
         }
     }
 
-    /// The recipients the settings screens offer (`GET /api/recipients?limit=1000`).
+    /// The recipients the settings screens offer: every active one (Astra report 11 #20).
     public func nativeSettingsRecipients() async throws -> [OpenAPI.Recipient] {
-        let filters = RecipientsArea.ListFilters(
-            limit: IntegralDouble(value: 1000), offset: IntegralDouble(value: 0), name: nil,
-            search: nil, sortBy: nil, sortDir: nil, defaultCategoryId: nil, active: true,
-            uncategorized: false)
-        return try await database.run { session in
-            let page = try RecipientsArea.list(session, filters)
-            guard let items = page.data["items"] else {
-                throw DomainError.internal("the recipient page lost its shape")
-            }
-            return try items.decode([OpenAPI.Recipient].self)
+        try await database.run { session in
+            try RecipientsArea.allActive(session).decode([OpenAPI.Recipient].self)
         }
     }
 
