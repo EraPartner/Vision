@@ -7,6 +7,8 @@ struct PortfolioTickerView: View {
     let shell: NativeShellModel
     @State private var manager = false
     @State private var hovered = false
+    /// The user's pause (WCAG 2.2.2): hover only holds the tape while the pointer is on it.
+    @State private var paused = false
     /// On screen until the scroll view says otherwise (the web starts active too).
     @State private var visible = true
     /// The measured width of one pass of the tape.
@@ -29,7 +31,7 @@ struct PortfolioTickerView: View {
     /// The tape holds with the aurora: on an idle window and behind an open modal
     /// (`fx-idle-atmosphere` and `fx-modal-open .ticker-track`, ADR-255, ADR-257), and resumes in place.
     private var moving: Bool {
-        active && !hovered && !reducedMotion && UserPresence.shared.permitsDecorativeMotion(
+        active && !hovered && !paused && !reducedMotion && UserPresence.shared.permitsDecorativeMotion(
             windowIsLive: windowLive, modalIsOpen: VisionModalRegistry.shared.isOpen)
     }
     private var quoted: [(PortfolioInvestment, PortfolioQuote)] {
@@ -69,6 +71,14 @@ struct PortfolioTickerView: View {
                 .onHover { hovered = $0 }
                 .accessibilityElement(children: .contain)
                 .accessibilityLabel(shell.strings.t(.portfolioTickerAria))
+                if !reducedMotion && !quoted.isEmpty {
+                    let title = shell.strings.t(paused ? .portfolioTickerPlay : .portfolioTickerPause)
+                    Button(title, systemImage: paused ? "play.fill" : "pause.fill") { paused.toggle() }
+                        .labelStyle(.iconOnly)
+                        .buttonStyle(.vision(.ghost, size: .iconSm)).padding(.horizontal, 4)
+                        .foregroundStyle(theme.secondaryLabel)
+                        .help(title)
+                }
                 // `border-l border-border/40 px-1`.
                 Rectangle().fill(theme.border.opacity(0.4)).frame(width: 1)
                 Button {

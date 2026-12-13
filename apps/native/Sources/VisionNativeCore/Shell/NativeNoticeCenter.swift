@@ -19,8 +19,14 @@ import Observation
     public var visibleEntries: [Entry] { Array(entries.suffix(3)) }
     public var hasUndo: Bool {
         guard let id = latestUndo, let entry = entries.first(where: { $0.id == id }) else { return false }
-        return now() <= entry.expiresAt && actions[id] != nil
+        return isLive(entry) && actions[id] != nil
     }
+    /// True while the pointer or keyboard focus is on the notices: no deadline runs, so an Undo
+    /// or Retry cannot expire while the user is reaching it (sonner pauses on hover too).
+    public private(set) var isHeld = false
+    @ObservationIgnored private var heldRemaining: [UUID: TimeInterval] = [:]
+    /// The least time a notice keeps after a hold ends.
+    nonisolated public static let minimumRemainingAfterHold: TimeInterval = 1
     @ObservationIgnored private let now: @Sendable () -> Date
     @ObservationIgnored private let automaticExpiry: Bool
     @ObservationIgnored private var actions: [UUID: @MainActor () async -> Void] = [:]
@@ -58,14 +64,53 @@ import Observation
         clears[id] = clear
         if isUndo, action != nil { latestUndo = id } else if latestUndo == id { latestUndo = nil }
         timers[id]?.cancel()
-        if automaticExpiry {
-            timers[id] = Task { [weak self] in
-                // The registry's boundary is strictly greater than the deadline.
-                do { try await Task.sleep(for: .seconds(max(0, lifetime)) + .milliseconds(1)) } catch { return }
-                self?.expire()
-            }
+        if isHeld {
+            timers[id] = nil
+            heldRemaining[id] = max(0, lifetime)
+        } else {
+            startTimer(id, after: lifetime)
         }
         return id
+    }
+
+    private func startTimer(_ id: UUID, after lifetime: TimeInterval) {
+        timers[id]?.cancel()
+        guard automaticExpiry else { return }
+        timers[id] = Task { [weak self] in
+            // The registry's boundary is strictly greater than the deadline.
+            do { try await Task.sleep(for: .seconds(max(0, lifetime)) + .milliseconds(1)) } catch { return }
+            self?.expire()
+        }
+    }
+
+    private func isLive(_ entry: Entry) -> Bool {
+        (isHeld && heldRemaining[entry.id] != nil) || now() <= entry.expiresAt
+    }
+
+    /// Holds or releases every deadline. A release gives each notice the time it had left when
+    /// the hold began (at least `minimumRemainingAfterHold`).
+    public func setHeld(_ held: Bool) {
+        guard held != isHeld else { return }
+        let current = now()
+        if held {
+            isHeld = true
+            for entry in entries {
+                heldRemaining[entry.id] = max(0, entry.expiresAt.timeIntervalSince(current))
+                timers.removeValue(forKey: entry.id)?.cancel()
+            }
+            return
+        }
+        isHeld = false
+        let remaining = heldRemaining
+        heldRemaining = [:]
+        entries = entries.map { entry in
+            guard let left = remaining[entry.id] else { return entry }
+            let lifetime = max(left, Self.minimumRemainingAfterHold)
+            startTimer(entry.id, after: lifetime)
+            return Entry(
+                id: entry.id, notice: entry.notice, expiresAt: current.addingTimeInterval(lifetime),
+                actionTitleKey: entry.actionTitleKey, isUndo: entry.isUndo, revision: entry.revision)
+        }
     }
 
     public func contains(_ notice: ScreenNotice) -> Bool { entries.contains { $0.notice == notice } }
@@ -76,12 +121,14 @@ import Observation
         entries.removeAll { $0.id == id }
         actions[id] = nil
         timers.removeValue(forKey: id)?.cancel()
+        heldRemaining[id] = nil
         identities = identities.filter { $0.value != id }
         if latestUndo == id { latestUndo = nil }
         clear?()
     }
 
     public func expire() {
+        guard !isHeld else { return }
         let expired = entries.filter { now() > $0.expiresAt }.map(\.id)
         for id in expired { dismiss(id) }
     }
@@ -89,7 +136,7 @@ import Observation
     /// Clicking an older Undo notice clears the shared shortcut slot too, like
     /// undoNotice's clearUndo(). Its own captured action still runs at most once.
     @discardableResult public func performAction(_ id: UUID) async -> Bool {
-        guard let entry = entries.first(where: { $0.id == id }), now() <= entry.expiresAt,
+        guard let entry = entries.first(where: { $0.id == id }), isLive(entry),
             let action = actions[id]
         else {
             expire()

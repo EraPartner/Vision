@@ -32,7 +32,8 @@ struct ResearchDossierConfirmationView: View {
                 Button(strings.t(review.confirmKey), role: review.destructive ? .destructive : nil) {
                     Task { await model.confirmPendingReview() }
                 }.buttonStyle(.visionPrimary).tint(review.destructive ? theme.destructive : theme.primary)
-                    .keyboardShortcut(.defaultAction).disabled(blocksConfirmation)
+                    .keyboardShortcut(VisionDialogAction.shortcut(role: review.destructive ? .destructive : nil, isDefault: nil))
+                    .disabled(blocksConfirmation)
             }
         }.visionDialogPadding().frame(width: 512).accessibilityElement(children: .contain)
     }

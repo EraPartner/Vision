@@ -26,7 +26,9 @@ struct NativeSettingsGroup<Content: View>: View {
             if title != nil || description != nil {
                 VStack(alignment: .leading, spacing: 4) {
                     if let title {
-                        Text(title).font(.body.weight(.medium)).foregroundStyle(theme.secondaryLabel)
+                        // `type-headline` in full-strength text: a step above the `type-body` row titles.
+                        Text(title).visionTextRole(DesignTokens.Typography.headline, relativeTo: .headline)
+                            .foregroundStyle(theme.foreground)
                             .accessibilityAddTraits(.isHeader)
                     }
                     if let description { Text(description).font(.footnote).foregroundStyle(theme.secondaryLabel) }
@@ -57,7 +59,8 @@ struct NativeSettingsRow<Content: View>: View {
     }
     private var label: some View {
         VStack(alignment: .leading, spacing: 4) {
-            Text(title).font(.body).foregroundStyle(destructive ? theme.destructive : theme.foreground)
+            Text(title).visionTextRole(DesignTokens.Typography.body, relativeTo: .body)
+                .foregroundStyle(destructive ? theme.destructive : theme.foreground)
             if let description {
                 Text(description).font(.footnote).foregroundStyle(theme.secondaryLabel).fixedSize(
                     horizontal: false, vertical: true)
@@ -118,8 +121,9 @@ struct NativeSettingsSelectRow: View {
                 options: options.map { VisionSelectOption(value: $0.value, title: $0.label) },
                 accessibilityLabel: title, expands: true
             )
-            // The web select: a fixed `w-48` field, value at the leading edge.
-            .frame(width: 200)
+            // The web select: a `w-48` field, value at the leading edge; wider when the chosen
+            // value's name needs it, instead of cutting it.
+            .frame(minWidth: 200)
         }
     }
 }

@@ -91,6 +91,12 @@ public struct NativeCommandPaletteView: View {
                         defer { selectedByPointer = false }
                         guard let id, !selectedByPointer else { return }
                         proxy.scrollTo(id)
+                        // Focus stays in the search field, so the highlighted command is spoken.
+                        if selectionWasMoved, let entry = entries.first(where: { $0.id == id }) {
+                            AccessibilityNotification.Announcement(
+                                PickerActiveRow.announcement(title: entry.title, detail: entry.hint)
+                            ).post()
+                        }
                     }
             }
         }.frame(maxWidth: .infinity)

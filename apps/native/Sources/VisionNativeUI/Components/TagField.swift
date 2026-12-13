@@ -92,6 +92,8 @@ struct TagChip: View {
             Text(slug)
                 .font(.caption)
                 .lineLimit(1)
+                // High Contrast keeps the tag's colour on the chip's edge and fill only.
+                .foregroundStyle(theme.selection.variant == .highContrast ? theme.foreground : tint)
             if let remove {
                 Button(action: remove) {
                     Image(systemName: "xmark")
@@ -237,7 +239,10 @@ struct TagPopover: View {
                         } label: {
                             Circle()
                                 .fill(TagColor.color(swatch.color) ?? .gray)
-                                .frame(width: 12, height: 12)
+                                // 16 pt in a 24 pt target (12 pt dots were hard to hit).
+                                .frame(width: 16, height: 16)
+                                .frame(width: 24, height: 24)
+                                .contentShape(Rectangle())
                                 .overlay(
                                     Circle().strokeBorder(
                                         pendingColor == swatch.color ? theme.foreground : Color.clear, lineWidth: 2))

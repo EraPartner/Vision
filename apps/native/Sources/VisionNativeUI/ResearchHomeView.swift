@@ -94,10 +94,9 @@ public struct ResearchHomeView: View {
                             }
                         }
                     }.buttonStyle(.plain).accessibilityLabel(benchmark.label)
-                        .accessibilityValue(
-                            [quote?.price, quote?.change, quote?.changePercent].compactMap { $0 }.map {
-                                VisionFormat.decimal($0, fractionDigits: 2, locale: locale)
-                            }.joined(separator: ", "))
+                        // Each figure named, the percentage with its sign and percent mark, so a
+                        // missing value cannot shift the others' meaning.
+                        .accessibilityValue(spokenQuote(quote?.price, change: quote?.change, percent: quote?.changePercent))
                 }
             }
         }
@@ -175,6 +174,23 @@ public struct ResearchHomeView: View {
         }.padding(.vertical, 9).padding(.horizontal, 12).frame(maxWidth: .infinity, alignment: .leading)
             .contentShape(Rectangle())
     }
+    private func spokenQuote(_ price: Decimal?, change: Decimal?, percent: Decimal?) -> String {
+        let strings = shell.strings
+        var parts: [String] = []
+        if let price {
+            parts.append(
+                strings.t(.researchBenchmarkSpokenPrice, ["value": VisionFormat.decimal(price, fractionDigits: 2, locale: locale)]))
+        }
+        if let change {
+            let text = (change > 0 ? "+" : "") + VisionFormat.decimal(change, fractionDigits: 2, locale: locale)
+            parts.append(strings.t(.researchBenchmarkSpokenChange, ["value": text]))
+        }
+        if let percent {
+            parts.append((percent > 0 ? "+" : "") + VisionFormat.percent(percent, digits: 2, locale: locale))
+        }
+        return parts.joined(separator: ", ")
+    }
+
     private func delta(_ value: Decimal) -> some View {
         DeltaPill(value, label: (value > 0 ? "+" : "") + VisionFormat.percent(value, digits: 2, locale: locale))
     }

@@ -151,8 +151,7 @@ public struct PortfolioOverviewView: View {
                 .foregroundStyle(Color(token: theme.palette.mutedForeground).opacity(0.8))
             MoneyText(
                 amount: summary.totals.totalPortfolioValue, currency: currency, settings: shell.settings,
-                signed: false, colored: false, rolling: true
-            ).font(.visionLargeTitle)
+                signed: false, colored: false, rolling: true, display: .largeTitle)
             if let gain = periodGain(summary) {
                 HStack(spacing: 6) {
                     Text(money(gain.amount, signed: true)).fontWeight(.medium)

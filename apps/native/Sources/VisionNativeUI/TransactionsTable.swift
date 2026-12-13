@@ -308,7 +308,8 @@ struct TransactionsTableCard: View {
         }
         .buttonStyle(.borderless)
         .accessibilityLabel(strings.t(.ariaSelectAll))
-        .accessibilityValue(Text(verbatim: all ? "1" : some ? "mixed" : "0"))
+        .accessibilityAddTraits(.isToggle)
+        .accessibilityValue(Text(verbatim: TableAccessibility.checkValue(checked: all, mixed: some, strings: strings)))
     }
 
     @ViewBuilder
@@ -356,7 +357,7 @@ struct TransactionsTableCard: View {
         }
         .buttonStyle(.plain)
         .accessibilityAddTraits(.isHeader)
-        .accessibilityValue(Text(verbatim: active.map { $0.ascending ? "ascending" : "descending" } ?? ""))
+        .accessibilityValue(Text(verbatim: TableAccessibility.sortValue(ascending: active?.ascending, strings: strings)))
     }
 
     private func filterButton(_ column: TransactionColumn, title: String, hovered: Bool) -> some View {
@@ -532,6 +533,10 @@ struct TransactionRowView: View, Equatable {
                 }
             }
             .contentShape(Rectangle())
+            // The system ring is off (it outlined the cells, not the row); this draws the
+            // keyboard focus when no selection fill shows it, e.g. after the inspector closes
+            // and focus returns to a row whose selection was cleared.
+            .background { TransactionRowFocusRing(isSelected: isSelected) }
             .focusable(!isEditing)
             .focusEffectDisabled()
             .focused(focusedRow, equals: row.id)
@@ -609,7 +614,8 @@ struct TransactionRowView: View, Equatable {
         }
         .buttonStyle(.borderless)
         .accessibilityLabel("\(strings.t(.ariaSelectTransaction)): \(label)")
-        .accessibilityValue(Text(verbatim: checked ? "1" : "0"))
+        .accessibilityAddTraits(.isToggle)
+        .accessibilityValue(Text(verbatim: TableAccessibility.checkValue(checked: checked, strings: strings)))
     }
 
     // MARK: Cells
@@ -634,6 +640,9 @@ struct TransactionRowView: View, Equatable {
             if let balance = row.runningBalance {
                 MoneyText(amount: balance, currency: row.displayCurrency, settings: settings, signed: false, colored: false)
                     .foregroundStyle(theme.secondaryLabel)
+                    // A narrow column shrinks the figure a little, then the pointer shows all of it.
+                    .minimumScaleFactor(0.85)
+                    .help(MoneyText.text(balance, currency: row.displayCurrency, settings: settings, signed: false))
             } else {
                 Text(verbatim: "—").foregroundStyle(theme.tertiaryLabel)
             }
@@ -733,6 +742,8 @@ struct TransactionRowView: View, Equatable {
             MoneyText(amount: row.amount, currency: row.displayCurrency, settings: settings)
                 .fontWeight(.medium)
                 .strikethrough(!row.isActive)
+                .minimumScaleFactor(0.85)
+                .help(MoneyText.text(row.amount, currency: row.displayCurrency, settings: settings))
         }
     }
 
@@ -889,4 +900,23 @@ struct TransactionRowView: View, Equatable {
             Label(strings.t(.contextMenuDelete), systemImage: "trash")
         }
     }
+}
+
+/// The focused row's ring, read from the focusable cells' `isFocused`: an unselected row with
+/// keyboard focus would otherwise show nothing.
+private struct TransactionRowFocusRing: View {
+    let isSelected: Bool
+    @Environment(\.isFocused) private var isFocused
+    @Environment(\.visionTheme) private var theme
+
+    var body: some View {
+        if TransactionRowFocusRing.shows(focused: isFocused, selected: isSelected) {
+            RoundedRectangle(cornerRadius: DesignTokens.Radius.sm, style: .continuous)
+                .strokeBorder(theme.primary.opacity(0.7), lineWidth: 2)
+                .padding(.vertical, 2)
+                .accessibilityHidden(true)
+        }
+    }
+
+    static func shows(focused: Bool, selected: Bool) -> Bool { focused && !selected }
 }

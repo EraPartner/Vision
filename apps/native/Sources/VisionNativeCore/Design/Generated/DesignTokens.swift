@@ -618,8 +618,8 @@ public enum DesignTokens {
         focusRingAlpha: 0.76,
         gain: HSLColor(hue: 36, saturation: 74, lightness: 33),
         loss: HSLColor(hue: 358, saturation: 74, lightness: 48),
-        colorblindGain: HSLColor(hue: 162, saturation: 84, lightness: 30),
-        colorblindLoss: HSLColor(hue: 24, saturation: 85, lightness: 45))
+        colorblindGain: HSLColor(hue: 162, saturation: 84, lightness: 27),
+        colorblindLoss: HSLColor(hue: 24, saturation: 85, lightness: 39))
 
     static let defaultDark = ThemePalette(
         background: HSLColor(hue: 200, saturation: 20, lightness: 7),
@@ -728,10 +728,10 @@ public enum DesignTokens {
         labelTertiaryAlpha: 0.54,
         labelQuaternaryAlpha: 0.32,
         focusRingAlpha: 0.66,
-        gain: HSLColor(hue: 326, saturation: 80, lightness: 48),
+        gain: HSLColor(hue: 326, saturation: 80, lightness: 47),
         loss: HSLColor(hue: 0, saturation: 74, lightness: 48),
-        colorblindGain: HSLColor(hue: 162, saturation: 84, lightness: 30),
-        colorblindLoss: HSLColor(hue: 24, saturation: 85, lightness: 45))
+        colorblindGain: HSLColor(hue: 162, saturation: 84, lightness: 28),
+        colorblindLoss: HSLColor(hue: 24, saturation: 85, lightness: 40))
 
     static let draculaDark = ThemePalette(
         background: HSLColor(hue: 231, saturation: 15, lightness: 18),
@@ -785,7 +785,7 @@ public enum DesignTokens {
         labelQuaternaryAlpha: 0.28,
         focusRingAlpha: 0.72,
         gain: HSLColor(hue: 326, saturation: 100, lightness: 74),
-        loss: HSLColor(hue: 0, saturation: 100, lightness: 67),
+        loss: HSLColor(hue: 0, saturation: 100, lightness: 71),
         colorblindGain: HSLColor(hue: 160, saturation: 65, lightness: 52),
         colorblindLoss: HSLColor(hue: 24, saturation: 90, lightness: 62))
 
@@ -840,10 +840,10 @@ public enum DesignTokens {
         labelTertiaryAlpha: 0.8,
         labelQuaternaryAlpha: 0.5,
         focusRingAlpha: 0.85,
-        gain: HSLColor(hue: 175, saturation: 59, lightness: 40),
-        loss: HSLColor(hue: 1, saturation: 79, lightness: 52),
-        colorblindGain: HSLColor(hue: 162, saturation: 84, lightness: 30),
-        colorblindLoss: HSLColor(hue: 24, saturation: 85, lightness: 45))
+        gain: HSLColor(hue: 175, saturation: 59, lightness: 28),
+        loss: HSLColor(hue: 1, saturation: 79, lightness: 45),
+        colorblindGain: HSLColor(hue: 162, saturation: 84, lightness: 25),
+        colorblindLoss: HSLColor(hue: 24, saturation: 85, lightness: 36))
 
     static let solarizedDark = ThemePalette(
         background: HSLColor(hue: 192, saturation: 100, lightness: 11),
@@ -897,7 +897,7 @@ public enum DesignTokens {
         labelQuaternaryAlpha: 0.32,
         focusRingAlpha: 0.76,
         gain: HSLColor(hue: 175, saturation: 59, lightness: 50),
-        loss: HSLColor(hue: 1, saturation: 71, lightness: 62),
+        loss: HSLColor(hue: 1, saturation: 71, lightness: 65),
         colorblindGain: HSLColor(hue: 160, saturation: 65, lightness: 52),
         colorblindLoss: HSLColor(hue: 24, saturation: 90, lightness: 62))
 
@@ -952,10 +952,10 @@ public enum DesignTokens {
         labelTertiaryAlpha: 0.58,
         labelQuaternaryAlpha: 0.34,
         focusRingAlpha: 0.82,
-        gain: HSLColor(hue: 179, saturation: 30, lightness: 36),
+        gain: HSLColor(hue: 179, saturation: 30, lightness: 35),
         loss: HSLColor(hue: 354, saturation: 42, lightness: 46),
-        colorblindGain: HSLColor(hue: 162, saturation: 84, lightness: 30),
-        colorblindLoss: HSLColor(hue: 24, saturation: 85, lightness: 45))
+        colorblindGain: HSLColor(hue: 162, saturation: 84, lightness: 26),
+        colorblindLoss: HSLColor(hue: 24, saturation: 85, lightness: 37))
 
     static let nordDark = ThemePalette(
         background: HSLColor(hue: 220, saturation: 16, lightness: 22),
@@ -1009,9 +1009,9 @@ public enum DesignTokens {
         labelQuaternaryAlpha: 0.3,
         focusRingAlpha: 0.92,
         gain: HSLColor(hue: 179, saturation: 25, lightness: 65),
-        loss: HSLColor(hue: 354, saturation: 42, lightness: 56),
+        loss: HSLColor(hue: 354, saturation: 42, lightness: 72),
         colorblindGain: HSLColor(hue: 160, saturation: 65, lightness: 52),
-        colorblindLoss: HSLColor(hue: 24, saturation: 90, lightness: 62))
+        colorblindLoss: HSLColor(hue: 24, saturation: 90, lightness: 63))
 
     static let highContrastLight = ThemePalette(
         background: HSLColor(hue: 0, saturation: 0, lightness: 100),
@@ -1066,8 +1066,8 @@ public enum DesignTokens {
         focusRingAlpha: 1,
         gain: HSLColor(hue: 280, saturation: 100, lightness: 30),
         loss: HSLColor(hue: 0, saturation: 100, lightness: 30),
-        colorblindGain: HSLColor(hue: 162, saturation: 84, lightness: 30),
-        colorblindLoss: HSLColor(hue: 24, saturation: 85, lightness: 45))
+        colorblindGain: HSLColor(hue: 162, saturation: 84, lightness: 28),
+        colorblindLoss: HSLColor(hue: 24, saturation: 85, lightness: 41))
 
     static let highContrastDark = ThemePalette(
         background: HSLColor(hue: 0, saturation: 0, lightness: 0),

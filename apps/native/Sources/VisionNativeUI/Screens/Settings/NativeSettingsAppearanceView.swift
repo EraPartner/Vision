@@ -125,7 +125,10 @@ struct NativeSettingsAppearanceView: View {
                             set: { model.updateApp(["colorblindGainLoss": .bool($0 == "colorblind")]) }),
                         options: gainLossOptions, accessibilityLabel: strings.t(.settingsAppearanceGainLossColors),
                         expands: true
-                    ).frame(width: 200)
+                    )
+                    // At least 200 pt, wider when the chosen name needs it (`Kleurenblindveilig
+                    // (oranje verlies)` is 220 pt of text); the row stacks when it no longer fits.
+                    .frame(minWidth: 200)
                 }
             }
             NativeSettingsGroup(title: strings.t(.navPortfolio)) {
@@ -195,7 +198,7 @@ struct NativeSettingsAppearanceView: View {
         VStack(alignment: .leading, spacing: 6) {
             Text(strings.t(title)).font(.caption)
             NativeSettingsAppearanceTimeField(
-                value: model.themeScheduleString(key, fallback: fallback), label: strings.t(title)
+                value: model.themeScheduleString(key, fallback: fallback), label: strings.t(title), strings: strings
             ) {
                 model.updateThemeSchedule([key: .string($0)])
             }
@@ -204,22 +207,66 @@ struct NativeSettingsAppearanceView: View {
 }
 
 /// A time input keeps partial typing local, as HTML time inputs cannot emit malformed values.
-private struct NativeSettingsAppearanceTimeField: View {
+/// It accepts `7:30`, `07:30` and `7.30` (saved as `07:30`); text that is no time stays in the
+/// field with a message when the field is left, instead of silently reverting.
+struct NativeSettingsAppearanceTimeField: View {
     let value: String
     let label: String
+    var strings: (any Localizing)? = nil
     let change: (String) -> Void
     @State private var text = ""
+    @State private var invalid = false
     @FocusState private var focused: Bool
+    @Environment(\.visionTheme) private var theme
+
+    /// The `HH:mm` form of a typed time, `""` for an empty field, or nil when it is no time.
+    nonisolated static func normalized(_ typed: String) -> String? {
+        let trimmed = typed.trimmingCharacters(in: .whitespaces)
+        if trimmed.isEmpty { return "" }
+        let parts = trimmed.split(separator: trimmed.contains(":") ? ":" : ".", omittingEmptySubsequences: false)
+        guard parts.count == 2, (1...2).contains(parts[0].count), parts[1].count == 2,
+            parts.allSatisfy({ $0.allSatisfy(\.isASCII) && $0.allSatisfy(\.isNumber) }),
+            let hour = Int(parts[0]), let minute = Int(parts[1]), (0...23).contains(hour), (0...59).contains(minute)
+        else { return nil }
+        return String(format: "%02d:%02d", hour, minute)
+    }
+
+    private var message: String {
+        strings?.t(.settingsAppearanceInvalidTime) ?? "HH:mm"
+    }
+
     var body: some View {
-        TextField("HH:mm", text: $text).textFieldStyle(.vision).focused($focused).accessibilityLabel(label)
-            .onAppear { text = value }
-            .onChange(of: value) { _, next in if !focused { text = next } }
-            .onChange(of: text) { _, next in
-                if next.isEmpty || next.range(of: "^([01][0-9]|2[0-3]):[0-5][0-9]$", options: .regularExpression) != nil
-                {
-                    if next != value { change(next) }
+        VStack(alignment: .leading, spacing: 4) {
+            TextField("HH:mm", text: $text).textFieldStyle(.vision).focused($focused).accessibilityLabel(label)
+                .accessibilityHint(Text(verbatim: invalid ? message : ""))
+                .overlay(
+                    RoundedRectangle(cornerRadius: DesignTokens.Radius.control)
+                        .strokeBorder(invalid ? theme.destructive : Color.clear, lineWidth: 1)
+                )
+                .onAppear { text = value }
+                .onChange(of: value) { _, next in if !focused { text = next } }
+                .onChange(of: text) { _, next in
+                    if invalid { invalid = false }
+                    if let time = Self.normalized(next), time.count == next.count || time.isEmpty, time != value {
+                        change(time)
+                    }
                 }
+                .onSubmit(commit)
+                .onChange(of: focused) { _, isFocused in if !isFocused { commit() } }
+            if invalid {
+                Text(message).font(.footnote).foregroundStyle(theme.destructive)
+                    .task { AccessibilityNotification.Announcement(message).post() }
             }
-            .onChange(of: focused) { _, isFocused in if !isFocused { text = value } }
+        }
+    }
+
+    private func commit() {
+        guard let time = Self.normalized(text) else {
+            invalid = true
+            return
+        }
+        invalid = false
+        text = time
+        if time != value { change(time) }
     }
 }

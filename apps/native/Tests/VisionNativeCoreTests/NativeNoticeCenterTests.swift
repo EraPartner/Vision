@@ -28,6 +28,28 @@ struct NativeNoticeCenterTests {
         center.expire()
         #expect(center.entries.count == 1)
     }
+    /// Audit 23: while the stack is hovered or focused no deadline passes; a release gives the
+    /// time that was left.
+    @Test func holdingTheStackKeepsUndoAvailable() async {
+        let clock = NoticeTestClock()
+        let center = NativeNoticeCenter(now: clock.now, automaticExpiry: false)
+        var undone = false
+        center.publish(
+            .init(id: 1, kind: .success, key: "deleted"), source: UUID(), lifetime: 8,
+            actionTitleKey: "common.undo", isUndo: true, action: { undone = true })
+        clock.advance(6)
+        center.setHeld(true)
+        clock.advance(30)
+        center.expire()
+        #expect(center.entries.count == 1 && center.hasUndo)
+        center.setHeld(false)
+        clock.advance(1.5)
+        center.expire()
+        #expect(center.entries.count == 1)
+        clock.advance(1)
+        center.expire()
+        #expect(center.entries.isEmpty && !undone)
+    }
     @Test func sourceCountersDoNotCollideAndActionUpgradeDoesNotDuplicateNotice() {
         let center = NativeNoticeCenter(now: { Date(timeIntervalSince1970: 100) }, automaticExpiry: false)
         let first = UUID()

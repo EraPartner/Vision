@@ -193,9 +193,10 @@ struct PortfolioBreakdownView: View {
                     }
                     .padding(.bottom, 4)
                     MoneyText(
-                        amount: value, currency: data.currency, settings: shell.settings, signed: false, colored: false
+                        amount: value, currency: data.currency, settings: shell.settings, signed: false, colored: false,
+                        display: .title3
                     )
-                    .font(.visionTitle3).monospacedDigit().foregroundStyle(theme.foreground)
+                    .monospacedDigit().foregroundStyle(theme.foreground)
                     HStack(spacing: 4) {
                         MoneyText(amount: gain, currency: data.currency, settings: shell.settings)
                         Text("(" + signedPercent(invested > 0 ? gain / invested * 100 : 0) + ")").monospacedDigit()

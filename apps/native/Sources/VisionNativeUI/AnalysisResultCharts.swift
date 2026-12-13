@@ -90,11 +90,13 @@ struct AnalysisResultCharts: View {
                         .textSelection(.enabled)
                         .accessibilityAddTraits(.updatesFrequently)
                 }
-                HStack(spacing: 18) {
-                    ForEach(Array(yIDs.enumerated()), id: \.element) { index, id in
-                        Label(seriesLabel(id), systemImage: "circle.fill").font(.caption).foregroundStyle(color(index))
-                    }
-                }
+                // The shared legend: wraps by width, and long names wrap inside their entry.
+                ChartLegendRow(
+                    items: yIDs.enumerated().map { index, id in
+                        ChartLegendItem(
+                            id: id, label: seriesLabel(id), color: color(index),
+                            dashed: kind == .line && AnalysisSeriesStyle.isDashed(index))
+                    })
                 DisclosureGroup(strings.t(.analysisExtChartTable), isExpanded: $tableExpanded) {
                     ScrollView(.horizontal) {
                         Grid(alignment: .leading, horizontalSpacing: 18, verticalSpacing: 8) {
@@ -149,7 +151,11 @@ struct AnalysisResultCharts: View {
                                 started = true
                             }
                         }
-                        context.stroke(line, with: .color(color(index)), lineWidth: 2)
+                        // Past the palette's colours the lines turn dashed, so the first and the
+                        // seventh series never draw alike.
+                        context.stroke(
+                            line, with: .color(color(index)),
+                            style: StrokeStyle(lineWidth: 2, dash: AnalysisSeriesStyle.dash(index)))
                     } else {
                         for point in points {
                             guard let value = point.values[index], kind != .scatter || point.x != nil,
@@ -175,11 +181,17 @@ struct AnalysisResultCharts: View {
                         }
                     }
                 }
-                for point in points where point.index % max(1, Int(ceil(Double(points.count) / 10))) == 0 {
+                // As many labels as the plot's width holds, each cut with an ellipsis to its slot
+                // (a hard 20-character cut drew "Operating expense – office" and "– travel" alike);
+                // the readout keeps the full name.
+                let plotWidth = model.right - model.left
+                let labelStride = AnalysisAxisLabels.stride(count: points.count, width: plotWidth)
+                let slot = AnalysisAxisLabels.slot(count: points.count, stride: labelStride, width: plotWidth)
+                for point in points where point.index % labelStride == 0 {
                     if kind != .scatter || point.x != nil {
                         context.draw(
-                            Text(String(formatted(point.raw[xID], id: xID).prefix(20))).font(.caption2).foregroundStyle(
-                                theme.secondaryLabel),
+                            Text(AnalysisAxisLabels.fit(formatted(point.raw[xID], id: xID), width: slot)).font(.caption2)
+                                .foregroundStyle(theme.secondaryLabel),
                             at: CGPoint(x: model.x(point), y: model.bottom + 20), anchor: .top)
                     }
                 }
@@ -272,7 +284,8 @@ struct AnalysisResultCharts: View {
     }
     private func color(_ index: Int) -> Color {
         let p = theme.palette
-        return Color(token: [p.chart1, p.chart2, p.chart3, p.chart4, p.chart5][index % 5])
+        let colors = [p.chart1, p.chart2, p.chart3, p.chart4, p.chart5, p.chart6]
+        return Color(token: colors[index % colors.count])
     }
     private func tick(_ value: Double) -> String {
         let locale = shell.settings.numberFormat.locale
@@ -397,5 +410,36 @@ enum AnalysisScatterHit {
             }
         }
         return best
+    }
+}
+
+/// Analysis series past the palette repeat a colour, so they change line style instead.
+enum AnalysisSeriesStyle {
+    static let paletteSize = 6
+    static func isDashed(_ index: Int) -> Bool { (index / paletteSize) % 2 == 1 }
+    static func dash(_ index: Int) -> [CGFloat] { isDashed(index) ? [6, 4] : [] }
+}
+
+/// Category labels under an Analysis chart: as many as fit, each cut to its slot.
+enum AnalysisAxisLabels {
+    /// The least room one label gets.
+    static let minimumSlot = 72.0
+    /// An average `.caption2` character, for the cut.
+    static let characterWidth = 6.0
+
+    static func stride(count: Int, width: Double) -> Int {
+        let fitting = max(1, Int(width / minimumSlot))
+        return max(1, Int(ceil(Double(count) / Double(fitting))))
+    }
+
+    static func slot(count: Int, stride: Int, width: Double) -> Double {
+        let shown = max(1, (count + stride - 1) / stride)
+        return width / Double(shown)
+    }
+
+    static func fit(_ label: String, width: Double) -> String {
+        let limit = max(4, Int(width / characterWidth))
+        guard label.count > limit else { return label }
+        return String(label.prefix(limit - 1)) + "…"
     }
 }

@@ -141,8 +141,7 @@ struct PortfolioAssetCard: View {
                 Text(strings.t(.portfolioCurrentBalance)).font(.caption).foregroundStyle(theme.tertiaryLabel)
                 MoneyText(
                     amount: holding.currentValue, currency: currency, settings: shell.settings, signed: false,
-                    colored: false
-                ).font(.visionCardTitle)
+                    colored: false, display: .title2)
             }.frame(maxWidth: .infinity, alignment: .leading)
             VStack(alignment: .trailing, spacing: 2) {
                 Text(strings.t(.portfolioInterestEarned)).font(.caption).foregroundStyle(theme.tertiaryLabel)
@@ -207,15 +206,13 @@ struct PortfolioAssetCard: View {
                 Text(strings.t(.portfolioPurchasePrice)).font(.caption).foregroundStyle(theme.tertiaryLabel)
                 MoneyText(
                     amount: holding.totalBuyCost, currency: currency, settings: shell.settings, signed: false,
-                    colored: false
-                ).font(.visionCardTitle)
+                    colored: false, display: .title2)
             }.frame(maxWidth: .infinity, alignment: .leading)
             VStack(alignment: .trailing, spacing: 2) {
                 Text(strings.t(.portfolioCurrentValue)).font(.caption).foregroundStyle(theme.tertiaryLabel)
                 MoneyText(
                     amount: holding.currentValue, currency: currency, settings: shell.settings, signed: false,
-                    colored: false
-                ).font(.visionCardTitle).foregroundStyle(theme.primary)
+                    colored: false, display: .title2).foregroundStyle(theme.primary)
             }.frame(maxWidth: .infinity, alignment: .trailing)
         }
         VStack(spacing: 0) {

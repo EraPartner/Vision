@@ -13,8 +13,13 @@ struct VisionPageHeader<Actions: View>: View {
     var body: some View {
         PageHeaderLayout {
             titleBlock
-            // One subview however many actions the screen passes (`gap-2`).
-            HStack(spacing: 8) { actions() }
+            // One subview however many actions the screen passes (`gap-2`). When even the wrapped
+            // row is too narrow (long Dutch labels, a small window, View Zoom) the actions stack,
+            // trailing-aligned, instead of running past the screen.
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: 8) { actions() }
+                VStack(alignment: .trailing, spacing: 8) { actions() }
+            }
         }
         // `usePageTitle`: the topbar shows this title once the header has scrolled away.
         .preference(key: VisionPageTitleKey.self, value: title)
@@ -35,7 +40,7 @@ struct VisionPageHeader<Actions: View>: View {
                     .accessibilityAddTraits(.isHeader)
                 if !subtitle.isEmpty {
                     Text(subtitle)
-                        .font(.body)
+                        .visionTextRole(DesignTokens.Typography.body, relativeTo: .body)
                         .foregroundStyle(theme.secondaryLabel)
                         .visionCanvasTextHalo(.pageSubtitle)
                 }
@@ -64,7 +69,7 @@ struct PageHeaderLayout: Layout {
             proposal: ProposedViewSize(width: plan.titleWidth, height: plan.titleHeight))
         guard subviews.count > 1 else { return }
         let actions = subviews[1]
-        let size = actions.sizeThatFits(.unspecified)
+        let size = plan.actionSize
         guard size.width > 0 else { return }
         let originY = plan.wraps ? bounds.minY + plan.rowHeight + Self.gap : bounds.minY + (plan.rowHeight - size.height) / 2
         actions.place(
@@ -72,6 +77,7 @@ struct PageHeaderLayout: Layout {
     }
 
     private struct Plan {
+        var actionSize: CGSize = .zero
         var width: CGFloat
         var height: CGFloat
         var rowHeight: CGFloat
@@ -91,18 +97,22 @@ struct PageHeaderLayout: Layout {
             let width = ideal.width + (hasActions ? gap + actionSize.width : 0)
             let height = max(ideal.height, actionSize.height)
             return Plan(
-                width: width, height: height, rowHeight: height, titleWidth: ideal.width, titleHeight: ideal.height,
-                wraps: false)
+                actionSize: hasActions ? actionSize : .zero, width: width, height: height, rowHeight: height,
+                titleWidth: ideal.width, titleHeight: ideal.height, wraps: false)
         }
         let basis = min(titleBasis, ideal.width)
         let wraps = hasActions && basis + gap + actionSize.width > available
+        // Wrapped below the title, the actions get the full width; wider than that, they stack.
+        let placedActions =
+            wraps && actionSize.width > available
+            ? subviews[1].sizeThatFits(ProposedViewSize(width: available, height: nil)) : actionSize
         let titleWidth = wraps || !hasActions ? available : available - gap - actionSize.width
         let titleHeight = title.sizeThatFits(ProposedViewSize(width: titleWidth, height: nil)).height
         let rowHeight = wraps || !hasActions ? titleHeight : max(titleHeight, actionSize.height)
-        let height = wraps ? titleHeight + gap + actionSize.height : rowHeight
+        let height = wraps ? titleHeight + gap + placedActions.height : rowHeight
         return Plan(
-            width: available, height: height, rowHeight: rowHeight, titleWidth: titleWidth,
-            titleHeight: titleHeight, wraps: wraps)
+            actionSize: hasActions ? placedActions : .zero, width: available, height: height, rowHeight: rowHeight,
+            titleWidth: titleWidth, titleHeight: titleHeight, wraps: wraps)
     }
 }
 

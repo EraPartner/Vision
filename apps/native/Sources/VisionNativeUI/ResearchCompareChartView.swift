@@ -77,7 +77,7 @@ struct ResearchCompareChartView: View {
                         deltaOf: { row in
                             ChartScrubDelta.text(
                                 start: row.start, end: row.end,
-                                formatValue: { ResearchCompareStyle.fixed(Decimal($0)) },
+                                formatValue: { ResearchCompareStyle.fixed(Decimal($0), locale: shell.settings.numberFormat.locale) },
                                 formatPercent: {
                                     VisionFormat.percent(
                                         Decimal($0), digits: 1, locale: shell.settings.numberFormat.locale)
@@ -106,7 +106,7 @@ struct ResearchCompareChartView: View {
                             title: rowTitle(selected),
                             items: data.symbols.enumerated().map { index, symbol in
                                 ChartTooltipItem(
-                                    id: symbol, label: symbol, value: ResearchCompareStyle.fixed(row.values[symbol]),
+                                    id: symbol, label: symbol, value: ResearchCompareStyle.fixed(row.values[symbol], locale: shell.settings.numberFormat.locale),
                                     color: ResearchCompareStyle.color(index, palette: theme.palette))
                             },
                             anchor: CGPoint(x: frame.minX + x, y: rings.map(\.point.y).min() ?? frame.minY),

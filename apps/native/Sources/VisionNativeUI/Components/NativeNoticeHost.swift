@@ -29,6 +29,7 @@ struct NativeNoticeHost: View {
     @Environment(\.nativeNoticeAnnouncementsEnabled) private var announcementsEnabled
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @FocusState private var focused: Bool
+    @State private var hovered = false
 
     var body: some View {
         VStack(spacing: 8) {
@@ -68,7 +69,9 @@ struct NativeNoticeHost: View {
                             removal: .opacity.combined(with: .scale(scale: 0.96))))
                 .task(id: entry.revision) {
                     guard announcementsEnabled else { return }
-                    let spoken = Self.announcement(title(entry.notice), detail: entry.notice.detail)
+                    let spoken = Self.announcement(
+                        title(entry.notice), detail: entry.notice.detail,
+                        action: entry.actionTitleKey.map { strings.t($0.rawValue) })
                     AccessibilityNotification.Announcement(spoken).post()
                 }
             }
@@ -79,6 +82,10 @@ struct NativeNoticeHost: View {
             value: center.visibleEntries.map(\.id))
         .padding(.bottom, 20)
         .focusable().focused($focused)
+        // Pointer or focus on the stack holds every deadline, so Undo and Retry stay reachable.
+        .onHover { inside in if hovered != inside { hovered = inside } }
+        .onChange(of: hovered || focused) { _, held in center.setHeld(held) }
+        .onDisappear { center.setHeld(false) }
         .onChange(of: center.focusRevision) { _, _ in
             if announcementsEnabled, !center.visibleEntries.isEmpty { focused = true }
         }
@@ -94,10 +101,10 @@ struct NativeNoticeHost: View {
         }
     }
 
-    /// Sonner announces the description with the title, so the error's reason is heard too.
-    static func announcement(_ title: String, detail: String?) -> String {
-        guard let detail, !detail.isEmpty else { return title }
-        return title + ". " + detail
+    /// Sonner announces the description with the title, so the error's reason is heard too;
+    /// an offered action (Undo, Retry) is named last, so it is heard before it expires.
+    static func announcement(_ title: String, detail: String?, action: String? = nil) -> String {
+        [title, detail, action].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: ". ")
     }
 
     private func undoShortcut() {

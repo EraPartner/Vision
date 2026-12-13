@@ -187,8 +187,11 @@ struct ResearchSymbolSearchView: View {
             Text(item.symbol ?? "—")
                 .font(.system(size: CGFloat(DesignTokens.Typography.body.size), weight: .medium, design: .monospaced))
                 .frame(minWidth: 80, alignment: .leading)
+            // The name gives way last: it wraps to a second line before the metadata shrinks it.
             Text(item.name ?? "").font(VisionFonts.font(DesignTokens.Typography.body, relativeTo: .body))
-                .foregroundStyle(theme.secondaryLabel).lineLimit(1)
+                .foregroundStyle(theme.secondaryLabel).lineLimit(2)
+                .fixedSize(horizontal: false, vertical: true)
+                .layoutPriority(1)
             Spacer(minLength: 0)
             if let type = item.type, !type.isEmpty {
                 VisionBadge(text: type, tone: .outline, small: true).fixedSize()
