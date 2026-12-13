@@ -134,7 +134,13 @@ struct AiChatService {
                 tails[conversationId] = Task { _ = try await task.value }
                 return task
             }
-            return try await task.value
+            // Stopping the chat cancels the turn's own task too, so the model request stops
+            // and no answer is saved after the stop (Astra report 10 #7).
+            return try await withTaskCancellationHandler {
+                try await task.value
+            } onCancel: {
+                task.cancel()
+            }
         }
     }
 
@@ -521,7 +527,9 @@ struct AiChatService {
         conversationId: String, role: String, content: String? = nil, toolName: String? = nil,  // lint:allow raw-id a conversation UUID, not an entity identifier
         toolArgs: WireValue? = nil, toolResult: WireValue? = nil, status: String = "complete"
     ) async throws -> AiChatRepository.Message {
-        try await database.run { session in
+        // A stopped turn saves nothing more, even when its model call ignored the stop.
+        try Task.checkCancellation()
+        return try await database.run { session in
             try AiChatRepository.appendMessage(
                 session, conversationId: conversationId, role: role, content: content,
                 toolName: toolName, toolArgs: toolArgs, toolResult: toolResult, status: status)
