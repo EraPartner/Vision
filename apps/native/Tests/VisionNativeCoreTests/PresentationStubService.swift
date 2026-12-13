@@ -35,6 +35,7 @@ struct PresentationStubService: ResearchService {
         try await base.researchNews(symbol: symbol)
     }
     func researchWatchlist() async throws -> ResearchWatchlistPage { try await base.researchWatchlist() }
+    func researchRatesToEur() async throws -> [CurrencyCode: Decimal] { try await base.researchRatesToEur() }
     func researchCreateWatchlist(_ input: TaxValue) async throws -> ResearchWatchlistItem {
         try await base.researchCreateWatchlist(input)
     }

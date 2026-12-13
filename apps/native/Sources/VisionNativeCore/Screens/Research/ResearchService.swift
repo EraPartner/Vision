@@ -30,10 +30,6 @@ public protocol ResearchService: Sendable {
     func researchRatesToEur() async throws -> [CurrencyCode: Decimal]
 }
 
-extension ResearchService {
-    /// No stored rates: a quote in another currency than its target compares as unknown.
-    public func researchRatesToEur() async throws -> [CurrencyCode: Decimal] { [.eur: 1] }
-}
 public struct ResearchRequest<Operation: APIOperation, Value: Decodable & Sendable>: APIOperation {
     public typealias Response = Value
     public static var operationId: String { Operation.operationId }  // lint:allow raw-id OpenAPI operation name, not an entity id

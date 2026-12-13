@@ -16018,10 +16018,11 @@
           "imported": 0,
           "skipped": 2,
           "errors": 0,
-          "bank_account_errors": 0,
+          "bank_account_errors": 1,
           "status": "completed"
         }
-      }
+      },
+      "swift_divergence": "Astra report 11 #21: Swift counts a bank account number another payee owns as not saved; Bun counted it as saved."
     },
     {
       "operationId": "importCsv",
