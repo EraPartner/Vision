@@ -61,7 +61,9 @@ import Testing
             exportEnvironment: { values in exported.withLock { $0.append(values) } })
         _ = try await runtime.start()
         let values = try #require(exported.withLock { $0 }.first)
-        #expect(Set(values.keys) == Set(RuntimeConstants.applicationEnvironmentKeys))
+        #expect(Set(values.keys) == Set(RuntimeConstants.applicationEnvironmentKeys + ["VISION_RUNTIME_ROOT"]))
+        // Astra report 9 #14: the payload root, where the Apple Foundation Models helper lives.
+        #expect(values["VISION_RUNTIME_ROOT"] == .some(testRuntimeRoot))
         #expect(values["TWELVE_DATA_API_KEY"] == .some("abc"))
         #expect(values["FRED_API_KEY"] == .some(nil))
         #expect(values["FINNHUB_API_KEY"] == .some(nil))
