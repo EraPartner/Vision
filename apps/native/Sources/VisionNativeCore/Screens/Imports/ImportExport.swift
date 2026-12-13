@@ -267,16 +267,30 @@ public struct SimpleImportResult: Decodable, Equatable, Sendable {
     public let imported: Int
     public let skipped: Int
     public let errors: Int
+    /// Payee rows whose bank account was not saved (Astra report 11 #21): counted apart from
+    /// `imported`, as the payee itself was written.
+    public let bankAccountErrors: Int
 
-    public init(totalProcessed: Int, imported: Int, skipped: Int, errors: Int) {
+    public init(totalProcessed: Int, imported: Int, skipped: Int, errors: Int, bankAccountErrors: Int = 0) {
         self.totalProcessed = totalProcessed
         self.imported = imported
         self.skipped = skipped
         self.errors = errors
+        self.bankAccountErrors = bankAccountErrors
+    }
+
+    public init(from decoder: any Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        totalProcessed = try container.decode(Int.self, forKey: .totalProcessed)
+        imported = try container.decode(Int.self, forKey: .imported)
+        skipped = try container.decode(Int.self, forKey: .skipped)
+        errors = try container.decode(Int.self, forKey: .errors)
+        bankAccountErrors = try container.decodeIfPresent(Int.self, forKey: .bankAccountErrors) ?? 0
     }
 
     enum CodingKeys: String, CodingKey {
         case totalProcessed = "total_processed"
+        case bankAccountErrors = "bank_account_errors"
         case imported, skipped, errors
     }
 }

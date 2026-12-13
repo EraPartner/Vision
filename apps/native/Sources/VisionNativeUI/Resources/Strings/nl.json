@@ -1550,6 +1550,7 @@
  "importPage.analyzing": "Bestand analyseren…",
  "importPage.autoDetect": "Automatisch herkennen",
  "importPage.bankAccount": "Bankrekening",
+ "importPage.bankAccountErrors": "{n} bankrekeningen konden niet bij hun begunstigde worden opgeslagen",
  "importPage.bankAccounts": "Bankrekeningen",
  "importPage.bankHint": "Vision herkent ondersteunde banken en je opgeslagen formaten aan het bestand. Kies er zelf een om dat te overschrijven.",
  "importPage.bankSource": "Bankbron",

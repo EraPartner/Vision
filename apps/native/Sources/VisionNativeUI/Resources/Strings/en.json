@@ -1550,6 +1550,7 @@
  "importPage.analyzing": "Analyzing file…",
  "importPage.autoDetect": "Detect automatically",
  "importPage.bankAccount": "Bank account",
+ "importPage.bankAccountErrors": "{n} bank accounts could not be saved to their payees",
  "importPage.bankAccounts": "Bank accounts",
  "importPage.bankHint": "Vision recognises supported banks and your saved formats from the file. Choose one yourself to override it.",
  "importPage.bankSource": "Bank source",

@@ -1142,6 +1142,37 @@ import VisionNativeCore
         #expect(flow.nodes.contains { $0.value == 123 })
     }
 
+    /// Report 11 #21: a payee whose bank account is too long or owned by another payee is
+    /// counted in bank_account_errors, and the other payee keeps its number.
+    @Test func unsavedPayeeAccountsAreCounted() async throws {
+        let live = try Live([
+            AstraReport4BackendTests.recipients,
+            "INSERT INTO recipient_bank_accounts (recipient_id, account_number, is_primary, is_active)"
+                + " VALUES (2, 'BE00123', 1, 1)",
+        ])
+        let rows = [
+            ImportUploadsArea.RecipientCsvRow(name: "New payee", bankAccount: "BE00123", address: "", categoryStr: ""),
+            ImportUploadsArea.RecipientCsvRow(
+                name: "Long payee", bankAccount: String(repeating: "1", count: 35), address: "", categoryStr: ""),
+        ]
+        let results = try await live.database.run { session in
+            var results = ImportUploadsArea.SimpleImportResults()
+            try ImportUploadsArea.importRecipientRowsBatched(session, rows, &results)
+            return results
+        }
+        #expect(results.bankAccountErrors == 2)
+        #expect(results.imported == 2)
+        #expect(try await live.count("SELECT count(*) AS n FROM recipient_bank_accounts") == 1)
+        #expect(
+            try await live.count(
+                "SELECT count(*) AS n FROM recipient_bank_accounts WHERE recipient_id = 2 AND account_number = 'BE00123'")
+                == 1)
+        let decoded = try JSONDecoder().decode(
+            SimpleImportResult.self,
+            Data(#"{"total_processed":2,"imported":2,"skipped":0,"errors":0,"bank_account_errors":2}"#.utf8))
+        #expect(decoded.bankAccountErrors == 2)
+    }
+
     /// Audit-102 #19: positions replay a sale made after a broker transfer (10 bought, 10
     /// moved to broker 2, 4 sold there: 6 held).
     @Test func positionsKeepASaleAfterABrokerTransfer() async throws {

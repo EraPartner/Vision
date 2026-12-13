@@ -1558,6 +1558,7 @@ public enum NativeTextKey: String, Sendable, Hashable {
     case importPageAnalyzing = "importPage.analyzing"
     case importPageAutoDetect = "importPage.autoDetect"
     case importPageBankAccount = "importPage.bankAccount"
+    case importPageBankAccountErrors = "importPage.bankAccountErrors"
     case importPageBankAccounts = "importPage.bankAccounts"
     case importPageBankHint = "importPage.bankHint"
     case importPageBankSource = "importPage.bankSource"

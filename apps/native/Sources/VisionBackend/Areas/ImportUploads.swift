@@ -1630,8 +1630,13 @@ enum ImportUploadsArea {
         guard !accountNumber.isEmpty else { throw PipelineFailure(text: "Account number is required") }
         let normalized = UnicodeCase.uppercased(TextWhitespace.trim(accountNumber))
         _ = normalized
-        if let _ = try session.row(
-            "SELECT id FROM recipient_bank_accounts WHERE account_number = ?", [.text(normalized)]) {
+        if let owner = try session.row(
+            "SELECT recipient_id FROM recipient_bank_accounts WHERE account_number = ?", [.text(normalized)]) {
+            // A number another payee owns stays with that payee and counts as not saved for
+            // this one (Astra report 11 #21).
+            guard try owner.optionalInt64("recipient_id") == recipientId else {
+                throw PipelineFailure(text: "Account number belongs to another payee")
+            }
             return
         }
         let existingAccounts = try session.rows(
