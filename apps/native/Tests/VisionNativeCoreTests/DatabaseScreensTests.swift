@@ -174,7 +174,10 @@ enum DatabaseFixture {
 
     @Test func statsLoadAndTheRowsFollowTheAppFormats() async {
         let service = FakeDatabaseService()
-        let model = DatabaseMaintenanceModel(service: service)
+        // A fixed clock: under the thread sanitizer the two appears can be 30 s apart, which
+        // made the "fresh query" check flaky.
+        let start = Date(timeIntervalSince1970: 1_776_000_000)
+        let model = DatabaseMaintenanceModel(service: service, now: { start })
         #expect(model.isLoading)
         #expect(model.totalSize == "—")
         await model.appear()
