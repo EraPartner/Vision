@@ -750,6 +750,15 @@ import VisionNativeCore
         #expect(!valid("123e4567-e89b-42d3-c456-426614174000"))
     }
 
+    /// Audit-102 #77: a news timestamp with an explicit UTC offset keeps its instant.
+    @Test func newsTimestampsHonourOffsets() {
+        let utc = MarketLookupService.parsedDate("2025-01-01T10:00:00Z")
+        #expect(utc != nil)
+        #expect(MarketLookupService.parsedDate("2025-01-01T12:00:00+02:00") == utc)
+        #expect(MarketLookupService.parsedDate("2025-01-01T05:00:00.000-05:00") == utc)
+        #expect(MarketLookupService.parsedDate("2025-01-01T10:00:00.5Z") == utc.map { $0 + 500 })
+    }
+
     /// Audit-102 #19: positions replay a sale made after a broker transfer (10 bought, 10
     /// moved to broker 2, 4 sold there: 6 held).
     @Test func positionsKeepASaleAfterABrokerTransfer() async throws {

@@ -435,7 +435,7 @@ final class MarketLookupService: Sendable {
         func number(_ range: Range<Int>) -> Int {
             range.reduce(0) { $0 * 10 + Int(bytes[$1] - 48) }
         }
-        guard bytes.count == 10 || bytes.count == 20 || bytes.count == 24,
+        guard bytes.count >= 10,
             digits(0), digits(1), digits(2), digits(3), bytes[4] == 45,
             digits(5), digits(6), bytes[7] == 45, digits(8), digits(9)
         else { return nil }
@@ -443,21 +443,40 @@ final class MarketLookupService: Sendable {
             return Double(
                 CalendarDays.carriedEpochMilliseconds(year: number(0..<4), monthIndex: number(5..<7) - 1, day: number(8..<10)))
         }
-        guard bytes[10] == 84, digits(11), digits(12), bytes[13] == 58, digits(14), digits(15),
+        guard bytes.count >= 20, bytes[10] == 84, digits(11), digits(12), bytes[13] == 58, digits(14), digits(15),
             bytes[16] == 58, digits(17), digits(18)
         else { return nil }
+        var index = 19
         var millisecond = 0
-        if bytes.count == 24 {
-            guard bytes[19] == 46, digits(20), digits(21), digits(22), bytes[23] == 90 else { return nil }
-            millisecond = number(20..<23)
-        } else if bytes[19] != 90 {
+        if bytes[index] == 46 {
+            // A fraction of one digit or more; its first three are the milliseconds.
+            index += 1
+            let start = index
+            while index < bytes.count, digits(index) { index += 1 }
+            guard index > start else { return nil }
+            let fraction = Array(bytes[start..<min(index, start + 3)])
+            millisecond = fraction.reduce(0) { $0 * 10 + Int($1 - 48) }
+            for _ in fraction.count..<3 { millisecond *= 10 }
+        }
+        // `Z`, or an explicit `±HH:MM` offset, which `new Date` honours (Astra audit-102 #77).
+        var offsetMinutes = 0
+        if index == bytes.count - 1, bytes[index] == 90 {
+            offsetMinutes = 0
+        } else if index == bytes.count - 6, bytes[index] == 43 || bytes[index] == 45,
+            digits(index + 1), digits(index + 2), bytes[index + 3] == 58, digits(index + 4), digits(index + 5)
+        {
+            let hours = number(index + 1..<index + 3)
+            let minutes = number(index + 4..<index + 6)
+            guard hours <= 23, minutes <= 59 else { return nil }
+            offsetMinutes = (hours * 60 + minutes) * (bytes[index] == 43 ? 1 : -1)
+        } else {
             return nil
         }
         return Double(
             CalendarDays.carriedEpochMilliseconds(
                 year: number(0..<4), monthIndex: number(5..<7) - 1, day: number(8..<10),
                 hour: number(11..<13), minute: number(14..<16), second: number(17..<19))
-        ) + Double(millisecond)
+        ) + Double(millisecond) - Double(offsetMinutes * 60_000)
     }
 
     /// `getCachedQuote`: the cache hit, the shared in-flight fetch, or a fresh build. Only
