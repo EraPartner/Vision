@@ -759,6 +759,14 @@ import VisionNativeCore
         #expect(MarketLookupService.parsedDate("2025-01-01T10:00:00.5Z") == utc.map { $0 + 500 })
     }
 
+    /// Audit-102 #49: an array `targetWeights` is refused, not replaced by the named model.
+    @Test func anArrayRebalanceTargetIsRefused() {
+        #expect(throws: BackendHTTPError.self) {
+            _ = try CrossWorkspaceArea.resolveTargetWeights(
+                WireObject([("targetWeights", .array([.number(1)])), ("model", .string("sixty_forty"))]))
+        }
+    }
+
     /// Audit-102 #19: positions replay a sale made after a broker transfer (10 bought, 10
     /// moved to broker 2, 4 sold there: 6 held).
     @Test func positionsKeepASaleAfterABrokerTransfer() async throws {

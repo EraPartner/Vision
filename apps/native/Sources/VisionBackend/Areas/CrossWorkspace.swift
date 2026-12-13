@@ -397,6 +397,11 @@ enum CrossWorkspaceArea {
     }
 
     static func resolveTargetWeights(_ body: WireObject) throws -> [(String, Double)] {
+        // `typeof [] === "object"`: an array target is the explicit target and fails its
+        // record schema in Bun, instead of falling through to `model` (Astra audit-102 #49).
+        if case .array? = body["targetWeights"] {
+            throw BackendHTTPError.validation("Invalid input: expected record, received array")
+        }
         if let rawTarget = body["targetWeights"], truthy(rawTarget), case .object(let object) = rawTarget {
             var messages: [String] = []
             var weights = WireObject()
