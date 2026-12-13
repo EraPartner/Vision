@@ -977,6 +977,27 @@ import VisionNativeCore
         #expect(status == 201)
     }
 
+    /// Audit-102 #101: choosing a holding for an unresolved row and then clearing it puts the
+    /// row back to its unresolved error and the batch's error count back to one.
+    @Test func clearingAnOverrideRestoresTheUnresolvedError() async throws {
+        let database = try AstraReport3BackendTests.database([
+            AstraReport3BackendTests.investment(id: 1),
+            "INSERT INTO portfolio_import_batches (id, adapter_name, status, rows_error) VALUES"
+                + " (9, 'generic', 'awaiting_review', 1)",
+            "INSERT INTO portfolio_import_staging_rows (id, batch_id, row_index, status, route, error_message)"
+                + " VALUES (90, 9, 0, 'error', 'portfolio', '\(PortfolioImportOverridesArea.unresolvedInstrument)')",
+        ])
+        let (status, errors) = try await database.run { session in
+            try PortfolioImportOverridesArea.overrideInvestment(session, batch: 9, row: 90, investmentId: 1)
+            try PortfolioImportOverridesArea.overrideInvestment(session, batch: 9, row: 90, investmentId: nil)
+            return (
+                try session.row("SELECT status FROM portfolio_import_staging_rows WHERE id = 90")?.text("status"),
+                try session.row("SELECT rows_error FROM portfolio_import_batches WHERE id = 9")?.int64("rows_error"))
+        }
+        #expect(status == "error")
+        #expect(errors == 1)
+    }
+
     /// Audit-102 #19: positions replay a sale made after a broker transfer (10 bought, 10
     /// moved to broker 2, 4 sold there: 6 held).
     @Test func positionsKeepASaleAfterABrokerTransfer() async throws {
