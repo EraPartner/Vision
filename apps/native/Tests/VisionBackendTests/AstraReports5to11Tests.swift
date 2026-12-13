@@ -309,6 +309,26 @@ import VisionNativeCore
         do { try call(); return false } catch { return true }
     }
 
+    /// Audit-102 #24: a pivot keeps two Unicode spellings of `Café` as two columns, as Bun does.
+    @Test func aPivotKeepsTwoUnicodeSpellingsApart() throws {
+        let columns = [
+            WireObject([("id", .string("name")), ("label", .string("name")), ("type", .string("text"))]),
+            WireObject([("id", .string("n")), ("label", .string("n")), ("type", .string("integer"))]),
+        ]
+        let rows = ["Caf\u{E9}", "Cafe\u{301}", "Cafe\u{301}"].map {
+            WireObject([("name", .string($0)), ("n", .number(1))])
+        }
+        let step = WireObject([
+            ("type", .string("pivot")), ("nameColumn", .string("name")), ("valueColumn", .string("n")),
+            ("aggregate", .string("count")),
+        ])
+        let result = try AnalysisExtensions.prepare(rows: rows, columns: columns, complete: true, steps: [step])
+        let ids = result["columns"]?.arrayValue?.compactMap { $0.objectValue?["id"]?.stringValue } ?? []
+        #expect(ids == ["pivot_0", "pivot_1"])
+        let row = result["rows"]?.arrayValue?.first?.objectValue
+        #expect(row?["pivot_0"] == .string("1") && row?["pivot_1"] == .string("2"))
+    }
+
     /// Audit-102 #23, #25, #26, #27: malformed steps are refused instead of partly applied.
     @Test func malformedPreparationStepsAreRefused() throws {
         let columns = Self.table(["a", "b"]).objectValue?["columns"]?.arrayValue?.compactMap(\.objectValue) ?? []
