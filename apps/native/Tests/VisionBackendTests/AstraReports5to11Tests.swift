@@ -917,6 +917,34 @@ import VisionNativeCore
         #expect(payload["unconverted_currencies"] == .array([.string("ZZZ")]))
     }
 
+    /// Audit-102 #39: an ambiguous ticker stays unresolved even when another row brings in a
+    /// name that matches a third holding.
+    @Test func anAmbiguousTickerIgnoresAnotherRowsName() async throws {
+        typealias R3 = AstraReport3BackendTests
+        func staged(_ id: Int, _ symbol: String) -> String {
+            "INSERT INTO portfolio_import_staging_rows (id, batch_id, row_index, status, route, symbol_raw,"
+                + " name_raw) VALUES (\(id), 9, \(id), 'validated', 'portfolio', '\(symbol)', 'Acme')"
+        }
+        let database = try R3.database([
+            R3.investment(id: 1), R3.investment(id: 2), R3.investment(id: 3),
+            "UPDATE investments SET symbol = 'AMB' WHERE id IN (1, 2)",
+            "UPDATE investments SET name = 'Acme' WHERE id = 3",
+            "INSERT INTO portfolio_import_batches (id, adapter_name, status) VALUES (9, 'generic', 'validating')",
+            staged(1, "AMB"), staged(2, "ZZZ"),
+        ])
+        let (matches, progress) = try await database.run { session in
+            var progress: [Int] = []
+            _ = try PortfolioImportUploadsArea.matchBatch(session, batchId: 9) { progress.append($0.current) }
+            let matches = try session.rows(
+                "SELECT resolved_investment_id AS v FROM portfolio_import_staging_rows ORDER BY id"
+            ).map { try $0.optionalInt64("v") }
+            return (matches, progress)
+        }
+        #expect(matches == [nil, 3])
+        // Audit-102 #42: the phase reports its start and its last row.
+        #expect(progress == [0, 2])
+    }
+
     /// Audit-102 #19: positions replay a sale made after a broker transfer (10 bought, 10
     /// moved to broker 2, 4 sold there: 6 held).
     @Test func positionsKeepASaleAfterABrokerTransfer() async throws {

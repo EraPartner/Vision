@@ -1359,7 +1359,8 @@ extension PortfolioImportCommitArea {
     /// field dedup and a per-row savepoint, in chunked transactions.
     static func commitBatch(
         _ session: BackendSession, _ batchId: Int, _ rowIds: [Int]?,  // lint:allow raw-id the staged row ids the route schedules
-        scope: CustodyImportScope? = nil
+        scope: CustodyImportScope? = nil,
+        onProgress: ((ImportUploadsArea.PipelineProgress) -> Void)? = nil
     ) throws -> (imported: Int, duplicates: Int, errors: Int) {
         let batch = try readPipelineBatch(session, batchId)
         let batchAccountId = batch?.accountID
@@ -1485,6 +1486,9 @@ extension PortfolioImportCommitArea {
         var duplicates = 0
         var errors = 0
         let commitChunk = 1000
+        // Bun's committing progress: 0, then each chunk's end with the running counts (Astra
+        // audit-102 #42). Bun's extra every-50-rows event inside a chunk is not sent.
+        onProgress?(ImportUploadsArea.PipelineProgress(phase: "committing", current: 0, total: total))
 
         for start in stride(from: 0, to: total, by: commitChunk) {
             let chunk = matched[start..<min(start + commitChunk, total)]
@@ -1814,6 +1818,9 @@ extension PortfolioImportCommitArea {
                 """,
                 [.integer(Int64(chunkImported)), .integer(Int64(chunkDuplicates)),
                  .integer(Int64(chunkErrors)), .integer(Int64(batchId))])
+            onProgress?(ImportUploadsArea.PipelineProgress(
+                phase: "committing", current: min(start + chunk.count, total), total: total,
+                imported: imported, duplicates: duplicates, errors: errors))
         }
 
         return (imported, duplicates, errors)
@@ -1862,9 +1869,10 @@ extension PortfolioImportCommitArea {
     /// `commitPortfolioImport`: the drain plus the batch's terminal status.
     static func commitPortfolioImport(
         _ session: BackendSession, _ batchId: Int, _ rowIds: [Int]?,  // lint:allow raw-id the staged row ids the route schedules
-        scope: CustodyImportScope? = nil
+        scope: CustodyImportScope? = nil,
+        onProgress: ((ImportUploadsArea.PipelineProgress) -> Void)? = nil
     ) throws -> (imported: Int, duplicates: Int, errors: Int) {
-        let result = try commitBatch(session, batchId, rowIds, scope: scope)
+        let result = try commitBatch(session, batchId, rowIds, scope: scope, onProgress: onProgress)
         _ = try session.rows(
             """
             UPDATE portfolio_import_batches
