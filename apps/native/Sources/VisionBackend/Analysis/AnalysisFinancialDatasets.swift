@@ -468,6 +468,16 @@ enum AnalysisFinancialDatasets {
         }
     }
 
+    /// `a.localeCompare(b)`: the English collation Bun sorts and compares text by, so mixed-case
+    /// names order as there, not by code point (Astra audit-102 #54).
+    static func localeCompare(_ a: String, _ b: String) -> Int {
+        switch a.compare(b, locale: Locale(identifier: "en")) {
+        case .orderedAscending: return -1
+        case .orderedDescending: return 1
+        case .orderedSame: return 0
+        }
+    }
+
     /// A NUMERIC cell the core reads: its text, or the 0 `toDecimal(null)` leaves.
     private static func numeric(_ text: String?) -> PortfolioCore.Numeric {
         text.map(PortfolioCore.Numeric.text) ?? .null
@@ -613,9 +623,8 @@ enum AnalysisFinancialDatasets {
                         throw Failure(message: "Invalid numeric filter value for \(filter.fieldId)")
                     }
                 } else {
-                    let left = AnalysisExtensions.valueText(value)
-                    let right = AnalysisExtensions.valueText(target)
-                    compare = left == right ? 0 : (left < right ? -1 : 1)
+                    compare = Self.localeCompare(
+                        AnalysisExtensions.valueText(value), AnalysisExtensions.valueText(target))
                 }
                 switch filter.operator {
                 case "eq": return compare == 0  // lint:allow string-literal-compare the TypeScript service's own dataset, operator and field spellings
@@ -739,9 +748,7 @@ enum AnalysisFinancialDatasets {
                 } else if sort.type == "decimal" || sort.type == "integer" {  // lint:allow string-literal-compare the TypeScript service's own dataset, operator and field spellings
                     cmp = (try? toDecimal(x).compared(to: toDecimal(y))) ?? 0
                 } else {
-                    let leftText = AnalysisExtensions.valueText(x)
-                    let rightText = AnalysisExtensions.valueText(y)
-                    cmp = leftText == rightText ? 0 : (leftText < rightText ? -1 : 1)
+                    cmp = Self.localeCompare(AnalysisExtensions.valueText(x), AnalysisExtensions.valueText(y))
                 }
                 if cmp != 0 { return sort.direction == "desc" ? cmp > 0 : cmp < 0 }  // lint:allow string-literal-compare the TypeScript service's own dataset, operator and field spellings
             }

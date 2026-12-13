@@ -817,6 +817,13 @@ import VisionNativeCore
         #expect(status == .string("complete"))
     }
 
+    /// Audit-102 #54: financial text sorts as `localeCompare` does, not by code point.
+    @Test func financialTextSortsByLocale() {
+        #expect(AnalysisFinancialDatasets.localeCompare("apple", "Banana") == -1)
+        #expect(AnalysisFinancialDatasets.localeCompare("alpha", "Alpha") == -1)
+        #expect(AnalysisFinancialDatasets.localeCompare("same", "same") == 0)
+    }
+
     /// Audit-102 #19: positions replay a sale made after a broker transfer (10 bought, 10
     /// moved to broker 2, 4 sold there: 6 held).
     @Test func positionsKeepASaleAfterABrokerTransfer() async throws {
