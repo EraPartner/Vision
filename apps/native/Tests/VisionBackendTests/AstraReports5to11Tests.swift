@@ -680,6 +680,32 @@ import VisionNativeCore
         #expect(status == 400)
     }
 
+    /// Audit-102 #65 and #66: a string-valued scenario attachment list or chart list is
+    /// refused, not saved.
+    @Test func malformedSavedAnalysisFieldsAreRefused() async throws {
+        let database = try AstraReport3BackendTests.database([])
+        func message(_ json: String) async throws -> String? {
+            let body = try #require(WireValue.parse(Data(json.utf8)))
+            return try await database.run { session -> String? in
+                do {
+                    _ = try SavedAnalysesArea.create(session, body: body)
+                    return nil
+                } catch let error as BackendHTTPError {
+                    return error.message
+                } catch let failure as VisualCompiler.Failure {
+                    return failure.message
+                }
+            }
+        }
+        let spec = #""querySpec":{"mode":"sql","sql":"SELECT 1","datasetIds":[]}"#
+        #expect(try await message(#"{"name":"A","workspace":"research","# + spec + #","charts":"x"}"#)
+            == "charts: Invalid input: expected array, received string")
+        #expect(try await message(
+            #"{"name":"A","workspace":"research","# + spec
+                + #","parameters":{"scenarioModel":{"attachments":"x"}}}"#)
+            == "attachments: Invalid input: expected array, received string")
+    }
+
     /// Audit-102 #19: positions replay a sale made after a broker transfer (10 bought, 10
     /// moved to broker 2, 4 sold there: 6 held).
     @Test func positionsKeepASaleAfterABrokerTransfer() async throws {

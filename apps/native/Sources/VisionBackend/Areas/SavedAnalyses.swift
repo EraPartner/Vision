@@ -286,6 +286,7 @@ extension SavedAnalysesArea {
         fields.name = name
         fields.workspace = try workspaceField(keys)
         fields.querySpec = try querySpecField(keys)
+        try checkFieldKinds(keys)
         fields.parameters = keys["parameters"]
         fields.charts = keys["charts"]
         fields.sourceReferences = keys["sourceReferences"]
@@ -311,6 +312,7 @@ extension SavedAnalysesArea {
         }
         if keys["workspace"] != nil { fields.workspace = try workspaceField(keys) }
         fields.querySpec = try querySpecField(keys)
+        try checkFieldKinds(keys)
         fields.parameters = keys["parameters"]
         fields.charts = keys["charts"]
         fields.sourceReferences = keys["sourceReferences"]
@@ -320,6 +322,25 @@ extension SavedAnalysesArea {
         fields.assumptionValues = keys["assumptionValues"]
         fields.expectedVersion = keys["expectedVersion"]
         return fields
+    }
+
+    /// `savedAnalysisFieldsShape`'s kinds: a wrongly typed chart list, reference list,
+    /// parameter object or formula field is refused instead of saved (Astra audit-102 #66).
+    /// Null stays absent, as the Swift routes always read it.
+    private static func checkFieldKinds(_ keys: WireObject) throws {
+        func check(_ key: String, _ expected: String, _ matches: (WireValue) -> Bool) throws {
+            guard let value = keys[key], value != .null, !matches(value) else { return }
+            throw routeValidation(key, "Invalid input: expected \(expected), received \(value.validationTypeName)")
+        }
+        try check("parameters", "record") { $0.objectValue != nil }
+        try check("charts", "array") { $0.arrayValue != nil }
+        try check("sourceReferences", "array") { $0.arrayValue != nil }
+        try check("formulas", "array") { $0.arrayValue != nil }
+        try check("assumptions", "array") { $0.arrayValue != nil }
+        try check("assumptionValues", "record") { $0.objectValue != nil }
+        if let mode = keys["refreshMode"], mode != .null, mode != .string("live"), mode != .string("frozen") {
+            throw routeValidation("refreshMode", "Invalid option: expected one of \"live\"|\"frozen\"")
+        }
     }
 
     /// The zod type name of a missing or wrongly typed required field.
