@@ -206,7 +206,7 @@ public struct BackendResearchService: Sendable, ResearchService, ForecastService
         let query = try ResearchMappingsArea.requiredQuery(fields?["query"])
         let investmentId = try ResearchMappingsArea.optionalInvestmentId(fields?["investment_id"])
         let assetClass = ResearchMappingsArea.orNil(try ResearchMappingsArea.single(fields?["asset_class"]))
-        let result = await mappings.resolve(
+        let result = try await mappings.resolve(
             instrumentKey: instrumentKey, keyType: keyType, assetClass: assetClass,
             query: query, investmentId: investmentId)
         let answer = HandlerResult(data: .object([

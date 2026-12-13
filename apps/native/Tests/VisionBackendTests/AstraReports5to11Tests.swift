@@ -1284,6 +1284,31 @@ import VisionNativeCore
         #expect(tax["feesTotal"]?.wireNumber == 25)
     }
 
+    /// Audit-102 #75, #76: a mapping read that fails is an error, not "no mappings", and an
+    /// audit whose verification stamp fails is an error, not ok.
+    @Test func mappingFailuresAreErrors() async throws {
+        let isin = "US0378331005"
+        let broken = try Live(["ALTER TABLE instrument_provider_map RENAME TO instrument_provider_map_gone"])
+        let resolver = BackendResearchService(
+            database: broken.database, caches: BackendResponseCaches(), fetcher: OverlapFetcher())
+        await #expect(throws: (any Error).self) {
+            _ = try await resolver.researchResolveMappings(
+                .object(["instrument_key": .string(isin), "key_type": .string("isin"), "query": .string("Apple")]))
+        }
+        let stamped = try Live([
+            "INSERT INTO instrument_provider_map (instrument_key, key_type, provider, provider_symbol, status)"
+                + " VALUES ('\(isin)', 'isin', 'nowhere', 'AAPL', 'confirmed')",
+            "CREATE TRIGGER refuse_verify BEFORE UPDATE OF verified_at ON instrument_provider_map"
+                + " BEGIN SELECT RAISE(ABORT, 'verification refused'); END",
+        ])
+        let auditor = BackendResearchService(
+            database: stamped.database, caches: BackendResponseCaches(), fetcher: OverlapFetcher())
+        await #expect(throws: (any Error).self) {
+            _ = try await auditor.researchAuditMappings(
+                .object(["instrument_key": .string(isin), "key_type": .string("isin")]))
+        }
+    }
+
     /// Audit-102 #19: positions replay a sale made after a broker transfer (10 bought, 10
     /// moved to broker 2, 4 sold there: 6 held).
     @Test func positionsKeepASaleAfterABrokerTransfer() async throws {
