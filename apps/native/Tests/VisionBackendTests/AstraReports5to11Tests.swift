@@ -1309,6 +1309,21 @@ import VisionNativeCore
         }
     }
 
+    /// A test clock the caches read.
+    final class TestClock: Sendable {
+        let value = Mutex(0.0)
+    }
+
+    /// Audit-102 #73: an expired research entry is dropped when another key is written.
+    @Test func expiredResearchEntriesAreDropped() async {
+        let clock = TestClock()
+        let cache = ResearchStack.Cache(now: { clock.value.withLock { $0 } })
+        await cache.set("a", .init(provider: nil, data: nil), ttl: 10)
+        clock.value.withLock { $0 = 20 }
+        await cache.set("b", .init(provider: nil, data: nil), ttl: 10)
+        #expect(cache.count == 1)
+    }
+
     /// Audit-102 #19: positions replay a sale made after a broker transfer (10 bought, 10
     /// moved to broker 2, 4 sold there: 6 held).
     @Test func positionsKeepASaleAfterABrokerTransfer() async throws {

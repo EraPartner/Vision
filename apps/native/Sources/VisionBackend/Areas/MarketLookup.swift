@@ -493,8 +493,10 @@ final class MarketLookupService: Sendable {
             let task = Task<[String: JSONValue]?, Never> {
                 let quote = await self.buildQuote(symbol, basic: basic)
                 if let quote {
-                    self.quoteCache.withLock {
-                        $0[key] = (quote, now + MarketLookupArea.quoteCacheTtlMs)
+                    // Expired quotes are dropped on every write (Astra audit-102 #73).
+                    self.quoteCache.withLock { cache in
+                        cache = cache.filter { $0.value.expiresAt > now }
+                        cache[key] = (quote, now + MarketLookupArea.quoteCacheTtlMs)
                     }
                 }
                 self.inFlight.withLock { $0[key] = nil }
