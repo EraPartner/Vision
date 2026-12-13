@@ -65,7 +65,9 @@ extension BackendHomeService: StatisticsService, SavedChartsService, StatisticsD
                 session, target: currency.rawValue,
                 excludedCategoryIds: exclusions.categoryIds.map(\.rawValue),
                 excludedRecipientIds: exclusions.recipientIds.map(\.rawValue),
-                yearFilter: year > 2000 ? year : nil)
+                // The picker lists ledger years, so any positive year is honoured; the HTTP
+                // route keeps Bun's "2000 or earlier means this year" query rule.
+                yearFilter: year > 0 ? year : nil)
             return try WireValue.object(data).envelopeValue.decode(StatisticsFlow.self)
         }
     }

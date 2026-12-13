@@ -1130,6 +1130,18 @@ import VisionNativeCore
         #expect(BankImportText.day("02/10/2026 09:30", format: "%d/%m/%Y") == good)
     }
 
+    /// Report 11 #17: a ledger year of 2000 or earlier picked on the Flow tab is shown, not
+    /// replaced by the current year.
+    @Test func anEarlyFlowYearIsHonoured() async throws {
+        let live = try Live([
+            AstraReport4BackendTests.recipients, AstraReport4BackendTests.account(1),
+            AstraReport4BackendTests.transaction(id: 1, date: "1999-06-01", amount: "123"),
+        ])
+        let service = BackendHomeService(database: live.database, caches: BackendResponseCaches())
+        let flow = try await service.statisticsFlow(currency: .eur, year: 1999, exclusions: InsightExclusions())
+        #expect(flow.nodes.contains { $0.value == 123 })
+    }
+
     /// Audit-102 #19: positions replay a sale made after a broker transfer (10 bought, 10
     /// moved to broker 2, 4 sold there: 6 held).
     @Test func positionsKeepASaleAfterABrokerTransfer() async throws {
