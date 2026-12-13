@@ -836,11 +836,12 @@ enum ReportData {
                 let value = number(try numericText(row, column))
                 return cur != toCur ? CrossWorkspaceArea.convertWithRates(value, cur, toCur, rowRates) : value
             }
-            guard let taxes = try convert("taxes"), let fees = try convert("fees"), let amount = try convert("amount")
+            guard let taxes = try convert("taxes"), let feeColumn = try convert("fees"), let amount = try convert("amount")
             else {
                 tally.note(cur)
                 continue
             }
+            var fees = feeColumn
             var tobAmount = 0.0, whtAmount = 0.0, otherAmount = 0.0
             let sellAmount = 0.0
             switch try row.text("type") {
@@ -867,6 +868,11 @@ enum ReportData {
                 }
             case "tax":  // lint:allow string-literal-compare the stored portfolio transaction types
                 otherAmount = amount
+            case "fee":  // lint:allow string-literal-compare the stored portfolio transaction types
+                // A standalone broker fee is a fee by its amount, as the portfolio figures count
+                // it (Astra report 9 #8).
+                otherAmount = taxes
+                fees = addMoney(fees, amount)
             default:
                 otherAmount = taxes
             }

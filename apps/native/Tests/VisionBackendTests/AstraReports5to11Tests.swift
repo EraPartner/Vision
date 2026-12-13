@@ -1270,6 +1270,20 @@ import VisionNativeCore
         #expect(allocation.objectValue?["snapshots"] != .null)
     }
 
+    /// Report 9 #8: a standalone broker fee (amount 25, fees 0) counts 25 in the tax report.
+    @Test func aStandaloneBrokerFeeCountsInTheTaxReport() async throws {
+        let live = try Live([
+            R4.stock,
+            "INSERT INTO portfolio_transactions (id, investment_id, type, date, amount, fees, currency,"
+                + " created_at, updated_at) VALUES (1, 1, 'fee', '2025-06-01', vision_numeric('25', 18, 4),"
+                + " vision_numeric('0', 18, 4), 'EUR', \(Self.stamp), \(Self.stamp))",
+        ])
+        let tax = try await live.database.run { session in
+            try ReportData.taxTransactions(session, target: "EUR", startDate: "2025-01-01", endDate: "2025-12-31")
+        }
+        #expect(tax["feesTotal"]?.wireNumber == 25)
+    }
+
     /// Audit-102 #19: positions replay a sale made after a broker transfer (10 bought, 10
     /// moved to broker 2, 4 sold there: 6 held).
     @Test func positionsKeepASaleAfterABrokerTransfer() async throws {
