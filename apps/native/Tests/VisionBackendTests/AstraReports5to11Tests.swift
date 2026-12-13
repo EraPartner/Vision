@@ -1,4 +1,5 @@
 import Foundation
+import Synchronization
 import Testing
 import VisionNativeCore
 
@@ -839,6 +840,31 @@ import VisionNativeCore
             if status == .string("ready") { break }
         }
         #expect(status == .string("ready"))
+    }
+
+    /// Counts the searches in flight and answers each after a short wait.
+    final class OverlapFetcher: ProviderFetching {
+        let active = Mutex((now: 0, peak: 0))
+        func get(_ url: URL, timeout: TimeInterval) async throws -> ProviderResponse {
+            active.withLock { $0.now += 1; $0.peak = max($0.peak, $0.now) }
+            try? await Task.sleep(for: .milliseconds(200))
+            active.withLock { $0.now -= 1 }
+            let symbol = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems?
+                .first { $0.name == "q" }?.value ?? ""
+            let body = #"{"news":[{"title":"\#(symbol) story","providerPublishTime":1767225600}]}"#
+            return ProviderResponse(status: 200, body: Data(body.utf8))
+        }
+    }
+
+    /// Audit-102 #78: the news searches run together; each symbol's story is kept.
+    @Test func newsSearchesRunTogether() async throws {
+        let fetcher = OverlapFetcher()
+        let service = MarketLookupService(
+            fetcher: fetcher, database: try AstraReport3BackendTests.database([]))
+        let feed = await service.getNews("AAA,BBB,CCC", count: nil)
+        #expect(fetcher.active.withLock { $0.peak } == 3)
+        let titles = feed["items"]?.arrayValue?.compactMap { $0.objectValue?["title"]?.stringValue }
+        #expect(Set(titles ?? []) == ["AAA story", "BBB story", "CCC story"])
     }
 
     /// Audit-102 #19: positions replay a sale made after a broker transfer (10 bought, 10

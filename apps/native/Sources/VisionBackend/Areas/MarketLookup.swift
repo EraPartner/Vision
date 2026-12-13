@@ -639,42 +639,57 @@ final class MarketLookupService: Sendable {
         return nil
     }
 
+    /// One symbol's search, shaped as `getNews` reads it; a failed search throws and the
+    /// symbol is dropped, as the settled promise filter does.
+    private static func newsItems(
+        yahoo: YahooClient, symbol: String, newsCount: Int
+    ) async throws -> [[String: JSONValue]] {
+        let payload = try await yahoo.search(query: symbol, quotesCount: 0, newsCount: newsCount)
+        guard let body = payload.objectValue else {
+            throw YahooError("Yahoo search returned no result")
+        }
+        var items: [[String: JSONValue]] = []
+        for entry in body["news"]?.arrayValue ?? [] {
+            guard let item = entry.objectValue else { continue }
+            var news: [String: JSONValue] = [
+                "publishedAt": Self.publishedAt(item["providerPublishTime"]),
+                "thumbnail": Self.pickBestThumbnail(item["thumbnail"]).map(JSONValue.string) ?? .null,
+                "relatedSymbols": .array([.string(symbol)]),
+            ]
+            if let title = Self.looseLeaf(item["title"])?.json { news["title"] = title }
+            if let link = Self.looseLeaf(item["link"])?.json { news["link"] = link }
+            if let publisher = Self.looseLeaf(item["publisher"])?.json {
+                news["publisher"] = publisher
+            }
+            items.append(news)
+        }
+        return items
+    }
+
     /// `getNews`: the deduplicated, newest-first feed of `GET /api/market/news`. A symbol
     /// whose search fails is dropped, as the settled promise filter does.
     func getNews(_ symbols: String, count: String?) async -> [String: JSONValue] {
         let querySymbols = symbols.isEmpty ? "SPY,QQQ,DIA" : symbols
         let newsCount = Self.newsCount(count)
 
-        var allNews: [[String: JSONValue]] = []
         let requested = querySymbols.split(separator: ",", omittingEmptySubsequences: false)
-            .map(String.init)
+            .map { TextWhitespace.trim(String($0)) }
             .prefix(10)
-        for symbol in requested {
-            let trimmed = TextWhitespace.trim(symbol)
-            do {
-                let payload = try await yahoo.search(
-                    query: trimmed, quotesCount: 0, newsCount: newsCount)
-                guard let body = payload.objectValue else {
-                    throw YahooError("Yahoo search returned no result")
+        // `Promise.allSettled(symbols.map(search))`: the searches run together, so one slow
+        // symbol does not hold back the rest (Astra audit-102 #78), and the feed keeps the
+        // symbols' order before the dedup and the sort.
+        let yahoo = self.yahoo
+        let perSymbol = await withTaskGroup(of: (Int, [[String: JSONValue]]).self) { group in
+            for (index, symbol) in requested.enumerated() {
+                group.addTask {
+                    (index, (try? await Self.newsItems(yahoo: yahoo, symbol: symbol, newsCount: newsCount)) ?? [])
                 }
-                for entry in body["news"]?.arrayValue ?? [] {
-                    guard let item = entry.objectValue else { continue }
-                    var news: [String: JSONValue] = [
-                        "publishedAt": Self.publishedAt(item["providerPublishTime"]),
-                        "thumbnail": Self.pickBestThumbnail(item["thumbnail"]).map(JSONValue.string) ?? .null,
-                        "relatedSymbols": .array([.string(trimmed)]),
-                    ]
-                    if let title = Self.looseLeaf(item["title"])?.json { news["title"] = title }
-                    if let link = Self.looseLeaf(item["link"])?.json { news["link"] = link }
-                    if let publisher = Self.looseLeaf(item["publisher"])?.json {
-                        news["publisher"] = publisher
-                    }
-                    allNews.append(news)
-                }
-            } catch {
-                continue
             }
+            var settled = [[[String: JSONValue]]](repeating: [], count: requested.count)
+            for await (index, items) in group { settled[index] = items }
+            return settled
         }
+        let allNews = perSymbol.flatMap { $0 }
 
         var seen = Set<String?>()
         var articles: [[String: JSONValue]] = []
