@@ -2898,6 +2898,7 @@
  "rebalance.deploymentPlan": "Inzetplan",
  "rebalance.editor.addSleeve": "Sleeve toevoegen",
  "rebalance.editor.capCash": "Begrens het in te zetten bedrag",
+ "rebalance.editor.capHeld": "Bewaarde limiet: {amount}. Geen bewaarde wisselkoers rekent die om, dus vul een limiet in om te berekenen. Opslaan behoudt de bewaarde limiet.",
  "rebalance.editor.capHint": "Tot {amount} op besteedbare rekeningen. Laat leeg om de voorgestelde grens voor 90 dagen te gebruiken.",
  "rebalance.editor.loadCurrent": "Laden uit huidige verdeling",
  "rebalance.editor.loadPreset": "Laden uit een preset",

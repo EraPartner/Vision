@@ -50,6 +50,18 @@ extension RebalanceView {
                     strings.t(.rebalanceEditorCapCash))
                 Text(strings.t(.rebalanceEditorCapHint, ["amount": money(model.availableCash)]))
                     .font(.footnote).foregroundStyle(theme.secondaryLabel)
+                if let held = model.heldCap {
+                    Text(
+                        strings.t(
+                            .rebalanceEditorCapHeld,
+                            [
+                                "amount": VisionFormat.currency(
+                                    held.amount, code: held.currency, locale: settings.numberFormat.locale,
+                                    fractionDigits: 2)
+                            ])
+                    )
+                    .font(.footnote).foregroundStyle(theme.destructive)
+                }
             }
             Divider()
             HStack(alignment: .bottom, spacing: 12) {

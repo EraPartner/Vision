@@ -2898,6 +2898,7 @@
  "rebalance.deploymentPlan": "Deployment plan",
  "rebalance.editor.addSleeve": "Add sleeve",
  "rebalance.editor.capCash": "Cap the cash to deploy",
+ "rebalance.editor.capHeld": "Saved cap: {amount}. No stored exchange rate converts it, so enter a cap to compute. Saving keeps the saved cap.",
  "rebalance.editor.capHint": "Up to {amount} in spendable accounts. Leave blank to use the 90-day suggested cap.",
  "rebalance.editor.loadCurrent": "Load from current mix",
  "rebalance.editor.loadPreset": "Load from a preset",

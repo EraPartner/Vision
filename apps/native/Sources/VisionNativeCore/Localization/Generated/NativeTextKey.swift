@@ -2906,6 +2906,7 @@ public enum NativeTextKey: String, Sendable, Hashable {
     case rebalanceDeploymentPlan = "rebalance.deploymentPlan"
     case rebalanceEditorAddSleeve = "rebalance.editor.addSleeve"
     case rebalanceEditorCapCash = "rebalance.editor.capCash"
+    case rebalanceEditorCapHeld = "rebalance.editor.capHeld"
     case rebalanceEditorCapHint = "rebalance.editor.capHint"
     case rebalanceEditorLoadCurrent = "rebalance.editor.loadCurrent"
     case rebalanceEditorLoadPreset = "rebalance.editor.loadPreset"
