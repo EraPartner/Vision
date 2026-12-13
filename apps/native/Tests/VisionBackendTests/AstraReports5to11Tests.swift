@@ -1121,6 +1121,15 @@ import VisionNativeCore
         #expect(calls.count.withLock { $0 } == 1)
     }
 
+    /// Report 11 #22: a damaged day or a fourth part is not a date; a time after the year is.
+    @Test func malformedBankDatesAreRefused() {
+        let good = BankImportText.day("02/10/2026", format: "%d/%m/%Y")
+        #expect(good != nil)
+        #expect(BankImportText.day("2x/10/2026", format: "%d/%m/%Y") == nil)
+        #expect(BankImportText.day("12/10/2026/void", format: "%d/%m/%Y") == nil)
+        #expect(BankImportText.day("02/10/2026 09:30", format: "%d/%m/%Y") == good)
+    }
+
     /// Audit-102 #19: positions replay a sale made after a broker transfer (10 bought, 10
     /// moved to broker 2, 4 sold there: 6 held).
     @Test func positionsKeepASaleAfterABrokerTransfer() async throws {

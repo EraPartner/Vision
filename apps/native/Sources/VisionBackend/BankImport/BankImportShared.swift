@@ -459,7 +459,18 @@ enum BankImportText {
     /// `parseDateWithFormat(text, format)`.
     static func day(_ value: String, format: String) -> Int? {
         func build(_ parts: [String], year: Int, month: Int, day: Int) -> Int? {
-            guard parts.count > max(year, month, day) else { return nil }
+            // Exactly three all-digit parts: `parseInt` read `2x` as 2 and ignored a fourth
+            // part, so a damaged date staged as an ordinary day (Astra report 11 #22).
+            // The last part may carry a time of day after a space, as exports often write.
+            guard parts.count == 3,
+                parts.indices.allSatisfy({ index in
+                    let trimmed = TextWhitespace.trim(parts[index])
+                    if index == 2 {
+                        return trimmed.wholeMatch(of: /\d+(?:\s+\d{1,2}:\d{2}(?::\d{2}(?:\.\d+)?)?)?/) != nil
+                    }
+                    return trimmed.wholeMatch(of: /\d+/) != nil
+                })
+            else { return nil }
             let y = parseInt(parts[year])
             guard y.isFinite, y >= 100 else { return nil }
             return exactDay(year: y, month: parseInt(parts[month]), day: parseInt(parts[day]))
