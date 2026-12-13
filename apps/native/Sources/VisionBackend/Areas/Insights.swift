@@ -1,4 +1,5 @@
 import Foundation
+import Synchronization
 import VisionNativeCore
 
 /// The insights digest of `routes/info/statistics.ts` and its three services:
@@ -30,7 +31,9 @@ enum InsightsArea {
             }
         }
         backend.serve(OpenAPIOperations.GetInsightsCount.self) { request in
-            try await database.run { session in try InsightsArea.count(session) }
+            let result = try await database.run { session in try InsightsArea.count(session) }
+            InsightsCountRefresh.ensure(result, database: database, caches: caches)
+            return result
         }
         backend.serve(OpenAPIOperations.DismissInsight.self) { request in
             let body = try InsightsArea.dismissalInput(try RequestBody.parseWire(request.body))
@@ -766,5 +769,44 @@ enum InsightsArea {
              WHERE singleton_id = 1 AND dirty_version = ?
             """,
             [.integer(Int64(count)), .integer(version), .integer(version)])
+    }
+}
+
+/// `getInsightsCount`'s background refresh: a pending count starts one digest per database,
+/// which saves the count state, and a failed refresh waits a minute before the next try.
+/// Without it a stale count stayed `pending` until the digest happened to be opened (Astra
+/// audit-102 #48).
+enum InsightsCountRefresh {
+    private struct State {
+        var inFlight: Set<ObjectIdentifier> = []
+        var retryAfter: [ObjectIdentifier: ContinuousClock.Instant] = [:]
+    }
+
+    private static let state = Mutex(State())
+
+    /// Starts the refresh when the answer is `pending` and none is running or waiting.
+    static func ensure(_ result: HandlerResult, database: BackendDatabase, caches: BackendResponseCaches?) {
+        guard result.data.objectValue?["status"] == .string("pending") else { return }
+        let key = ObjectIdentifier(database)
+        let start = state.withLock { state -> Bool in
+            if state.inFlight.contains(key) { return false }
+            if let after = state.retryAfter[key], ContinuousClock.now < after { return false }
+            state.inFlight.insert(key)
+            return true
+        }
+        guard start else { return }
+        Task.detached {
+            let failed: Bool
+            do {
+                _ = try await database.run { session in try InsightsArea.digest(session, caches: caches) }
+                failed = false
+            } catch {
+                failed = true
+            }
+            state.withLock { state in
+                state.inFlight.remove(key)
+                state.retryAfter[key] = failed ? ContinuousClock.now + .seconds(60) : nil
+            }
+        }
     }
 }

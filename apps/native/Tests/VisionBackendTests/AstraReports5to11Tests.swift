@@ -824,6 +824,23 @@ import VisionNativeCore
         #expect(AnalysisFinancialDatasets.localeCompare("same", "same") == 0)
     }
 
+    /// Audit-102 #48: a pending insights count starts the refresh that makes it ready.
+    @Test func aPendingInsightsCountRefreshes() async throws {
+        let live = try Live([
+            "INSERT OR REPLACE INTO insight_digest_state (singleton_id, dirty_version, computed_version)"
+                + " VALUES (1, 2, 1)",
+        ])
+        let (_, first) = try await live.send(.get, "/api/info/insights-count")
+        #expect(first?.objectValue?["status"] == .string("pending"))
+        var status: WireValue?
+        for _ in 0..<50 {
+            try await Task.sleep(for: .milliseconds(100))
+            status = try await live.send(.get, "/api/info/insights-count").1?.objectValue?["status"]
+            if status == .string("ready") { break }
+        }
+        #expect(status == .string("ready"))
+    }
+
     /// Audit-102 #19: positions replay a sale made after a broker transfer (10 bought, 10
     /// moved to broker 2, 4 sold there: 6 held).
     @Test func positionsKeepASaleAfterABrokerTransfer() async throws {

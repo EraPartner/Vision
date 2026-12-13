@@ -60,9 +60,9 @@ public struct BackendShellService: Sendable, ShellNotificationsService, NativeSi
     }
 
     public func sidebarInsightsCount() async throws -> OpenAPI.InsightsCountData {
-        try await call { session in
-            try InsightsArea.count(session).data.decode(OpenAPI.InsightsCountData.self)
-        }
+        let result = try await call { session in try InsightsArea.count(session) }
+        InsightsCountRefresh.ensure(result, database: database, caches: nil)
+        return try result.data.decode(OpenAPI.InsightsCountData.self)
     }
 
     public func sidebarMonitorUnreadCount() async throws -> Int {
