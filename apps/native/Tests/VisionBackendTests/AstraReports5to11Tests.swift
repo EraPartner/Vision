@@ -637,6 +637,36 @@ import VisionNativeCore
             == 400)
     }
 
+    /// Audit-102 #69: a 1,000-character non-ASCII rationale (3,000 UTF-8 bytes) is accepted.
+    @Test func aNonASCIIRationaleCountsCharacters() throws {
+        let rationale = String(repeating: "€", count: 1000)
+        let body = WireValue.object(WireObject([
+            ("schemaVersion", .number(1)), ("savedAnalysisId", .string("a1")), ("baseVersion", .number(1)),
+            ("rationale", .string(rationale)),
+            ("operations", .array([.object(WireObject([
+                ("op", .string("replace")), ("path", .string("/name")), ("value", .string("x")),
+            ]))])),
+        ]))
+        #expect(try AnalysisProposals.parse(body).baseVersion == 1)
+    }
+
+    /// Audit-102 #67: restoring a version whose state recorded `charts: null` keeps the
+    /// current charts.
+    @Test func restoringANullChartStateKeepsTheCharts() async throws {
+        let database = try AstraReport3BackendTests.database([
+            "INSERT INTO saved_analyses (id, definition_id, name, workspace, current_version, charts_json)"
+                + " VALUES ('s1', 'analysis:d1', 'A', 'research', 1, vision_jsonb('[{\"id\":\"c1\"}]'))",
+            "INSERT INTO saved_analysis_definition_versions (saved_analysis_id, version, definition_json, state_json)"
+                + " VALUES ('s1', 1, vision_jsonb('{\"name\":\"A\"}'), vision_jsonb('{\"charts\":null}'))",
+        ])
+        let body = WireValue.object(WireObject([("version", .number(1)), ("expectedVersion", .number(1))]))
+        let charts = try await database.run { session -> String? in
+            _ = try SavedAnalysesArea.restore(session, id: "s1", body: body)
+            return try session.row("SELECT charts_json AS v FROM saved_analyses WHERE id = 's1'")?.optionalText("v")
+        }
+        #expect(charts.flatMap { WireValue.parse(Data($0.utf8)) }?.arrayValue?.count == 1)
+    }
+
     /// Audit-102 #19: positions replay a sale made after a broker transfer (10 bought, 10
     /// moved to broker 2, 4 sold there: 6 held).
     @Test func positionsKeepASaleAfterABrokerTransfer() async throws {

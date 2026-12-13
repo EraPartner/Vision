@@ -633,9 +633,14 @@ extension SavedAnalysesArea {
             restored["definitionVersion"] = .int(next)
             var stateObject = WireObject()
             for (key, value) in (state.objectValue?.entries ?? []) { stateObject[key] = value }
-            let stateParameters = stateObject["parameters"] ?? current.parameters
-            let stateCharts = stateObject["charts"] ?? current.charts
-            let stateReferences = stateObject["sourceReferences"] ?? current.sourceReferences
+            // `state.charts ?? current.charts`: an explicit null is absent too, so restoring a
+            // version that recorded null keeps the current charts (Astra audit-102 #67).
+            func recorded(_ key: String) -> WireValue? {
+                stateObject[key].flatMap { $0 == .null ? nil : $0 }
+            }
+            let stateParameters = recorded("parameters") ?? current.parameters
+            let stateCharts = recorded("charts") ?? current.charts
+            let stateReferences = recorded("sourceReferences") ?? current.sourceReferences
             let stateRefreshMode = stateObject["refreshMode"]?.stringValue ?? current.refreshMode
             try session.write(
                 """

@@ -70,7 +70,9 @@ enum AnalysisProposals {
                 "baseVersion",
                 "Invalid input: expected number, received \(keys["baseVersion"]?.validationTypeName ?? "undefined")")
         }
-        guard case .string(let rationale)? = keys["rationale"], (1...2000).contains(rationale.utf8.count) else {
+        // Zod counts UTF-16 units: UTF-8 bytes refused a valid non-ASCII rationale (Astra
+        // audit-102 #69).
+        guard case .string(let rationale)? = keys["rationale"], (1...2000).contains(rationale.utf16.count) else {
             throw SavedAnalysesArea.routeValidation("rationale", "Invalid input: expected string")
         }
         guard case .array(let rawOperations)? = keys["operations"], (1...30).contains(rawOperations.count) else {
