@@ -365,11 +365,12 @@ enum AnalysisFinancialDatasets {
         let events = try bounded(
             try PortfolioSummaryService.mathRows(session, activeOnly: true)
                 .filter { String($0.date.prefix(10)) <= today })
-        let rateRows = try session.rows(
+        // The valuation's rate history is bounded like every other read (Astra audit-102 #53).
+        let rateRows = try bounded(try session.rows(
             """
             SELECT currency_code,to_char(rate_date,'YYYY-MM-DD') AS rate_date,rate_to_eur \
-            FROM exchange_rates ORDER BY rate_date,currency_code
-            """)
+            FROM exchange_rates ORDER BY rate_date,currency_code LIMIT \(MAX_ROWS + 1)
+            """))
         var rates: [String: [StoredRate]] = [:]
         for row in rateRows {
             rates[try row.text("currency_code"), default: []].append(
@@ -586,8 +587,8 @@ enum AnalysisFinancialDatasets {
         if source.count > MAX_ROWS || WireValue.array(source.map(WireValue.object)).jsonText.utf8.count > 20 * 1024 * 1024 {
             throw Failure(message: "Financial source exceeds resource limit")
         }
-        let filtered = source.filter { row in
-            filters.allSatisfy { filter in
+        let filtered = try source.filter { row in
+            try filters.allSatisfy { filter in
                 let value = row[filter.fieldId] ?? .null
                 let target = filter.value ?? .null
                 if filter.operator == "is-null" { return value == .null }  // lint:allow string-literal-compare the TypeScript service's own dataset, operator and field spellings
@@ -604,7 +605,13 @@ enum AnalysisFinancialDatasets {
                 let type = (try? present(fieldMap[filter.fieldId], "field \(filter.fieldId)"))?.type
                 let compare: Int
                 if type == "decimal" || type == "integer" {  // lint:allow string-literal-compare the TypeScript service's own dataset, operator and field spellings
-                    compare = (try? toDecimal(value).compared(to: toDecimal(target))) ?? 0
+                    // An unreadable number refuses the query, as decimal.js throws in Bun; a
+                    // silent 0 made `eq` match every row (Astra audit-102 #50).
+                    do {
+                        compare = try toDecimal(value).compared(to: toDecimal(target))
+                    } catch {
+                        throw Failure(message: "Invalid numeric filter value for \(filter.fieldId)")
+                    }
                 } else {
                     let left = AnalysisExtensions.valueText(value)
                     let right = AnalysisExtensions.valueText(target)

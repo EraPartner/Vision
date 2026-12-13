@@ -143,7 +143,9 @@ enum AnalysisProposals {
             var json = WireObject()
             let column = left["columnId"]?.stringValue ?? ""
             json["fieldId"] = .string(
-                left["datasetId"]?.stringValue == "accounts" ? "account.\(column)" : column)  // lint:allow string-literal-compare the TypeScript contract's own saved-analysis, source and pointer spellings
+                // A joined account column only (Astra audit-102 #62).
+                left["datasetId"]?.stringValue == "accounts" && source["datasetId"]?.stringValue != "accounts"  // lint:allow string-literal-compare the TypeScript contract's own saved-analysis, source and pointer spellings
+                    ? "account.\(column)" : column)
             json["operator"] = entry["operator"] ?? .null
             if case .object(let right)? = entry["right"], right["kind"]?.stringValue == "literal" {  // lint:allow string-literal-compare the TypeScript contract's own saved-analysis, source and pointer spellings
                 json["value"] = right["value"] ?? .null
@@ -204,7 +206,10 @@ enum AnalysisProposals {
     static func apply(_ value: WireValue, _ operations: [Operation]) throws -> WireValue {
         var result = clone(value)
         for operation in operations {
-            let parts = operation.path.dropFirst().split(separator: "/").map(String.init)
+            // Empty segments are keys too, as Bun's `split("/")` keeps them: dropping them
+            // made `/a//b` name another object (Astra audit-102 #61).
+            let parts = operation.path.dropFirst().split(separator: "/", omittingEmptySubsequences: false)
+                .map(String.init)
                 .map { $0.replacingOccurrences(of: "~1", with: "/").replacingOccurrences(of: "~0", with: "~") }
             if parts.contains(where: { ["__proto__", "prototype", "constructor"].contains($0) }) {
                 throw VisualCompiler.Failure(message: "Proposal path contains a forbidden property")

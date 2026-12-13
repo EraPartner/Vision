@@ -539,6 +539,52 @@ import VisionNativeCore
         #expect(succeeded)
     }
 
+    /// Audit-102 #50: an unreadable number in a numeric equality filter refuses the query
+    /// instead of matching every holding.
+    @Test func anInvalidNumericFilterIsRefused() async throws {
+        let database = try AstraReport3BackendTests.database([AstraReport3BackendTests.investment(id: 1)])
+        let plan = WireObject([
+            ("datasetId", .string("positions")), ("fields", .array([.string("investment_id")])),
+            ("reportingCurrency", .string("EUR")),
+            ("filters", .array([.object(WireObject([
+                ("fieldId", .string("investment_id")), ("operator", .string("eq")), ("value", .string("abc")),
+            ]))])),
+        ])
+        let refused = try await database.run { session -> Bool in
+            do {
+                _ = try AnalysisFinancialDatasets.execute(session, plan: plan, requestId: nil, offset: nil, limit: nil)
+                return false
+            } catch is AnalysisFinancialDatasets.Failure {
+                return true
+            }
+        }
+        #expect(refused)
+    }
+
+    /// Audit-102 #61: an empty pointer segment is a key, so `/a//b` does not replace `/a/b`.
+    @Test func anEmptyPointerSegmentIsAKey() throws {
+        let value = try #require(WireValue.parse(Data(#"{"a":{"":{"b":1},"b":2}}"#.utf8)))
+        let result = try AnalysisProposals.apply(
+            value, [.init(name: "replace", path: "/a//b", value: .number(9))])
+        let a = result.objectValue?["a"]?.objectValue
+        #expect(a?[""]?.objectValue?["b"].map { Double($0.wireString) } == 9)
+        #expect(a?["b"].map { Double($0.wireString) } == 2)
+    }
+
+    /// Audit-102 #62: a saved accounts report filtered on its own `currency` runs again; the
+    /// `account.` prefix belongs to joined account columns only.
+    @Test func anAccountsReportKeepsItsOwnCurrencyFilter() throws {
+        let definition = try #require(WireValue.parse(Data(#"""
+            {"source":{"kind":"visual-plan","datasetId":"accounts",
+             "select":[{"id":"account_name","source":{"kind":"field"}}],
+             "filters":[{"left":{"datasetId":"accounts","columnId":"currency"},"operator":"eq",
+                         "right":{"kind":"literal","value":"EUR"}}],
+             "groupBy":[],"orderBy":[],"limit":10}}
+            """#.utf8))?.objectValue)
+        let request = try SavedAnalysisRuns.runtimeRequest(definition, WireObject())
+        #expect(request.sql.contains("currency"))
+    }
+
     /// Audit-102 #19: positions replay a sale made after a broker transfer (10 bought, 10
     /// moved to broker 2, 4 sold there: 6 held).
     @Test func positionsKeepASaleAfterABrokerTransfer() async throws {

@@ -180,7 +180,10 @@ enum SavedAnalysisRuns {
             var converted = WireObject()
             let columnId = left["columnId"]?.stringValue ?? ""
             converted["fieldId"] = .string(
-                left["datasetId"]?.stringValue == "accounts" ? "account.\(columnId)" : columnId)  // lint:allow string-literal-compare the TypeScript saved-analysis contract's own kind, status and scope spellings
+                // Only a joined account column carries the `account.` prefix: on the accounts
+                // dataset itself `currency` stays `currency` (Astra audit-102 #62). Swift only.
+                left["datasetId"]?.stringValue == "accounts" && source["datasetId"]?.stringValue != "accounts"  // lint:allow string-literal-compare the TypeScript saved-analysis contract's own kind, status and scope spellings
+                    ? "account.\(columnId)" : columnId)
             converted["operator"] = entry["operator"] ?? .null
             if entry["right"]?.objectValue?["kind"]?.stringValue == "literal" {  // lint:allow string-literal-compare the TypeScript saved-analysis contract's own kind, status and scope spellings
                 converted["value"] = entry["right"]?.objectValue?["value"] ?? .null
