@@ -27,6 +27,8 @@ struct AnalysisSandboxRequest: Sendable {
     var statementTimeoutMs: Double
     var startedAt: String
     var tables: [AnalysisSandboxTable]
+    /// `cancelAnalysisQuery`'s flag, read on every tick: a cancelled job stops its scan.
+    var cancelled: (@Sendable () -> Bool)? = nil
 }
 
 /// One message the sandbox answers (`SandboxMessage`): the wire form the child
@@ -145,8 +147,13 @@ enum AnalysisSandbox {
         try connection.registerVisionFunctions(clock: clock)
         let deadline = Date().addingTimeInterval(request.statementTimeoutMs / 1000)
         try connection.defineFunction("vision_sandbox_tick", argumentCount: 1, deterministic: false) { args in
+            // A SQL function's error reaches the statement as its encoded text, so the tick
+            // throws the SQLSTATE form the step's translation reads back.
             if Date() > deadline {
-                throw SandboxError(message: "canceling statement due to statement timeout", code: "57014")
+                throw SQLStateError("canceling statement due to statement timeout", code: "57014")
+            }
+            if request.cancelled?() == true {
+                throw SQLStateError("canceling statement due to user request", code: "57014")
             }
             return args[0].isNull ? .integer(0) : .integer(1)
         }

@@ -867,6 +867,23 @@ import VisionNativeCore
         #expect(Set(titles ?? []) == ["AAA story", "BBB story", "CCC story"])
     }
 
+    /// Audit-102 #56: a cancelled job stops its scan instead of answering a result.
+    @Test func aCancelledSandboxScanStops() {
+        let table = AnalysisSandboxTable(
+            view: "numbers", columns: [.init(name: "n", declaredType: "INT", kind: "integer")],
+            rows: [[.integer(1)], [.integer(2)]])
+        let request = AnalysisSandboxRequest(
+            sql: "SELECT * FROM vision_analysis.numbers", params: [], limit: 500, offset: 0,
+            statementTimeoutMs: 5_000, startedAt: "2025-03-01T09:00:00.000Z", tables: [table],
+            cancelled: { true })
+        guard case .failure(let message, let code) = AnalysisSandbox.run(request).last?.body else {
+            Issue.record("a cancelled scan answered a result")
+            return
+        }
+        #expect(message == "canceling statement due to user request")
+        #expect(code == "57014")
+    }
+
     /// Audit-102 #19: positions replay a sale made after a broker transfer (10 bought, 10
     /// moved to broker 2, 4 sold there: 6 held).
     @Test func positionsKeepASaleAfterABrokerTransfer() async throws {
