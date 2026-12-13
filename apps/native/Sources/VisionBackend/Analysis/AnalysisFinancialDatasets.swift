@@ -382,28 +382,37 @@ enum AnalysisFinancialDatasets {
             let id = Double(try inv.int64("id"))
             let native = try inv.optionalText("currency") ?? "EUR"
             let current = strictDatedConversion(.one, from: native, to: currency, date: today, rates: rates)
-            var missing = current.value == nil
+            // A trade without a dated rate leaves its cost unknown; a missing current rate only
+            // hides what is still held (Astra audit-102 #33). Swift only.
+            var tradeFxMissing = false
+            var nativeFxMissing = false
             var txns: [PortfolioCore.Txn] = []
             for row in eventsByInvestment[id] ?? [] {
                 let rowCurrency = row.currency
                 let rowDate = String(row.date.prefix(10))
-                let stamped = row.fxRateToEur
+                let stamped = row.fxRateToEur.flatMap { try? PrecisionDecimal.from($0) }
                 // A custody transfer or asset adjustment moves units only: no amount to convert.
                 let unitsOnly = ["asset_transfer", "asset_adjustment"].contains(row.type)
-                let convertedValue: String?
-                if rowCurrency == currency {
-                    convertedValue = "1"
-                } else if let stamped, (try? PrecisionDecimal.from(stamped))?.gt(.zero) == true {
-                    convertedValue = strictDatedConversion(
-                        (try? PrecisionDecimal.from(stamped)) ?? .one, from: "EUR", to: currency, date: rowDate, rates: rates).value
-                } else {
-                    convertedValue = strictDatedConversion(
-                        .one, from: rowCurrency, to: currency, date: rowDate, rates: rates).value
+                // The trade's amount in `target` on its date, as the summary's annotation reads it:
+                // a euro amount is worth one euro whatever rate is stamped on it (#20), otherwise
+                // the stamped rate to EUR is preferred over the stored dated rate.
+                func dated(to target: String) -> String? {
+                    if rowCurrency == target { return "1" }
+                    if rowCurrency != "EUR", let stamped, stamped.gt(.zero) {  // lint:allow string-literal-compare the fixed base currency of the FX index
+                        return strictDatedConversion(stamped, from: "EUR", to: target, date: rowDate, rates: rates).value
+                    }
+                    return strictDatedConversion(.one, from: rowCurrency, to: target, date: rowDate, rates: rates).value
                 }
-                if convertedValue == nil, !unitsOnly { missing = true }
+                let convertedValue = dated(to: currency)
+                // A trade in another currency than the holding's: its native amount too (#29).
+                let nativeValue = dated(to: native)
+                if convertedValue == nil, !unitsOnly { tradeFxMissing = true }
+                if nativeValue == nil, !unitsOnly { nativeFxMissing = true }
                 var txn = PortfolioSummaryService.txn(row)
                 txn.date = rowDate
                 txn.fxMultiplier = (convertedValue ?? (unitsOnly ? "1" : nil)).map { PortfolioCore.Numeric.text($0) }
+                txn.nativeFxMultiplier = PortfolioCore.Numeric.text(nativeValue ?? "1")
+                txn.nativeCurrency = native
                 txns.append(txn)
             }
             let assetClass = try inv.text("asset_class")
@@ -429,6 +438,11 @@ enum AnalysisFinancialDatasets {
                 PortfolioCore.unitBasedClasses.contains(assetClass)
                 && core.core.totalUnits.gt(.zero)
                 && (price == nil || price == "" || (try? PrecisionDecimal.from(price ?? "")) == nil)  // lint:allow string-literal-compare the TypeScript service's own dataset, operator and field spellings
+            // Nothing held: no current rate is needed to value it (#33). A unit-based value is
+            // units times the quote, so only the other classes read the native amounts.
+            let currentFxMissing = !core.core.currentValue.isZero
+                && (current.value == nil || (nativeFxMissing && !PortfolioCore.unitBasedClasses.contains(assetClass)))
+            let missing = tradeFxMissing || currentFxMissing
             let valuationMissing = missing || quoteMissing
             return rowObject([
                 ("investment_id", .number(id)),
@@ -438,10 +452,10 @@ enum AnalysisFinancialDatasets {
                 ("currency", .string(currency)),
                 ("original_currency", .string(native)),
                 ("total_units", .string(core.core.totalUnits.description)),
-                ("current_value", current.value == nil || quoteMissing ? .null : .string(cv.currentValue.description)),
-                ("total_invested", missing ? .null : .string(cv.totalInvested.description)),
-                ("avg_cost_basis", missing ? .null : .string(cv.avgCostBasis.description)),
-                ("realized_gain", missing ? .null : .string(cv.realizedGain.description)),
+                ("current_value", currentFxMissing || quoteMissing ? .null : .string(cv.currentValue.description)),
+                ("total_invested", tradeFxMissing ? .null : .string(cv.totalInvested.description)),
+                ("avg_cost_basis", tradeFxMissing ? .null : .string(cv.avgCostBasis.description)),
+                ("realized_gain", tradeFxMissing ? .null : .string(cv.realizedGain.description)),
                 ("unrealized_gain", valuationMissing ? .null : .string(cv.unrealizedGain.description)),
                 ("gain_loss", valuationMissing ? .null : .string(cv.gainLoss.description)),
                 ("return_pct", valuationMissing ? .null : .string(cv.gainLossPercent.description)),

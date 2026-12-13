@@ -375,6 +375,84 @@ import VisionNativeCore
         #expect(built.summaries.first { $0.id == 1 }?.valuationUnavailable == false)
     }
 
+    /// The first `positions` row for the plan's fields in `currency`.
+    private static func position(
+        _ seed: [String], currency: String, fields: [String]
+    ) async throws -> WireObject? {
+        let database = try AstraReport3BackendTests.database(seed)
+        let plan = WireObject([
+            ("datasetId", .string("positions")), ("fields", .array(fields.map(WireValue.string))),
+            ("reportingCurrency", .string(currency)),
+        ])
+        let result = try await database.run { session in
+            try AnalysisFinancialDatasets.execute(session, plan: plan, requestId: nil, offset: nil, limit: nil)
+        }
+        return result["rows"]?.arrayValue?.first?.objectValue
+    }
+
+    private static func number(_ value: WireValue?) -> Double? {
+        value.flatMap { $0 == .null ? nil : Double($0.wireString) }
+    }
+
+    private static func rate(_ code: String, _ rate: String) -> String {
+        "INSERT INTO exchange_rates (currency_code, rate_to_eur, rate_date, is_latest, fetched_at, updated_at)"
+            + " VALUES ('\(code)', vision_numeric('\(rate)', 20, 10), '2020-01-01', 1, \(stamp), \(stamp))"
+    }
+
+    /// Audit-102 #20: a euro trade is worth one euro whatever rate is stamped on it, as in the
+    /// summary (€100 at $2 per euro: $200 invested, no loss).
+    @Test func aStampedEuroRateIsIgnored() async throws {
+        typealias R4 = AstraReport4BackendTests
+        let row = try await Self.position(
+            [R4.stock, Self.rate("USD", "0.5"),
+             R4.trade(id: 1, type: "buy", date: "2025-01-02", amount: "100", units: "10", price: "10", fx: "2")],
+            currency: "USD", fields: ["investment_id", "total_invested", "gain_loss"])
+        #expect(Self.number(row?["total_invested"]) == 200)
+        #expect(Self.number(row?["gain_loss"]) == 0)
+    }
+
+    /// Audit-102 #29: a euro property bought in dollars is valued at its euro cost ($100,000 at
+    /// €0.50: €50,000 invested and €50,000 value, not €100,000).
+    @Test func aForeignCurrencyPropertyPurchaseIsValuedAtItsCost() async throws {
+        typealias R4 = AstraReport4BackendTests
+        let row = try await Self.position(
+            [AstraReport3BackendTests.investment(id: 1, assetClass: "real_estate", price: "0"), Self.rate("USD", "0.5"),
+             R4.trade(id: 1, type: "buy", date: "2025-01-02", amount: "100000", units: "1", price: "100000",
+                      currency: "USD")],
+            currency: "EUR", fields: ["investment_id", "total_invested", "current_value", "gain_loss"])
+        #expect(Self.number(row?["total_invested"]) == 50000)
+        #expect(Self.number(row?["current_value"]) == 50000)
+        #expect(Self.number(row?["gain_loss"]) == 0)
+    }
+
+    /// Audit-102 #32: a holding that doubled on a sub-cent unit cost reads +100%, not 0%.
+    @Test func aSubCentUnitCostKeepsItsUnrealizedPercent() async throws {
+        let live = try Live([
+            AstraReport3BackendTests.investment(id: 1, price: "0.004"),
+            AstraReport4BackendTests.trade(
+                id: 1, type: "buy", date: "2025-01-02", amount: "200", units: "100000", price: "0.002"),
+        ])
+        let built = try await live.database.run { session in try PortfolioSummaryResponse.build(session) }
+        let json = try #require(built.summaries.first?.json)
+        #expect(json["unrealizedGain"].flatMap(PortfolioSummaryResponse.numberOf) == 200)
+        #expect(json["unrealizedGainPercent"].flatMap(PortfolioSummaryResponse.numberOf) == 100)
+    }
+
+    /// Audit-102 #33: a fully sold holding needs no current rate: its €40 realized gain and €0
+    /// remaining value stay known.
+    @Test func aSoldHoldingKeepsItsRealizedGainWithoutACurrentRate() async throws {
+        typealias R4 = AstraReport4BackendTests
+        let row = try await Self.position(
+            [AstraReport3BackendTests.investment(id: 1, currency: "USD", price: "14"),
+             R4.trade(id: 1, type: "buy", date: "2025-01-02", amount: "100", units: "10", price: "10",
+                      currency: "USD", fx: "1"),
+             R4.trade(id: 2, type: "sell", date: "2025-02-03", amount: "140", units: "10", price: "14",
+                      currency: "USD", fx: "1")],
+            currency: "EUR", fields: ["investment_id", "realized_gain", "current_value"])
+        #expect(Self.number(row?["realized_gain"]) == 40)
+        #expect(Self.number(row?["current_value"]) == 0)
+    }
+
     /// Audit-102 #19: positions replay a sale made after a broker transfer (10 bought, 10
     /// moved to broker 2, 4 sold there: 6 held).
     @Test func positionsKeepASaleAfterABrokerTransfer() async throws {

@@ -351,9 +351,11 @@ enum PortfolioSummaryResponse {
         let totalUnits = round(core.totalUnits, 8)
         let avgCost = round(cv.avgCostBasis)
         let unrealized = round(cv.unrealizedGain)
-        let basis = decimal(avgCost).times(decimal(totalUnits))
+        // The unrounded cost of the held units: a sub-cent unit cost rounded to 0 made a doubled
+        // holding read 0% (Astra audit-102 #32). Swift only.
+        let basis = cv.avgCostBasis.times(core.totalUnits)
         let unrealizedPercent = basis.gt(.zero)
-            ? ((try? decimal(unrealized).dividedBy(basis))?.times(PrecisionDecimal(100)).toNumber ?? 0)
+            ? ((try? cv.unrealizedGain.dividedBy(basis))?.times(PrecisionDecimal(100)).toNumber ?? 0)
             : 0
 
         var contributions = partitioned.partitions.map { partition in
