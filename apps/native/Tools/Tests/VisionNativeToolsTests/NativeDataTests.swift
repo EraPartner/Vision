@@ -205,6 +205,32 @@ private func notRunning(_: D.AppData) -> Bool { false }
     #expect(try D.compareDatabases(try snapshot(source.databaseFile), try snapshot(destination.databaseFile)).differences.isEmpty)
 }
 
+/// Astra report 9 #3: a copy into the Swift Demo records itself as the Demo's seed, so the Demo
+/// keeps it on first launch instead of generating its own, and other state keys stay.
+@Test func aSwiftDemoCopyRecordsItsSeed() throws {
+    let root = try home()
+    let source = D.dataPaths(D.visionDemo, home: root)
+    let destination = D.dataPaths(D.nativeDemo, home: root)
+    try vision(source.databaseFile)
+    try write(#"{"activeRuntime":"native","demoSeedInProgress":{"generatorVersion":1}}"#, to: destination.state)
+    let date = try #require(ISO8601DateFormatter().date(from: "2026-12-06T10:00:00Z"))
+
+    _ = try D.copyAppData(
+        D.CopyPlan(from: D.visionDemo, to: D.nativeDemo, source: source, destination: destination),
+        now: date, isRunning: notRunning)
+
+    let state = try #require(
+        try JSONSerialization.jsonObject(with: Data(read(destination.state).utf8)) as? [String: Any])
+    let seed = try #require(state["demoSeed"] as? [String: Any])
+    #expect(seed["generatorVersion"] as? Int == D.demoSeedGeneratorVersion)
+    #expect(seed["schemaVersion"] as? Int == 1)
+    #expect(seed["referenceDate"] as? String == "2026-12-06")
+    #expect(state["activeRuntime"] as? String == "native")
+    #expect(state["demoSeedInProgress"] == nil)
+    let attributes = try FileManager.default.attributesOfItem(atPath: destination.state)
+    #expect((attributes[.posixPermissions] as? NSNumber)?.intValue == 0o600)
+}
+
 @Test func theResetRequestIsTheFormatBothRuntimesRead() throws {
     let root = try home()
     let date = try #require(ISO8601DateFormatter().date(from: "2026-12-06T00:00:00Z"))

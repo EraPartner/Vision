@@ -295,12 +295,57 @@ public enum NativeData {
 
         // A Demo would reset over the copy on the next launch.
         if plan.to.demo { try? fileManager.removeItem(atPath: destination.resetRequest) }
+        // The Swift Demo also seeds a database it has no seed record for (Astra report 9 #3).
+        if plan.to == nativeDemo {
+            try recordCopiedDemo(destination, runtimeId: plan.to.runtimeId, schemaVersion: version, now: now)
+        }
         return CopyResult(
             schemaVersion: version, previousDatabase: previousDatabase,
             previousAttachments: previousAttachments, attachmentsCopied: attachmentsCopied)
     }
 
     // MARK: Demo reset
+
+    /// `DemoSeedGenerator.version` of the Swift app. The Demo keeps a database whose seed record
+    /// names this version and its migration head; any other record makes it generate its own.
+    public static let demoSeedGeneratorVersion = 1
+
+    /// Records the copied database as the Swift Demo's current data in its runtime state
+    /// (`demoSeed`, as `NativeDemo.prepare` writes it), keeping every other key. Written
+    /// through a rename, mode 0600.
+    static func recordCopiedDemo(_ paths: DataPaths, runtimeId: String, schemaVersion: Int, now: Date) throws {
+        var state: [String: Any] = [:]
+        if let data = fileManager.contents(atPath: paths.state) {
+            guard let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else {
+                throw ToolError("\(paths.state) is not a JSON object")
+            }
+            state = object
+        }
+        let formatter = ISO8601DateFormatter()
+        formatter.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+        formatter.timeZone = TimeZone(identifier: "UTC")
+        let timestamp = formatter.string(from: now)
+        state["version"] = state["version"] ?? 1
+        state["runtimeId"] = state["runtimeId"] ?? runtimeId
+        state["demoSeed"] = [
+            "generatorVersion": demoSeedGeneratorVersion, "schemaVersion": schemaVersion,
+            "referenceDate": String(timestamp.prefix(10)), "appliedAt": timestamp,
+        ] as [String: Any]
+        state.removeValue(forKey: "demoSeedInProgress")
+        state["updatedAt"] = timestamp
+        let data = try JSONSerialization.data(withJSONObject: state, options: [.sortedKeys])
+        try makeDirectory((paths.state as NSString).deletingLastPathComponent, intermediate: true)
+        let temporary = "\(paths.state).tmp-\(ProcessInfo.processInfo.processIdentifier)-\(milliseconds(now))"
+        guard fileManager.createFile(atPath: temporary, contents: data, attributes: [.posixPermissions: 0o600]) else {
+            throw ToolError("cannot create \(temporary)")
+        }
+        do {
+            try move(temporary, paths.state)
+        } catch {
+            try? fileManager.removeItem(atPath: temporary)
+            throw error
+        }
+    }
 
     /// The request file both Demos read on launch (`requestNativeDemoReset` in
     /// packaging/electron/runtime/native-demo.ts, `NativeDemo.requestReset` in the Swift app):
