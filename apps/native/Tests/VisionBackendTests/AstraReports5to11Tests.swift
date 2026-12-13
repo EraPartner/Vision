@@ -1048,6 +1048,27 @@ import VisionNativeCore
         #expect(try await live.count("SELECT COUNT(*) AS n FROM investment_ticker_prefs") == 0)
     }
 
+    /// Report 9 #11: the cached investment list keeps a 500-row and a 1,000-row page apart.
+    @Test func theInvestmentListCacheKeepsPageSizesApart() async throws {
+        let database = try AstraReport3BackendTests.database([
+            "WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 600)"
+                + " INSERT INTO investments (id, name, symbol, asset_class, currency, is_active, price_provider,"
+                + " created_at, updated_at) SELECT i, 'Holding ' || i, 'S' || i, 'stock', 'EUR', 1, 'manual',"
+                + " \(Self.stamp), \(Self.stamp) FROM n",
+        ])
+        let caches = BackendResponseCaches()
+        let counts = try await database.run { session in
+            try [500.0, 1000.0].map { limit in
+                let options = InvestmentsArea.ListOptions(
+                    limit: IntegralDouble(value: limit), offset: IntegralDouble(value: 0), assetClass: nil,
+                    active: false)
+                let data = try InvestmentsArea.list(session, options, caches: caches).data
+                return data.objectValue?["items"]?.arrayValue?.count ?? -1
+            }
+        }
+        #expect(counts == [500, 600])
+    }
+
     /// Audit-102 #19: positions replay a sale made after a broker transfer (10 bought, 10
     /// moved to broker 2, 4 sold there: 6 held).
     @Test func positionsKeepASaleAfterABrokerTransfer() async throws {
