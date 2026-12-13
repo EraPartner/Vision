@@ -533,7 +533,9 @@ enum ReportData {
     }
 
     /// `fetchDividends`: dividends in the period by month and by investment, converted at the
-    /// latest rates; dividends recognised in units total separately at their day's rate.
+    /// latest rates; dividends recognised in units total separately at their day's rate. Every
+    /// qualifying row is totalled: the 100,000-row cap cut totals short with no marker (Astra
+    /// report 9 #22).
     static func dividends(_ session: BackendSession, target: String, startDate: String, endDate: String) throws  // lint:allow raw-currency the report's validated ISO code
         -> WireObject
     {
@@ -554,7 +556,6 @@ enum ReportData {
             WHERE pt.type = 'dividend'
               AND pt.date BETWEEN ? AND ?
             ORDER BY year, month
-            LIMIT 100000
             """, [.text(startDate), .text(endDate)])
         let rates = try currentRates(session)
         let inKind = try rows.filter { try $0.optionalText("income_recognition_role") == "included_in_units" }  // lint:allow string-literal-compare the stored income recognition role
@@ -763,7 +764,6 @@ enum ReportData {
             WHERE pt.date BETWEEN ? AND ?
               AND (dec_gt(pt.taxes, 0) OR dec_gt(pt.fees, 0) OR pt.type IN ('dividend', 'tax', 'fee'))
             ORDER BY pt.date
-            LIMIT 100000
             """, [.text(startDate), .text(endDate)])
 
         let currentRates = try currentRates(session)
