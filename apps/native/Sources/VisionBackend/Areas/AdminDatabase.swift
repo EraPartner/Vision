@@ -890,7 +890,9 @@ extension AdminDatabaseArea {
             for (index, column) in cursorColumns.enumerated() {
                 var prefix: [String] = []
                 for (prior, priorColumn) in cursorColumns[0..<index].enumerated() {
-                    arguments.append(.text(rawValues[prior].stringValue ?? ""))
+                    // A NULL boundary binds NULL: as empty text it matched no row, so the page
+                    // after a NULL sort value came back empty (Astra report 10 #9).
+                    arguments.append(rawValues[prior].stringValue.map { SQLValue.text($0) } ?? .null)
                     let boundSql = priorColumn.decimal ? "dec_key(?)" : "?"
                     prefix.append(
                         priorColumn.rowid

@@ -1091,6 +1091,22 @@ import VisionNativeCore
         #expect(serials.count == 20)
     }
 
+    /// Report 10 #9: the admin table's next page after a NULL sort value still holds the rows
+    /// that follow (two NULL colours, a page of two: the second page holds the last row).
+    @Test func adminPagesContinuePastANullSortValue() async throws {
+        let live = try Live([
+            "INSERT INTO tags (id, slug, color, is_active) VALUES (1, 'a', NULL, 1), (2, 'b', NULL, 1),"
+                + " (3, 'c', '#fff', 1)",
+        ])
+        let path = "/api/admin/database/tables/tags/rows?limit=2&orderBy=color"
+        let (_, first) = try await live.send(.get, path)
+        let cursor = try #require(first?.objectValue?["nextCursor"]?.stringValue)
+        let (status, second) = try await live.send(.get, path + "&cursor=" + cursor)
+        #expect(status == 200)
+        let ids = second?.objectValue?["rows"]?.arrayValue?.compactMap { $0.objectValue?["id"]?.wireNumber }
+        #expect(ids == [2])
+    }
+
     /// Audit-102 #19: positions replay a sale made after a broker transfer (10 bought, 10
     /// moved to broker 2, 4 sold there: 6 held).
     @Test func positionsKeepASaleAfterABrokerTransfer() async throws {
