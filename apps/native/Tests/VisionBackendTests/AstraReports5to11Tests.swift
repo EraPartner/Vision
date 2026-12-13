@@ -585,6 +585,58 @@ import VisionNativeCore
         #expect(request.sql.contains("currency"))
     }
 
+    /// Audit-102 #57: a string page limit is refused, not read as the 500-row default.
+    @Test func aStringPageLimitIsRefused() async throws {
+        let database = try AstraReport3BackendTests.database([])
+        let body = try #require(WireValue.parse(Data(#"{"mode":"sql","sql":"SELECT 1","limit":"1"}"#.utf8)))
+        let message = try await database.run { session -> String? in
+            do {
+                _ = try AnalysisExecutionArea.execute(session, body)
+                return nil
+            } catch let error as BackendHTTPError {
+                return error.message
+            }
+        }
+        #expect(message == "limit: Invalid input: expected number, received string")
+    }
+
+    /// Audit-102 #58: a string-valued pivot axis is refused, not read as no grouping.
+    @Test func aMalformedPivotAxisIsRefused() async throws {
+        let database = try AstraReport3BackendTests.database([])
+        let body = try #require(WireValue.parse(Data(
+            #"{"plan":{"datasetId":"accounts","fields":["currency"]},"config":{"rows":"currency"}}"#.utf8)))
+        let message = try await database.run { session -> String? in
+            do {
+                _ = try AnalysisExecutionArea.pivot(session, body)
+                return nil
+            } catch let error as BackendHTTPError {
+                return error.message
+            }
+        }
+        #expect(message == "config.rows: Invalid input")
+    }
+
+    /// Audit-102 #59 and #60: a malformed drill-through group is refused, and a field the
+    /// catalog no longer has answers 400, not 500.
+    @Test func malformedDrillThroughsAreRequestErrors() async throws {
+        let database = try AstraReport3BackendTests.database([])
+        func status(_ json: String) async throws -> Int? {
+            let body = try #require(WireValue.parse(Data(json.utf8)))
+            return try await database.run { session -> Int? in
+                do {
+                    _ = try AnalysisExecutionArea.drill(session, body)
+                    return nil
+                } catch let error as BackendHTTPError {
+                    return error.status
+                }
+            }
+        }
+        #expect(try await status(#"{"plan":{"datasetId":"accounts","groups":[1]},"row":{}}"#) == 400)
+        #expect(try await status(
+            #"{"plan":{"datasetId":"accounts","filters":[{"fieldId":"retired_field","operator":"eq","value":"x"}]},"row":{}}"#)
+            == 400)
+    }
+
     /// Audit-102 #19: positions replay a sale made after a broker transfer (10 bought, 10
     /// moved to broker 2, 4 sold there: 6 held).
     @Test func positionsKeepASaleAfterABrokerTransfer() async throws {
