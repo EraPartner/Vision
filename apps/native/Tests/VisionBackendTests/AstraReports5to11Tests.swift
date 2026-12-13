@@ -1107,6 +1107,20 @@ import VisionNativeCore
         #expect(ids == [2])
     }
 
+    /// Report 9 #4: a resume after a suspension (a restore) runs the reopen work; the first
+    /// open does not.
+    @Test func aReopenRunsTheReopenWork() async throws {
+        final class Calls: Sendable { let count = Mutex(0) }
+        let database = BackendDatabase()
+        let calls = Calls()
+        await database.setOnReopen { calls.count.withLock { $0 += 1 } }
+        await database.resume(databasePath: "/tmp/first.sqlite3")
+        #expect(calls.count.withLock { $0 } == 0)
+        await database.suspend()
+        await database.resume(databasePath: "/tmp/restored.sqlite3")
+        #expect(calls.count.withLock { $0 } == 1)
+    }
+
     /// Audit-102 #19: positions replay a sale made after a broker transfer (10 bought, 10
     /// moved to broker 2, 4 sold there: 6 held).
     @Test func positionsKeepASaleAfterABrokerTransfer() async throws {
