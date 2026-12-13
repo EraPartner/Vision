@@ -402,9 +402,9 @@ enum PortfolioImportOverridesArea {
         // Clearing the choice on a row the matcher never resolved puts it back to the
         // unresolved-instrument error it came from, so review shows the error the next commit
         // would hit (Astra audit-102 #101).
+        let neverResolved = try old.optionalInt64("resolved_investment_id") == nil
         let unresolve = oldStatus == "matched"  // lint:allow string-literal-compare the staging-row status values
-            && investmentId == nil
-            && (try old.optionalInt64("resolved_investment_id")) == nil
+            && investmentId == nil && neverResolved
         let sql: String
         if reset {
             sql = """

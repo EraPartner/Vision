@@ -965,16 +965,16 @@ struct AiInvestigationService {
         ]
     }
 
-    /// `runInvestigationJob`: the plan, the steps, the retries and the synthesis, until the
-    /// job lands in a terminal state. The routes start it after the answer is captured, as
-    /// the Bun backend's background task does, so the corpus reads the finished job on the
-    /// next step.
-    @discardableResult
     /// The jobs this process is running, by database and id: a second run of a running job
     /// answers the job as it stands instead of starting duplicate model work that could also
     /// write the final state (Astra report 10 #8).
     private static let running = Mutex<Set<String>>([])
 
+    /// `runInvestigationJob`: the plan, the steps, the retries and the synthesis, until the
+    /// job lands in a terminal state. The routes start it after the answer is captured, as
+    /// the Bun backend's background task does, so the corpus reads the finished job on the
+    /// next step.
+    @discardableResult
     func run(id: String, skipAttemptedExternal: Bool = false) async throws -> AiInvestigationRepository.Job? {
         let key = "\(ObjectIdentifier(database).hashValue)|\(id)"
         let started = Self.running.withLock { $0.insert(key).inserted }
