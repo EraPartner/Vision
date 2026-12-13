@@ -706,6 +706,15 @@ import VisionNativeCore
             == "attachments: Invalid input: expected array, received string")
     }
 
+    /// Audit-102 #68: a boolean date bound is refused, not written as NULL over a valid one.
+    @Test func aMalformedChartDateIsRefused() {
+        #expect(throws: BackendHTTPError.self) {
+            _ = try SavedChartsArea.updateInput(.object(WireObject([("dateRangeStart", .bool(true))])))
+        }
+        #expect((try? SavedChartsArea.updateInput(.object(WireObject([("dateRangeStart", .string("2025-01-01"))]))))?
+            .dateRangeStart == .string("2025-01-01"))
+    }
+
     /// Audit-102 #19: positions replay a sale made after a broker transfer (10 bought, 10
     /// moved to broker 2, 4 sold there: 6 held).
     @Test func positionsKeepASaleAfterABrokerTransfer() async throws {

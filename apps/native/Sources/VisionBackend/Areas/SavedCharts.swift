@@ -210,7 +210,15 @@ enum SavedChartsArea {
         ValidationSchema.transform(.unknown) { value, issues in
             if case .null? = value { return .null }
             if case .string("")? = value { return .null }
-            guard dateIsValid(value) else {
+            // Only text or a number is a date the column can store: another kind that `new Date`
+            // reads (a boolean, an array) was written as NULL and cleared the bound (Astra
+            // audit-102 #68). Swift only.
+            let storable: Bool
+            switch value {
+            case .string?, .number?, nil: storable = true
+            default: storable = false
+            }
+            guard storable, dateIsValid(value) else {
                 issues.append(ValidationIssue(message: "Invalid date for \"\(field)\""))
                 return nil
             }
