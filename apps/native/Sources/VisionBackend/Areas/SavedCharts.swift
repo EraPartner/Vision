@@ -216,7 +216,7 @@ enum SavedChartsArea {
             let storable: Bool
             switch value {
             case .string?, .number?, nil: storable = true
-            default: storable = false
+            default: storable = false  // lint:allow switch-default every other wire kind is not a storable date
             }
             guard storable, dateIsValid(value) else {
                 issues.append(ValidationIssue(message: "Invalid date for \"\(field)\""))

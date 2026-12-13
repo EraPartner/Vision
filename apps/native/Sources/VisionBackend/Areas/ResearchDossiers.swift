@@ -75,8 +75,8 @@ enum ResearchDossiersArea {
             // zod's version 1-8 and RFC variant nibbles, or the nil and max UUIDs (Astra
             // audit-102 #81).
             let lowered = text.lowercased()
-            if lowered == "00000000-0000-0000-0000-000000000000"
-                || lowered == "ffffffff-ffff-ffff-ffff-ffffffffffff"
+            if lowered == "00000000-0000-0000-0000-000000000000"  // lint:allow string-literal-compare the nil UUID zod accepts
+                || lowered == "ffffffff-ffff-ffff-ffff-ffffffffffff"  // lint:allow string-literal-compare the max UUID zod accepts
             {
                 return text == lowered
             }

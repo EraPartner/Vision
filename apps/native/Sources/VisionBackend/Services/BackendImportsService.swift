@@ -68,7 +68,7 @@ public struct BackendImportsService: Sendable, ImportService, ImportExportServic
         // The panels reach the screen while the import runs, in order, and those already sent
         // stay sent when the import then fails (Astra report 9 #25).
         let (panels, continuation) = AsyncStream<ImportProgress>.makeStream()
-        let delivery = Task {
+        let delivery = Task {  // lint:allow fire-and-forget-task awaited below on every path; it ends when the stream finishes
             for await panel in panels { await onProgress(panel) }
         }
         let outcome: ImportOutcome
