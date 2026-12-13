@@ -132,11 +132,13 @@ public final class SQLiteConnection {
     }
 
     /// One entry of the LRU list of `prepared`: its SQL and its neighbours. A class so a
-    /// move updates the links in place; `statements` holds the nodes by SQL.
+    /// move updates the links in place; `statements` holds the nodes by SQL. The backward
+    /// link is weak, so the list holds no reference cycle and the nodes free with the
+    /// connection (Astra report 9 #13).
     private final class StatementNode {
         let sql: String
         var cached: CachedStatement
-        var previous: StatementNode?
+        weak var previous: StatementNode?
         var next: StatementNode?
 
         init(sql: String, cached: CachedStatement) {
