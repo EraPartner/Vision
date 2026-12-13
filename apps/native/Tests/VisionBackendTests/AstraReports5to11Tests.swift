@@ -1069,6 +1069,17 @@ import VisionNativeCore
         #expect(counts == [500, 600])
     }
 
+    /// Report 9 #24: a Nexo export with an unnamed column carries no account identity.
+    @Test func anUnnamedNexoColumnIsNoAccount() {
+        let header: [String?] = [
+            "Transaction", "Type", "Input Currency", "Input Amount", "Output Currency", "Output Amount",
+            "USD Equivalent", "Date / Time (UTC)", "",
+        ]
+        let row: [String?] = ["t1", "Interest", "EUR", "1", "EUR", "1", "$1", "2026-01-02 10:00:00", "Broker 2"]
+        let detected = PortfolioImportProbeArea.detectRecords([header, row])
+        #expect(detected == .init(source: "nexo", sourceAccountIdentities: []))
+    }
+
     /// Audit-102 #19: positions replay a sale made after a broker transfer (10 bought, 10
     /// moved to broker 2, 4 sold there: 6 held).
     @Test func positionsKeepASaleAfterABrokerTransfer() async throws {
