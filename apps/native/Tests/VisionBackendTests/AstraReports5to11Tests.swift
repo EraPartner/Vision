@@ -953,6 +953,30 @@ import VisionNativeCore
         #expect((try? AnalysisMonitors.threshold(.string("1.50"))) == "1.50")
     }
 
+    /// Audit-102 #98: a holding that never owned a unit refuses a sale of its smallest unit.
+    @Test func anEmptyHoldingRefusesTheSmallestSale() async throws {
+        let live = try Live([AstraReport4BackendTests.stock])
+        let (status, _) = try await live.send(
+            .post, "/api/investments/1/transactions",
+            #"{"type":"sell","date":"2026-01-05","units":"0.00000001","price_per_unit":"100000000"}"#)
+        #expect(status == 400)
+        #expect(try await live.count("SELECT COUNT(*) AS n FROM portfolio_transactions") == 0)
+    }
+
+    /// Audit-102 #100: a purchase stored with NULL fees and taxes does not block a valid sale.
+    @Test func aNullFeePurchaseAllowsASale() async throws {
+        typealias R4 = AstraReport4BackendTests
+        let live = try Live([
+            R4.stock,
+            R4.trade(id: 1, type: "buy", date: "2026-01-02", amount: "100", units: "10", price: "10"),
+            "UPDATE portfolio_transactions SET fees = NULL, taxes = NULL WHERE id = 1",
+        ])
+        let (status, _) = try await live.send(
+            .post, "/api/investments/1/transactions",
+            #"{"type":"sell","date":"2026-01-05","units":"1","price_per_unit":"10"}"#)
+        #expect(status == 201)
+    }
+
     /// Audit-102 #19: positions replay a sale made after a broker transfer (10 bought, 10
     /// moved to broker 2, 4 sold there: 6 held).
     @Test func positionsKeepASaleAfterABrokerTransfer() async throws {

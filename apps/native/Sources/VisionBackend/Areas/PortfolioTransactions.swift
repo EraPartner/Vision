@@ -343,6 +343,10 @@ extension PortfolioTransactionsArea {
     static let unitBasedAssetClasses: Set<String> = ["stock", "etf", "crypto", "metals"]
 
     static let epsilon = 1e-8
+    /// Half the smallest stored unit (8 decimals): a sale or history that overshoots by one
+    /// stored unit is refused, while the doubles' rounding noise stays below it. At `epsilon`
+    /// itself a 0.00000001-unit sale of an empty holding passed (Astra audit-102 #98).
+    static let oversellTolerance = epsilon / 2
 
     /// Decimal helpers on the money shift the rules engine uses.
     static func decimal(_ value: Double) -> PrecisionDecimal { (try? PrecisionDecimal(value)) ?? .zero }
@@ -552,8 +556,10 @@ extension PortfolioTransactionsArea {
             units = try row.text("units")
             accountId = try row.optionalInt64("account_id").map(Double.init)
             amount = try row.text("amount")
-            fees = try row.text("fees")
-            taxes = try row.text("taxes")
+            // The schema allows a NULL fee or tax; the replay reads it as zero (Astra
+            // audit-102 #100).
+            fees = try row.optionalText("fees") ?? "0"
+            taxes = try row.optionalText("taxes") ?? "0"
             fxMultiplier = try row.optionalText("fxMultiplier")
             currency = try row.optionalText("currency")
             sourceAccountId = try row.optionalInt64("source_account_id").map(Double.init)
@@ -758,7 +764,7 @@ extension PortfolioTransactionsArea {
             } else {
                 available = replayUnits(prior.map(\.txn))
             }
-            if sellUnits - available > epsilon {
+            if sellUnits - available > oversellTolerance {
                 if !accountScoped {
                     throw BackendHTTPError.validation("sell units exceed available holdings")
                 }
@@ -773,7 +779,7 @@ extension PortfolioTransactionsArea {
             let before = try PortfolioCore.partitionOversellDeficits(rows.map(\.txn))
             let after = try PortfolioCore.partitionOversellDeficits(projectedTxns)
             for (accountId, deficit) in after {
-                if deficit - (before[accountId] ?? 0) > epsilon {
+                if deficit - (before[accountId] ?? 0) > oversellTolerance {
                     let label = try accountLabel(session, accountId)
                     throw BackendHTTPError.validation(
                         "change would create or worsen an oversold partition at \(label)")
@@ -785,7 +791,7 @@ extension PortfolioTransactionsArea {
             if !PortfolioCore.areLotsFullyAssigned(beforeTxns) || !PortfolioCore.areLotsFullyAssigned(projectedTxns) {
                 let pooledBefore = PortfolioCore.pooledOversellDeficit(beforeTxns)
                 let pooledAfter = PortfolioCore.pooledOversellDeficit(projectedTxns)
-                if pooledAfter - pooledBefore > epsilon {
+                if pooledAfter - pooledBefore > oversellTolerance {
                     throw BackendHTTPError.validation("change would create or worsen an oversold history")
                 }
             }
@@ -1378,8 +1384,10 @@ extension PortfolioTransactionsArea {
             units = try row.text("units")
             accountId = try row.optionalInt64("account_id").map(Double.init)
             amount = try row.text("amount")
-            fees = try row.text("fees")
-            taxes = try row.text("taxes")
+            // The schema allows a NULL fee or tax; the replay reads it as zero (Astra
+            // audit-102 #100).
+            fees = try row.optionalText("fees") ?? "0"
+            taxes = try row.optionalText("taxes") ?? "0"
             currency = try row.optionalText("currency")
             fxRateToEur = try row.optionalText("fx_rate_to_eur")
             fxEur = try row.optionalText("fx_multiplier_eur")
@@ -1822,7 +1830,7 @@ extension PortfolioTransactionsArea {
             try validateRetagAssetTransferHistory(afterRows.map { $0.txn(fxMultiplier: nil) })
             let after = try PortfolioCore.partitionOversellDeficits(afterRows.map { $0.txn(fxMultiplier: nil) })
             for (accountId, deficit) in after {
-                if deficit - (before[accountId] ?? 0) > epsilon {
+                if deficit - (before[accountId] ?? 0) > oversellTolerance {
                     throw BackendHTTPError.validation(
                         "re-tag would create or worsen an oversold partition for investment"
                         + " \(investmentId) at account \(Int(accountId))")
