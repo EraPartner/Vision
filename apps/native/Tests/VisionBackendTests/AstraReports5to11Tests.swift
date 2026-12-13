@@ -1200,6 +1200,33 @@ import VisionNativeCore
         #expect(charts.count == 1001)
     }
 
+    /// Audit-102 #13: a debit from account 2 does not clear a plan assigned to account 1; one
+    /// from account 1 does.
+    @Test func autoClearKeepsToThePlansAccount() async throws {
+        let live = try Live([
+            AstraReport4BackendTests.recipients, AstraReport4BackendTests.account(1),
+            AstraReport4BackendTests.account(2),
+            AstraReport4BackendTests.transaction(id: 1, date: "2026-01-05", amount: "-50", account: 2),
+            AstraReport4BackendTests.transaction(id: 2, date: "2026-01-05", amount: "-50", account: 1),
+            "INSERT INTO planned_transactions (id, planned_date, amount, currency, memo, recipient_id, account_id,"
+                + " is_recurring, is_executed, is_active, created_at, updated_at) VALUES"
+                + " (1, '2026-01-05', vision_numeric('-50', 18, 4), 'EUR', 'Rent', 1, 1, 0, 0, 1, \(Self.stamp),"
+                + " \(Self.stamp))",
+        ])
+        let other = try await live.database.run { session throws in
+            try PlannedArea.autoLink(
+                session, transaction: TransactionID(rawValue: 1), fields: WireObject([("amount", .number(-50))]),
+                txDate: "2026-01-05", accountId: 2)
+        }
+        #expect(other == nil)
+        let own = try await live.database.run { session throws in
+            try PlannedArea.autoLink(
+                session, transaction: TransactionID(rawValue: 2), fields: WireObject([("amount", .number(-50))]),
+                txDate: "2026-01-05", accountId: 1)
+        }
+        #expect(own == 1)
+    }
+
     /// Audit-102 #19: positions replay a sale made after a broker transfer (10 bought, 10
     /// moved to broker 2, 4 sold there: 6 held).
     @Test func positionsKeepASaleAfterABrokerTransfer() async throws {

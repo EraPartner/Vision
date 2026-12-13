@@ -810,9 +810,12 @@ enum PlannedArea {
         let currency: String?
         let isRecurring: Bool
         let recipientName: String?
+        /// The account the plan is assigned to, if any.
+        let account: AccountID?
 
         init(_ row: SQLRow) throws {
             id = try row.integerId("id")
+            account = try row.optionalInt64("account_id").map { AccountID(rawValue: Int($0)) }
             if let value = try row.optionalInt64("recipient_id") {
                 recipientId = RecipientID(rawValue: Int(value))
             } else { recipientId = nil }
@@ -833,7 +836,7 @@ enum PlannedArea {
             """
             SELECT pt.id, pt.recipient_id, \
                    COALESCE(r.primary_recipient_id, pt.recipient_id) AS recipient_cluster_id, \
-                   pt.amount, pt.planned_date, pt.currency, pt.is_recurring, \
+                   pt.amount, pt.planned_date, pt.currency, pt.is_recurring, pt.account_id, \
                    \(recipientNameSQL) AS recipient_name \
             FROM planned_transactions pt \
             LEFT JOIN recipients r ON pt.recipient_id = r.id \
@@ -2060,7 +2063,10 @@ enum PlannedArea {
         let storedAmount: WireValue = (try? recipientRow.optionalText("amount")).map(WireValue.string) ?? .null
         let storedCurrency: WireValue =
             (try? recipientRow.optionalText("currency")).map(WireValue.string) ?? .null
-        let active = try activeUnexecuted(session)
+        let txAccount = AccountID(rawValue: accountId)
+        // A plan assigned to an account is cleared only by that account's transactions
+        // (Astra audit-102 #13); a plan with no account matches any.
+        let active = try activeUnexecuted(session).filter { $0.account == nil || $0.account == txAccount }
         guard !active.isEmpty else { return nil }
         let clusterRoot = try session.row(
             """
