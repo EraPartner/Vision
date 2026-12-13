@@ -386,16 +386,19 @@ extension CashflowForecast {
     /// "cache", a computation "live".
     static func computeMonth(
         _ session: BackendSession, options: MonthOptions, caches: BackendResponseCaches? = nil
-    ) throws -> (payload: WireObject, source: String) {
+    ) throws -> (payload: WireObject, source: String, computedAt: String?) {
         let today = session.today()
         let (all, future, todayDay, daysInMonth, yyyymm) = currentMonthDates(today)
         let includeTransfers = try InsightsArea.settingIncludeTransfers(session)
         let hash = filterHash(options, effectiveDate: all[todayDay - 1], includeTransfers: includeTransfers)
 
         if !options.forceCache, isDefaultMcParams(options.mcPaths, options.mcPercentiles),
-            let cached = try cachedPayload(session, userId: options.userId, month: yyyymm, hash: hash),
-            !options.includeBacktest || cached["diagnostics"]?["ensemble_weights"] != nil
+            // A cache that cannot be read is a miss, never the request's failure (Astra
+            // audit-102 #46).
+            let hit = try? cachedPayload(session, userId: options.userId, month: yyyymm, hash: hash),
+            !options.includeBacktest || hit.payload["diagnostics"]?["ensemble_weights"] != nil
         {
+            let cached = hit.payload
             if options.includeBreakdown {
                 // Reconstruct the effective window from the cached payload's actual array.
                 let cachedActualCount = (cached["actual"]?.arrayValue ?? []).filter { entry in
@@ -408,9 +411,9 @@ extension CashflowForecast {
                 payload["category_breakdown"] = .array(try categoryBreakdown(
                     session, options: options, all: all, future: cachedFuture, todayDay: cachedTodayDay,
                     referenceDaily: referenceDaily(of: cached, future: cachedFuture)))
-                return (payload, "cache")
+                return (payload, "cache", hit.computedAt)
             }
-            return (cached, "cache")
+            return (cached, "cache", hit.computedAt)
         }
 
         let (inputs, tally) = try loadMonthInputs(
@@ -485,7 +488,7 @@ extension CashflowForecast {
         }
 
         if isDefaultMcParams(options.mcPaths, options.mcPercentiles) {
-            try writeCache(
+            try? writeCache(
                 session, userId: options.userId, month: yyyymm, hash: hash,
                 mcPaths: options.mcPaths, payload: payload)
         }
@@ -495,7 +498,7 @@ extension CashflowForecast {
                 session, options: options, all: all, future: effectiveFuture, todayDay: effectiveTodayDay,
                 referenceDaily: referenceDaily(of: payload, future: effectiveFuture)))
         }
-        return (payload, "live")
+        return (payload, "live", nil)
     }
 
     /// One rolling backtest method as the diagnostics' `backtest` entry.
@@ -547,7 +550,9 @@ extension CashflowForecast {
 
     /// `computeCashflowForecastRolling`: past `daysBack` days of actuals plus `daysForward`
     /// days of projection on one continuous date axis.
-    static func computeRolling(_ session: BackendSession, options: RollingOptions) throws -> (payload: WireObject, source: String) {
+    static func computeRolling(
+        _ session: BackendSession, options: RollingOptions
+    ) throws -> (payload: WireObject, source: String, computedAt: String?) {
         let todayIso = session.today()
         var all: [String] = []
         for offset in -options.daysBack...options.daysForward {
@@ -566,11 +571,11 @@ extension CashflowForecast {
             effectiveDate: todayIso, includeTransfers: includeTransfers)
 
         if isDefaultRollingMcParams(options.mcPaths, options.mcPercentiles), !options.includeBacktest,
-            let cached = try cachedRollingPayload(
+            let hit = try? cachedRollingPayload(
                 session, userId: options.userId, todayIso: todayIso, daysBack: options.daysBack,
                 daysForward: options.daysForward, hash: hash)
         {
-            return (cached, "cache")
+            return (hit.payload, "cache", hit.computedAt)
         }
 
         let (inputs, tally) = try loadRollingInputs(
@@ -617,11 +622,11 @@ extension CashflowForecast {
         tally.fields(&payload)
 
         if isDefaultRollingMcParams(options.mcPaths, options.mcPercentiles), !options.includeBacktest {
-            try writeRollingCache(
+            try? writeRollingCache(
                 session, userId: options.userId, todayIso: todayIso, daysBack: options.daysBack,
                 daysForward: options.daysForward, hash: hash, mcPaths: options.mcPaths, payload: payload)
         }
-        return (payload, "live")
+        return (payload, "live", nil)
     }
 
     // MARK: - The category breakdown
@@ -883,7 +888,7 @@ extension CashflowForecast {
     /// `mcCacheRepo.get` with `isFresh`: the payload and its computed_at, or nil.
     static func cachedPayload(
         _ session: BackendSession, userId: String, month: String, hash: String  // lint:allow raw-id the anonymous user id column, not an entity id
-    ) throws -> WireObject? {
+    ) throws -> (payload: WireObject, computedAt: String)? {
         guard let row = try session.row(
             """
             SELECT payload, computed_at FROM cashflow_forecast_mc
@@ -896,7 +901,14 @@ extension CashflowForecast {
         guard let parsed = WireValue.parse(Data(try row.text("payload").utf8)),
             case .object(let payload) = parsed
         else { return nil }
-        return payload
+        return (payload, try cachedComputedAt(row))
+    }
+
+    /// The cache row's own `computed_at` as `toISOString()` writes it: a cached answer
+    /// reports when it was computed, not the request time (Astra audit-102 #45).
+    static func cachedComputedAt(_ row: SQLRow) throws -> String {
+        let canonical = try row.text("computed_at")
+        return SQLRow.isoMilliseconds(fromCanonical: canonical) ?? canonical
     }
 
     /// `mcCacheRepo.upsert`.
@@ -918,7 +930,7 @@ extension CashflowForecast {
     /// `mcRollingCacheRepo.get` with `isFresh`.
     static func cachedRollingPayload(
         _ session: BackendSession, userId: String, todayIso: String, daysBack: Int, daysForward: Int, hash: String  // lint:allow raw-id the anonymous user id column, not an entity id
-    ) throws -> WireObject? {
+    ) throws -> (payload: WireObject, computedAt: String)? {
         guard let row = try session.row(
             """
             SELECT payload, computed_at FROM cashflow_forecast_mc_rolling
@@ -932,7 +944,7 @@ extension CashflowForecast {
         guard let parsed = WireValue.parse(Data(try row.text("payload").utf8)),
             case .object(let payload) = parsed
         else { return nil }
-        return payload
+        return (payload, try cachedComputedAt(row))
     }
 
     /// `mcRollingCacheRepo.upsert`.

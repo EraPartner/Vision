@@ -60,11 +60,13 @@ extension AggregationsArea {
     }
 
     /// The route's envelope with its own `meta.source` (`buildEnvelope`).
-    static func envelope(_ session: BackendSession, data: WireValue, source: String) throws -> HandlerResult {
+    static func envelope(
+        _ session: BackendSession, data: WireValue, source: String, computedAt cached: String? = nil
+    ) throws -> HandlerResult {
         HandlerResult(data: WireValue.object(WireObject([
             ("data", data),
             ("meta", .object(WireObject([
-                ("computedAt", .string(try computedAt(session))),
+                ("computedAt", .string(try cached ?? computedAt(session))),
                 ("source", .string(source)),  // lint:allow string-literal-compare buildEnvelope's source labels
             ]))),
         ])).envelopeValue)

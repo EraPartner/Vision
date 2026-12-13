@@ -767,6 +767,33 @@ import VisionNativeCore
         }
     }
 
+    /// Audit-102 #45: a cached rolling forecast reports when it was computed.
+    @Test func aCachedForecastKeepsItsComputedAt() async throws {
+        let database = try AstraReport3BackendTests.database([])
+        let (first, second, stored) = try await database.run { session in
+            let first = try CashflowForecast.computeRolling(session, options: .init())
+            let second = try CashflowForecast.computeRolling(session, options: .init())
+            let stored = try session.row("SELECT computed_at AS v FROM cashflow_forecast_mc_rolling")?
+                .optionalText("v")
+            return (first.source, second, stored)
+        }
+        #expect(first == "live")
+        #expect(second.source == "cache")
+        #expect(second.computedAt != nil && second.computedAt == stored.flatMap { SQLRow.isoMilliseconds(fromCanonical: $0) ?? $0 })
+    }
+
+    /// Audit-102 #46: a cache that cannot be written does not fail the forecast.
+    @Test func aCacheWriteFailureStillAnswers() async throws {
+        let database = try AstraReport3BackendTests.database([
+            "CREATE TRIGGER astra_no_cache BEFORE INSERT ON cashflow_forecast_mc_rolling"
+                + " BEGIN SELECT RAISE(ABORT, 'cache unavailable'); END",
+        ])
+        let source = try await database.run { session in
+            try CashflowForecast.computeRolling(session, options: .init()).source
+        }
+        #expect(source == "live")
+    }
+
     /// Audit-102 #19: positions replay a sale made after a broker transfer (10 bought, 10
     /// moved to broker 2, 4 sold there: 6 held).
     @Test func positionsKeepASaleAfterABrokerTransfer() async throws {
