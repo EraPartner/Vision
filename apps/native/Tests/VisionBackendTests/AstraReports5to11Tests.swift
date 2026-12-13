@@ -898,6 +898,25 @@ import VisionNativeCore
         #expect(converted.first?.usedFallbackRate == true)
     }
 
+    /// Audit-102 #47: an unexecuted plan from last month in a currency without a rate is
+    /// counted in the monthly forecast's unconverted disclosure.
+    @Test func aPastPlanWithoutARateIsDisclosed() async throws {
+        let database = try AstraReport3BackendTests.database([])
+        let payload = try await database.run { session in
+            let today = session.today().split(separator: "-").compactMap { Int($0) }
+            let (year, month) = today[1] == 1 ? (today[0] - 1, 12) : (today[0], today[1] - 1)
+            let lastMonth = String(format: "%04d-%02d-01", year, month)
+            _ = try session.write(
+                "INSERT INTO planned_transactions (id, planned_date, amount, currency, is_recurring,"
+                    + " is_active, created_at, updated_at) VALUES (1, ?,"
+                    + " vision_numeric('-10', 18, 4), 'ZZZ', 0, 1, \(Self.stamp), \(Self.stamp))",
+                [.text(lastMonth)])
+            return try CashflowForecast.computeMonth(session, options: .init()).payload
+        }
+        #expect(payload["unconverted_count"] == .int(1))
+        #expect(payload["unconverted_currencies"] == .array([.string("ZZZ")]))
+    }
+
     /// Audit-102 #19: positions replay a sale made after a broker transfer (10 bought, 10
     /// moved to broker 2, 4 sold there: 6 held).
     @Test func positionsKeepASaleAfterABrokerTransfer() async throws {

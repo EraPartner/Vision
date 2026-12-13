@@ -169,6 +169,17 @@ extension CashflowForecast {
               AND pt.planned_date <= month_end(?)
             GROUP BY pt.planned_date, pt.currency
             """
+        // `sqlPlannedHist`: the history window's unexecuted plans feed nothing but the
+        // unconverted disclosure, which counts them as Bun does (Astra audit-102 #47).
+        let plannedHistorySql = """
+            SELECT dec_sum(pt.amount) AS amount, count(*) AS cnt, pt.currency, pt.planned_date AS date
+            FROM planned_transactions pt
+            WHERE pt.is_active = true
+              AND pt.is_executed = false
+              AND pt.planned_date >= add_months(date_trunc('month', ?), -\(options.historyMonths))
+              AND pt.planned_date < date_trunc('month', ?)
+            GROUP BY pt.planned_date, pt.currency
+            """
 
         var tally = AggregationsArea.UnconvertedTally()
         let history = aggregateByDate(try convertDayRows(
@@ -177,6 +188,8 @@ extension CashflowForecast {
             session, try readDayRows(session, currentSql, [anchor, anchor]), target: options.targetCurrency, tally: &tally))
         let planned = aggregateByDate(try convertDayRows(
             session, try readDayRows(session, plannedCurrentSql, [anchor, anchor]), target: options.targetCurrency, tally: &tally))
+        _ = try convertDayRows(
+            session, try readDayRows(session, plannedHistorySql, [anchor, anchor]), target: options.targetCurrency, tally: &tally)
         let inputs = forecastInputs(history: history, current: current, planned: planned, today: today, tally: tally)
         return (inputs, tally)
     }
