@@ -164,9 +164,12 @@ enum MacroCatalog {
         guard let range, range != "max", let last = points.last,
             let months = rangeMonths[range], months > 0
         else { return points }
-        let parts = AppTimeZone.app.parts(at: Date(timeIntervalSince1970: last.time / 1000))
-        let start = Double(
-            CalendarDays.carriedEpochMilliseconds(year: parts.year, monthIndex: parts.month - 1 - months, day: parts.day))
+        // `setMonth` keeps the local wall clock: the same local time `months` earlier, so a
+        // daylight-saving change in between moves the start as Bun does (Astra audit-102 #10).
+        var parts = AppTimeZone.app.parts(at: Date(timeIntervalSince1970: last.time / 1000))
+        parts.month -= months
+        let fraction = last.time - (last.time / 1000).rounded(.down) * 1000
+        let start = AppTimeZone.app.instant(parts).timeIntervalSince1970 * 1000 + fraction
         return points.filter { $0.time >= start }
     }
 

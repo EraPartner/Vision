@@ -225,7 +225,7 @@ public struct InProcessBackend: Sendable {
         PortfolioImportBatchesArea.register(&backend, database: database, followUps: followUps)
         PortfolioImportOverridesArea.register(&backend, database: database)
         PortfolioImportReconciliationArea.register(&backend, database: database)
-        PortfolioImportCommitArea.register(&backend, database: database)
+        PortfolioImportCommitArea.register(&backend, database: database, followUps: followUps)
         PortfolioImportUploadsArea.register(&backend, database: database)
         PortfolioImportProbeArea.register(&backend)
         ReportsArea.register(&backend, database: database)

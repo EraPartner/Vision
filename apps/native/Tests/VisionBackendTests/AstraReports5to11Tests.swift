@@ -453,6 +453,15 @@ import VisionNativeCore
         #expect(Self.number(row?["current_value"]) == 0)
     }
 
+    /// Audit-102 #10: a six-month macro range starts at the same local wall time six months
+    /// back, as `setMonth` does, so a daylight-saving change between keeps January out.
+    @Test func aMacroRangeKeepsTheLocalWallClockAcrossDaylightSaving() {
+        let january = 1_767_225_600_000.0  // 2026-01-01T00:00:00Z
+        let july = 1_782_864_000_000.0  // 2026-07-01T00:00:00Z
+        let trimmed = MacroCatalog.trim([(january, 1), (july, 2)], "6mo")
+        #expect(trimmed.map(\.time) == [july])
+    }
+
     /// Audit-102 #19: positions replay a sale made after a broker transfer (10 bought, 10
     /// moved to broker 2, 4 sold there: 6 held).
     @Test func positionsKeepASaleAfterABrokerTransfer() async throws {

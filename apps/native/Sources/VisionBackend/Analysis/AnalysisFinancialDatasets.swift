@@ -288,14 +288,15 @@ enum AnalysisFinancialDatasets {
     /// `localRows`: the raw SQL each local dataset reads over the database.
     private static func localRows(_ session: BackendSession, _ plan: Plan, currency: String) throws -> [WireObject] {
         if plan.datasetId == "fx-history" {  // lint:allow string-literal-compare the TypeScript service's own dataset, operator and field spellings
-            let rows = try session.rows(
+            // The read stops one row past the limit, as Bun's `LIMIT MAX_ROWS + 1` (Astra audit-102 #8).
+            let rows = try bounded(try session.rows(
                 """
                 SELECT to_char(rate_date,'YYYY-MM-DD') AS date, currency_code AS currency, rate_to_eur \
-                FROM exchange_rates WHERE rate_date BETWEEN ? AND ? ORDER BY rate_date,currency_code
+                FROM exchange_rates WHERE rate_date BETWEEN ? AND ? ORDER BY rate_date,currency_code \
+                LIMIT \(MAX_ROWS + 1)
                 """,
-                [.text(plan.from ?? "1900-01-01"), .text(plan.to ?? session.today())])
-            return try bounded(
-                rows.map { row in
+                [.text(plan.from ?? "1900-01-01"), .text(plan.to ?? session.today())]))
+            return try rows.map({ row in
                     rowObject([
                         ("date", .string(try row.text("date"))),
                         ("currency", .string(try row.text("currency"))),
@@ -318,10 +319,10 @@ enum AnalysisFinancialDatasets {
             let rows = try session.rows(
                 "SELECT to_char(snapshot_date,'YYYY-MM-DD') AS date, currency, value, invested, gain_loss, "
                     + (broker ? "\(returnColumn), account_key, account_id, account_name" : returnColumn)
-                    + " FROM \(table) WHERE currency = ? AND snapshot_date BETWEEN ? AND ?" + order,
+                    + " FROM \(table) WHERE currency = ? AND snapshot_date BETWEEN ? AND ?" + order
+                    + " LIMIT \(MAX_ROWS + 1)",
                 [.text(currency), .text(plan.from ?? "1900-01-01"), .text(plan.to ?? session.today())])
-            return try bounded(
-                rows.map { row in
+            return try bounded(rows).map({ row in
                     var pairs: [(String, WireValue)] = [
                         ("date", .string(try row.text("date"))),
                         ("currency", .string(try row.text("currency"))),
@@ -354,7 +355,7 @@ enum AnalysisFinancialDatasets {
             try session.rows(
                 """
                 SELECT id,name,symbol,asset_class,currency,current_price,interest_rate FROM investments \
-                WHERE is_active = 1 ORDER BY id
+                WHERE is_active = 1 ORDER BY id LIMIT \(MAX_ROWS + 1)
                 """))
         // The summary's event stream: trades plus custody transfers and asset adjustments, with
         // each trade's income role, so a sale after a broker transfer and an in-kind dividend
@@ -622,12 +623,16 @@ enum AnalysisFinancialDatasets {
         }
         var rows: [WireObject]
         if !measures.isEmpty {
+            // First-seen order with a key index: a linear search per row made grouping
+            // quadratic in the number of groups (Astra audit-102 #7).
             var buckets: [(key: String, rows: [WireObject])] = []
+            var bucketIndex: [String: Int] = [:]
             for row in filtered {
                 let key = WireValue.array(groups.map { row[$0] ?? .null }).jsonText
-                if let index = buckets.firstIndex(where: { $0.key == key }) {
+                if let index = bucketIndex[key] {
                     buckets[index].rows.append(row)
                 } else {
+                    bucketIndex[key] = buckets.count
                     buckets.append((key, [row]))
                 }
             }
@@ -649,12 +654,13 @@ enum AnalysisFinancialDatasets {
                     var contributors = bucket.rows
                     if fieldMap[field]?.stock == true {
                         var closing: [(key: String, row: WireObject)] = []
+                        var closingIndex: [String: Int] = [:]
                         for row in bucket.rows {
                             var parts: [WireValue] = [row["currency"] ?? .null]
                             if plan.datasetId == "broker-history" { parts.append(row["account_key"] ?? .null) }  // lint:allow string-literal-compare the TypeScript service's own dataset, operator and field spellings
                             if plan.datasetId == "benchmark-history" { parts.append(row["symbol"] ?? .null) }  // lint:allow string-literal-compare the TypeScript service's own dataset, operator and field spellings
                             let key = WireValue.array(parts).jsonText
-                            if let index = closing.firstIndex(where: { $0.key == key }) {
+                            if let index = closingIndex[key] {
                                 let previous = closing[index].row
                                 if let rowDate = row["date"]?.stringValue,
                                     let previousDate = previous["date"]?.stringValue, rowDate >= previousDate
@@ -662,6 +668,7 @@ enum AnalysisFinancialDatasets {
                                     closing[index].row = row
                                 }
                             } else {
+                                closingIndex[key] = closing.count
                                 closing.append((key, row))
                             }
                         }
