@@ -65,32 +65,46 @@ public struct BackendImportsService: Sendable, ImportService, ImportExportServic
     public func importStream(
         file: ImportFile, bankName: String, onProgress: @escaping @Sendable (ImportProgress) async -> Void
     ) async throws -> ImportOutcome {
-        let run: (outcome: ImportOutcome, panels: [ImportProgress]) = try await call { session in
-            let upload = try ImportUploadsArea.uploadedFile(file)
-            guard !bankName.isEmpty else {
-                throw BackendHTTPError.validation("Missing required parameter: bank_name")
-            }
-            let events = ImportUploadsArea.streamEvents(session, file: upload, bankName: bankName, views: views)
-            var outcome: ImportOutcome?
-            var panels: [ImportProgress] = []
-            for event in events {
-                switch Self.step(event) {
-                case .progress(let progress):
-                    panels.append(progress)
-                case .finished(let result, let panel):
-                    outcome = result
-                    panels.append(panel)
-                case .failed(let failure):
-                    throw failure
+        // The panels reach the screen while the import runs, in order, and those already sent
+        // stay sent when the import then fails (Astra report 9 #25).
+        let (panels, continuation) = AsyncStream<ImportProgress>.makeStream()
+        let delivery = Task {
+            for await panel in panels { await onProgress(panel) }
+        }
+        let outcome: ImportOutcome
+        do {
+            outcome = try await call { session in
+                let upload = try ImportUploadsArea.uploadedFile(file)
+                guard !bankName.isEmpty else {
+                    throw BackendHTTPError.validation("Missing required parameter: bank_name")
                 }
+                let events = ImportUploadsArea.streamEvents(
+                    session, file: upload, bankName: bankName, views: views,
+                    onProgress: { event in
+                        if case .progress(let progress) = Self.step(event) { continuation.yield(progress) }
+                    })
+                var outcome: ImportOutcome?
+                for event in events {
+                    switch Self.step(event) {
+                    case .progress:
+                        continue
+                    case .finished(let result, let panel):
+                        outcome = result
+                        continuation.yield(panel)
+                    case .failed(let failure):
+                        throw failure
+                    }
+                }
+                return outcome ?? .completed(ImportCompletion(total: 0, imported: 0, duplicates: 0, errors: 0))
             }
-            return (
-                outcome ?? .completed(ImportCompletion(total: 0, imported: 0, duplicates: 0, errors: 0)), panels)
+        } catch {
+            continuation.finish()
+            await delivery.value
+            throw error
         }
-        for progress in run.panels {
-            await onProgress(progress)
-        }
-        return run.outcome
+        continuation.finish()
+        await delivery.value
+        return outcome
     }
 
     public func importCustom(file: ImportFile, bankName: String, config: CSVParserConfig) async throws
