@@ -1039,6 +1039,15 @@ import VisionNativeCore
         #expect(current?["netWorth"]?.doubleValue == 1000)
     }
 
+    /// Report 9 #10: a refused investment update leaves the ticker preference unwritten.
+    @Test func aRefusedInvestmentEditKeepsTheTicker() async throws {
+        let live = try Live([AstraReport4BackendTests.stock])
+        let (status, _) = try await live.send(
+            .patch, "/api/investments/1", #"{"show_in_ticker":false,"current_price":"abc"}"#)
+        #expect(status != 200)
+        #expect(try await live.count("SELECT COUNT(*) AS n FROM investment_ticker_prefs") == 0)
+    }
+
     /// Audit-102 #19: positions replay a sale made after a broker transfer (10 bought, 10
     /// moved to broker 2, 4 sold there: 6 held).
     @Test func positionsKeepASaleAfterABrokerTransfer() async throws {
