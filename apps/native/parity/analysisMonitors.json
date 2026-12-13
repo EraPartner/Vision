@@ -351,6 +351,7 @@
       }
     },
     {
+      "swift_divergence": "Astra audit-102 #102: Swift answers a malformed threshold with a 400 that names the expected form; Bun crashed with a 500.",
       "operationId": "createAnalysisMonitor",
       "method": "POST",
       "path": "/api/analysis/monitors",
@@ -362,12 +363,12 @@
         "threshold": "12.5.7",
         "title": "Bad threshold"
       },
-      "status": 500,
+      "status": 400,
       "response": {
         "ok": false,
         "error": {
-          "code": "INTERNAL_SERVER_ERROR",
-          "message": "An internal server error occurred. Please try again later."
+          "code": "VALIDATION_ERROR",
+          "message": "threshold: Enter a decimal number with a dot, such as 1.50"
         }
       }
     },

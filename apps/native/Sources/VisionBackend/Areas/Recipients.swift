@@ -389,6 +389,24 @@ enum RecipientsArea {
             ]))
     }
 
+    /// Every active recipient by name, read a page at a time: the native pickers search them
+    /// locally, so a fixed first page hid later payees (Astra report 11 #19, #20).
+    static func allActive(_ session: BackendSession) throws -> JSONValue {
+        var items: [JSONValue] = []
+        while true {
+            let filters = ListFilters(
+                limit: IntegralDouble(value: 1000), offset: IntegralDouble(value: Double(items.count)),
+                name: nil, search: nil, sortBy: nil, sortDir: nil, defaultCategoryId: nil,
+                active: true, uncategorized: false)
+            let data = try list(session, filters).data
+            let batch = data["items"]?.arrayValue ?? []
+            items += batch
+            let total = data["total"]?.intValue ?? 0
+            if batch.isEmpty || items.count >= total { break }
+        }
+        return .array(items)
+    }
+
     static func getById(_ session: BackendSession, _ id: RecipientID) throws -> RecipientRow? {
         try session.row("\(enriched)\n      WHERE r.id = ?", [id.sqlValue]).map(RecipientRow.init)
     }

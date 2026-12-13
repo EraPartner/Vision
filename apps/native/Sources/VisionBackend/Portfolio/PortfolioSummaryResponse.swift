@@ -80,6 +80,9 @@ enum PortfolioSummaryResponse {
         var realizedGain: Double
         var unrealizedGain: Double
         var totalGain: Double
+        /// A unit-based holding with units but no stored quote: its value and returns are
+        /// unknown, so totals leave it out (Astra audit-102 #31; Tor, 2026-12-13). Swift only.
+        var valuationUnavailable = false
         var totalIncome: Double
         var totalDividends: Double
         var totalInKindIncome: Double
@@ -348,12 +351,14 @@ enum PortfolioSummaryResponse {
         let totalUnits = round(core.totalUnits, 8)
         let avgCost = round(cv.avgCostBasis)
         let unrealized = round(cv.unrealizedGain)
-        let basis = decimal(avgCost).times(decimal(totalUnits))
+        // The unrounded cost of the held units: a sub-cent unit cost rounded to 0 made a doubled
+        // holding read 0% (Astra audit-102 #32). Swift only.
+        let basis = cv.avgCostBasis.times(core.totalUnits)
         let unrealizedPercent = basis.gt(.zero)
-            ? ((try? decimal(unrealized).dividedBy(basis))?.times(PrecisionDecimal(100)).toNumber ?? 0)
+            ? ((try? cv.unrealizedGain.dividedBy(basis))?.times(PrecisionDecimal(100)).toNumber ?? 0)
             : 0
 
-        let contributions = partitioned.partitions.map { partition in
+        var contributions = partitioned.partitions.map { partition in
             Contribution(
                 accountId: partition.accountId, contributionKind: partition.contributionKind,
                 oversold: partition.core.oversold,
@@ -391,7 +396,9 @@ enum PortfolioSummaryResponse {
             "nativeCurrentPrice": json(nativeCurrentPrice),
             "nativeAvgCostBasis": json(core.avgCostBasis.toNumber),
             "unrealizedGainPercent": json(unrealizedPercent),
-            "estimatedMonthlyRent": json(numberOrZero(latestRent?.amount)),
+            // In the summary currency, as `monthlyRent` is; nil when the rent cannot be
+            // converted (Astra audit-102 #35). Swift only.
+            "estimatedMonthlyRent": monthlyRent.map { json(round($0)) } ?? .null,
             "totalUnits": json(totalUnits),
             "currentPrice": json(currentPrice),
             "current_price": json(currentPrice),
@@ -428,6 +435,30 @@ enum PortfolioSummaryResponse {
             "accountTotals": .array(aggregateAccountTotals(contributions).map(JSONValue.object)),
         ]
         for (key, value) in fields { body[key] = value }
+        // No quote: no value or return for the holding instead of a -100% loss (Astra
+        // audit-102 #31; Tor, 2026-12-13). The figures stay numbers the client decodes.
+        let rawPrice = try row.optionalText("current_price")
+        if PortfolioCore.unitBasedClasses.contains(out.assetClass), core.totalUnits.gt(.zero),
+            rawPrice == nil || (try? PrecisionDecimal.from(rawPrice ?? "")) == nil
+        {
+            out.valuationUnavailable = true
+            for key in ["currentValue", "unrealizedGain", "gainLoss", "gainLossPercent", "totalGain"] {
+                body[key] = json(0)
+            }
+            body["unrealizedGainPercent"] = .null
+            body["nativeCurrentValue"] = .null
+            body["valuationUnavailable"] = .bool(true)
+            // Its account rows carry no figures either, so broker subtotals and the summary's
+            // account totals leave it out too, while its accounts stay listed.
+            contributions = contributions.map {
+                Contribution(
+                    accountId: $0.accountId, contributionKind: $0.contributionKind, oversold: $0.oversold,
+                    currentValue: .zero, totalInvested: .zero, realizedGain: .zero, unrealizedGain: .zero,
+                    gainLoss: .zero)
+            }
+            body["byAccount"] = .array(aggregateByAccount(contributions).map(JSONValue.object))
+            body["accountTotals"] = .array(aggregateAccountTotals(contributions).map(JSONValue.object))
+        }
         out.json = body
         return (out, contributions)
     }
@@ -492,13 +523,14 @@ enum PortfolioSummaryResponse {
     }
 
     /// `aggregateTotals`.
-    static func aggregateTotals(_ summaries: [Summary]) -> [String: JSONValue] {
+    static func aggregateTotals(_ all: [Summary]) -> [String: JSONValue] {
+        let summaries = all.filter { !$0.valuationUnavailable }
         func sum(_ pick: (Summary) -> Double) -> PrecisionDecimal { addAll(summaries.map(pick)) }
         let invested = sum(\.totalBuyCost)
         let gainLoss = sum(\.gainLoss)
         let returnPct = invested.gt(.zero)
             ? ((try? gainLoss.dividedBy(invested))?.times(PrecisionDecimal(100)) ?? .zero) : .zero
-        return [
+        var totals: [String: JSONValue] = [
             "totalPortfolioValue": json(round(sum(\.currentValue))),
             "totalInvested": json(round(invested)),
             "totalGainLoss": json(round(gainLoss)),
@@ -515,6 +547,8 @@ enum PortfolioSummaryResponse {
             "totalReturnPct": json(round(returnPct)),
             "usedFallbackRate": .bool(summaries.contains { $0.usedFallbackRate }),
         ]
+        if all.count > summaries.count { totals["valuationUnavailableCount"] = .int(all.count - summaries.count) }
+        return totals
     }
 
     /// `ASSET_GROUPS` of `portfolioAssetClassTotals.ts`, in display order.
@@ -527,7 +561,8 @@ enum PortfolioSummaryResponse {
     ]
 
     /// `buildHoldingTotals`.
-    static func holdingTotals(_ rows: [Summary]) -> [String: JSONValue] {
+    static func holdingTotals(_ all: [Summary]) -> [String: JSONValue] {
+        let rows = all.filter { !$0.valuationUnavailable }
         func sum(_ pick: (Summary) -> Double) -> Double { round(addAll(rows.map(pick))) }
         let value = addAll(rows.map(\.currentValue))
         var weighted = PrecisionDecimal.zero
@@ -537,8 +572,8 @@ enum PortfolioSummaryResponse {
             }
             weighted = (try? numerator.dividedBy(value)) ?? .zero
         }
-        return [
-            "holdingCount": .int(rows.count),
+        var totals: [String: JSONValue] = [
+            "holdingCount": .int(all.count),
             "totalPortfolioValue": json(round(value)),
             "totalInvested": json(sum(\.totalBuyCost)),
             "totalGainLoss": json(sum(\.gainLoss)),
@@ -565,6 +600,8 @@ enum PortfolioSummaryResponse {
             "monthlyRentRateMissing": .bool(rows.contains { $0.monthlyRent == nil }),
             "usedFallbackRate": .bool(rows.contains { $0.usedFallbackRate }),
         ]
+        if all.count > rows.count { totals["valuationUnavailableCount"] = .int(all.count - rows.count) }
+        return totals
     }
 
     /// `buildAssetClassTotals`: canonical class order, then the class name.
@@ -850,8 +887,9 @@ enum PortfolioSummaryResponse {
                 "nativeCurrentPrice": json(nativePrice),
                 "nativeAvgCostBasis": json(core.avgCostBasis.toNumber),
                 "unrealizedGainPercent": json(unrealizedPercent),
-                "estimatedMonthlyRent": json(numberOrZero(
-                    txns.first(where: { $0.type == "rent_income" })?.amount)),  // lint:allow string-literal-compare the event type of the TypeScript filter
+                // The latest rent, converted like the other figures (Astra audit-102 #35).
+                "estimatedMonthlyRent": conv(decimal(numberOrZero(
+                    txns.last(where: { $0.type == "rent_income" })?.amount))),  // lint:allow string-literal-compare the event type of the TypeScript filter
                 "avgCostBasis": conv(core.avgCostBasis),
                 "realizedGain": conv(core.realizedGain),
                 "unrealizedGain": conv(core.unrealizedGain),

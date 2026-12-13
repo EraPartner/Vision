@@ -288,14 +288,15 @@ enum AnalysisFinancialDatasets {
     /// `localRows`: the raw SQL each local dataset reads over the database.
     private static func localRows(_ session: BackendSession, _ plan: Plan, currency: String) throws -> [WireObject] {
         if plan.datasetId == "fx-history" {  // lint:allow string-literal-compare the TypeScript service's own dataset, operator and field spellings
-            let rows = try session.rows(
+            // The read stops one row past the limit, as Bun's `LIMIT MAX_ROWS + 1` (Astra audit-102 #8).
+            let rows = try bounded(try session.rows(
                 """
                 SELECT to_char(rate_date,'YYYY-MM-DD') AS date, currency_code AS currency, rate_to_eur \
-                FROM exchange_rates WHERE rate_date BETWEEN ? AND ? ORDER BY rate_date,currency_code
+                FROM exchange_rates WHERE rate_date BETWEEN ? AND ? ORDER BY rate_date,currency_code \
+                LIMIT \(MAX_ROWS + 1)
                 """,
-                [.text(plan.from ?? "1900-01-01"), .text(plan.to ?? session.today())])
-            return try bounded(
-                rows.map { row in
+                [.text(plan.from ?? "1900-01-01"), .text(plan.to ?? session.today())]))
+            return try rows.map({ row in
                     rowObject([
                         ("date", .string(try row.text("date"))),
                         ("currency", .string(try row.text("currency"))),
@@ -318,10 +319,10 @@ enum AnalysisFinancialDatasets {
             let rows = try session.rows(
                 "SELECT to_char(snapshot_date,'YYYY-MM-DD') AS date, currency, value, invested, gain_loss, "
                     + (broker ? "\(returnColumn), account_key, account_id, account_name" : returnColumn)
-                    + " FROM \(table) WHERE currency = ? AND snapshot_date BETWEEN ? AND ?" + order,
+                    + " FROM \(table) WHERE currency = ? AND snapshot_date BETWEEN ? AND ?" + order
+                    + " LIMIT \(MAX_ROWS + 1)",
                 [.text(currency), .text(plan.from ?? "1900-01-01"), .text(plan.to ?? session.today())])
-            return try bounded(
-                rows.map { row in
+            return try bounded(rows).map({ row in
                     var pairs: [(String, WireValue)] = [
                         ("date", .string(try row.text("date"))),
                         ("currency", .string(try row.text("currency"))),
@@ -354,64 +355,67 @@ enum AnalysisFinancialDatasets {
             try session.rows(
                 """
                 SELECT id,name,symbol,asset_class,currency,current_price,interest_rate FROM investments \
-                WHERE is_active = 1 ORDER BY id
+                WHERE is_active = 1 ORDER BY id LIMIT \(MAX_ROWS + 1)
                 """))
+        // The summary's event stream: trades plus custody transfers and asset adjustments, with
+        // each trade's income role, so a sale after a broker transfer and an in-kind dividend
+        // replay as the summary replays them (Astra audit-102 #19, #30); events dated after
+        // today are not in current positions (#34). Swift only.
+        let today = session.today()
         let events = try bounded(
-            try session.rows(
-                """
-                SELECT p.id,p.investment_id,p.account_id,p.type,to_char(p.date,'YYYY-MM-DD') AS date,p.amount,p.units,\
-                p.fees,p.taxes,p.currency,p.fx_rate_to_eur FROM portfolio_transactions p \
-                JOIN investments i ON i.id = p.investment_id WHERE i.is_active = 1 ORDER BY p.date,p.id
-                """))
-        let rateRows = try session.rows(
+            try PortfolioSummaryService.mathRows(session, activeOnly: true)
+                .filter { String($0.date.prefix(10)) <= today })
+        // The valuation's rate history is bounded like every other read (Astra audit-102 #53).
+        let rateRows = try bounded(try session.rows(
             """
             SELECT currency_code,to_char(rate_date,'YYYY-MM-DD') AS rate_date,rate_to_eur \
-            FROM exchange_rates ORDER BY rate_date,currency_code
-            """)
+            FROM exchange_rates ORDER BY rate_date,currency_code LIMIT \(MAX_ROWS + 1)
+            """))
         var rates: [String: [StoredRate]] = [:]
         for row in rateRows {
             rates[try row.text("currency_code"), default: []].append(
                 StoredRate(date: try row.text("rate_date"), rate: try row.text("rate_to_eur")))
         }
-        var eventsByInvestment: [Double: [SQLRow]] = [:]  // lint:allow raw-id investment ids
+        var eventsByInvestment: [Double: [PortfolioSummaryService.MathRow]] = [:]  // lint:allow raw-id investment ids
         for row in events {
-            let id = Double(try row.int64("investment_id"))
-            eventsByInvestment[id, default: []].append(row)
+            eventsByInvestment[Double(row.investmentId), default: []].append(row)
         }
-        let today = session.today()
         return try investments.map { inv in
             let id = Double(try inv.int64("id"))
             let native = try inv.optionalText("currency") ?? "EUR"
             let current = strictDatedConversion(.one, from: native, to: currency, date: today, rates: rates)
-            var missing = current.value == nil
+            // A trade without a dated rate leaves its cost unknown; a missing current rate only
+            // hides what is still held (Astra audit-102 #33). Swift only.
+            var tradeFxMissing = false
+            var nativeFxMissing = false
             var txns: [PortfolioCore.Txn] = []
             for row in eventsByInvestment[id] ?? [] {
-                let rowCurrency = try row.text("currency")
-                let rowDate = try row.text("date")
-                let stamped = try row.optionalText("fx_rate_to_eur")
-                let convertedValue: String?
-                if rowCurrency == currency {
-                    convertedValue = "1"
-                } else if let stamped, (try? PrecisionDecimal.from(stamped))?.gt(.zero) == true {
-                    convertedValue = strictDatedConversion(
-                        (try? PrecisionDecimal.from(stamped)) ?? .one, from: "EUR", to: currency, date: rowDate, rates: rates).value
-                } else {
-                    convertedValue = strictDatedConversion(
-                        .one, from: rowCurrency, to: currency, date: rowDate, rates: rates).value
+                let rowCurrency = row.currency
+                let rowDate = String(row.date.prefix(10))
+                let stamped = row.fxRateToEur.flatMap { try? PrecisionDecimal.from($0) }
+                // A custody transfer or asset adjustment moves units only: no amount to convert.
+                let unitsOnly = ["asset_transfer", "asset_adjustment"].contains(row.type)
+                // The trade's amount in `target` on its date, as the summary's annotation reads it:
+                // a euro amount is worth one euro whatever rate is stamped on it (#20), otherwise
+                // the stamped rate to EUR is preferred over the stored dated rate.
+                func dated(to target: String) -> String? {
+                    if rowCurrency == target { return "1" }
+                    if rowCurrency != "EUR", let stamped, stamped.gt(.zero) {  // lint:allow string-literal-compare the fixed base currency of the FX index
+                        return strictDatedConversion(stamped, from: "EUR", to: target, date: rowDate, rates: rates).value
+                    }
+                    return strictDatedConversion(.one, from: rowCurrency, to: target, date: rowDate, rates: rates).value
                 }
-                if convertedValue == nil { missing = true }
-                txns.append(
-                    PortfolioCore.Txn(
-                        id: Double(try row.int64("id")),
-                        type: try row.text("type"),
-                        date: rowDate,
-                        fxMultiplier: convertedValue.map { PortfolioCore.Numeric.text($0) },
-                        units: numeric(try row.optionalText("units")),
-                        amount: numeric(try row.optionalText("amount")),
-                        fees: numeric(try row.optionalText("fees")),
-                        taxes: numeric(try row.optionalText("taxes")),
-                        accountId: (try? row.optionalInt64("account_id")).flatMap { Double($0) },
-                        currency: rowCurrency))
+                let convertedValue = dated(to: currency)
+                // A trade in another currency than the holding's: its native amount too (#29).
+                let nativeValue = dated(to: native)
+                if convertedValue == nil, !unitsOnly { tradeFxMissing = true }
+                if nativeValue == nil, !unitsOnly { nativeFxMissing = true }
+                var txn = PortfolioSummaryService.txn(row)
+                txn.date = rowDate
+                txn.fxMultiplier = (convertedValue ?? (unitsOnly ? "1" : nil)).map { PortfolioCore.Numeric.text($0) }
+                txn.nativeFxMultiplier = PortfolioCore.Numeric.text(nativeValue ?? "1")
+                txn.nativeCurrency = native
+                txns.append(txn)
             }
             let assetClass = try inv.text("asset_class")
             let core: PortfolioCore.PartitionedCore
@@ -436,6 +440,11 @@ enum AnalysisFinancialDatasets {
                 PortfolioCore.unitBasedClasses.contains(assetClass)
                 && core.core.totalUnits.gt(.zero)
                 && (price == nil || price == "" || (try? PrecisionDecimal.from(price ?? "")) == nil)  // lint:allow string-literal-compare the TypeScript service's own dataset, operator and field spellings
+            // Nothing held: no current rate is needed to value it (#33). A unit-based value is
+            // units times the quote, so only the other classes read the native amounts.
+            let currentFxMissing = !core.core.currentValue.isZero
+                && (current.value == nil || (nativeFxMissing && !PortfolioCore.unitBasedClasses.contains(assetClass)))
+            let missing = tradeFxMissing || currentFxMissing
             let valuationMissing = missing || quoteMissing
             return rowObject([
                 ("investment_id", .number(id)),
@@ -445,10 +454,10 @@ enum AnalysisFinancialDatasets {
                 ("currency", .string(currency)),
                 ("original_currency", .string(native)),
                 ("total_units", .string(core.core.totalUnits.description)),
-                ("current_value", current.value == nil || quoteMissing ? .null : .string(cv.currentValue.description)),
-                ("total_invested", missing ? .null : .string(cv.totalInvested.description)),
-                ("avg_cost_basis", missing ? .null : .string(cv.avgCostBasis.description)),
-                ("realized_gain", missing ? .null : .string(cv.realizedGain.description)),
+                ("current_value", currentFxMissing || quoteMissing ? .null : .string(cv.currentValue.description)),
+                ("total_invested", tradeFxMissing ? .null : .string(cv.totalInvested.description)),
+                ("avg_cost_basis", tradeFxMissing ? .null : .string(cv.avgCostBasis.description)),
+                ("realized_gain", tradeFxMissing ? .null : .string(cv.realizedGain.description)),
                 ("unrealized_gain", valuationMissing ? .null : .string(cv.unrealizedGain.description)),
                 ("gain_loss", valuationMissing ? .null : .string(cv.gainLoss.description)),
                 ("return_pct", valuationMissing ? .null : .string(cv.gainLossPercent.description)),
@@ -456,6 +465,16 @@ enum AnalysisFinancialDatasets {
                 ("missing_quote", .bool(quoteMissing)),
                 ("missing_fx", .bool(missing)),
             ])
+        }
+    }
+
+    /// `a.localeCompare(b)`: the English collation Bun sorts and compares text by, so mixed-case
+    /// names order as there, not by code point (Astra audit-102 #54).
+    static func localeCompare(_ a: String, _ b: String) -> Int {
+        switch a.compare(b, locale: Locale(identifier: "en")) {
+        case .orderedAscending: return -1
+        case .orderedDescending: return 1
+        case .orderedSame: return 0
         }
     }
 
@@ -578,8 +597,8 @@ enum AnalysisFinancialDatasets {
         if source.count > MAX_ROWS || WireValue.array(source.map(WireValue.object)).jsonText.utf8.count > 20 * 1024 * 1024 {
             throw Failure(message: "Financial source exceeds resource limit")
         }
-        let filtered = source.filter { row in
-            filters.allSatisfy { filter in
+        let filtered = try source.filter { row in
+            try filters.allSatisfy { filter in
                 let value = row[filter.fieldId] ?? .null
                 let target = filter.value ?? .null
                 if filter.operator == "is-null" { return value == .null }  // lint:allow string-literal-compare the TypeScript service's own dataset, operator and field spellings
@@ -596,11 +615,16 @@ enum AnalysisFinancialDatasets {
                 let type = (try? present(fieldMap[filter.fieldId], "field \(filter.fieldId)"))?.type
                 let compare: Int
                 if type == "decimal" || type == "integer" {  // lint:allow string-literal-compare the TypeScript service's own dataset, operator and field spellings
-                    compare = (try? toDecimal(value).compared(to: toDecimal(target))) ?? 0
+                    // An unreadable number refuses the query, as decimal.js throws in Bun; a
+                    // silent 0 made `eq` match every row (Astra audit-102 #50).
+                    do {
+                        compare = try toDecimal(value).compared(to: toDecimal(target))
+                    } catch {
+                        throw Failure(message: "Invalid numeric filter value for \(filter.fieldId)")
+                    }
                 } else {
-                    let left = AnalysisExtensions.valueText(value)
-                    let right = AnalysisExtensions.valueText(target)
-                    compare = left == right ? 0 : (left < right ? -1 : 1)
+                    compare = Self.localeCompare(
+                        AnalysisExtensions.valueText(value), AnalysisExtensions.valueText(target))
                 }
                 switch filter.operator {
                 case "eq": return compare == 0  // lint:allow string-literal-compare the TypeScript service's own dataset, operator and field spellings
@@ -615,12 +639,16 @@ enum AnalysisFinancialDatasets {
         }
         var rows: [WireObject]
         if !measures.isEmpty {
+            // First-seen order with a key index: a linear search per row made grouping
+            // quadratic in the number of groups (Astra audit-102 #7).
             var buckets: [(key: String, rows: [WireObject])] = []
+            var bucketIndex: [String: Int] = [:]
             for row in filtered {
                 let key = WireValue.array(groups.map { row[$0] ?? .null }).jsonText
-                if let index = buckets.firstIndex(where: { $0.key == key }) {
+                if let index = bucketIndex[key] {
                     buckets[index].rows.append(row)
                 } else {
+                    bucketIndex[key] = buckets.count
                     buckets.append((key, [row]))
                 }
             }
@@ -642,12 +670,13 @@ enum AnalysisFinancialDatasets {
                     var contributors = bucket.rows
                     if fieldMap[field]?.stock == true {
                         var closing: [(key: String, row: WireObject)] = []
+                        var closingIndex: [String: Int] = [:]
                         for row in bucket.rows {
                             var parts: [WireValue] = [row["currency"] ?? .null]
                             if plan.datasetId == "broker-history" { parts.append(row["account_key"] ?? .null) }  // lint:allow string-literal-compare the TypeScript service's own dataset, operator and field spellings
                             if plan.datasetId == "benchmark-history" { parts.append(row["symbol"] ?? .null) }  // lint:allow string-literal-compare the TypeScript service's own dataset, operator and field spellings
                             let key = WireValue.array(parts).jsonText
-                            if let index = closing.firstIndex(where: { $0.key == key }) {
+                            if let index = closingIndex[key] {
                                 let previous = closing[index].row
                                 if let rowDate = row["date"]?.stringValue,
                                     let previousDate = previous["date"]?.stringValue, rowDate >= previousDate
@@ -655,6 +684,7 @@ enum AnalysisFinancialDatasets {
                                     closing[index].row = row
                                 }
                             } else {
+                                closingIndex[key] = closing.count
                                 closing.append((key, row))
                             }
                         }
@@ -718,9 +748,7 @@ enum AnalysisFinancialDatasets {
                 } else if sort.type == "decimal" || sort.type == "integer" {  // lint:allow string-literal-compare the TypeScript service's own dataset, operator and field spellings
                     cmp = (try? toDecimal(x).compared(to: toDecimal(y))) ?? 0
                 } else {
-                    let leftText = AnalysisExtensions.valueText(x)
-                    let rightText = AnalysisExtensions.valueText(y)
-                    cmp = leftText == rightText ? 0 : (leftText < rightText ? -1 : 1)
+                    cmp = Self.localeCompare(AnalysisExtensions.valueText(x), AnalysisExtensions.valueText(y))
                 }
                 if cmp != 0 { return sort.direction == "desc" ? cmp > 0 : cmp < 0 }  // lint:allow string-literal-compare the TypeScript service's own dataset, operator and field spellings
             }
@@ -751,9 +779,9 @@ enum AnalysisFinancialDatasets {
                 || selectedNumericFields.contains { row[$0] == nil || row[$0] == .null }
         }
         let partial =
-            source.contains(where: unavailable)
-            || (plan.datasetId.hasSuffix("history") && source.isEmpty)
-            || (plan.datasetId == "benchmark-history" && (source.isEmpty || benchmarkCurrency == nil))  // lint:allow string-literal-compare the TypeScript service's own dataset, operator and field spellings
+            filtered.contains(where: unavailable)
+            || (plan.datasetId.hasSuffix("history") && filtered.isEmpty)
+            || (plan.datasetId == "benchmark-history" && (filtered.isEmpty || benchmarkCurrency == nil))  // lint:allow string-literal-compare the TypeScript service's own dataset, operator and field spellings
         let instrumentFilter = filters.first { $0.fieldId == "investment_id" && $0.operator == "eq" }  // lint:allow string-literal-compare the TypeScript service's own dataset, operator and field spellings
         let declaredColumns: [WireObject] = columns.map { column in
             var declared = column
@@ -786,7 +814,9 @@ enum AnalysisFinancialDatasets {
             return declared
         }
         var coverageReasons: [String] = []
-        for row in source {
+        // Coverage counts the rows the filters kept, as Bun reassigns `source` to them: an
+        // excluded holding no longer makes a complete report partial (Astra audit-102 #52).
+        for row in filtered {
             if row["missing_quote"] == .bool(true), !coverageReasons.contains("market-quote-missing") {
                 coverageReasons.append("market-quote-missing")
             }
@@ -820,10 +850,10 @@ enum AnalysisFinancialDatasets {
         data["coverage"] = .object(
             WireObject([
                 ("status", .string(partial ? "partial" : "complete")),
-                ("sourceRows", .int(source.count)),
-                ("unavailableRows", .int(source.filter(unavailable).count)),
-                ("missingQuoteRows", .int(source.filter { $0["missing_quote"] == .bool(true) }.count)),
-                ("missingRateRows", .int(source.filter { $0["missing_fx"] == .bool(true) }.count)),
+                ("sourceRows", .int(filtered.count)),
+                ("unavailableRows", .int(filtered.filter(unavailable).count)),
+                ("missingQuoteRows", .int(filtered.filter { $0["missing_quote"] == .bool(true) }.count)),
+                ("missingRateRows", .int(filtered.filter { $0["missing_fx"] == .bool(true) }.count)),
             ]))
         var provenance = WireObject()
         provenance["datasetId"] = .string(plan.datasetId)

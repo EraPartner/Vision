@@ -53,10 +53,18 @@ final class ResearchStack: Sendable {
             }
         }
 
+        /// Expired entries are dropped on every write, so unique searches and chart series no
+        /// longer accumulate for the whole session (Astra audit-102 #73).
         func set(_ key: String, _ value: CachedFetch, ttl: Double) async {
             let instant = await now()
-            store.withLock { $0[key] = (value, instant + ttl) }
+            store.withLock { store in
+                store = store.filter { $0.value.expiresAt > instant }
+                store[key] = (value, instant + ttl)
+            }
         }
+
+        /// The number of entries held, expired or not.
+        var count: Int { store.withLock { $0.count } }
     }
 
     // MARK: quotaGovernor.ts

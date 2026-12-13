@@ -43,8 +43,8 @@ enum ForecastRoutesArea {
     static func methods(
         _ session: BackendSession, options: CashflowForecast.MonthOptions, caches: BackendResponseCaches? = nil
     ) throws -> HandlerResult {
-        let (payload, source) = try CashflowForecast.computeMonth(session, options: options, caches: caches)
-        return try AggregationsArea.envelope(session, data: .object(payload), source: source)
+        let (payload, source, computedAt) = try CashflowForecast.computeMonth(session, options: options, caches: caches)
+        return try AggregationsArea.envelope(session, data: .object(payload), source: source, computedAt: computedAt)
     }
 
     /// `forecastRollingQuery`.
@@ -75,8 +75,8 @@ enum ForecastRoutesArea {
     /// The rolling forecast over typed options (ADR-276): the native service passes the
     /// values directly; the parity envelope keeps the query parse above.
     static func rolling(_ session: BackendSession, options: CashflowForecast.RollingOptions) throws -> HandlerResult {
-        let (payload, source) = try CashflowForecast.computeRolling(session, options: options)
-        return try AggregationsArea.envelope(session, data: .object(payload), source: source)
+        let (payload, source, computedAt) = try CashflowForecast.computeRolling(session, options: options)
+        return try AggregationsArea.envelope(session, data: .object(payload), source: source, computedAt: computedAt)
     }
 
     /// `req.get("x-actor")` — a case-insensitive header read — else "anonymous".

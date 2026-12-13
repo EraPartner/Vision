@@ -31,6 +31,8 @@ public final class ResearchWatchlistModel {
     public private(set) var notice: ScreenNotice?
     @ObservationIgnored public var didMutate: (@MainActor () async -> Void)?
     @ObservationIgnored private let service: any ResearchService
+    /// The stored euro rates the quote-to-target comparison converts with (Astra report 11 #9).
+    @ObservationIgnored private var rates: [CurrencyCode: Decimal] = [.eur: 1]
     @ObservationIgnored private let cache: ResearchReadCache
     @ObservationIgnored private var readRevision = UUID()
     @ObservationIgnored private var quotesRevision = UUID()
@@ -162,6 +164,7 @@ public final class ResearchWatchlistModel {
             // request meant a cancelled or superseded fetch left the rows on "Quote unavailable".
             quoteSymbols = symbols
             quotesError = nil
+            if let stored = try? await service.researchRatesToEur(), quotesRevision == revision { rates = stored }
             await updateMetrics()
         } catch {
             guard quotesRevision == revision, !(error is CancellationError) else { return }
@@ -182,7 +185,13 @@ public final class ResearchWatchlistModel {
         let entries: [TaxValue] = page.items.map { item in
             .object([
                 "id": .number(Decimal(item.id.rawValue)), "targetPrice": .number(item.targetPrice),
-                "currentPrice": item.symbol.flatMap { quotes[$0]?.price }.map(TaxValue.number) ?? .null,
+                // The quote in the target's currency: a USD quote is not compared with a EUR
+                // target as it stands (Astra report 11 #9).
+                "currentPrice": item.symbol.flatMap { quotes[$0] }.flatMap { quote in
+                    quote.price.flatMap {
+                        ResearchMoney.converted($0, unit: quote.currency, to: item.currency, rates: rates)
+                    }
+                }.map(TaxValue.number) ?? .null,
                 "addedPrice": item.addedPrice.map(TaxValue.number) ?? .null,
             ])
         }

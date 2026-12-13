@@ -543,7 +543,8 @@ enum PortfolioImportUploadsArea {
 
     /// `stageBatch`: parse the file, scope it, bulk-insert the staged rows.
     static func stageBatch(
-        _ session: BackendSession, batchId: Int, file: UploadedFile, built: BuiltConfig  // lint:allow raw-id the staged batch the phase writes
+        _ session: BackendSession, batchId: Int, file: UploadedFile, built: BuiltConfig,  // lint:allow raw-id the staged batch the phase writes
+        onProgress: ((PipelineProgress) -> Void)? = nil
     ) throws -> (rowsTotal: Int, rowsSkipped: Int) {
         _ = try session.row(
             "UPDATE portfolio_import_batches SET status = 'staging' WHERE id = ? RETURNING id",
@@ -568,6 +569,8 @@ enum PortfolioImportUploadsArea {
         _ = try session.row(
             "UPDATE portfolio_import_batches SET rows_total = ? WHERE id = ? RETURNING id",
             [.integer(Int64(total)), .integer(Int64(batchId))])
+        // `runImportStageLifecycle`'s progress: 0, then each chunk's end (Astra audit-102 #42).
+        onProgress?(PipelineProgress(phase: "staging", current: 0, total: total))
         var start = 0
         while start < total {
             let end = min(start + 500, total)
@@ -577,6 +580,7 @@ enum PortfolioImportUploadsArea {
                     startIndex: start)
             }
             start = end
+            onProgress?(PipelineProgress(phase: "staging", current: end, total: total))
         }
         return (total, parsed.skipped ?? 0)
     }
@@ -730,7 +734,8 @@ enum PortfolioImportUploadsArea {
     /// `validateBatch`: normalize each pending row's type, pre-check its numbers, and
     /// stamp its identity, in 500-row JSON-array chunks.
     static func validateBatch(
-        _ session: BackendSession, batchId: Int, typeMapping: [String: String]  // lint:allow raw-id the staged batch the phase validates
+        _ session: BackendSession, batchId: Int, typeMapping: [String: String],  // lint:allow raw-id the staged batch the phase validates
+        onProgress: ((PipelineProgress) -> Void)? = nil
     ) throws -> (validated: Int, duplicates: Int, errors: Int) {
         _ = try session.row(
             "UPDATE portfolio_import_batches SET status = 'validating' WHERE id = ? RETURNING id",
@@ -815,6 +820,7 @@ enum PortfolioImportUploadsArea {
         }
 
         var errors = 0
+        onProgress?(PipelineProgress(phase: "validating", current: 0, total: total))
         for start in stride(from: 0, to: total, by: 500) {
             let chunk = pending[start..<min(start + 500, total)]
             var updates: [WireValue] = []
@@ -883,6 +889,7 @@ enum PortfolioImportUploadsArea {
                  WHERE portfolio_import_staging_rows.id = v.id
                 """,
                 [.text(WireValue.array(updates).jsonText)])
+            onProgress?(PipelineProgress(phase: "validating", current: start + chunk.count, total: total))
         }
         if errors > 0 {
             _ = try session.rows(
@@ -1039,7 +1046,8 @@ enum PortfolioImportUploadsArea {
     /// `matchBatch`: resolve each validated row to an investment by unambiguous symbol,
     /// provider alias, then exact name.
     static func matchBatch(
-        _ session: BackendSession, batchId: Int  // lint:allow raw-id the staged batch the phase matches
+        _ session: BackendSession, batchId: Int,  // lint:allow raw-id the staged batch the phase matches
+        onProgress: ((PipelineProgress) -> Void)? = nil
     ) throws -> (matchSourceCounts: [String: Int], unresolved: Int, total: Int) {
         _ = try session.row(
             "UPDATE portfolio_import_batches SET status = 'matching' WHERE id = ? RETURNING id",
@@ -1069,6 +1077,7 @@ enum PortfolioImportUploadsArea {
                      name: try $0.optionalText("name_raw"))
         }
         let total = pending.count
+        onProgress?(PipelineProgress(phase: "matching", current: 0, total: total))
 
         var symbols = Set<String>()
         for row in pending {
@@ -1159,6 +1168,7 @@ enum PortfolioImportUploadsArea {
             var resolved = cache[key]
             if resolved == nil {
                 var match: (investmentId: Int?, matchSource: String?) = (nil, nil)  // lint:allow raw-id the investment one staged row resolves to
+                var ambiguous = false
                 let symbol = TextWhitespace.trim(row.symbol ?? "")
                 if !symbol.isEmpty {
                     let entry = symbolMatches[symbol.lowercased()]
@@ -1166,8 +1176,11 @@ enum PortfolioImportUploadsArea {
                     if let entry, entry.count == 1 {
                         match = (entry.id, "symbol")
                     }
+                    // An ambiguous ticker or alias stays unresolved and never consults the
+                    // name, so an unrelated row's name cannot resolve it (Astra audit-102 #39).
+                    ambiguous = entry.map { $0.count != 1 } ?? false
                 }
-                if match.investmentId == nil, match.matchSource == nil {
+                if match.investmentId == nil, match.matchSource == nil, !ambiguous {
                     let name = TextWhitespace.trim(row.name ?? "")
                     if !name.isEmpty {
                         let entry = nameMatches[name.lowercased()]
@@ -1186,6 +1199,9 @@ enum PortfolioImportUploadsArea {
                 ("match_source", match.matchSource.map { WireValue.string($0) } ?? .null),
             ])))
             counts[match.matchSource ?? "unresolved", default: 0] += 1
+            if updates.count % 200 == 0 || updates.count == total {
+                onProgress?(PipelineProgress(phase: "matching", current: updates.count, total: total))
+            }
         }
         if !updates.isEmpty {
             _ = try session.rows(
@@ -1301,21 +1317,35 @@ enum PortfolioImportUploadsArea {
             size: file.size, configJSON: built.configJSON,
             defaultAssetClass: built.defaultAssetClass, defaultType: built.defaultType,
             isBrokerage: isBrokerage, accountId: accountId)
-        let prepared = try prepareImport(
-            session, batchId: batchId, file: file, built: built, onProgress: onProgress)
-        if prepared.requiresReview {
+        do {
+            let prepared = try prepareImport(
+                session, batchId: batchId, file: file, built: built, onProgress: onProgress)
+            if prepared.requiresReview {
+                return PipelineResult(
+                    batchId: batchId, total: prepared.rowsTotal, skipped: prepared.rowsSkipped,
+                    requiresReview: true, matchSourceCounts: prepared.matchSourceCounts,
+                    imported: nil, duplicates: nil, errors: nil)
+            }
+            let committed = try PortfolioImportCommitArea.commitPortfolioImport(
+                session, batchId, nil, onProgress: onProgress)
+            let totalErrors = prepared.validateErrors + committed.errors
             return PipelineResult(
                 batchId: batchId, total: prepared.rowsTotal, skipped: prepared.rowsSkipped,
-                requiresReview: true, matchSourceCounts: prepared.matchSourceCounts,
-                imported: nil, duplicates: nil, errors: nil)
+                requiresReview: false, matchSourceCounts: prepared.matchSourceCounts,
+                imported: committed.imported, duplicates: committed.duplicates,
+                errors: totalErrors)
+        } catch {
+            // Bun's pipeline catch: the batch is marked failed with its cause, never left in
+            // `staging` (Astra audit-102 #41); a failed mark keeps the original error.
+            _ = try? session.row(
+                """
+                UPDATE portfolio_import_batches SET status = 'failed', completed_at = now(),
+                       error_summary = ? WHERE id = ? RETURNING id
+                """,
+                [.text(String(ImportUploadsArea.errorMessage(error).prefix(2000))),
+                 .integer(Int64(batchId))])
+            throw error
         }
-        let committed = try PortfolioImportCommitArea.commitPortfolioImport(session, batchId, nil)
-        let totalErrors = prepared.validateErrors + committed.errors
-        return PipelineResult(
-            batchId: batchId, total: prepared.rowsTotal, skipped: prepared.rowsSkipped,
-            requiresReview: false, matchSourceCounts: prepared.matchSourceCounts,
-            imported: committed.imported, duplicates: committed.duplicates,
-            errors: totalErrors)
     }
 
     /// `prepareImport`: the three phases and the review decision.
@@ -1323,7 +1353,7 @@ enum PortfolioImportUploadsArea {
         _ session: BackendSession, batchId: Int, file: UploadedFile, built: BuiltConfig,  // lint:allow raw-id the staged batch the phases write
         onProgress: ((PipelineProgress) -> Void)?
     ) throws -> PreparedImport {
-        let staged = try stageBatch(session, batchId: batchId, file: file, built: built)
+        let staged = try stageBatch(session, batchId: batchId, file: file, built: built, onProgress: onProgress)
         if staged.rowsTotal == 0 {
             if built.parser.format == .nexoProSpotHistory, staged.rowsSkipped == 0 {
                 _ = try session.row(
@@ -1340,8 +1370,8 @@ enum PortfolioImportUploadsArea {
                     : "No importable rows found in the file.")
         }
         let validated = try validateBatch(
-            session, batchId: batchId, typeMapping: built.typeMapping)
-        let matched = try matchBatch(session, batchId: batchId)
+            session, batchId: batchId, typeMapping: built.typeMapping, onProgress: onProgress)
+        let matched = try matchBatch(session, batchId: batchId, onProgress: onProgress)
         let brokerage = try session.row(
             "SELECT is_brokerage FROM portfolio_import_batches WHERE id = ?",
             [.integer(Int64(batchId))])

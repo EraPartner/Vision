@@ -118,13 +118,32 @@ public struct BackendResearchService: Sendable, ResearchService, ForecastService
         return try Self.snapshot(result, ResearchNewsData.self)
     }
 
+    public func researchRatesToEur() async throws -> [CurrencyCode: Decimal] {
+        let listed = try await call { session in try ExchangeRatesArea.list(session) }
+        let rates = try JSONDecoder().decode(OpenAPI.ExchangeRates.self, from: Data(listed.body.jsonText.utf8))
+        var result: [CurrencyCode: Decimal] = [.eur: 1]
+        for rate in rates.rates where rate.rateToEur > 0 { result[rate.currency] = rate.rateToEur }
+        return result
+    }
+
     public func researchWatchlist() async throws -> ResearchWatchlistPage {
+        // The screen has no paging, so it gets every entry: a 51st item no longer hides the
+        // oldest one (Astra report 11 #13).
         try await call { session in
-            let page = PageParams(
-                limit: IntegralDouble.clamped(nil, min: 1, max: 5000, fallback: 50),
-                offset: IntegralDouble.clamped(nil, min: 0, fallback: 0))
-            return try WatchlistArea.list(session, assetClass: nil, page: page)
-                .data.decode(ResearchWatchlistPage.self)
+            var items: [JSONValue] = []
+            var total = 0
+            repeat {
+                let page = PageParams(
+                    limit: IntegralDouble(value: 5000), offset: IntegralDouble(value: Double(items.count)))
+                let data = try WatchlistArea.list(session, assetClass: nil, page: page).data
+                let batch = data["items"]?.arrayValue ?? []
+                total = data["total"]?.intValue ?? 0
+                items += batch
+                if batch.isEmpty { break }
+            } while items.count < total
+            return try JSONValue.object([
+                "items": .array(items), "total": .int(items.count), "limit": .int(items.count), "offset": .int(0),
+            ]).decode(ResearchWatchlistPage.self)
         }
     }
 
@@ -195,7 +214,7 @@ public struct BackendResearchService: Sendable, ResearchService, ForecastService
         let query = try ResearchMappingsArea.requiredQuery(fields?["query"])
         let investmentId = try ResearchMappingsArea.optionalInvestmentId(fields?["investment_id"])
         let assetClass = ResearchMappingsArea.orNil(try ResearchMappingsArea.single(fields?["asset_class"]))
-        let result = await mappings.resolve(
+        let result = try await mappings.resolve(
             instrumentKey: instrumentKey, keyType: keyType, assetClass: assetClass,
             query: query, investmentId: investmentId)
         let answer = HandlerResult(data: .object([

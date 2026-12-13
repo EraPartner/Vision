@@ -131,19 +131,26 @@ struct PortfolioDetailSheet: View {
             HStack(alignment: .top, spacing: 30) {
                 VStack(alignment: .leading, spacing: 6) {
                     Text(strings.t(.invDetailCurrentValue)).font(.caption).foregroundStyle(theme.secondaryLabel)
-                    Text(money(holding.currentValue, currency: holding.currency)).font(.largeTitle).monospacedDigit()
+                    if holding.valuationUnavailable {
+                        Text(strings.t(.portfolioHoldingPriceUnavailable)).font(.largeTitle)
+                            .foregroundStyle(theme.secondaryLabel)
+                    } else {
+                        Text(money(holding.currentValue, currency: holding.currency)).font(.largeTitle).monospacedDigit()
+                    }
                     PortfolioPriceFreshnessCaption(holdings: [holding], shell: shell)
                 }
                 Spacer()
-                VStack(alignment: .trailing, spacing: 6) {
-                    Text(strings.t(.invDetailTotalGainLoss)).font(.caption).foregroundStyle(theme.secondaryLabel)
-                    Text(money(holding.gainLoss, currency: holding.currency, signed: true)).font(.title)
-                        .monospacedDigit()
-                        .foregroundStyle(holding.gainLoss >= 0 ? theme.gain : theme.loss)
-                    Text(
-                        VisionFormat.percent(
-                            holding.gainLossPercent, digits: 2, locale: shell.settings.numberFormat.locale)
-                    ).monospacedDigit()
+                if !holding.valuationUnavailable {
+                    VStack(alignment: .trailing, spacing: 6) {
+                        Text(strings.t(.invDetailTotalGainLoss)).font(.caption).foregroundStyle(theme.secondaryLabel)
+                        Text(money(holding.gainLoss, currency: holding.currency, signed: true)).font(.title)
+                            .monospacedDigit()
+                            .foregroundStyle(holding.gainLoss >= 0 ? theme.gain : theme.loss)
+                        Text(
+                            VisionFormat.percent(
+                                holding.gainLossPercent, digits: 2, locale: shell.settings.numberFormat.locale)
+                        ).monospacedDigit()
+                    }
                 }
             }
             AdminCard {
@@ -182,7 +189,9 @@ struct PortfolioDetailSheet: View {
                     }
                     Divider()
                     row("invDetail.realizedGain", holding.realizedGain, currency: holding.currency, signed: true)
-                    row("invDetail.unrealizedGain", holding.unrealizedGain, currency: holding.currency, signed: true)
+                    if !holding.valuationUnavailable {
+                        row("invDetail.unrealizedGain", holding.unrealizedGain, currency: holding.currency, signed: true)
+                    }
                     if holding.totalIncome != 0 {
                         row("invDetail.totalIncome", holding.totalIncome, currency: holding.currency)
                     }

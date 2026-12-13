@@ -38,6 +38,12 @@ enum AppRuntime {
         inProcessWarmup: { @Sendable in
             let database = AppRuntime.backendDatabase
             let status = AppRuntime.warmupStatus
+            // A restore reopens the database: its queued investigations resume then too.
+            await database.setOnReopen {
+                _ = Task.detached(priority: .utility) {
+                    await BootJobs.resumeRecoverableInvestigations(database: database)
+                }
+            }
             _ = Task.detached(priority: .utility) {
                 _ = await WarmupAdapters.startWarmup(database: database, status: status)
             }

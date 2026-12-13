@@ -155,8 +155,16 @@ enum AnalysisExtensions {
         try fail("Unsupported conversion type: \(type)")
     }
 
+    /// A row or label key compared scalar by scalar, as JavaScript compares strings: Swift's
+    /// `String` equality would join two Unicode spellings of one label, such as `Café` written
+    /// precomposed and with a combining accent (Astra audit-102 #24).
+    struct ExactKey: Hashable, Sendable {
+        let scalars: [Unicode.Scalar]
+        init(_ text: String) { scalars = Array(text.unicodeScalars) }
+    }
+
     /// `key`: the JSON string that identifies a row across a join or a grouping.
-    private static func key(_ row: WireObject, _ ids: [String], _ columns: [WireObject]) throws -> String {
+    private static func key(_ row: WireObject, _ ids: [String], _ columns: [WireObject]) throws -> ExactKey {
         let items = try ids.map { id -> WireValue in
             let type = try field(columns, id)["type"]?.stringValue ?? "undefined"
             let value = try scalar(row[id], type)
@@ -166,7 +174,7 @@ enum AnalysisExtensions {
             }
             return value
         }
-        return WireValue.array(items).jsonText
+        return ExactKey(WireValue.array(items).jsonText)
     }
 
     /// A unit field read the untyped way the TypeScript operations read it.
@@ -437,7 +445,7 @@ enum AnalysisExtensions {
                 try fail("Lookup key types do not match")
             }
         }
-        var lookup: [String: WireObject] = [:]
+        var lookup: [ExactKey: WireObject] = [:]
         for row in inputRows {
             if right.contains(where: { row[$0] == nil || row[$0] == .null }) { continue }
             let match = try key(row, right, inputColumns)
@@ -644,11 +652,11 @@ enum AnalysisExtensions {
             || !["sum", "count", "average", "min", "max"].contains(aggregate) {
             try fail("Pivot requires a numeric value and supported aggregation")
         }
-        var categoryOrder: [String] = []
-        var categoryLabels: [String: WireValue] = [:]
+        var categoryOrder: [ExactKey] = []
+        var categoryLabels: [ExactKey: WireValue] = [:]
         for row in data {
             let value = row[nameColumn] ?? .null
-            let categoryKey = value.jsonText
+            let categoryKey = ExactKey(value.jsonText)
             if categoryLabels[categoryKey] == nil {
                 categoryOrder.append(categoryKey)
                 categoryLabels[categoryKey] = value == .null ? .string("(missing)") : .string(valueText(value))
@@ -658,8 +666,8 @@ enum AnalysisExtensions {
         if (0..<categoryOrder.count).contains(where: { groups.contains("pivot_\($0)") }) {
             try fail("Pivot output column conflicts with a retained group column")
         }
-        var slotOrder: [String] = []
-        var slots: [String: (row: WireObject, values: [String: [PrecisionDecimal?]])] = [:]
+        var slotOrder: [ExactKey] = []
+        var slots: [ExactKey: (row: WireObject, values: [ExactKey: [PrecisionDecimal?]])] = [:]
         for row in data {
             let groupKey = try key(row, groups, schema)
             if slots[groupKey] == nil {
@@ -668,7 +676,7 @@ enum AnalysisExtensions {
                 slots[groupKey] = (group, [:])
                 slotOrder.append(groupKey)
             }
-            let category = (row[nameColumn] ?? .null).jsonText
+            let category = ExactKey((row[nameColumn] ?? .null).jsonText)
             slots[groupKey]?.values[category, default: []].append(try cellDecimal(row[valueColumn]))
         }
         var pivoted: [WireObject] = []
@@ -783,8 +791,8 @@ enum AnalysisExtensions {
         }
         try requireUnits(rows, columns, groupColumns, valueColumns)
 
-        var partitionOrder: [String] = []
-        var partitions: [String: (group: WireObject, periods: [String: [String: [PrecisionDecimal?]]])] = [:]
+        var partitionOrder: [ExactKey] = []
+        var partitions: [ExactKey: (group: WireObject, periods: [String: [String: [PrecisionDecimal?]]])] = [:]
         for row in sortedByDate(rows, dateColumn) {
             let partitionKey = try key(row, groupColumns, columns)
             if partitions[partitionKey] == nil {
@@ -803,8 +811,8 @@ enum AnalysisExtensions {
             }
         }
         if partitions.isEmpty && groupColumns.isEmpty && from != nil && to != nil {
-            partitions["[]"] = (WireObject(), [:])
-            partitionOrder.append("[]")
+            partitions[ExactKey("[]")] = (WireObject(), [:])
+            partitionOrder.append(ExactKey("[]"))
         }
         var output: [WireObject] = []
         var errors: [WireObject] = []

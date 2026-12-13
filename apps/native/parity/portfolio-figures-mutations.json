@@ -14,6 +14,7 @@
   "now": "2026-06-15T09:00:00.000Z",
   "steps": [
     {
+      "swift_divergence": "Astra audit-102 #32: Swift divides the unrounded unrealized gain by the unrounded cost of the held units; Bun used the cent-rounded gain and unit cost.",
       "operationId": "getPortfolioSummary",
       "method": "GET",
       "path": "/api/info/portfolio-summary",
@@ -72,7 +73,7 @@
               "originalCurrency": "USD",
               "nativeCurrentPrice": 120,
               "nativeAvgCostBasis": 120,
-              "unrealizedGainPercent": 0,
+              "unrealizedGainPercent": 0.000909454690967296,
               "estimatedMonthlyRent": 0,
               "totalUnits": 2,
               "currentPrice": 109.96,
@@ -451,6 +452,7 @@
       }
     },
     {
+      "swift_divergence": "Astra audit-102 #32: Swift divides the unrounded unrealized gain by the unrounded cost of the held units; Bun used the cent-rounded gain and unit cost.",
       "operationId": "getPortfolioSummary",
       "method": "GET",
       "path": "/api/info/portfolio-summary?active=false",
@@ -509,7 +511,7 @@
               "originalCurrency": "USD",
               "nativeCurrentPrice": 120,
               "nativeAvgCostBasis": 120,
-              "unrealizedGainPercent": 0,
+              "unrealizedGainPercent": 0.000909454690967296,
               "estimatedMonthlyRent": 0,
               "totalUnits": 2,
               "currentPrice": 109.96,
@@ -1100,6 +1102,7 @@
       }
     },
     {
+      "swift_divergence": "Astra audit-102 #32: Swift divides the unrounded unrealized gain by the unrounded cost of the held units; Bun used the cent-rounded gain and unit cost.",
       "operationId": "getPortfolioSummary",
       "method": "GET",
       "path": "/api/info/portfolio-summary?target_currency=USD",
@@ -1248,7 +1251,7 @@
               "originalCurrency": "EUR",
               "nativeCurrentPrice": 50,
               "nativeAvgCostBasis": 45,
-              "unrealizedGainPercent": 11.112807982081042,
+              "unrealizedGainPercent": 11.112237777777786,
               "estimatedMonthlyRent": 0,
               "totalUnits": 8,
               "currentPrice": 54.57,

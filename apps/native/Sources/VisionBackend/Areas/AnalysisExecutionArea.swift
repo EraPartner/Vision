@@ -32,7 +32,13 @@ enum AnalysisExecutionArea {
         backend.serve(OpenAPIOperations.RunSavedAnalysis.self) { request in
             let id = try SavedAnalysesArea.pathId(request)
             return try await database.run { session in
-                HandlerResult(data: try SavedAnalysisRuns.run(session, id: id))
+                // The route's `inputError` catch: a failed run answers its cause, not a bare
+                // server error (Astra audit-102 #64).
+                do {
+                    return HandlerResult(data: try SavedAnalysisRuns.run(session, id: id))
+                } catch {
+                    throw inputError(error)
+                }
             }
         }
     }
@@ -107,6 +113,7 @@ enum AnalysisExecutionArea {
     /// `inputError`: a service error the route answers as an invalid analysis request.
     /// An error that already carries its HTTP status and code (an `AppError`) keeps them.
     static func inputError(_ error: any Error) -> any Error {
+        if let tagged = error as? SavedAnalysisRuns.TaggedRunFailure { return inputError(tagged.cause) }
         if error is BackendHTTPError { return error }
         let failure = failure(error)
         if isServerFault(failure) { return error }
@@ -127,8 +134,8 @@ enum AnalysisExecutionArea {
         }
         let mode = object["mode"]?.stringValue ?? "sql"
         let requestId = optionalString(object, "requestId")
-        let limit = optionalNumber(object, "limit")
-        let offset = optionalNumber(object, "offset")
+        let limit = try optionalNumber(object, "limit")
+        let offset = try optionalNumber(object, "offset")
         let workbench = optionalLooseObject(object, "workbench")
         let scenarioModel = optionalLooseObject(object, "scenarioModel")
         let formulaModel = optionalLooseObject(object, "formulaModel")
@@ -379,8 +386,15 @@ enum AnalysisExecutionArea {
         if primaryKey.isEmpty {
             throw BackendHTTPError.validation("Drill-through dataset has no fields")
         }
-        let groups = plan["groups"]?.arrayValue?.compactMap(\.stringValue) ?? []
-        var filters = (plan["filters"]?.arrayValue ?? []).compactMap(\.objectValue)
+        // A malformed group or filter is refused: dropping it broadened the drill-through
+        // (Astra audit-102 #59).
+        let groups = try stringList(plan["groups"], "plan.groups") ?? []
+        let planFilters = plan["filters"]?.arrayValue ?? []
+        for (index, item) in planFilters.enumerated() where item.objectValue == nil {
+            throw BackendHTTPError.validation(
+                "plan.filters.\(index): Invalid input: expected object, received \(item.validationTypeName)")
+        }
+        var filters = planFilters.compactMap(\.objectValue)
         for fieldId in groups {
             var filter = WireObject()
             filter["fieldId"] = .string(fieldId)
@@ -406,7 +420,14 @@ enum AnalysisExecutionArea {
         drillPlan["measures"] = .array([])
         drillPlan["orderBy"] = .array([.object(WireObject([("id", .string(primaryKey)), ("direction", .string("asc"))]))])
         drillPlan["limit"] = .int(100)
-        let compiled = try VisualCompiler.compile(.object(drillPlan))
+        // A field the catalog no longer has answers as the request's error, not a 500
+        // (Astra audit-102 #60).
+        let compiled: VisualCompiler.Compiled
+        do {
+            compiled = try VisualCompiler.compile(.object(drillPlan))
+        } catch {
+            throw inputError(error)
+        }
         let result: WireObject
         if AnalysisFinancialDatasets.isFinancialDataset(datasetId) {
             result = try inputErrorCaught {
@@ -511,6 +532,11 @@ enum AnalysisExecutionArea {
             throw SavedAnalysesArea.analysisError(400, "Unsupported pivot dataset")
         }
         let config = optionalLooseObject(object, "config")
+        // The schema's string lists: a malformed axis is refused, not read as no grouping
+        // (Astra audit-102 #58).
+        for key in ["rows", "columns", "values"] {
+            _ = try stringList(config?[key], "config.\(key)")
+        }
         let requestId = optionalString(object, "requestId")
         do {
             return try AnalysisPivot.execute(session, plan: plan, config: config, requestId: requestId)
@@ -528,10 +554,13 @@ enum AnalysisExecutionArea {
     }
 
     /// A number the options read; `null` counts as absent.
-    private static func optionalNumber(_ object: WireObject, _ key: String) -> Double? {
+    /// `z.number().optional()`: another kind is refused, not read as absent, so a string
+    /// limit no longer became the 500-row default (Astra audit-102 #57).
+    private static func optionalNumber(_ object: WireObject, _ key: String) throws -> Double? {
         guard let value = object[key], value != .null else { return nil }
         if case .number(let number) = value { return number }
-        return nil
+        throw BackendHTTPError.validation(
+            "\(key): Invalid input: expected number, received \(value.validationTypeName)")
     }
 
     /// A loose object the pipeline reads: any value passes, only the kind is checked.

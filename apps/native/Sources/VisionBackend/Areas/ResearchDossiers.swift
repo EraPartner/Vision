@@ -72,7 +72,15 @@ enum ResearchDossiersArea {
                     || (65...70).contains(byte)
                 else { return false }
             }
-            return true
+            // zod's version 1-8 and RFC variant nibbles, or the nil and max UUIDs (Astra
+            // audit-102 #81).
+            let lowered = text.lowercased()
+            if lowered == "00000000-0000-0000-0000-000000000000"  // lint:allow string-literal-compare the nil UUID zod accepts
+                || lowered == "ffffffff-ffff-ffff-ffff-ffffffffffff"  // lint:allow string-literal-compare the max UUID zod accepts
+            {
+                return text == lowered
+            }
+            return (49...56).contains(bytes[14]) && [56, 57, 97, 98, 65, 66].contains(bytes[19])
         }])
 
     /// `z.number().int().positive()`.
@@ -192,12 +200,17 @@ enum ResearchDossiersArea {
         func digits(_ range: ClosedRange<Int>) -> Bool {
             range.allSatisfy { (48...57).contains(bytes[$0]) }
         }
+        // Two digits read as a number, within zod's ranges: an hour 0-23, a minute or second
+        // 0-59, so `25:61` is not a time (Astra audit-102 #80).
+        func number(_ at: Int) -> Int { Int(bytes[at] - 48) * 10 + Int(bytes[at + 1] - 48) }
         guard bytes.count >= 17, dayPattern(String(decoding: bytes[0...9], as: UTF8.self)),
-            bytes[10] == 84, digits(11...12), bytes[13] == 58, digits(14...15)
+            bytes[10] == 84, digits(11...12), bytes[13] == 58, digits(14...15),
+            number(11) <= 23, number(14) <= 59,
+            (try? CalendarDays.epochDay(String(decoding: bytes[0...9], as: UTF8.self))) != nil
         else { return false }
         var index = 16
         if index < bytes.count, bytes[index] == 58 {
-            guard index + 2 < bytes.count, digits(index + 1...index + 2) else { return false }
+            guard index + 2 < bytes.count, digits(index + 1...index + 2), number(index + 1) <= 59 else { return false }
             index += 3
             if index < bytes.count, bytes[index] == 46 {
                 // The fraction after the dot: one digit or more.
@@ -213,7 +226,8 @@ enum ResearchDossiersArea {
         let remaining = bytes.count - index
         if remaining == 1 { return bytes[index] == 90 }
         guard remaining == 6, bytes[index] == 43 || bytes[index] == 45,
-            bytes[index + 3] == 58, digits(index + 1...index + 2), digits(index + 4...index + 5)
+            bytes[index + 3] == 58, digits(index + 1...index + 2), digits(index + 4...index + 5),
+            number(index + 1) <= 23, number(index + 4) <= 59
         else { return false }
         return true
     }

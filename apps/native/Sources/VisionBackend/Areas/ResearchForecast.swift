@@ -154,10 +154,22 @@ enum ResearchForecastArea {
         let today = try await stack.database.run { session in session.today() }
         // The forward view is fetched up front for every eligible holding, as the projection's
         // per-holding enrichment needs it; the pure core stays synchronous over the answers.
+        // Only what the projection reads is fetched: nothing when it will answer unavailable
+        // (no value or too little history), and only the largest holdings it keeps (Astra
+        // audit-102 #74).
         var providerData: [String: PortfolioProjection.ProviderData] = [:]
         let blend = number(input.forwardBlend) ?? 0
-        if (blend.isFinite ? blend : 0) > 0 {
-            for holding in summary.holdings where holding.currentValue > 0 {
+        let (history, _) = PortfolioProjection.flowAdjustedLogReturns(
+            snapshots.map(\.value), invested: snapshots.map(\.invested))
+        let projects = summary.totalPortfolioValue > 0 && history.count >= 2
+        if (blend.isFinite ? blend : 0) > 0, projects {
+            let ranked = summary.holdings.enumerated().filter { $0.element.currentValue > 0 }
+                .sorted {
+                    $0.element.currentValue != $1.element.currentValue
+                        ? $0.element.currentValue > $1.element.currentValue : $0.offset < $1.offset
+                }
+                .prefix(PortfolioProjection.maximumForwardHoldings).map(\.element)
+            for holding in ranked {
                 guard let symbol = holding.symbol, !symbol.isEmpty,
                     PortfolioProjection.forwardEligible.contains(
                         UnicodeCase.lowercased(holding.assetClass ?? ""))

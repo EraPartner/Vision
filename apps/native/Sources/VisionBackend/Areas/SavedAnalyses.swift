@@ -286,7 +286,8 @@ extension SavedAnalysesArea {
         fields.name = name
         fields.workspace = try workspaceField(keys)
         fields.querySpec = try querySpecField(keys)
-        fields.parameters = keys["parameters"]
+        try checkFieldKinds(keys)
+        fields.parameters = withFinancialPlan(keys["parameters"], fields.querySpec)
         fields.charts = keys["charts"]
         fields.sourceReferences = keys["sourceReferences"]
         fields.refreshMode = keys["refreshMode"]?.stringValue
@@ -311,7 +312,8 @@ extension SavedAnalysesArea {
         }
         if keys["workspace"] != nil { fields.workspace = try workspaceField(keys) }
         fields.querySpec = try querySpecField(keys)
-        fields.parameters = keys["parameters"]
+        try checkFieldKinds(keys)
+        fields.parameters = withFinancialPlan(keys["parameters"], fields.querySpec)
         fields.charts = keys["charts"]
         fields.sourceReferences = keys["sourceReferences"]
         fields.refreshMode = keys["refreshMode"]?.stringValue
@@ -320,6 +322,45 @@ extension SavedAnalysesArea {
         fields.assumptionValues = keys["assumptionValues"]
         fields.expectedVersion = keys["expectedVersion"]
         return fields
+    }
+
+    /// The financial plan keys a visual `querySpec.plan` carries, copied into
+    /// `parameters.financialPlan` (whose own keys win): the stored definition keeps only the
+    /// compiled source, so a range written only in the plan was lost at the next run (Astra
+    /// audit-102 #63). Swift only.
+    static func withFinancialPlan(_ parameters: WireValue?, _ querySpec: WireValue) -> WireValue? {
+        guard querySpec.objectValue?["mode"]?.stringValue == "visual",  // lint:allow string-literal-compare the TypeScript contract's own saved-analysis mode spelling
+            let plan = querySpec.objectValue?["plan"]?.objectValue,
+            AnalysisFinancialDatasets.isFinancialDataset(plan["datasetId"]?.stringValue)
+        else { return parameters }
+        var financial = WireObject()
+        for key in ["reportingCurrency", "from", "to", "symbol", "range", "costBasisMethod"] {
+            if let value = plan[key], value != .null { financial[key] = value }
+        }
+        guard !financial.entries.isEmpty else { return parameters }
+        var object = parameters?.objectValue ?? WireObject()
+        for (key, value) in object["financialPlan"]?.objectValue?.entries ?? [] { financial[key] = value }
+        object["financialPlan"] = .object(financial)
+        return .object(object)
+    }
+
+    /// `savedAnalysisFieldsShape`'s kinds: a wrongly typed chart list, reference list,
+    /// parameter object or formula field is refused instead of saved (Astra audit-102 #66).
+    /// Null stays absent, as the Swift routes always read it.
+    private static func checkFieldKinds(_ keys: WireObject) throws {
+        func check(_ key: String, _ expected: String, _ matches: (WireValue) -> Bool) throws {
+            guard let value = keys[key], value != .null, !matches(value) else { return }
+            throw routeValidation(key, "Invalid input: expected \(expected), received \(value.validationTypeName)")
+        }
+        try check("parameters", "record") { $0.objectValue != nil }
+        try check("charts", "array") { $0.arrayValue != nil }
+        try check("sourceReferences", "array") { $0.arrayValue != nil }
+        try check("formulas", "array") { $0.arrayValue != nil }
+        try check("assumptions", "array") { $0.arrayValue != nil }
+        try check("assumptionValues", "record") { $0.objectValue != nil }
+        if let mode = keys["refreshMode"], mode != .null, mode != .string("live"), mode != .string("frozen") {
+            throw routeValidation("refreshMode", "Invalid option: expected one of \"live\"|\"frozen\"")
+        }
     }
 
     /// The zod type name of a missing or wrongly typed required field.
@@ -633,9 +674,14 @@ extension SavedAnalysesArea {
             restored["definitionVersion"] = .int(next)
             var stateObject = WireObject()
             for (key, value) in (state.objectValue?.entries ?? []) { stateObject[key] = value }
-            let stateParameters = stateObject["parameters"] ?? current.parameters
-            let stateCharts = stateObject["charts"] ?? current.charts
-            let stateReferences = stateObject["sourceReferences"] ?? current.sourceReferences
+            // `state.charts ?? current.charts`: an explicit null is absent too, so restoring a
+            // version that recorded null keeps the current charts (Astra audit-102 #67).
+            func recorded(_ key: String) -> WireValue? {
+                stateObject[key].flatMap { $0 == .null ? nil : $0 }
+            }
+            let stateParameters = recorded("parameters") ?? current.parameters
+            let stateCharts = recorded("charts") ?? current.charts
+            let stateReferences = recorded("sourceReferences") ?? current.sourceReferences
             let stateRefreshMode = stateObject["refreshMode"]?.stringValue ?? current.refreshMode
             try session.write(
                 """

@@ -6590,7 +6590,7 @@
                 {
                   "id": "6",
                   "row_index": 1,
-                  "status": "matched",
+                  "status": "error",
                   "route": "portfolio",
                   "tx_date": "2026-09-01",
                   "type": "buy",
@@ -6606,7 +6606,7 @@
                   "fx_rate_to_eur": null,
                   "note": null,
                   "match_source": null,
-                  "error_message": null,
+                  "error_message": "unresolved instrument — pick or create a holding",
                   "user_override_investment_id": null
                 }
               ],
@@ -6718,11 +6718,12 @@
           "totals": {
             "symbol": 0,
             "name_exact": 1,
-            "unresolved": 3,
-            "error": 0
+            "unresolved": 2,
+            "error": 1
           }
         }
-      }
+      },
+      "swift_divergence": "Astra audit-102 #101: clearing the override on a row the matcher never resolved puts it back to the unresolved-instrument error (batch rows_error +1); Bun left it matched with no holding."
     },
     {
       "operationId": "portfolioImportRowInvestmentOverride",
@@ -6981,7 +6982,7 @@
               "rows_total": 4,
               "rows_imported": 0,
               "rows_duplicate": 0,
-              "rows_error": 0,
+              "rows_error": 1,
               "error_summary": null,
               "started_at": "2026-09-05T10:00:00.000Z",
               "completed_at": null
@@ -7008,7 +7009,8 @@
           "limit": 50,
           "offset": 0
         }
-      }
+      },
+      "swift_divergence": "Astra audit-102 #101: clearing the override on a row the matcher never resolved puts it back to the unresolved-instrument error (batch rows_error +1); Bun left it matched with no holding."
     },
     {
       "operationId": "previewPortfolioImportBatch",
@@ -7737,7 +7739,7 @@
                 {
                   "id": "6",
                   "row_index": 1,
-                  "status": "matched",
+                  "status": "error",
                   "route": "portfolio",
                   "tx_date": "2026-09-01",
                   "type": "buy",
@@ -7753,7 +7755,7 @@
                   "fx_rate_to_eur": null,
                   "note": null,
                   "match_source": null,
-                  "error_message": null,
+                  "error_message": "unresolved instrument — pick or create a holding",
                   "user_override_investment_id": null
                 }
               ],
@@ -7865,11 +7867,12 @@
           "totals": {
             "symbol": 0,
             "name_exact": 1,
-            "unresolved": 3,
-            "error": 0
+            "unresolved": 2,
+            "error": 1
           }
         }
-      }
+      },
+      "swift_divergence": "Astra audit-102 #101: clearing the override on a row the matcher never resolved puts it back to the unresolved-instrument error (batch rows_error +1); Bun left it matched with no holding."
     },
     {
       "operationId": "portfolioImportRowsInvestmentOverride",
@@ -8084,12 +8087,13 @@
           "rows_total": 4,
           "rows_imported": 0,
           "rows_duplicate": 0,
-          "rows_error": 0,
+          "rows_error": 1,
           "error_summary": null,
           "started_at": "2026-09-05T10:00:00.000Z",
           "completed_at": null
         }
-      }
+      },
+      "swift_divergence": "Astra audit-102 #101: clearing the override on a row the matcher never resolved puts it back to the unresolved-instrument error (batch rows_error +1); Bun left it matched with no holding."
     },
     {
       "operationId": "portfolioImportRowInvestmentOverride",
@@ -8295,12 +8299,13 @@
           "rows_total": 4,
           "rows_imported": 0,
           "rows_duplicate": 0,
-          "rows_error": 0,
+          "rows_error": 1,
           "error_summary": null,
           "started_at": "2026-09-05T10:00:00.000Z",
           "completed_at": null
         }
-      }
+      },
+      "swift_divergence": "Astra audit-102 #101: clearing the override on a row the matcher never resolved puts it back to the unresolved-instrument error (batch rows_error +1); Bun left it matched with no holding."
     },
     {
       "operationId": "portfolioImportRowsInvestmentOverride",
@@ -8722,12 +8727,13 @@
           "rows_total": 4,
           "rows_imported": 0,
           "rows_duplicate": 0,
-          "rows_error": 0,
+          "rows_error": 1,
           "error_summary": null,
           "started_at": "2026-09-05T10:00:00.000Z",
           "completed_at": null
         }
-      }
+      },
+      "swift_divergence": "Astra audit-102 #101: clearing the override on a row the matcher never resolved puts it back to the unresolved-instrument error (batch rows_error +1); Bun left it matched with no holding."
     },
     {
       "operationId": "portfolioImportRowsInvestmentOverride",
@@ -9676,12 +9682,13 @@
           "rows_total": 4,
           "rows_imported": 0,
           "rows_duplicate": 0,
-          "rows_error": 0,
+          "rows_error": 1,
           "error_summary": null,
           "started_at": "2026-09-05T10:00:00.000Z",
           "completed_at": null
         }
-      }
+      },
+      "swift_divergence": "Astra audit-102 #101: clearing the override on a row the matcher never resolved puts it back to the unresolved-instrument error (batch rows_error +1); Bun left it matched with no holding."
     },
     {
       "operationId": "portfolioImportRowsInvestmentOverride",
@@ -9772,12 +9779,13 @@
           "rows_total": 4,
           "rows_imported": 0,
           "rows_duplicate": 0,
-          "rows_error": 0,
+          "rows_error": 1,
           "error_summary": null,
           "started_at": "2026-09-05T10:00:00.000Z",
           "completed_at": null
         }
-      }
+      },
+      "swift_divergence": "Astra audit-102 #101: clearing the override on a row the matcher never resolved puts it back to the unresolved-instrument error (batch rows_error +1); Bun left it matched with no holding."
     },
     {
       "operationId": "portfolioImportRowInvestmentOverride",
@@ -9814,12 +9822,13 @@
           "rows_total": 4,
           "rows_imported": 0,
           "rows_duplicate": 0,
-          "rows_error": 0,
+          "rows_error": 1,
           "error_summary": null,
           "started_at": "2026-09-05T10:00:00.000Z",
           "completed_at": null
         }
-      }
+      },
+      "swift_divergence": "Astra audit-102 #101: clearing the override on a row the matcher never resolved puts it back to the unresolved-instrument error (batch rows_error +1); Bun left it matched with no holding."
     },
     {
       "operationId": "portfolioImportRowInvestmentOverride",
@@ -10006,7 +10015,7 @@
       "path": "/api/portfolio/import/batches/1e3/rows/investment-override",
       "body": {
         "row_ids": [
-          1e-7
+          1e-07
         ],
         "create_new": true
       },
@@ -10438,12 +10447,13 @@
           "rows_total": 4,
           "rows_imported": 0,
           "rows_duplicate": 0,
-          "rows_error": 0,
+          "rows_error": 1,
           "error_summary": null,
           "started_at": "2026-09-05T10:00:00.000Z",
           "completed_at": null
         }
-      }
+      },
+      "swift_divergence": "Astra audit-102 #101: clearing the override on a row the matcher never resolved puts it back to the unresolved-instrument error (batch rows_error +1); Bun left it matched with no holding."
     },
     {
       "operationId": "portfolioImportRowInvestmentOverride",
@@ -10755,12 +10765,13 @@
           "rows_total": 4,
           "rows_imported": 0,
           "rows_duplicate": 0,
-          "rows_error": 0,
+          "rows_error": 1,
           "error_summary": null,
           "started_at": "2026-09-05T10:00:00.000Z",
           "completed_at": null
         }
-      }
+      },
+      "swift_divergence": "Astra audit-102 #101: clearing the override on a row the matcher never resolved puts it back to the unresolved-instrument error (batch rows_error +1); Bun left it matched with no holding."
     },
     {
       "operationId": "portfolioImportRowsInvestmentOverride",
@@ -10834,12 +10845,13 @@
           "rows_total": 4,
           "rows_imported": 0,
           "rows_duplicate": 0,
-          "rows_error": 0,
+          "rows_error": 1,
           "error_summary": null,
           "started_at": "2026-09-05T10:00:00.000Z",
           "completed_at": null
         }
-      }
+      },
+      "swift_divergence": "Astra audit-102 #101: clearing the override on a row the matcher never resolved puts it back to the unresolved-instrument error (batch rows_error +1); Bun left it matched with no holding."
     },
     {
       "operationId": "portfolioImportRowInvestmentOverride",
@@ -11128,12 +11140,13 @@
           "rows_total": 4,
           "rows_imported": 0,
           "rows_duplicate": 0,
-          "rows_error": 0,
+          "rows_error": 1,
           "error_summary": null,
           "started_at": "2026-09-05T10:00:00.000Z",
           "completed_at": null
         }
-      }
+      },
+      "swift_divergence": "Astra audit-102 #101: clearing the override on a row the matcher never resolved puts it back to the unresolved-instrument error (batch rows_error +1); Bun left it matched with no holding."
     },
     {
       "operationId": "portfolioImportRowsInvestmentOverride",
@@ -11147,7 +11160,7 @@
         ],
         "create_new": [
           "",
-          1e-7,
+          1e-07,
           "100"
         ]
       },
@@ -11598,7 +11611,7 @@
                 {
                   "id": "6",
                   "row_index": 1,
-                  "status": "matched",
+                  "status": "error",
                   "route": "portfolio",
                   "tx_date": "2026-09-01",
                   "type": "buy",
@@ -11614,7 +11627,7 @@
                   "fx_rate_to_eur": null,
                   "note": null,
                   "match_source": null,
-                  "error_message": null,
+                  "error_message": "unresolved instrument — pick or create a holding",
                   "user_override_investment_id": null
                 }
               ],
@@ -11726,11 +11739,12 @@
           "totals": {
             "symbol": 0,
             "name_exact": 1,
-            "unresolved": 3,
-            "error": 0
+            "unresolved": 2,
+            "error": 1
           }
         }
-      }
+      },
+      "swift_divergence": "Astra audit-102 #101: clearing the override on a row the matcher never resolved puts it back to the unresolved-instrument error (batch rows_error +1); Bun left it matched with no holding."
     },
     {
       "operationId": "portfolioImportRowInvestmentOverride",
@@ -11798,12 +11812,13 @@
           "rows_total": 4,
           "rows_imported": 0,
           "rows_duplicate": 0,
-          "rows_error": 0,
+          "rows_error": 1,
           "error_summary": null,
           "started_at": "2026-09-05T10:00:00.000Z",
           "completed_at": null
         }
-      }
+      },
+      "swift_divergence": "Astra audit-102 #101: clearing the override on a row the matcher never resolved puts it back to the unresolved-instrument error (batch rows_error +1); Bun left it matched with no holding."
     },
     {
       "operationId": "previewPortfolioImportBatch",
@@ -11857,12 +11872,13 @@
           "rows_total": 4,
           "rows_imported": 0,
           "rows_duplicate": 0,
-          "rows_error": 0,
+          "rows_error": 1,
           "error_summary": null,
           "started_at": "2026-09-05T10:00:00.000Z",
           "completed_at": null
         }
-      }
+      },
+      "swift_divergence": "Astra audit-102 #101: clearing the override on a row the matcher never resolved puts it back to the unresolved-instrument error (batch rows_error +1); Bun left it matched with no holding."
     },
     {
       "operationId": "portfolioImportRowsInvestmentOverride",
@@ -13159,12 +13175,13 @@
           "rows_total": 4,
           "rows_imported": 0,
           "rows_duplicate": 0,
-          "rows_error": 0,
+          "rows_error": 1,
           "error_summary": null,
           "started_at": "2026-09-05T10:00:00.000Z",
           "completed_at": null
         }
-      }
+      },
+      "swift_divergence": "Astra audit-102 #101: clearing the override on a row the matcher never resolved puts it back to the unresolved-instrument error (batch rows_error +1); Bun left it matched with no holding."
     },
     {
       "operationId": "portfolioImportRowInvestmentOverride",
@@ -13836,12 +13853,13 @@
           "rows_total": 4,
           "rows_imported": 0,
           "rows_duplicate": 0,
-          "rows_error": 0,
+          "rows_error": 1,
           "error_summary": null,
           "started_at": "2026-09-05T10:00:00.000Z",
           "completed_at": null
         }
-      }
+      },
+      "swift_divergence": "Astra audit-102 #101: clearing the override on a row the matcher never resolved puts it back to the unresolved-instrument error (batch rows_error +1); Bun left it matched with no holding."
     },
     {
       "operationId": "portfolioImportRowInvestmentOverride",
@@ -14242,12 +14260,13 @@
           "rows_total": 4,
           "rows_imported": 0,
           "rows_duplicate": 0,
-          "rows_error": 0,
+          "rows_error": 1,
           "error_summary": null,
           "started_at": "2026-09-05T10:00:00.000Z",
           "completed_at": null
         }
-      }
+      },
+      "swift_divergence": "Astra audit-102 #101: clearing the override on a row the matcher never resolved puts it back to the unresolved-instrument error (batch rows_error +1); Bun left it matched with no holding."
     },
     {
       "operationId": "portfolioImportRowInvestmentOverride",
@@ -14536,12 +14555,13 @@
           "rows_total": 4,
           "rows_imported": 0,
           "rows_duplicate": 0,
-          "rows_error": 0,
+          "rows_error": 1,
           "error_summary": null,
           "started_at": "2026-09-05T10:00:00.000Z",
           "completed_at": null
         }
-      }
+      },
+      "swift_divergence": "Astra audit-102 #101: clearing the override on a row the matcher never resolved puts it back to the unresolved-instrument error (batch rows_error +1); Bun left it matched with no holding."
     },
     {
       "operationId": "previewPortfolioImportBatch",
@@ -14948,12 +14968,13 @@
           "rows_total": 4,
           "rows_imported": 0,
           "rows_duplicate": 0,
-          "rows_error": 0,
+          "rows_error": 1,
           "error_summary": null,
           "started_at": "2026-09-05T10:00:00.000Z",
           "completed_at": null
         }
-      }
+      },
+      "swift_divergence": "Astra audit-102 #101: clearing the override on a row the matcher never resolved puts it back to the unresolved-instrument error (batch rows_error +1); Bun left it matched with no holding."
     },
     {
       "operationId": "portfolioImportRowsInvestmentOverride",
@@ -15099,12 +15120,13 @@
           "rows_total": 4,
           "rows_imported": 0,
           "rows_duplicate": 0,
-          "rows_error": 0,
+          "rows_error": 1,
           "error_summary": null,
           "started_at": "2026-09-05T10:00:00.000Z",
           "completed_at": null
         }
-      }
+      },
+      "swift_divergence": "Astra audit-102 #101: clearing the override on a row the matcher never resolved puts it back to the unresolved-instrument error (batch rows_error +1); Bun left it matched with no holding."
     },
     {
       "operationId": "portfolioImportRowInvestmentOverride",
@@ -15147,7 +15169,7 @@
                 {
                   "id": "6",
                   "row_index": 1,
-                  "status": "matched",
+                  "status": "error",
                   "route": "portfolio",
                   "tx_date": "2026-09-01",
                   "type": "buy",
@@ -15163,7 +15185,7 @@
                   "fx_rate_to_eur": null,
                   "note": null,
                   "match_source": null,
-                  "error_message": null,
+                  "error_message": "unresolved instrument — pick or create a holding",
                   "user_override_investment_id": null
                 }
               ],
@@ -15275,11 +15297,12 @@
           "totals": {
             "symbol": 0,
             "name_exact": 1,
-            "unresolved": 3,
-            "error": 0
+            "unresolved": 2,
+            "error": 1
           }
         }
-      }
+      },
+      "swift_divergence": "Astra audit-102 #101: clearing the override on a row the matcher never resolved puts it back to the unresolved-instrument error (batch rows_error +1); Bun left it matched with no holding."
     },
     {
       "operationId": "previewPortfolioImportBatch",
@@ -15479,12 +15502,13 @@
           "rows_total": 4,
           "rows_imported": 0,
           "rows_duplicate": 0,
-          "rows_error": 0,
+          "rows_error": 1,
           "error_summary": null,
           "started_at": "2026-09-05T10:00:00.000Z",
           "completed_at": null
         }
-      }
+      },
+      "swift_divergence": "Astra audit-102 #101: clearing the override on a row the matcher never resolved puts it back to the unresolved-instrument error (batch rows_error +1); Bun left it matched with no holding."
     },
     {
       "operationId": "portfolioImportRowsInvestmentOverride",
@@ -15621,12 +15645,13 @@
           "rows_total": 4,
           "rows_imported": 0,
           "rows_duplicate": 0,
-          "rows_error": 0,
+          "rows_error": 1,
           "error_summary": null,
           "started_at": "2026-09-05T10:00:00.000Z",
           "completed_at": null
         }
-      }
+      },
+      "swift_divergence": "Astra audit-102 #101: clearing the override on a row the matcher never resolved puts it back to the unresolved-instrument error (batch rows_error +1); Bun left it matched with no holding."
     },
     {
       "operationId": "portfolioImportRowInvestmentOverride",
@@ -16152,12 +16177,13 @@
           "rows_total": 4,
           "rows_imported": 0,
           "rows_duplicate": 0,
-          "rows_error": 0,
+          "rows_error": 1,
           "error_summary": null,
           "started_at": "2026-09-05T10:00:00.000Z",
           "completed_at": null
         }
-      }
+      },
+      "swift_divergence": "Astra audit-102 #101: clearing the override on a row the matcher never resolved puts it back to the unresolved-instrument error (batch rows_error +1); Bun left it matched with no holding."
     },
     {
       "operationId": "portfolioImportRowInvestmentOverride",
@@ -16232,7 +16258,7 @@
                 {
                   "id": "6",
                   "row_index": 1,
-                  "status": "matched",
+                  "status": "error",
                   "route": "portfolio",
                   "tx_date": "2026-09-01",
                   "type": "buy",
@@ -16248,7 +16274,7 @@
                   "fx_rate_to_eur": null,
                   "note": null,
                   "match_source": null,
-                  "error_message": null,
+                  "error_message": "unresolved instrument — pick or create a holding",
                   "user_override_investment_id": null
                 }
               ],
@@ -16360,11 +16386,12 @@
           "totals": {
             "symbol": 0,
             "name_exact": 1,
-            "unresolved": 3,
-            "error": 0
+            "unresolved": 2,
+            "error": 1
           }
         }
-      }
+      },
+      "swift_divergence": "Astra audit-102 #101: clearing the override on a row the matcher never resolved puts it back to the unresolved-instrument error (batch rows_error +1); Bun left it matched with no holding."
     }
   ]
 }

@@ -202,12 +202,15 @@ extension AggregationsArea {
         return converted
     }
 
-    /// Whether the historical index itself carries the row's day (the fallback the conversion
-    /// contract reports is a latest-rate conversion of a day the index does not cover).
+    /// Whether the historical index itself carries the row's day for both sides of the
+    /// conversion: `fromResolved.fellBack || toResolved.fellBack`, so a reporting currency
+    /// that converted at its latest rate is disclosed too (Astra audit-102 #44).
     private static func hasHistoricalRate(_ converter: RateConverter, _ currency: String, _ day: String) -> Bool {
         let from = AccountsArea.storedCurrencyCode(currency)
-        if from == "EUR" || from == converter.target { return true }  // lint:allow string-literal-compare the fixed base currency of the FX index
-        return PricesArea.findRate(converter.index, from, day) != nil
+        if from == converter.target { return true }
+        return [from, converter.target].allSatisfy { side in
+            side == "EUR" || PricesArea.findRate(converter.index, side, day) != nil  // lint:allow string-literal-compare the fixed base currency of the FX index
+        }
     }
 
     /// `roundMoney(value)`: the cents rounding of `lib/money.ts`, from a double.

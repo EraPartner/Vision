@@ -217,7 +217,9 @@ enum PortfolioImportProbeArea {
                 let accountColumn =
                     signature.source == "kinesis" ? "HIN" : signature.source == "saxo" ? "Rekening-ID" : ""  // lint:allow string-literal-compare a detection source
                 var identities: [String] = []
-                if let accountIndex = header.firstIndex(of: accountColumn) {
+                // Nexo and Nexo Pro name no account column: an unnamed column is not one, so
+                // its cells cannot pick a brokerage by name (Astra report 9 #24).
+                if !accountColumn.isEmpty, let accountIndex = header.firstIndex(of: accountColumn) {
                     for record in records.dropFirst(index + 1) {
                         let value = cell(accountIndex < record.count ? record[accountIndex] : nil)
                         if !value.isEmpty, !identities.contains(value) { identities.append(value) }

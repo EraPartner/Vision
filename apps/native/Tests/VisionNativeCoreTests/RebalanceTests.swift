@@ -231,6 +231,27 @@ struct RebalanceModelTests {
         await dollar.load(route: route, settings: .init(defaultCurrency: "USD"))
         #expect(dollar.draft.capEnabled && dollar.draft.cap.isEmpty)
     }
+    /// Astra report 11 #7: a cap that cannot be converted for want of a rate is held: compute
+    /// waits for a cap and saving keeps the stored cap and its currency.
+    @Test func anUnconvertibleCapIsKeptNotDropped() async throws {
+        let service = try RebalanceFixtureService()
+        let route = DestinationURL.Link(raw: "/portfolio/rebalance?source=plan%3Afirst")!
+        let euro = RebalanceModel(service: service)
+        await euro.load(route: route, settings: .defaults)
+        await euro.savePlan()
+        let dollar = RebalanceModel(service: service)
+        await dollar.load(route: route, settings: .init(defaultCurrency: "USD"))
+        let held = try #require(dollar.heldCap)
+        #expect(held.amount == 250 && held.currency == "EUR")
+        let count = await service.requests.count
+        await dollar.compute()
+        #expect(dollar.errorKey == "rebalance.editor.capHeld")
+        #expect(await service.requests.count == count)
+        dollar.updateDraft { $0.name = "Renamed" }
+        await dollar.savePlan()
+        let saved = try #require(await service.writes.last?.plans.first)
+        #expect(saved.cashCap == 250 && saved.cashCapCurrency == "EUR")
+    }
     @Test func editedWeightsInvalidateInFlightResultsButRenamingDoesNot() async throws {
         let service = try RebalanceFixtureService()
         let model = RebalanceModel(service: service)

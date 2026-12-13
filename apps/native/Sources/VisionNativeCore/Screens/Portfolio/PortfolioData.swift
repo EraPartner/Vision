@@ -244,7 +244,10 @@ public struct PortfolioHolding: Decodable, Equatable, Sendable, Identifiable {
     /// This holding's figures per broker account, every contribution kind summed on the server.
     /// The broker filter reads these instead of adding `byAccount` rows.
     public let accountTotals: [OpenAPI.PortfolioSummaryAccountTotals]
-    public var isClosed: Bool { totalUnits <= 0 && currentValue == 0 }
+    /// Units held but no stored quote: the server reports no value or return for it and
+    /// leaves it out of the totals (Astra audit-102 #31).
+    public var valuationUnavailable = false
+    public var isClosed: Bool { totalUnits <= 0 && currentValue == 0 && !valuationUnavailable }
     /// A provider other than `manual`; an absent or empty provider is manual.
     public var hasLiveProvider: Bool {
         guard let provider = priceProvider, provider != .unknown("") else { return false }
@@ -314,7 +317,7 @@ public struct PortfolioHolding: Decodable, Equatable, Sendable, Identifiable {
         case byAccount = "byAccount"
         case transactionCount = "transactionCount"
         case summarySource, nativeCurrentPrice, nativeAvgCostBasis, unrealizedGainPercent, estimatedMonthlyRent
-        case monthlyRent, feesAndTaxes, propertyReturn, accountTotals
+        case monthlyRent, feesAndTaxes, propertyReturn, accountTotals, valuationUnavailable
     }
     public init(from decoder: any Decoder) throws {
         let values = try decoder.container(keyedBy: CodingKeys.self)
@@ -375,6 +378,7 @@ public struct PortfolioHolding: Decodable, Equatable, Sendable, Identifiable {
         propertyReturn = try values.portfolioDecimalIfPresent(forKey: .propertyReturn)
         accountTotals =
             try values.decodeIfPresent([OpenAPI.PortfolioSummaryAccountTotals].self, forKey: .accountTotals) ?? []
+        valuationUnavailable = try values.decodeIfPresent(Bool.self, forKey: .valuationUnavailable) ?? false
     }
 }
 

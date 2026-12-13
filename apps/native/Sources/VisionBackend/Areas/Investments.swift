@@ -267,8 +267,10 @@ enum InvestmentsArea {
         if let caches, options.limit.intValue >= 500, options.assetClass == nil, !options.active,
             options.offset.intValue == 0
         {
+            // Keyed by the limit: a 500-row page and a 1,000-row page are different answers
+            // (Astra report 9 #11).
             return try caches.investmentsList.resolve(
-                key: "default", ttlMs: 60_000,
+                key: "list:\(options.limit.intValue)", ttlMs: 60_000,
                 nowMs: session.currentInstant().ms, stamp: session.changeStamp()) {
                 try listUncached(session, options)
             }

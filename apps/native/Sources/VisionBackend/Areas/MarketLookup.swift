@@ -435,7 +435,7 @@ final class MarketLookupService: Sendable {
         func number(_ range: Range<Int>) -> Int {
             range.reduce(0) { $0 * 10 + Int(bytes[$1] - 48) }
         }
-        guard bytes.count == 10 || bytes.count == 20 || bytes.count == 24,
+        guard bytes.count >= 10,
             digits(0), digits(1), digits(2), digits(3), bytes[4] == 45,
             digits(5), digits(6), bytes[7] == 45, digits(8), digits(9)
         else { return nil }
@@ -443,21 +443,40 @@ final class MarketLookupService: Sendable {
             return Double(
                 CalendarDays.carriedEpochMilliseconds(year: number(0..<4), monthIndex: number(5..<7) - 1, day: number(8..<10)))
         }
-        guard bytes[10] == 84, digits(11), digits(12), bytes[13] == 58, digits(14), digits(15),
+        guard bytes.count >= 20, bytes[10] == 84, digits(11), digits(12), bytes[13] == 58, digits(14), digits(15),
             bytes[16] == 58, digits(17), digits(18)
         else { return nil }
+        var index = 19
         var millisecond = 0
-        if bytes.count == 24 {
-            guard bytes[19] == 46, digits(20), digits(21), digits(22), bytes[23] == 90 else { return nil }
-            millisecond = number(20..<23)
-        } else if bytes[19] != 90 {
+        if bytes[index] == 46 {
+            // A fraction of one digit or more; its first three are the milliseconds.
+            index += 1
+            let start = index
+            while index < bytes.count, digits(index) { index += 1 }
+            guard index > start else { return nil }
+            let fraction = Array(bytes[start..<min(index, start + 3)])
+            millisecond = fraction.reduce(0) { $0 * 10 + Int($1 - 48) }
+            for _ in fraction.count..<3 { millisecond *= 10 }
+        }
+        // `Z`, or an explicit `±HH:MM` offset, which `new Date` honours (Astra audit-102 #77).
+        var offsetMinutes = 0
+        if index == bytes.count - 1, bytes[index] == 90 {
+            offsetMinutes = 0
+        } else if index == bytes.count - 6, bytes[index] == 43 || bytes[index] == 45,
+            digits(index + 1), digits(index + 2), bytes[index + 3] == 58, digits(index + 4), digits(index + 5)
+        {
+            let hours = number(index + 1..<index + 3)
+            let minutes = number(index + 4..<index + 6)
+            guard hours <= 23, minutes <= 59 else { return nil }
+            offsetMinutes = (hours * 60 + minutes) * (bytes[index] == 43 ? 1 : -1)
+        } else {
             return nil
         }
         return Double(
             CalendarDays.carriedEpochMilliseconds(
                 year: number(0..<4), monthIndex: number(5..<7) - 1, day: number(8..<10),
                 hour: number(11..<13), minute: number(14..<16), second: number(17..<19))
-        ) + Double(millisecond)
+        ) + Double(millisecond) - Double(offsetMinutes * 60_000)
     }
 
     /// `getCachedQuote`: the cache hit, the shared in-flight fetch, or a fresh build. Only
@@ -474,8 +493,10 @@ final class MarketLookupService: Sendable {
             let task = Task<[String: JSONValue]?, Never> {
                 let quote = await self.buildQuote(symbol, basic: basic)
                 if let quote {
-                    self.quoteCache.withLock {
-                        $0[key] = (quote, now + MarketLookupArea.quoteCacheTtlMs)
+                    // Expired quotes are dropped on every write (Astra audit-102 #73).
+                    self.quoteCache.withLock { cache in
+                        cache = cache.filter { $0.value.expiresAt > now }
+                        cache[key] = (quote, now + MarketLookupArea.quoteCacheTtlMs)
                     }
                 }
                 self.inFlight.withLock { $0[key] = nil }
@@ -620,42 +641,57 @@ final class MarketLookupService: Sendable {
         return nil
     }
 
+    /// One symbol's search, shaped as `getNews` reads it; a failed search throws and the
+    /// symbol is dropped, as the settled promise filter does.
+    private static func newsItems(
+        yahoo: YahooClient, symbol: String, newsCount: Int
+    ) async throws -> [[String: JSONValue]] {
+        let payload = try await yahoo.search(query: symbol, quotesCount: 0, newsCount: newsCount)
+        guard let body = payload.objectValue else {
+            throw YahooError("Yahoo search returned no result")
+        }
+        var items: [[String: JSONValue]] = []
+        for entry in body["news"]?.arrayValue ?? [] {
+            guard let item = entry.objectValue else { continue }
+            var news: [String: JSONValue] = [
+                "publishedAt": Self.publishedAt(item["providerPublishTime"]),
+                "thumbnail": Self.pickBestThumbnail(item["thumbnail"]).map(JSONValue.string) ?? .null,
+                "relatedSymbols": .array([.string(symbol)]),
+            ]
+            if let title = Self.looseLeaf(item["title"])?.json { news["title"] = title }
+            if let link = Self.looseLeaf(item["link"])?.json { news["link"] = link }
+            if let publisher = Self.looseLeaf(item["publisher"])?.json {
+                news["publisher"] = publisher
+            }
+            items.append(news)
+        }
+        return items
+    }
+
     /// `getNews`: the deduplicated, newest-first feed of `GET /api/market/news`. A symbol
     /// whose search fails is dropped, as the settled promise filter does.
     func getNews(_ symbols: String, count: String?) async -> [String: JSONValue] {
         let querySymbols = symbols.isEmpty ? "SPY,QQQ,DIA" : symbols
         let newsCount = Self.newsCount(count)
 
-        var allNews: [[String: JSONValue]] = []
         let requested = querySymbols.split(separator: ",", omittingEmptySubsequences: false)
-            .map(String.init)
+            .map { TextWhitespace.trim(String($0)) }
             .prefix(10)
-        for symbol in requested {
-            let trimmed = TextWhitespace.trim(symbol)
-            do {
-                let payload = try await yahoo.search(
-                    query: trimmed, quotesCount: 0, newsCount: newsCount)
-                guard let body = payload.objectValue else {
-                    throw YahooError("Yahoo search returned no result")
+        // `Promise.allSettled(symbols.map(search))`: the searches run together, so one slow
+        // symbol does not hold back the rest (Astra audit-102 #78), and the feed keeps the
+        // symbols' order before the dedup and the sort.
+        let yahoo = self.yahoo
+        let perSymbol = await withTaskGroup(of: (Int, [[String: JSONValue]]).self) { group in
+            for (index, symbol) in requested.enumerated() {
+                group.addTask {
+                    (index, (try? await Self.newsItems(yahoo: yahoo, symbol: symbol, newsCount: newsCount)) ?? [])
                 }
-                for entry in body["news"]?.arrayValue ?? [] {
-                    guard let item = entry.objectValue else { continue }
-                    var news: [String: JSONValue] = [
-                        "publishedAt": Self.publishedAt(item["providerPublishTime"]),
-                        "thumbnail": Self.pickBestThumbnail(item["thumbnail"]).map(JSONValue.string) ?? .null,
-                        "relatedSymbols": .array([.string(trimmed)]),
-                    ]
-                    if let title = Self.looseLeaf(item["title"])?.json { news["title"] = title }
-                    if let link = Self.looseLeaf(item["link"])?.json { news["link"] = link }
-                    if let publisher = Self.looseLeaf(item["publisher"])?.json {
-                        news["publisher"] = publisher
-                    }
-                    allNews.append(news)
-                }
-            } catch {
-                continue
             }
+            var settled = [[[String: JSONValue]]](repeating: [], count: requested.count)
+            for await (index, items) in group { settled[index] = items }
+            return settled
         }
+        let allNews = perSymbol.flatMap { $0 }
 
         var seen = Set<String?>()
         var articles: [[String: JSONValue]] = []

@@ -336,6 +336,14 @@ struct SimpleCSVImportCard: View {
                         RoundedRectangle(cornerRadius: DesignTokens.Radius.card).strokeBorder(
                             theme.success.opacity(0.3), lineWidth: 1))
                     .accessibilityElement(children: .combine)
+                    if result.bankAccountErrors > 0 {
+                        Label(
+                            strings.t(.importPageBankAccountErrors, ["n": String(result.bankAccountErrors)]),
+                            systemImage: "exclamationmark.triangle.fill"
+                        )
+                        .font(.callout)
+                        .foregroundStyle(theme.warning)
+                    }
                 }
                 Button {
                     Task { await model.startImport(strings: strings) }

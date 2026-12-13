@@ -155,6 +155,16 @@ public final class RebalanceModel {
             && LocaleNumber.parse(draft.cap, format: numberFormat) == nil
     }
     static let capInvalidKey = "addInv.error.numberInvalid"
+    /// The open plan's saved cap when it is in another currency and no stored rate converts it
+    /// (Astra report 11 #7): the field stays blank, compute waits for a cap instead of using all
+    /// available cash, and saving the plan keeps the stored cap and its currency.
+    public var heldCap: (amount: Decimal, currency: CurrencyCode)? {
+        guard draft.capEnabled, draft.cap.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
+            let id = draft.planId, let plan = plans.first(where: { $0.id == id }),
+            let cap = plan.cashCap, let saved = plan.cashCapCurrency, displayedCap(of: plan) == nil
+        else { return nil }
+        return (cap, saved)
+    }
 
     public func compute() async {
         guard canCompute else { return }
@@ -166,6 +176,11 @@ public final class RebalanceModel {
         guard !capIsInvalid else {
             computeError = nil
             errorKey = Self.capInvalidKey
+            return
+        }
+        guard heldCap == nil else {
+            computeError = nil
+            errorKey = "rebalance.editor.capHeld"
             return
         }
         let token = UUID()
@@ -226,9 +241,12 @@ public final class RebalanceModel {
         }
         let previous = plans.first { $0.id == draft.planId }
         let id = draft.planId ?? UUID().uuidString.lowercased()
-        let cap = draft.capEnabled ? RebalanceForm.cap(draft.cap, available: availableCash, format: numberFormat) : nil
+        let held = heldCap
+        let cap =
+            held?.amount
+            ?? (draft.capEnabled ? RebalanceForm.cap(draft.cap, available: availableCash, format: numberFormat) : nil)
         let plan = RebalancePlan(
-            id: id, name: name, targetWeights: weights, cashCap: cap, cashCapCurrency: currency,
+            id: id, name: name, targetWeights: weights, cashCap: cap, cashCapCurrency: held?.currency ?? currency,
             preserving: previous?.storedValue)
         let next = previous == nil ? plans + [plan] : plans.map { $0.id == id ? plan : $0 }
         cancelPlansRead()

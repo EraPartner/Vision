@@ -228,6 +228,14 @@ enum InvestmentWrites {
     /// `investmentRepository.update`: the existing row (else 404), the fixed asset class, the
     /// normalised unique symbol, the ticker preference upsert, then the allowed SET clauses.
     static func update(_ session: BackendSession, _ id: InvestmentID, _ body: WireObject) throws -> HandlerResult {
+        // One transaction: a refused update no longer leaves its ticker preference written
+        // (Astra report 9 #10).
+        try session.transaction { try unguardedUpdate(session, id, body) }
+    }
+
+    private static func unguardedUpdate(
+        _ session: BackendSession, _ id: InvestmentID, _ body: WireObject
+    ) throws -> HandlerResult {
         guard let existing = try readById(session, id) else {
             throw BackendHTTPError.notFound("Investment not found")
         }

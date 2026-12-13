@@ -50,9 +50,15 @@ public struct CustomChartDraft: Equatable, Sendable, Encodable {
         dateRangeStart = chart.dateRangeStart?.description
         dateRangeEnd = chart.dateRangeEnd?.description
     }
+    /// The name prefix of automatic charts, which the saved-chart list hides.
+    public static let reservedNamePrefix = "autochart:"
+    /// A new name the list would hide right after saving (Astra report 11 #18).
+    public var nameIsReserved: Bool {
+        name.trimmingCharacters(in: .whitespacesAndNewlines).hasPrefix(Self.reservedNamePrefix)
+    }
     public var canSave: Bool {
         let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
-        return !trimmed.isEmpty && trimmed.count <= 500
+        return !trimmed.isEmpty && trimmed.count <= 500 && !nameIsReserved
             && (allCategories || allRecipients || allTags
                 || !categoryIds.isEmpty || !recipientIds.isEmpty || !tagIds.isEmpty)
     }
@@ -151,9 +157,11 @@ public struct CustomChartDataset: Equatable, Sendable {
             && (configuration.allCategories || row.categoryIds.contains { configuration.categoryIds.contains($0) })
         {
             var values: [String: Decimal] = [:]
-            for (period, amount) in row.values {
+            // The range is checked on the snapshot's month before a yearly bucket folds it, so
+            // a June-only chart counts June, as the recipient and tag series do (Astra report 11 #15).
+            for (period, amount) in row.values where configuration.includesPeriod(period) {
                 let key = configuration.timeBucket == .yearly ? String(period.prefix(4)) : period
-                if configuration.includesPeriod(key) { values[key, default: 0] += amount }
+                values[key, default: 0] += amount
             }
             entities.append(
                 CustomChartEntity(id: "cat:\(row.id)", name: row.name, values: values.mapValues { abs($0) }))

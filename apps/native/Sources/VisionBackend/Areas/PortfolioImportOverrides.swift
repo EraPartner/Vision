@@ -390,36 +390,52 @@ enum PortfolioImportOverridesArea {
     ) throws {
         guard let old = try session.row(
             """
-            SELECT status AS old_status
+            SELECT status AS old_status, resolved_investment_id
               FROM portfolio_import_staging_rows
              WHERE batch_id = ? AND id = ? AND \(reviewableRow)
             """,
             [.integer(Int64(batch)), .integer(Int64(row))])
         else { return }
-        let reset = try old.text("old_status") == "error"  // lint:allow string-literal-compare the staging-row status values
+        let oldStatus = try old.text("old_status")
+        let reset = oldStatus == "error"  // lint:allow string-literal-compare the staging-row status values
             && investmentId != nil
-        try session.rows(
-            reset
-                ? """
+        // Clearing the choice on a row the matcher never resolved puts it back to the
+        // unresolved-instrument error it came from, so review shows the error the next commit
+        // would hit (Astra audit-102 #101).
+        let neverResolved = try old.optionalInt64("resolved_investment_id") == nil
+        let unresolve = oldStatus == "matched"  // lint:allow string-literal-compare the staging-row status values
+            && investmentId == nil && neverResolved
+        let sql: String
+        if reset {
+            sql = """
                 UPDATE portfolio_import_staging_rows
                    SET user_override_investment_id = ?, status = 'matched', error_message = NULL
                  WHERE batch_id = ? AND id = ?
                 """
-                : """
+        } else if unresolve {
+            sql = """
+                UPDATE portfolio_import_staging_rows
+                   SET user_override_investment_id = ?, status = 'error',
+                       error_message = '\(unresolvedInstrument)'
+                 WHERE batch_id = ? AND id = ?
+                """
+        } else {
+            sql = """
                 UPDATE portfolio_import_staging_rows
                    SET user_override_investment_id = ?
                  WHERE batch_id = ? AND id = ?
-                """,
-            [
-                investmentId.map { SQLValue.integer(Int64($0)) } ?? .null,
-                .integer(Int64(batch)),
-                .integer(Int64(row)),
-            ])
-        if reset {
+                """
+        }
+        try session.rows(sql, [
+            investmentId.map { SQLValue.integer(Int64($0)) } ?? .null,
+            .integer(Int64(batch)),
+            .integer(Int64(row)),
+        ])
+        if reset || unresolve {
             try session.rows(
                 """
                 UPDATE portfolio_import_batches
-                   SET rows_error = max(COALESCE(rows_error, 0) - 1, 0)
+                   SET rows_error = max(COALESCE(rows_error, 0) \(reset ? "-" : "+") 1, 0)
                  WHERE id = ?
                 """,
                 [.integer(Int64(batch))])

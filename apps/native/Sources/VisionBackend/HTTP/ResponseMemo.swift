@@ -9,10 +9,10 @@ public import VisionNativeCore
 /// happened since it was filled — the single connection's equivalent of the Bun caches'
 /// synchronous clears on every mutation funnel.
 public struct BackendChangeStamp: Sendable, Equatable {
-    private let connection: ObjectIdentifier
+    private let connection: UInt64
     private let changes: Int64
 
-    init(connection: ObjectIdentifier, changes: Int64) {
+    init(connection: UInt64, changes: Int64) {
         self.connection = connection
         self.changes = changes
     }

@@ -26,7 +26,7 @@ enum ResearchMappingsArea {
             let query = try Self.requiredQuery(fields?["query"])
             let investmentId = try Self.optionalInvestmentId(fields?["investment_id"])
             let assetClass = Self.orNil(try Self.single(fields?["asset_class"]))
-            let result = await service.resolve(
+            let result = try await service.resolve(
                 instrumentKey: instrumentKey, keyType: keyType, assetClass: assetClass,
                 query: query, investmentId: investmentId)
             return HandlerResult(data: .object([
@@ -421,8 +421,10 @@ struct ResearchMappingService: Sendable {
     func resolve(
         instrumentKey: String, keyType: String, assetClass: String?, query: String,
         investmentId: Int?  // lint:allow raw-id the investments table id the resolve pre-seeds from
-    ) async -> ResolveResult {
-        let existing = (try? await list(instrumentKey, keyType)) ?? []
+    ) async throws -> ResolveResult {
+        // A failed read is an error, not "no mappings": reading it as empty would propose a
+        // new mapping for an instrument already confirmed (Astra audit-102 #76).
+        let existing = try await list(instrumentKey, keyType)
         var existingByProvider: [String: InstrumentProviderMapRow] = [:]
         for row in existing { existingByProvider[row.provider] = row }
 
@@ -579,7 +581,9 @@ struct ResearchMappingService: Sendable {
             }
         }
         let discrepancies = Self.analyzeQuotes(quotes)
-        try? await markVerified(instrumentKey, keyType)
+        // A failed verification stamp fails the audit instead of answering ok with a stale
+        // verified_at (Astra audit-102 #75).
+        try await markVerified(instrumentKey, keyType)
         return AuditResult(ok: discrepancies.isEmpty, quotes: quotes, discrepancies: discrepancies)
     }
 

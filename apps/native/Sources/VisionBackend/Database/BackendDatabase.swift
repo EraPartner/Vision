@@ -52,10 +52,19 @@ public actor BackendDatabase: InProcessDatabaseHolder {
 
     public func resume(databasePath: String, attachmentsDirectory: String? = nil) {
         if databasePath != path { session = nil }
+        let reopened = suspended && path != nil
         path = databasePath
         self.attachmentsDirectory = attachmentsDirectory
         suspended = false
+        if reopened { onReopen?() }
     }
+
+    /// Runs after each resume that follows a suspension (a restore, a backup's quiescent
+    /// window): the once-per-process boot work that reads the database again, such as the
+    /// resume of the restored file's queued AI investigations (Astra report 9 #4).
+    private var onReopen: (@Sendable () -> Void)?
+
+    public func setOnReopen(_ hook: (@Sendable () -> Void)?) { onReopen = hook }
 
     /// `resume` in the Bun backend's `APP_TIMEZONE`, which an explicit runtime.env value can
     /// set apart from the Mac's zone (Astra report 1, finding 22). An unknown zone keeps the
@@ -121,7 +130,13 @@ public final class BackendSession {
     /// The write stamp of the response caches (ADR-273): this connection's identity and the
     /// row count its statements have changed.
     func changeStamp() -> BackendChangeStamp {
-        BackendChangeStamp(connection: ObjectIdentifier(connection), changes: connection.totalChanges)
+        BackendChangeStamp(connection: connection.serial, changes: connection.totalChanges)
+    }
+
+    /// The stamp of the connection alone: an entry keyed by time, not by writes, still drops
+    /// when a restore or reopen swaps the connection (Astra report 9 #12).
+    func connectionStamp() -> BackendChangeStamp {
+        BackendChangeStamp(connection: connection.serial, changes: 0)
     }
 
     private func statement<T>(_ body: () throws -> T) rethrows -> T {

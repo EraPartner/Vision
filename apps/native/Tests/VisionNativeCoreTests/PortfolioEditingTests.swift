@@ -255,6 +255,23 @@ struct PortfolioEditingModelTests {
         #expect(await service.createdTradeInvestmentIds == [71, 71])
         #expect(model.presentation == nil)
     }
+    /// Astra report 11 #12: a name edited after the purchase failed reaches the holding on retry.
+    @Test func aRetryAfterARenameRecreatesTheEmptyHolding() async {
+        let service = EditingFixtureService()
+        await service.failFirstTrade()
+        let model = PortfolioEditingModel(service: service)
+        model.configure(settings: .init(numberFormat: .us))
+        model.beginAddInvestment(allowedAssetClasses: [.stock])
+        model.investmentDraft?.name = "Synthetic holding"
+        model.investmentDraft?.initialAmount = "100"
+        model.investmentDraft?.initialUnits = "2"
+        #expect(await model.saveEditor(strings: strings) == false)
+        model.investmentDraft?.name = "Renamed holding"
+        #expect(await model.saveEditor(strings: strings))
+        #expect(await service.deletedInvestmentIds == [71])
+        #expect(await service.createdInvestmentNames == ["Synthetic holding", "Renamed holding"])
+        #expect(await service.createdTradeInvestmentIds == [71, 71])
+    }
     /// Astra report 1, finding 8: closing the dialog after a rejected purchase removes the holding.
     @Test func aRejectedInitialPurchaseLeavesNoEmptyHolding() async {
         let service = EditingFixtureService()
@@ -533,6 +550,7 @@ private actor EditingFixtureService: PortfolioEditingService {
     private var createFails = false
     private var exposureFails = false
     var bulkCalls = 0
+    var createdInvestmentNames: [String] = []
     private var bulkRows: [PortfolioTransaction] = []
     private var bulkFails = false
     private var pauseBulk = false
@@ -562,6 +580,7 @@ private actor EditingFixtureService: PortfolioEditingService {
             throw APIError.backendUnavailable
         }
         createdInvestmentCalls += 1
+        if case .string(let name)? = payload.fields["name"] { createdInvestmentNames.append(name) }
         return try editingInvestment()
     }
     func portfolioUpdateInvestment(id: InvestmentID, payload: PortfolioEditingPayload) async throws -> PortfolioInvestment {

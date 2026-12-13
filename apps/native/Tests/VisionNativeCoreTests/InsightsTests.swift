@@ -746,6 +746,28 @@ struct StatisticsDataTests {
         #expect(dataset.periods == ["2026"])
         #expect(dataset.entities.first?.values["2026"] == 200)
     }
+    /// Astra report 11 #18: a new chart cannot take a name the saved-chart list hides.
+    @Test func aReservedChartNameCannotBeSaved() {
+        var config = CustomChartDraft()
+        config.categoryIds = [3]
+        config.name = "  autochart:Rent"
+        #expect(config.nameIsReserved && !config.canSave)
+        config.name = "Rent autochart:"
+        #expect(!config.nameIsReserved && config.canSave)
+    }
+    /// Astra report 11 #15: a June-only yearly chart leaves out September's category spending.
+    @Test func aYearlyCustomChartCountsOnlyTheMonthsInItsRange() throws {
+        var config = CustomChartDraft()
+        config.categoryIds = [3]
+        config.timeBucket = .yearly
+        config.dateRangeStart = "2026-06-01"
+        config.dateRangeEnd = "2026-06-30"
+        let dataset = CustomChartDataset(
+            configuration: config, statistics: try statisticsSnapshotFixture(),
+            recipients: nil, tags: nil, otherLabel: "Other")
+        #expect(dataset.periods.isEmpty)
+        #expect(dataset.entities.first?.values["2026"] == nil)
+    }
     @Test func savedChartBodiesClearDateBoundsExplicitlyAndPreserveAllSevenVariants() throws {
         var config = CustomChartDraft()
         config.name = "  Synthetic chart  "

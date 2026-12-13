@@ -197,7 +197,11 @@ enum AnalysisExecutor {
         let sandbox = AnalysisSandbox.run(
             AnalysisSandboxRequest(
                 sql: checked.sql, params: params, limit: Int(pageLimit), offset: Int(pageOffset),
-                statementTimeoutMs: statementTimeoutMs, startedAt: startedAt, tables: tables))
+                statementTimeoutMs: statementTimeoutMs, startedAt: startedAt, tables: tables,
+                cancelled: { Self.jobs.withLock { _ in job.cancelled != nil } }))
+        // A cancellation that lands after the last tick still wins over the result (Astra
+        // audit-102 #56).
+        if let cancelled = jobCancelled(requestId) { throw cancelled }
         var columns: [WireObject] = []
         var rows: [WireObject] = []
         var hasMore = false

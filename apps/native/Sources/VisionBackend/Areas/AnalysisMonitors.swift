@@ -54,14 +54,18 @@ enum AnalysisMonitors {
         return index == bytes.count
     }
 
-    /// The threshold of a create or patch body: the zod shape's 400s and its crash.
-    private static func threshold(_ value: WireValue?) throws -> String? {
+    /// The threshold of a create or patch body: the zod shape's 400s, and a 400 that names the
+    /// expected form for a malformed decimal such as `1,50`, where Bun crashed with a 500
+    /// (Astra audit-102 #102, Swift only).
+    static func threshold(_ value: WireValue?) throws -> String? {
         guard let value else { return nil }
         guard case .string(let text) = value else { throw failure(400) }
         if text.utf8.count > 100 { throw failure(400) }
-        if !isDecimalThreshold(text) { throw failure(500) }
+        if !isDecimalThreshold(text) { throw BackendHTTPError.validation(thresholdMessage) }
         return text
     }
+
+    static let thresholdMessage = "threshold: Enter a decimal number with a dot, such as 1.50"
 
     /// `z.uuid()` of a path id: the route's `parseInput` issue.
     static func uuidPath(_ request: InProcessRequest, _ name: String) throws -> String {

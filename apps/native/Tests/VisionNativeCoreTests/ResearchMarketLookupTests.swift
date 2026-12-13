@@ -5,6 +5,14 @@ import Testing
 
 @MainActor @Suite("Native Market Lookup scopes, mappings, and writes")
 struct ResearchMarketLookupTests {
+    /// Astra report 11 #8: a quote of 250 GBp shows as £2.50; an unknown unit keeps its text.
+    @Test func penceQuotesShowInPounds() {
+        let locale = Locale(identifier: "en_GB")
+        let pence = ResearchMoney.text(250, currency: "GBp", locale: locale, fractionDigits: 2)
+        #expect(pence == ResearchMoney.text(Decimal(string: "2.5")!, currency: "GBP", locale: locale, fractionDigits: 2))
+        #expect(ResearchMoney.text(250, currency: "GBP", locale: locale, fractionDigits: 2).contains("250"))
+        #expect(ResearchMoney.code("GBp")?.rawValue == "GBP")
+    }
     @Test func linkKeepsRawHoldingIdentifierWhileSelectingRangesAndSymbols() throws {
         let route = DestinationURL.Link(
             path: "/research/market",

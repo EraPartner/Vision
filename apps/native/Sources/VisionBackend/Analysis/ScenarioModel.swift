@@ -20,8 +20,15 @@ enum ScenarioModel {
             throw VisualCompiler.Failure(message: "Invalid input: expected object, received \(input.validationTypeName)")
         }
         var model = WireObject()
-        model["attachments"] = keys["attachments"] ?? .array([])
-        model["joins"] = keys["joins"] ?? .array([])
+        // `z.array(...)`: another kind is refused, not saved (Astra audit-102 #65).
+        for key in ["attachments", "joins"] {
+            let value = keys[key] ?? .array([])
+            guard value.arrayValue != nil else {
+                throw VisualCompiler.Failure(
+                    message: "\(key): Invalid input: expected array, received \(value.validationTypeName)")
+            }
+            model[key] = value
+        }
         return .object(model)
     }
 

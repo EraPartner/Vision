@@ -85,6 +85,31 @@ struct PortfolioTaxDataTests {
             investment: source.summaries[0], year: 2026, values: settings, format: .eu)
         #expect(row.taxes == "7,123456789012345" && row.fees.isEmpty)
     }
+    /// Astra report 11 #10 and #11: an unedited 12.5% portion opens as 13 but saves as stored,
+    /// and a percentage with trailing text or a decimal comma blocks the save.
+    @Test func anUneditedPortionKeepsItsStoredValueAndMalformedPercentsBlock() throws {
+        let source = try portfolioTaxFixture()
+        var settings = try PortfolioTaxSettingsDraft(records: source.records)
+        var cls = settings.classifications["1"] ?? .object([:])
+        cls["subjectToReynders"] = .bool(true)
+        cls["reyndersInterestPortion"] = .number(Decimal(string: "0.125")!)
+        settings.classifications["1"] = cls
+        var row = PortfolioTaxAdjustmentDraft(
+            investment: source.summaries[0], year: 2026, values: settings, format: .us)
+        #expect(row.interestPortion == "13")
+        row.taxes = "5"
+        var saved = settings
+        try saved.apply(rows: [row], year: 2026, format: .us)
+        #expect(saved.classifications["1"]?["reyndersInterestPortion"] == .number(Decimal(string: "0.125")!))
+        for malformed in ["12garbage", "12,5"] {
+            row.interestPortion = malformed
+            #expect(row.hasInvalidInterestPortion == row.showsReynders)
+            #expect(PortfolioTaxAdjustmentDraft.percent(malformed) == nil)
+        }
+        row.interestPortion = "20"
+        try saved.apply(rows: [row], year: 2026, format: .us)
+        #expect(saved.classifications["1"]?["reyndersInterestPortion"] == .number(Decimal(string: "0.2")!))
+    }
     @Test func incompleteOrDuplicateBaselinesCannotReachPersistence() throws {
         let source = try portfolioTaxFixture()
         #expect(throws: APIError.self) { try PortfolioTaxSettingsDraft(records: [source.records[0]]) }

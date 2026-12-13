@@ -484,8 +484,11 @@ enum ImportUploadsArea {
 
     /// One synchronous pipeline run as typed events: each progress step, then the
     /// terminal event. A failure after some progress keeps the progress before it.
+    /// `onProgress` receives each progress event as the pipeline reports it, before the
+    /// whole run returns (Astra report 9 #25).
     static func streamEvents(
-        _ session: BackendSession, file: UploadedFile, bankName: String, views: MaterializedViewRefresher? = nil
+        _ session: BackendSession, file: UploadedFile, bankName: String, views: MaterializedViewRefresher? = nil,
+        onProgress: ((StreamEvent) -> Void)? = nil
     ) -> [StreamEvent] {
         var events: [StreamEvent] = []
         var percent = 0
@@ -496,7 +499,9 @@ enum ImportUploadsArea {
                 filename: file.originalName, size: file.size, views: views, onProgress: { progress in
                     let next = progressToPercent(progress).percent
                     percent = next
-                    events.append(.progress(progress, percent: next))
+                    let event = StreamEvent.progress(progress, percent: next)
+                    events.append(event)
+                    onProgress?(event)
                 })
         } catch let error as BackendHTTPError {
             events.append(failureEvent(error))
@@ -1625,8 +1630,13 @@ enum ImportUploadsArea {
         guard !accountNumber.isEmpty else { throw PipelineFailure(text: "Account number is required") }
         let normalized = UnicodeCase.uppercased(TextWhitespace.trim(accountNumber))
         _ = normalized
-        if let _ = try session.row(
-            "SELECT id FROM recipient_bank_accounts WHERE account_number = ?", [.text(normalized)]) {
+        if let owner = try session.row(
+            "SELECT recipient_id FROM recipient_bank_accounts WHERE account_number = ?", [.text(normalized)]) {
+            // A number another payee owns stays with that payee and counts as not saved for
+            // this one (Astra report 11 #21).
+            guard try owner.optionalInt64("recipient_id") == recipientId else {
+                throw PipelineFailure(text: "Account number belongs to another payee")
+            }
             return
         }
         let existingAccounts = try session.rows(

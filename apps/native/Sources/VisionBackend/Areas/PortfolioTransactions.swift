@@ -343,6 +343,10 @@ extension PortfolioTransactionsArea {
     static let unitBasedAssetClasses: Set<String> = ["stock", "etf", "crypto", "metals"]
 
     static let epsilon = 1e-8
+    /// Half the smallest stored unit (8 decimals): a sale or history that overshoots by one
+    /// stored unit is refused, while the doubles' rounding noise stays below it. At `epsilon`
+    /// itself a 0.00000001-unit sale of an empty holding passed (Astra audit-102 #98).
+    static let oversellTolerance = epsilon / 2
 
     /// Decimal helpers on the money shift the rules engine uses.
     static func decimal(_ value: Double) -> PrecisionDecimal { (try? PrecisionDecimal(value)) ?? .zero }
@@ -552,8 +556,10 @@ extension PortfolioTransactionsArea {
             units = try row.text("units")
             accountId = try row.optionalInt64("account_id").map(Double.init)
             amount = try row.text("amount")
-            fees = try row.text("fees")
-            taxes = try row.text("taxes")
+            // The schema allows a NULL fee or tax; the replay reads it as zero (Astra
+            // audit-102 #100).
+            fees = try row.optionalText("fees") ?? "0"
+            taxes = try row.optionalText("taxes") ?? "0"
             fxMultiplier = try row.optionalText("fxMultiplier")
             currency = try row.optionalText("currency")
             sourceAccountId = try row.optionalInt64("source_account_id").map(Double.init)
@@ -647,6 +653,21 @@ extension PortfolioTransactionsArea {
         ).map { try UnitEvent($0) }
     }
 
+    /// Whether the holding has a transfer or an asset adjustment: the custody history after
+    /// which the sale guard needs every lot assigned, so the purchase guard refuses an
+    /// unassigned acquisition on the same history (Astra audit-102 #99; Bun checked transfers
+    /// only).
+    static func hasCustodyHistory(_ session: BackendSession, _ investmentId: Int) throws -> Bool {  // lint:allow raw-id business table ids of the TypeScript route and repository reads
+        try session.row(
+            """
+            SELECT 1 AS found FROM portfolio_asset_transfers WHERE investment_id = ?
+            UNION ALL
+            SELECT 1 FROM portfolio_asset_adjustments WHERE investment_id = ?
+            LIMIT 1
+            """,
+            [.integer(Int64(investmentId)), .integer(Int64(investmentId))]) != nil
+    }
+
     /// `hasAssetTransfersForInvestment`.
     static func hasAssetTransfers(_ session: BackendSession, _ investmentId: Int) throws -> Bool {  // lint:allow raw-id business table ids of the TypeScript route and repository reads
         try session.row(
@@ -697,7 +718,7 @@ extension PortfolioTransactionsArea {
             !mutation.omitCandidate,
             !mutation.checkProjectedHistory,
             mutation.investmentId != 0,
-            try hasAssetTransfers(session, mutation.investmentId)
+            try hasCustodyHistory(session, mutation.investmentId)
         {
             throw BackendHTTPError.validation(
                 "Acquisitions must name their custody account when asset transfer history exists")
@@ -758,7 +779,7 @@ extension PortfolioTransactionsArea {
             } else {
                 available = replayUnits(prior.map(\.txn))
             }
-            if sellUnits - available > epsilon {
+            if sellUnits - available > oversellTolerance {
                 if !accountScoped {
                     throw BackendHTTPError.validation("sell units exceed available holdings")
                 }
@@ -773,7 +794,7 @@ extension PortfolioTransactionsArea {
             let before = try PortfolioCore.partitionOversellDeficits(rows.map(\.txn))
             let after = try PortfolioCore.partitionOversellDeficits(projectedTxns)
             for (accountId, deficit) in after {
-                if deficit - (before[accountId] ?? 0) > epsilon {
+                if deficit - (before[accountId] ?? 0) > oversellTolerance {
                     let label = try accountLabel(session, accountId)
                     throw BackendHTTPError.validation(
                         "change would create or worsen an oversold partition at \(label)")
@@ -785,7 +806,7 @@ extension PortfolioTransactionsArea {
             if !PortfolioCore.areLotsFullyAssigned(beforeTxns) || !PortfolioCore.areLotsFullyAssigned(projectedTxns) {
                 let pooledBefore = PortfolioCore.pooledOversellDeficit(beforeTxns)
                 let pooledAfter = PortfolioCore.pooledOversellDeficit(projectedTxns)
-                if pooledAfter - pooledBefore > epsilon {
+                if pooledAfter - pooledBefore > oversellTolerance {
                     throw BackendHTTPError.validation("change would create or worsen an oversold history")
                 }
             }
@@ -1378,8 +1399,10 @@ extension PortfolioTransactionsArea {
             units = try row.text("units")
             accountId = try row.optionalInt64("account_id").map(Double.init)
             amount = try row.text("amount")
-            fees = try row.text("fees")
-            taxes = try row.text("taxes")
+            // The schema allows a NULL fee or tax; the replay reads it as zero (Astra
+            // audit-102 #100).
+            fees = try row.optionalText("fees") ?? "0"
+            taxes = try row.optionalText("taxes") ?? "0"
             currency = try row.optionalText("currency")
             fxRateToEur = try row.optionalText("fx_rate_to_eur")
             fxEur = try row.optionalText("fx_multiplier_eur")
@@ -1822,7 +1845,7 @@ extension PortfolioTransactionsArea {
             try validateRetagAssetTransferHistory(afterRows.map { $0.txn(fxMultiplier: nil) })
             let after = try PortfolioCore.partitionOversellDeficits(afterRows.map { $0.txn(fxMultiplier: nil) })
             for (accountId, deficit) in after {
-                if deficit - (before[accountId] ?? 0) > epsilon {
+                if deficit - (before[accountId] ?? 0) > oversellTolerance {
                     throw BackendHTTPError.validation(
                         "re-tag would create or worsen an oversold partition for investment"
                         + " \(investmentId) at account \(Int(accountId))")

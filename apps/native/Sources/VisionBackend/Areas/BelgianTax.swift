@@ -300,17 +300,13 @@ enum BelgianTaxArea {
             URLQueryItem(name: "start_date", value: startDate),
             URLQueryItem(name: "end_date", value: endDate),
         ]
-        if !options.excludedCategoryIds.isEmpty {
-            queryItems.append(
-                URLQueryItem(
-                    name: "excluded_category_ids",
-                    value: options.excludedCategoryIds.map(String.init).joined(separator: ",")))
+        // One query item per id, as the aggregation reads parse them: a comma-joined value
+        // refused two or more exclusions of the same kind (Astra audit-102 #43).
+        for id in options.excludedCategoryIds {
+            queryItems.append(URLQueryItem(name: "excluded_category_ids", value: String(id)))
         }
-        if !options.excludedRecipientIds.isEmpty {
-            queryItems.append(
-                URLQueryItem(
-                    name: "excluded_recipient_ids",
-                    value: options.excludedRecipientIds.map(String.init).joined(separator: ",")))
+        for id in options.excludedRecipientIds {
+            queryItems.append(URLQueryItem(name: "excluded_recipient_ids", value: String(id)))
         }
         let request = InProcessRequest(
             operationId: "getBelgianTaxDashboard", method: .get, pathParameters: [:],

@@ -1,4 +1,5 @@
 import Foundation
+import Synchronization
 import VisionNativeCore
 
 /// The AI investigations of `services/aiInvestigationService.ts` and `@vision/types/aiResearch`:
@@ -964,12 +965,27 @@ struct AiInvestigationService {
         ]
     }
 
+    /// The jobs this process is running, by database and id: a second run of a running job
+    /// answers the job as it stands instead of starting duplicate model work that could also
+    /// write the final state (Astra report 10 #8).
+    private static let running = Mutex<Set<String>>([])
+
     /// `runInvestigationJob`: the plan, the steps, the retries and the synthesis, until the
     /// job lands in a terminal state. The routes start it after the answer is captured, as
     /// the Bun backend's background task does, so the corpus reads the finished job on the
     /// next step.
     @discardableResult
     func run(id: String, skipAttemptedExternal: Bool = false) async throws -> AiInvestigationRepository.Job? {
+        let key = "\(ObjectIdentifier(database).hashValue)|\(id)"
+        let started = Self.running.withLock { $0.insert(key).inserted }
+        guard started else { return try await self.job(id) }
+        defer { _ = Self.running.withLock { $0.remove(key) } }
+        return try await unguardedRun(id: id, skipAttemptedExternal: skipAttemptedExternal)
+    }
+
+    private func unguardedRun(
+        id: String, skipAttemptedExternal: Bool
+    ) async throws -> AiInvestigationRepository.Job? {
         guard var job = try await self.job(id) else { throw Failure.jobNotFound }
         if job.state == "completed" || job.state == "cancelled" { return job }  // lint:allow string-literal-compare the TS literals, compared as recorded
         let request: Request

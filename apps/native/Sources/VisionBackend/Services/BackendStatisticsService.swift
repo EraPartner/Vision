@@ -65,7 +65,9 @@ extension BackendHomeService: StatisticsService, SavedChartsService, StatisticsD
                 session, target: currency.rawValue,
                 excludedCategoryIds: exclusions.categoryIds.map(\.rawValue),
                 excludedRecipientIds: exclusions.recipientIds.map(\.rawValue),
-                yearFilter: year > 2000 ? year : nil)
+                // The picker lists ledger years, so any positive year is honoured; the HTTP
+                // route keeps Bun's "2000 or earlier means this year" query rule.
+                yearFilter: year > 0 ? year : nil)
             return try WireValue.object(data).envelopeValue.decode(StatisticsFlow.self)
         }
     }
@@ -77,12 +79,16 @@ extension BackendHomeService: StatisticsService, SavedChartsService, StatisticsD
             let page = try SavedChartsArea.list(
                 session, page: PageParams.optional(limit: nil, offset: nil, maxLimit: 1000))
             return try page.data.decode(OpenAPIOperations.GetSavedCharts.Response.self).items
-                .filter { !$0.name.hasPrefix("autochart:") }
+                .filter { !$0.name.hasPrefix(CustomChartDraft.reservedNamePrefix) }
         }
     }
 
     public func saveChart(id: SavedChartID?, draft: CustomChartDraft) async throws -> OpenAPI.SavedChart {
-        try await call { session in
+        // A name the list hides would make the saved chart vanish at once (Astra report 11 #18).
+        if id == nil, draft.nameIsReserved {
+            throw BackendHTTPError.validation("name: Names starting with autochart: are reserved")
+        }
+        return try await call { session in
             let body = WireValue(try JSONValue(encoding: draft))
             let result: HandlerResult
             if let id {
@@ -127,12 +133,7 @@ extension BackendHomeService: StatisticsService, SavedChartsService, StatisticsD
 
     public func customChartRecipients() async throws -> [OpenAPI.Recipient] {
         try await call { session in
-            let filters = RecipientsArea.ListFilters(
-                limit: IntegralDouble(value: 200), offset: IntegralDouble(value: 0),
-                name: nil, search: nil, sortBy: nil, sortDir: nil, defaultCategoryId: nil,
-                active: true, uncategorized: false)
-            return try RecipientsArea.list(session, filters).data
-                .decode(OpenAPIOperations.GetRecipients.Response.self).items
+            try RecipientsArea.allActive(session).decode([OpenAPI.Recipient].self)
         }
     }
 

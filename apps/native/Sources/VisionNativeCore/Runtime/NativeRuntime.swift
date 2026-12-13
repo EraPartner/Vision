@@ -291,7 +291,12 @@ public actor NativeRuntime: DemoSeedingRuntime, BackupRuntime {
             throw NativeRuntimeError(failure.code ?? "MIGRATION_FAILED", failure.message)
         }
         let runtimeEnvironment = RuntimeEnvFile.parse((try? fileSystem.readText(layout.env)) ?? "")
-        exportEnvironment?(RuntimeEnvFile.applicationEnvironment(runtimeEnvironment))
+        // The payload root goes out with the keys, as the Bun child received it: the in-process
+        // backend finds the bundled Apple Foundation Models helper there, also when Finder
+        // launched the app with no `VISION_RUNTIME_ROOT` (Astra report 9 #14).
+        var exported = RuntimeEnvFile.applicationEnvironment(runtimeEnvironment)
+        exported["VISION_RUNTIME_ROOT"] = .some(runtimeRoot)
+        exportEnvironment?(exported)
         try ensureNotShuttingDown()
         await databaseHolder?.resume(
             databasePath: database, attachmentsDirectory: layout.attachments,
