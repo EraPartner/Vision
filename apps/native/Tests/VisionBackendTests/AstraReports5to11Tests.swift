@@ -1247,6 +1247,29 @@ import VisionNativeCore
         #expect(own == 1)
     }
 
+    /// Report 9 #19, #20, #21: a dividend's recorded rate (0.80) wins over the stored rate (0.95)
+    /// in both the portfolio and tax reports, and Asset Allocation reads the snapshots whether
+    /// or not Performance Trend is selected.
+    @Test func reportsUseTheDividendsRecordedRate() async throws {
+        let live = try Live([
+            R4.stock, Self.rate("USD", "0.95"),
+            "INSERT INTO portfolio_transactions (id, investment_id, type, date, amount, currency, fx_rate_to_eur,"
+                + " created_at, updated_at) VALUES (1, 1, 'dividend', '2025-06-01', vision_numeric('100', 18, 4),"
+                + " 'USD', vision_numeric('0.8', 20, 10), \(Self.stamp), \(Self.stamp))",
+        ])
+        let (portfolio, tax, allocation) = try await live.database.run { session in
+            (
+                try ReportData.dividends(session, target: "EUR", startDate: "2025-01-01", endDate: "2025-12-31"),
+                try ReportData.taxTransactions(session, target: "EUR", startDate: "2025-01-01", endDate: "2025-12-31"),
+                try ReportData.portfolio(session, currency: "EUR", period: nil, sections: ["portfolioAllocation"])
+            )
+        }
+        let total = portfolio["byInvestment"]?.arrayValue?.first?.objectValue?["total"]?.wireNumber
+        #expect(total.map { abs($0 - 80) < 0.000001 } == true)
+        #expect(tax["dividendsReceived"].map { abs($0.wireNumber - 80) < 0.000001 } == true)
+        #expect(allocation.objectValue?["snapshots"] != .null)
+    }
+
     /// Audit-102 #19: positions replay a sale made after a broker transfer (10 bought, 10
     /// moved to broker 2, 4 sold there: 6 held).
     @Test func positionsKeepASaleAfterABrokerTransfer() async throws {

@@ -403,8 +403,11 @@ enum ReportData {
         let (startDate, endDate) = dateRange(period, today: session.today())
         func needs(_ ids: String...) -> Bool { sections.isEmpty || ids.contains { sections.contains($0) } }
 
+        // The allocation sections read the latest snapshot when there is one, so they load the
+        // snapshots too: adding Performance Trend no longer changes Asset Allocation (Astra
+        // report 9 #21).
         var snapshots: [WireObject]?
-        if needs("portfolioExecutiveSummary", "performanceTrend") {
+        if needs("portfolioExecutiveSummary", "performanceTrend", "portfolioAllocation", "assetClassDetail") {
             snapshots = try portfolioSnapshots(session, startDate: startDate, endDate: endDate, currency: currency)
         }
         var breakdown: [WireObject]?
@@ -532,8 +535,17 @@ enum ReportData {
             ]))
     }
 
-    /// `fetchDividends`: dividends in the period by month and by investment, converted at the
-    /// latest rates; dividends recognised in units total separately at their day's rate. Every
+    /// The euro rate recorded on a portfolio transaction (`fx_rate_to_eur`), when it is a
+    /// positive finite number.
+    static func stampedRate(_ row: SQLRow) throws -> Double? {
+        guard let text = try row.optionalText("fx_rate_to_eur") else { return nil }
+        let rate = NumberText.fromString(text)
+        return rate.isFinite && rate > 0 ? rate : nil
+    }
+
+    /// `fetchDividends`: dividends in the period by month and by investment, each converted at
+    /// its recorded rate, else its day's rate, else the latest; dividends recognised in units
+    /// total separately. Every
     /// qualifying row is totalled: the 100,000-row cap cut totals short with no marker (Astra
     /// report 9 #22).
     static func dividends(_ session: BackendSession, target: String, startDate: String, endDate: String) throws  // lint:allow raw-currency the report's validated ISO code
@@ -550,7 +562,7 @@ enum ReportData {
               date_part('month', pt.date) AS month,
               COALESCE(pt.amount, '0') AS amount,
               COALESCE(pt.currency, i.currency, 'EUR') AS currency, pt.income_recognition_role,
-              to_char(pt.date,'YYYY-MM-DD') AS rate_date
+              to_char(pt.date,'YYYY-MM-DD') AS rate_date, pt.fx_rate_to_eur
             FROM portfolio_transactions pt
             JOIN investments i ON i.id = pt.investment_id
             WHERE pt.type = 'dividend'
@@ -558,15 +570,27 @@ enum ReportData {
             ORDER BY year, month
             """, [.text(startDate), .text(endDate)])
         let rates = try currentRates(session)
-        let inKind = try rows.filter { try $0.optionalText("income_recognition_role") == "included_in_units" }  // lint:allow string-literal-compare the stored income recognition role
         var currencies: [String] = []
-        for code in try inKind.map({ try $0.text("currency") }) + [target] where !currencies.contains(code) {
+        for code in try rows.map({ try $0.text("currency") }) + [target] where !currencies.contains(code) {
             currencies.append(code)
         }
         currencies.removeAll { $0 == "EUR" }  // lint:allow string-literal-compare the fixed base currency of the rate table
         var index: [String: [(day: String, rate: Double)]] = [:]
-        if !inKind.isEmpty && !currencies.isEmpty {
+        if !rows.isEmpty && !currencies.isEmpty {
             index = try PricesArea.historicalRateIndex(session, currencies: currencies)
+        }
+        // Each dividend converts at the rate recorded on it, else its payment day's stored rate,
+        // else the latest: an exchange-rate update no longer restates past income, and the
+        // portfolio and tax reports agree (Astra report 9 #19, #20).
+        func dateRates(_ row: SQLRow) throws -> [String: Double] {
+            let day = try row.text("rate_date")
+            var dateRates: [String: Double] = ["EUR": 1]
+            for code in currencies {
+                if let rate = PricesArea.findRate(index, code, day) ?? rates[code] { dateRates[code] = rate }
+            }
+            let currency = try row.text("currency")
+            if currency != "EUR", let stamped = try Self.stampedRate(row) { dateRates[currency] = stamped }  // lint:allow string-literal-compare the fixed base currency of the rate table
+            return dateRates
         }
 
         var byMonth: [String: (year: Double, month: Double, amount: Double)] = [:]
@@ -584,13 +608,9 @@ enum ReportData {
         for row in rows {
             let currency = try row.text("currency")
             let amount = number(try numericText(row, "amount"))
+            let rowRates = try dateRates(row)
             if try row.optionalText("income_recognition_role") == "included_in_units" {  // lint:allow string-literal-compare the stored income recognition role
-                let day = try row.text("rate_date")
-                var dateRates: [String: Double] = ["EUR": 1]
-                for code in currencies {
-                    if let rate = PricesArea.findRate(index, code, day) ?? rates[code] { dateRates[code] = rate }
-                }
-                if let converted = CrossWorkspaceArea.convertWithRates(amount, currency, target, dateRates) {
+                if let converted = CrossWorkspaceArea.convertWithRates(amount, currency, target, rowRates) {
                     totalInKindIncome = totalInKindIncome.plus(PortfolioSummaryResponse.decimal(converted))
                 } else {
                     tally.note(currency)
@@ -598,7 +618,7 @@ enum ReportData {
                 continue
             }
             let converted =
-                currency != target ? CrossWorkspaceArea.convertWithRates(amount, currency, target, rates) : amount
+                currency != target ? CrossWorkspaceArea.convertWithRates(amount, currency, target, rowRates) : amount
             guard let converted else {
                 tally.note(currency)
                 continue
@@ -756,7 +776,7 @@ enum ReportData {
               COALESCE(pt.taxes,  '0')  AS taxes,
               COALESCE(pt.fees,   '0')  AS fees,
               COALESCE(pt.currency, i.currency, 'EUR') AS currency,
-              to_char(pt.date, 'YYYY-MM-DD') AS rate_date,
+              to_char(pt.date, 'YYYY-MM-DD') AS rate_date, pt.fx_rate_to_eur,
               date_part('year', pt.date) AS year,
               date_part('month', pt.date) AS month
             FROM portfolio_transactions pt
@@ -804,7 +824,13 @@ enum ReportData {
             let cur = currencyKey(try row.text("currency"))
             let day = try row.text("rate_date")
             var rowRates: [String: Double] = ["EUR": 1]
-            if let fromRate = rateToEur(cur, day) { rowRates[cur] = fromRate }
+            // The rate recorded on the transaction comes first, as in the Belgian tax summary
+            // (Astra report 9 #19).
+            if cur != "EUR", let stamped = try Self.stampedRate(row) {  // lint:allow string-literal-compare the fixed base currency of the rate table
+                rowRates[cur] = stamped
+            } else if let fromRate = rateToEur(cur, day) {
+                rowRates[cur] = fromRate
+            }
             if let toRate = rateToEur(toCur, day) { rowRates[toCur] = toRate }
             func convert(_ column: String) throws -> Double? {
                 let value = number(try numericText(row, column))
