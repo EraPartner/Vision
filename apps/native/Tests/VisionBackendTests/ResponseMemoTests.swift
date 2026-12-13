@@ -10,11 +10,13 @@ import VisionNativeCore
     /// A stamp a test controls, like the session's (connection identity, changed rows).
     private final class StampBox: Sendable {
         let changes = Mutex<Int64>(0)
+        /// A connection serial of its own, as each opened connection gets.
+        let serial = UInt64.random(in: 1...UInt64.max)
 
         func bump() { changes.withLock { $0 += 1 } }
 
         var stamp: BackendChangeStamp {
-            BackendChangeStamp(connection: ObjectIdentifier(self), changes: changes.withLock { $0 })
+            BackendChangeStamp(connection: serial, changes: changes.withLock { $0 })
         }
     }
 

@@ -1189,7 +1189,7 @@ import VisionNativeCore
                 == 1)
         let decoded = try JSONDecoder().decode(
             SimpleImportResult.self,
-            Data(#"{"total_processed":2,"imported":2,"skipped":0,"errors":0,"bank_account_errors":2}"#.utf8))
+            from: Data(#"{"total_processed":2,"imported":2,"skipped":0,"errors":0,"bank_account_errors":2}"#.utf8))
         #expect(decoded.bankAccountErrors == 2)
     }
 
