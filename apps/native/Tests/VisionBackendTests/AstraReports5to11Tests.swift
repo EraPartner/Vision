@@ -794,6 +794,29 @@ import VisionNativeCore
         #expect(source == "live")
     }
 
+    /// Audit-102 #52: a holding the filter excludes does not make the result partial.
+    @Test func anExcludedHoldingDoesNotMakeThePositionsPartial() async throws {
+        typealias R3 = AstraReport3BackendTests
+        let database = try R3.database([
+            R3.investment(id: 1), R3.investment(id: 2),
+            "UPDATE investments SET current_price = NULL WHERE id = 2",
+            AstraReport4BackendTests.trade(id: 1, type: "buy", date: "2025-01-02", amount: "100", units: "10", price: "10"),
+            AstraReport4BackendTests.trade(id: 2, type: "buy", date: "2025-01-02", amount: "100", units: "10", price: "10")
+                .replacingOccurrences(of: "VALUES (2, 1,", with: "VALUES (2, 2,"),
+        ])
+        let plan = WireObject([
+            ("datasetId", .string("positions")), ("fields", .array([.string("investment_id"), .string("current_value")])),
+            ("reportingCurrency", .string("EUR")),
+            ("filters", .array([.object(WireObject([
+                ("fieldId", .string("investment_id")), ("operator", .string("eq")), ("value", .number(1)),
+            ]))])),
+        ])
+        let status = try await database.run { session in
+            try AnalysisFinancialDatasets.execute(session, plan: plan, requestId: nil, offset: nil, limit: nil)
+        }["coverage"]?.objectValue?["status"]
+        #expect(status == .string("complete"))
+    }
+
     /// Audit-102 #19: positions replay a sale made after a broker transfer (10 bought, 10
     /// moved to broker 2, 4 sold there: 6 held).
     @Test func positionsKeepASaleAfterABrokerTransfer() async throws {

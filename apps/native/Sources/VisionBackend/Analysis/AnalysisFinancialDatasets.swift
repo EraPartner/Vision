@@ -772,9 +772,9 @@ enum AnalysisFinancialDatasets {
                 || selectedNumericFields.contains { row[$0] == nil || row[$0] == .null }
         }
         let partial =
-            source.contains(where: unavailable)
-            || (plan.datasetId.hasSuffix("history") && source.isEmpty)
-            || (plan.datasetId == "benchmark-history" && (source.isEmpty || benchmarkCurrency == nil))  // lint:allow string-literal-compare the TypeScript service's own dataset, operator and field spellings
+            filtered.contains(where: unavailable)
+            || (plan.datasetId.hasSuffix("history") && filtered.isEmpty)
+            || (plan.datasetId == "benchmark-history" && (filtered.isEmpty || benchmarkCurrency == nil))  // lint:allow string-literal-compare the TypeScript service's own dataset, operator and field spellings
         let instrumentFilter = filters.first { $0.fieldId == "investment_id" && $0.operator == "eq" }  // lint:allow string-literal-compare the TypeScript service's own dataset, operator and field spellings
         let declaredColumns: [WireObject] = columns.map { column in
             var declared = column
@@ -807,7 +807,9 @@ enum AnalysisFinancialDatasets {
             return declared
         }
         var coverageReasons: [String] = []
-        for row in source {
+        // Coverage counts the rows the filters kept, as Bun reassigns `source` to them: an
+        // excluded holding no longer makes a complete report partial (Astra audit-102 #52).
+        for row in filtered {
             if row["missing_quote"] == .bool(true), !coverageReasons.contains("market-quote-missing") {
                 coverageReasons.append("market-quote-missing")
             }
@@ -841,10 +843,10 @@ enum AnalysisFinancialDatasets {
         data["coverage"] = .object(
             WireObject([
                 ("status", .string(partial ? "partial" : "complete")),
-                ("sourceRows", .int(source.count)),
-                ("unavailableRows", .int(source.filter(unavailable).count)),
-                ("missingQuoteRows", .int(source.filter { $0["missing_quote"] == .bool(true) }.count)),
-                ("missingRateRows", .int(source.filter { $0["missing_fx"] == .bool(true) }.count)),
+                ("sourceRows", .int(filtered.count)),
+                ("unavailableRows", .int(filtered.filter(unavailable).count)),
+                ("missingQuoteRows", .int(filtered.filter { $0["missing_quote"] == .bool(true) }.count)),
+                ("missingRateRows", .int(filtered.filter { $0["missing_fx"] == .bool(true) }.count)),
             ]))
         var provenance = WireObject()
         provenance["datasetId"] = .string(plan.datasetId)
