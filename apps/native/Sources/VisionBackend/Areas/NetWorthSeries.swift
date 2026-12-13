@@ -195,9 +195,14 @@ enum NetWorthSeries {
             [.text(today), .text(target)])
         let firstText = try firstRow.flatMap { try text($0, "first_data_date") }
         guard let firstText, !firstText.isEmpty else {
+            // No bank day and no snapshot yet: the live valuation is still today's whole net
+            // worth, where Bun answered 0 for a portfolio-only user (Astra audit-102 #97, Swift
+            // only). The series stays empty until there is history.
+            let live = liveInvestments.flatMap { $0.isFinite && $0 != 0 ? cents($0) : nil }
             return [
                 "current": .object([
-                    "liquid": .int(0), "liabilities": .int(0), "investments": .int(0), "netWorth": .int(0),
+                    "liquid": .int(0), "liabilities": .int(0),
+                    "investments": live.map(number) ?? .int(0), "netWorth": live.map(number) ?? .int(0),
                     "currency": .string(target),
                 ]),
                 "monthlyChange": .int(0),

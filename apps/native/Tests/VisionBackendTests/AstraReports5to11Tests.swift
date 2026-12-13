@@ -1023,6 +1023,22 @@ import VisionNativeCore
         #expect(sale == 201)
     }
 
+    /// Audit-102 #97: a portfolio with no bank day and no snapshot reports its live value as
+    /// today's net worth (10 units at 100: 1,000).
+    @Test func aPortfolioOnlyNetWorthKeepsItsLiveValue() async throws {
+        typealias R4 = AstraReport4BackendTests
+        let database = try AstraReport3BackendTests.database([
+            R4.stock, R4.trade(id: 1, type: "buy", date: "2026-01-02", amount: "1000", units: "10", price: "100"),
+            "UPDATE investments SET current_price = vision_numeric('100', 18, 6) WHERE id = 1",
+        ])
+        let data = try await database.run { session in
+            try InfoFiguresArea.netWorth(session, target: "EUR", page: nil).data
+        }
+        let current = data.objectValue?["current"]?.objectValue
+        #expect(current?["investments"]?.doubleValue == 1000)
+        #expect(current?["netWorth"]?.doubleValue == 1000)
+    }
+
     /// Audit-102 #19: positions replay a sale made after a broker transfer (10 bought, 10
     /// moved to broker 2, 4 sold there: 6 held).
     @Test func positionsKeepASaleAfterABrokerTransfer() async throws {
