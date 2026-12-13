@@ -238,7 +238,9 @@ enum PortfolioSummaryService {
             investmentCurrency[id] = code
             if !currencies.contains(code) { currencies.append(code) }
         }
-        var rows = try mathRows(session)
+        // A future-dated event is not in today's holdings (Astra audit-102 #34). Swift only.
+        let cutoff = session.today()
+        var rows = try mathRows(session).filter { String($0.date.prefix(10)) <= cutoff }
         for position in rows.indices {
             let code = AccountsArea.storedCurrencyCode(rows[position].currency)
             if !currencies.contains(code) { currencies.append(code) }

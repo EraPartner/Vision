@@ -282,6 +282,9 @@ enum ReportData {
         let rows = try session.rows(
             """
             SELECT pt.*, COALESCE(pr.name, r.name) AS recipient_name,
+                   (SELECT COUNT(*) FROM planned_transaction_executions AS pte
+                     WHERE pte.planned_transaction_id = pt.id) AS execution_count,
+                   \(PlannedArea.loanRemainingColumn),
                    CASE
                      WHEN c.id IS NOT NULL THEN c.path_name
                      WHEN rc.id IS NOT NULL THEN rc.path_name
@@ -315,19 +318,25 @@ enum ReportData {
         var occurrenceCount = 0
         for row in rows {
             let currency = try row.optionalText("currency")
-            let amount = (try? PrecisionDecimal.from(try numericText(row, "amount")))?.toNumber ?? .nan
-            guard let eur = convertAtCurrentRates(amount, currency, target: target, rates: rates) else {
-                tally.note(currency)
-                continue
-            }
             let plannedDate = String(try row.text("planned_date").prefix(10))
             let isRecurring = try row.optionalBool("is_recurring") ?? false
             let pattern = try row.optionalText("recurrence_pattern")
             let occurrences: [String]
             if isRecurring, let pattern, !pattern.isEmpty {
-                occurrences = try expandRecurring(plannedDate, pattern, startYmd: startYmd, endYmd: endYmd)
+                // The upcoming totals' walk: the plan's end date, its occurrence budget less the
+                // executions, and the overdue fast-forward (Astra report 9 #9, report 11 #16).
+                occurrences = try PlannedArea.occurrencesBetween(
+                    PlannedArea.Commitment(row), startYmd, lastDayYmd)
             } else {
                 occurrences = plannedDate >= startYmd && plannedDate < endYmd ? [plannedDate] : []
+            }
+            // A plan with no date in the month needs no rate: no false missing-rate warning
+            // (Astra report 9 #30).
+            if occurrences.isEmpty { continue }
+            let amount = (try? PrecisionDecimal.from(try numericText(row, "amount")))?.toNumber ?? .nan
+            guard let eur = convertAtCurrentRates(amount, currency, target: target, rates: rates) else {
+                tally.note(currency)
+                continue
             }
             let transaction = WireValue.object(
                 WireObject([
@@ -384,23 +393,6 @@ enum ReportData {
             ]))
         tally.fields(&data)
         return data
-    }
-
-    /// `expandRecurringOccurrences`: the occurrences in `[startYmd, endYmd)`, at most 120 steps
-    /// from the fast-forwarded anchor.
-    static func expandRecurring(_ plannedDate: String, _ pattern: String, startYmd: String, endYmd: String) throws
-        -> [String]
-    {
-        guard TransactionsArea.isYmdShape(plannedDate) else { return [] }
-        var current = try Recurrence.fastForward(plannedDate, pattern, startYmd)
-        var occurrences: [String] = []
-        for _ in 0..<120 {
-            if current >= endYmd { break }
-            if current >= startYmd { occurrences.append(current) }
-            guard let next = (try? Recurrence.nextOccurrenceYmd(current, pattern)) ?? nil, next > current else { break }
-            current = next
-        }
-        return occurrences
     }
 
     // MARK: - Portfolio (`fetchPortfolioData`)

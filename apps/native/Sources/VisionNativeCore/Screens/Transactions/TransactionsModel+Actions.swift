@@ -87,7 +87,7 @@ extension TransactionsModel {
             let created = try await service.createTransaction(body)
             await finishAdd(created)
         } catch {
-            if case .client(let failure)? = error as? APIError, failure.code == .conflict {
+            if case .client(let failure) = APIError.wrapping(error), failure.code == .conflict {
                 form.markDuplicate()
                 post(.error, "addTxn.duplicateError")
             } else {

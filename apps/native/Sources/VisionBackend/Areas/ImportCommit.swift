@@ -236,29 +236,19 @@ enum ImportCommitArea {
         }
 
         var insertedRows: [InsertedRow] = []
-        for start in stride(from: 0, to: matched.count, by: chunkRows) {
-            let chunk = Array(matched[start..<Swift.min(start + chunkRows, matched.count)])
-            let chunkResult = try session.transaction { () throws -> ChunkResult in
-                let resolved = try resolveChunkAccounts(session, chunk, adapterName: adapterName)
-                return try commitChunk(session, resolved, batch: batch)
-            }
-            // The per-chunk checkpoint the persisted counters fold in after the commit.
-            _ = try session.row(
+        do {
+            try commitChunks(session, matched, batch: batch, adapterName: adapterName, into: &result, &insertedRows)
+        } catch {
+            // Every committed chunk carries its staging flips and counters, so the batch can go
+            // back to review and a retry picks up only the rows still matched. Without this the
+            // batch stays `committing` and refuses the retry (Astra audit-102 #14, #15). Swift only.
+            _ = try? session.row(
                 """
-                UPDATE import_batches
-                   SET rows_imported = COALESCE(rows_imported, 0) + ?,
-                       rows_duplicate = COALESCE(rows_duplicate, 0) + ?,
-                       rows_error = COALESCE(rows_error, 0) + ?
-                 WHERE id = ? RETURNING id
+                UPDATE import_batches SET status = 'awaiting_review'
+                 WHERE id = ? AND status = 'committing' RETURNING id
                 """,
-                [
-                    .integer(Int64(chunkResult.imported)), .integer(Int64(chunkResult.duplicates)),
-                    .integer(Int64(chunkResult.errors)), .integer(Int64(batch)),
-                ])
-            result.imported += chunkResult.imported
-            result.duplicates += chunkResult.duplicates
-            result.errors += chunkResult.errors
-            insertedRows.append(contentsOf: chunkResult.inserted)
+                [.integer(Int64(batch))])
+            throw error
         }
 
         // `autoLinkTransactions`: the inserted rows clear matching planned payments;
@@ -268,6 +258,41 @@ enum ImportCommitArea {
             result.autoLinked = (try? autoLink(session, insertedRows)) ?? 0
         }
         return result
+    }
+
+    /// The chunk loop of `commitBatch`: each chunk's rows, staging flips and counters in one
+    /// transaction.
+    static func commitChunks(
+        _ session: BackendSession, _ matched: [StagedRow], batch: Int, adapterName: String,
+        into result: inout BatchResult, _ insertedRows: inout [InsertedRow]
+    ) throws {
+        for start in stride(from: 0, to: matched.count, by: chunkRows) {
+            let chunk = Array(matched[start..<Swift.min(start + chunkRows, matched.count)])
+            // The per-chunk counters commit with the chunk's rows: a failed counter update
+            // rolls the chunk back instead of leaving ledger rows the batch reports as zero
+            // imports (Astra audit-102 #14). Swift only.
+            let chunkResult = try session.transaction { () throws -> ChunkResult in
+                let resolved = try resolveChunkAccounts(session, chunk, adapterName: adapterName)
+                let committed = try commitChunk(session, resolved, batch: batch)
+                _ = try session.row(
+                    """
+                    UPDATE import_batches
+                       SET rows_imported = COALESCE(rows_imported, 0) + ?,
+                           rows_duplicate = COALESCE(rows_duplicate, 0) + ?,
+                           rows_error = COALESCE(rows_error, 0) + ?
+                     WHERE id = ? RETURNING id
+                    """,
+                    [
+                        .integer(Int64(committed.imported)), .integer(Int64(committed.duplicates)),
+                        .integer(Int64(committed.errors)), .integer(Int64(batch)),
+                    ])
+                return committed
+            }
+            result.imported += chunkResult.imported
+            result.duplicates += chunkResult.duplicates
+            result.errors += chunkResult.errors
+            insertedRows.append(contentsOf: chunkResult.inserted)
+        }
     }
 
     // MARK: - Accounts
@@ -503,53 +528,62 @@ enum ImportCommitArea {
                     [.integer(row.id)])
                 continue
             }
+            // The insert and its staging flip share one savepoint: a failed flip rolls the
+            // ledger row back, so a row is imported or failed, never both (Astra audit-102 #1).
+            // Swift only.
             do {
-                let inserted = try session.row(
-                    """
-                    INSERT INTO transactions
-                      (date, account_id, recipient_id, category_id, amount, memo, currency, balance, comment,
-                       import_batch_id, matched_pattern_id, source_record_hash,
-                       dedup_fingerprint, dedup_fingerprint_version, bank_sequence, is_active)
-                    VALUES (?, ?, ?, ?, vision_numeric(?, 18, 4), ?, ?, vision_numeric(?, 18, 4), ?, ?,
-                            ?, ?, ?, ?, vision_numeric(?, 18, 0), 1)
-                    ON CONFLICT DO NOTHING
-                    RETURNING id
-                    """,
-                    [
-                        .text(row.dateText),
-                        row.account.map { SQLValue.integer(Int64($0.rawValue)) } ?? .null,
-                        row.effectiveRecipient.map { SQLValue.integer(Int64($0.rawValue)) } ?? .null,
-                        row.category.map { SQLValue.integer(Int64($0.rawValue)) } ?? .null,
-                        row.amount.map { SQLValue.text($0) } ?? .null,
-                        row.memo.map { SQLValue.text($0) } ?? .null,
-                        .text(row.currencyKey),
-                        row.balance.map { SQLValue.text($0) } ?? .null,
-                        row.comment.map { SQLValue.text($0) } ?? .null,
-                        .integer(Int64(batch)),
-                        row.pattern.map { SQLValue.integer(Int64($0)) } ?? .null,
-                        row.sourceRecordHash.map { SQLValue.text($0) } ?? .null,
-                        row.dedupFingerprint.map { SQLValue.text($0) } ?? .null,
-                        row.fingerprintVersion.map { SQLValue.integer(Int64($0)) } ?? .null,
-                        row.bankSequence.map { SQLValue.text($0) } ?? .null,
-                    ])
-                guard let inserted, let id = try inserted.optionalInt64("id") else {
-                    result.duplicates += 1
-                    _ = try session.row(
-                        "UPDATE import_staging_rows SET status = 'duplicate' WHERE id = ? RETURNING id",
-                        [.integer(row.id)])
-                    continue
-                }
-                result.imported += 1
-                result.inserted.append(
-                    InsertedRow(
+                let outcome = try session.transaction { () throws -> InsertedRow? in
+                    let inserted = try session.row(
+                        """
+                        INSERT INTO transactions
+                          (date, account_id, recipient_id, category_id, amount, memo, currency, balance, comment,
+                           import_batch_id, matched_pattern_id, source_record_hash,
+                           dedup_fingerprint, dedup_fingerprint_version, bank_sequence, is_active)
+                        VALUES (?, ?, ?, ?, vision_numeric(?, 18, 4), ?, ?, vision_numeric(?, 18, 4), ?, ?,
+                                ?, ?, ?, ?, vision_numeric(?, 18, 0), 1)
+                        ON CONFLICT DO NOTHING
+                        RETURNING id
+                        """,
+                        [
+                            .text(row.dateText),
+                            row.account.map { SQLValue.integer(Int64($0.rawValue)) } ?? .null,
+                            row.effectiveRecipient.map { SQLValue.integer(Int64($0.rawValue)) } ?? .null,
+                            row.category.map { SQLValue.integer(Int64($0.rawValue)) } ?? .null,
+                            row.amount.map { SQLValue.text($0) } ?? .null,
+                            row.memo.map { SQLValue.text($0) } ?? .null,
+                            .text(row.currencyKey),
+                            row.balance.map { SQLValue.text($0) } ?? .null,
+                            row.comment.map { SQLValue.text($0) } ?? .null,
+                            .integer(Int64(batch)),
+                            row.pattern.map { SQLValue.integer(Int64($0)) } ?? .null,
+                            row.sourceRecordHash.map { SQLValue.text($0) } ?? .null,
+                            row.dedupFingerprint.map { SQLValue.text($0) } ?? .null,
+                            row.fingerprintVersion.map { SQLValue.integer(Int64($0)) } ?? .null,
+                            row.bankSequence.map { SQLValue.text($0) } ?? .null,
+                        ])
+                    guard let inserted, let id = try inserted.optionalInt64("id") else {
+                        _ = try session.row(
+                            "UPDATE import_staging_rows SET status = 'duplicate' WHERE id = ? RETURNING id",
+                            [.integer(row.id)])
+                        return nil
+                    }
+                    let insertedRow = InsertedRow(
                         transaction: TransactionID(rawValue: Int(id)),
                         recipient: row.effectiveRecipient,
                         amountText: row.amount ?? "",
                         dateText: row.dateText,
-                        currency: row.currencyKey))
-                _ = try session.row(
-                    "UPDATE import_staging_rows SET status = 'committed' WHERE id = ? RETURNING id",
-                    [.integer(row.id)])
+                        currency: row.currencyKey)
+                    _ = try session.row(
+                        "UPDATE import_staging_rows SET status = 'committed' WHERE id = ? RETURNING id",
+                        [.integer(row.id)])
+                    return insertedRow
+                }
+                if let outcome {
+                    result.imported += 1
+                    result.inserted.append(outcome)
+                } else {
+                    result.duplicates += 1
+                }
             } catch {
                 result.errors += 1
                 let partial = ((error as? BackendHTTPError)?.message ?? "insert failed").prefix(500)

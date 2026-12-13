@@ -767,7 +767,7 @@ enum AccountsArea {
                     switch value {
                     case .null: return (key, .null)
                     case .bool(let flag): return (key, .integer(flag ? 1 : 0))
-                    case .number(let number): return (key, .integer(Int64(number)))
+                    case .number(let number): return (key, IntegralDouble(value: number).sqlValue)
                     case .string(let text): return (key, .text(text))
                     case .array, .object: return nil
                     }

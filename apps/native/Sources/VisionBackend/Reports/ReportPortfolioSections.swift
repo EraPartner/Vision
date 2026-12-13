@@ -283,7 +283,14 @@ enum ReportPortfolioSections {
             unconverted > 0
             ? "<p style=\"color:hsl(var(--warning, 38 92% 50%));font-size:11px;margin:0 0 12px;\"><strong>Incomplete:</strong> no exchange rate was available for \(escape(currencies)); \(unconverted == 1 ? "1 dividend was" : "\(NumberText.text(unconverted)) dividends were") left out of these figures.</p>"
             : ""
-        if byMonth.isEmpty && byInvestment.isEmpty && unconverted == 0 {
+        // In-kind dividends (income received as units) count too: a portfolio with only those
+        // is not "no dividends" (Astra report 9 #28).
+        let inKindCount = dividends["inKindIncomeCount"].isNullish ? 0 : dividends["inKindIncomeCount"].n
+        let inKindNote =
+            inKindCount > 0
+            ? "<p style=\"font-size:11px;margin:0 0 12px;\">In-kind dividends (received as units): \(escape(F.currency(dividends["totalInKindIncome"].n, currency))) across \(inKindCount == 1 ? "1 dividend" : "\(NumberText.text(inKindCount)) dividends").</p>"
+            : ""
+        if byMonth.isEmpty && byInvestment.isEmpty && unconverted == 0 && inKindCount == 0 {
             return M.emptySection(
                 title: "Dividend Income", subtitle: "Dividend cash flows over the selected period",
                 message: "No dividend transactions found for the selected period.", heading: "No dividend data")
@@ -320,7 +327,7 @@ enum ReportPortfolioSections {
             subtitle: "Total: \(F.currency(total, currency)) across \(byMonth.count) month\(byMonth.count == 1 ? "" : "s")",
             content: """
 
-      \(warning)
+      \(warning)\(inKindNote)
       <div class="chart-wrap">\(chart)</div>
       \(table)
 """)

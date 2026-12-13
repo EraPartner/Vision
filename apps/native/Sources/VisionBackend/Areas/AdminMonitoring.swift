@@ -344,8 +344,13 @@ enum AdminMonitoringArea {
         guard let definition = definitions.first(where: { $0.provider == provider }) else {
             throw BackendHTTPError(status: 404, code: "NOT_FOUND", message: "Not Found")
         }
+        // Settings › Privacy (Astra report 10 #6): the probe goes through the same gate as the
+        // provider's own requests, so offline mode or a switched-off source refuses it.
+        let gated = NetworkPolicyFetcher(fetcher, source: source(definition), database: database)
+        // The saved Settings keys before the keyed check (Astra report 10 #10).
+        await keys.hydrateIfNeeded()
         do {
-            try await runProbe(definition, fetcher: fetcher, keys: keys)
+            try await runProbe(definition, fetcher: gated, keys: keys)
             let stored = try await database.run { session in
                 try recordSuccess(session, definition)
                 return try storedRow(session, definition.provider)
@@ -369,6 +374,15 @@ enum AdminMonitoringArea {
         }
     }
 
+    /// The Settings › Privacy source a provider's requests belong to.
+    static func source(_ definition: ProviderDefinition) -> NetworkPolicy.Source {
+        switch definition.kind {
+        case "fx": return .exchangeRates  // lint:allow string-literal-compare the definitions' own kind labels
+        case "inflation": return .inflation  // lint:allow string-literal-compare the definitions' own kind labels
+        default: return .marketData  // lint:allow switch-default price and research both carry tickers
+        }
+    }
+
     /// `def.probe()` of each definition: the plain URL probes, the Kinesis base URL, the
     /// Yahoo quote over the ported yahoo-finance2 client, and the research adapters'
     /// key gate.
@@ -376,6 +390,15 @@ enum AdminMonitoringArea {
         _ definition: ProviderDefinition, fetcher: any ProviderFetching,
         keys: ResearchProviderKeyService
     ) async throws {
+        if case .keyed = definition.probe {
+            // No request: the key gate alone.
+        } else {
+            do {
+                try await fetcher.preflight()
+            } catch {
+                throw ProbeError(message: (error as? any ProviderFailure)?.failureMessage ?? String(describing: error))
+            }
+        }
         switch definition.probe {
         case .url(let url):
             try await probeUrl(url, fetcher: fetcher)

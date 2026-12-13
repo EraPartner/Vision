@@ -219,7 +219,7 @@ enum SavedAnalysisRuns {
     /// The compiled spec's `visualPlan.limit`, a positive integer or nil.
     private static func planNumber(_ value: JSONValue) -> Int? {
         if case .int(let number) = value { return number }
-        if case .double(let number) = value { return number == number.rounded(.towardZero) ? Int(number) : nil }
+        if case .double(let number) = value { return number == number.rounded(.towardZero) ? Int(exactly: number) : nil }
         return nil
     }
 

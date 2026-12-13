@@ -165,12 +165,12 @@ enum AiToolSupport {
     /// cash-flow calculation, bucketed by month or quarter.
     static func canonicalCashflow(
         _ cache: AiChatTools.ToolCache?, _ session: BackendSession, from: String, to: String,
-        groupBy: String
+        groupBy: String, accountIds: [Int] = []  // lint:allow raw-id the chat scope's account ids
     ) throws -> (currency: String, rows: [WireValue]) {
         let currency = try displayCurrency(cache, session)
-        let key = "monthly-summary:\(currency):\(from):\(to):"
+        let key = "monthly-summary:\(currency):\(from):\(to):\(accountIds.map(String.init).joined(separator: ","))"
         let summary: @Sendable (BackendSession) throws -> [WireObject] = { session in
-            try monthlySummaryData(session, currency: currency, from: from, to: to)
+            try monthlySummaryData(session, currency: currency, from: from, to: to, accountIds: accountIds)
         }
         let months: [WireObject]
         if let cache {
@@ -207,20 +207,15 @@ enum AiToolSupport {
         return (currency, rows)
     }
 
-    /// `infoRepository.getMonthlyFinancialSummary([], currency, [], false, from, to, [])` over
-    /// the ported route engine: the months array of its data payload.
+    /// `infoRepository.getMonthlyFinancialSummary([], currency, [], false, from, to, accountIds)`
+    /// over the ported route engine: the months array of its data payload, limited to the chat
+    /// scope's accounts (Astra report 10 #4; the scope was dropped before).
     private static func monthlySummaryData(
-        _ session: BackendSession, currency: String, from: String, to: String
+        _ session: BackendSession, currency: String, from: String, to: String, accountIds: [Int]  // lint:allow raw-id the chat scope's account ids
     ) throws -> [WireObject] {
-        let request = InProcessRequest(
-            operationId: "getMonthlySummary", method: .get, pathParameters: [:],
-            queryItems: [
-                URLQueryItem(name: "currency", value: currency),
-                URLQueryItem(name: "start_date", value: from),
-                URLQueryItem(name: "end_date", value: to),
-            ],
-            headers: [:], body: nil)
-        let (data, _) = try AggregationsArea.monthlySummaryData(session, request: request)
+        let (data, _) = try AggregationsArea.monthlySummaryData(
+            session, target: currency, excludedCategoryIds: [], excludedRecipientIds: [],
+            startDate: from, endDate: to, allTime: false, accountIds: accountIds)
         var months: [WireObject] = []
         if case .array(let items)? = data["months"] {
             for item in monthsItems(items) { months.append(item) }

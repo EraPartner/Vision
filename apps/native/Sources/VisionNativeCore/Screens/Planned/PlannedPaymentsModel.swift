@@ -288,7 +288,7 @@ public final class PlannedPaymentsModel {
             return
         } catch {
             var state = lists[key] ?? ListState()
-            state.error = (error as? APIError) ?? .network(error.localizedDescription)
+            state.error = APIError.wrapping(error)
             state.fetchedAt = nil
             lists[key] = state
         }

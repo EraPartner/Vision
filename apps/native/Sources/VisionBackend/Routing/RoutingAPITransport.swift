@@ -251,7 +251,7 @@ public struct InProcessBackend: Sendable {
         ResearchMacroArea.register(&backend, stack: researchStack)
         ResearchForecastArea.register(&backend, stack: researchStack)
         ResearchMappingsArea.register(&backend, stack: researchStack)
-        let aiStack = AiChatStack(fetcher: fetcher as? any OllamaFetching ?? UnavailableOllamaFetcher())
+        let aiStack = AiChatStack.live(fetcher: fetcher, database: database)
         AiModelsArea.register(&backend, stack: aiStack)
         AnalysisProposals.registerGenerate(&backend, database: database, stack: aiStack)
         AiChatArea.register(

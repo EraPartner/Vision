@@ -29,6 +29,13 @@ enum AiToolsInsights {
         AiToolSupport.js(result.data).objectValue
     }
 
+    /// The `data` of an aggregations answer, which wraps its payload as `{ data, meta }`
+    /// (`buildEnvelope`). The TypeScript tools call the service, which returns the payload
+    /// itself; reading the outer object found no accounts and a zero pace (Astra report 10 #3).
+    static func envelopeData(_ result: HandlerResult) -> WireObject? {
+        data(result)?["data"]?.objectValue
+    }
+
     // MARK: - getBankBalances
 
     static let bankBalances = AiChatTools.Tool(
@@ -44,7 +51,7 @@ enum AiToolsInsights {
             let currency = context.scope?.currency ?? "EUR"
             let answer = try AggregationsArea.bankBalances(
                 session, request: request([URLQueryItem(name: "currency", value: currency)]))
-            let payload = data(answer) ?? WireObject()
+            let payload = envelopeData(answer) ?? WireObject()
             let loose = payload["accounts"]?.arrayValue ?? []
             let allowed = Set(context.scope?.accountIds ?? [])
             let scoped = loose.compactMap { $0.objectValue }.filter { account in
@@ -125,7 +132,7 @@ enum AiToolsInsights {
         return try await AiToolSupport.withSession(context) { session in
             let answer = try AggregationsArea.averageVsCurrent(
                 session, request: request([URLQueryItem(name: "currency", value: "EUR")]))
-            let payload = data(answer) ?? WireObject()
+            let payload = envelopeData(answer) ?? WireObject()
             let p6 = payload["past_6_months"]?.objectValue ?? WireObject()
             let cm = payload["current_month"]?.objectValue ?? WireObject()
             let cmp = payload["comparison"]?.objectValue ?? WireObject()

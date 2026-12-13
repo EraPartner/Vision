@@ -54,6 +54,63 @@ public struct NetworkPolicyFetcher: ProviderFetching {
     }
 }
 
+/// `aiEndpointGate(baseUrl)` of networkPolicy.ts in front of the Ollama fetcher: with offline
+/// mode or "Use AI on this Mac only" on, a request to an endpoint that is not loopback is
+/// refused before any byte is sent (Astra report 10 #1). A loopback endpoint (the default
+/// `http://127.0.0.1:11434`) always goes ahead.
+struct AiEndpointPolicyFetcher: OllamaFetching {
+    let base: any OllamaFetching
+    let policy: @Sendable () async -> NetworkPolicy
+
+    init(_ base: any OllamaFetching, policy: @escaping @Sendable () async -> NetworkPolicy) {
+        self.base = base
+        self.policy = policy
+    }
+
+    init(_ base: any OllamaFetching, database: BackendDatabase) {
+        self.init(base) { await NetworkPolicy.stored(in: database) }
+    }
+
+    /// `aiBlockFor`: offline mode first, then the local-only switch.
+    func gate(_ url: URL) async throws {
+        if NetworkPolicyFetcher.isLoopback(url) { return }
+        let current = await policy()
+        if current.offlineMode { throw NetworkBlockedError(.offline) }
+        if current.aiLocalOnly { throw NetworkBlockedError(.remoteAi) }
+    }
+
+    func get(_ url: URL, timeout: TimeInterval) async throws -> ProviderResponse {
+        try await gate(url)
+        return try await base.get(url, timeout: timeout)
+    }
+
+    func getWithoutRedirects(_ url: URL, timeout: TimeInterval) async throws -> ProviderResponse {
+        try await gate(url)
+        return try await base.getWithoutRedirects(url, timeout: timeout)
+    }
+
+    func post(_ url: URL, json: Data, timeoutMs: Int) async throws -> ProviderResponse {
+        try await gate(url)
+        return try await base.post(url, json: json, timeoutMs: timeoutMs)
+    }
+
+    func resolve(_ host: String) throws -> [String] {
+        try base.resolve(host)
+    }
+}
+
+/// The text of `NetworkBlockedError` in networkPolicy.ts, so the AI routes and the health
+/// answer name the Privacy switch that refused the request.
+extension NetworkBlockedError: ProviderFailure {
+    public var failureMessage: String {
+        switch reason {
+        case .offline: return "Offline mode is on (Settings \u{203A} Privacy)"
+        case .remoteAi: return "AI is limited to this Mac (Settings \u{203A} Privacy)"
+        case .sourceOff: return "The data source is switched off (Settings \u{203A} Privacy)"
+        }
+    }
+}
+
 extension NetworkPolicy {
     /// The policy stored in `app_settings`; the defaults when nothing is stored. A read that
     /// fails (a busy or unreadable file) fails closed as offline mode, so a database hiccup can

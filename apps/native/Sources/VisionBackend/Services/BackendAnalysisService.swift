@@ -14,7 +14,7 @@ public struct BackendAnalysisService: Sendable, AnalysisService, AnalysisMonitor
     public init(dependencies: InProcessBackend.AppDependencies) {
         self.init(
             database: dependencies.database,
-            stack: AiChatStack(fetcher: dependencies.fetcher as? any OllamaFetching ?? UnavailableOllamaFetcher()))
+            stack: AiChatStack.live(fetcher: dependencies.fetcher, database: dependencies.database))
     }
 
     init(database: BackendDatabase, stack: AiChatStack) {

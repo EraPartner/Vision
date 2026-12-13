@@ -247,7 +247,7 @@ enum TransactionExportArea {
 
     /// The transactions screen's typed selection (ADR-276): the same normalizations the
     /// query parse applies — the 200-unit search slice, the unsigned absolute amounts — over
-    /// the URL export's filters, without the tag and Needs-category filters it drops.
+    /// the URL export's filters, plus the tag filter the screen shows.
     static func exportSelection(filters: TransactionFilters, search: String) -> TransactionWhere {
         var selection = TransactionWhere()
         selection.transactionId = filters.transactionId
@@ -271,11 +271,18 @@ enum TransactionExportArea {
             let number = NSDecimalNumber(decimal: max).doubleValue
             selection.amountMax = signed ? number : abs(number)
         }
+        // The tag filter the banner shows beside the export buttons: without it, untagged rows
+        // of the same account reached the file (Astra report 11 #2). Same slug parse as the list.
+        if let tags = filters.tags {
+            let slugs = tags.joined(separator: ",").split(separator: ",", omittingEmptySubsequences: false)
+                .map { TextWhitespace.trim(String($0)).lowercased() }.filter { !$0.isEmpty }
+            selection.tagSlugs = slugs.isEmpty ? nil : slugs
+        }
         return selection
     }
 
-    /// The export screen's typed selection (ADR-276): the same comma-join, trims and list
-    /// clamps the query parse applies, over the values the service already holds. The
+    /// The export screen's typed selection (ADR-276): the trims and list clamp the query parse
+    /// applies, over the values the service already holds (no comma round trip). The
     /// days are the screen's `YYYY-MM-DD` values, the ids its category ids.
     static func exportSelection(
         startDate: String?, endDate: String?, bankAccounts: [String], categoryIds: [Int]
@@ -283,13 +290,10 @@ enum TransactionExportArea {
         var selection = TransactionWhere()
         selection.startDate = startDate
         selection.endDate = endDate
-        let joined = bankAccounts.joined(separator: ",")
-        if !joined.isEmpty {
-            let list = AccountsArea.looseText(WireValue.string(joined)).split(separator: ",")
-                .map { TextWhitespace.trim(String($0)) }
-                .filter { !$0.isEmpty }
-            selection.bankAccounts = list.isEmpty ? nil : Array(list.prefix(TransactionWhere.maxListSize))
-        }
+        // Each selected name as it is: joining with "," and splitting again turned an account
+        // named "Joint, EUR" into "Joint" and "EUR" (Astra report 11 #1).
+        let list = bankAccounts.map { TextWhitespace.trim($0) }.filter { !$0.isEmpty }
+        selection.bankAccounts = list.isEmpty ? nil : Array(list.prefix(TransactionWhere.maxListSize))
         selection.categoryIds = categoryIds.isEmpty ? nil : categoryIds
         return selection
     }

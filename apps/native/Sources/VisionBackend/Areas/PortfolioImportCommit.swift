@@ -2121,7 +2121,7 @@ extension PortfolioImportCommitArea {
             if let value = row.assetAdjustmentDetails?["accountId"], value != .null {
                 let number = value.wireNumber
                 if number.isFinite, number == number.rounded(), number > 0 {
-                    include(Int(number))
+                    include(Int(exactly: number))
                 }
             }
         }
@@ -2136,13 +2136,13 @@ extension PortfolioImportCommitArea {
             if let destination = fields["transfer_destination_account_id"] {
                 let number = destination.wireNumber
                 if number.isFinite, number == number.rounded(), number > 0 {
-                    include(Int(number))
+                    include(Int(exactly: number))
                 }
             }
             if let origin = fields["transfer_origin_account_id"] {
                 let number = origin.wireNumber
                 if number.isFinite, number == number.rounded(), number > 0 {
-                    include(Int(number))
+                    include(Int(exactly: number))
                 }
             }
         }

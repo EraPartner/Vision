@@ -557,6 +557,9 @@ enum PlannedArea {
         let recurrenceEndDate: String?
         let maxOccurrences: Int?
         let executionCount: Int
+        /// A loan's installments due on or after its planned date; nil for a plan with no
+        /// stored installment table (Astra audit-102 #3).
+        let loanRemaining: Int?
 
         init(_ row: SQLRow) throws {
             id = try row.integerId("id")
@@ -570,8 +573,17 @@ enum PlannedArea {
                 maxOccurrences = nil
             }
             executionCount = Int(try row.int64("execution_count"))
+            loanRemaining = try row.optionalInt64("loan_remaining").map(Int.init)
         }
     }
+
+    /// The `loan_remaining` column `Commitment` reads, over the `pt` alias: NULL for a plan
+    /// that is not a loan or has no stored installment table.
+    static let loanRemainingColumn = """
+        CASE WHEN pt.is_loan = 1 AND EXISTS (SELECT 1 FROM planned_transaction_loan_schedule AS ls \
+         WHERE ls.planned_transaction_id = pt.id) THEN (SELECT COUNT(*) FROM planned_transaction_loan_schedule AS ls \
+         WHERE ls.planned_transaction_id = pt.id AND ls.due_date >= pt.planned_date) END AS "loan_remaining"
+        """
 
     /// `getForCommitmentProjection`: active, unexecuted rows through a day boundary.
     static func commitments(_ session: BackendSession, horizonEnd: String) throws -> [Commitment] {
@@ -580,17 +592,25 @@ enum PlannedArea {
             SELECT pt.id, pt.planned_date, pt.amount, pt.currency, pt.is_recurring, \
                    pt.recurrence_pattern, pt.recurrence_end_date, pt.max_occurrences, \
                    (SELECT COUNT(*) FROM planned_transaction_executions AS "pte" \
-                    WHERE "pte"."planned_transaction_id" = "pt"."id") AS "execution_count" \
+                    WHERE "pte"."planned_transaction_id" = "pt"."id") AS "execution_count", \
+                   \(loanRemainingColumn) \
             FROM planned_transactions pt \
             WHERE pt.is_active = 1 AND pt.is_executed = 0 AND pt.planned_date <= ts_date(?) \
             ORDER BY pt.planned_date ASC, pt.id ASC
             """, [.text(horizonEnd)]).map(Commitment.init)
     }
 
-    /// `remainingOccurrences`: the row's occurrence budget, capped at 500.
+    /// `remainingOccurrences`: the row's occurrence budget, capped at 500. A loan with a
+    /// stored table has only the installments still due (Astra audit-102 #3). Swift only.
     static func remainingOccurrences(_ row: Commitment) -> Int {
-        guard let budget = row.maxOccurrences else { return 500 }
-        return min(max(0, budget - row.executionCount), 500)
+        min(max(0, uncappedBudget(row) ?? 500), 500)
+    }
+
+    /// The occurrences the row has left from its planned date, nil when unlimited.
+    static func uncappedBudget(_ row: Commitment) -> Int? {
+        if let loanRemaining = row.loanRemaining { return loanRemaining }
+        guard let budget = row.maxOccurrences else { return nil }
+        return budget - row.executionCount
     }
 
     /// `occurrencesBetween`: the row's occurrences inside the window, honouring its
@@ -598,7 +618,7 @@ enum PlannedArea {
     static func occurrencesBetween(_ row: Commitment, _ fromYmd: String, _ toYmd: String) throws -> [String] {
         let remaining = remainingOccurrences(row)
         if remaining == 0 { return [] }
-        guard row.maxOccurrences == nil, row.plannedDate < fromYmd, row.isRecurring,
+        guard row.plannedDate < fromYmd, row.isRecurring,
             let pattern = row.recurrencePattern, Recurrence.parseStep(.string(pattern)) != nil
         else {
             return try Recurrence.expandOccurrences(
@@ -608,9 +628,11 @@ enum PlannedArea {
                 date >= fromYmd && (row.recurrenceEndDate == nil || date <= row.recurrenceEndDate ?? date)
             }
         }
-        // An unlimited plan that is overdue: the 500-occurrence allowance counts from the
-        // window's start, not from the stored date, so years of overdue dates do not use it
-        // up before the window (Astra report 4, finding 8). Swift only.
+        // An overdue plan: the 500-occurrence allowance counts from the window's start, not
+        // from the stored date, so years of overdue dates do not use it up before the window
+        // (Astra report 4, finding 8). A finite plan spends its own budget on the skipped
+        // dates instead, so 1,000 daily dates still reach a window 600 days on (Astra
+        // audit-102 #22). Swift only.
         var current = row.plannedDate
         var steps = 0
         while current < fromYmd {
@@ -620,8 +642,14 @@ enum PlannedArea {
             // About 270 years of daily dates: a stored date older than that projects nothing.
             if steps > 100_000 { return [] }
         }
+        var windowBudget = remaining
+        if let budget = uncappedBudget(row) {
+            let left = budget - steps
+            if left <= 0 { return [] }
+            windowBudget = min(left, 500)
+        }
         return try Recurrence.expandOccurrences(
-            row: (current, true, pattern), horizonYmd: toYmd, maxOccurrences: remaining
+            row: (current, true, pattern), horizonYmd: toYmd, maxOccurrences: windowBudget
         ).filter { date in
             date >= fromYmd && (row.recurrenceEndDate == nil || date <= row.recurrenceEndDate ?? date)
         }
@@ -695,6 +723,8 @@ enum PlannedArea {
             guard row.isRecurring else { continue }
             guard let factor = try Recurrence.monthlyOccurrenceFactor(row.recurrencePattern) else { continue }
             if remainingOccurrences(row) == 0 { continue }
+            // A schedule that ended before today no longer recurs (Astra audit-102 #21).
+            if let end = row.recurrenceEndDate, end < today { continue }
             guard let converted = try convert(try plannedAmount(row), to: currency, rates: rates) else {
                 equivalentsUnconverted += 1
                 continue
@@ -1606,8 +1636,13 @@ enum PlannedArea {
             if let firstDueDate = generated.firstDueDate {
                 fields["loan_first_payment_date"] = .string(firstDueDate)
             }
-            if fields["planned_date"] == nil, let firstDueDate = generated.firstDueDate {
-                fields["planned_date"] = .string(firstDueDate)
+            if fields["planned_date"] == nil {
+                // A loan that already stands on a later installment stays there: a rate edit
+                // after January's payment keeps February due (Astra audit-102 #2). Swift only.
+                let kept = existing.isLoan
+                    ? generated.schedule.first(where: { $0.dueDate >= String(existing.plannedDate.prefix(10)) })?.dueDate
+                    : nil
+                if let date = kept ?? generated.firstDueDate { fields["planned_date"] = .string(date) }
             }
             // The whole payment of the installment the plan now stands on: the first one due on
             // or after its planned date (Astra report 4, finding 5). Swift only.
@@ -1625,6 +1660,13 @@ enum PlannedArea {
             ] {
                 fields[key] = .null
             }
+        }
+        // A loan is a payment: an amount edit cannot turn it into projected income (Astra
+        // audit-102 #12). Swift only.
+        if resultingIsLoan, let amount = fields["amount"], amount != .null,
+            let value = Double(AccountsArea.looseText(amount)), value > 0
+        {
+            throw BackendHTTPError.validation("A loan payment amount must be negative")
         }
         // The loan schedule directive: the generated rows, [] to clear, nil to leave as is.
         let loanScheduleDirective: [LoanSchedule.Installment]?
@@ -1917,7 +1959,14 @@ enum PlannedArea {
                     """, [idValue(id)]).map { (due: try $0.text("due_date"), payment: try $0.text("payment_amount")) }
                 : []
             if !installments.isEmpty {
-                if let next = installments.first(where: { $0.due > row.plannedDate }) {
+                // The plan completes only once every installment has an execution, so a planned
+                // date moved onto the last installment cannot settle the loan in one payment
+                // (Astra audit-102 #11). Swift only.
+                let paid = executionCount + 1
+                let next = paid >= installments.count
+                    ? nil
+                    : installments.first(where: { $0.due > row.plannedDate }) ?? installments[paid]
+                if let next {
                     fields[1] = ("is_executed", .integer(0))
                     fields.append(("planned_date", .text(next.due)))
                     // The next installment's whole payment (finding 5).

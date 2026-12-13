@@ -122,10 +122,12 @@ extension AggregationsArea {
     }
 
     /// `computeMonthlySummary(options)` with options already parsed: the route's, or the
-    /// report fetcher's, which passes its period's bounds unvalidated.
+    /// report fetcher's, which passes its period's bounds unvalidated. `accountIds` is the AI
+    /// tools' scope (`getMonthlyFinancialSummary`'s `accountIds`): empty means every account;
+    /// a scope skips the MV, which has no account grain.
     static func monthlySummaryData(
         _ session: BackendSession, target: String, excludedCategoryIds: [Int], excludedRecipientIds: [Int],  // lint:allow raw-currency the normalized target currency of the route
-        startDate: String?, endDate: String?, allTime: Bool
+        startDate: String?, endDate: String?, allTime: Bool, accountIds: [Int] = []  // lint:allow raw-id the AI tool scope's account ids
     ) throws -> (data: WireObject, source: String) {
         let todayYmd = session.today()
         let includeTransfers = try InsightsArea.settingIncludeTransfers(session)
@@ -139,7 +141,7 @@ extension AggregationsArea {
 
         // ── The MV fast path ────────────────────────────────────────────────────────
         let mvUsable = !includeTransfers && !allTime && !hasExplicitRange
-            && excludedCategoryIds.isEmpty && excludedRecipientIds.isEmpty
+            && excludedCategoryIds.isEmpty && excludedRecipientIds.isEmpty && accountIds.isEmpty
             && mvAvailable(session, table: "mv_monthly_summary")
         if mvUsable {
             let hetero = ((try? session.rows(
@@ -179,6 +181,10 @@ extension AggregationsArea {
             rangeEndArg = .text(endDate)
             transactionFilters += " AND t.date <= ts_date(?)"
             filterArgs.append(.text(endDate))
+        }
+        if !accountIds.isEmpty {
+            transactionFilters += " AND t.account_id IN (SELECT value FROM json_each(?))"
+            filterArgs.append(.text(WireValue.array(accountIds.map { WireValue.int($0) }).jsonText))
         }
         let args: [SQLValue] = [rangeStartArg, rangeEndArg] + filterArgs
         if allTime {

@@ -99,6 +99,8 @@ public struct NetworkBlockedError: Error, Equatable, Sendable {
     public enum Reason: String, Sendable {
         case offline
         case sourceOff
+        /// "Use AI on this Mac only" refused an AI endpoint that is not loopback.
+        case remoteAi
     }
 
     public let reason: Reason

@@ -145,7 +145,7 @@ public struct BackendHomeService: Sendable, HomeService {
             if let issue = issues.first { throw BackendHTTPError.validation(issue) }
             let clamped = min(max(limit, 1), 5000)
             let page = try PlannedArea.getAll(session, filters, limit: clamped, offset: 0)
-            return try JSONValue.array(page.0.map(\.json)).decode(OpenAPI.PlannedTransactionList.self).items
+            return try JSONValue.array(page.0.map(\.json)).decode([OpenAPI.PlannedTransaction].self)
         }
     }
 
@@ -195,8 +195,10 @@ public struct BackendHomeService: Sendable, HomeService {
         var hidden: [CategoryID] = []
         if needsHidden {
             let (tree, legacy) = try await call { session in
+                // The area answers the envelope's `data` (`{ items, total }`), not the envelope,
+                // which needs `ok` (Astra report 9 #15).
                 let tree = try CategoriesArea.tree(session).data
-                    .decode(OpenAPIOperations.GetCategoryTree.Response.self).data
+                    .decode(OpenAPI.CategoryTreeEnvelope.Data.self)
                 let filters = CategoriesArea.ListFilters(
                     general: nil, detail: nil, search: nil, active: false,
                     page: PageParams(limit: IntegralDouble(value: 1000), offset: IntegralDouble(value: 0)))
@@ -205,7 +207,7 @@ public struct BackendHomeService: Sendable, HomeService {
                 return (tree, legacy)
             }
             hidden =
-                (tree?.items ?? []).filter { !$0.isActive }.map(\.id)
+                tree.items.filter { !$0.isActive }.map(\.id)
                 + legacy.items.filter { !$0.isActive }.map(\.id)
         }
         return InsightExclusions.resolve(settings: value, scope: scope, hiddenIds: hidden)
@@ -262,11 +264,12 @@ public struct BackendHomeService: Sendable, HomeService {
             guard let baseline = SettingsArea.Expectation(expectedJSON)
             else { throw DomainError.validation("Missing or invalid expected setting baseline") }
             let validated = try SettingsArea.validate(key: key.rawValue, value: valueJSON)
-            guard try SettingsArea.replace(session, key: key.rawValue, value: validated, expected: baseline).objectValue
-                != nil
+            // One write: a second `replace` with the same baseline would conflict with the first
+            // and report a failure for a save that landed (Astra report 9 #6).
+            let saved = try SettingsArea.replace(session, key: key.rawValue, value: validated, expected: baseline)
+            guard saved.objectValue != nil
             else { throw DomainError.internal("the saved setting record lost its shape") }
-            return try SettingsArea.replace(session, key: key.rawValue, value: validated, expected: baseline)
-                .envelopeValue.decode(OpenAPI.Setting.self)
+            return try saved.envelopeValue.decode(OpenAPI.Setting.self)
         }
     }
 }

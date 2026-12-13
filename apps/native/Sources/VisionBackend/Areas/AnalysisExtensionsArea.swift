@@ -149,7 +149,7 @@ enum AnalysisExtensionsArea {
             case "prepare":  // lint:allow string-literal-compare the TypeScript dispatcher's own operation spellings
                 return try AnalysisExtensions.prepare(
                     rows: rows, columns: columns, complete: complete,
-                    steps: request["steps"]?.arrayValue?.compactMap(\.objectValue) ?? [])
+                    steps: try AnalysisExtensions.preparationSteps(request["steps"]))
             case "time":  // lint:allow string-literal-compare the TypeScript dispatcher's own operation spellings
                 return try AnalysisExtensions.compareTime(request, rows: rows, columns: columns, complete: complete)
             case "scenarios":  // lint:allow string-literal-compare the TypeScript dispatcher's own operation spellings

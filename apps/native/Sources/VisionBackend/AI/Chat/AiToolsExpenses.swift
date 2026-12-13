@@ -113,8 +113,9 @@ enum AiToolsExpenses {
             args["groupBy"], "groupBy", ["month", "quarter"], defaultValue: "month") ?? "month"
 
         return try await AiToolSupport.withSession(context) { session in
+            let accountIds = context.scope?.accountIds ?? []
             let canonical = try AiToolSupport.canonicalCashflow(
-                context.cache, session, from: from, to: to, groupBy: groupBy)
+                context.cache, session, from: from, to: to, groupBy: groupBy, accountIds: accountIds)
             return .object(WireObject([
                 ("ok", .bool(true)),
                 ("data", .array(Array(canonical.rows.prefix(maxRows(context))))),
@@ -123,7 +124,7 @@ enum AiToolsExpenses {
                     ("to", .string(to)),
                     ("groupBy", .string(groupBy)),
                     ("currency", .string(canonical.currency)),
-                    ("scopedAccountIds", .array([])),
+                    ("scopedAccountIds", .array(accountIds.map { WireValue.int($0) })),
                     ("renderAs", .string("line")),
                     ("xField", .string("bucket")),
                     ("yFields", .array([.string("income"), .string("spend"), .string("net")])),
@@ -697,8 +698,9 @@ enum AiToolsExpenses {
             args["groupBy"], "groupBy", ["month", "quarter"], defaultValue: "month") ?? "month"
 
         return try await AiToolSupport.withSession(context) { session in
+            let accountIds = context.scope?.accountIds ?? []
             let canonical = try AiToolSupport.canonicalCashflow(
-                context.cache, session, from: from, to: to, groupBy: groupBy)
+                context.cache, session, from: from, to: to, groupBy: groupBy, accountIds: accountIds)
             let shaped = canonical.rows.map { row in
                 let object = row.objectValue ?? WireObject()
                 return WireValue.object(WireObject([
@@ -727,7 +729,7 @@ enum AiToolsExpenses {
                     ("totalExpenses", .number(AiToolSupport.cents(AiToolSupport.dec(totalExpenses)))),
                     ("totalNet", .number(AiToolSupport.cents(AiToolSupport.dec(totalIncome - totalExpenses)))),
                     ("currency", .string(canonical.currency)),
-                    ("scopedAccountIds", .array([])),
+                    ("scopedAccountIds", .array(accountIds.map { WireValue.int($0) })),
                     ("renderAs", .string("bar")),
                     ("xField", .string("period")),
                     ("yField", .string("net")),

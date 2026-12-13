@@ -196,7 +196,7 @@ struct AiInvestigationService {
         var dateTo: String? { scope.objectValue?["dateTo"]?.stringValue }
         var accountIds: [Int] {
             (scope.objectValue?["accountIds"]?.arrayValue ?? []).compactMap { value -> Int? in
-                if case .number(let number) = value { return Int(number) }
+                if case .number(let number) = value { return Int(exactly: number) }
                 return nil
             }
         }
@@ -607,7 +607,7 @@ struct AiInvestigationService {
                         accountIds: request.accountIds,
                         investmentIds: (request.scope.objectValue?["investmentIds"]?.arrayValue ?? []).compactMap {
                             value -> Int? in
-                            if case .number(let number) = value { return Int(number) }
+                            if case .number(let number) = value { return Int(exactly: number) }
                             return nil
                         },
                         dateFrom: request.dateFrom,

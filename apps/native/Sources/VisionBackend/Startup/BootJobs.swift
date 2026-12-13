@@ -42,7 +42,7 @@ public enum BootJobs {
         // The same composition `InProcessBackend.live` registers the investigation routes over.
         let research = ResearchStack(
             database: database, fetcher: fetcher, keys: ResearchProviderKeyService(database: database))
-        let stack = AiChatStack(fetcher: fetcher as? any OllamaFetching ?? UnavailableOllamaFetcher())
+        let stack = AiChatStack.live(fetcher: fetcher, database: database)
         let service = AiInvestigationService(database: database, stack: stack, research: research)
         for id in ids {
             Task.detached(priority: .utility) { _ = try? await service.run(id: id) }

@@ -378,7 +378,9 @@ import VisionNativeCore
             } else if response.status != step.status, response.status >= 400 {
                 print("parity unexpected error body at \(label): \(String(decoding: response.body, as: UTF8.self))")
             }
-            #expect(response.status == step.status, "\(label)")
+            #expect(
+                response.status == step.status,
+                "\(label): \(response.status == step.status ? "" : String(decoding: response.body, as: UTF8.self))")
             // Headers the route set itself, such as execute's `Idempotent-Replay`.
             for (wanted, value) in step.headers ?? [:] {
                 let got = response.headers.first { $0.key.lowercased() == wanted.lowercased() }?.value

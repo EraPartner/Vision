@@ -431,7 +431,7 @@ public final class PortfolioModel {
         T, APIError
     > {
         do { return .success(try await body()) } catch let error as APIError { return .failure(error) } catch {
-            return .failure(.network(error.localizedDescription))
+            return .failure(APIError.wrapping(error))
         }
     }
     private func assign<T>(_ value: Result<T, APIError>?, key: String, body: (T) throws -> Void) {
