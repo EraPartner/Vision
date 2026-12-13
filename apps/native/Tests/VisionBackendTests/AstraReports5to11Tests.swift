@@ -462,6 +462,83 @@ import VisionNativeCore
         #expect(trimmed.map(\.time) == [july])
     }
 
+    /// Audit-102 #36 and #40: when recording the new trade on its staged row fails, the trade
+    /// is rolled back with it, and the batch completes with errors even when the row's error
+    /// mark fails too.
+    @Test func aFailedRowRecordLeavesNoTrade() async throws {
+        let database = try AstraReport3BackendTests.database([
+            AstraReport3BackendTests.investment(id: 1),
+            "INSERT INTO portfolio_import_batches (id, adapter_name, status) VALUES (9, 'generic', 'staging')",
+            "INSERT INTO portfolio_import_staging_rows (id, batch_id, row_index, status, route, type, tx_date, units,"
+                + " price_per_unit, amount, fees, taxes, currency, resolved_investment_id) VALUES (90, 9, 0, 'matched',"
+                + " 'portfolio', 'buy', '2025-01-02', vision_numeric('10', 18, 8), vision_numeric('10', 18, 6),"
+                + " vision_numeric('100', 18, 4), vision_numeric('0', 18, 4), vision_numeric('0', 18, 4), 'EUR', 1)",
+            "CREATE TRIGGER astra_fail_record BEFORE UPDATE OF status ON portfolio_import_staging_rows"
+                + " WHEN NEW.status IN ('committed', 'error') BEGIN SELECT RAISE(ABORT, 'record failed'); END",
+        ])
+        let result = try await database.run { session in
+            try PortfolioImportCommitArea.commitPortfolioImport(session, 9, nil)
+        }
+        #expect(result.imported == 0 && result.errors == 1)
+        let trades = try await database.run { session in
+            try session.row("SELECT COUNT(*) AS n FROM portfolio_transactions")?.int64("n")
+        }
+        #expect(trades == 0)
+        let status = try await database.run { session in
+            try session.row("SELECT status FROM portfolio_import_batches WHERE id = 9")?.optionalText("status")
+        }
+        #expect(status == "complete_with_errors")
+    }
+
+    /// Audit-102 #38: a custody signature does not depend on the order its fields are built in.
+    @Test func custodySignaturesIgnoreKeyOrder() {
+        let pairs: [(String, JSONValue)] = (0..<14).map { ("key\($0)", .int($0)) }
+        let forward = PortfolioImportCommitArea.signatureText(pairs)
+        #expect(PortfolioImportCommitArea.signatureText(pairs.reversed()) == forward)
+        #expect(forward.hasPrefix("{\"key0\":0,\"key1\":1,\"key10\":10"))
+    }
+
+    /// Audit-102 #41: a header-only upload fails and its batch is marked failed, not left in
+    /// `staging`.
+    @Test func aFailedUploadMarksItsBatchFailed() async throws {
+        let database = try AstraReport3BackendTests.database([])
+        let failed = try await database.run { session -> Bool in
+            let built = try PortfolioImportUploadsArea.buildConfig(
+                PortfolioImportUploadsArea.fields([
+                    ("date_column", "Date"), ("symbol_column", "Symbol"), ("amount_column", "Amount"),
+                    ("default_asset_class", "stock"),
+                ]))
+            let file = ImportUploadsArea.UploadedFile(
+                originalName: "empty.csv", mimetype: "text/csv", bytes: Array("Date,Symbol,Amount\n".utf8))
+            do {
+                _ = try PortfolioImportUploadsArea.runPipeline(
+                    session, file: file, built: built, isBrokerage: false, accountId: nil)
+                return false
+            } catch {
+                return true
+            }
+        }
+        #expect(failed)
+        let status = try await database.run { session in
+            try session.row("SELECT status FROM portfolio_import_batches")?.optionalText("status")
+        }
+        #expect(status == "failed")
+    }
+
+    /// Audit-102 #43: the tax dashboard accepts two exclusions of the same kind.
+    @Test func theTaxDashboardTakesTwoExclusionsOfAKind() async throws {
+        let database = try AstraReport3BackendTests.database([])
+        let succeeded = try await database.run { session -> Bool in
+            _ = try BelgianTaxArea.taxDashboard(
+                session,
+                options: .init(
+                    year: 2025, currency: "EUR", startDate: "2025-01-01", endDate: "2025-12-31",
+                    excludedCategoryIds: [1, 2], excludedRecipientIds: [3, 4]))
+            return true
+        }
+        #expect(succeeded)
+    }
+
     /// Audit-102 #19: positions replay a sale made after a broker transfer (10 bought, 10
     /// moved to broker 2, 4 sold there: 6 held).
     @Test func positionsKeepASaleAfterABrokerTransfer() async throws {

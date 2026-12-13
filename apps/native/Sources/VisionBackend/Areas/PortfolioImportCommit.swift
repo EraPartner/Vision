@@ -724,6 +724,17 @@ extension PortfolioImportCommitArea {
     }
 
     /// `signature(event)` of `portfolioCustodyImportScope.ts`, as the approved scope holds it.
+    /// A signature's JSON with sorted keys: approval and commit encode separate dictionaries,
+    /// whose key order can differ, so unsorted text could refuse an unchanged event (Astra
+    /// audit-102 #38). Swift only.
+    static func signatureText(_ object: [(String, JSONValue)]) -> String {
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.sortedKeys]
+        return String(
+            decoding: (try? encoder.encode(JSONValue.object(Dictionary(uniqueKeysWithValues: object)))) ?? Data(),
+            as: UTF8.self)
+    }
+
     static func transferSignature(
         _ row: ReconciliationSourceRow, _ event: AssetTransferEvent, batchId: Int  // lint:allow raw-id the ids the reviewed scope's signature carries
     ) -> String {
@@ -743,10 +754,7 @@ extension PortfolioImportCommitArea {
             ("fingerprint", .string(event.dedupFingerprint)),
             ("fingerprintVersion", .int(event.dedupFingerprintVersion)),
         ]
-        return String(
-            decoding: (try? JSONEncoder().encode(
-                JSONValue.object(Dictionary(uniqueKeysWithValues: object)))) ?? Data(),
-            as: UTF8.self)
+        return signatureText(object)
     }
 
     /// The transfer event as the partition engine replays it (`asPartitionedTxns`).
@@ -947,10 +955,7 @@ extension PortfolioImportCommitArea {
             ("fingerprint", .string(event.dedupFingerprint)),
             ("fingerprintVersion", .int(event.dedupFingerprintVersion)),
         ]
-        return String(
-            decoding: (try? JSONEncoder().encode(
-                JSONValue.object(Dictionary(uniqueKeysWithValues: object)))) ?? Data(),
-            as: UTF8.self)
+        return signatureText(object)
     }
 
     /// The adjustment event as the partition engine replays it.
@@ -1500,17 +1505,20 @@ extension PortfolioImportCommitArea {
                     {
                         do {
                             let source = custodySourceRow(row, batchId, batch)
-                            let committed: (id: Int, duplicate: Bool)
-                            if row.route == StagingRoute.assetTransfer {
-                                committed = try commitAssetTransfer(
-                                    session, row: source, batchId: batchId, scope: scope)
-                            } else {
-                                committed = try commitAssetAdjustment(
-                                    session, row: source, batchId: batchId, scope: scope)
-                            }
-                            try markPipelineRow(
-                                session, row.id,
-                                committed.duplicate ? "duplicate" : "committed", nil)
+                            let committed = try withRowSavepoint(session, { () throws -> (id: Int, duplicate: Bool) in
+                                let committed: (id: Int, duplicate: Bool)
+                                if row.route == StagingRoute.assetTransfer {
+                                    committed = try commitAssetTransfer(
+                                        session, row: source, batchId: batchId, scope: scope)
+                                } else {
+                                    committed = try commitAssetAdjustment(
+                                        session, row: source, batchId: batchId, scope: scope)
+                                }
+                                try markPipelineRow(
+                                    session, row.id,
+                                    committed.duplicate ? "duplicate" : "committed", nil)
+                                return committed
+                            })
                             if committed.duplicate { chunkDuplicates += 1 } else { chunkImported += 1 }
                         } catch {
                             chunkErrors += 1
@@ -1590,14 +1598,17 @@ extension PortfolioImportCommitArea {
                                     ON CONFLICT DO NOTHING RETURNING id
                                     """,
                                     arguments)
-                                return try inserted?.optionalInt64("id").flatMap { Int(exactly: $0) }
+                                let id = try inserted?.optionalInt64("id").flatMap { Int(exactly: $0) }
+                                // The row's record shares the savepoint: a failed write leaves no
+                                // cash transaction behind (Astra audit-102 #36). Swift only.
+                                if let id { try markPipelineCommitted(session, row.id, id) }
+                                return id
                             })
-                            guard let insertedId else {
+                            guard insertedId != nil else {
                                 chunkDuplicates += 1
                                 try markPipelineRow(session, row.id, "duplicate", nil)
                                 continue
                             }
-                            try markPipelineCommitted(session, row.id, insertedId)
                             chunkImported += 1
                             cashInsertedByIdentity[identity] = insertedThisRun + 1
                         } catch {
@@ -1649,14 +1660,15 @@ extension PortfolioImportCommitArea {
                     if inKindIncomeRowIds.contains(row.id) {
                         do {
                             let incomeId = try withRowSavepoint(session, { () throws -> Int? in
-                                try insertIncludedInUnitsIncome(session, row, batchAccountId, batchId)
+                                let id = try insertIncludedInUnitsIncome(session, row, batchAccountId, batchId)
+                                if let id { try markPipelineCommitted(session, row.id, id) }
+                                return id
                             })
-                            guard let incomeId else {
+                            guard incomeId != nil else {
                                 chunkDuplicates += 1
                                 try markPipelineRow(session, row.id, "duplicate", nil)
                                 continue
                             }
-                            try markPipelineCommitted(session, row.id, incomeId)
                             chunkImported += 1
                             tradeInsertedByIdentity[identity] = insertedThisRun + 1
                         } catch {
@@ -1769,14 +1781,15 @@ extension PortfolioImportCommitArea {
                                 ON CONFLICT DO NOTHING RETURNING id
                                 """,
                                 arguments)
-                            return try inserted?.optionalInt64("id").flatMap { Int(exactly: $0) }
+                            let id = try inserted?.optionalInt64("id").flatMap { Int(exactly: $0) }
+                            if let id { try markPipelineCommitted(session, row.id, id) }
+                            return id
                         })
-                        guard let createdId else {
+                        guard createdId != nil else {
                             chunkDuplicates += 1
                             try markPipelineRow(session, row.id, "duplicate", nil)
                             continue
                         }
-                        try markPipelineCommitted(session, row.id, createdId)
                         chunkImported += 1
                         tradeInsertedByIdentity[identity] = insertedThisRun + 1
                     } catch {
@@ -1856,7 +1869,7 @@ extension PortfolioImportCommitArea {
             """
             UPDATE portfolio_import_batches
                SET status = CASE
-                       WHEN EXISTS (
+                       WHEN ? > 0 OR EXISTS (
                            SELECT 1 FROM portfolio_import_staging_rows
                             WHERE batch_id = ? AND status = 'error'
                        ) THEN 'complete_with_errors' ELSE 'complete'
@@ -1864,7 +1877,8 @@ extension PortfolioImportCommitArea {
                    completed_at = now()
              WHERE id = ?
             """,
-            [.integer(Int64(batchId)), .integer(Int64(batchId))])
+            // A row that failed counts even when its error mark failed too (Astra audit-102 #40).
+            [.integer(Int64(result.errors)), .integer(Int64(batchId)), .integer(Int64(batchId))])
         return result
     }
 }
