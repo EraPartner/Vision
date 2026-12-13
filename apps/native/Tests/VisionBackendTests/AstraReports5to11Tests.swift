@@ -884,6 +884,20 @@ import VisionNativeCore
         #expect(code == "57014")
     }
 
+    /// Audit-102 #44: a euro row reported in dollars before the first dollar rate converts at
+    /// the latest dollar rate and says so.
+    @Test func aReportingCurrencyFallbackIsDisclosed() async throws {
+        let database = try AstraReport3BackendTests.database([Self.rate("USD", "0.9")])
+        let converted = try await database.run { session in
+            var tally = AggregationsArea.UnconvertedTally()
+            return try AggregationsArea.convert(
+                session, rows: [.init(amount: 9, currency: "EUR", date: "2019-06-01")],
+                target: "USD", tally: &tally)
+        }
+        #expect(converted.first?.amountEur == 10)
+        #expect(converted.first?.usedFallbackRate == true)
+    }
+
     /// Audit-102 #19: positions replay a sale made after a broker transfer (10 bought, 10
     /// moved to broker 2, 4 sold there: 6 held).
     @Test func positionsKeepASaleAfterABrokerTransfer() async throws {
