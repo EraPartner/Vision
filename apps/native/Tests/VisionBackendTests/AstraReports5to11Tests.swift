@@ -733,6 +733,23 @@ import VisionNativeCore
         #expect(plan?["to"] == .string("2025-12-31"))
     }
 
+    /// Audit-102 #80 and #81: dossier evidence refuses impossible access times and UUIDs
+    /// without a version and variant, as zod does.
+    @Test func dossierEvidenceChecksTimesAndUUIDs() {
+        typealias D = ResearchDossiersArea
+        #expect(D.isOffsetDatetime("2025-01-01T10:00:00+02:00"))
+        #expect(!D.isOffsetDatetime("2025-13-01T10:00Z"))
+        #expect(!D.isOffsetDatetime("2025-02-30T10:00Z"))
+        #expect(!D.isOffsetDatetime("2025-01-01T25:00Z"))
+        #expect(!D.isOffsetDatetime("2025-01-01T10:61Z"))
+        #expect(!D.isOffsetDatetime("2025-01-01T10:00+24:00"))
+        func valid(_ text: String) -> Bool { D.uuid.run(ValidationPayload(value: .string(text))).issues.isEmpty }
+        #expect(valid("123e4567-e89b-42d3-a456-426614174000"))
+        #expect(valid("00000000-0000-0000-0000-000000000000"))
+        #expect(!valid("123e4567-e89b-02d3-a456-426614174000"))
+        #expect(!valid("123e4567-e89b-42d3-c456-426614174000"))
+    }
+
     /// Audit-102 #19: positions replay a sale made after a broker transfer (10 bought, 10
     /// moved to broker 2, 4 sold there: 6 held).
     @Test func positionsKeepASaleAfterABrokerTransfer() async throws {
