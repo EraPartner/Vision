@@ -6,8 +6,9 @@ import Foundation
 /// core behind positions), the filters, groups and measures computed over the source, and
 /// the canonical result with coverage and provenance.
 ///
-/// `benchmark-history` needs the chart fetch of `researchAggregator` (P24); the Swift
-/// backend refuses it until that upstream is ported, the one deliberate gap.
+/// `benchmark-history` reads the chart `researchAggregator.fetch("chart", …)` answers. The
+/// callers fetch it through `withBenchmarks` before the database session opens, because the
+/// executor runs inside a synchronous session (Astra audit-102 #51).
 enum AnalysisFinancialDatasets {
     /// A plain service Error: the execute route maps it to `ANALYSIS_EXECUTION_REJECTED`.
     struct Failure: Error {
@@ -492,8 +493,7 @@ enum AnalysisFinancialDatasets {
     /// `executeFinancialAnalysis`: validate the plan, read the source, filter, group and
     /// measure it, and shape the canonical result with coverage and provenance.
     ///
-    /// `benchmark-history` needs the chart fetch of `researchAggregator` (P24); the Swift
-    /// backend refuses it until that upstream is ported, the one deliberate gap.
+    /// `benchmark-history` reads the chart its caller fetched (`withBenchmarks`).
     static func execute(
         _ session: BackendSession, plan object: WireObject, requestId: String?, offset: Double?, limit: Double?  // lint:allow raw-id the TypeScript service's own dataset, field and request id names
     ) throws -> WireObject {
@@ -569,19 +569,26 @@ enum AnalysisFinancialDatasets {
         {
             throw Failure(message: "Exchange rates require currency partitions")
         }
-        let provider: String? = nil
-        let benchmarkCurrency: String? = nil  // lint:allow raw-currency the plan's reporting currency code, passed through unvalidated
+        var provider: String?
+        var benchmarkCurrency: String?  // lint:allow raw-currency the provider's quote currency code, passed through unvalidated
         let source: [WireObject]
         if plan.datasetId == "benchmark-history" {  // lint:allow string-literal-compare the TypeScript service's own dataset, operator and field spellings
-            guard let symbol = plan.symbol, symbol.range(of: "^[A-Za-z0-9^=._-]{1,40}$", options: .regularExpression) != nil else {
-                throw Failure(message: "A benchmark symbol is required")
-            }
-            if !["1mo", "3mo", "6mo", "1y", "2y", "5y", "10y", "max"].contains(plan.range ?? "1y") {
+            guard let request = Self.benchmarkRequest(plan) else {
+                if plan.symbol.map(Self.isBenchmarkSymbol) != true {
+                    throw Failure(message: "A benchmark symbol is required")
+                }
                 throw Failure(message: "Unsupported benchmark range")
             }
-            // The chart fetch of `researchAggregator` (P24) is not ported to Swift yet.
-            throw Failure(
-                message: "Benchmark chart fetching is not available in the Swift backend yet")
+            // The chart `researchAggregator.fetch("chart", …)` answered, fetched before the
+            // database session opened (Astra audit-102 #51).
+            guard let chart = Self.benchmarkCharts[request.key] else {
+                throw Failure(message: "The benchmark chart was not fetched for this request")
+            }
+            provider = chart.provider
+            let data = chart.data?.objectValue
+            if case .string(let currency)? = data?["currency"], !currency.isEmpty { benchmarkCurrency = currency }
+            source = try Self.benchmarkRows(
+                data?["points"]?.arrayValue ?? [], plan: plan, currency: benchmarkCurrency)
         } else {
             let currency = plan.reportingCurrency ?? "EUR"
             if currency.range(of: "^[A-Z]{3}$", options: .regularExpression) == nil {
@@ -870,6 +877,122 @@ enum AnalysisFinancialDatasets {
         provenance["coverageReasons"] = .array(coverageReasons.map(WireValue.string))
         data["provenance"] = .object(provenance)
         return data
+    }
+
+    // MARK: - benchmark-history (Astra audit-102 #51)
+
+    /// The chart `researchAggregator.fetch("chart", …)` answered for one symbol and range:
+    /// the provider that served it and its normalized `{ points, currency }`.
+    struct BenchmarkChart: Sendable {
+        let provider: String?
+        let data: WireValue?
+    }
+
+    /// The charts fetched for the current task before its database session opened. The
+    /// executor runs inside a synchronous session and cannot await the provider fetch.
+    @TaskLocal static var benchmarkCharts: [String: BenchmarkChart] = [:]
+
+    /// `/^[A-Za-z0-9^=._-]{1,40}$/`.
+    static func isBenchmarkSymbol(_ symbol: String) -> Bool {
+        symbol.range(of: "^[A-Za-z0-9^=._-]{1,40}$", options: .regularExpression) != nil
+    }
+
+    /// The chart a plan reads: its benchmark-history symbol and range (default `1y`) when
+    /// both pass the service's checks, nil otherwise.
+    static func benchmarkRequest(_ plan: Plan) -> (symbol: String, range: String, key: String)? {
+        guard plan.datasetId == "benchmark-history",  // lint:allow string-literal-compare the TypeScript service's own dataset, operator and field spellings
+            let symbol = plan.symbol, isBenchmarkSymbol(symbol)
+        else { return nil }
+        let range = plan.range ?? "1y"
+        guard ["1mo", "3mo", "6mo", "1y", "2y", "5y", "10y", "max"].contains(range) else { return nil }
+        return (symbol, range, "\(symbol)\u{1F}\(range)")
+    }
+
+    /// `benchmarkRequest` of a plan object, nil for any other dataset.
+    static func benchmarkRequest(_ object: WireObject?) -> (symbol: String, range: String, key: String)? {
+        guard let object else { return nil }
+        return benchmarkRequest(Plan(object))
+    }
+
+    /// Fetches the chart of every benchmark plan among `plans` once, through the research
+    /// stack's cache and provider chain (`assetClass: "stock"`).
+    static func fetchBenchmarks(_ plans: [WireObject?], research: ResearchStack) async -> [String: BenchmarkChart] {
+        var charts: [String: BenchmarkChart] = [:]
+        for request in plans.compactMap({ benchmarkRequest($0) }) where charts[request.key] == nil {
+            let result: ResearchStack.FetchResult
+            do {
+                result = try await research.fetch(
+                    .chart, symbol: request.symbol, assetClass: "stock", range: request.range)
+            } catch {
+                result = ResearchStack.FetchResult(provider: nil, data: nil, source: .unavailable)
+            }
+            charts[request.key] = BenchmarkChart(provider: result.provider, data: result.data)
+        }
+        return charts
+    }
+
+    /// Runs `body` with the charts of `plans` fetched beforehand.
+    static func withBenchmarks<T: Sendable>(
+        _ plans: [WireObject?], research: ResearchStack, _ body: () async throws -> T
+    ) async throws -> T {
+        let charts = await fetchBenchmarks(plans, research: research)
+        if charts.isEmpty { return try await body() }
+        return try await $benchmarkCharts.withValue(benchmarkCharts.merging(charts) { _, new in new }) {
+            try await body()
+        }
+    }
+
+    /// The benchmark source rows: the points in time order, those inside the plan's dates,
+    /// each close and its price return from the first positive close.
+    private static func benchmarkRows(_ points: [WireValue], plan: Plan, currency: String?) throws -> [WireObject] {
+        var timed: [(time: Double, close: WireValue)] = []
+        for point in points {
+            let object = point.objectValue
+            guard let time = object?["time"]?.numberValue, time.isFinite, abs(time) <= 8.64e15 else {
+                throw Failure(message: "Invalid time value")
+            }
+            timed.append((time, object?["close"] ?? .null))
+        }
+        timed.sort { $0.time < $1.time }
+        if timed.count > MAX_ROWS { throw Failure(message: "Benchmark exceeds source row limit") }
+        // `new Date(time).toISOString().slice(0, 10)`: the UTC calendar day.
+        let formatter = ISO8601DateFormatter()
+        formatter.timeZone = TimeZone(identifier: "UTC")
+        formatter.formatOptions = [.withFullDate]
+        func day(_ time: Double) -> String {
+            formatter.string(from: Date(timeIntervalSince1970: time / 1000))
+        }
+        let selected = timed.map { (date: day($0.time), close: $0.close) }.filter { point in
+            (plan.from.map { point.date >= $0 } ?? true) && (plan.to.map { point.date <= $0 } ?? true)
+        }
+        var first: PrecisionDecimal?
+        for point in selected where point.close != .null {
+            let close = try toDecimal(point.close)
+            if close.gt(.zero) {
+                first = close
+                break
+            }
+        }
+        return try selected.map { point in
+            var row = WireObject()
+            row["date"] = .string(point.date)
+            row["symbol"] = plan.symbol.map(WireValue.string) ?? .null
+            row["currency"] = currency.map(WireValue.string) ?? .null
+            if point.close == .null {
+                row["close"] = .null
+                row["return_pct"] = .null
+            } else {
+                let close = try toDecimal(point.close)
+                row["close"] = .string(close.wireString)
+                if let first {
+                    row["return_pct"] = .string(
+                        try close.dividedBy(first).minus(.one).times(PrecisionDecimal(100)).wireString)
+                } else {
+                    row["return_pct"] = .null
+                }
+            }
+            return row
+        }
     }
 
     /// `new Date().toISOString()`: the canonical instant cut to milliseconds.

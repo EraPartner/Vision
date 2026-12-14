@@ -12,11 +12,22 @@ public enum BootJobs {
     /// catch-up, then a bounded local check every 60 seconds. A tick still running skips the
     /// next one; missed periods are not replayed. Cancel the task to stop it.
     @discardableResult
-    public static func startAnalysisMonitorScheduler(database: BackendDatabase) -> Task<Void, Never> {
-        Task.detached(priority: .utility) {
+    public static func startAnalysisMonitorScheduler(
+        database: BackendDatabase, fetcher: any ProviderFetching = URLSessionProviderFetcher()
+    ) -> Task<Void, Never> {
+        // The chart fetch of benchmark-history analyses, before the tick's session (Astra audit-102 #51).
+        let research = ResearchStack(
+            database: database, fetcher: fetcher, keys: ResearchProviderKeyService(database: database))
+        return Task.detached(priority: .utility) {
             while !Task.isCancelled {
                 do {
-                    _ = try await database.run { session in try AnalysisMonitorChecks.checkDue(session) }
+                    let plans = try await database.run { session in
+                        AnalysisMonitorChecks.financialPlans(
+                            session, monitorIds: try AnalysisMonitorChecks.dueIds(session))
+                    }
+                    _ = try await AnalysisFinancialDatasets.withBenchmarks(plans, research: research) {
+                        try await database.run { session in try AnalysisMonitorChecks.checkDue(session) }
+                    }
                 } catch {
                     fputs("[analysis-monitors] Analysis monitor scheduler failed: \(error)\n", stderr)
                 }

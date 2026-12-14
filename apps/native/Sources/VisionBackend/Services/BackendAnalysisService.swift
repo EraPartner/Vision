@@ -10,16 +10,21 @@ public import VisionNativeCore
 public struct BackendAnalysisService: Sendable, AnalysisService, AnalysisMonitorsService {
     let database: BackendDatabase
     private let stack: AiChatStack
+    /// The chart fetch of benchmark-history analyses (Astra audit-102 #51).
+    private let research: ResearchStack
 
     public init(dependencies: InProcessBackend.AppDependencies) {
         self.init(
             database: dependencies.database,
-            stack: AiChatStack.live(fetcher: dependencies.fetcher, database: dependencies.database))
+            stack: AiChatStack.live(fetcher: dependencies.fetcher, database: dependencies.database),
+            fetcher: dependencies.fetcher)
     }
 
-    init(database: BackendDatabase, stack: AiChatStack) {
+    init(database: BackendDatabase, stack: AiChatStack, fetcher: any ProviderFetching = URLSessionProviderFetcher()) {
         self.database = database
         self.stack = stack
+        self.research = ResearchStack(
+            database: database, fetcher: fetcher, keys: ResearchProviderKeyService(database: database))
     }
 
     // MARK: - AnalysisService
@@ -29,9 +34,14 @@ public struct BackendAnalysisService: Sendable, AnalysisService, AnalysisMonitor
     }
 
     public func analysisExecute(_ input: TaxValue) async throws -> AnalysisResult {
-        let result: AnalysisResult = try await call { session in
-            return try AnalysisExecutionArea.execute(session, WireValue(input))
-                .envelopeValue.decode(AnalysisResult.self)
+        let body = WireValue(input)
+        let result: AnalysisResult = try await AnalysisFinancialDatasets.withBenchmarks(
+            [AnalysisExecutionArea.benchmarkPlan(body)], research: research
+        ) {
+            try await call { session in
+                return try AnalysisExecutionArea.execute(session, body)
+                    .envelopeValue.decode(AnalysisResult.self)
+            }
         }
         if let expected = input["requestId"]?.stringValue, result.requestId != expected {
             throw AnalysisDecode.failure("Analysis result belongs to a different request")
@@ -53,9 +63,14 @@ public struct BackendAnalysisService: Sendable, AnalysisService, AnalysisMonitor
         let input: TaxValue = .object([
             "plan": try TaxValue(encoding: plan), "row": .object(row), "requestId": .string(requestId),
         ])
-        let result: AnalysisResult = try await call { session in
-            return try AnalysisExecutionArea.drill(session, WireValue(input))
-                .envelopeValue.decode(AnalysisResult.self)
+        let body = WireValue(input)
+        let result: AnalysisResult = try await AnalysisFinancialDatasets.withBenchmarks(
+            [AnalysisExecutionArea.benchmarkPlan(body)], research: research
+        ) {
+            try await call { session in
+                return try AnalysisExecutionArea.drill(session, body)
+                    .envelopeValue.decode(AnalysisResult.self)
+            }
         }
         if result.requestId != requestId {
             throw AnalysisDecode.failure("Drill result belongs to a different request")
@@ -70,9 +85,14 @@ public struct BackendAnalysisService: Sendable, AnalysisService, AnalysisMonitor
             "plan": try TaxValue(encoding: plan), "config": try TaxValue(encoding: config),
             "requestId": .string(requestId),
         ])
-        return try await call { session in
-            return try AnalysisExecutionArea.pivot(session, WireValue(body))
-                .envelopeValue.decode(AnalysisPivotResult.self)
+        let wire = WireValue(body)
+        return try await AnalysisFinancialDatasets.withBenchmarks(
+            [AnalysisExecutionArea.benchmarkPlan(wire)], research: research
+        ) {
+            try await call { session in
+                return try AnalysisExecutionArea.pivot(session, wire)
+                    .envelopeValue.decode(AnalysisPivotResult.self)
+            }
         }
     }
 
@@ -104,9 +124,12 @@ public struct BackendAnalysisService: Sendable, AnalysisService, AnalysisMonitor
     }
 
     public func analysisRunSaved(id: SavedAnalysisID) async throws -> AnalysisSaved {
-        try await call { session in
-            return try SavedAnalysisRuns.run(session, id: id.rawValue)
-                .decode(AnalysisSaved.self)
+        let plan = try await call { session in SavedAnalysisRuns.financialPlan(session, id: id.rawValue) }
+        return try await AnalysisFinancialDatasets.withBenchmarks([plan], research: research) {
+            try await call { session in
+                return try SavedAnalysisRuns.run(session, id: id.rawValue)
+                    .decode(AnalysisSaved.self)
+            }
         }
     }
 
@@ -285,11 +308,16 @@ public struct BackendAnalysisService: Sendable, AnalysisService, AnalysisMonitor
     }
 
     public func monitorCheck(id: AnalysisMonitorID) async throws -> AnalysisMonitorObservation {
-        let value = try await call { session in
-            guard let observation = try AnalysisMonitorChecks.check(
-                session, id: id.rawValue)
-            else { throw AnalysisMonitors.failure(409) }
-            return try observation.decode(AnalysisMonitorObservation.self)
+        let plans = try await call { session in
+            AnalysisMonitorChecks.financialPlans(session, monitorIds: [id.rawValue])
+        }
+        let value = try await AnalysisFinancialDatasets.withBenchmarks(plans, research: research) {
+            try await call { session in
+                guard let observation = try AnalysisMonitorChecks.check(
+                    session, id: id.rawValue)
+                else { throw AnalysisMonitors.failure(409) }
+                return try observation.decode(AnalysisMonitorObservation.self)
+            }
         }
         guard value.monitorId == id else { throw MonitorWire.invalid("monitorId") }
         return value

@@ -227,7 +227,7 @@ final class ResearchStack: Sendable {
         var fundamentals: (@Sendable (String) async throws -> WireObject)? = nil
         var analyst: (@Sendable (String) async throws -> WireObject)? = nil
         var news: (@Sendable (String, Int?) async throws -> WireObject)? = nil
-        var macroSearch: (@Sendable (String) async -> [WireValue])? = nil
+        var macroSearch: (@Sendable (String) async throws -> [WireValue])? = nil
         var macroSeries: (@Sendable (String, String?) async throws -> WireObject)? = nil
 
         func supports(_ method: Method) -> Bool {
@@ -560,8 +560,12 @@ final class ResearchStack: Sendable {
         for provider in providers {
             guard await reserve(provider) else { continue }
             if let call = adapters[provider]?.macroSearch {
-                items.append(contentsOf: await call(q))
-                await recordSuccess(provider)
+                do {
+                    items.append(contentsOf: try await call(q))
+                    await recordSuccess(provider)
+                } catch {
+                    await recordError(provider, error)
+                }
             }
         }
         let cached = CachedFetch(provider: nil, data: .array(items))
@@ -605,32 +609,15 @@ final class ResearchStack: Sendable {
 
     // MARK: providerRegistry's ADAPTERS
 
-    /// The adapter registry: the keyless providers over their real calls, the keyed ones as
-    /// the key-gated stubs of the same method sets.
+    /// The adapter registry: every provider over its own calls; the keyed ones throw
+    /// `requireProviderKey`'s message without a key.
     static func adapters(
         fetcher: any ProviderFetching, keys: ResearchProviderKeyService,
         clock: @escaping @Sendable () async -> Double
     ) -> [String: Adapter] {
         let yahoo = YahooClient(fetcher: fetcher)
-        func keyedStub(_ provider: String, _ envVar: String, methods: Set<Method>) -> Adapter {
-            let refuse: @Sendable () throws -> WireObject = {
-                guard keys.providerKey(provider) != nil else {
-                    throw YahooError("\(envVar) not configured")
-                }
-                throw YahooError(
-                    "\(provider) research adapter is not implemented in the native backend")
-            }
-            var adapter = Adapter()
-            if methods.contains(.search) { adapter.search = { _ in try refuse() } }
-            if methods.contains(.quote) { adapter.quote = { _ in try refuse() } }
-            if methods.contains(.chart) { adapter.chart = { _, _ in try refuse() } }
-            if methods.contains(.fundamentals) { adapter.fundamentals = { _ in try refuse() } }
-            if methods.contains(.analyst) { adapter.analyst = { _ in try refuse() } }
-            if methods.contains(.news) { adapter.news = { _, _ in try refuse() } }
-            if methods.contains(.macroSearch) { adapter.macroSearch = { _ in [] } }
-            if methods.contains(.macroSeries) { adapter.macroSeries = { _, _ in try refuse() } }
-            return adapter
-        }
+        // The keyed providers over their own HTTP calls (Astra audit-102 #70).
+        let keyed = KeyedResearchContext(fetcher: fetcher, keys: keys, clock: clock)
         return [
             "yahoo": Adapter(
                 search: { query in try await YahooResearchAdapter.search(yahoo, query) },
@@ -644,16 +631,33 @@ final class ResearchStack: Sendable {
                 analyst: { symbol in try await YahooResearchAdapter.analyst(yahoo, symbol) },
                 news: { symbol, count in try await YahooResearchAdapter.news(yahoo, symbol, count: count) }
             ),
-            "twelve_data": keyedStub(
-                "twelve_data", "TWELVE_DATA_API_KEY",
-                methods: [.search, .quote, .chart]),
-            "finnhub": keyedStub(
-                "finnhub", "FINNHUB_API_KEY",
-                methods: [.search, .quote, .chart, .fundamentals, .analyst, .news]),
-            "fmp": keyedStub("fmp", "FMP_API_KEY", methods: [.search, .quote, .fundamentals, .analyst]),
-            "alpha_vantage": keyedStub(
-                "alpha_vantage", "ALPHA_VANTAGE_API_KEY", methods: [.quote, .chart]),
-            "fred": keyedStub("fred", "FRED_API_KEY", methods: [.macroSearch, .macroSeries]),
+            "twelve_data": Adapter(
+                search: { query in try await TwelveDataAdapter.search(keyed, query) },
+                quote: { symbol in try await TwelveDataAdapter.quote(keyed, symbol) },
+                chart: { symbol, range in try await TwelveDataAdapter.chart(keyed, symbol, range: range) }
+            ),
+            "finnhub": Adapter(
+                search: { query in try await FinnhubAdapter.search(keyed, query) },
+                quote: { symbol in try await FinnhubAdapter.quote(keyed, symbol) },
+                chart: { symbol, range in try await FinnhubAdapter.chart(keyed, symbol, range: range) },
+                fundamentals: { symbol in try await FinnhubAdapter.fundamentals(keyed, symbol) },
+                analyst: { symbol in try await FinnhubAdapter.analyst(keyed, symbol) },
+                news: { symbol, count in try await FinnhubAdapter.news(keyed, symbol, count: count) }
+            ),
+            "fmp": Adapter(
+                search: { query in try await FMPAdapter.search(keyed, query) },
+                quote: { symbol in try await FMPAdapter.quote(keyed, symbol) },
+                fundamentals: { symbol in try await FMPAdapter.fundamentals(keyed, symbol) },
+                analyst: { symbol in try await FMPAdapter.analyst(keyed, symbol) }
+            ),
+            "alpha_vantage": Adapter(
+                quote: { symbol in try await AlphaVantageAdapter.quote(keyed, symbol) },
+                chart: { symbol, range in try await AlphaVantageAdapter.chart(keyed, symbol, range: range) }
+            ),
+            "fred": Adapter(
+                macroSearch: { query in try await FREDAdapter.macroSearch(keyed, query) },
+                macroSeries: { seriesId, range in try await FREDAdapter.macroSeries(keyed, seriesId, range: range) }
+            ),
             "eurostat": Adapter(
                 macroSearch: { query in MacroCatalog.search("eurostat", query) },
                 macroSeries: { seriesId, range in

@@ -6,11 +6,15 @@ import VisionNativeCore
 /// `/cancel/:requestId`, `/drill` (the rebuilt plan of a result row), `/pivot`, and
 /// `/saved/:id/run`, with the error mapping the analysis routes share.
 enum AnalysisExecutionArea {
-    static func register(_ backend: inout InProcessBackend, database: BackendDatabase) {
+    static func register(
+        _ backend: inout InProcessBackend, database: BackendDatabase, research: ResearchStack
+    ) {
         backend.serve(OpenAPIOperations.ExecuteAnalysis.self) { request in
             let body = try RequestBody.parseWire(request.body) ?? .null
-            return try await database.run { session in
-                HandlerResult(data: try execute(session, body).envelopeValue)
+            return try await AnalysisFinancialDatasets.withBenchmarks([benchmarkPlan(body)], research: research) {
+                try await database.run { session in
+                    HandlerResult(data: try execute(session, body).envelopeValue)
+                }
             }
         }
         backend.serve(OpenAPIOperations.CancelAnalysis.self) { request in
@@ -19,28 +23,43 @@ enum AnalysisExecutionArea {
         }
         backend.serve(OpenAPIOperations.DrillAnalysis.self) { request in
             let body = try RequestBody.parseWire(request.body) ?? .null
-            return try await database.run { session in
-                HandlerResult(data: try drill(session, body).envelopeValue)
+            return try await AnalysisFinancialDatasets.withBenchmarks([benchmarkPlan(body)], research: research) {
+                try await database.run { session in
+                    HandlerResult(data: try drill(session, body).envelopeValue)
+                }
             }
         }
         backend.serve(OpenAPIOperations.ExecuteAnalysisPivot.self) { request in
             let body = try RequestBody.parseWire(request.body) ?? .null
-            return try await database.run { session in
-                HandlerResult(data: try pivot(session, body).envelopeValue)
+            return try await AnalysisFinancialDatasets.withBenchmarks([benchmarkPlan(body)], research: research) {
+                try await database.run { session in
+                    HandlerResult(data: try pivot(session, body).envelopeValue)
+                }
             }
         }
         backend.serve(OpenAPIOperations.RunSavedAnalysis.self) { request in
             let id = try SavedAnalysesArea.pathId(request)
-            return try await database.run { session in
-                // The route's `inputError` catch: a failed run answers its cause, not a bare
-                // server error (Astra audit-102 #64).
-                do {
-                    return HandlerResult(data: try SavedAnalysisRuns.run(session, id: id))
-                } catch {
-                    throw inputError(error)
+            let plan = try await database.run { session in SavedAnalysisRuns.financialPlan(session, id: id) }
+            return try await AnalysisFinancialDatasets.withBenchmarks([plan], research: research) {
+                try await database.run { session in
+                    // The route's `inputError` catch: a failed run answers its cause, not a bare
+                    // server error (Astra audit-102 #64).
+                    do {
+                        return HandlerResult(data: try SavedAnalysisRuns.run(session, id: id))
+                    } catch {
+                        throw inputError(error)
+                    }
                 }
             }
         }
+    }
+
+    /// The visual plan of an execute, drill or pivot body, whose benchmark chart (if any)
+    /// is fetched before the database session opens (Astra audit-102 #51). A SQL-mode body
+    /// has none.
+    static func benchmarkPlan(_ body: WireValue) -> WireObject? {
+        guard let object = body.objectValue, object["mode"]?.stringValue != "sql" else { return nil }  // lint:allow string-literal-compare the TypeScript analysis routes' own mode, status and scope spellings
+        return object["plan"]?.objectValue
     }
 
     // MARK: - Error mapping
@@ -71,9 +90,6 @@ enum AnalysisExecutionArea {
         }
         if let failure = error as? VisualCompiler.Failure {
             return AnalysisFailure(message: failure.message, status: nil, code: nil, position: nil)
-        }
-        if let gap = error as? AnalysisScenarioGap {
-            return AnalysisFailure(message: gap.message, status: nil, code: nil, position: nil)
         }
         if let failure = error as? AnalysisExtensionFailure {
             return AnalysisFailure(
@@ -199,9 +215,7 @@ enum AnalysisExecutionArea {
                 result["declaredColumns"] = .array(fallbackColumns)
             }
             result["generatedSql"] = .string(sql)
-            if let scenarioModel, (scenarioModel["joins"]?.arrayValue ?? []).isEmpty == false {
-                throw AnalysisScenarioGap()
-            }
+            result = try ScenarioModel.apply(result, scenarioModel)
             result = try workbenchApplied(result, workbench)
             if let formulaModel {
                 result = try formulaModelApplied(result, formulaModel)
@@ -222,12 +236,6 @@ enum AnalysisExecutionArea {
         if case .double(let number) = limit { return number }
         if case .string(let text) = limit { return Double(text) }
         return nil
-    }
-
-    /// The scenario-model inputs of `applyAnalysisScenarioModel` need the attachment
-    /// pipeline (P26); a request that joins one is refused until it is ported.
-    private struct AnalysisScenarioGap: Error {
-        let message = "Scenario model inputs are not available in the Swift backend yet"
     }
 
     /// `applyAnalysisWorkbench` merged over a result object: the pipeline's rows,

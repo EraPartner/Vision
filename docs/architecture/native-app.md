@@ -2,8 +2,8 @@
 title: Vision Native App Architecture
 type: architecture-doc
 status: active
-date: 2026-12-09
-updated: 2026-12-09
+date: 2026-12-14
+updated: 2026-12-14
 tags:
   [
     architecture,
@@ -1167,10 +1167,15 @@ service for the financial ones, with the `currency`/`investment_id` partitions t
 percentages need; and `/saved/:id/run` bookkeeps the run row, executes the definition
 (`runtimeRequest` over the stored definition and parameters), finalizes the stored
 result (the workbench and formula model, `sourceResult` when a transformation ran) and
-answers the updated analysis. Two deliberate gaps stay: `benchmark-history` needs the
-P24 chart fetch of `researchAggregator`, and a scenario model with joined inputs needs
-the P26 attachment pipeline; the Swift run refuses both where the TypeScript would
-execute them. The `analysisExecution` corpus (28 steps: the SQL and visual modes with
+answers the updated analysis. `benchmark-history` reads the chart
+`researchAggregator.fetch("chart", …)` answers: the executor runs inside a synchronous
+database session, so every entry point (execute, drill, pivot, the saved run, the monitor
+check and the monitor scheduler, on the envelope routes and the native service) fetches the
+plan's chart first through `AnalysisFinancialDatasets.withBenchmarks` and hands it in as a
+task-local value. A scenario model with joined inputs runs `applyAnalysisScenarioModel`
+(`Analysis/ScenarioModel.swift`): the strict `analysisScenarioModelSchema` with its
+refinements, the binding rules, and the typed left joins, before the workbench on both the
+execute route and the saved run (Astra audit-102 #51 and #55). The `analysisExecution` corpus (28 steps: the SQL and visual modes with
 the workbench keys over the result, the read-only rejections, the financial datasets
 with FX conversion and coverage, the drill, both pivots, the saved run with its stored
 result, and the cancel rejections) pins them, replayed by `ParityTests`'s
@@ -1257,11 +1262,11 @@ clock, its keys and TTLs exact), the quota governor with its in-memory minute bu
 `provider_quota`-backed day counters (`tryReserveDay`'s atomic upsert, failing closed), the
 static capability chains, and the race-to-first aggregator with its in-flight coalescing, its
 field-level fundamentals merge (FMP preferred, nulls and non-finite numbers never clobbering)
-and its `provider_health` recording. The five keyed providers stay wired with their exact
-method sets so the chains and the mapping service's support checks see them as the TypeScript
-does, but their calls are key-gated stubs: without a key they answer `requireProviderKey`'s
-own error, and with one they fail as unimplemented — the gap the corpora cannot reach, since
-a recording cannot carry a key. The Yahoo adapter rides the ported client (the search shaping,
+and its `provider_health` recording. The five keyed providers (Twelve Data, Finnhub, FMP,
+Alpha Vantage, FRED) run their own HTTP calls (`Research/KeyedResearchAdapters.swift`, Astra
+audit-102 #70) with the TypeScript method sets, URLs and normalized shapes: without a key
+they answer `requireProviderKey`'s own error before any request. A recording cannot carry a
+key, so `AstraAudit102PortTests` pins them over stubbed answers instead of a corpus. The Yahoo adapter rides the ported client (the search shaping,
 the chart's `rangeToDate` calendar boundaries in the app timezone, the news pipeline with its
 publish-time coercions and last-resolution thumbnail rule), and the pure
 `fundamentalsScorecard.ts` engine (the sixteen rules with their stable `code`/`reasonKey`, the
@@ -1447,7 +1452,8 @@ probe looks the provider up in its own table, so an unknown name answers the for
 404 the error handler writes, and a known one runs the same probe the TypeScript does:
 binance through the stubbed fetch, yahoo through the ported `YahooClient` quote URL,
 kinesis through `KINESIS_BASE_URL` (defaulting to the recorded api.kinesis.money URL), and
-a keyed provider without its key answers the keyed-adapter message; the answer and the
+a keyed provider through its adapter's own call (the quote, or FMP's fundamentals) after the
+key gate, so one without its key answers the keyed-adapter message; the answer and the
 `provider_health` upserts (the failure counter, the reset, the timestamp) are the TS ones.
 The `adminProviders` corpus (15 steps) and its mutations corpus (210 steps) pin the list
 and the probe, again with the recorder's fetch stubs. `adminMetricsRequests` and

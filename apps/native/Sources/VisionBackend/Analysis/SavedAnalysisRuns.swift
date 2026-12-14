@@ -6,10 +6,6 @@ import VisionNativeCore
 /// canonical financial service takes), `finalizeSavedAnalysisResult` (the scenario-model
 /// and workbench pipeline, then the formula model over its rows) and the two write
 /// transactions a run's success or failure leaves behind.
-///
-/// A scenario model with joined inputs needs the attachment pipeline (P26); the Swift
-/// run refuses those joins until it is ported, the one deliberate gap beside the
-/// benchmark fetch (P24).
 enum SavedAnalysisRuns {
     /// A plain service Error: the run route maps it to `INVALID_ANALYSIS_REQUEST`.
     struct Failure: Error {
@@ -108,6 +104,15 @@ enum SavedAnalysisRuns {
                 status: 404, code: "INVALID_ANALYSIS_REQUEST", message: "Saved analysis not found")
         }
         return (updated, runId)
+    }
+
+    /// The financial plan a saved analysis runs, read before the run so its benchmark chart
+    /// can be fetched outside the database session (Astra audit-102 #51).
+    static func financialPlan(_ session: BackendSession, id: String) -> WireObject? {
+        guard let saved = try? SavedAnalysesArea.savedRow(session, id: id) else { return nil }
+        return try? runtimeRequest(
+            saved.definition.objectValue ?? WireObject(), saved.parameters.objectValue ?? WireObject()
+        ).financialPlan
     }
 
     /// `errorMessage(caught)`: the message of an execution failure, the cause of a
@@ -254,18 +259,14 @@ enum SavedAnalysisRuns {
     /// `finalizeSavedAnalysisResult`: the scenario-model and workbench pipeline, then the
     /// formula model over its rows; the stored result and its completeness.
     static func finalize(_ result: WireObject, _ parameters: WireObject) throws -> (WireObject, Bool) {
-        var prepared = result
-        let scenarioModel = parameters["scenarioModel"]?.objectValue
-        if let joins = scenarioModel?["joins"]?.arrayValue, !joins.isEmpty {
-            throw Failure(
-                message: "Scenario model inputs are not available in the Swift backend yet")
-        }
+        // `applyAnalysisScenarioModel` before the workbench (Astra audit-102 #55).
+        var prepared = try ScenarioModel.apply(result, parameters["scenarioModel"]?.objectValue)
         var workbenchInput = AnalysisWorkbenchResult(
-            rows: result["rows"]?.arrayValue?.compactMap(\.objectValue) ?? [],
-            columns: result["columns"]?.arrayValue?.compactMap(\.objectValue) ?? [],
-            declaredColumns: result["declaredColumns"]?.arrayValue?.compactMap(\.objectValue),
-            window: result["window"]?.objectValue ?? WireObject(),
-            coverage: result["coverage"]?.objectValue,
+            rows: prepared["rows"]?.arrayValue?.compactMap(\.objectValue) ?? [],
+            columns: prepared["columns"]?.arrayValue?.compactMap(\.objectValue) ?? [],
+            declaredColumns: prepared["declaredColumns"]?.arrayValue?.compactMap(\.objectValue),
+            window: prepared["window"]?.objectValue ?? WireObject(),
+            coverage: prepared["coverage"]?.objectValue,
             complete: nil)
         workbenchInput = try AnalysisWorkbench.apply(
             workbenchInput, parameters["workbench"]?.objectValue ?? WireObject())

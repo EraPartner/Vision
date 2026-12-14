@@ -281,7 +281,9 @@ enum AnalysisMonitors {
 
     // MARK: - The routes
 
-    static func register(_ backend: inout InProcessBackend, database: BackendDatabase) {
+    static func register(
+        _ backend: inout InProcessBackend, database: BackendDatabase, research: ResearchStack
+    ) {
         backend.serve(OpenAPIOperations.ListAnalysisMonitors.self) { request in
             let page = try AnalysisMonitors.page(request, name: "list")
             return try await database.run { session in
@@ -328,11 +330,16 @@ enum AnalysisMonitors {
         }
         backend.serve(OpenAPIOperations.CheckAnalysisMonitor.self) { request in
             let id = try AnalysisMonitors.uuidPath(request, "id")
-            return try await database.run { session in
-                guard let observation = try AnalysisMonitorChecks.check(session, id: id) else {
-                    throw AnalysisMonitors.failure(409)
+            let plans = try await database.run { session in
+                AnalysisMonitorChecks.financialPlans(session, monitorIds: [id])
+            }
+            return try await AnalysisFinancialDatasets.withBenchmarks(plans, research: research) {
+                try await database.run { session in
+                    guard let observation = try AnalysisMonitorChecks.check(session, id: id) else {
+                        throw AnalysisMonitors.failure(409)
+                    }
+                    return HandlerResult(data: observation)
                 }
-                return HandlerResult(data: observation)
             }
         }
     }

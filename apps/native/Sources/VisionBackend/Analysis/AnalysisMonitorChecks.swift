@@ -560,17 +560,34 @@ enum AnalysisMonitorChecks {
         return observation
     }
 
-    /// `checkDueAnalysisMonitors`: each tick claims at most four overdue local rules,
-    /// sequentially. The scheduler's interval is app-level startup wiring.
-    @discardableResult
-    static func checkDue(_ session: BackendSession) throws -> Int {
-        let ids = try session.rows(
+    /// The financial plans the saved analyses of `monitorIds` run, read before a check so
+    /// their benchmark charts can be fetched outside the database session (Astra audit-102 #51).
+    static func financialPlans(_ session: BackendSession, monitorIds: [String]) -> [WireObject?] {
+        monitorIds.map { id in
+            guard let row = try? session.row(
+                "SELECT saved_analysis_id FROM analysis_monitors WHERE id = ?", [.text(id)]),
+                let savedAnalysisId = try? row.optionalText("saved_analysis_id")
+            else { return nil }
+            return SavedAnalysisRuns.financialPlan(session, id: savedAnalysisId)
+        }
+    }
+
+    /// The monitors the next `checkDue` tick claims.
+    static func dueIds(_ session: BackendSession) throws -> [String] {
+        try session.rows(
             """
             SELECT id FROM analysis_monitors WHERE enabled = 1 AND next_due_at <= now()
               AND (lease_token IS NULL OR lease_expires_at < now())
             ORDER BY next_due_at, id LIMIT \(maxDuePerTick)
             """
         ).compactMap { (try? $0.text("id")) ?? nil }
+    }
+
+    /// `checkDueAnalysisMonitors`: each tick claims at most four overdue local rules,
+    /// sequentially. The scheduler's interval is app-level startup wiring.
+    @discardableResult
+    static func checkDue(_ session: BackendSession) throws -> Int {
+        let ids = try dueIds(session)
         for id in ids { _ = try check(session, id: id, dueOnly: true) }
         return ids.count
     }

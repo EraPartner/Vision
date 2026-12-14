@@ -148,9 +148,7 @@ public final class AdminRequestMetrics: Sendable {
 /// `routes/admin.ts`'s provider-health and endpoint routes over
 /// `services/providerHealthService.ts`: the health list, the on-demand probes, and the
 /// manifest. The probe answers and upserts are the TypeScript ones; a research provider
-/// with a configured key probes through the native keyed adapters, which — as in P24 —
-/// are the key-gated stubs, so a probed keyed provider reports the native backend's
-/// not-implemented message rather than the adapter's own HTTP call.
+/// with a configured key probes through its native keyed adapter's own HTTP call.
 enum AdminMonitoringArea {
     /// `PROBE_TIMEOUT_MS`.
     static let probeTimeout: TimeInterval = 10
@@ -384,20 +382,23 @@ enum AdminMonitoringArea {
     }
 
     /// `def.probe()` of each definition: the plain URL probes, the Kinesis base URL, the
-    /// Yahoo quote over the ported yahoo-finance2 client, and the research adapters'
-    /// key gate.
+    /// Yahoo quote over the ported yahoo-finance2 client, and the keyed research adapters'
+    /// own calls behind their key gate.
     static func runProbe(
         _ definition: ProviderDefinition, fetcher: any ProviderFetching,
         keys: ResearchProviderKeyService
     ) async throws {
-        if case .keyed = definition.probe {
-            // No request: the key gate alone.
-        } else {
-            do {
-                try await fetcher.preflight()
-            } catch {
-                throw ProbeError(message: (error as? any ProviderFailure)?.failureMessage ?? String(describing: error))
+        if case .keyed(let envVar) = definition.probe {
+            // The adapter's own key gate comes before the network gate (`requireProviderKey`
+            // builds the URL before `policyFetch` runs).
+            guard keys.providerKey(definition.provider) != nil else {
+                throw ProbeError(message: "\(envVar) not configured")
             }
+        }
+        do {
+            try await fetcher.preflight()
+        } catch {
+            throw ProbeError(message: (error as? any ProviderFailure)?.failureMessage ?? String(describing: error))
         }
         switch definition.probe {
         case .url(let url):
@@ -416,12 +417,22 @@ enum AdminMonitoringArea {
                 // `err.message` of the yahoo-finance2 call, as the probe's own failure.
                 throw ProbeError(message: error.message)
             }
-        case .keyed(let envVar):
-            guard keys.providerKey(definition.provider) != nil else {
-                throw ProbeError(message: "\(envVar) not configured")
+        case .keyed:
+            // The adapter's own call, as `PROVIDER_DEFINITIONS` probes it (Astra audit-102 #70):
+            // FMP through fundamentals (its role in the chain), the others through a quote.
+            let context = KeyedResearchContext(
+                fetcher: fetcher, keys: keys,
+                clock: { (Date().timeIntervalSince1970 * 1000).rounded(.down) })
+            do {
+                switch definition.provider {
+                case "twelve_data": _ = try await TwelveDataAdapter.quote(context, "AAPL")  // lint:allow string-literal-compare the definitions' own provider keys
+                case "finnhub": _ = try await FinnhubAdapter.quote(context, "AAPL")  // lint:allow string-literal-compare the definitions' own provider keys
+                case "fmp": _ = try await FMPAdapter.fundamentals(context, "AAPL")  // lint:allow string-literal-compare the definitions' own provider keys
+                default: _ = try await AlphaVantageAdapter.quote(context, "AAPL")  // lint:allow switch-default alpha_vantage is the last keyed definition
+                }
+            } catch let error as YahooError {
+                throw ProbeError(message: error.message)
             }
-            throw ProbeError(
-                message: "\(definition.provider) research adapter is not implemented in the native backend")
         }
     }
 
