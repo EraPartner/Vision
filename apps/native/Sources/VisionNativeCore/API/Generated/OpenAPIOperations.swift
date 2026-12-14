@@ -3003,8 +3003,11 @@ extension OpenAPIOperations {
             /// Whether both accounts hold an opening balance in the same currency (only one is allowed per
             /// account and currency, so POST /merge would refuse with a 400 until one is removed)
             public let openingAnchorCollision: Bool?
+            /// Imported custody history that references the source account; POST /merge refuses
+            /// while either count is above zero
+            public let custodyHistory: CustodyHistory?
 
-            public init(into: Int? = nil, source: Int? = nil, reassigned: Reassigned? = nil, projectedBalance: Decimal? = nil, projectedBalanceCurrency: CurrencyCode? = nil, balanceParts: [BalancePartsItem]? = nil, projectedBalanceIncomplete: Bool? = nil, unconvertedCurrencies: [CurrencyCode]? = nil, stampsInterleaved: Bool? = nil, openingAnchorCollision: Bool? = nil) {
+            public init(into: Int? = nil, source: Int? = nil, reassigned: Reassigned? = nil, projectedBalance: Decimal? = nil, projectedBalanceCurrency: CurrencyCode? = nil, balanceParts: [BalancePartsItem]? = nil, projectedBalanceIncomplete: Bool? = nil, unconvertedCurrencies: [CurrencyCode]? = nil, stampsInterleaved: Bool? = nil, openingAnchorCollision: Bool? = nil, custodyHistory: CustodyHistory? = nil) {
                 self.into = into
                 self.source = source
                 self.reassigned = reassigned
@@ -3015,6 +3018,7 @@ extension OpenAPIOperations {
                 self.unconvertedCurrencies = unconvertedCurrencies
                 self.stampsInterleaved = stampsInterleaved
                 self.openingAnchorCollision = openingAnchorCollision
+                self.custodyHistory = custodyHistory
             }
 
             enum CodingKeys: String, CodingKey {
@@ -3028,6 +3032,67 @@ extension OpenAPIOperations {
                 case unconvertedCurrencies = "unconvertedCurrencies"
                 case stampsInterleaved = "stampsInterleaved"
                 case openingAnchorCollision = "openingAnchorCollision"
+                case custodyHistory = "custodyHistory"
+            }
+
+            public struct CustodyHistory: Codable, Equatable, Sendable {
+                /// Asset adjustments on the source account
+                public let adjustments: Int
+                /// Asset transfers from or to the source account
+                public let transfers: Int
+                /// The blocking records, newest first, at most 50 (the counts cover them all)
+                public let records: [RecordsItem]
+
+                public init(adjustments: Int, transfers: Int, records: [RecordsItem]) {
+                    self.adjustments = adjustments
+                    self.transfers = transfers
+                    self.records = records
+                }
+
+                public struct RecordsItem: Codable, Equatable, Sendable {
+                    public enum Kind: String, Codable, Equatable, Sendable {
+                        case adjustment
+                        case transfer
+                    }
+
+                    public enum Direction: String, Codable, Equatable, Sendable {
+                        /// The units leave the source account.
+                        case outgoing = "out"
+                        /// The units reach the source account.
+                        case incoming = "in"
+                    }
+
+                    public let kind: Kind
+                    public let id: Int
+                    public let date: CalendarDay
+                    /// Units as decimal text
+                    public let units: String
+                    public let investmentId: Int
+                    public let investmentName: String?
+                    public let investmentSymbol: String?
+                    /// For a transfer, which way the units move
+                    public let direction: Direction?
+                    /// For a transfer, the account on the other side
+                    public let otherAccountId: AccountID?
+                    /// The portfolio import that created the record
+                    public let importBatchId: Int
+                    /// The file name of that import, when it was recorded
+                    public let importFilename: String?
+
+                    public init(kind: Kind, id: Int, date: CalendarDay, units: String, investmentId: Int, investmentName: String? = nil, investmentSymbol: String? = nil, direction: Direction? = nil, otherAccountId: AccountID? = nil, importBatchId: Int, importFilename: String? = nil) {
+                        self.kind = kind
+                        self.id = id
+                        self.date = date
+                        self.units = units
+                        self.investmentId = investmentId
+                        self.investmentName = investmentName
+                        self.investmentSymbol = investmentSymbol
+                        self.direction = direction
+                        self.otherAccountId = otherAccountId
+                        self.importBatchId = importBatchId
+                        self.importFilename = importFilename
+                    }
+                }
             }
 
             public struct Reassigned: Codable, Equatable, Sendable {

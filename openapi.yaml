@@ -9606,6 +9606,53 @@ paths:
                           openingAnchorCollision:
                             type: boolean
                             description: Whether both accounts hold an opening balance in the same currency (only one is allowed per account and currency, so POST /merge would refuse with a 400 until one is removed)
+                          custodyHistory:
+                            type: object
+                            description: Imported custody history (asset adjustments and asset transfers) that references the source account. A merge cannot move it, so POST /merge refuses with a 400 while either count is above zero; undo the imports that created it first. Swift backend only.
+                            required: [adjustments, transfers, records]
+                            properties:
+                              adjustments:
+                                type: integer
+                                description: Asset adjustments on the source account
+                              transfers:
+                                type: integer
+                                description: Asset transfers from or to the source account
+                              records:
+                                type: array
+                                description: The blocking records, newest first, at most 50 (the counts cover them all)
+                                items:
+                                  type: object
+                                  required: [kind, id, date, units, investmentId, importBatchId]
+                                  properties:
+                                    kind:
+                                      type: string
+                                      enum: [adjustment, transfer]
+                                    id: { type: integer }
+                                    date:
+                                      type: string
+                                      format: date
+                                    units:
+                                      type: string
+                                      description: Units as decimal text
+                                    investmentId: { type: integer }
+                                    investmentName: { type: string, nullable: true }
+                                    investmentSymbol: { type: string, nullable: true }
+                                    direction:
+                                      type: string
+                                      nullable: true
+                                      enum: [out, in, null]
+                                      description: For a transfer, whether the units leave (`out`) or reach (`in`) the source account
+                                    otherAccountId:
+                                      type: integer
+                                      nullable: true
+                                      description: For a transfer, the account on the other side
+                                    importBatchId:
+                                      type: integer
+                                      description: The portfolio import that created the record
+                                    importFilename:
+                                      type: string
+                                      nullable: true
+                                      description: The file name of that import, when it was recorded
         "400":
           description: Missing/invalid `into`, or `into` equals {id}
         "404":

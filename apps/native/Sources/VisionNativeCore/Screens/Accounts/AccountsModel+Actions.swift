@@ -267,6 +267,40 @@ extension AccountsModel {
             ])
     }
 
+    /// Why the merge is blocked: the custody counts and what to do about them.
+    public func mergeCustodySummary(_ custody: AccountMergePreview.Custody) -> String {
+        t(
+            .accountsMergePreviewCustodyBlocked,
+            ["adjustments": count(custody.adjustments), "transfers": count(custody.transfers)])
+    }
+
+    /// One blocking custody record: date, what it is, the units and the import that created it.
+    public func mergeCustodyLine(_ record: AccountMergePreview.CustodyRecord) -> String {
+        let investment = [record.investmentName, record.investmentSymbol.map { "(\($0))" }]
+            .compactMap { $0 }.joined(separator: " ")
+        let units = Decimal(string: record.units).map {
+            $0.formatted(Decimal.FormatStyle(locale: settings.numberFormat.locale).precision(.fractionLength(0...8)))
+        } ?? record.units
+        let other = record.otherAccountId.map { id in
+            (accounts ?? []).first { $0.id == id }.map { AccountKinds.label($0) } ?? "#\(id.rawValue)"
+        } ?? ""
+        let key: NativeTextKey =
+            switch (record.kind, record.direction) {
+            case (.adjustment, _): .accountsMergePreviewCustodyAdjustment
+            case (.transfer, .outgoing?): .accountsMergePreviewCustodyTransferOut
+            case (.transfer, .incoming?), (.transfer, nil): .accountsMergePreviewCustodyTransferIn
+            }
+        return t(
+            key,
+            [
+                "date": VisionFormat.appDate(record.date, format: settings.dateFormat),
+                "units": units,
+                "investment": investment.isEmpty ? "#\(record.investmentId)" : investment,
+                "account": other,
+                "import": record.importFilename ?? "#\(record.importBatchId)",
+            ])
+    }
+
     /// Merge: `POST /api/accounts/:targetId/merge`, with the receipt notice.
     public func confirmMerge() async {
         guard let draft = merge, draft.canMerge, let target = draft.targetId else { return }

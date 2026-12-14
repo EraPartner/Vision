@@ -2,9 +2,9 @@
 title: API Endpoint Matrix
 type: reference
 status: active
-date: 2026-11-05
-updated: 2026-11-05
-last_modified: 2026-11-05
+date: 2026-12-14
+updated: 2026-12-14
+last_modified: 2026-12-14
 adr-reference: 026
 # Authoritative HTTP-operation count from openapi.yaml. The CI checker also
 # compares every method/path pair; update concrete resource rows when routes change.
@@ -250,7 +250,7 @@ behavioral compatibility changes; clients must handle the documented errors and 
 | DELETE | `/api/accounts/:id`                              | Delete account (409 if still referenced — archive instead)                                                                                                       | —          | [[docs/api/accounts\|Accounts]] |
 | GET    | `/api/accounts/:id/portfolio-lot-retag-preview`  | Count assigned buy/gift/sell rows and return their complete ID selection only when it fits the 500-row re-tag limit                                              | —          | [[docs/api/accounts\|Accounts]] |
 | POST   | `/api/accounts/:id/close`                        | Atomically close; optionally add one zero-out adjustment per non-zero native currency partition                                                                  | —          | [[docs/api/accounts\|Accounts]] |
-| GET    | `/api/accounts/:id/merge-preview`                | Read-only dry-run of merging `:id` into `?into=`: reassigned row counts, projected post-merge computed balance over the union, `stampsInterleaved` (§1 F2 guard) | —          | [[docs/api/accounts\|Accounts]] |
+| GET    | `/api/accounts/:id/merge-preview`                | Read-only dry-run of merging `:id` into `?into=`: reassigned row counts, projected post-merge computed balance over the union, `stampsInterleaved` (§1 F2 guard), `custodyHistory` (Swift: custody records that block the merge) | —          | [[docs/api/accounts\|Accounts]] |
 | POST   | `/api/accounts/:id/merge`                        | Merge source accounts into this survivor; repoints all references + deletes sources (ADR-088)                                                                    | —          | [[docs/api/accounts\|Accounts]] |
 | POST   | `/api/accounts/:id/opening-balance`              | Set the opening-balance anchor (one system row per account+currency; ADR-094 D4)                                                                                 | —          | [[docs/api/accounts\|Accounts]] |
 | POST   | `/api/accounts/:id/reconcile`                    | Resolve the drift: accept the computed balance or add an adjustment transaction (ADR-094 Phase C)                                                                | —          | [[docs/api/accounts\|Accounts]] |

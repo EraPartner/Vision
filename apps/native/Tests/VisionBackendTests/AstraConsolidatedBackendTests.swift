@@ -156,6 +156,60 @@ import VisionNativeCore
         }
     }
 
+    /// C3 follow-up: the merge preview lists the custody records that make the merge refuse,
+    /// newest first, with the counts, the other account of a transfer and the import's file.
+    @Test func mergePreviewListsTheBlockingCustodyRecords() async throws {
+        func hash(_ char: Character) -> String { String(repeating: char, count: 64) }
+        func transfer(id: Int, from: Int, to: Int, date: String, batch: Int, fingerprint: Character) -> String {
+            "INSERT INTO portfolio_asset_transfers (id, investment_id, source_account_id, destination_account_id,"
+                + " date, units, fee_units, fee_basis_allocations, import_batch_id, staging_row_id, source_record_hash,"
+                + " dedup_fingerprint, dedup_fingerprint_version, created_at) VALUES (\(id), 1, \(from), \(to),"
+                + " '\(date)', vision_numeric('10', 18, 8), vision_numeric('0', 18, 8), vision_jsonb('{}'), \(batch),"
+                + " \(id), '\(hash("a"))', '\(hash(fingerprint))', 1, \(Self.stamp))"
+        }
+        let database = try AstraReport3BackendTests.database([
+            "PRAGMA foreign_keys = OFF",
+            AstraReport3BackendTests.brokerage(id: 1),
+            AstraReport3BackendTests.brokerage(id: 2),
+            AstraReport3BackendTests.brokerage(id: 3),
+            AstraReport3BackendTests.investment(id: 1),
+            "INSERT INTO portfolio_import_batches (id, adapter_name, source_filename, account_id)"
+                + " VALUES (9, 'saxo', 'saxo-2026.xlsx', 1)",
+            transfer(id: 100, from: 1, to: 3, date: "2026-01-15", batch: 9, fingerprint: "b"),
+            transfer(id: 102, from: 3, to: 1, date: "2026-01-20", batch: 11, fingerprint: "c"),
+            "INSERT INTO portfolio_asset_adjustments (id, investment_id, account_id, date, units, adjustment_kind,"
+                + " basis_policy, import_batch_id, staging_row_id, source_record_hash, dedup_fingerprint,"
+                + " dedup_fingerprint_version, created_at) VALUES (101, 1, 1, '2026-02-01', vision_numeric('0.5', 18, 8),"
+                + " 'asset_fee', 'carried', 9, 101, '\(hash("a"))', '\(hash("d"))', 1, \(Self.stamp))",
+            "PRAGMA foreign_keys = ON",
+        ])
+        try await database.run { session throws in
+            let blocked = try AccountsArea.mergePreview(session, source: AccountID(rawValue: 1), target: AccountID(rawValue: 2))
+                .data.decode(OpenAPIOperations.PreviewAccountMerge.Response.self)
+            let custody = try #require(blocked.custodyHistory)
+            #expect(custody.adjustments == 1)
+            #expect(custody.transfers == 2)
+            #expect(custody.records.map(\.id) == [101, 102, 100])
+            #expect(custody.records.map(\.kind) == [.adjustment, .transfer, .transfer])
+            #expect(custody.records.map(\.direction) == [nil, .incoming, .outgoing])
+            #expect(custody.records.map(\.otherAccountId) == [nil, 3, 3])
+            #expect(custody.records.map(\.importFilename) == ["saxo-2026.xlsx", nil, "saxo-2026.xlsx"])
+            #expect(custody.records.map(\.importBatchId) == [9, 11, 9])
+            #expect(custody.records[0].date.description == "2026-02-01")
+            #expect(Decimal(string: custody.records[0].units) == Decimal(string: "0.5"))
+            #expect(custody.records[0].investmentName == "Holding 1")
+            #expect(custody.records[0].investmentSymbol == "H1")
+            // The merge the preview warns about does refuse.
+            #expect(AstraReportBackendTests.status {
+                _ = try AccountsArea.merge(session, target: AccountID(rawValue: 2), sources: [1])
+            } == 400)
+            // An account without custody history previews an empty list.
+            let clear = try AccountsArea.mergePreview(session, source: AccountID(rawValue: 2), target: AccountID(rawValue: 1))
+                .data.decode(OpenAPIOperations.PreviewAccountMerge.Response.self)
+            #expect(clear.custodyHistory == .init(adjustments: 0, transfers: 0, records: []))
+        }
+    }
+
     // MARK: - Portfolio import rollback
 
     /// A brokerage batch 9 on account 1, committed, with one staged row per `staged` entry

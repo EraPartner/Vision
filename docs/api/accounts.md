@@ -4,8 +4,8 @@ type: endpoint
 method: GET, POST, PATCH, DELETE
 path: /api/accounts
 description: Account entity management (ADR-088) — the user's own accounts spanning budgeting cash, portfolio holdings, and liabilities
-date: 2026-11-03
-updated: 2026-11-03
+date: 2026-12-14
+updated: 2026-12-14
 tags: [api, accounts, account-entity, adr-088, net-worth, cash-sleeve, rename-propagation, lifecycle, normalized-identity]
 status: active
 aliases: [accounts-api, account-management, account-entity]
@@ -296,6 +296,15 @@ Read-only dry-run of merging **this** account (`:id`, the source) **into**
   `unconvertedCurrencies`, and `projectedBalanceIncomplete` is true. No 1:1 rate is invented.
 - `stampsInterleaved` — the same detection the merge guard uses: would the merge interleave
   stamped balance histories (and therefore clear the survivor's statement anchor)?
+- `custodyHistory` (Swift backend only, added 2026-12-14, additive) —
+  `{ adjustments, transfers, records }`: the imported custody history (asset adjustments and
+  asset transfers) that references the source. The Swift `POST /merge` refuses with a `400` while
+  either count is above zero, because those rows restrict the source delete and a transfer between
+  two merged accounts cannot be repointed (Astra consolidated C3). `records` lists at most 50 of
+  them, newest first: `kind` (`adjustment` or `transfer`), `id`, `date`, `units` (decimal text),
+  `investmentId`, `investmentName`, `investmentSymbol`, for a transfer `direction` (`out` or `in`)
+  and `otherAccountId`, and the `importBatchId` and `importFilename` of the import that created
+  it. The Swift merge dialog shows them and keeps Merge disabled.
 
 `400` if `into` is missing or not a strict positive integer id (changed 2026-08-11: it was parsed
 with `Number(...)`, so `?into=1e3` arrived as a well-formed **1000** and previewed a merge into an
