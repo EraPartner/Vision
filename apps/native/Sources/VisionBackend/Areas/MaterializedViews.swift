@@ -1,5 +1,4 @@
 import Foundation
-import Synchronization
 
 /// `services/materializedViewService.ts`'s `scheduleRefresh` for the writes the Swift backend
 /// serves: a trailing debounce (5 s, flushed within 10 s of the first call of a burst) that
@@ -18,42 +17,17 @@ final class MaterializedViewRefresher: Sendable {
         static let standard = Timing(debounce: .milliseconds(5000), maxWait: .milliseconds(10000))
     }
 
-    private struct State {
-        var timer: Task<Void, Never>?
-        var deadline: ContinuousClock.Instant?
-    }
-
     private let database: BackendDatabase
-    private let timing: Timing
-    private let state = Mutex(State())
+    private let debounce: TrailingDebounce
 
     init(database: BackendDatabase, timing: Timing = .standard) {
         self.database = database
-        self.timing = timing
+        self.debounce = TrailingDebounce(quiet: timing.debounce, maxWait: timing.maxWait)
     }
 
     /// `scheduleRefresh`: restart the debounce, never past the burst's deadline.
     func schedule() {
-        let now = ContinuousClock.now
-        state.withLock { state in
-            state.timer?.cancel()
-            let deadline = state.deadline ?? now + timing.maxWait
-            state.deadline = deadline
-            let delay = min(timing.debounce, max(.zero, deadline - now))
-            state.timer = Task { [weak self] in
-                try? await Task.sleep(for: delay)
-                guard let self else { return }
-                // A newer call cancels this timer under the same lock, so a timer that is still
-                // live here is the burst's last.
-                let fire = self.state.withLock { (state: inout State) -> Bool in
-                    if Task.isCancelled { return false }
-                    state.timer = nil
-                    state.deadline = nil
-                    return true
-                }
-                if fire { try? await self.refresh() }
-            }
-        }
+        debounce.schedule { [weak self] in _ = try? await self?.refresh() }
     }
 
     /// `refreshMaterializedViews`: both tables in one transaction.

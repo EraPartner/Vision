@@ -154,8 +154,8 @@ any-view	apps/native/Sources/VisionNativeUI/Components/VisionGlassSurface.swift	
 any-view	apps/native/Sources/VisionNativeUI/Components/VisionSegmentedControl.swift	2
 fire-and-forget-task	apps/native/Sources/VisionBackend/AI/Chat/AiChatService.swift	1
 fire-and-forget-task	apps/native/Sources/VisionBackend/AI/ContextTuner.swift	1
-fire-and-forget-task	apps/native/Sources/VisionBackend/Areas/MaterializedViews.swift	1
-fire-and-forget-task	apps/native/Sources/VisionBackend/Areas/TransferReconciliation.swift	2
+fire-and-forget-task	apps/native/Sources/VisionBackend/Areas/TrailingDebounce.swift	1
+fire-and-forget-task	apps/native/Sources/VisionBackend/Areas/TransferReconciliation.swift	1
 fire-and-forget-task	apps/native/Sources/VisionBackend/Prices/QuoteBackfill.swift	1
 fire-and-forget-task	apps/native/Sources/VisionBackend/Startup/WarmupAdapters.swift	3
 fire-and-forget-task	apps/native/Sources/VisionNativeCore/API/NativeDataSession.swift	1

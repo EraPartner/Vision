@@ -192,13 +192,47 @@ public enum AIChatStreamError: Error, Equatable, Sendable, LocalizedError {
         }
     }
 }
+/// How a streaming turn ended; the failures carry their message.
+public enum AIChatStreamEnd: Equatable, Sendable {
+    case stopped
+    case interrupted(String)
+    case timedOut(String)
+}
+
+/// One conversation's stream. `status` is the lifecycle and `error` belongs to it: both change
+/// only through `begin()` and `end(_:)`, so "streaming" is never paired with an end state or an
+/// error, and a stopped turn never keeps one (the TypeScript store's separate `isStreaming`
+/// flag allowed those combinations).
 public struct AIChatStreamSnapshot: Equatable, Sendable {
-    public var isStreaming = false
-    public var status: AIChatStreamStatus = .idle
+    public private(set) var status: AIChatStreamStatus = .idle
     public var assistantDraft = ""
     public var toolMessages: [AIChatMessage] = []
     public var userMessage: AIChatMessage?
-    public var error: String?
+    /// The failure an interrupted or timed-out stream ended with; nil otherwise.
+    public private(set) var error: String?
     public var lastRequest: AIChatSendRequest?
     public init() {}
+
+    public var isStreaming: Bool { status == .streaming }
+
+    /// Starts a turn: streaming, no error.
+    public mutating func begin() {
+        status = .streaming
+        error = nil
+    }
+
+    /// Ends the turn as stopped, interrupted or timed out.
+    public mutating func end(_ outcome: AIChatStreamEnd) {
+        switch outcome {
+        case .stopped:
+            status = .stopped
+            error = nil
+        case .interrupted(let message):
+            status = .interrupted
+            error = message
+        case .timedOut(let message):
+            status = .timedOut
+            error = message
+        }
+    }
 }
