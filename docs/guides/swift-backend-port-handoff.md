@@ -2,7 +2,7 @@
 title: Swift backend port handoff
 type: guide
 status: active
-date: 2026-12-09
+date: 2026-12-14
 tags: [guide, swift, native, backend, parity, handoff]
 description: State, method and next steps of the ADR-270 Swift backend port, for the agent that continues it on branch claude/project-thread-8yvcm0.
 ---
@@ -498,9 +498,9 @@ The pure `Analysis` core (formulas, SQL rules) is on main.
       `tools/analysis-sandbox.js` (packaging/AGENTS.md); its execution core is ported
       (`Analysis/AnalysisSandbox.swift`, pinned by the `analysis-sandbox.jsonl` plan
       corpus), and the executor now copies the named views in-process — the
-      child-process slot and its queue do not arise. `benchmark-history` waits for the
-      P24 chart fetch and a scenario model with joined inputs for the P26 attachment
-      pipeline; both are refused where the TypeScript would execute them.
+      child-process slot and its queue do not arise. `benchmark-history` (chart fetched
+      before the session) and scenario-model joins are ported (Astra audit-102 #51, #55,
+      2026-12-14).
 - [x] Extensions: `evaluateAnalysisExtension` (P23, `Areas/AnalysisExtensionsArea.swift` +
       `Analysis/AnalysisExtensions.swift`, `Analysis/AnalysisWorkbench.swift`; the
       `analysisExtensions` corpus: the six operations — the preparation steps, the calendar
@@ -574,8 +574,8 @@ Notes for that stack, from the P24 branch's pass over it:
 - [ ] Research: `researchSearch`, `researchChart`, `researchScorecard`, `researchAnalyst`,
       `researchNews` (the fifth P24 sub-phase: `Areas/ResearchReads.swift` over
       `Research/ResearchStack.swift` — the cache, the quota governor over `provider_quota`,
-      the capability map, the adapter registry whose five keyed providers are key-gated stubs
-      with the exact TS method sets, the race-to-first aggregator, and the pure scorecard
+      the capability map, the adapter registry (the five keyed providers ported 2026-12-14 in
+      `Research/KeyedResearchAdapters.swift`, Astra audit-102 #70), the race-to-first aggregator, and the pure scorecard
       engine; the `research` corpus, 23 steps). The crumb-dependent analyst and scorecard
       merges stay degraded on both sides, as the market corpus's quotes do.
   - [x] `researchMacroSearch`, `researchMacroSeries` (P24, `Areas/ResearchMacro.swift` over
@@ -661,8 +661,8 @@ Swift (ADR-246).
       probe; `adminMetricsRequests` and `adminListEndpoints` are corpus-exempt, like
       `adminDatabaseStats`: the metrics carry wall-clock latencies and the manifest reports
       the mounted app, so `AdminMonitoringTests` pins their math and shape instead. The
-      probe of a keyed provider with its key configured still answers the P24 keyed-adapter
-      residual; the metrics and manifest report the in-process backend's own plane, not
+      probe of a keyed provider with its key configured runs the adapter's own call
+      (audit-102 #70); the metrics and manifest report the in-process backend's own plane, not
       Bun's.
 
 ### P27 Background work owned by Bun today
