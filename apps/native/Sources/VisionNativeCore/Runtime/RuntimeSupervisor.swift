@@ -66,6 +66,19 @@ public struct SupervisorConfiguration: Sendable {
     }
 }
 
+/// The supervisor's quit lifecycle. A quit is requested from `shutdown()` until the next
+/// `launch()`; a launch is refused only while the shutdown runs.
+enum SupervisorQuit: Equatable, Sendable {
+    /// No quit since the last launch.
+    case idle
+    /// `shutdown()` is running.
+    case inProgress
+    /// `shutdown()` returned; the next launch clears it.
+    case done
+
+    var requested: Bool { self != .idle }
+}
+
 /// Starts, supervises and stops Vision Native's runtime, following `launch()` and the
 /// `will-quit` handler in `packaging/electron/main.ts`:
 ///
@@ -86,8 +99,8 @@ public actor RuntimeSupervisor: BackupSettingsStore {
     /// Whether the in-process backend's background work has started; it starts once per
     /// process, on the first launch that opened the database.
     private var backgroundWorkStarted = false
-    private var shutdownRequested = false
-    private var shutdownInProgress = false
+    /// Whether a quit is running or has run since the last launch.
+    private var quit: SupervisorQuit = .idle
     private var logRotated = false
 
     public init(
@@ -137,7 +150,7 @@ public actor RuntimeSupervisor: BackupSettingsStore {
     private static let shuttingDownError = NativeRuntimeError("SHUTTING_DOWN", "Vision Native is quitting.")
 
     private func checkShutdown() throws {
-        if shutdownRequested { throw Self.shuttingDownError }
+        if quit.requested { throw Self.shuttingDownError }
     }
 
     /// Enters the next launch phase unless a quit has been requested meanwhile.
@@ -151,8 +164,8 @@ public actor RuntimeSupervisor: BackupSettingsStore {
     public func launch() async throws -> URL {
         if case .running(let url) = phase { return url }
         if let launchTask { return try await launchTask.value }
-        guard !shutdownInProgress else { throw Self.shuttingDownError }
-        shutdownRequested = false
+        guard quit != .inProgress else { throw Self.shuttingDownError }
+        quit = .idle
         let task = Task { try await self.performLaunch() }
         launchTask = task
         do {
@@ -166,7 +179,7 @@ public actor RuntimeSupervisor: BackupSettingsStore {
             // The quit owns the phase (`stopping`, then `stopped`) and the processes. A step
             // that fails because the quit tore its work down (the staging generation it was
             // verifying, say) reports the quit, not that consequence.
-            if shutdownRequested {
+            if quit.requested {
                 logger.log("log", "[runtime] launch interrupted by quit: \(error)")
                 throw Self.shuttingDownError
             }
@@ -183,7 +196,7 @@ public actor RuntimeSupervisor: BackupSettingsStore {
         do {
             return try await launchSteps()
         } catch {
-            if !shutdownRequested, let runtime {
+            if !quit.requested, let runtime {
                 do {
                     try await runtime.stop()
                 } catch {
@@ -271,7 +284,7 @@ public actor RuntimeSupervisor: BackupSettingsStore {
             }
         } catch {
             // During a quit the persisted switch plan is rolled back on the next launch.
-            if prepared.switchToken != nil, !shutdownRequested {
+            if prepared.switchToken != nil, !quit.requested {
                 try await NativeDemo.rollback(runtime: runtime, prepared: prepared, now: now)
             }
             throw error
@@ -373,7 +386,7 @@ public actor RuntimeSupervisor: BackupSettingsStore {
     /// The runtime backup and restore use (`activeRuntime` of mode "native"): only once the
     /// launch has finished and while no quit is in progress.
     public func backupRuntime() -> NativeRuntime? {
-        guard case .running = phase, !shutdownRequested else { return nil }
+        guard case .running = phase, !quit.requested else { return nil }
         return runtime
     }
 
@@ -389,9 +402,8 @@ public actor RuntimeSupervisor: BackupSettingsStore {
     /// database without a persisted switch plan is dropped. The caller bounds it with the
     /// 45-second hard timeout.
     public func shutdown() async {
-        shutdownRequested = true
-        shutdownInProgress = true
-        defer { shutdownInProgress = false }
+        quit = .inProgress
+        defer { quit = .done }
         launchTask?.cancel()
         guard let runtime else {
             enter(.stopped)

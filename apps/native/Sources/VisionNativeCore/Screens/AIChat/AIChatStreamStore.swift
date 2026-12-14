@@ -92,9 +92,7 @@ import Observation
         tasks[id]?.cancel()
         tasks[id] = nil
         if var current = snapshots[id], current.isStreaming {
-            current.isStreaming = false
-            current.status = .stopped
-            current.error = nil
+            current.end(.stopped)
             snapshots[id] = current
         }
         synchronizeActiveIDs()
@@ -145,8 +143,7 @@ import Observation
         generations[id] = generation
         tasks[id]?.cancel()
         var initial = AIChatStreamSnapshot()
-        initial.isStreaming = true
-        initial.status = .streaming
+        initial.begin()
         initial.lastRequest = request
         let formatter = ISO8601DateFormatter()
         formatter.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
@@ -189,9 +186,8 @@ import Observation
                 return
             }
             var current = snapshots[id] ?? initial
-            current.isStreaming = false
-            current.status = (error as? AIChatStreamError) == .timedOut ? .timedOut : .interrupted
-            current.error = error.localizedDescription
+            let message = error.localizedDescription
+            current.end((error as? AIChatStreamError) == .timedOut ? .timedOut(message) : .interrupted(message))
             snapshots[id] = current
             synchronizeActiveIDs()
             didError?(error)
@@ -222,9 +218,7 @@ import Observation
             merge(message, id: id)
             touch(id)
         case .error(let detail, _):
-            current.isStreaming = false
-            current.status = .interrupted
-            current.error = detail
+            current.end(.interrupted(detail))
         case .toolCall: return
         case .complete(let payload):
             if let existing = details[id] {

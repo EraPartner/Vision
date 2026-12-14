@@ -90,8 +90,7 @@ enum VisionNativeMain {
 @MainActor
 final class AppDelegate: NSObject, NSApplicationDelegate {
     private let shell = ShellController()
-    private var shutdownFinished = false
-    private var shutdownStarted = false
+    private var quit = QuitSequence()
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         shell.start()
@@ -129,10 +128,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// Asks first while a native screen has unsaved changes, then stops the supervised
     /// runtime before the app terminates.
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
-        if shutdownFinished { return .terminateNow }
-        if shutdownStarted { return .terminateLater }
+        switch quit.request {
+        case .terminateNow: return .terminateNow
+        case .wait: return .terminateLater
+        case .confirmAndBegin: break
+        }
         guard shell.confirmQuitWithUnsavedChanges() else { return .terminateCancel }
-        shutdownStarted = true
+        quit.begin()
         Task {
             // The frame save writes settings.json through the supervisor and the quit-time
             // backup needs the running services, so both finish before the shutdown.
@@ -150,8 +152,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     private func finishShutdown(_ sender: NSApplication) {
-        guard !shutdownFinished else { return }
-        shutdownFinished = true
+        guard quit.finish() else { return }
         sender.reply(toApplicationShouldTerminate: true)
     }
 }

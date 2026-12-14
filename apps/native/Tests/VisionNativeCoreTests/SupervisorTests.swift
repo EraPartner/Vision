@@ -281,6 +281,22 @@ private func makeSupervisor(
         #expect(log.rotations == 1)
     }
 
+    /// The quit lifecycle: while the quit has run, the backup gets no runtime; the next launch
+    /// clears it and starts again.
+    @Test func aLaunchAfterAFinishedQuitStartsAgain() async throws {
+        let harness = try Harness()
+        let supervisor = makeSupervisor(harness)
+        _ = try await supervisor.launch()
+        #expect(await supervisor.backupRuntime() != nil)
+        await supervisor.shutdown()
+        #expect(await supervisor.phase == .stopped)
+        #expect(await supervisor.backupRuntime() == nil)
+        let url = try await supervisor.launch()
+        #expect(await supervisor.phase == .running(url))
+        #expect(await supervisor.backupRuntime() != nil)
+        await supervisor.shutdown()
+    }
+
     @Test func shutdownBeforeLaunchIsClean() async throws {
         let harness = try Harness()
         let supervisor = makeSupervisor(harness)

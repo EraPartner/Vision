@@ -193,8 +193,6 @@ final class LedgerFollowUps: Sendable {
     }
 
     private struct State {
-        var reconcileTimer: Task<Void, Never>?
-        var reconcileDeadline: ContinuousClock.Instant?
         var cacheTimer: Task<Void, Never>?
     }
 
@@ -202,35 +200,22 @@ final class LedgerFollowUps: Sendable {
     let views: MaterializedViewRefresher
     private let timing: Timing
     private let state = Mutex(State())
+    private let reconcileDebounce: TrailingDebounce
 
     init(database: BackendDatabase, views: MaterializedViewRefresher, timing: Timing = .standard) {
         self.database = database
         self.views = views
         self.timing = timing
+        self.reconcileDebounce = TrailingDebounce(quiet: timing.reconcileDebounce, maxWait: timing.reconcileMaxWait)
     }
 
     /// `scheduleReconcile`: a trailing debounce (flushed by the burst's deadline) that runs
     /// the reconcile, then the aggregation refresh whether or not the reconcile failed.
     func scheduleReconcile() {
-        let now = ContinuousClock.now
-        state.withLock { state in
-            state.reconcileTimer?.cancel()
-            let deadline = state.reconcileDeadline ?? now + timing.reconcileMaxWait
-            state.reconcileDeadline = deadline
-            let delay = min(timing.reconcileDebounce, max(.zero, deadline - now))
-            state.reconcileTimer = Task { [weak self] in
-                try? await Task.sleep(for: delay)
-                guard let self else { return }
-                let fire = self.state.withLock { (state: inout State) -> Bool in
-                    if Task.isCancelled { return false }
-                    state.reconcileTimer = nil
-                    state.reconcileDeadline = nil
-                    return true
-                }
-                guard fire else { return }
-                _ = try? await self.database.run { session in try TransferReconciliation.reconcile(session) }
-                self.scheduleAggregationRefresh()
-            }
+        reconcileDebounce.schedule { [weak self] in
+            guard let self else { return }
+            _ = try? await self.database.run { session in try TransferReconciliation.reconcile(session) }
+            self.scheduleAggregationRefresh()
         }
     }
 
