@@ -139,7 +139,8 @@ public struct BackendAccountsService: AccountsService, Sendable {
                 },
                 projectedBalanceIncomplete: data.projectedBalanceIncomplete ?? false,
                 unconvertedCurrencies: data.unconvertedCurrencies ?? [],
-                stampsInterleaved: data.stampsInterleaved ?? false)
+                stampsInterleaved: data.stampsInterleaved ?? false,
+                custody: .init(data.custodyHistory))
         }
     }
 

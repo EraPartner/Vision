@@ -2392,6 +2392,7 @@
       }
     },
     {
+      "swift_divergence": "Astra consolidated C3 follow-up: Swift's merge preview adds custodyHistory (the asset adjustments and transfers that make POST /merge refuse); Bun has no such field.",
       "operationId": "previewAccountMerge",
       "method": "GET",
       "path": "/api/accounts/2/merge-preview?into=1",
@@ -2438,6 +2439,11 @@
           ],
           "stampsInterleaved": false,
           "openingAnchorCollision": false,
+          "custodyHistory": {
+            "adjustments": 0,
+            "transfers": 0,
+            "records": []
+          },
           "links": []
         }
       }

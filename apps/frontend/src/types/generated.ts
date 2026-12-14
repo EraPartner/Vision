@@ -10349,6 +10349,37 @@ export interface operations {
                             stampsInterleaved?: boolean;
                             /** @description Whether both accounts hold an opening balance in the same currency (only one is allowed per account and currency, so POST /merge would refuse with a 400 until one is removed) */
                             openingAnchorCollision?: boolean;
+                            /** @description Imported custody history (asset adjustments and asset transfers) that references the source account. A merge cannot move it, so POST /merge refuses with a 400 while either count is above zero; undo the imports that created it first. Swift backend only. */
+                            custodyHistory?: {
+                                /** @description Asset adjustments on the source account */
+                                adjustments: number;
+                                /** @description Asset transfers from or to the source account */
+                                transfers: number;
+                                /** @description The blocking records, newest first, at most 50 (the counts cover them all) */
+                                records: {
+                                    /** @enum {string} */
+                                    kind: "adjustment" | "transfer";
+                                    id: number;
+                                    /** Format: date */
+                                    date: string;
+                                    /** @description Units as decimal text */
+                                    units: string;
+                                    investmentId: number;
+                                    investmentName?: string | null;
+                                    investmentSymbol?: string | null;
+                                    /**
+                                     * @description For a transfer, whether the units leave (`out`) or reach (`in`) the source account
+                                     * @enum {string|null}
+                                     */
+                                    direction?: "out" | "in" | null;
+                                    /** @description For a transfer, the account on the other side */
+                                    otherAccountId?: number | null;
+                                    /** @description The portfolio import that created the record */
+                                    importBatchId: number;
+                                    /** @description The file name of that import, when it was recorded */
+                                    importFilename?: string | null;
+                                }[];
+                            };
                         };
                     };
                 };

@@ -66,11 +66,41 @@ public struct AccountMergePreview: Equatable, Sendable {
     public let projectedBalanceIncomplete: Bool
     public let unconvertedCurrencies: [CurrencyCode]
     public let stampsInterleaved: Bool
+    /// The imported custody history that makes the merge refuse (Astra consolidated C3).
+    public let custody: Custody
+
+    public typealias CustodyRecord = OpenAPIOperations.PreviewAccountMerge.ResponseData.CustodyHistory.RecordsItem
+
+    /// Asset adjustments and transfers on the source: their counts and the newest records.
+    public struct Custody: Equatable, Sendable {
+        public let adjustments: Int
+        public let transfers: Int
+        public let records: [CustodyRecord]
+
+        public init(adjustments: Int = 0, transfers: Int = 0, records: [CustodyRecord] = []) {
+            self.adjustments = adjustments
+            self.transfers = transfers
+            self.records = records
+        }
+
+        public init(_ history: OpenAPIOperations.PreviewAccountMerge.ResponseData.CustodyHistory?) {
+            self.init(
+                adjustments: history?.adjustments ?? 0, transfers: history?.transfers ?? 0,
+                records: history?.records ?? [])
+        }
+
+        /// The merge refuses while any custody record references the source.
+        public var blocksMerge: Bool { adjustments + transfers > 0 }
+
+        /// Records counted but not listed.
+        public var unlisted: Int { max(0, adjustments + transfers - records.count) }
+    }
 
     public init(
         into: AccountID, source: AccountID, transactions: Int, planned: Int, projectedBalance: Decimal,
         projectedBalanceCurrency: CurrencyCode? = nil, balanceParts: [OpenAPI.Account.BalancePartsItem] = [],
-        projectedBalanceIncomplete: Bool = false, unconvertedCurrencies: [CurrencyCode] = [], stampsInterleaved: Bool = false
+        projectedBalanceIncomplete: Bool = false, unconvertedCurrencies: [CurrencyCode] = [], stampsInterleaved: Bool = false,
+        custody: Custody = Custody()
     ) {
         self.into = into
         self.source = source
@@ -82,6 +112,7 @@ public struct AccountMergePreview: Equatable, Sendable {
         self.projectedBalanceIncomplete = projectedBalanceIncomplete
         self.unconvertedCurrencies = unconvertedCurrencies
         self.stampsInterleaved = stampsInterleaved
+        self.custody = custody
     }
 
     /// The parts `projectedBalance` leaves out.
@@ -240,7 +271,8 @@ extension APIClient: AccountsService {
                 OpenAPI.Account.BalancePartsItem(currency: part.currency, balance: part.balance)
             },
             projectedBalanceIncomplete: data.projectedBalanceIncomplete ?? false,
-            unconvertedCurrencies: data.unconvertedCurrencies ?? [], stampsInterleaved: data.stampsInterleaved ?? false)
+            unconvertedCurrencies: data.unconvertedCurrencies ?? [], stampsInterleaved: data.stampsInterleaved ?? false,
+            custody: .init(data.custodyHistory))
     }
 
     public func merge(targetId: AccountID, sourceIds: [AccountID]) async throws -> AccountMergeCounts {

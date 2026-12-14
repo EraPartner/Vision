@@ -3,7 +3,7 @@ title: "Native parity inventory: Accounts, categories, payees and tags"
 type: reference
 status: active
 date: 2026-10-25
-updated: 2026-11-27
+updated: 2026-12-14
 tags:
   [
     reference,
@@ -249,6 +249,7 @@ Fields:
 Regions:
 
 - Preview card: `accounts.mergePreview.loading`, `accounts.mergePreview.summary` ("{transactions} transactions + {planned} planned will move; resulting balance {balance}."), `accounts.mergePreview.incomplete` with the excluded parts, `accounts.mergePreview.interleaved`, and `accounts.mergePreview.failed`. Data comes from `GET /api/accounts/:sourceId/merge-preview`.
+- Swift only (2026-12-14, Astra consolidated C3): when the preview's `custodyHistory` counts are above zero, the card shows `accounts.mergePreview.custodyBlocked`, one line per listed record (`accounts.mergePreview.custodyAdjustment`, `accounts.mergePreview.custodyTransferOut`, `accounts.mergePreview.custodyTransferIn`) and `accounts.mergePreview.custodyMore` for unlisted ones. The acknowledgement and Merge stay disabled. Source: `apps/native/Sources/VisionNativeUI/AccountDialogs.swift` (`custodyBlockers`).
 - A destructive alert: `accounts.mergeWarning` once a target is chosen, otherwise `accounts.mergeIrreversible`.
 - A type mismatch note, `accounts.mergeTypeMismatch`.
 

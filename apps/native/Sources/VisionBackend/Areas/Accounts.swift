@@ -1277,8 +1277,75 @@ enum AccountsArea {
                     try stampRangesOverlap(stampRanges(session, ids: union))),
                 "openingAnchorCollision": .bool(
                     try !collidingAnchorCurrencies(session, ids: union).isEmpty),
+                "custodyHistory": try mergeCustodyHistory(session, source: source),
                 "links": .array([]),
             ]))
+    }
+
+    /// The most custody records the merge preview lists; the counts cover them all.
+    static let maxPreviewCustodyRecords = 50
+
+    /// The imported custody history that makes POST /merge refuse this source (Astra
+    /// consolidated C3): the counts `assertNoMergeCustodyHistory` checks, and the records
+    /// themselves, newest first, so the person can find the imports to undo.
+    static func mergeCustodyHistory(_ session: BackendSession, source: AccountID) throws -> JSONValue {
+        let id = SQLValue.integer(Int64(source.rawValue))
+        let counts = try session.row(
+            """
+            SELECT
+              (SELECT count(*) FROM portfolio_asset_adjustments WHERE account_id = ?1) AS adjustments,
+              (SELECT count(*) FROM portfolio_asset_transfers
+                WHERE source_account_id = ?1 OR destination_account_id = ?1) AS transfers
+            """, [id])
+        let adjustments = Int(try counts?.int64("adjustments") ?? 0)
+        let transfers = Int(try counts?.int64("transfers") ?? 0)
+        guard adjustments + transfers > 0 else {
+            return .object(["adjustments": .int(0), "transfers": .int(0), "records": .array([])])
+        }
+        let rows = try session.rows(
+            """
+            SELECT * FROM (
+              SELECT 'adjustment' AS kind, r.id, r.date, r.units, r.investment_id,
+                     NULL AS other_account_id, NULL AS direction, r.import_batch_id
+                FROM portfolio_asset_adjustments r WHERE r.account_id = ?1
+              UNION ALL
+              SELECT 'transfer' AS kind, r.id, r.date, r.units, r.investment_id,
+                     CASE WHEN r.source_account_id = ?1 THEN r.destination_account_id ELSE r.source_account_id END,
+                     CASE WHEN r.source_account_id = ?1 THEN 'out' ELSE 'in' END, r.import_batch_id
+                FROM portfolio_asset_transfers r
+               WHERE r.source_account_id = ?1 OR r.destination_account_id = ?1
+            ) c
+            LEFT JOIN (SELECT id AS inv_id, name AS investment_name, symbol AS investment_symbol FROM investments) i
+              ON i.inv_id = c.investment_id
+            LEFT JOIN (SELECT id AS batch_id, source_filename FROM portfolio_import_batches) b
+              ON b.batch_id = c.import_batch_id
+            ORDER BY c.date DESC, c.id DESC
+            LIMIT ?2
+            """, [id, .integer(Int64(maxPreviewCustodyRecords))])
+        let records: [JSONValue] = try rows.map { row in
+            func nullableText(_ column: String) throws -> JSONValue {
+                try row.optionalText(column).map(JSONValue.string) ?? .null
+            }
+            func nullableId(_ column: String) throws -> JSONValue {
+                try row.optionalInt64(column).map { JSONValue.int(Int($0)) } ?? .null
+            }
+            return .object([
+                "kind": .string(try row.text("kind")),
+                "id": .int(try row.integerId("id")),
+                "date": .string(try row.text("date")),
+                "units": .string(try row.text("units")),
+                "investmentId": .int(try row.integerId("investment_id")),
+                "investmentName": try nullableText("investment_name"),
+                "investmentSymbol": try nullableText("investment_symbol"),
+                "direction": try nullableText("direction"),
+                "otherAccountId": try nullableId("other_account_id"),
+                "importBatchId": .int(try row.integerId("import_batch_id")),
+                "importFilename": try nullableText("source_filename"),
+            ])
+        }
+        return .object([
+            "adjustments": .int(adjustments), "transfers": .int(transfers), "records": .array(records),
+        ])
     }
 
     /// `mergeBody`: every entry validated as sent, so a malformed entry rejects the whole request.

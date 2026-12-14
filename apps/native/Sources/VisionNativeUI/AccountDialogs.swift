@@ -855,6 +855,25 @@ struct MergeAccountSheet: View {
         return account.isActive ? label : "\(label) (\(strings.t(.accountsArchived)))"
     }
 
+    /// The custody records that block the merge (Astra consolidated C3), newest first.
+    private func custodyBlockers(_ custody: AccountMergePreview.Custody) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Label(model.mergeCustodySummary(custody), systemImage: "xmark.octagon")
+                .foregroundStyle(theme.destructive)
+                .fixedSize(horizontal: false, vertical: true)
+            // Adjustments and transfers draw ids from one sequence, so an id is unique across both.
+            ForEach(custody.records, id: \.id) { record in
+                Text(verbatim: model.mergeCustodyLine(record))
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            if custody.unlisted > 0 {
+                Text(strings.t(.accountsMergePreviewCustodyMore, ["count": model.count(custody.unlisted)]))
+            }
+        }
+        .font(.footnote)
+        .accessibilityElement(children: .combine)
+    }
+
     @ViewBuilder
     private func preview(_ draft: MergeDraft, target: OpenAPI.Account) -> some View {
         AdminCard(padding: 12) {
@@ -885,6 +904,9 @@ struct MergeAccountSheet: View {
                         Label(strings.t(.accountsMergePreviewInterleaved), systemImage: "exclamationmark.triangle")
                             .font(.footnote)
                             .foregroundStyle(theme.warning)
+                    }
+                    if data.custody.blocksMerge {
+                        custodyBlockers(data.custody)
                     }
                 }
             case .loading?, nil:

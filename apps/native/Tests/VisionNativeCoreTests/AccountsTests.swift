@@ -196,6 +196,13 @@ enum AccountsFixture {
             "accounts.owner.me": "Me", "accounts.liquidity.liquid": "Liquid", "common.yes": "Yes", "common.no": "No",
             "accounts.detail.upcomingPlannedTruncated": "Showing {shown} of {total} planned transactions.",
             "accounts.mergedReceipt": "Moved {transactions} transactions and {planned} planned payments.",
+            "accounts.mergePreview.custodyBlocked":
+                "This account can't be merged yet. It has imported custody history ({adjustments} asset adjustments,"
+                + " {transfers} asset transfers) that a merge can't move. Undo the imports that created it, then merge.",
+            "accounts.mergePreview.custodyAdjustment":
+                "{date} · Asset adjustment · {units} units of {investment} · import {import}",
+            "accounts.mergePreview.custodyTransferOut":
+                "{date} · Asset transfer to {account} · {units} units of {investment} · import {import}",
             "accounts.close.portfolioMoved": "Moved {count} portfolio lot transactions.",
             "accounts.close.portfolioPartialHint": "Moved {count} lot transactions.",
         ])
@@ -871,6 +878,50 @@ enum AccountsFixture {
         #expect(await service.log.contains("merge [1]->2"))
         #expect(model.notice?.key == "accounts.merged")
         #expect(model.notice?.detail == "Moved 3 transactions and 1 planned payments.")
+    }
+
+    /// Astra consolidated C3: custody history the merge cannot move blocks the acknowledgement
+    /// and the Merge button, and each blocking record reads as one line.
+    @Test func custodyHistoryInThePreviewBlocksTheMergeAndListsTheRecords() async throws {
+        let source = AccountsFixture.account(1, "Old", type: "brokerage")
+        let target = AccountsFixture.account(2, "New", type: "brokerage")
+        let service = FakeAccountsService(list: [source, target])
+        let transfer = AccountMergePreview.CustodyRecord(
+            kind: .transfer, id: 100, date: try CalendarDay(validating: "2026-01-15"), units: "10.00000000",
+            investmentId: 7, investmentName: "Holding 7", investmentSymbol: "H7", direction: .outgoing,
+            otherAccountId: 2, importBatchId: 9, importFilename: "saxo.xlsx")
+        let adjustment = AccountMergePreview.CustodyRecord(
+            kind: .adjustment, id: 101, date: try CalendarDay(validating: "2026-02-01"), units: "0.5",
+            investmentId: 8, importBatchId: 10)
+        await service.set(
+            preview: .success(
+                AccountMergePreview(
+                    into: 2, source: 1, transactions: 0, planned: 0, projectedBalance: 0,
+                    custody: .init(adjustments: 1, transfers: 3, records: [adjustment, transfer]))))
+        let (model, shell) = try await AccountsFixture.opened(service, route: "/accounts/1")
+        defer { withExtendedLifetime(shell) {} }
+        model.openMerge(source)
+        await model.selectMergeTarget(2)
+        #expect(model.merge?.previewReady == true)
+        #expect(model.merge?.blockedByCustody == true)
+        #expect(model.merge?.canAcknowledge == false)
+        model.setMergeAcknowledged(true)
+        #expect(model.merge?.acknowledged == false)
+        #expect(model.merge?.canMerge == false)
+        guard case .loaded(let preview)? = model.merge?.preview else { Issue.record("no preview"); return }
+        #expect(preview.custody.unlisted == 2)
+        #expect(model.mergeCustodySummary(preview.custody).contains("1 asset adjustments, 3 asset transfers"))
+        let transferLine = model.mergeCustodyLine(transfer)
+        #expect(transferLine.contains("Asset transfer to New"))
+        #expect(transferLine.contains("10 units of Holding 7 (H7)"))
+        #expect(transferLine.hasSuffix("import saxo.xlsx"))
+        let adjustmentLine = model.mergeCustodyLine(adjustment)
+        #expect(adjustmentLine.contains("Asset adjustment"))
+        #expect(adjustmentLine.contains("units of #8"))
+        #expect(adjustmentLine.hasSuffix("import #10"))
+        await model.confirmMerge()
+        let log = await service.log
+        #expect(!log.contains { $0.hasPrefix("merge ") })
     }
 
     @Test func aFailedPreviewOffersRetryAndBlocksTheAcknowledgement() async throws {
