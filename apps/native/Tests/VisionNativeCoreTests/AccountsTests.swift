@@ -196,6 +196,13 @@ enum AccountsFixture {
             "accounts.owner.me": "Me", "accounts.liquidity.liquid": "Liquid", "common.yes": "Yes", "common.no": "No",
             "accounts.detail.upcomingPlannedTruncated": "Showing {shown} of {total} planned transactions.",
             "accounts.mergedReceipt": "Moved {transactions} transactions and {planned} planned payments.",
+            "accounts.mergePreview.custodyBlocked":
+                "This account can't be merged yet. It has imported custody history ({adjustments} asset adjustments,"
+                + " {transfers} asset transfers) that a merge can't move. Undo the imports that created it, then merge.",
+            "accounts.mergePreview.custodyAdjustment":
+                "{date} · Asset adjustment · {units} units of {investment} · import {import}",
+            "accounts.mergePreview.custodyTransferOut":
+                "{date} · Asset transfer to {account} · {units} units of {investment} · import {import}",
             "accounts.close.portfolioMoved": "Moved {count} portfolio lot transactions.",
             "accounts.close.portfolioPartialHint": "Moved {count} lot transactions.",
         ])
