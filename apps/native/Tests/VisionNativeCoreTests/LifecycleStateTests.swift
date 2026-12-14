@@ -55,10 +55,12 @@ import Testing
         var quit = QuitSequence()
         #expect(quit.phase == .running)
         #expect(quit.request == .confirmAndBegin)
-        #expect(quit.begin())
+        let began = quit.begin()
+        #expect(began)
         #expect(quit.phase == .shuttingDown)
         #expect(quit.request == .wait)
-        #expect(!quit.begin())
+        let beganAgain = quit.begin()
+        #expect(!beganAgain)
         #expect(quit.phase == .shuttingDown)
     }
 
@@ -66,11 +68,14 @@ import Testing
     @Test func finishAnswersOnlyTheFirstCaller() {
         var quit = QuitSequence()
         quit.begin()
-        #expect(quit.finish())
+        let finished = quit.finish()
+        #expect(finished)
         #expect(quit.phase == .finished)
         #expect(quit.request == .terminateNow)
-        #expect(!quit.finish())
-        #expect(!quit.begin())
+        let finishedAgain = quit.finish()
+        #expect(!finishedAgain)
+        let restarted = quit.begin()
+        #expect(!restarted)
         #expect(quit.phase == .finished)
     }
 
