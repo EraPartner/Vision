@@ -2,8 +2,8 @@
 title: "Native parity inventory: Portfolio overview and holdings"
 type: reference
 status: active
-date: 2026-12-08
-updated: 2026-10-25
+date: 2026-12-21
+updated: 2026-12-20
 tags:
   [
     reference,
@@ -31,6 +31,10 @@ aliases: [native parity portfolio holdings]
 > Intent docs: [[docs/features/portfolio|Portfolio & Investments]], [[docs/adr/183-remaining-screens-redesign|ADR-183]], [[docs/adr/108-portfolio-accounts-v2-broker-tags|ADR-108]], [[docs/features/exchange-rates|Exchange rates]].
 
 ## Native implementation (phase 3i)
+
+For unit-based holdings, Lot history shows original units, date, broker, movement type, price and currency. Expand Open lots to see remaining units by acquisition date. The native backend replays custody events through today using the configured cost basis method. Partially assigned holdings pool units without a broker label. If transfers cannot be reconciled or the replay disagrees with the holding total, the app marks the breakdown unavailable. The detail tabs stack when their labels cannot fit on a single line.
+
+The holdings toolbar places the actions menu before Add. The creation form labels shares, fund units, tokens and metal quantities separately. Savings lists dated bonds in maturity order and opens the holding from each timeline entry. Property cards expand to show purchases, sales, returns of capital and changes in valuation in their recorded currencies. Rebalancing displays normalized allocation bars for custom targets, saved plans and presets.
 
 The seven rendered routes now have SwiftUI implementations. Table statuses describe code coverage;
 the macOS build, synthetic Demo walkthrough, English/Dutch visual review, focus return, and generated PDF
@@ -86,6 +90,10 @@ no Print action. Import and research links retain their existing route targets. 
 [[docs/features/pdf-report-export]], [[docs/architecture/native-app]] and [[docs/features/portfolio]].
 
 ## Screens
+
+The native holding inspector compares its reported value with the sum of its account allocations, shows the price timestamp when available and opens the corresponding accounts. Missing valuations remain unavailable.
+
+New property, savings and bond purchases start without a broker. Changing to these types clears the previous broker suggestion. Users can still assign an account. The holding selector wraps to fit. Crypto history shows up to eight decimal places. The open position percentage uses the unrealized return and stays unavailable when the basis or valuation is missing.
 
 ### `/portfolio` — Portfolio
 

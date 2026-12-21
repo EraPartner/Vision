@@ -31,7 +31,7 @@ struct NativeSettingsGroup<Content: View>: View {
                             .foregroundStyle(theme.foreground)
                             .accessibilityAddTraits(.isHeader)
                     }
-                    if let description { Text(description).font(.footnote).foregroundStyle(theme.secondaryLabel) }
+                    if let description { Text(description).font(.visionFootnote).foregroundStyle(theme.secondaryLabel) }
                 }.padding(.horizontal, 16).padding(.top, 16).padding(.bottom, 8)
             }
             content()
@@ -60,9 +60,10 @@ struct NativeSettingsRow<Content: View>: View {
     private var label: some View {
         VStack(alignment: .leading, spacing: 4) {
             Text(title).visionTextRole(DesignTokens.Typography.body, relativeTo: .body)
+                .fontWeight(.medium).fixedSize(horizontal: false, vertical: true)
                 .foregroundStyle(destructive ? theme.destructive : theme.foreground)
             if let description {
-                Text(description).font(.footnote).foregroundStyle(theme.secondaryLabel).fixedSize(
+                Text(description).font(.visionFootnote).foregroundStyle(theme.secondaryLabel).fixedSize(
                     horizontal: false, vertical: true)
             }
         }.frame(maxWidth: .infinity, alignment: .leading)
@@ -81,7 +82,7 @@ struct NativeSettingsRow<Content: View>: View {
                 ViewThatFits(in: .horizontal) {
                     HStack(alignment: .center, spacing: 20) {
                         label.frame(minWidth: 145, idealWidth: 145)
-                        content().frame(minWidth: 100, maxWidth: 230, alignment: .trailing)
+                        content().frame(minWidth: 100, maxWidth: 268, alignment: .trailing)
                     }
                     VStack(alignment: .leading, spacing: 10) {
                         label
@@ -121,9 +122,7 @@ struct NativeSettingsSelectRow: View {
                 options: options.map { VisionSelectOption(value: $0.value, title: $0.label) },
                 accessibilityLabel: title, expands: true
             )
-            // The web select: a `w-48` field, value at the leading edge; wider when the chosen
-            // value's name needs it, instead of cutting it.
-            .frame(minWidth: 200)
+            .frame(width: 268)
         }
     }
 }
@@ -146,7 +145,7 @@ struct NativeSettingsRailRow: View {
     }
 
     var body: some View {
-        Label(title, systemImage: symbol).font(.body)
+        Label(title, systemImage: symbol).font(.visionBody)
             .foregroundStyle(theme.foreground)
             .frame(maxWidth: .infinity, minHeight: NativeSettingsWindow.Layout.railRowHeight, alignment: .leading)
             .padding(.horizontal, 12)

@@ -75,7 +75,7 @@ import Observation
             await precedingWrite?.value
             let raw = try? await readRecents()
             guard isOpen, visit == opened, !Task.isCancelled else { return }
-            recents = NativeCommandPaletteQueries.recents(raw)
+            recents = Self.recentPages(raw)
         }
         schedule()
     }
@@ -98,18 +98,43 @@ import Observation
         guard !isRetired, isOpen else { return }
         close()
         if case .navigate(let destination) = entry.action {
-            let precedingWrite = recentWriteTask
-            recentWriteTask = Task {
-                await precedingWrite?.value
-                let raw: String? = try? await readRecents()
-                let current = NativeCommandPaletteQueries.recents(raw)
-                let next = NativeCommandPaletteQueries.pushing(DestinationURL.encode(destination), into: current)
-                if let encoded = try? JSONEncoder().encode(next), let raw = String(data: encoded, encoding: .utf8) {
-                    try? await writeRecents(raw)
-                }
+            // The navigation action can contain a payee or the entire search text.
+            // History needs only the public page identity.
+            let page: Destination
+            if case .transactions = destination { page = .transactions(.init()) } else { page = destination }
+            let url = DestinationURL.encode(page)
+            if Self.recentPageURLs.contains(url) {
+                updateRecents { NativeCommandPaletteQueries.pushing(url, into: $0) }
             }
         }
         onAction?(entry.action)
+    }
+
+    /// Forgets the recently opened pages (UI audit #303). The list stays on this device; this
+    /// empties it after any pending write, from the palette or from Settings › Privacy.
+    public func clearRecents() {
+        guard !isRetired else { return }
+        recents = []
+        updateRecents { _ in [] }
+    }
+
+    private static let recentPageURLs = Set(pageGroups(adminMode: true).flatMap(\.pages).map(\.url))
+
+    private static func recentPages(_ raw: String?) -> [String] {
+        NativeCommandPaletteQueries.recents(raw).filter { recentPageURLs.contains($0) }
+    }
+
+    /// Writes the recents after any earlier write, so updates never overtake each other.
+    private func updateRecents(_ change: @escaping @MainActor ([String]) -> [String]) {
+        let precedingWrite = recentWriteTask
+        recentWriteTask = Task {
+            await precedingWrite?.value
+            let raw: String? = try? await readRecents()
+            let next = change(Self.recentPages(raw))
+            if let encoded = try? JSONEncoder().encode(next), let raw = String(data: encoded, encoding: .utf8) {
+                try? await writeRecents(raw)
+            }
+        }
     }
 
     /// Accepted navigation history survives ordinary dismissals. The desktop

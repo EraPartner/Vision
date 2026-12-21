@@ -27,7 +27,7 @@ struct AnalysisAssumptionsView: View {
     }
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Text(t("assumptionsHelp")).font(.callout).foregroundStyle(theme.secondaryLabel)
+            Text(t("assumptionsHelp")).font(.visionCallout).foregroundStyle(theme.secondaryLabel)
             ForEach(model.draft.assumptions.indices, id: \.self) { index in
                 VStack(alignment: .leading, spacing: 12) {
                     AnalysisWorkbenchTextField(key: "id", value: text(index, "id"), shell: shell)
@@ -79,12 +79,12 @@ struct AnalysisScenariosView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             if model.draft.assumptions.isEmpty || model.draft.summaryFormulas.isEmpty {
-                Text(t("scenarioPrerequisites")).font(.callout).foregroundStyle(theme.secondaryLabel)
+                Text(t("scenarioPrerequisites")).font(.visionCallout).foregroundStyle(theme.secondaryLabel)
             }
             AnalysisWorkbenchPicker(
                 key: "scenarioTask", value: $model.scenarioTask, choices: ["compare", "explore", "seek"], shell: shell,
                 clearable: false, segmented: true)
-            Text(t("scenarioHelp." + model.scenarioTask)).font(.callout).foregroundStyle(theme.secondaryLabel)
+            Text(t("scenarioHelp." + model.scenarioTask)).font(.visionCallout).foregroundStyle(theme.secondaryLabel)
             if model.scenarioTask == "compare" { comparison } else { exploration }
         }
     }
@@ -105,7 +105,7 @@ struct AnalysisScenariosView: View {
                         let id = assumption["id"]?.stringValue ?? ""
                         let label = assumption["label"]?.stringValue ?? ""
                         VStack(alignment: .leading, spacing: 4) {
-                            Text(label.isEmpty ? id : label).font(.callout)
+                            Text(label.isEmpty ? id : label).font(.visionCallout)
                             TextField(label.isEmpty ? id : label, text: scenarioValue(index, id: id)).textFieldStyle(
                                 .vision)
                         }

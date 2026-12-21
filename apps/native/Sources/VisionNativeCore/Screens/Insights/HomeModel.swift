@@ -24,7 +24,8 @@ public final class HomeModel {
     public private(set) var accounts: [OpenAPI.Account] = []
     /// `usePlannedTotals(currency)`: the hero's Planned in and Planned out, converted on the
     /// server; `nil` until the server answers (the hero shows zero, like the web).
-    public private(set) var plannedTotals: OpenAPI.PlannedTotals?
+    public private(set) var plannedCalculation: PlannedCalculation?
+    public var plannedTotals: OpenAPI.PlannedTotals? { plannedCalculation?.totals }
     /// `useAccountTotals(currency)`: converted balances that order the Accounts list.
     public private(set) var accountTotals: OpenAPI.AccountTotals?
     public private(set) var upcoming: [OpenAPI.PlannedTransaction] = []
@@ -116,7 +117,7 @@ public final class HomeModel {
             transactionsAnswered = false
             filteredRecentAnswered = false
             accounts = []
-            plannedTotals = nil
+            plannedCalculation = nil
             accountTotals = nil
             fetchedAt = nil
         }
@@ -227,9 +228,9 @@ public final class HomeModel {
         }
         // Totals fail silently like the web: the hero shows zero and the list keeps its order.
         async let plannedTotals = publishAnswer(token: token, load: {
-            try await service.homePlannedTotals(currency: currency)
+            try await service.homeCalculation(currency: currency)
         }) { answer in
-            if case .success(let value) = answer { self.plannedTotals = value }
+            if case .success(let value) = answer { self.plannedCalculation = value }
         }
         async let accountTotals = publishAnswer(token: token, load: {
             try await service.homeAccountTotals(currency: currency)

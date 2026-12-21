@@ -304,16 +304,20 @@ public enum ResearchChartConfirmation: String, Sendable { case new, share }
     /// non-macro price series and room for the volume series within the five-series limit
     /// (Astra report 1, finding 61).
     public func canApply(_ preset: ResearchChartBuilderPreset) -> Bool {
+        if case .unknown = preset { return false }
+        return presetRequirement(preset) == nil
+    }
+
+    public func presetRequirement(_ preset: ResearchChartBuilderPreset) -> NativeTextKey? {
         let prices = state.series.filter { $0.field == .price }
-        guard !prices.isEmpty else { return false }
-        if preset == .priceVolume {
-            return prices.count < ResearchChartBuilderModel.seriesLimit && prices.contains { $0.macro == nil }
-        }
-        return true
+        guard !prices.isEmpty else { return .researchBuilderNeedPrice }
+        guard preset == .priceVolume else { return nil }
+        guard prices.contains(where: { $0.macro == nil }) else { return .researchBuilderNeedInstrument }
+        return prices.count < Self.seriesLimit ? nil : .researchBuilderNeedSpace
     }
     static let seriesLimit = 5
     public func preset(_ preset: ResearchChartBuilderPreset) {
-        guard let primary = state.series.first(where: { $0.field == .price }) else { return }
+        guard canApply(preset), let primary = state.series.first(where: { $0.field == .price }) else { return }
         var next = state
         let priceOnly = state.series.filter { $0.field == .price }
         switch preset {

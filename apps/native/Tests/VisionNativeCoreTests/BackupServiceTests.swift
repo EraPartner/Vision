@@ -210,6 +210,44 @@ private struct ServiceFixture {
 }
 
 @Suite struct BackupServiceTests {
+    @Test func quitReceiptSurvivesRelaunchAndDetectsSameSizeChangesAndMissingFiles() async throws {
+        let fixture = try ServiceFixture()
+        defer { fixture.remove() }
+        let destination = fixture.backups
+        let outcome = await fixture.service.runQuitBackup(
+            rawSettings: .object(["backupDir": .string(destination), "backupOnQuit": .bool(true)]))
+        #expect(outcome == .saved)
+        // A fresh service reads the persisted receipt. Its unavailable runtime lets a subsequent
+        // failure exercise the same folder without modifying the successful backup.
+        let reopened = BackupService(
+            context: BackupContext(
+                environment: [:], appVersion: "2.0.0", userDataDirectory: fixture.directory + "/userData",
+                homeDirectory: fixture.directory, appName: "Vision Native"),
+            settings: fixture.settings, runtimeProvider: { nil }, logger: fixture.log)
+        let stored = await reopened.backupHistory(directory: destination)
+        let file = try #require(stored.file)
+        let path = destination + "/" + file.name
+        #expect(!file.encrypted)
+        #expect(file.bytes == BackupFiles.size(path))
+        #expect(stored.verification == nil)
+        let checked = await reopened.verifyLastBackup(directory: destination)
+        guard case .matched = checked.verification else {
+            Issue.record("Expected original bundle to match")
+            return
+        }
+        _ = await reopened.runBackup(destination: destination, frontendStateJson: nil)
+        let failed = await reopened.backupHistory(directory: destination)
+        #expect(failed.failure != nil)
+        #expect(failed.file == file)
+        #expect(await reopened.backupHistory(directory: destination + "/other").file == nil)
+        var changed = try readBytes(path)
+        changed[0] ^= 1
+        try Data(changed).write(to: URL(fileURLWithPath: path))
+        #expect(await reopened.verifyLastBackup(directory: destination).verification == .changed)
+        try FileManager.default.removeItem(atPath: path)
+        #expect(await reopened.verifyLastBackup(directory: destination).verification == .unavailable)
+    }
+
     @Test func writesAPlainBundleWithAWarningWithoutAPassphrase() async throws {
         let fixture = try ServiceFixture()
         defer { fixture.remove() }
@@ -249,6 +287,9 @@ private struct ServiceFixture {
         #expect(file.hasSuffix(".visionbak.enc"))
         let encrypted = await fixture.service.isEncrypted(file)
         #expect(encrypted)
+        let receipt = await fixture.service.backupHistory(directory: fixture.backups)
+        #expect(receipt.file?.encrypted == true)
+        #expect(receipt.file?.bytes == BackupFiles.size(file))
 
         let restored = await fixture.service.restore(path: file, passphrase: nil, confirm: { true })
         #expect(

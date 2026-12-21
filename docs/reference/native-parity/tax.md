@@ -2,8 +2,8 @@
 title: "Native parity inventory: Belgian tax"
 type: reference
 status: active
-date: 2026-10-25
-updated: 2026-10-25
+date: 2026-12-21
+updated: 2026-12-19
 tags: [reference, swift-rewrite, native-parity, tax, belgian-tax, household]
 description: "Code-derived inventory of the /tax route (TaxOverviewPage): year switcher, year actions, as-filed snapshots, exports, widget customisation, the six-step tax profile sheet with every household, income, home, deduction and region input, and the deduction review cards."
 aliases: [native parity tax]
@@ -20,6 +20,10 @@ aliases: [native parity tax]
 Files outside `/tax` but inside `features/tax/` (`PortfolioProfileInputsCard`, `BelgianPortfolioRulesCard`, `PortfolioBudgetCard`, `PortfolioTaxSummaryCards`, `RecordedVsManualCard`, `YearlyCostTrendCard`, `TaxTypesBreakdownCard`, `HistoricalYearBanner`, `HistoricalYearBannerSection`) are rendered only by `/portfolio/tax` (`apps/frontend/src/pages/portfolio/tax/PortfolioTaxPage.tsx`) and belong to the portfolio inventory. `TaxYearSwitcher`, `YearActionsMenu`, `TaxProfileDialog` and `TaxDisclaimerBanner` are shared with that page.
 
 ## Screens
+
+The native filing masthead groups the year picker with filing status. Printed reports show a static year. The header offers profile setup or editing and a single actions menu with CSV and PDF export. The CSV action stays disabled during export. Paired chart series have persistent legends.
+
+Each native tax profile step exposes its name and position to VoiceOver. Only the current step carries the selected trait.
 
 ### `/tax` — Taxes
 
@@ -40,7 +44,7 @@ Page title `tax.page.title` "Taxes"; subtitle `tax.page.subtitle` "Estimated Bel
 - Empty state card: `tax.noProfile.title` "No tax profile yet", `tax.noProfile.desc` (`apps/frontend/src/features/tax/TaxNoProfileCard.tsx:42-64`).
 - Computation flow (`summaryCards`): card `tax.flow.title` "From gross to net", `tax.flow.description`; ordered ledger of six anchors with animated figures: gross income `tax.card.profileGrossIncome` (+ note), deductions group `tax.flow.opGroup.deductions` (employee SS, professional expenses, other deductions), taxable income, prose step `tax.flow.op.brackets`, federal tax after reductions, + communal surcharge, total income tax with chip `tax.card.monthlyTaxReserve` · amount, group `tax.flow.opGroup.alsoOwed` (employee SS, special SS, property tax estimate), total burden with chip effective burden %, prose `tax.flow.op.netOut` (+ `tax.pit.row.spouseIncome` when > 0), net take-home `tax.card.netTakeHome` (+ note, gain/loss colour); coda `tax.flow.coda.title` "Beyond income tax" with portfolio taxes for the year, total incl. portfolio, total incl. property estimate (`apps/frontend/src/features/tax/TaxComputationFlow.tsx:114-390`).
 - Income tax breakdown (`pitBreakdown`): collapsible card (closed by default) `tax.pit.title`, `tax.pit.description`, `tax.pit.tooltip`, table Component/Amount with 16 rows: taxable income, brackets 1-4 with range badges `tax.pit.bracketRange1..4`, federal before reductions, belastingvrije som benefit and federal tax credits (signed, gain colour), federal after reductions, communal surcharge, special SS, total PIT, portfolio taxes ({year}), total incl. portfolio, property tax estimate, total incl. property estimate (`apps/frontend/src/features/tax/PitBreakdownCard.tsx:41-196`).
-- Belgian rules (`taxRules`): collapsible card `tax.rules.title` "Belgian tax rules used" with four static sections (federal brackets, social security, investment withholding tax, VAT and other taxes) (`apps/frontend/src/features/tax/TaxRulesCard.tsx:71-138`).
+- Belgian rules (`taxRules`): collapsible card `tax.rules.title` "Belgian tax rules used" with four static sections (federal brackets, social security, investment withholding tax, VAT and other taxes) (`apps/frontend/src/features/tax/TaxRulesCard.tsx:71-138`). Native only: each section ends with a `tax.rules.*Source` "Legal basis" line that names the law it follows (`TaxWidgetViews.swift`, UI audit #230).
 - Per-partner breakdown (`householdBreakdown`, only when the year's household has two partners and is not frozen without a household result): collapsible card `tax.householdBreakdown.title`; table with columns You/Partner (or stored display names)/`tax.householdBreakdown.column.household` and rows taxable income, tax-free sum, tax after tax-free sum, reduction for pensions (only if any partner has one), tax reductions, regional factor and communal surcharge, final tax; optional table `tax.householdBreakdown.recorded.title` (entered gross vs recorded in transactions per partner) with note; key-value rows assessment mode, marital quotient transfer or `tax.householdBreakdown.quotient.notApplied`, quotient saving; legal-basis badge and `tax.household.assessment.reason.{reason}` (`apps/frontend/src/features/tax/HouseholdBreakdownCard.tsx:65-302`).
 - Income vs income tax reserve (`incomeBreakdown`): card `tax.incomeBreakdown.title`, grouped bar chart (series `tax.chart.income`, `tax.chart.pitReserve`), month ticks with year on January and the first tick; live year = trailing 12 months, historical = months of that year; loader, income-sources empty state, or `tax.incomeBreakdown.noData` (`apps/frontend/src/features/tax/MonthlyIncomeTaxCard.tsx:262-312`; series built in `apps/frontend/src/hooks/useTaxOverviewData.ts:326-341`).
 - Current profile inputs (always shown when not empty): card `tax.profile.currentInputs` with rows employment type badge, gross annual income, other taxable income, professional expenses (`tax.profile.field.professionalExpenses.lump` or amount), dependents "n children / n others", personal exemption amount, disability exemptions (`common.applied`/`common.none`), then federal after reductions, communal surcharge, employee SS, special SS, total burden (`apps/frontend/src/features/tax/TaxCurrentInputsCard.tsx:335-375`; `apps/frontend/src/features/tax/TaxProfileInputsCard.tsx:56-109`).

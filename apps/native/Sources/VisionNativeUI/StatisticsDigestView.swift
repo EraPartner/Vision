@@ -82,7 +82,7 @@ struct StatisticsDigestView: View {
                 summary(data)
             }
             if let cash = data.cashForecast { forecast(cash) }
-            if let error = model.error { Text(error).foregroundStyle(theme.destructive).font(.caption) }
+            if let error = model.error { Text(error).foregroundStyle(theme.destructive).font(.visionCaption) }
         }
     }
 
@@ -115,7 +115,7 @@ struct StatisticsDigestView: View {
                 }
                 Spacer(minLength: 0)
             }
-            .font(.callout).foregroundStyle(theme.secondaryLabel)
+            .font(.visionCallout).foregroundStyle(theme.secondaryLabel)
         }
     }
 
@@ -227,7 +227,7 @@ struct StatisticsDigestView: View {
             }
             VStack(alignment: .leading, spacing: 0) {
                 Text(title).lineLimit(1).foregroundStyle(theme.foreground)
-                subtitle().font(.footnote).foregroundStyle(theme.secondaryLabel)
+                subtitle().font(.visionFootnote).foregroundStyle(theme.secondaryLabel)
             }
             Spacer(minLength: 8)
             trailing()
@@ -251,11 +251,14 @@ struct StatisticsDigestView: View {
     /// otherwise.
     private func forecast(_ cash: OpenAPI.CashForecastInsight) -> some View {
         let isAlert = cash.prominence == .alert
+        let crossesZero = (cash.monthEndNetCashflowLow ?? cash.monthEndNetCashflow) < 0
+            && (cash.monthEndNetCashflowHigh ?? cash.monthEndNetCashflow) >= 0
+        let alertColor = crossesZero ? theme.warning : theme.destructive
         let shape = RoundedRectangle(cornerRadius: DesignTokens.Radius.card, style: .continuous)
         return section("insights.panel.cashForecast") {
             HStack(alignment: .top, spacing: 12) {
                 Image(systemName: isAlert ? "exclamationmark.triangle" : "wallet.pass")
-                    .font(.system(size: 15)).foregroundStyle(isAlert ? theme.destructive : theme.foreground)
+                    .font(.system(size: 15)).foregroundStyle(isAlert ? alertColor : theme.foreground)
                     .accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: 2) {
                     Text(
@@ -268,27 +271,27 @@ struct StatisticsDigestView: View {
                             ])
                     )
                     .fontWeight(isAlert ? .medium : .regular)
-                    .foregroundStyle(isAlert ? theme.destructive : theme.secondaryLabel)
+                    .foregroundStyle(isAlert ? alertColor : theme.secondaryLabel)
                     if let low = cash.monthEndNetCashflowLow, let high = cash.monthEndNetCashflowHigh {
                         HStack(spacing: 4) {
                             amount(low, currency: cash.currency)
                             Text("\u{2013}")
                             amount(high, currency: cash.currency)
                         }
-                        .font(.footnote).foregroundStyle(theme.secondaryLabel)
+                        .font(.visionFootnote).foregroundStyle(theme.secondaryLabel)
                     }
                     if cash.movedSignificantly {
-                        Text(strings.t(.insightsPanelSignificantMove)).font(.footnote)
-                            .foregroundStyle(isAlert ? theme.destructive : theme.secondaryLabel)
+                        Text(strings.t(.insightsPanelSignificantMove)).font(.visionFootnote)
+                            .foregroundStyle(isAlert ? alertColor : theme.secondaryLabel)
                     }
                 }
                 Spacer(minLength: 0)
             }
             .padding(16)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .background(shape.fill(isAlert ? theme.destructive.opacity(0.08) : theme.card.opacity(0.7)))
+            .background(shape.fill(isAlert ? alertColor.opacity(0.08) : theme.card.opacity(0.7)))
             .overlay(
-                shape.strokeBorder(isAlert ? theme.destructive.opacity(0.4) : theme.border.opacity(0.6), lineWidth: 1))
+                shape.strokeBorder(isAlert ? alertColor.opacity(0.4) : theme.border.opacity(0.6), lineWidth: 1))
             .accessibilityElement(children: .combine)
         }
     }

@@ -15,7 +15,12 @@ struct ResearchDossierEditorView: View {
             HStack(alignment: .top) {
                 VStack(alignment: .leading, spacing: 5) {
                     Text(heading)
-                        .font(.researchCardTitle).lineLimit(1).accessibilityAddTraits(.isHeader)
+                        .font(.researchCardTitle).lineLimit(2).accessibilityAddTraits(.isHeader)
+                    if model.hasUnsavedChanges {
+                        Text(strings.t(.dossiersUnsaved))
+                            .font(.visionFootnote).foregroundStyle(theme.secondaryLabel)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
                     if let detail = model.detail, model.selectedId != nil {
                         Text(
                             strings.t("dossiers.workspace." + detail.workspace.rawValue) + " · "
@@ -43,7 +48,7 @@ struct ResearchDossierEditorView: View {
                 Button(strings.t(.dossiersSave), systemImage: "square.and.arrow.down") { Task { await model.save() } }
                     .buttonStyle(.visionPrimary).disabled(model.busy)
             }
-            HStack(alignment: .top, spacing: 16) {
+            VisionResponsiveColumns(weights: [3, 2], spacing: 16, loneChildSpans: false) {
                 ResearchDossierField(label: strings.t(.dossiersFieldTitle)) {
                     TextField("", text: text(\.title)).textFieldStyle(.vision).accessibilityLabel(
                         strings.t(.dossiersFieldTitle)
@@ -59,14 +64,16 @@ struct ResearchDossierEditorView: View {
             }
             area("dossiers.field.question", \.question)
             area("dossiers.field.thesis", \.userThesis)
-            HStack(alignment: .top, spacing: 16) {
+            Divider()
+            VisionResponsiveColumns(weights: [1, 1], spacing: 16, loneChildSpans: false) {
                 lines("dossiers.field.assumptions", \.assumptions, .assumptions)
                 lines("dossiers.field.openQuestions", \.openQuestions, .openQuestions)
             }
+            Divider()
             area("dossiers.field.conclusion", \.conclusion, height: 120)
             ResearchDossierField(label: strings.t(.dossiersFieldReviewDate)) {
                 VisionDateField(
-                    day: PlannedDay(ymd: model.draft?.reviewDate, calendar: .current), placeholder: "",
+                    day: PlannedDay(ymd: model.draft?.reviewDate, calendar: .current), placeholder: strings.t(.dossiersFieldReviewDate),
                     allowClear: true,
                     settings: shell.settings, strings: strings, calendar: .current
                 ) { model.draft?.reviewDate = $0?.ymd }.submitScope()
@@ -106,7 +113,7 @@ struct ResearchDossierField<Content: View>: View {
     @ViewBuilder var content: () -> Content
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
-            Text(label).font(.caption.weight(.medium))
+            Text(label).font(.visionCaption.weight(.medium))
             content()
         }.frame(maxWidth: .infinity, alignment: .leading)
     }

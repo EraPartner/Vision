@@ -1,4 +1,5 @@
 import Foundation
+import VisionNativeCore
 
 /// `services/analysisFinancialDatasets.ts`: the six bounded financial service datasets of
 /// ADR-263 — the descriptors and their column metadata, `strictDatedConversion` over the

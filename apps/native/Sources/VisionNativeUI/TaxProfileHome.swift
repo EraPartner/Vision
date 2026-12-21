@@ -49,7 +49,7 @@ extension TaxProfileSheet {
                         path: ["home", "woonbonusChildrenAtLoanStart"], integer: true, optional: true, bounds: 0...1000,
                         optionalBadge: true)
                 }
-                Text(strings.t(.taxProfileSectionOwnHomeNote)).font(.footnote).foregroundStyle(
+                Text(strings.t(.taxProfileSectionOwnHomeNote)).font(.visionFootnote).foregroundStyle(
                     theme.secondaryLabel)
             }
         }
@@ -96,8 +96,8 @@ extension TaxProfileSheet {
                                     ? "largecircle.fill.circle" : "circle")
                             VStack(alignment: .leading, spacing: 4) {
                                 Text(strings.t("tax.profile.region.\(region.rawValue).label"))
-                                    .font(.callout.weight(.medium))
-                                Text(strings.t("tax.profile.region.\(region.rawValue).desc")).font(.footnote)
+                                    .font(.visionCallout.weight(.medium))
+                                Text(strings.t("tax.profile.region.\(region.rawValue).desc")).font(.visionFootnote)
                                 Text(
                                     strings.t(
                                         "tax.profile.region.defaultSurcharge",
@@ -107,14 +107,14 @@ extension TaxProfileSheet {
                                                     Decimal(string: "7.5"), format: settings.numberFormat) : "7"
                                         ])
                                 )
-                                .font(.footnote).foregroundStyle(theme.secondaryLabel)
+                                .font(.visionFootnote).foregroundStyle(theme.secondaryLabel)
                             }.frame(maxWidth: .infinity, alignment: .leading)
                         }.padding(12).contentShape(Rectangle())
                     }.buttonStyle(.plain).background(theme.muted.opacity(0.4), in: RoundedRectangle(cornerRadius: DesignTokens.Radius.md))
                 }
             }
             number("tax.profile.field.communalSurcharge", path: ["communalSurchargePercent"])
-            Text(strings.t(.taxProfileCommunalSurchargePct)).font(.footnote).foregroundStyle(theme.secondaryLabel)
+            Text(strings.t(.taxProfileCommunalSurchargePct)).font(.visionFootnote).foregroundStyle(theme.secondaryLabel)
         }
     }
 }

@@ -29,8 +29,8 @@ struct AnalysisResultPivot: View {
                 ForEach(["rows", "columns", "values"], id: \.self) { axis in axisEditor(axis) }
             }
             VStack(alignment: .leading, spacing: 8) {
-                Text(strings.t(.analysisExtPivotFiltersHelp)).font(.caption).foregroundStyle(theme.secondaryLabel)
-                Text(strings.t(.analysisExtPivotFilterField)).font(.callout.weight(.medium))
+                Text(strings.t(.analysisExtPivotFiltersHelp)).font(.visionCaption).foregroundStyle(theme.secondaryLabel)
+                Text(strings.t(.analysisExtPivotFilterField)).font(.visionCallout.weight(.medium))
                 VisionSelect(
                     selection: Binding(
                         get: { "" },
@@ -93,7 +93,7 @@ struct AnalysisResultPivot: View {
                     .foregroundStyle(theme.warning)
                 }
                 Text(strings.t(.analysisExtPivotComplete, ["rows": String(result.coverage.rows)]))
-                    .font(.caption).foregroundStyle(theme.secondaryLabel)
+                    .font(.visionCaption).foregroundStyle(theme.secondaryLabel)
                 if presentation.rows.isEmpty { Text(strings.t(.analysisExtPivotEmpty)) } else { matrix }
             }
         }.onChange(of: config) {
@@ -115,7 +115,7 @@ struct AnalysisResultPivot: View {
     private func axisEditor(_ axis: String) -> some View {
         VStack(alignment: .leading, spacing: 8) {
             Text(strings.t("analysis.ext.pivot.\(axis)")).font(.headline)
-            Text(strings.t("analysis.ext.pivot.\(axis)Help")).font(.caption).foregroundStyle(theme.secondaryLabel)
+            Text(strings.t("analysis.ext.pivot.\(axis)Help")).font(.visionCaption).foregroundStyle(theme.secondaryLabel)
             ForEach(Array(ids(axis).enumerated()), id: \.element) { index, id in
                 HStack(spacing: 6) {
                     Text("\(index + 1). \(fieldLabel(id))").frame(maxWidth: .infinity, alignment: .leading)
@@ -139,7 +139,7 @@ struct AnalysisResultPivot: View {
                         Image(systemName: "xmark")
                     }
                     .accessibilityLabel(strings.t(.analysisExtPivotRemoveField, ["field": fieldLabel(id)]))
-                }.buttonStyle(.vision(.ghost, size: .iconXs)).font(.caption)
+                }.buttonStyle(.vision(.ghost, size: .iconXs)).font(.visionCaption)
             }
             Button(strings.t(.analysisExtPivotAddField)) {
                 choosing = choosing == axis ? nil : axis
@@ -154,7 +154,7 @@ struct AnalysisResultPivot: View {
                         !ids(axis).contains($0.id)
                             && (search.isEmpty || ($0.label ?? $0.id).localizedCaseInsensitiveContains(search))
                     }
-                    if fields.isEmpty { Text(strings.t(.analysisExtPivotNoFields)).font(.caption) }
+                    if fields.isEmpty { Text(strings.t(.analysisExtPivotNoFields)).font(.visionCaption) }
                     ScrollView {
                         LazyVStack(alignment: .leading) {
                             ForEach(fields) { field in
@@ -316,7 +316,7 @@ struct AnalysisResultPivot: View {
                         }
                     }
                 }
-            }.font(.caption).monospacedDigit().textSelection(.enabled).padding(12)
+            }.font(.visionCaption).monospacedDigit().textSelection(.enabled).padding(12)
         }.overlay(RoundedRectangle(cornerRadius: DesignTokens.Radius.md).stroke(theme.border))
     }
     private func expansion(key: String, label: String, columns: Bool) -> some View {

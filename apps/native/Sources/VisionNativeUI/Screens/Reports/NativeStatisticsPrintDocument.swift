@@ -83,7 +83,7 @@ struct NativeStatisticsPrintTable {
             host(
                 VStack(alignment: .leading, spacing: 10) {
                     ForEach(Array(headings.enumerated()), id: \.offset) { index, heading in
-                        Text(heading).font(index == 0 ? .headline : .caption)
+                        Text(heading).font(index == 0 ? .headline : .visionCaption)
                             .fixedSize(horizontal: false, vertical: true)
                     }
                     NativeStatisticsPrintTableRow(
@@ -104,7 +104,7 @@ struct NativeStatisticsPrintTable {
                     VStack(alignment: .leading, spacing: 8) {
                         if let footer { NativeStatisticsPrintTableRow(row: footer, layout: layout) }
                         ForEach(Array(notes.enumerated()), id: \.offset) { _, note in
-                            Text(note).font(.footnote).fixedSize(horizontal: false, vertical: true)
+                            Text(note).font(.visionFootnote).fixedSize(horizontal: false, vertical: true)
                         }
                     }.padding(.horizontal, layout.inset).padding(.vertical, 8), id: id + ".footer")
             } : nil

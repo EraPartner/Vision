@@ -120,7 +120,7 @@ public struct NativeSettingsWindow: View {
                             ProgressView().accessibilityLabel(strings.t(.commonLoading))
                         }
                         if let error = model.loadError {
-                            Text(strings.t(error)).font(.callout).foregroundStyle(theme.destructive)
+                            Text(strings.t(error)).font(.visionCallout).foregroundStyle(theme.destructive)
                                 .task(id: error) { AccessibilityNotification.Announcement(strings.t(error)).post() }
                         }
                         pane

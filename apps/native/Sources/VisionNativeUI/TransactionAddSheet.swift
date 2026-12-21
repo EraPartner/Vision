@@ -12,7 +12,10 @@ struct TransactionAddSheet: View {
     let shell: NativeShellModel
     @FocusState private var focused: AddTransactionField?
     @FocusState private var amountFocused: Bool
+    @State private var ledger: [OpenAPI.Account] = []
+    @State private var readAt: Date?
     @Environment(\.visionTheme) private var theme
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     init(model: TransactionsModel, form: AddTransactionModel, shell: NativeShellModel) {
         self.model = model
@@ -41,7 +44,7 @@ struct TransactionAddSheet: View {
                 }
                 .onChange(of: form.focusRequest) { _, request in
                     guard let request else { return }
-                    withAnimation { proxy.scrollTo(Optional(request), anchor: .center) }
+                    withAnimation(reduceMotion ? nil : .default) { proxy.scrollTo(Optional(request), anchor: .center) }
                     if request == .amount {
                         amountFocused = true
                     } else {
@@ -61,15 +64,23 @@ struct TransactionAddSheet: View {
 
     // MARK: Fields
 
+    private func directionSymbol(_ kind: TransactionKind) -> String {
+        switch kind {
+        case .income: return "plus"
+        case .expense: return "minus"
+        case .transfer: return "arrow.left.arrow.right"
+        }
+    }
+
     private var fields: some View {
         VStack(alignment: .leading, spacing: 20) {
             VisionSegmentedControl(
                 selection: Binding(get: { draft.kind }, set: { form.setKind($0) }),
                 options: TransactionKind.allCases.map { kind in
-                    VisionSegmentOption(value: kind, title: strings.t(kind.labelKey))
+                    VisionSegmentOption(value: kind, title: strings.t(kind.labelKey), systemImage: directionSymbol(kind))
                 }
             )
-            .frame(maxWidth: 320)
+            .frame(maxWidth: 400)
             .frame(maxWidth: .infinity)
             .accessibilityLabel(strings.t(.addTxnKind))
             amountRow
@@ -77,26 +88,44 @@ struct TransactionAddSheet: View {
                 field("addTxn.fromAccount", error: .account) {
                     AccountPicker(
                         pickers: pickers, value: draft.accountName,
-                        placeholder: strings.t(.addTxnBankAccountPlaceholder), invalid: errors[.account] != nil,
+                        placeholder: strings.t(.addTxnFromAccount), invalid: errors[.account] != nil,
                         accessibilityName: strings.t(.addTxnFromAccount), strings: strings
                     ) { name, id in form.pickAccount(name: name, id: id) }
                     .focused($focused, equals: .account)
                     .accessibilityHint(errorText(.account))
                 }
+                Button {
+                    form.swapTransferAccounts()
+                } label: {
+                    Label(strings.t(.addTxnSwapAccounts), systemImage: "arrow.up.arrow.down")
+                }
+                .buttonStyle(.vision(.ghost, size: .sm))
+                .disabled(!form.canSwapTransferAccounts)
+                .frame(maxWidth: .infinity)
                 field("addTxn.toAccount", error: .toAccount) {
                     AccountPicker(
                         pickers: pickers, value: draft.toAccountName,
-                        placeholder: strings.t(.addTxnBankAccountPlaceholder), invalid: errors[.toAccount] != nil,
+                        placeholder: strings.t(.addTxnToAccount), invalid: errors[.toAccount] != nil,
                         accessibilityName: strings.t(.addTxnToAccount), strings: strings
                     ) { name, id in form.pickToAccount(name: name, id: id) }
                     .focused($focused, equals: .toAccount)
                     .accessibilityHint(errorText(.toAccount))
                 }
+                transferPreview
+                    .task(id: [draft.accountId, draft.toAccountId]) {
+                        ledger = []
+                        readAt = nil
+                        guard draft.accountId != nil || draft.toAccountId != nil else { return }
+                        let result = try? await model.transferAccounts()
+                        guard !Task.isCancelled else { return }
+                        ledger = result ?? []
+                        readAt = Date()
+                    }
             } else {
                 field(form.recipientLabelKey, error: .recipient) {
                     RecipientPicker(
                         pickers: pickers, value: draft.recipientId, invalid: errors[.recipient] != nil,
-                        activeOnly: true, strings: strings,
+                        required: true, activeOnly: true, strings: strings,
                         onSelect: { id in Task { await form.selectRecipient(id) } },
                         onCreate: { name in Task { await model.createRecipientForAdd(named: name) } })
                     .focused($focused, equals: .recipient)
@@ -112,7 +141,7 @@ struct TransactionAddSheet: View {
                                 "addTxn.usualCategory",
                                 ["name": source.name, "category": source.defaultCategoryName ?? ""])
                         )
-                        .font(.footnote)
+                        .font(.visionFootnote)
                         .foregroundStyle(theme.secondaryLabel)
                     }
                 }
@@ -146,24 +175,83 @@ struct TransactionAddSheet: View {
         }
     }
 
+    private var transferPreview: some View {
+        let code = draft.currencyText.trimmingCharacters(in: .whitespacesAndNewlines).uppercased()
+        let currency = code.isEmpty ? form.defaultCurrency : CurrencyCode(rawValue: code)
+        let amount = form.magnitude(format: settings.numberFormat)
+        let paired = form.canSwapTransferAccounts && (amount ?? 0) > 0
+        return VStack(alignment: .leading, spacing: 8) {
+            if let currency, draft.accountId != nil || draft.toAccountId != nil {
+                VStack(alignment: .leading, spacing: 8) {
+                    if paired { Text(strings.t(.addTxnTransferPreview)).font(.visionCallout.weight(.medium)) }
+                    if let id = draft.accountId {
+                        transferLine(id, name: draft.accountName, change: paired ? amount.map { -$0 } : nil, currency: currency)
+                    }
+                    if let id = draft.toAccountId, id != draft.accountId {
+                        if draft.accountId != nil { VisionListDivider() }
+                        transferLine(id, name: draft.toAccountName, change: paired ? amount : nil, currency: currency)
+                    }
+                    if paired { Text(strings.t(.addTxnPreviewHint)).font(.visionCaption).foregroundStyle(theme.secondaryLabel) }
+                }.visionInsetPanel(padding: 12)
+            }
+        }
+    }
+
+    private func transferLine(_ id: AccountID, name: String, change: Decimal?, currency: CurrencyCode) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            HStack {
+                Text(name)
+                Spacer(minLength: 8)
+                if let change {
+                    MoneyText(amount: change, currency: currency, settings: settings, signed: true, colored: false)
+                }
+            }
+            if let readAt {
+                if let account = ledger.first(where: { $0.id == id }),
+                    let balance = TransactionsModel.transferBalance(account, currency: currency) {
+                    let time = readAt.formatted(date: .omitted, time: .standard)
+                    LabeledContent(strings.t(.addTxnBalanceAt, ["time": time])) {
+                        MoneyText(amount: balance, currency: currency, settings: settings, signed: false, colored: false)
+                    }.font(.visionFootnote)
+                    if let change {
+                        if let projected = TransactionsModel.projectedBalance(
+                            account, currency: currency, change: change, postingDate: draft.date, today: form.currentDay
+                        ) {
+                            LabeledContent(strings.t(.addTxnPreviewAfter)) {
+                                MoneyText(amount: projected, currency: currency, settings: settings, signed: false, colored: false)
+                            }.font(.visionFootnote)
+                        } else {
+                            Text(strings.t(.addTxnProjectionUnknown)).font(.visionFootnote).foregroundStyle(theme.secondaryLabel)
+                        }
+                    }
+                } else {
+                    Text(strings.t(.addTxnBalanceMissing, ["currency": currency.rawValue]))
+                        .font(.visionFootnote).foregroundStyle(theme.secondaryLabel)
+                }
+            } else {
+                ProgressView().controlSize(.small)
+            }
+        }
+        .accessibilityElement(children: .combine)
+    }
+
     /// The sign, the large amount and the currency code.
     private var amountRow: some View {
         VStack(spacing: 6) {
             HStack(alignment: .firstTextBaseline, spacing: 6) {
-                if !draft.kind.signGlyph.isEmpty {
-                    Text(verbatim: draft.kind.signGlyph)
-                        .font(.visionLargeTitle)
-                        .foregroundStyle(theme.tertiaryLabel)
-                        .accessibilityHidden(true)
-                }
+                Text(verbatim: draft.kind.signGlyph.isEmpty ? " " : draft.kind.signGlyph)
+                    .font(.visionLargeTitle)
+                    .frame(width: 26)
+                    .foregroundStyle(theme.secondaryLabel)
+                    .accessibilityHidden(true)
                 TextField(
                     LocaleNumber.placeholder(format: settings.numberFormat),
                     text: Binding(get: { draft.amount }, set: { form.setAmount($0) })
                 )
                 .textFieldStyle(.plain)
                 .font(.visionLargeTitle.monospacedDigit())
-                .multilineTextAlignment(.center)
-                .frame(width: 200)
+                .multilineTextAlignment(.leading)
+                .frame(minWidth: 132, idealWidth: 168, maxWidth: 240)
                 .focused($amountFocused)
                 .onSubmit(submit)
                 .accessibilityLabel(strings.t(.formAddTransactionAmount))
@@ -172,7 +260,7 @@ struct TransactionAddSheet: View {
                     text: Binding(get: { draft.currencyText }, set: { form.setCurrency($0) })
                 )
                 .textFieldStyle(.vision)
-                .frame(width: 64)
+                .frame(width: 110)
                 .focused($focused, equals: .currency)
                 .onSubmit(submit)
                 .accessibilityLabel(strings.t(.accountsFieldCurrency))
@@ -181,7 +269,7 @@ struct TransactionAddSheet: View {
             ForEach([AddTransactionField.amount, .currency], id: \.self) { field in
                 if let key = errors[field] {
                     Text(strings.t(key))
-                        .font(.footnote)
+                        .font(.visionFootnote)
                         .foregroundStyle(theme.destructive)
                 }
             }
@@ -209,13 +297,13 @@ struct TransactionAddSheet: View {
                     .frame(minWidth: 140)
                 }
             }
-            if let anchor = form.backdatedAnchorDate {
+            if draft.kind != .transfer, let anchor = form.backdatedAnchorDate {
                 Text(
                     strings.t(
                         "addTxn.backdatedBeforeAnchor",
                         ["date": VisionFormat.appDate(anchor, format: settings.dateFormat)])
                 )
-                .font(.footnote)
+                .font(.visionFootnote)
                 .foregroundStyle(theme.secondaryLabel)
                 .fixedSize(horizontal: false, vertical: true)
             }
@@ -228,7 +316,7 @@ struct TransactionAddSheet: View {
                 .foregroundStyle(theme.destructive)
                 .accessibilityHidden(true)
             Text(strings.t(.addTxnDuplicatePrompt))
-                .font(.callout)
+                .font(.visionCallout)
                 .fixedSize(horizontal: false, vertical: true)
             Spacer(minLength: 0)
             Button(strings.t(.addTxnAddAnyway)) {
@@ -254,12 +342,12 @@ struct TransactionAddSheet: View {
     ) -> some View {
         VStack(alignment: .leading, spacing: 6) {
             Text(strings.t(labelKey))
-                .font(.callout.weight(.medium))
+                .font(.visionCallout.weight(.medium))
                 .foregroundStyle(theme.foreground)
             content()
             if let error, let key = errors[error] {
                 Text(strings.t(key))
-                    .font(.footnote)
+                    .font(.visionFootnote)
                     .foregroundStyle(theme.destructive)
             }
         }
@@ -269,12 +357,14 @@ struct TransactionAddSheet: View {
     // MARK: Footer
 
     private var footer: some View {
-        HStack(spacing: 12) {
-            Text(strings.t(form.hintKey))
-                .font(.footnote)
+        let issues = form.errors(format: settings.numberFormat)
+        let hint = form.hintKey == "addTxn.hint.ready"
+            ? AddTransactionField.allCases.compactMap { issues[$0] }.first ?? form.hintKey : form.hintKey
+        return HStack(spacing: 12) {
+            Text(strings.t(hint))
+                .font(.visionFootnote)
                 .foregroundStyle(theme.secondaryLabel)
-                .lineLimit(1)
-                .truncationMode(.tail)
+                .fixedSize(horizontal: false, vertical: true)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .accessibilityAddTraits(.updatesFrequently)
             Button(strings.t(.commonCancel)) {
@@ -287,19 +377,20 @@ struct TransactionAddSheet: View {
                     if form.isPending {
                         ProgressView().controlSize(.small)
                     }
-                    Text(strings.t(draft.kind.submitKey))
+                    Label(strings.t(draft.kind.submitKey), systemImage: directionSymbol(draft.kind))
+                        .fixedSize(horizontal: true, vertical: false)
                 }
             }
             .buttonStyle(.visionPrimary)
             .keyboardShortcut(.defaultAction)
-            .disabled(form.isPending)
+            .disabled(form.isPending || !issues.isEmpty)
             // ⌘Return adds from any field, the comment included.
             Button("", action: submit)
                 .keyboardShortcut(SwiftUI.KeyEquivalent.return, modifiers: .command)
                 .frame(width: 0, height: 0)
                 .opacity(0)
                 .accessibilityHidden(true)
-                .disabled(form.isPending)
+                .disabled(form.isPending || !issues.isEmpty)
         }
         .padding(.horizontal, 24)
         .padding(.vertical, 16)

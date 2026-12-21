@@ -58,7 +58,7 @@ extension TaxProfileSheet {
                     .accessibilityLabel(strings.t(.taxHouseholdActivityRemove, ["n": String(index + 1)]))
                 }
             }
-            Text(strings.t("tax.household.activity.kind.\(kind.rawValue).desc")).font(.footnote).foregroundStyle(
+            Text(strings.t("tax.household.activity.kind.\(kind.rawValue).desc")).font(.visionFootnote).foregroundStyle(
                 theme.secondaryLabel)
             if kind == .pension {
                 choice(
@@ -66,10 +66,10 @@ extension TaxProfileSheet {
                     values: ["other", "statutory_from_legal_age", "survivor_or_transition"],
                     prefix: "tax.household.activity.pensionKind.",
                     labels: ["": "tax.household.activity.pensionKind.none"])
-                Text(strings.t(.taxHouseholdActivityPensionKindDesc)).font(.footnote).foregroundStyle(
+                Text(strings.t(.taxHouseholdActivityPensionKindDesc)).font(.visionFootnote).foregroundStyle(
                     theme.secondaryLabel)
                 if let pensionKind = activity["pensionKind"]?.stringValue {
-                    Text(strings.t("tax.household.activity.pensionKind.\(pensionKind).desc")).font(.footnote)
+                    Text(strings.t("tax.household.activity.pensionKind.\(pensionKind).desc")).font(.visionFootnote)
                         .foregroundStyle(theme.secondaryLabel)
                 }
             }
@@ -88,7 +88,7 @@ extension TaxProfileSheet {
         let method = draft.get(path + ["method"])?.stringValue ?? "lump_sum"
         return VStack(alignment: .leading, spacing: 10) {
             if draft.expenseCategories(model.partner).count > 1 {
-                Text(strings.t("tax.household.expenseCategory.\(category)")).font(.callout.weight(.medium))
+                Text(strings.t("tax.household.expenseCategory.\(category)")).font(.visionCallout.weight(.medium))
             }
             VisionSegmentedControl(
                 selection: Binding(
@@ -105,7 +105,7 @@ extension TaxProfileSheet {
                 ]
             ).accessibilityLabel(strings.t(.taxProfileSectionProfessionalExpensesTitle))
             Text(strings.t(method == "actual" ? "tax.profile.profExp.actual.desc" : "tax.profile.profExp.lump.desc"))
-                .font(.footnote).foregroundStyle(theme.secondaryLabel)
+                .font(.visionFootnote).foregroundStyle(theme.secondaryLabel)
             if method == "actual" {
                 number("tax.profile.field.actualProfessionalExpenses", path: path + ["actualAmount"])
             }

@@ -2,8 +2,8 @@
 title: Vision Native App Architecture
 type: architecture-doc
 status: active
-date: 2026-12-14
-updated: 2026-12-14
+date: 2026-12-20
+updated: 2026-12-20
 tags:
   [
     architecture,
@@ -581,6 +581,110 @@ the app.
 
 ## Native navigation and screens (phase 2)
 
+Forecast groups the horizon with monthly contribution and target, and the return source
+with method and path count. On intermediate widths the lead control occupies its own row
+while the remaining pair stays side by side. The blend slider stays with the return source.
+Forecast, Dossiers, Markets and Watchlist share the Research page insets. Watchlist can use
+the full available width.
+
+The dossier editor indicates unsaved changes for new and existing records. Cancelling a
+modified new draft asks for confirmation. Discarding it clears validation messages and
+the local draft without writing a dossier.
+
+The initial purchase form presents the investment account before the date and amount.
+Property, savings and bond purchases start unassigned. Other suggestions follow manual trade history. Explicit selection
+or leaving the account unassigned takes precedence. Segmented controls can grow taller
+with their labels, and insight card actions stack when the full row no longer fits.
+
+The command palette and shortcut help share keycaps. Palette prices use `ResearchMoney` so
+provider units such as GBp retain their meaning. Menus and selectors handle Escape inside
+their popover. Searchable pickers follow the trigger width within 280–480 points. Category
+results indent the leaf and show the parent path below it.
+
+The transaction inspector offers direct row editing and a single Edit menu. Changing payees
+clears the previous rule draft. The planned calendar measures its card to arrange eight dates
+in complete rows. The arrow keys move between days or rows. Selecting a day reveals details.
+
+Holdings actions precede the resizable name column. Summary figures reflow from three columns
+to one. The ticker omits missing changes and gives displayed zero a neutral tone. Market Lookup
+keeps chart history during refresh and retries applicable failed reads. Its small chart uses
+actual closing observations in the matching currency.
+
+The Research snapshot distributes five benchmarks across the available width of each row.
+Markets shows one quote availability message above the grid. Percentage signs and colors
+follow the displayed precision in both views.
+
+Chat, Investigation and Settings use the same Ollama status line. It displays the endpoint
+class without revealing the host or provider error. A failed refresh suppresses the previous
+ready indication. Investigation shows the selected research scope separately from the model
+endpoint and shows the local model explanation only for a recognized loopback host.
+
+Home uses the planned totals response for the remaining dates in the month, display currency
+and count of payments excluded for missing exchange rates. A dash indicates missing totals.
+Categories by month stacks controls at narrow widths and keeps the selected period visible
+between the previous and next buttons. Compact buttons retain their spoken labels.
+
+The account sparkline keeps the ledger date with each plotted balance. Its period covers only
+the displayed samples. Planned payment matching shows the absolute tolerance used by the local
+filter, including its one-unit minimum. It performs no currency conversion. The comparison lists
+equal dates, matching account and payee IDs, and equal signed amounts in the same known currency.
+These observations are independent of the suggestion service's ranking.
+
+Privacy summarizes permitted sources, price refresh, update checks and remote AI permission
+under the current offline setting. BackupService persists manual and quit backup receipts for
+up to eight folders in local settings under `nativeBackupHistory`. Verification compares the
+file and recorded digest on request. Restore readiness requires a separate restore test.
+
+FinancialInspector is a shared read-only popover. It connects transactions, accounts, holdings,
+payments and totals without changing their underlying calculation or public endpoints. The
+planned payment service includes contribution records from the same calculation. Net worth
+displays the account breakdown separately from newer supporting records. Replaced statements
+are archived by [[docs/adr/281-account-statement-history]].
+
+The compact rail shows destinations even when their groups are folded in the expanded sidebar.
+Counted destinations reserve space below the icon for a badge. Both sidebar layouts show
+counts up to 99 and use 99+ above that. The compact tooltip and accessibility value retain
+the exact count.
+It uses `VisionSymbol` for custom glyphs such as Metals. Shared headers align actions and the
+page symbol with the title. Segmented controls can stack when their labels exceed the available width.
+
+`VisionFormat` normalizes amounts that round to zero for display. `MoneyText` uses that same
+display precision for the neutral color. Stored amounts and calculations retain their precision.
+The Insights category donut lists each category's amount and its share of the shown categories
+in aligned columns, in the same root-category colors as the trends and the Categories list.
+Root colors come from a hash of the root's name over the eight chart colors, so two roots can
+share one. In the donut, touching slices never match: a root whose hashed color would touch
+another root's slice with the same color moves to the next free color, and consecutive slices
+of one root alternate lighter shades (`CategoryColorSlots`). The top category trend lines take
+the donut's root colors and stay distinct from one another, with lighter shades for lines of one
+root. A moved root can differ from its Categories list color.
+The transaction inspector edits the selected payee's default category in place. The transfer form
+can swap the two selected accounts. A statement balance with no newer entries shows just the date.
+
+The tax year menu contains filing and export actions. Rebalance shows the selected preset's
+weights alongside proportional bars. Research Forecast shades the 10th to 90th and 25th to
+75th percentiles from the forecast response. Settings shows formatting examples and groups
+Ollama connection details behind a disclosure without printing the endpoint.
+
+When transfer accounts change, the form reads both balances together. It shows the read time
+and an estimate after applying the signed change only for active single-currency cash accounts
+with a complete balance in the entered currency. The loan editor
+labels the schedule from the saved payment separately from unsaved edits. Split confirmations
+identify the person when settling all outstanding shares.
+
+Reconciliation displays the date of the selected currency's statement. Selecting a resolution
+reveals its confirmation action in the footer. A change to the draft clears the choice.
+The investment form identifies the preselected account as a suggestion based on manual
+transaction history. Planned payments show likely matches supplied by the service first among
+visible candidates. The user still selects a transaction before linking it.
+
+Net worth shares the selected period and chart selection between its compact trend and full
+chart. Research comparison and chart creation suggest recently viewed symbols from the current
+history branch and active positions from the loaded portfolio summary. Suggestions do not fetch
+quotes. Market lookup labels the date of the last chart observation separately from the quote.
+At widths of 1280 points or more, Analysis shows results in a separate scrolling pane beside
+the editor. Narrower windows keep the results inline.
+
 Phase 2 laid the foundations for native screens: generators turned the existing sources of truth
 into Swift (hand-maintained since ADR-280), a native sidebar replaces the web sidebar, and screens are drawn in SwiftUI. Every
 route in the sidebar registry now has a native screen (or the native Not found and unavailable
@@ -813,7 +917,7 @@ summary, bank balances, statistics) do the same in `resolveCacheWithInflight`, s
 in Swift is not hidden behind a cached response.
 
 The account list ports the anchor + delta balance SQL verbatim (`Areas/AccountBalanceSQL.swift`)
-and does the conversion, rounding and drift with `Numeric/PrecisionDecimal.swift` (30
+and does the conversion, rounding and drift with `PrecisionDecimal` (`VisionNativeCore/Numeric/`, 30
 significant digits, half-even), not the NUMERIC rules of `ExactDecimal`.
 
 The accounts hub totals (`getAccountTotals`, ADR-216) run in-process in the same area: every
@@ -1890,9 +1994,14 @@ of `evaluateAnalysisFormulas`): the parser, unit inference and the evaluator. No
 A unit field that names an `Object.prototype` member (a `currencyColumn` called `constructor`) reads
 as absent there, where the TypeScript reads the inherited function.
 
-`VisionBackend/Numeric/` and `VisionBackend/Time/` hold the shared helpers those ports and later ones
-build on: 30-digit half-even decimal arithmetic (`PrecisionDecimal`, with powers, square roots
-and radix parsing), the money helpers (`DecimalMoney`, `MoneyAmount`), number text
+`VisionNativeCore/Numeric/` holds the number types the backend and the screens share, at `package`
+access: 30-digit half-even decimal arithmetic (`PrecisionDecimal`, with powers, square roots and radix
+parsing, over `ExactInteger`), JavaScript number text (`JavaScriptNumberText`, which
+`SQLArguments.wireText` forwards to) and the loan installment calculator (`LoanRepaymentSchedule`).
+The backend's `Areas/LoanSchedule.swift` validates the request and writes the answer around that
+calculator; the planned-payment form calls it directly to preview an unsaved schedule.
+`VisionBackend/Numeric/` and `VisionBackend/Time/` hold the remaining helpers those ports and later
+ones build on: the money helpers (`DecimalMoney`, `MoneyAmount`), number text
 (`NumberText.toFixed`, `toPrecision`, `round`), request-text whitespace and whole numbers
 (`TextWhitespace`, `IntegralDouble`), Unicode case mapping (`UnicodeCase`), `lib/math.ts`
 (`RobustStatistics`) and `lib/timezone.ts` (`AppTimeZone`, `CalendarDays`). Under ADR-276 the
@@ -2186,7 +2295,13 @@ rates share one rates cache; a payment without a rate is counted, not summed. Mo
 row fields like `VirtualDataTable`. Pause and Resume write the server's row into the cached list
 and offer Undo for 8 seconds (⌘Z while the toast shows); Delete asks in an alert first. Payment
 history looks up every execution's transaction in parallel and offers Retry after a partial
-failure. View › Include paused writes `?show_all=true` by replacing the route.
+failure. View › Include paused writes `?show_all=true` by replacing the route. Home's planned in and
+out figures open the list with a native-only focus (`direction`, `from` and `through` in the
+URL, `Destination.PlannedFocus`): the active payments in that direction due in the totals'
+window. The list is an approximation: Core has no occurrence expander, so a recurring payment
+is listed once and stays listed when its stored date is overdue, even if its next date falls
+after the window. A bar above the table names the focus, states this difference from the Home
+total, and offers Show all payments. Include paused keeps the focus.
 
 Phase 3c part B adds the rest of the page. Add payment, a strip item and the row menu's Edit open the
 planned-payment sheet (`PlannedPaymentFormModel`, `PlannedPaymentFormSheet`). It has every field of
@@ -2201,7 +2316,7 @@ transaction's date. `PlannedRecurringModel` drives the recurring panel. It keeps
 pattern cache and merges the dismissed payees of the `dismissed_recurring_patterns` setting with a
 per-device copy in user defaults. A dismissal saves both; the setting is written against the
 baseline of its last read. Track creates the planned payment directly. The shared pickers live in
-`VisionNativeUI/Components` over `PickerDataModel`: `VisionDateField` (typed date, calendar, Clear),
+`VisionNativeUI/Components` over `PickerDataModel`: `VisionDateField` (typed date, calendar, Today and optional Clear),
 `RecipientPicker`, `CategoryPicker`, `AccountPicker` and `TagField`. Every model that a view's
 `.task` loads shares one request in flight, so a second caller waits for the first.
 
@@ -2523,6 +2638,7 @@ widget choices preserve other pages and forward the complete original CAS baseli
 transaction histories page until complete; incomplete or oversized histories cannot enable a lot
 assignment. Ambiguous retag retries retain their UUID per request fingerprint. Broker defaults
 use instrument history, then the latest global manual trade, then an active account.
+Initial purchases of property, savings products and bonds skip these defaults.
 
 The additive `portfolio-summary?active=false` scope provides canonical all-holding data and an
 explicit `archivedPresentation`. The latter retains the existing web archive's ordinary-history

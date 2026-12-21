@@ -10,6 +10,8 @@ public struct PortfolioHoldingsView: View {
     private var assetClass: OpenAPI.AssetClass { page.assetClass }
     @State private var query = LocalTableQuery()
     @State private var optionalColumns = Set<HoldingColumn>()
+    @State private var selectedBond: InvestmentID?
+    @ScaledMetric(relativeTo: .title3) private var figureWidth: CGFloat = 164
     @Environment(\.visionTheme) private var theme
 
     public init(
@@ -25,7 +27,7 @@ public struct PortfolioHoldingsView: View {
     private var classes: [OpenAPI.AssetClass] { page.assetClasses }
     private var symbol: String {
         switch assetClass {
-        case .crypto: "bitcoinsign.circle"
+        case .crypto: "hexagon"
         case .metals: VisionSymbol.goldBar
         case .realEstate: "building.2"
         case .savings, .bond: "banknote"
@@ -48,10 +50,6 @@ public struct PortfolioHoldingsView: View {
             VStack(alignment: .leading, spacing: 20) {
                 VisionPageHeader(title: strings.t(prefix + ".title"), subtitle: "", symbol: symbol) {
                     if !model.isLoading {
-                        Button(strings.t(.addInvTitle), systemImage: "plus") {
-                            editing.beginAddInvestment(allowedAssetClasses: classes)
-                        }
-                        .buttonStyle(.visionPrimary)
                         VisionMenu {
                             if assetClass != .crypto {
                                 Button(strings.t(.portfolioMenuExportPdf), systemImage: "arrow.down.doc") {
@@ -66,6 +64,10 @@ public struct PortfolioHoldingsView: View {
                         }
                         .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden).fixedSize()
                         .accessibilityLabel(strings.t(.portfolioMenu))
+                        Button(strings.t(.addInvTitle), systemImage: "plus") {
+                            editing.beginAddInvestment(allowedAssetClasses: classes)
+                        }
+                        .buttonStyle(.visionPrimary)
                     }
                 }
                 if model.isLoading {
@@ -90,11 +92,20 @@ public struct PortfolioHoldingsView: View {
                 } else {
                     if isUnitBased { PortfolioStalePricesBanner(model: model, holdings: holdings, shell: shell) }
                     summary
-                    if isUnitBased { holdingsTable } else { assetCards }
-                    Text(strings.t(page.howItWorksKey))
-                        .font(.callout).foregroundStyle(theme.secondaryLabel)
+                    if isUnitBased {
+                        holdingsTable
+                    } else {
+                        if page == .savings { maturityTimeline }
+                        assetCards
+                    }
+                    if isUnitBased {
+                        PortfolioBasisHelp(settings: shell.settings, strings: strings)
+                    } else {
+                        Text(strings.t(page.howItWorksKey))
+                            .font(.visionCallout).foregroundStyle(theme.secondaryLabel)
+                    }
                 }
-            }.padding(VisionPageLayout.padding).frame(maxWidth: .infinity, alignment: .leading)
+            }.visionPageContent()
         }
         .task(id: shell.settings.defaultCurrency.rawValue + String(shell.settingsRevision)) { await reload() }
         .onChange(of: page) { _, _ in
@@ -124,15 +135,12 @@ public struct PortfolioHoldingsView: View {
             Label {
                 Text(
                     strings.t(
-                        assetClass == .realEstate
-                            ? "portfolio.totalValue"
-                            : isUnitBased ? "portfolio.portfolioValue" : "portfolio.totalBalance")
+                        assetClass == .realEstate || isUnitBased ? "portfolio.totalValue" : "portfolio.totalBalance")
                 )
             } icon: {
                 Image(systemName: "banknote").font(.system(size: 12))
             }
-            .font(.caption2.weight(.medium)).tracking(1.3).textCase(.uppercase)
-            .foregroundStyle(Color(token: theme.palette.mutedForeground).opacity(0.8))
+            .font(.visionCaption.weight(.medium)).foregroundStyle(theme.secondaryLabel)
             MoneyText(
                 amount: totals.totalPortfolioValue, currency: shell.settings.portfolioCurrency,
                 settings: shell.settings, signed: false, colored: false, rolling: true, display: .largeTitle)
@@ -141,22 +149,33 @@ public struct PortfolioHoldingsView: View {
             } else if assetClass == .realEstate {
                 // `Total cost <Money>` under the hero value.
                 Text(strings.t(.portfolioTotalCost) + " " + money(totals.totalInvested))
-                    .font(.footnote).monospacedDigit().foregroundStyle(theme.secondaryLabel)
+                    .font(.visionFootnote).monospacedDigit().foregroundStyle(theme.secondaryLabel)
             }
         }
     }
     private var summaryFigures: some View {
+        ViewThatFits(in: .horizontal) {
+            if isUnitBased {
+                figureGrid(columns: 3).frame(minWidth: 3 * figureWidth + 40)
+            }
+            figureGrid(columns: 2).frame(minWidth: 2 * figureWidth + 20)
+            figureGrid(columns: 1)
+        }
+    }
+
+    private func figureGrid(columns: Int) -> some View {
         LazyVGrid(
-            columns: Array(repeating: GridItem(.flexible(minimum: 120), spacing: 24, alignment: .topLeading), count: 3),
+            columns: Array(repeating: GridItem(.flexible(), spacing: 20, alignment: .topLeading), count: columns),
             alignment: .leading, spacing: 16
         ) {
             if isUnitBased {
                 figure("portfolio.realizedPnl", totals.totalRealizedGain, signed: true)
-                figure(
-                    "portfolio.unrealizedPnl", totals.totalUnrealizedGain, signed: true,
-                    icon: assetClass == .crypto && totals.totalUnrealizedGain < 0
-                        ? "chart.line.downtrend.xyaxis" : "chart.line.uptrend.xyaxis")
-                if assetClass != .crypto { figure("portfolio.dividends", totals.totalDividends, signed: true) }
+                figure("portfolio.unrealizedPnl", totals.totalUnrealizedGain, signed: true)
+                if assetClass != .crypto {
+                    figure("portfolio.dividends", totals.totalDividends, signed: true)
+                } else if columns > 1 {
+                    Color.clear.frame(height: 1).accessibilityHidden(true)
+                }
                 figure("portfolio.feesAndTaxes", -totals.totalFeesAndTaxes, signed: true)
                 // Custody fees and standalone deductions sit in the server's net return; the
                 // pages add only the income they show (crypto shows no dividends).
@@ -176,7 +195,7 @@ public struct PortfolioHoldingsView: View {
         let rent = totals.estimatedMonthlyRent
         let returned = totals.totalPropertyReturn
         let cost = totals.totalInvested
-        let roi = cost > 0 ? returned / cost * 100 : 0
+        let roi = VisionFormat.displayValue(cost > 0 ? returned / cost * 100 : 0, fractionDigits: 1)
         figure("portfolio.appreciation", totals.totalAppreciation, signed: true)
         figure(
             "portfolio.rentalIncome", totals.totalIncome, signed: true,
@@ -191,8 +210,8 @@ public struct PortfolioHoldingsView: View {
             MoneyText.styled(
                 money(returned, signed: true),
                 decimalSeparator: shell.settings.numberFormat.locale.decimalSeparator?.first,
-                color: returned >= 0 ? theme.gain : theme.loss
-            ).font(Font.visionTitle3).monospacedDigit().foregroundStyle(returned >= 0 ? theme.gain : theme.loss)
+                color: amountColor(returned)
+            ).font(Font.visionTitle3).monospacedDigit().foregroundStyle(amountColor(returned))
         } detailView: {
             HStack(spacing: 6) {
                 DeltaPill(
@@ -210,42 +229,44 @@ public struct PortfolioHoldingsView: View {
                     totals.valueWeightedInterestRate, digits: 2, locale: shell.settings.numberFormat.locale)
             ).font(Font.visionTitle3).monospacedDigit()
         }
-        figure("portfolio.interestEarned", totals.totalIncome)
-        figure("portfolio.projectedAnnual", totals.totalProjectedAnnualInterest)
+        // As on the cards (#211): earned interest is a signed gain; projected and accrued
+        // interest carry their sign but stay neutral, since neither has been received.
+        figure("portfolio.interestEarned", totals.totalIncome, signed: true)
+        figure("portfolio.projectedAnnual", totals.totalProjectedAnnualInterest, signed: true, colored: false)
         if totals.totalAccruedInterest > 0 {
-            figure("portfolio.accrued", totals.totalAccruedInterest)
+            figure("portfolio.accruedUnpaid", totals.totalAccruedInterest, signed: true, colored: false)
         }
     }
-    /// The web `Figure`: a caption label (with an optional icon), a title-3 value and an
+    /// The web `Figure`: a caption label, a title-3 value and an
     /// optional footnote line.
     private func figureCell<Value: View, Detail: View>(
-        label: String, icon: String? = nil, detail: String? = nil, @ViewBuilder value: () -> Value,
+        label: String, detail: String? = nil, @ViewBuilder value: () -> Value,
         @ViewBuilder detailView: () -> Detail
     ) -> some View {
         VStack(alignment: .leading, spacing: 2) {
-            HStack(spacing: 4) {
-                if let icon { Image(systemName: icon).font(.system(size: 11)).accessibilityHidden(true) }
-                Text(label).lineLimit(1)
-            }.font(.caption).foregroundStyle(theme.tertiaryLabel)
-            value().lineLimit(1)
+            Text(label).fixedSize(horizontal: false, vertical: true)
+                .font(.visionCaption).foregroundStyle(theme.secondaryLabel)
+            value().fixedSize(horizontal: false, vertical: true)
             if let detail {
-                Text(detail).font(.footnote).monospacedDigit().foregroundStyle(theme.secondaryLabel).lineLimit(1)
+                Text(detail).font(.visionFootnote).monospacedDigit().foregroundStyle(theme.secondaryLabel)
+                    .fixedSize(horizontal: false, vertical: true)
             }
-            detailView().font(.footnote).foregroundStyle(theme.secondaryLabel)
+            detailView().font(.visionFootnote).foregroundStyle(theme.secondaryLabel)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .accessibilityElement(children: .combine)
     }
     private func figureCell<Value: View>(
-        label: String, icon: String? = nil, detail: String? = nil, @ViewBuilder value: () -> Value
+        label: String, detail: String? = nil, @ViewBuilder value: () -> Value
     ) -> some View {
-        figureCell(label: label, icon: icon, detail: detail, value: value) { EmptyView() }
+        figureCell(label: label, detail: detail, value: value) { EmptyView() }
     }
     private func figure(
-        _ key: String, _ amount: Decimal, signed: Bool = false, icon: String? = nil, detail: String? = nil
+        _ key: String, _ amount: Decimal, signed: Bool = false, colored: Bool = true,
+        detail: String? = nil
     ) -> some View {
-        let color = signed ? (amount >= 0 ? theme.gain : theme.loss) : theme.foreground
-        return figureCell(label: strings.t(key), icon: icon, detail: detail) {
+        let color = signed && colored ? amountColor(amount) : theme.foreground
+        return figureCell(label: strings.t(key), detail: detail) {
             MoneyText.styled(
                 money(amount, signed: signed),
                 decimalSeparator: shell.settings.numberFormat.locale.decimalSeparator?.first, color: color
@@ -253,6 +274,11 @@ public struct PortfolioHoldingsView: View {
             .font(Font.visionTitle3).monospacedDigit().foregroundStyle(color)
         }
     }
+    private func amountColor(_ amount: Decimal) -> Color {
+        let visible = VisionFormat.displayValue(amount, fractionDigits: shell.settings.showDecimalPlaces)
+        return MoneyTone(visible).color(theme, neutral: theme.foreground)
+    }
+
     private var holdingsTable: some View {
         let columns = tableColumns
         let keys = columns.map(\.key)
@@ -284,7 +310,7 @@ public struct PortfolioHoldingsView: View {
                     // StocksPage: `<Button variant="outline" size="sm">` as the dropdown trigger.
                     .menuStyle(.button).buttonStyle(.vision(.outline, size: .sm)).menuIndicator(.hidden).fixedSize()
                 }
-                HStack(spacing: 16) {
+                FlowLayout(spacing: 16) {
                     if let freshness = PortfolioPricePresentation.freshness(holdings, shell: shell) {
                         PortfolioPriceDisclosure(label: strings.t(.portfolioPrice), explanation: freshness)
                             .accessibilityLabel(
@@ -298,7 +324,7 @@ public struct PortfolioHoldingsView: View {
                         PortfolioPriceDisclosure(
                             label: strings.t(.portfolioFxPnl), explanation: strings.t(.portfolioFxEffect))
                     }
-                }.font(.caption).foregroundStyle(theme.secondaryLabel)
+                }.font(.visionCaption).foregroundStyle(theme.secondaryLabel)
                 LocalDataTable(
                     title: "", subtitle: "", columns: columns, rows: rows, totalCount: holdings.count,
                     query: $query,
@@ -320,15 +346,18 @@ public struct PortfolioHoldingsView: View {
                     HStack(spacing: 10) {
                     // The company or coin logo when there is one; otherwise `rounded-full
                     // bg-primary/12 text-primary`, 32 pt, with the screen icon.
-                    AssetLogo(
-                        url: shell.settings.showsAssetLogos
-                        ? AssetLogoSource.url(symbol: holding.symbol, assetClass: holding.assetClass) : nil,
-                        plate: holding.assetClass != .crypto
-                    ) {
-                        VisionSymbol(symbol, size: 14, weight: .medium)
-                            .foregroundStyle(theme.primary)
-                            .frame(width: 32, height: 32)
-                            .background(theme.primary.opacity(0.12), in: Circle())
+                    let glyph = VisionSymbol(symbol, size: 14, weight: .medium)
+                        .foregroundStyle(theme.primary)
+                        .frame(width: 32, height: 32)
+                        .background(theme.primary.opacity(0.12), in: Circle())
+                    Group {
+                        if shell.settings.showsAssetLogos,
+                            let url = AssetLogoSource.url(symbol: holding.symbol, assetClass: holding.assetClass) {
+                            AssetLogo(url: url, plate: holding.assetClass != .crypto) { glyph }
+                                .id(url)
+                        } else {
+                            glyph
+                        }
                     }
                     .accessibilityHidden(true)
                     VStack(alignment: .leading, spacing: 2) {
@@ -340,10 +369,10 @@ public struct PortfolioHoldingsView: View {
                             }
                             .buttonStyle(.plain)
                             // `font-mono` at the cell's body size, the name under it `type-footnote`.
-                            .font(.system(.body, design: .monospaced))
+                            .font(.system(size: 14, design: .monospaced))
                         }
                         Button(holding.name) { Task { await model.openDetail(id: holding.id) } }.buttonStyle(.plain)
-                            .font(holding.symbol == nil ? .body.weight(.semibold) : .footnote)
+                            .font(holding.symbol == nil ? .visionBody.weight(.semibold) : .visionFootnote)
                             .foregroundStyle(holding.symbol == nil ? theme.foreground : theme.secondaryLabel)
                         if holding.oversold {
                             VisionBadge(text: strings.t(.portfolioOversoldLabel), tone: .warning, small: true)
@@ -354,11 +383,7 @@ public struct PortfolioHoldingsView: View {
             LocalDataColumn(
                 key: HoldingColumn.units.rawValue, title: strings.t(HoldingColumn.units.titleKey), width: 130, minWidth: 90, alignment: .trailing,
                 cell: { h in
-                    Text(
-                        VisionFormat.decimal(
-                            h.totalUnits, fractionDigits: assetClass == .crypto ? 8 : 4,
-                            locale: shell.settings.numberFormat.locale)
-                    ).monospacedDigit()
+                    Text(h.formattedUnits(h.totalUnits, locale: shell.settings.numberFormat.locale)).monospacedDigit()
                 }),
         ]
         if optionalColumns.contains(.avgCost) {
@@ -391,23 +416,24 @@ public struct PortfolioHoldingsView: View {
                 }))
         result.append(
             LocalDataColumn(
-                key: HoldingColumn.unrealized.rawValue, title: strings.t(HoldingColumn.unrealized.titleKey), width: 190, minWidth: 130,
+                key: HoldingColumn.unrealized.rawValue, title: strings.t(HoldingColumn.unrealized.titleKey), width: 224, minWidth: 136,
                 alignment: .trailing,
                 cell: { h in
                     if h.valuationUnavailable {
                         Text(strings.t(.portfolioHoldingPriceUnavailable)).foregroundStyle(theme.secondaryLabel)
                     } else {
-                        HStack(spacing: 8) {
-                            Text(money(h.unrealizedGain, signed: true)).foregroundStyle(
-                                h.unrealizedGain >= 0 ? theme.gain : theme.loss
-                            ).monospacedDigit()
-                            // `unrealizedPercentOf`: crypto keeps its total-return pill; the others show
-                            // the server's unrealized percent (0 when absent).
-                            let percent = assetClass == .crypto ? h.gainLossPercent : (h.unrealizedGainPercent ?? 0)
-                            DeltaPill(
-                                percent,
-                                label: VisionFormat.percent(
-                                    percent, digits: 2, locale: shell.settings.numberFormat.locale))
+                        let amount = Text(money(h.unrealizedGain, signed: true))
+                            .foregroundStyle(amountColor(h.unrealizedGain)).monospacedDigit()
+                        let badge = unrealizedBadge(h.openPositionPercent).frame(minWidth: 88, alignment: .trailing)
+                        ViewThatFits(in: .horizontal) {
+                            HStack(spacing: 8) {
+                                amount
+                                badge
+                            }.fixedSize(horizontal: true, vertical: false)
+                            VStack(alignment: .trailing, spacing: 4) {
+                                amount
+                                badge
+                            }
                         }
                     }
                 }))
@@ -438,14 +464,23 @@ public struct PortfolioHoldingsView: View {
         if optionalColumns.contains(.dividends) {
             result.append(amountColumn(.dividends, pick: { $0.totalDividends }))
         }
-        result.append(
+        result.insert(
             LocalDataColumn(
                 key: HoldingColumn.actions.rawValue, title: "", width: 40, minWidth: 40,
                 cell: { h in
                     PortfolioHoldingActionsMenu(
                         holding: h, model: model, editing: editing, shell: shell, page: page)
-                }))
+                }), at: 0)
         return result
+    }
+    @ViewBuilder private func unrealizedBadge(_ percent: Decimal?) -> some View {
+        if let percent {
+            DeltaPill(
+                VisionFormat.displayValue(percent, fractionDigits: 2),
+                label: VisionFormat.percent(percent, digits: 2, locale: shell.settings.numberFormat.locale))
+        } else {
+            Text("—").foregroundStyle(theme.secondaryLabel)
+        }
     }
     private func amountColumn(
         _ column: HoldingColumn, pick: @escaping (PortfolioHolding) -> Decimal, signed: Bool = false
@@ -454,7 +489,7 @@ public struct PortfolioHoldingsView: View {
             key: column.rawValue, title: strings.t(column.titleKey), width: 155, minWidth: 110, alignment: .trailing,
             cell: { h in
                 Text(money(pick(h), signed: signed)).monospacedDigit().foregroundStyle(
-                    signed ? (pick(h) >= 0 ? theme.gain : theme.loss) : theme.foreground)
+                    signed ? amountColor(pick(h)) : theme.foreground)
             })
     }
     private func rawValue(_ h: PortfolioHolding, _ key: String) -> TableRawValue {
@@ -474,10 +509,47 @@ public struct PortfolioHoldingsView: View {
     /// Lists up to this many rows show no search field or count footer.
     private static let minimalChromeLimit = 10
     /// Real estate: `grid grid-cols-1 gap-4 lg:grid-cols-2`; savings: `md:grid-cols-2`.
+    @ViewBuilder private var maturityTimeline: some View {
+        let bonds = holdings.filter { $0.assetClass == .bond && $0.maturityDate != nil }
+            .sorted { ($0.maturityDate ?? "", $0.name) < ($1.maturityDate ?? "", $1.name) }
+        if !bonds.isEmpty {
+            AdminCard {
+                VStack(alignment: .leading, spacing: 8) {
+                    Text(strings.t(.portfolioMaturityTimeline)).font(.visionBody.weight(.medium))
+                    LazyVStack(alignment: .leading, spacing: 0) {
+                        ForEach(bonds) { bond in
+                            if let date = bond.maturityDate {
+                                Button {
+                                    selectedBond = bond.id
+                                } label: {
+                                    HStack(spacing: 12) {
+                                        Rectangle().fill(theme.border).frame(width: 1)
+                                            .overlay { Circle().fill(theme.primary).frame(width: 8, height: 8) }
+                                            .padding(.horizontal, 4)
+                                        Text(VisionFormat.appDate(date, format: shell.settings.dateFormat))
+                                            .monospacedDigit().foregroundStyle(theme.secondaryLabel)
+                                        Text(bond.name).padding(.vertical, 8)
+                                        Spacer()
+                                        Text(money(bond.currentValue, currency: bond.currency)).monospacedDigit()
+                                    }.contentShape(Rectangle())
+                                }.buttonStyle(.plain)
+                            }
+                        }
+                    }.font(.visionCallout)
+                }
+            }.task(id: selectedBond) {
+                guard let id = selectedBond else { return }
+                await model.openDetail(id: id)
+                if !Task.isCancelled { selectedBond = nil }
+            }
+        }
+    }
+
+    /// Real estate and savings cards share the same adaptive grid.
     private var assetCards: some View {
         VisionResponsiveColumns(
             weights: [1, 1], minimumPageWidth: assetClass == .realEstate ? VisionBreakpoint.lg : VisionBreakpoint.md,
-            spacing: 16, loneChildSpans: false
+            spacing: 16, loneChildSpans: false, alignRowHeights: true
         ) {
             ForEach(holdings) { holding in
                 PortfolioAssetCard(holding: holding, model: model, editing: editing, shell: shell)

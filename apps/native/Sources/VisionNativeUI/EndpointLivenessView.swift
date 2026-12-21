@@ -62,7 +62,7 @@ public struct EndpointLivenessView: View {
         ) {
             ForEach(Array(columns.enumerated()), id: \.offset) { _, column in
                 Text(column)
-                    .font(.caption.weight(.medium))
+                    .font(.visionCaption.weight(.medium))
                     .foregroundStyle(theme.secondaryLabel)
                     .padding(.vertical, 8)
                     .accessibilityAddTraits(.isHeader)
@@ -111,7 +111,7 @@ public struct EndpointLivenessView: View {
         let neutral = tone == .neutral
         Group {
             Text(row.method)
-                .font(.caption.monospaced())
+                .font(.visionCaption.monospaced())
                 .foregroundStyle(methodColor(tone))
                 .padding(.horizontal, 6)
                 .padding(.vertical, 2)
@@ -120,7 +120,7 @@ public struct EndpointLivenessView: View {
                         .fill(neutral ? theme.foreground.opacity(0.06) : methodColor(tone).opacity(0.1)))
                 .padding(.vertical, 8)
             Text(row.path)
-                .font(.footnote.monospaced())
+                .font(.visionFootnote.monospaced())
                 .textSelection(.enabled)
             Text(row.requests).monospacedDigit()
             Text(row.errors).monospacedDigit()

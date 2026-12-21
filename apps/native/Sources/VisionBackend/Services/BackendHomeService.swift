@@ -149,6 +149,16 @@ public struct BackendHomeService: Sendable, HomeService {
         }
     }
 
+    public func homeCalculation(currency: CurrencyCode) async throws -> PlannedCalculation? {
+        try await call { session in
+            var lines: PlannedArea.Contributions? = .init()
+            let result = try PlannedArea.totals(session, currency: currency.rawValue, contributions: &lines)
+            return PlannedCalculation(
+                totals: try result.data.decode(OpenAPI.PlannedTotals.self), restOfMonth: lines?.restOfMonth,
+                records: lines?.records ?? [])
+        }
+    }
+
     public func homePlannedTotals(currency: CurrencyCode) async throws -> OpenAPI.PlannedTotals? {
         try await call { session in
             return try PlannedArea.totals(session, currency: currency.rawValue).data

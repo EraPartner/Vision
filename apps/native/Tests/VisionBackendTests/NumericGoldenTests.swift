@@ -3,6 +3,7 @@ import Foundation
 import Testing
 
 @testable import VisionBackend
+import VisionNativeCore
 
 /// The TypeScript backend's golden vectors (apps/node-backend/tests/database/sqlite), whose
 /// expected outputs PostgreSQL 18 produced, replayed through the SQL functions a Swift

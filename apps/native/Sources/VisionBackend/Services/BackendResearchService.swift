@@ -54,7 +54,7 @@ public struct BackendResearchService: Sendable, ResearchService, ForecastService
         let list = symbols
             .map { TextWhitespace.trim($0) }
             .filter { !$0.isEmpty }
-        let quotes = await market.getQuotes(list, basic: basic)
+        let quotes = await market.getQuotes(list, basic: basic, nativeObservations: true)
         return try JSONValue.object(quotes).decode(ItemsCollection<ResearchQuote>.self).items
     }
 

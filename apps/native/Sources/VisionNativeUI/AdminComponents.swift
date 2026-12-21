@@ -15,7 +15,7 @@ struct AdminPageHeader<Trailing: View>: View {
                     .font(.visionLargeTitle)
                     .accessibilityAddTraits(.isHeader)
                 Text(subtitle)
-                    .font(.body)
+                    .font(.visionBody)
                     .foregroundStyle(theme.secondaryLabel)
             }
             Spacer(minLength: 0)
@@ -32,20 +32,52 @@ extension AdminPageHeader where Trailing == EmptyView {
 
 /// `Card`: the card background and border, with an optional status ring.
 struct AdminCard<Content: View>: View {
-    var padding: CGFloat = 16
+    var padding: CGFloat = VisionPageLayout.compactInset
     var ring: Color?
     @ViewBuilder var content: () -> Content
     @Environment(\.visionTheme) var theme
+    @Environment(\.adminCardIsSection) private var isSection
 
     var body: some View {
         // One card for all of the content: modifiers on a multi-view builder apply to each
         // view, which drew a separate card per child (Net worth's error showed three).
-        VStack(alignment: .leading, spacing: 12) {
+        let stack = VStack(alignment: .leading, spacing: 12) {
             content()
         }
         .padding(padding)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .visionCardBackground(stroke: ring)
+        if isSection {
+            // Inside an `AdminSectionedCard` the shared card draws the surface.
+            stack
+        } else {
+            stack.visionCardBackground(stroke: ring)
+        }
+    }
+}
+
+extension EnvironmentValues {
+    /// Set by `AdminSectionedCard`: an `AdminCard` inside draws no surface of its own.
+    @Entry var adminCardIsSection = false
+}
+
+/// Several related cards as the sections of one card, divided by hairlines (#151): the
+/// sections that render nothing leave no divider, and nothing at all leaves no card.
+struct AdminSectionedCard<Content: View>: View {
+    @ViewBuilder var content: Content
+
+    var body: some View {
+        Group(subviews: content.environment(\.adminCardIsSection, true)) { sections in
+            if !sections.isEmpty {
+                VStack(alignment: .leading, spacing: 0) {
+                    ForEach(Array(sections.enumerated()), id: \.element.id) { index, section in
+                        if index > 0 { VisionListDivider() }
+                        section
+                    }
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .visionCardBackground()
+            }
+        }
     }
 }
 
@@ -172,7 +204,7 @@ struct NoticeBanner: View {
                     systemImage: notice.kind == .success ? "checkmark.circle.fill" : "exclamationmark.circle.fill")
                 if let detail = notice.detail, !detail.isEmpty {
                     Text(detail)
-                        .font(.footnote)
+                        .font(.visionFootnote)
                         .foregroundStyle(theme.secondaryLabel)
                         .lineLimit(3)
                 }
@@ -240,9 +272,7 @@ struct AdminPage<Content: View>: View {
             VStack(alignment: .leading, spacing: VisionPageLayout.spacing) {
                 content()
             }
-            .padding(VisionPageLayout.padding)
-            .frame(maxWidth: maxWidth ?? .infinity, alignment: .leading)
-            .frame(maxWidth: .infinity)
+            .visionPageContent(maxWidth: maxWidth ?? .infinity)
         }
         .scrollPosition(
             Binding(get: { positionBox.value }, set: { positionBox.value = $0 })

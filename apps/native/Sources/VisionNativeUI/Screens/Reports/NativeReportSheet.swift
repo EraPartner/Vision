@@ -52,7 +52,7 @@ public struct NativeReportSheet: View {
                                     "categories": String(exclusions.excludedCategoryIds.count),
                                     "recipients": String(exclusions.excludedRecipientIds.count),
                                 ])
-                        ).font(.footnote).foregroundStyle(theme.secondaryLabel)
+                        ).font(.visionFootnote).foregroundStyle(theme.secondaryLabel)
                             .fixedSize(horizontal: false, vertical: true)
                     }
                 }.padding(.horizontal, 24).padding(.bottom, 4).frame(maxWidth: .infinity, alignment: .leading)
@@ -97,7 +97,7 @@ public struct NativeReportSheet: View {
             }
             if model.periodPreset == .year {
                 HStack(spacing: 12) {
-                    Text(strings.t(.exportPeriodYearLabel)).font(.callout.weight(.medium))
+                    Text(strings.t(.exportPeriodYearLabel)).font(.visionCallout.weight(.medium))
                     TextField(strings.t(.exportPeriodYearLabel), text: $model.customYear)
                         .textFieldStyle(.vision).frame(width: 112)
                         .accessibilityLabel(strings.t(.exportPeriodYearLabel))
@@ -105,7 +105,7 @@ public struct NativeReportSheet: View {
                 }.padding(.top, 4)
                 if model.customYearInvalid {
                     Text(strings.t(.exportPeriodYearInvalid, ["max": String(model.maxYear)]))
-                        .font(.footnote).foregroundStyle(theme.destructive)
+                        .font(.visionFootnote).foregroundStyle(theme.destructive)
                 }
             }
             if model.periodPreset == .custom {
@@ -114,7 +114,7 @@ public struct NativeReportSheet: View {
                     NativeReportDateField(title: strings.t(.exportPeriodTo), value: $model.customTo)
                 }.padding(.top, 4)
                 if model.customRangeInvalid {
-                    Text(strings.t(.exportPeriodInvalidRange)).font(.footnote).foregroundStyle(theme.destructive)
+                    Text(strings.t(.exportPeriodInvalidRange)).font(.visionFootnote).foregroundStyle(theme.destructive)
                 }
             }
         }
@@ -161,7 +161,7 @@ private struct NativeReportDateField: View {
     }
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
-            Text(title).font(.callout.weight(.medium))
+            Text(title).font(.visionCallout.weight(.medium))
             DatePicker(title, selection: selection, displayedComponents: .date).datePickerStyle(.compact)
                 .labelsHidden()
         }.frame(maxWidth: .infinity, alignment: .leading)

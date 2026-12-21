@@ -993,7 +993,7 @@ actor StaticAccountsService: AccountsService {
         model.recurring.alertsExpanded = true
         model.recurring.patternsExpanded = true
         #expect(layOut(PlannedRecurringPanel(model: model, strings: shell.strings, settings: shell.settings).environment(\.visionTheme, theme)).fittingSize.height > 0)
-        #expect(layOut(PlannedMatchSuggestionsBanner(model: model, strings: shell.strings).environment(\.visionTheme, theme)).fittingSize.height > 0)
+        #expect(layOut(PlannedMatchSuggestionsBanner(model: model, strings: shell.strings, settings: shell.settings).environment(\.visionTheme, theme)).fittingSize.height > 0)
         #expect(layOutPlanned(shell).fittingSize.height > 0)
         // Review opens Mark as paid for the suggestion's payment.
         model.reviewSuggestion()

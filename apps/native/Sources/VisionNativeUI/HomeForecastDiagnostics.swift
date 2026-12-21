@@ -30,7 +30,7 @@ struct HomeForecastDiagnostics: View {
                             Spacer(minLength: 8)
                             if hasPersisted {
                                 Label(strings.t(.cashflowDiagnosticsPersistedHistory), systemImage: "cylinder.split.1x2")
-                                    .font(.caption).foregroundStyle(theme.secondaryLabel)
+                                    .font(.visionCaption).foregroundStyle(theme.secondaryLabel)
                             }
                         }
                         accuracy(ranked)
@@ -40,7 +40,7 @@ struct HomeForecastDiagnostics: View {
                                 : strings.t(
                                     "cashflow.diagnostics.backtestNote",
                                     ["n": String(diagnostics.history_months), "currency": currency.rawValue])
-                        ).font(.footnote).foregroundStyle(theme.secondaryLabel)
+                        ).font(.visionFootnote).foregroundStyle(theme.secondaryLabel)
                     }
                     // The weights the ensemble applied, computed on the server.
                     let weights = diagnostics.ensemble_weights ?? [:]
@@ -49,7 +49,7 @@ struct HomeForecastDiagnostics: View {
                         VStack(alignment: .leading, spacing: 8) {
                             Text(strings.t(.cashflowDiagnosticsSuggestedWeights)).font(.headline)
                                 .accessibilityAddTraits(.isHeader)
-                            Text(strings.t(.cashflowDiagnosticsWeightsNote)).font(.footnote).foregroundStyle(
+                            Text(strings.t(.cashflowDiagnosticsWeightsNote)).font(.visionFootnote).foregroundStyle(
                                 theme.secondaryLabel
                             )
                             .padding(.bottom, 4)
@@ -100,7 +100,7 @@ struct HomeForecastDiagnostics: View {
                 Text(strings.t(.cashflowDiagnosticsRank))
                 Text(strings.t(.cashflowDiagnosticsMaeTrend))
             }
-            .font(.footnote.weight(.medium)).foregroundStyle(theme.secondaryLabel).lineLimit(1)
+            .font(.visionFootnote.weight(.medium)).foregroundStyle(theme.secondaryLabel).lineLimit(1)
             .padding(.vertical, 10)
             .accessibilityAddTraits(.isHeader)
             ForEach(Array(ranked.enumerated()), id: \.element.id) { index, method in
@@ -126,9 +126,10 @@ struct HomeForecastDiagnostics: View {
                 .strokeBorder(theme.border.opacity(0.6)))
     }
 
-    /// MAPE to one decimal; "N/A" without one or above 9999 %, as on the web.
+    /// MAPE to one decimal; the shared missing-value dash without one or above 9999 % (#34). The
+    /// web's "N/A" was English in every language.
     private func mapeText(_ mape: Decimal?) -> String {
-        guard let mape, mape <= 9999 else { return "N/A" }
+        guard let mape, mape <= 9999 else { return "—" }
         return VisionFormat.percent(mape, digits: 1, locale: settings.numberFormat.locale)
     }
 
@@ -138,7 +139,7 @@ struct HomeForecastDiagnostics: View {
         if rank <= 3 {
             VisionBadge(text: "#\(rank)", tone: rank == 1 ? .warning : .muted, small: true)
         } else {
-            Text(verbatim: "#\(rank)").font(.footnote).foregroundStyle(theme.secondaryLabel)
+            Text(verbatim: "#\(rank)").font(.visionFootnote).foregroundStyle(theme.secondaryLabel)
         }
     }
 
@@ -155,7 +156,7 @@ struct HomeForecastDiagnostics: View {
                 .frame(width: 96, height: 24)
                 .accessibilityLabel(strings.t(.cashflowDiagnosticsMaeTrend))
         } else {
-            Text(verbatim: "—").font(.footnote).foregroundStyle(theme.secondaryLabel).frame(width: 96, alignment: .leading)
+            Text(verbatim: "—").font(.visionFootnote).foregroundStyle(theme.secondaryLabel).frame(width: 96, alignment: .leading)
         }
     }
 
@@ -166,7 +167,7 @@ struct HomeForecastDiagnostics: View {
         let percent = Int((NSDecimalNumber(decimal: weight).doubleValue * 100).rounded())
         return HStack(spacing: 12) {
             Circle().fill(color(method.id)).frame(width: 8, height: 8).accessibilityHidden(true)
-            Text(method.label).font(.footnote).lineLimit(1).truncationMode(.tail)
+            Text(method.label).font(.visionFootnote).lineLimit(1).truncationMode(.tail)
                 .frame(width: 176, alignment: .leading)
             GeometryReader { proxy in
                 ZStack(alignment: .leading) {
@@ -175,7 +176,7 @@ struct HomeForecastDiagnostics: View {
                 }
             }
             .frame(height: 6)
-            Text(verbatim: "\(percent)%").font(.footnote).monospacedDigit().foregroundStyle(theme.secondaryLabel)
+            Text(verbatim: "\(percent)%").font(.visionFootnote).monospacedDigit().foregroundStyle(theme.secondaryLabel)
                 .frame(width: 36, alignment: .trailing)
         }
         .accessibilityElement(children: .combine)

@@ -2,6 +2,7 @@ public import SwiftUI
 public import VisionNativeCore
 
 public struct ResearchDossiersView: View {
+    @State private var confirmingCancel = false
     let model: ResearchDossiersModel
     let shell: NativeShellModel
     @Environment(\.visionTheme) private var theme
@@ -11,12 +12,12 @@ public struct ResearchDossiersView: View {
     }
     private var strings: any Localizing { shell.strings }
     private var showsList: Bool {
-        !model.items.isEmpty || model.draft != nil || model.selectedId != nil || model.listLoading
+        !model.items.isEmpty || model.selectedId != nil || model.listLoading
             || model.listError != nil
     }
     public var body: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: 24) {
+            VStack(alignment: .leading, spacing: VisionPageLayout.spacing) {
                 VisionPageHeader(
                     title: strings.t(.dossiersTitle), subtitle: strings.t(.dossiersSubtitle),
                     symbol: VisionPageSymbol.of("/research/dossiers", fallback: "book")
@@ -30,8 +31,21 @@ public struct ResearchDossiersView: View {
                     }
                     .visionMoreActionsMenu()
                     .accessibilityLabel(strings.t(.dossiersMenu))
-                    Button(strings.t(.dossiersNew), systemImage: "plus") { model.requestNew() }
-                        .buttonStyle(.visionPrimary)
+                    if model.draft == nil || model.selectedId != nil {
+                        Button(strings.t(.dossiersNew), systemImage: "plus") { model.requestNew() }
+                            .buttonStyle(.visionPrimary)
+                    } else {
+                        Button(strings.t(.commonCancel)) {
+                            if model.hasUnsavedChanges { confirmingCancel = true }
+                            else { model.discardNewDraft() }
+                        }
+                        .buttonStyle(.visionOutline).disabled(model.busy)
+                        .confirmationDialog(
+                            strings.t(.dossiersDiscardChangesTitle), isPresented: $confirmingCancel, titleVisibility: .visible
+                        ) {
+                            Button(strings.t(.dossiersDiscardDraft), role: .destructive) { model.discardNewDraft() }
+                        }
+                    }
                 }
                 if let error = model.error {
                     ResearchDossierMessage(text: strings.t(error), kind: .error) {
@@ -56,7 +70,7 @@ public struct ResearchDossiersView: View {
                         editor
                     }
                 }
-            }.padding(VisionPageLayout.padding).frame(maxWidth: .infinity, alignment: .leading)
+            }.visionPageContent(maxWidth: VisionPageLayout.dashboardWidth)
         }
         // An `AlertDialog`: the scrim does not dismiss it, the Cancel button answers Escape.
         .visionDialog(
@@ -94,12 +108,12 @@ public struct ResearchDossiersView: View {
                         Task { await model.select(item.id) }
                     } label: {
                         VStack(alignment: .leading, spacing: 5) {
-                            Text(item.title).font(.body.weight(model.selectedId == item.id ? .medium : .regular))
+                            Text(item.title).font(.visionBody.weight(model.selectedId == item.id ? .medium : .regular))
                             Text(
                                 strings.t("dossiers.workspace." + item.workspace.rawValue) + " · "
                                     + strings.t(.dossiersVersion, ["version": String(item.version)])
                             )
-                            .font(.caption).foregroundStyle(theme.secondaryLabel)
+                            .font(.visionCaption).foregroundStyle(theme.secondaryLabel)
                         }.frame(maxWidth: .infinity, alignment: .leading).padding(12)
                             .background(model.selectedId == item.id ? theme.primary.opacity(0.1) : Color.clear)
                     }.buttonStyle(.plain).accessibilityAddTraits(model.selectedId == item.id ? [.isSelected] : [])
@@ -120,7 +134,7 @@ public struct ResearchDossiersView: View {
                                 "last": String(min(model.listOffset + 500, model.total)), "total": String(model.total),
                             ])
                     )
-                    .font(.caption).monospacedDigit().foregroundStyle(theme.secondaryLabel)
+                    .font(.visionCaption).monospacedDigit().foregroundStyle(theme.secondaryLabel)
                     Button(strings.t(.dossiersNext)) { Task { await model.nextPage() } }
                         .buttonStyle(.vision(.outline, size: .sm)).disabled(
                         model.listOffset + 500 >= model.total)
@@ -173,7 +187,7 @@ struct ResearchDossierMessage<Actions: View>: View {
                 Text(text).textSelection(.enabled)
                 actions()
             }
-        }.font(.callout).foregroundStyle(color).padding(14).frame(maxWidth: .infinity, alignment: .leading)
+        }.font(.visionCallout).foregroundStyle(color).padding(14).frame(maxWidth: .infinity, alignment: .leading)
             .background(color.opacity(0.08), in: RoundedRectangle(cornerRadius: DesignTokens.Radius.control))
             .accessibilityElement(children: .contain)
             .task(id: text) { AccessibilityNotification.Announcement(text).post() }

@@ -17,10 +17,12 @@ public struct ResearchCompareView: View {
                     title: strings.t(.researchCompareTitle), subtitle: strings.t(.researchCompareSubtitle),
                     symbol: VisionPageSymbol.of("/research/compare", fallback: "arrow.triangle.swap"))
                 VStack(alignment: .leading, spacing: 10) {
-                    ViewThatFits(in: .horizontal) {
-                        HStack(spacing: 8) { selectedSymbols }
-                        VStack(alignment: .leading, spacing: 8) { selectedSymbols }
-                    }.accessibilityLabel(strings.t(.researchCompareSelected))
+                    if !model.state.symbols.isEmpty {
+                        ViewThatFits(in: .horizontal) {
+                            HStack(spacing: 8) { selectedSymbols }
+                            VStack(alignment: .leading, spacing: 8) { selectedSymbols }
+                        }.accessibilityLabel(strings.t(.researchCompareSelected))
+                    }
                     if model.state.symbols.count < Destination.Compare.maximumSymbols {
                         ResearchSymbolSearchView(
                             text: Binding(get: { model.search.searchText }, set: { model.search.searchText = $0 }),
@@ -36,8 +38,7 @@ public struct ResearchCompareView: View {
                                 if let symbol = item.symbol { replace(model.addSymbol(symbol)) }
                             }
                         )
-                        // `SymbolSearchBox className="max-w-2xl"`.
-                        .frame(maxWidth: 672, alignment: .leading)
+                        .frame(maxWidth: 760, alignment: .leading)
                     }
                 }
                 // The results popup hangs below the search box as an overlay. `zIndex` orders only
@@ -49,8 +50,11 @@ public struct ResearchCompareView: View {
                         VisionEmptyState(
                             symbol: VisionPageSymbol.of("/research/compare", fallback: "arrow.triangle.swap"),
                             title: strings.t(.researchCompareStartTitle),
-                            description: strings.t(.researchCompareStartHint)
-                        ) {}.padding(.vertical, 28)
+                            description: strings.t(.researchCompareStartHint), compact: true
+                        ) {}.padding(.vertical, 8)
+                        ResearchInstrumentShortcuts(shell: shell) { symbol in
+                            replace(model.addSymbol(symbol))
+                        }
                     }
                 } else {
                     VisionSegmentedControl(
@@ -67,23 +71,23 @@ public struct ResearchCompareView: View {
                         performance
                     }
                 }
-            }.padding(VisionPageLayout.padding).frame(maxWidth: .infinity, alignment: .leading)
+            }.visionPageContent()
         }
     }
     private var selectedSymbols: some View {
         Group {
             if model.state.symbols.isEmpty {
-                Text(strings.t(.researchCompareEmpty)).font(.callout).foregroundStyle(theme.secondaryLabel)
+                Text(strings.t(.researchCompareEmpty)).font(.visionCallout).foregroundStyle(theme.secondaryLabel)
             }
             ForEach(Array(model.state.symbols.enumerated()), id: \.element) { index, symbol in
                 HStack(spacing: 6) {
                     Circle().fill(ResearchCompareStyle.color(index, palette: theme.palette)).frame(width: 8, height: 8)
                         .accessibilityHidden(true)
-                    Text(symbol).font(.callout.monospaced())
+                    Text(symbol).font(.visionCallout.monospaced())
                     Button {
                         replace(model.removeSymbol(symbol))
                     } label: {
-                        Image(systemName: "xmark").font(.caption)
+                        Image(systemName: "xmark").font(.visionCaption)
                     }
                     .buttonStyle(.plain).accessibilityLabel(
                         strings.t(.researchCompareRemoveSymbol, ["symbol": symbol]))
@@ -104,7 +108,7 @@ public struct ResearchCompareView: View {
                         values: Destination.Compare.ranges, title: { strings.t("research.range." + $0) }
                     ).accessibilityLabel(strings.t(.researchCompareRebased)).frame(maxWidth: 360)
                 }
-                Text(strings.t(.researchCompareRebasedHint)).font(.callout).foregroundStyle(theme.secondaryLabel)
+                Text(strings.t(.researchCompareRebasedHint)).font(.visionCallout).foregroundStyle(theme.secondaryLabel)
                 if model.isLoading || model.isPreparing && model.presentation == nil {
                     ProgressView().frame(maxWidth: .infinity).frame(height: 340).accessibilityLabel(
                         strings.t(.commonLoading))
@@ -116,7 +120,7 @@ public struct ResearchCompareView: View {
                     ).frame(height: 340)
                 }
                 if let error = model.presentationError {
-                    Text(error).font(.callout).foregroundStyle(theme.destructive).textSelection(.enabled)
+                    Text(error).font(.visionCallout).foregroundStyle(theme.destructive).textSelection(.enabled)
                 }
             }
             ResearchCompareStatisticsView(model: model, shell: shell)

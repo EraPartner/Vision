@@ -105,13 +105,16 @@ struct InsightsCardHeader<Actions: View>: View {
     }
 
     private var controls: some View {
-        HStack(spacing: 8) { actions() }
+        ViewThatFits(in: .horizontal) {
+            HStack(spacing: 8) { actions() }.fixedSize(horizontal: true, vertical: false)
+            VStack(alignment: .leading, spacing: 8) { actions() }
+        }
     }
 
     private var titleBlock: some View {
         VStack(alignment: .leading, spacing: 2) {
             HStack(spacing: 6) {
-                Text(title).font(titleFont).accessibilityAddTraits(.isHeader)
+                Text(title).font(titleFont).fixedSize(horizontal: false, vertical: true).accessibilityAddTraits(.isHeader)
                 if let badge { VisionBadge(text: badge, tone: .secondary) }
             }
             if let subtitle {
@@ -277,12 +280,10 @@ struct InsightsInsetList<Content: View>: View {
     @Environment(\.visionTheme) private var theme
 
     var body: some View {
-        let shape = RoundedRectangle(cornerRadius: DesignTokens.Radius.card, style: .continuous)
         VStack(spacing: 0) { content() }
             .frame(maxWidth: .infinity, alignment: .leading)
-            .background(shape.fill(theme.card.opacity(0.7)))
-            .clipShape(shape)
-            .overlay(shape.strokeBorder(theme.border.opacity(0.6), lineWidth: 1))
+            .background(theme.foreground.opacity(0.025), in: RoundedRectangle(
+                cornerRadius: DesignTokens.Radius.control, style: .continuous))
     }
 }
 

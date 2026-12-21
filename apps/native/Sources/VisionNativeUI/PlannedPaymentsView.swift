@@ -10,8 +10,10 @@ public struct PlannedPaymentsView: View {
     private let shell: NativeShellModel
     @Environment(\.visionTheme) private var theme
     @Environment(\.openURL) private var openURL
-    /// The window width at the strip's right edge; wide until measured.
-    @State private var stripWindowWidth: CGFloat = VisionBreakpoint.lg
+    @State private var stripWidth: CGFloat = VisionBreakpoint.lg
+    @ScaledMetric(relativeTo: .caption) private var minimumDayWidth: CGFloat = 142
+    @State private var selectedDay: Date?
+    @FocusState private var focusedDay: Date?
 
     public init(model: PlannedPaymentsModel, shell: NativeShellModel) {
         self.model = model
@@ -21,13 +23,18 @@ public struct PlannedPaymentsView: View {
     private var strings: any Localizing { shell.strings }
     private var settings: NativeAppSettings { shell.settings }
     private var showAll: Bool {
-        if case .plannedPayments(let showAll) = shell.destination { return showAll }
+        if case .plannedPayments(let showAll, _) = shell.destination { return showAll }
         return false
     }
+    private var focus: Destination.PlannedFocus? {
+        if case .plannedPayments(_, let focus) = shell.destination { return focus }
+        return nil
+    }
 
-    /// What the list depends on: the `show_all` view and the default currency.
+    /// What the list depends on: the `show_all` view, the route's focus and the default currency.
     private struct LoadKey: Equatable {
         let showAll: Bool
+        let focus: Destination.PlannedFocus?
         let currency: CurrencyCode
     }
 
@@ -35,8 +42,8 @@ public struct PlannedPaymentsView: View {
         AdminPage {
             content
         }
-        .task(id: LoadKey(showAll: showAll, currency: LedgerCurrency.display(settings))) {
-            await model.appear(showAll: showAll, defaultCurrency: LedgerCurrency.display(settings))
+        .task(id: LoadKey(showAll: showAll, focus: focus, currency: LedgerCurrency.display(settings))) {
+            await model.appear(showAll: showAll, focus: focus, defaultCurrency: LedgerCurrency.display(settings))
         }
         .task { await model.loadSuggestions() }
         .task { await model.recurring.load() }
@@ -118,8 +125,12 @@ public struct PlannedPaymentsView: View {
         } else {
             header(withActions: true)
             stripCard
-            matchSuggestions
-            recurringDetection
+            // Likely matches, changed amounts and detected patterns share one review card (#151).
+            AdminSectionedCard {
+                matchSuggestions
+                recurringDetection
+            }
+            if let focus { focusBar(focus) }
             AdminCard(padding: 0) {
                 table
             }
@@ -183,9 +194,58 @@ public struct PlannedPaymentsView: View {
         .buttonStyle(.visionPrimary)
     }
 
-    /// `setShowAll`: replaces the current entry.
+    /// `setShowAll`: replaces the current entry and keeps a summary figure's focus.
     private func setShowAll(_ value: Bool) {
-        shell.replace(with: .plannedPayments(showAll: value))
+        shell.replace(with: .plannedPayments(showAll: value, focus: focus))
+    }
+
+    // MARK: Summary focus
+
+    /// #75: the direction and due window a Home total opened, with the difference between
+    /// listed payments and counted occurrences, and a way back to the whole list.
+    private func focusBar(_ focus: Destination.PlannedFocus) -> some View {
+        var parts: [String] = []
+        switch focus.direction {
+        case .incoming?: parts.append(strings.t(.plannedPageFocusIncoming))
+        case .outgoing?: parts.append(strings.t(.plannedPageFocusOutgoing))
+        case nil: break
+        }
+        let from = focus.from.map { VisionFormat.appDate($0, format: settings.dateFormat) }
+        let through = focus.through.map { VisionFormat.appDate($0, format: settings.dateFormat) }
+        if let from, let through {
+            parts.append(strings.t(.plannedPageFocusWindow, ["from": from, "through": through]))
+        }
+        return ViewThatFits(in: .horizontal) {
+            HStack(alignment: .firstTextBaseline, spacing: 12) {
+                focusSummary(parts.joined(separator: " · "), from: from, through: through)
+                Spacer(minLength: 0)
+                focusClearButton
+            }
+            VStack(alignment: .leading, spacing: 8) {
+                focusSummary(parts.joined(separator: " · "), from: from, through: through)
+                focusClearButton
+            }
+        }
+    }
+
+    private func focusSummary(_ title: String, from: String?, through: String?) -> some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Label(title, systemImage: "line.3.horizontal.decrease.circle")
+                .font(.visionCallout.weight(.medium))
+            if let from, let through {
+                Text(strings.t(.plannedPageFocusNote, ["from": from, "through": through]))
+                    .font(.visionFootnote).foregroundStyle(theme.secondaryLabel)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        }
+        .accessibilityElement(children: .combine)
+    }
+
+    private var focusClearButton: some View {
+        Button(strings.t(.plannedPageFocusClear)) {
+            shell.replace(with: .plannedPayments(showAll: showAll))
+        }
+        .buttonStyle(.visionOutline)
     }
 
     // MARK: Loading and error
@@ -205,13 +265,14 @@ public struct PlannedPaymentsView: View {
                             SkeletonBar(width: 96, height: 28)
                         }
                     }
-                    LazyVGrid(columns: Self.tileColumns(windowWidth: stripWindowWidth), spacing: 8) {
+                    LazyVGrid(columns: dayColumns, spacing: 8) {
                         ForEach(0..<PlannedStrip.windowDays, id: \.self) { _ in
                             RoundedRectangle(cornerRadius: DesignTokens.Radius.card)
                                 .fill(theme.muted)
                                 .frame(height: 104)
                         }
                     }
+                    .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { stripWidth = $0 }
                 }
             }
             RoundedRectangle(cornerRadius: DesignTokens.Radius.card)
@@ -235,14 +296,14 @@ public struct PlannedPaymentsView: View {
                 .font(.headline)
                 .accessibilityAddTraits(.isHeader)
             Text(message)
-                .font(.callout)
+                .font(.visionCallout)
                 .foregroundStyle(theme.secondaryLabel)
                 .multilineTextAlignment(.center)
             // A contract violation names the endpoint and field, as the Home and Net worth
             // errors do; the generic message alone cannot be traced to a cause.
             if case .contract = error, let detail = error.errorDescription {
                 Text(detail)
-                    .font(.caption)
+                    .font(.visionCaption)
                     .foregroundStyle(theme.secondaryLabel)
                     .multilineTextAlignment(.center)
                     .textSelection(.enabled)
@@ -263,12 +324,12 @@ public struct PlannedPaymentsView: View {
 
     // MARK: Next 7 days
 
-    /// `grid-cols-2 sm:grid-cols-4 lg:grid-cols-8` on the window width: the eight day tiles
-    /// (`WINDOW_DAYS`) always fill the card. An adaptive 104 pt grid made ten columns on a
-    /// wide window, so the strip stopped two columns short of the card's right edge.
-    static func tileColumns(windowWidth: CGFloat) -> [GridItem] {
-        let count = windowWidth >= VisionBreakpoint.lg ? 8 : windowWidth >= VisionBreakpoint.sm ? 4 : 2
-        return Array(repeating: GridItem(.flexible(), spacing: 8), count: count)
+    /// Keep all eight dates in complete rows, based on the space inside the card.
+    private var dayColumns: [GridItem] {
+        let count = [8, 4, 2].first { columns in
+            CGFloat(columns) * (minimumDayWidth + 8) - 8 <= stripWidth
+        } ?? 1
+        return Array(repeating: GridItem(.flexible(), spacing: 8, alignment: .top), count: count)
     }
 
     private var stripCard: some View {
@@ -277,17 +338,18 @@ public struct PlannedPaymentsView: View {
         let windowTotal = model.windowTotal
         return AdminCard(padding: VisionPageLayout.padding) {
             VStack(alignment: .leading, spacing: 16) {
-                HStack(alignment: .top, spacing: 16) {
+                VisionResponsiveColumns(weights: [3, 2], minimumPageWidth: 650, spacing: 16) {
                     VStack(alignment: .leading, spacing: 6) {
                         Text(strings.t(.plannedPageNext7Title))
                             .font(.headline)
                             .accessibilityAddTraits(.isHeader)
                         HStack(alignment: .firstTextBaseline, spacing: 8) {
-                            Text(strings.tc("plannedPage.next7.dueCount", strip.dueCount))
+                            Text(dueCountLabel(strip.dueCount))
                                 .font(.headline)
                             if strip.dueCount > 0 {
                                 Text(verbatim: "·").foregroundStyle(theme.tertiaryLabel)
                                 if let windowTotal {
+                                    FinancialInspector(shell: shell, source: .schedule(model, monthly: false))
                                     MoneyText(
                                         amount: windowTotal.net, currency: LedgerCurrency.display(settings),
                                         settings: settings
@@ -298,20 +360,21 @@ public struct PlannedPaymentsView: View {
                                         .accessibilityLabel(strings.t(.commonLoading))
                                 }
                             }
-                            Text(verbatim: "·").foregroundStyle(theme.tertiaryLabel)
-                            Text(strip.rangeText(strings, format: settings.dateFormat))
-                                .foregroundStyle(theme.secondaryLabel)
                         }
+                        Text(strip.rangeText(strings, format: settings.dateFormat))
+                            .font(.visionFootnote).foregroundStyle(theme.secondaryLabel)
                         if let windowTotal, windowTotal.unconvertedCount > 0 {
                             fxWarning(windowTotal.unconvertedCount)
                         }
                     }
-                    Spacer(minLength: 0)
-                    VStack(alignment: .trailing, spacing: 4) {
-                        Label(strings.t(.plannedPageEstMonthly).uppercased(), systemImage: "repeat")
-                            .font(.caption2.weight(.medium))
-                            .tracking(1.3)
-                            .foregroundStyle(theme.secondaryLabel)
+                    let stacked = stripWidth + 2 * VisionPageLayout.padding < 650
+                    VStack(alignment: stacked ? .leading : .trailing, spacing: 4) {
+                        HStack(spacing: 4) {
+                            Label(strings.t(.plannedPageEstMonthly), systemImage: "repeat")
+                                .font(.visionCaption.weight(.medium))
+                                .foregroundStyle(theme.secondaryLabel)
+                            if monthly != nil { FinancialInspector(shell: shell, source: .schedule(model, monthly: true)) }
+                        }
                         if let monthly {
                             MoneyText(
                                 amount: monthly.total, currency: LedgerCurrency.display(settings), settings: settings,
@@ -324,14 +387,29 @@ public struct PlannedPaymentsView: View {
                             fxWarning(monthly.unconvertedCount)
                         }
                     }
+                    .frame(maxWidth: .infinity, alignment: stacked ? .leading : .trailing)
                 }
-                LazyVGrid(columns: Self.tileColumns(windowWidth: stripWindowWidth), spacing: 8) {
+                let columns = dayColumns
+                LazyVGrid(columns: columns, spacing: 8) {
                     ForEach(strip.buckets) { bucket in
-                        dayTile(bucket)
+                        dayTile(bucket) { direction in
+                            let step: Int
+                            switch direction {
+                            case .left: step = -1
+                            case .right: step = 1
+                            case .up: step = -columns.count
+                            case .down: step = columns.count
+                            @unknown default: return
+                            }
+                            let index = bucket.offset + step
+                            guard strip.buckets.indices.contains(index) else { return }
+                            let next = strip.buckets[index].date
+                            focusedDay = next
+                            selectedDay = next
+                        }
                     }
                 }
-                // The viewport the web's breakpoints read: where the strip ends in the window.
-                .onGeometryChange(for: CGFloat.self) { $0.frame(in: .global).maxX } action: { stripWindowWidth = $0 }
+                .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { stripWidth = $0 }
                 if strip.dueCount == 0 {
                     HStack(spacing: 10) {
                         Image(systemName: "calendar.badge.checkmark")
@@ -339,9 +417,9 @@ public struct PlannedPaymentsView: View {
                             .accessibilityHidden(true)
                         VStack(alignment: .leading, spacing: 2) {
                             Text(strings.t(.plannedPageNext7EmptyTitle))
-                                .font(.body.weight(.medium))
+                                .font(.visionBody.weight(.medium))
                             Text(strings.t(.plannedPageNext7EmptyDesc))
-                                .font(.footnote)
+                                .font(.visionFootnote)
                                 .foregroundStyle(theme.secondaryLabel)
                         }
                         Spacer(minLength: 0)
@@ -359,42 +437,68 @@ public struct PlannedPaymentsView: View {
     /// `plannedPage.fxUnavailable`.
     private func fxWarning(_ count: Int) -> some View {
         Label(strings.tc("plannedPage.fxUnavailable", count), systemImage: "exclamationmark.circle")
-            .font(.footnote)
+            .font(.visionFootnote)
             .foregroundStyle(theme.warning)
     }
 
-    private func dayTile(_ bucket: PlannedDayBucket) -> some View {
+    private func dueCountLabel(_ count: Int) -> String {
+        strings.tc("plannedPage.next7.dueCount", count)
+    }
+
+    private func dayTile(_ bucket: PlannedDayBucket, move: @escaping (MoveCommandDirection) -> Void) -> some View {
         let isToday = bucket.isToday
         let weekday = LanguageLocale.shortWeekday(bucket.date, language: strings.language, calendar: model.calendar)
+        let selected = selectedDay == bucket.date
+        let date = VisionFormat.appDate(bucket.date, format: settings.dateFormat, timeZone: model.calendar.timeZone)
+        let count = dueCountLabel(bucket.items.count)
+        // An empty day has nothing to expand: no chevron, and a click does nothing, while the
+        // tile stays focusable so the arrow keys still walk the week.
+        let expandable = !bucket.items.isEmpty
         return VStack(alignment: .leading, spacing: 6) {
-            HStack(alignment: .firstTextBaseline, spacing: 4) {
-                Text((isToday ? strings.t(.plannedPageNext7Today) : weekday).uppercased())
-                    .font(.caption2.weight(.medium))
-                    .tracking(1.3)
-                    .foregroundStyle(isToday ? theme.primary : theme.secondaryLabel)
-                Spacer(minLength: 0)
-                Text(verbatim: String(bucket.day))
-                    .font(.headline)
-                    .monospacedDigit()
-                    .foregroundStyle(isToday ? theme.primary : theme.secondaryLabel)
-            }
-            if bucket.items.isEmpty {
-                Spacer(minLength: 0)
-                Circle()
-                    .fill(theme.foreground.opacity(0.15))
-                    .frame(width: 4, height: 4)
-                    .frame(maxWidth: .infinity)
-                    .accessibilityHidden(true)
-            } else {
-                ForEach(bucket.shown) { payment in
-                    dayItem(payment)
+            Button {
+                guard expandable else { return }
+                selectedDay = selected ? nil : bucket.date
+            } label: {
+                HStack(alignment: .firstTextBaseline, spacing: 4) {
+                    Text(isToday ? strings.t(.plannedPageNext7Today) : weekday)
+                        .font(.visionCaption.weight(.medium))
+                        .foregroundStyle(isToday ? theme.primary : theme.secondaryLabel)
+                    if expandable {
+                        Image(systemName: selected ? "chevron.up" : "chevron.down")
+                            .font(.caption2).foregroundStyle(theme.secondaryLabel)
+                    }
+                    Spacer(minLength: 0)
+                    Text(verbatim: String(bucket.day))
+                        .font(.headline)
+                        .monospacedDigit()
+                        .foregroundStyle(isToday ? theme.primary : theme.foreground)
                 }
+                .frame(minHeight: 28)
+                .contentShape(Rectangle())
             }
-            if bucket.overflow > 0 {
-                Text(strings.t(.plannedPageNext7More, ["n": String(bucket.overflow)]))
-                    .font(.caption)
-                    .foregroundStyle(theme.secondaryLabel)
-                    .padding(.horizontal, 4)
+            .buttonStyle(.plain)
+            .focused($focusedDay, equals: bucket.date)
+            .onMoveCommand(perform: move)
+            .accessibilityLabel("\(weekday), \(date), \(count)")
+            .accessibilityValue(expandable ? VisionDisclosureState.spoken(expanded: selected, strings: strings) : "")
+            .accessibilityAddTraits(selected ? .isSelected : [])
+            if selected {
+                Text(count).font(.visionCaption).foregroundStyle(theme.secondaryLabel)
+                    .accessibilityHidden(true)
+            }
+            ForEach(selected ? bucket.items : bucket.shown) { payment in
+                dayItem(payment, selected: selected)
+            }
+            if bucket.overflow > 0 && !selected {
+                Button {
+                    selectedDay = bucket.date
+                    focusedDay = bucket.date
+                } label: {
+                    Text(strings.t(.plannedPageNext7More, ["n": String(bucket.overflow)]))
+                        .font(.visionCaption.weight(.medium))
+                }
+                .buttonStyle(.visionLink)
+                .padding(.horizontal, 4)
             }
         }
         .padding(8)
@@ -408,20 +512,21 @@ public struct PlannedPaymentsView: View {
         .overlay(
             RoundedRectangle(cornerRadius: DesignTokens.Radius.card)
                 .strokeBorder(
-                    isToday ? theme.primary.opacity(0.45) : theme.border.opacity(bucket.items.isEmpty ? 0.4 : 0.6),
-                    lineWidth: 1))
+                    selected ? theme.primary : isToday ? theme.primary.opacity(0.45) : theme.border.opacity(bucket.items.isEmpty ? 0.4 : 0.6),
+                    lineWidth: selected ? 2 : 1))
         .accessibilityElement(children: .contain)
     }
 
     /// A strip item: opens the sheet for the payment (`plannedPage.next7.itemTitle`).
     /// `hover:bg-primary/10` and `group-hover/item:text-primary`: the payment under the pointer
     /// tints at once, which tells apart two or three payments sharing a day.
-    private func dayItem(_ payment: PlannedPayment) -> some View {
-        HoverTracking { hovered in dayItemButton(payment, hovered: hovered) }
+    private func dayItem(_ payment: PlannedPayment, selected: Bool) -> some View {
+        HoverTracking { hovered in dayItemButton(payment, hovered: hovered, selected: selected) }
     }
 
-    private func dayItemButton(_ payment: PlannedPayment, hovered: Bool) -> some View {
-        Button {
+    private func dayItemButton(_ payment: PlannedPayment, hovered: Bool, selected: Bool) -> some View {
+        let account = selected ? payment.wire.bankAccount : nil
+        return Button {
             model.openEditor(for: payment, settings: settings)
         } label: {
             VStack(alignment: .leading, spacing: 1) {
@@ -432,15 +537,23 @@ public struct PlannedPaymentsView: View {
                             .foregroundStyle(theme.success)
                             .accessibilityHidden(true)
                     }
-                    Text(payment.name)
-                        .font(.caption)
+                    Group {
+                        if selected { Text(payment.name) }
+                        else { Text(payment.name).lineLimit(2, reservesSpace: true) }
+                    }
+                        .font(.visionCaption)
                         .strikethrough(payment.isExecuted)
                         .foregroundStyle(
                             payment.isExecuted ? theme.secondaryLabel : hovered ? theme.primary : theme.foreground)
                         .multilineTextAlignment(.leading)
                 }
+                if let account, !account.isEmpty {
+                    Text(account).font(.visionCaption).foregroundStyle(theme.secondaryLabel)
+                        .multilineTextAlignment(.leading)
+                }
                 MoneyText(amount: payment.amount, currency: payment.currency, settings: settings)
-                    .font(.caption.weight(.medium))
+                    .font(.visionCaption.weight(.medium))
+                    .frame(maxWidth: .infinity, alignment: .trailing)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(.horizontal, 4)
@@ -456,6 +569,7 @@ public struct PlannedPaymentsView: View {
         // The amount and the paid mark are drawn but were not spoken.
         .accessibilityValue(
             Text(verbatim: [
+                account,
                 MoneyText.text(payment.amount, currency: payment.currency, settings: settings),
                 payment.isExecuted ? strings.t(.plannedPageStatusPaid) : nil,
             ].compactMap { $0 }.joined(separator: ", ")))
@@ -464,7 +578,7 @@ public struct PlannedPaymentsView: View {
     // MARK: Suggestions
 
     private var matchSuggestions: some View {
-        PlannedMatchSuggestionsBanner(model: model, strings: strings)
+        PlannedMatchSuggestionsBanner(model: model, strings: strings, settings: settings)
     }
 
     private var recurringDetection: some View {
@@ -480,7 +594,8 @@ public struct PlannedPaymentsView: View {
     private var table: some View {
         LocalDataTable(
             title: strings.t(.plannedPageTableTitle),
-            subtitle: strings.t(.plannedPageTableSubtitle, ["n": String(model.payments.count)]),
+            // The rows of the current view, so a summary focus (#75) counts what it lists.
+            subtitle: strings.t(.plannedPageTableSubtitle, ["n": String(model.tablePayments.count)]),
             columns: columns, rows: model.visibleRows, totalCount: model.tablePayments.count, query: queryBinding,
             filterValues: { key in PlannedColumn(rawValue: key).map { model.filterValues($0) } ?? [] },
             strings: strings
@@ -524,26 +639,32 @@ public struct PlannedPaymentsView: View {
             LocalDataColumn(
                 key: PlannedColumn.payment.rawValue, title: title(.payment), width: 220, minWidth: 200, flexible: true
             ) { payment in paymentCell(payment) },
-            LocalDataColumn(key: PlannedColumn.amount.rawValue, title: title(.amount), width: 130, minWidth: 60) {
+            LocalDataColumn(
+                key: PlannedColumn.amount.rawValue, title: title(.amount), width: 152, minWidth: 124,
+                alignment: .trailing
+            ) {
                 payment in
                 MoneyText(amount: payment.amount, currency: payment.currency, settings: settings)
                     .fontWeight(.semibold)
             },
-            LocalDataColumn(key: PlannedColumn.dueDate.rawValue, title: title(.dueDate), width: 130, minWidth: 60) {
+            // 150 pt fits the Dutch "Vervaldatum" beside the sort arrow, filter and resize handle.
+            LocalDataColumn(key: PlannedColumn.dueDate.rawValue, title: title(.dueDate), width: 150, minWidth: 60) {
                 payment in
                 PlannedDueBadge(state: model.dueState(payment), strings: strings, format: settings.dateFormat)
             },
             LocalDataColumn(
                 key: PlannedColumn.recurrence.rawValue, title: title(.recurrence), width: 170, minWidth: 60
             ) { payment in recurrenceCell(payment) },
-            LocalDataColumn(key: PlannedColumn.category.rawValue, title: title(.category), width: 160, minWidth: 140) {
+            // 190 pt fits a "FINANCE:INVESTMENTS" chip; the payment column still takes the rest.
+            LocalDataColumn(key: PlannedColumn.category.rawValue, title: title(.category), width: 190, minWidth: 140) {
                 payment in categoryCell(payment)
             },
-            LocalDataColumn(key: PlannedColumn.status.rawValue, title: "", width: 170, minWidth: 60) { payment in
-                statusCell(payment)
+            // 204 pt fits the Dutch "Markeren als betaald" button without truncation.
+            LocalDataColumn(key: PlannedColumn.status.rawValue, title: "", width: 204, minWidth: 152) { payment in
+                statusCell(payment).padding(.trailing, 12)
             },
             LocalDataColumn(
-                key: PlannedColumn.actions.rawValue, title: "", width: 44, minWidth: 44, alignment: .trailing
+                key: PlannedColumn.actions.rawValue, title: "", width: 54, minWidth: 54, alignment: .trailing
             ) { payment in rowMenu(payment) },
         ]
     }
@@ -551,6 +672,7 @@ public struct PlannedPaymentsView: View {
     private func paymentCell(_ payment: PlannedPayment) -> some View {
         VStack(alignment: .leading, spacing: 2) {
             HStack(spacing: 6) {
+                FinancialInspector(shell: shell, source: .payment(payment))
                 Text(payment.name)
                     .fontWeight(.medium)
                     .strikethrough(payment.isStruckThrough)
@@ -579,7 +701,7 @@ public struct PlannedPaymentsView: View {
             }
             if let recipient = payment.recipient, !recipient.isEmpty {
                 Text(verbatim: "→ \(recipient)")
-                    .font(.footnote)
+                    .font(.visionFootnote)
                     .foregroundStyle(theme.secondaryLabel)
                     .lineLimit(1)
             }
@@ -599,20 +721,23 @@ public struct PlannedPaymentsView: View {
                 }
                 if let executed = payment.executedText(strings) {
                     Text(executed)
-                        .font(.footnote)
+                        .font(.visionFootnote)
                         .foregroundStyle(theme.secondaryLabel)
                 }
             }
         } else {
-            Text(payment.recurrenceText(strings))
-                .foregroundStyle(theme.secondaryLabel)
+            HStack(spacing: 6) {
+                Image(systemName: "repeat").imageScale(.small).hidden().accessibilityHidden(true)
+                Text(payment.recurrenceText(strings))
+            }
+            .foregroundStyle(theme.secondaryLabel)
         }
     }
 
     @ViewBuilder
     private func categoryCell(_ payment: PlannedPayment) -> some View {
         if let category = payment.category, !category.isEmpty {
-            VisionBadge(text: category, tone: .outline)
+            VisionBadge(text: CategoryPathText.display(category), tone: .outline)
         } else {
             Text(verbatim: "—")
                 .foregroundStyle(theme.tertiaryLabel)
@@ -776,7 +901,7 @@ struct PlannedHistorySheet: View {
 
     private func headerText(_ key: String) -> some View {
         Text(strings.t(key))
-            .font(.caption.weight(.medium))
+            .font(.visionCaption.weight(.medium))
             .foregroundStyle(theme.secondaryLabel)
             .accessibilityAddTraits(.isHeader)
     }
@@ -795,7 +920,7 @@ struct PlannedHistorySheet: View {
                 Text(entry.title(strings))
                     .lineLimit(1)
                 Text(entry.detail(format: format))
-                    .font(.footnote)
+                    .font(.visionFootnote)
                     .foregroundStyle(theme.secondaryLabel)
                     .lineLimit(1)
             }

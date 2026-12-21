@@ -640,10 +640,16 @@ public final class AccountsModel {
 
     /// The sparkline: up to 100 running balances in the account currency, oldest first.
     public func sparkPoints(_ account: OpenAPI.Account) -> [Decimal] {
-        let points = (ledger ?? []).filter { $0.currency == account.currency }
+        datedSparkPoints(account).map(\.amount)
+    }
+
+    public func datedSparkPoints(_ account: OpenAPI.Account) -> [(date: String, amount: Decimal)] {
+        let rows = (ledger ?? []).lazy.filter { $0.currency == account.currency }
             .prefix(Self.sparklineMaxPoints)
-            .compactMap { $0.runningBalance ?? $0.balance }
-        return Array(points.reversed())
+        return rows.reversed().compactMap { row in
+            guard let amount = row.runningBalance ?? row.balance else { return nil }
+            return (date: row.date, amount: amount)
+        }
     }
 
     /// The sparkline's colour.

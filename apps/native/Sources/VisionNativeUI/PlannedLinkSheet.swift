@@ -9,6 +9,7 @@ struct PlannedLinkSheet: View {
     @Bindable var link: PlannedLinkModel
     let shell: NativeShellModel
     @FocusState private var toleranceFocused: Bool
+    @State private var filtersOpen = false
     @Environment(\.visionTheme) var theme
 
     init(model: PlannedPaymentsModel, link: PlannedLinkModel, shell: NativeShellModel) {
@@ -29,17 +30,78 @@ struct PlannedLinkSheet: View {
                     TextField(strings.t(.plannedPageLinkSearchPlaceholder), text: $link.search)
                         .textFieldStyle(.vision)
                         .accessibilityLabel(strings.t(.plannedPageLinkSearchPlaceholder))
-                    filters
-                    candidates
-                    if let selected = link.selectedTransaction {
-                        Text(strings.t(.plannedPageLinkRecordedOn, ["date": recordedDate(selected)]))
-                            .font(.footnote)
-                            .foregroundStyle(theme.secondaryLabel)
-                            .accessibilityAddTraits(.updatesFrequently)
+                    DisclosureGroup(strings.t(.plannedPageLinkFilters), isExpanded: $filtersOpen) {
+                        filters.padding(.top, 8)
                     }
+                    if !filtersOpen {
+                        let query = link.filters
+                        let details = [
+                            query.bankAccount, query.recipientName,
+                            query.startDate.isEmpty ? "" : strings.t(.importPageStartDate) + " "
+                                + VisionFormat.appDate(query.startDate, format: settings.dateFormat),
+                            query.endDate.isEmpty ? "" : strings.t(.importPageEndDate) + " "
+                                + VisionFormat.appDate(query.endDate, format: settings.dateFormat),
+                            query.matchAmount ? strings.t(.plannedPageLinkMatchAmount) + " ±"
+                                + VisionFormat.plain(query.amountTolerancePct) + "%" : "",
+                            query.active ? strings.t(.plannedPageLinkActiveOnly) : "",
+                            query.uncategorised ? strings.t(.plannedPageLinkUncategorised) : ""
+                        ].filter { !$0.isEmpty }
+                        Text(details.joined(separator: " · ")).font(.visionFootnote).foregroundStyle(theme.secondaryLabel)
+                    }
+                    if link.filters.matchAmount {
+                        Text(strings.t(.plannedPageLinkRangeHint, [
+                            "amount": VisionFormat.decimal(link.amountTolerance, fractionDigits: 2,
+                                locale: settings.numberFormat.locale)
+                        ]))
+                        .font(.visionFootnote).foregroundStyle(theme.secondaryLabel)
+                    }
+                    candidates
                 }
                 .padding(.horizontal, 24)
                 .padding(.vertical, 20)
+            }
+            if link.selectedTransaction == nil && !link.visibleCandidates.isEmpty {
+                Text(strings.t(.plannedLinkChooseMatch))
+                    .font(.visionFootnote)
+                    .foregroundStyle(theme.secondaryLabel)
+                    .padding(.horizontal, 24)
+            }
+            if let selected = link.selectedTransaction {
+                Divider()
+                VisionResponsiveColumns(weights: [1, 1], minimumPageWidth: 480, spacing: 16, loneChildSpans: false) {
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text(link.payment.name).font(.visionCallout.weight(.medium))
+                        if let currency = link.payment.wire.currency {
+                            MoneyText(amount: link.payment.amount, currency: currency, settings: settings)
+                        } else {
+                            unknownAmount(link.payment.amount)
+                        }
+                        if let account = link.payment.wire.bankAccount, !account.isEmpty {
+                            Text(account).font(.visionFootnote).foregroundStyle(theme.secondaryLabel)
+                        }
+                        if !link.payment.dueDate.isEmpty {
+                            Text(strings.t(.plannedPageLinkDueOn, [
+                                "date": VisionFormat.appDate(link.payment.dueDate, format: settings.dateFormat)
+                            ])).font(.visionFootnote).foregroundStyle(theme.secondaryLabel)
+                        }
+                    }.accessibilityElement(children: .combine)
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text(PlannedLinkModel.title(selected, strings: strings)).font(.visionCallout.weight(.medium))
+                        candidateAmount(selected)
+                        if let account = selected.bankAccount, !account.isEmpty {
+                            Text(account).font(.visionFootnote).foregroundStyle(theme.secondaryLabel)
+                        }
+                        Text(strings.t(.plannedPageLinkRecordedOn, ["date": recordedDate(selected)]))
+                            .font(.visionFootnote).foregroundStyle(theme.secondaryLabel)
+                    }.accessibilityElement(children: .combine)
+                }
+                .padding(.horizontal, 24).padding(.vertical, 12)
+                let reasons = matchingFields(selected)
+                if !reasons.isEmpty {
+                    Text(reasons.joined(separator: " · "))
+                        .font(.visionFootnote).foregroundStyle(theme.secondaryLabel)
+                        .padding(.horizontal, 24).padding(.bottom, 10)
+                }
             }
             Divider()
             footer
@@ -52,6 +114,45 @@ struct PlannedLinkSheet: View {
             guard !Task.isCancelled else { return }
             await link.load()
         }
+    }
+
+    @ViewBuilder private func candidateAmount(_ transaction: OpenAPI.Transaction) -> some View {
+        if let currency = transaction.currency {
+            VStack(alignment: .trailing, spacing: 2) {
+                MoneyText(amount: transaction.amount, currency: currency, settings: settings)
+                if let expected = link.payment.wire.currency, currency != expected {
+                    Text(strings.t(.plannedPageLinkOtherCurrency)).font(.visionCaption).foregroundStyle(theme.warning)
+                }
+            }
+        } else {
+            unknownAmount(transaction.amount)
+        }
+    }
+
+    private func unknownAmount(_ amount: Decimal) -> some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text(VisionFormat.decimal(amount, fractionDigits: 2, locale: settings.numberFormat.locale))
+                .monospacedDigit()
+            Text(strings.t(.plannedPageLinkUnknownCurrency)).font(.visionCaption).foregroundStyle(theme.warning)
+        }
+    }
+
+    private func matchingFields(_ transaction: OpenAPI.Transaction) -> [String] {
+        let expected = link.payment.wire
+        var fields: [String] = []
+        if let currency = expected.currency, transaction.currency == currency, transaction.amount == expected.amount {
+            fields.append(strings.t(.plannedPageLinkSameAmount))
+        }
+        if let account = expected.accountId, transaction.accountId == account {
+            fields.append(strings.t(.plannedPageLinkSameAccount))
+        }
+        if let recipient = expected.recipientId, transaction.recipientId == recipient {
+            fields.append(strings.t(.plannedPageLinkSameRecipient))
+        }
+        if transaction.transactionDate == expected.plannedDate {
+            fields.append(strings.t(.plannedPageLinkSameDate))
+        }
+        return fields
     }
 
     // MARK: Header
@@ -79,10 +180,6 @@ struct PlannedLinkSheet: View {
 
     private var filters: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Text(strings.t(.plannedPageLinkFilters).uppercased())
-                .font(.caption.weight(.semibold))
-                .foregroundStyle(theme.secondaryLabel)
-                .accessibilityAddTraits(.isHeader)
             HStack(alignment: .top, spacing: 12) {
                 labeled("importPage.startDate") {
                     VisionDateField(
@@ -115,13 +212,13 @@ struct PlannedLinkSheet: View {
                     .textFieldStyle(.vision)
                     if link.includesLinked {
                         Text(strings.t(.plannedPageLinkIncludesLinked))
-                            .font(.footnote)
+                            .font(.visionFootnote)
                             .foregroundStyle(theme.secondaryLabel)
                             .fixedSize(horizontal: false, vertical: true)
                     }
                 }
             }
-            HStack(spacing: 20) {
+            FlowLayout(spacing: 14) {
                 Toggle(
                     strings.t(.plannedPageLinkUncategorised),
                     isOn: Binding(get: { link.filters.uncategorised }, set: { link.setUncategorised($0) }))
@@ -161,11 +258,16 @@ struct PlannedLinkSheet: View {
 
     private var candidates: some View {
         VStack(alignment: .leading, spacing: 8) {
-            Text(strings.t(.plannedPageLinkCandidates).uppercased())
-                .font(.caption.weight(.semibold))
+            Text(strings.t(.plannedPageLinkCandidates))
+                .font(.visionCaption.weight(.semibold))
                 .foregroundStyle(theme.secondaryLabel)
                 .accessibilityAddTraits(.isHeader)
-            let rows = link.visibleCandidates
+            let suggested = Set(model.suggestions
+                .filter { $0.planned?.id == link.payment.id }
+                .flatMap { $0.candidates ?? [] }
+                .compactMap(\.id))
+            let visible = link.visibleCandidates
+            let rows = visible.filter { suggested.contains($0.id) } + visible.filter { !suggested.contains($0.id) }
             if link.isLoading {
                 placeholder("plannedPage.link.loading")
             } else if rows.isEmpty {
@@ -179,7 +281,7 @@ struct PlannedLinkSheet: View {
                         })
                 ) {
                     ForEach(rows, id: \.id) { transaction in
-                        candidateRow(transaction)
+                        candidateRow(transaction, suggested: suggested.contains(transaction.id))
                             .tag(transaction.id)
                     }
                 }
@@ -190,31 +292,44 @@ struct PlannedLinkSheet: View {
         }
     }
 
-    private func candidateRow(_ transaction: OpenAPI.Transaction) -> some View {
+    private func candidateRow(_ transaction: OpenAPI.Transaction, suggested: Bool) -> some View {
         let isSelected = transaction.id == link.selectedTransactionId
         return HStack(spacing: 12) {
             Image(systemName: isSelected ? "largecircle.fill.circle" : "circle")
-                .foregroundStyle(isSelected ? theme.primary : theme.tertiaryLabel)
+                .foregroundStyle(isSelected ? Color.primary : theme.tertiaryLabel)
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 1) {
-                Text(PlannedLinkModel.title(transaction, strings: strings))
-                    .fontWeight(.medium)
-                    .lineLimit(1)
-                    .truncationMode(.tail)
+                HStack(spacing: 6) {
+                    Text(PlannedLinkModel.title(transaction, strings: strings))
+                        .fontWeight(.medium).lineLimit(1).truncationMode(.tail)
+                    if suggested {
+                        VisionBadge(text: strings.t(.plannedLikelyMatch), tone: .secondary, small: true)
+                    }
+                }
                 let detail = PlannedLinkModel.detail(transaction, format: settings.dateFormat)
                 if !detail.isEmpty {
                     Text(detail)
-                        .font(.footnote)
-                        .foregroundStyle(theme.secondaryLabel)
+                        .font(.visionFootnote)
+                        .foregroundStyle(isSelected ? Color.primary : theme.secondaryLabel)
                         .lineLimit(1)
                         .truncationMode(.tail)
                 }
             }
             Spacer(minLength: 8)
-            MoneyText(
-                amount: transaction.amount, currency: transaction.currency ?? LedgerCurrency.display(settings),
-                settings: settings
-            )
+            Group {
+                if isSelected, let currency = transaction.currency {
+                    // Inherit the system selection foreground while preserving the explicit sign.
+                    VStack(alignment: .trailing, spacing: 2) {
+                        Text(MoneyText.text(transaction.amount, currency: currency, settings: settings, signed: true))
+                            .monospacedDigit()
+                        if let expected = link.payment.wire.currency, currency != expected {
+                            Text(strings.t(.plannedPageLinkOtherCurrency)).font(.visionCaption)
+                        }
+                    }
+                } else {
+                    candidateAmount(transaction)
+                }
+            }
             .fontWeight(.semibold)
         }
         .padding(.vertical, 3)
@@ -269,7 +384,7 @@ struct PlannedLinkSheet: View {
     private func labeled<Content: View>(_ key: String, @ViewBuilder content: () -> Content) -> some View {
         VStack(alignment: .leading, spacing: 6) {
             Text(strings.t(key))
-                .font(.callout.weight(.medium))
+                .font(.visionCallout.weight(.medium))
                 .foregroundStyle(theme.foreground)
             content()
         }

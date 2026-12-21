@@ -3,21 +3,34 @@ import SwiftUI
 import VisionNativeCore
 
 /// `TransactionsTable` in server mode (`VirtualDataTable`): the search field with its
-/// suggestions, Clear all and the column-filter chips, the sortable, filterable and
+/// suggestions, Reset table and the column-filter chips, the sortable, filterable and
 /// resizable header, the rows with their editors and menus, the infinite scroll and the
 /// footer count.
 struct TransactionsTableCard: View {
     let model: TransactionsModel
     let shell: NativeShellModel
+    /// The filter toolbar sits in the search row, with a fixed-width search field, when the card
+    /// is wide enough for both (UI audit #77); otherwise the page shows it above the card.
+    var toolbarInline = false
+    /// The toolbar's one-row width, measured so the inline row is used only when it fits in the
+    /// current language and with the current filter labels.
+    @State private var toolbarIdealWidth: CGFloat = 0
+    @State private var resetWidth: CGFloat = 0
     @State private var widths: [String: CGFloat] = [:]
     @State private var openFilter: String?
     @State private var tableWidth: CGFloat = 1000
     @State private var suggestionsOpen = false
+    /// The row at the top of the list; restored from the model when the page is shown again
+    /// while its rows are kept, so returning from another screen keeps the place (#64).
+    @State private var topRowId: TransactionID?
     @State private var suggestions = TransactionSearchSuggestions(thisYear: 2026)
     @FocusState private var searchFocused: Bool
     @FocusState private var focusedRow: TransactionID?
     /// The header filter button holding keyboard focus; it shows, as a focused web header does.
     @FocusState private var focusedFilter: String?
+    /// The header sort button holding keyboard focus; it shows its arrow and ring (#61).
+    @FocusState private var focusedSort: TransactionColumn?
+    @FocusState private var selectAllFocused: Bool
     @Environment(\.visionTheme) private var theme
 
     private var strings: any Localizing { shell.strings }
@@ -42,6 +55,18 @@ struct TransactionsTableCard: View {
         }
     }
 
+    /// The search field's width beside the inline toolbar, and the card width that fits both.
+    static let inlineSearchWidth: CGFloat = 320
+    static let inlineToolbarMinimumWidth: CGFloat = 1240
+
+    /// The toolbar shares the search row only when its one-row width, the search field and the
+    /// row's insets fit the card; otherwise it sits above the search inside the card.
+    private var inlineFits: Bool {
+        let resetSpace = model.canClearAll ? resetWidth + 8 : 0
+        return toolbarInline && toolbarIdealWidth > 0
+            && toolbarIdealWidth + Self.inlineSearchWidth + resetSpace + 8 + 32 <= tableWidth
+    }
+
     private var card: some View {
         AdminCard(padding: 0) {
             VStack(alignment: .leading, spacing: 0) {
@@ -54,6 +79,11 @@ struct TransactionsTableCard: View {
                     }
                     .padding(.horizontal, 16)
                     .padding(.top, 12)
+                }
+                if toolbarInline && !inlineFits {
+                    TransactionsToolbar(model: model, strings: strings)
+                        .padding(.horizontal, 16)
+                        .padding(.top, 12)
                 }
                 searchBar
                     .zIndex(1)
@@ -75,7 +105,7 @@ struct TransactionsTableCard: View {
                     HStack(spacing: 8) {
                         ProgressView().controlSize(.small)
                         Text(strings.t(.tableLoadingMore))
-                            .font(.footnote)
+                            .font(.visionFootnote)
                             .foregroundStyle(theme.secondaryLabel)
                     }
                     .frame(maxWidth: .infinity)
@@ -83,10 +113,20 @@ struct TransactionsTableCard: View {
                 }
                 Divider()
                 Text(model.footer())
-                    .font(.footnote)
+                    .font(.visionFootnote)
                     .foregroundStyle(theme.secondaryLabel)
                     .padding(.horizontal, 16)
                     .padding(.vertical, 10)
+            }
+        }
+        .background(alignment: .topLeading) {
+            if toolbarInline {
+                TransactionsToolbar(model: model, strings: strings)
+                    .fixedSize()
+                    .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { toolbarIdealWidth = $0 }
+                    .hidden()
+                    .allowsHitTesting(false)
+                    .accessibilityHidden(true)
             }
         }
         .onChange(of: model.focusRequest) { _, request in
@@ -103,13 +143,19 @@ struct TransactionsTableCard: View {
 
     private var searchBar: some View {
         HStack(spacing: 8) {
+            if inlineFits {
+                TransactionsToolbar(model: model, strings: strings)
+                    .frame(minWidth: 0, maxWidth: .infinity)
+            }
             HStack(spacing: 6) {
                 Image(systemName: "magnifyingglass")
+                    .frame(width: 14)
                     .foregroundStyle(theme.tertiaryLabel)
                     .accessibilityHidden(true)
                 TextField(
                     strings.t(.txPageSearchPlaceholder),
-                    text: Binding(get: { model.searchText }, set: { model.searchText = $0 })
+                    text: Binding(get: { model.searchText }, set: { model.searchText = $0 }),
+                    prompt: Text(strings.t(.txPageSearchPlaceholder)).visionPlaceholder(theme: theme)
                 )
                 .textFieldStyle(.plain)
                 .focused($searchFocused)
@@ -128,16 +174,9 @@ struct TransactionsTableCard: View {
                     .accessibilityLabel(strings.t(.ariaClearSearch))
                 }
             }
-            // The web search input: full width, `h-9`, `border-input/70` on `bg-background/80`.
-            .font(.callout)
-            .padding(.horizontal, 12)
-            .frame(maxWidth: .infinity, minHeight: 32)
-            .background(
-                RoundedRectangle(cornerRadius: DesignTokens.Radius.control, style: .continuous)
-                    .fill(Color(token: theme.palette.background, opacity: 0.8)))
-            .overlay(
-                RoundedRectangle(cornerRadius: DesignTokens.Radius.control, style: .continuous)
-                    .strokeBorder(Color(token: theme.palette.input, opacity: 0.7), lineWidth: 1))
+            .font(.visionCallout)
+            .frame(maxWidth: inlineFits ? TransactionsTableCard.inlineSearchWidth : .infinity)
+            .modifier(VisionFieldChromeModifier(isFocused: searchFocused))
             .overlay(alignment: .topLeading) {
                 if suggestionsOpen {
                     TransactionSearchSuggestionsView(
@@ -149,7 +188,7 @@ struct TransactionsTableCard: View {
                         },
                         close: closeSuggestions
                     )
-                    .offset(y: 40)
+                    .offset(y: VisionControlMetrics.fieldHeight + 4)
                 }
             }
             if model.canClearAll {
@@ -157,15 +196,17 @@ struct TransactionsTableCard: View {
                     Task { await model.clearAll() }
                 } label: {
                     HStack(spacing: 6) {
-                        Text(strings.t(.tableClearAll))
+                        Text(strings.t(.txPageResetTable))
                         if model.columnFilters.count > 0 {
                             VisionBadge(text: String(model.columnFilters.count), tone: .primary, small: true)
                         }
                     }
                 }
                 .buttonStyle(.vision(.ghost, size: .sm))
+                .fixedSize()
+                .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { resetWidth = $0 }
             }
-            Spacer(minLength: 0)
+            if !inlineFits { Spacer(minLength: 0) }
         }
         .padding(.horizontal, 16)
         .padding(.vertical, 12)
@@ -185,7 +226,7 @@ struct TransactionsTableCard: View {
     }
 
     private var chips: some View {
-        HStack(spacing: 6) {
+        FlowLayout(spacing: 6) {
             ForEach(model.columnFilters.filters) { filter in
                 let name = TransactionColumn(rawValue: filter.key).map { strings.t($0.headerKey) } ?? filter.key
                 HStack(spacing: 4) {
@@ -204,7 +245,7 @@ struct TransactionsTableCard: View {
                     .visionTooltip(strings.t(.ariaClearNamedFilter, ["name": name]))
                     .accessibilityLabel(strings.t(.ariaClearNamedFilter, ["name": name]))
                 }
-                .font(.footnote.weight(.medium))
+                .font(.visionFootnote.weight(.medium))
                 .foregroundStyle(theme.primary)
                 .padding(.horizontal, 8)
                 .padding(.vertical, 4)
@@ -212,8 +253,8 @@ struct TransactionsTableCard: View {
                     RoundedRectangle(cornerRadius: DesignTokens.Radius.chip)
                         .fill(theme.primary.opacity(0.1)))
             }
-            Spacer(minLength: 0)
         }
+        .frame(maxWidth: .infinity, alignment: .leading)
         .padding(.horizontal, 16)
         .padding(.bottom, 10)
     }
@@ -272,7 +313,7 @@ struct TransactionsTableCard: View {
                 .frame(width: Self.selectWidth, alignment: .leading)
             if isCompact {
                 Text(strings.t(.txPageColRecipient))
-                    .font(.callout.weight(.medium))
+                    .font(.visionCallout.weight(.medium))
                     .foregroundStyle(theme.secondaryLabel)
                     .padding(.vertical, 11)
                     .frame(minWidth: Self.summaryWidth, maxWidth: .infinity, alignment: .leading)
@@ -286,7 +327,7 @@ struct TransactionsTableCard: View {
                         maxWidth: isFlexible(column) ? .infinity : nil, alignment: .leading)
             }
             Text(strings.t(.tableEdit))
-                .font(.callout.weight(.medium))
+                .font(.visionCallout.weight(.medium))
                 .foregroundStyle(theme.secondaryLabel)
                 .frame(width: Self.editWidth, alignment: .center)
                 .accessibilityAddTraits(.isHeader)
@@ -307,6 +348,9 @@ struct TransactionsTableCard: View {
                 .foregroundStyle(all || some ? theme.primary : theme.tertiaryLabel)
         }
         .buttonStyle(.borderless)
+        // It was a Tab stop with no visible focus (UI audit #61).
+        .focused($selectAllFocused)
+        .visionFocusRing(selectAllFocused, cornerRadius: 4)
         .accessibilityLabel(strings.t(.ariaSelectAll))
         .accessibilityAddTraits(.isToggle)
         .accessibilityValue(Text(verbatim: TableAccessibility.checkValue(checked: all, mixed: some, strings: strings)))
@@ -319,43 +363,56 @@ struct TransactionsTableCard: View {
         // the card with its rows.
         HoverTracking { hovered in
             HStack(spacing: 4) {
-                if column.sortable {
+                if column == .amount || column == .runningBalance { Spacer(minLength: 0) }
+                if column.sortable, column == .amount || column == .runningBalance {
+                    // Icons lead in a right-aligned column, so the title ends where its values end (#26).
+                    filterButton(column, title: title, hovered: hovered)
+                    sortButton(column, title: title, hovered: hovered, iconLeading: true)
+                } else if column.sortable {
                     sortButton(column, title: title, hovered: hovered)
                     filterButton(column, title: title, hovered: hovered)
                 } else {
                     Text(title)
-                        .font(.callout.weight(.medium))
+                        .font(.visionCallout.weight(.medium))
                         .foregroundStyle(theme.secondaryLabel)
                         .lineLimit(1)
                         .padding(.vertical, 11)
                         .accessibilityAddTraits(.isHeader)
                 }
-                Spacer(minLength: 0)
+                if column != .amount && column != .runningBalance { Spacer(minLength: 0) }
                 ColumnResizeHandle(label: title, width: widthBinding(column, fitted: fitted))
+                    .padding(.leading, column == .amount || column == .runningBalance ? -4 : 0)
             }
         }
     }
 
-    private func sortButton(_ column: TransactionColumn, title: String, hovered: Bool) -> some View {
+    private func sortButton(
+        _ column: TransactionColumn, title: String, hovered: Bool, iconLeading: Bool = false
+    ) -> some View {
         let active = model.sort?.key == column.rawValue ? model.sort : nil
+        let focused = focusedSort == column
+        let icon = Image(systemName: active.map { $0.ascending ? "arrow.up" : "arrow.down" } ?? "arrow.up.arrow.down")
+            .imageScale(.small)
+            .foregroundStyle(active == nil ? theme.tertiaryLabel : theme.primary)
+            .opacity(active == nil && !hovered && !focused ? 0 : 1)
+            .accessibilityHidden(true)
         return Button {
             Task { await model.toggleSort(column) }
         } label: {
             HStack(spacing: 4) {
+                if iconLeading { icon }
                 Text(title)
-                    .font(.callout.weight(.medium))
+                    .font(.visionCallout.weight(.medium))
                     .lineLimit(1)
-                Image(systemName: active.map { $0.ascending ? "arrow.up" : "arrow.down" } ?? "arrow.up.arrow.down")
-                    .imageScale(.small)
-                    .foregroundStyle(active == nil ? theme.tertiaryLabel : theme.primary)
-                    .opacity(active == nil && !hovered ? 0.5 : 1)
-                    .accessibilityHidden(true)
+                if !iconLeading { icon }
             }
             .foregroundStyle(theme.secondaryLabel)
             .padding(.vertical, 11)
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+        .focused($focusedSort, equals: column)
+        .visionFocusRing(focused, cornerRadius: 4)
         .accessibilityAddTraits(.isHeader)
         .accessibilityValue(Text(verbatim: TableAccessibility.sortValue(ascending: active?.ascending, strings: strings)))
     }
@@ -374,6 +431,7 @@ struct TransactionsTableCard: View {
         .foregroundStyle(hasFilter ? theme.primary : theme.tertiaryLabel)
         .opacity(hasFilter || hovered || openFilter == key || focusedFilter == key ? 1 : 0)
         .focused($focusedFilter, equals: key)
+        .visionFocusRing(focusedFilter == key, cornerRadius: 4)
         .visionTooltip(label)
         .accessibilityLabel(label)
         .popover(
@@ -434,10 +492,24 @@ struct TransactionsTableCard: View {
                             )
                             .equatable()
                             Divider()
+                                .padding(.horizontal, 16)
+                                .opacity(0.65)
                         }
                     }
                 }
+                .scrollTargetLayout()
             }
+            .scrollPosition(id: $topRowId, anchor: .top)
+            .task {
+                // Set after the first layout pass: a lazy stack ignores a position set in
+                // `onAppear`, before its rows exist (#64).
+                let saved = model.returnPlace?.top ?? model.scrollAnchor
+                guard let saved, rows.contains(where: { $0.id == saved }) else { return }
+                try? await Task.sleep(for: .milliseconds(60))
+                guard !Task.isCancelled else { return }
+                topRowId = saved
+            }
+            .onChange(of: topRowId) { _, id in model.scrollAnchor = id }
             .frame(maxHeight: Self.bodyMaxHeight)
         }
     }
@@ -489,6 +561,8 @@ struct TransactionRowView: View, Equatable {
     let isEditing: Bool
     let checked: Bool
     var focusedRow: FocusState<TransactionID?>.Binding
+    @State private var hovered = false
+    @FocusState private var editFocused: Bool
     @Environment(\.visionTheme) private var theme
 
     /// What a row draws from its inputs. The model and shell are the same for every row of a
@@ -549,14 +623,15 @@ struct TransactionRowView: View, Equatable {
                 .frame(width: TransactionsTableCard.editWidth, alignment: .center)
         }
         .padding(.horizontal, 16)
-        // `rowHeight={compact ? 128 : 57}` (TransactionsTable.tsx).
-        .frame(minHeight: compact ? 128 : 57)
+        // Let wrapped notes and inline editors increase the row height when needed.
+        .frame(minHeight: compact ? 84 : 57)
         .background(isSelected ? theme.primary.opacity(0.1) : Color.clear)
         // `TableRow`'s quiet hover band, under the selection fill so a hovered selected row reads
         // a shade stronger than a selected one.
         .rowHoverBand()
         .contentShape(Rectangle())
-        .opacity(row.isActive ? 1 : 0.55)
+        .opacity(row.isActive ? 1 : 0.74)
+        .onHover { hovered = $0 }
         .onTapGesture(count: 2) {
             guard !isEditing else { return }
             model.startEditing(row)
@@ -638,7 +713,7 @@ struct TransactionRowView: View, Equatable {
         case .amount: amountCell
         case .runningBalance:
             if let balance = row.runningBalance {
-                MoneyText(amount: balance, currency: row.displayCurrency, settings: settings, signed: false, colored: false)
+                MoneyText(amount: balance, currency: row.displayCurrency, settings: settings, signed: false, colored: false, alignedCurrency: true)
                     .foregroundStyle(theme.secondaryLabel)
                     // A narrow column shrinks the figure a little, then the pointer shows all of it.
                     .minimumScaleFactor(0.85)
@@ -681,7 +756,7 @@ struct TransactionRowView: View, Equatable {
                     .strikethrough(!row.isActive)
                 if let memo = row.memo, !memo.isEmpty {
                     Text(memo)
-                        .font(.footnote)
+                        .font(.visionFootnote)
                         .foregroundStyle(theme.secondaryLabel)
                         .lineLimit(1)
                 }
@@ -699,7 +774,7 @@ struct TransactionRowView: View, Equatable {
             let uncategorised = row.isUncategorised(labels)
             HStack(spacing: 6) {
                 TransactionCategoryDot(category: row.category(labels), uncategorised: uncategorised)
-                Text(uncategorised ? strings.t(.txPageNeedsCategory) : row.category(labels))
+                Text(uncategorised ? strings.t(.txPageNeedsCategory) : formattedCategory)
                     .lineLimit(1)
                     .foregroundStyle(uncategorised ? theme.secondaryLabel : theme.foreground)
             }
@@ -713,7 +788,7 @@ struct TransactionRowView: View, Equatable {
             }
             if row.tags.count > 3 {
                 Text(verbatim: "+\(row.tags.count - 3)")
-                    .font(.caption)
+                    .font(.visionCaption)
                     .foregroundStyle(theme.secondaryLabel)
             }
         }
@@ -736,10 +811,10 @@ struct TransactionRowView: View, Equatable {
                     .strokeBorder(invalid ? theme.destructive : Color.clear, lineWidth: 1))
             .accessibilityLabel(strings.t(.txPageColAmount))
             .accessibilityValue(Text(verbatim: invalid ? strings.t(.addTxnInvalidAmount) : ""))
-            .onSubmit { Task { await model.saveEditing() } }
+            .onSubmit { saveRow() }
             .onExitCommand { model.cancelEditing() }
         } else {
-            MoneyText(amount: row.amount, currency: row.displayCurrency, settings: settings)
+            MoneyText(amount: row.amount, currency: row.displayCurrency, settings: settings, alignedCurrency: true)
                 .fontWeight(.medium)
                 .strikethrough(!row.isActive)
                 .minimumScaleFactor(0.85)
@@ -752,7 +827,7 @@ struct TransactionRowView: View, Equatable {
             Task { await model.toggleActive(row) }
         } label: {
             Text(row.isActive ? strings.t(.txPageStatusActive) : strings.t(.txPageStatusInactive))
-                .font(.footnote.weight(.medium))
+                .font(.visionFootnote.weight(.medium))
         }
         .buttonStyle(.visionOutline)
         .controlSize(.small)
@@ -769,7 +844,7 @@ struct TransactionRowView: View, Equatable {
                     .filter { !$0.isEmpty }
                     .joined(separator: " · ")
             )
-            .font(.footnote)
+            .font(.visionFootnote)
             .foregroundStyle(theme.secondaryLabel)
             if isEditing {
                 VisionDateField(
@@ -791,12 +866,12 @@ struct TransactionRowView: View, Equatable {
                     .strikethrough(!row.isActive)
                 HStack(spacing: 6) {
                     TransactionCategoryDot(category: row.category(labels), uncategorised: uncategorised)
-                    Text(uncategorised ? strings.t(.txPageNeedsCategory) : row.category(labels))
+                    Text(uncategorised ? strings.t(.txPageNeedsCategory) : formattedCategory)
                         .lineLimit(1)
                 }
                 if let memo = row.memo, !memo.isEmpty {
                     Text(memo)
-                        .font(.footnote)
+                        .font(.visionFootnote)
                         .foregroundStyle(theme.secondaryLabel)
                         .lineLimit(2)
                 }
@@ -805,13 +880,15 @@ struct TransactionRowView: View, Equatable {
         .padding(.vertical, 8)
     }
 
+    private func saveRow() {
+        Task { await model.saveEditing() }
+    }
+
     @ViewBuilder
     private func editCell(label: String) -> some View {
         if isEditing {
             HStack(spacing: 4) {
-                Button {
-                    Task { await model.saveEditing() }
-                } label: {
+                Button(action: saveRow) {
                     Image(systemName: "checkmark")
                 }
                 .buttonStyle(.vision(.ghost, size: .iconXs))
@@ -836,10 +913,16 @@ struct TransactionRowView: View, Equatable {
                 Image(systemName: "pencil")
             }
             .buttonStyle(.vision(.ghost, size: .iconXs))
-            .foregroundStyle(theme.tertiaryLabel)
+            .focused($editFocused)
+            .foregroundStyle(theme.secondaryLabel)
+            .opacity(hovered || editFocused || isSelected || focusedRow.wrappedValue == row.id ? 1 : 0.48)
             .visionTooltip("\(strings.t(.ariaEdit)): \(label)")
             .accessibilityLabel("\(strings.t(.ariaEdit)): \(label)")
         }
+    }
+
+    private var formattedCategory: String {
+        CategoryPathText.display(row.category(labels))
     }
 
     // MARK: Context menu

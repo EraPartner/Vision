@@ -20,7 +20,7 @@ public struct AnalysisWorkbenchView: View {
     public var body: some View {
         VStack(alignment: .leading, spacing: 20) {
             if model.sourceStale {
-                Text(t("sourceStale")).font(.callout).foregroundStyle(theme.warning)
+                Text(t("sourceStale")).font(.visionCallout).foregroundStyle(theme.warning)
             }
             VStack(alignment: .leading, spacing: 14) {
                 Text(strings.t(.analysisWorkflowPrepare)).font(Font.visionTitle3).accessibilityAddTraits(.isHeader)
@@ -55,7 +55,7 @@ public struct AnalysisWorkbenchView: View {
             }.id("analysis-prepare")
             VStack(alignment: .leading, spacing: 14) {
                 Text(strings.t(.analysisWorkflowCalculate)).font(Font.visionTitle3).accessibilityAddTraits(.isHeader)
-                if !model.complete { Text(t("complete")).font(.callout).foregroundStyle(theme.secondaryLabel) }
+                if !model.complete { Text(t("complete")).font(.visionCallout).foregroundStyle(theme.secondaryLabel) }
                 if let error = model.error { Text(error).foregroundStyle(theme.destructive).textSelection(.enabled) }
                 AnalysisPanel {
                     DisclosureGroup(t("formulas"), isExpanded: $formulasOpen) {
@@ -136,7 +136,7 @@ struct AnalysisWorkbenchPicker: View {
                 label: title)
         } else {
             VStack(alignment: .leading, spacing: 4) {
-                Text(title).font(.callout)
+                Text(title).font(.visionCallout)
                 VisionSelect(
                     selection: $value,
                     options: entries.map { VisionSelectOption(value: $0.value, title: $0.title) },
@@ -151,7 +151,7 @@ struct AnalysisWorkbenchTextField: View {
     let shell: NativeShellModel
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
-            Text(shell.strings.t("analysis.ext.workbench." + key)).font(.callout)
+            Text(shell.strings.t("analysis.ext.workbench." + key)).font(.visionCallout)
             TextField(shell.strings.t("analysis.ext.workbench." + key), text: $value).textFieldStyle(.vision)
         }
     }
@@ -163,7 +163,7 @@ struct AnalysisWorkbenchColumnChecks: View {
     let shell: NativeShellModel
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
-            Text(shell.strings.t("analysis.ext.workbench." + key)).font(.callout)
+            Text(shell.strings.t("analysis.ext.workbench." + key)).font(.visionCallout)
             ViewThatFits(in: .horizontal) {
                 HStack { choices }
                 VStack(alignment: .leading) { choices }

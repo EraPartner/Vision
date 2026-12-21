@@ -51,14 +51,16 @@ struct SavedChartsView: View {
                 Text(strings.t(.customChartTab)).font(Font.visionTitle3).accessibilityAddTraits(.isHeader)
                 if !model.charts.isEmpty {
                     Text(strings.tc("customChart.savedCount", model.charts.count))
-                        .font(.footnote).foregroundStyle(theme.secondaryLabel)
+                        .font(.visionFootnote).foregroundStyle(theme.secondaryLabel)
                 }
             }
             Spacer()
-            Button { model.begin() } label: {
-                Label(strings.t(.customChartNewChart), systemImage: "plus")
+            if !model.charts.isEmpty {
+                Button { model.begin() } label: {
+                    Label(strings.t(.customChartNewChart), systemImage: "plus")
+                }
+                .buttonStyle(.visionPrimary).controlSize(.small)
             }
-            .buttonStyle(.visionPrimary).controlSize(.small)
         }
     }
     /// The empty card: icon, title, description and a primary "create your first chart" button.
@@ -170,12 +172,12 @@ struct CustomChartPlot: View {
                         "customChart.historicalFxFallback",
                         ["currencies": dataset.fallbackCurrencies.isEmpty ? "—" : dataset.fallbackCurrencies.map(\.rawValue).joined(separator: ", ")]
                     )
-                ).font(.caption).foregroundStyle(theme.warning)
+                ).font(.visionCaption).foregroundStyle(theme.warning)
             }
             // No stored rate at all: left out, never added 1:1 (ADR-216).
             if dataset.unconvertedCount > 0 {
                 Text(strings.tc("common.fxUnavailableTransactions", dataset.unconvertedCount))
-                    .font(.footnote).foregroundStyle(theme.warning)
+                    .font(.visionFootnote).foregroundStyle(theme.warning)
             }
             if dataset.entities.isEmpty {
                 // CustomChart's empty body: a compact EmptyState (TrendingUp) centred in `h-[300px]`
@@ -240,7 +242,7 @@ struct CustomChartBuilderSheet: View {
                             TextField(strings.t(.customChartBuilderName), text: binding(\.name)).textFieldStyle(
                                 .vision)
                             if draft.nameIsReserved {
-                                Text(strings.t(.customChartBuilderNameReserved)).font(.footnote)
+                                Text(strings.t(.customChartBuilderNameReserved)).font(.visionFootnote)
                                     .foregroundStyle(theme.destructive)
                             }
                         }
@@ -319,7 +321,7 @@ struct CustomChartBuilderSheet: View {
     }
     /// The web `Label`: `type-body font-medium text-label-primary` above its control.
     private func fieldLabel(_ key: String) -> some View {
-        Text(strings.t(key)).font(.body.weight(.medium)).foregroundStyle(theme.foreground)
+        Text(strings.t(key)).font(.visionBody.weight(.medium)).foregroundStyle(theme.foreground)
     }
     private var categoryOptions: [ChartPickerOption<CategoryID>] {
         snapshot.categories(metric: .absolute).compactMap { row in
@@ -345,13 +347,13 @@ struct CustomChartBuilderSheet: View {
     ) -> some View {
         VStack(alignment: .leading, spacing: 8) {
             HStack {
-                Text(strings.t(title)).font(.body.weight(.medium)).foregroundStyle(theme.foreground)
+                Text(strings.t(title)).font(.visionBody.weight(.medium)).foregroundStyle(theme.foreground)
                 Spacer()
                 Toggle(strings.t(allKey), isOn: all).toggleStyle(.visionSwitch)
-                    .font(.footnote).foregroundStyle(theme.secondaryLabel)
+                    .font(.visionFootnote).foregroundStyle(theme.secondaryLabel)
             }
             if all.wrappedValue {
-                Text(strings.t(.customChartAllHint)).font(.footnote).foregroundStyle(theme.secondaryLabel)
+                Text(strings.t(.customChartAllHint)).font(.visionFootnote).foregroundStyle(theme.secondaryLabel)
             } else {
                 ChartEntityPicker(title: strings.t(addKey), options: options, selection: selected, strings: strings)
                 ScrollView(.horizontal) {
@@ -390,12 +392,15 @@ private struct ChartEntityPicker<ID: Hashable>: View {
         Button {
             isOpen.toggle()
         } label: {
-            HStack(spacing: 6) {
-                Image(systemName: "plus").font(.caption)
-                Text(title)
-                Spacer(minLength: 8)
-                Image(systemName: "chevron.up.chevron.down").font(.caption).opacity(0.5)
-            }.font(.body).foregroundStyle(theme.secondaryLabel).frame(maxWidth: .infinity)
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: 6) {
+                    Image(systemName: "plus").font(.visionCaption)
+                    Text(title).fixedSize()
+                    Spacer(minLength: 8)
+                    Image(systemName: "chevron.up.chevron.down").font(.visionCaption).opacity(0.5)
+                }
+                Text(title).font(.visionFootnote).frame(maxWidth: .infinity, alignment: .leading)
+            }.font(.visionBody).foregroundStyle(theme.secondaryLabel).frame(maxWidth: .infinity)
         }.buttonStyle(.visionOutline).accessibilityLabel(title)
             .popover(isPresented: $isOpen) {
                 VStack(alignment: .leading, spacing: 8) {

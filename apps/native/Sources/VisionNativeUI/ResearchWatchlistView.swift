@@ -13,15 +13,18 @@ public struct ResearchWatchlistView: View {
     private var strings: any Localizing { shell.strings }
     public var body: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: 20) {
+            VStack(alignment: .leading, spacing: VisionPageLayout.spacing) {
                 VisionPageHeader(
                     title: strings.t(.watchlistTitle), subtitle: strings.t(.watchlistSubtitle), symbol: "scope"
                 ) {
                     addButton
                 }
-                if model.quotesUnavailable, !(model.page?.items.isEmpty ?? true) {
-                    Label(strings.t(.watchlistQuotesOffline), systemImage: "wifi.slash")
-                        .font(.callout).foregroundStyle(theme.warning)
+                if let items = model.page?.items, !items.isEmpty {
+                    ResearchQuoteStatus(
+                        received: nil, online: model.isOnline, loading: model.isQuotesLoading,
+                        failed: model.quotesError != nil,
+                        missing: items.contains { item in item.symbol.flatMap { model.quotes[$0]?.price } == nil },
+                        strings: strings)
                 }
                 if model.error != nil {
                     ResearchCard {
@@ -54,7 +57,7 @@ public struct ResearchWatchlistView: View {
                             .visionCardBackground()
                     }
                 }
-            }.padding(VisionPageLayout.padding).frame(maxWidth: .infinity, alignment: .leading)
+            }.visionPageContent()
         }
         .visionDialog(
             isPresented: Binding(get: { model.add.isPresented }, set: { if !$0 { model.add.close() } }),
@@ -115,19 +118,22 @@ private struct ResearchWatchlistRow: View {
         HStack(alignment: .top, spacing: 14) {
             VisionSymbol(
                 item.assetClass == "crypto"
-                    ? "bitcoinsign.circle" : item.assetClass == "metals" ? VisionSymbol.goldBar : "chart.line.uptrend.xyaxis",
+                    ? "hexagon" : item.assetClass == "metals" ? VisionSymbol.goldBar : "chart.line.uptrend.xyaxis",
                 size: 13
             )
             .foregroundStyle(theme.secondaryLabel).frame(width: 24).padding(.top, 4).accessibilityHidden(true)
             ViewThatFits(in: .horizontal) {
                 HStack(alignment: .top, spacing: 20) {
                     identity.frame(minWidth: 240, maxWidth: .infinity, alignment: .leading)
-                    prices
+                    prices(.trailing).frame(minWidth: 180, alignment: .trailing)
                 }
+                // Stacked, the block fills the row and its prices align with the name: without
+                // the frame the row shrank to its text and sat centred (#17).
                 VStack(alignment: .leading, spacing: 12) {
                     identity
-                    prices
+                    prices(.leading)
                 }
+                .frame(maxWidth: .infinity, alignment: .leading)
             }
             HStack(spacing: 5) {
                 Button {
@@ -163,14 +169,19 @@ private struct ResearchWatchlistRow: View {
         VStack(alignment: .leading, spacing: 6) {
             HStack(alignment: .firstTextBaseline, spacing: 8) {
                 if let symbol = item.symbol, !symbol.isEmpty {
-                    Button(ResearchWatchlistUI.name(item), action: lookup).buttonStyle(.visionLink).font(.headline)
-                        .multilineTextAlignment(.leading)
-                    VisionBadge(text: symbol, tone: .outline, small: true, monospaced: true)
+                    Button(action: lookup) {
+                        VStack(alignment: .leading, spacing: 3) {
+                            Text(symbol).font(.visionBody.monospaced().weight(.semibold))
+                            if symbol != ResearchWatchlistUI.name(item) {
+                                Text(ResearchWatchlistUI.name(item)).font(.visionFootnote).foregroundStyle(theme.secondaryLabel)
+                            }
+                        }
+                    }.buttonStyle(.visionLink).multilineTextAlignment(.leading)
                 } else {
                     Text(ResearchWatchlistUI.name(item)).font(.headline)
                 }
             }
-            Text(assetClassLabel(item.assetClass)).font(.caption).foregroundStyle(theme.secondaryLabel)
+            Text(assetClassLabel(item.assetClass)).font(.visionCaption).foregroundStyle(theme.secondaryLabel)
             if let value = metric?.sinceAddedPercent {
                 HStack(spacing: 6) {
                     Text(
@@ -179,27 +190,33 @@ private struct ResearchWatchlistRow: View {
                             ["date": VisionFormat.appDate(item.createdAt, format: shell.settings.dateFormat)]))
                     DeltaPill(
                         value, label: (value > 0 ? "+" : "") + ResearchWatchlistUI.percent(value, digits: 1, shell: shell))
-                }.font(.caption)
+                }.font(.visionCaption)
             }
             if let notes = item.notes, !notes.isEmpty {
-                Text(notes).font(.caption).foregroundStyle(theme.secondaryLabel).fixedSize(
+                Text(notes).font(.visionCaption).foregroundStyle(theme.secondaryLabel).fixedSize(
                     horizontal: false, vertical: true)
             }
         }
     }
-    private var prices: some View {
-        VStack(alignment: .leading, spacing: 5) {
-            if let price = item.symbol.flatMap({ model.quotes[$0]?.price }) {
-                Text(ResearchWatchlistUI.money(price, currency: item.currency, shell: shell)).monospacedDigit()
+    private func prices(_ alignment: HorizontalAlignment) -> some View {
+        VStack(alignment: alignment, spacing: 5) {
+            if let quote = item.symbol.flatMap({ model.quotes[$0] }), let price = quote.price {
+                Text(ResearchMarketDisplay.money(price, currency: quote.currency, shell: shell)).font(.headline).monospacedDigit()
+                ResearchQuoteContext(quote: quote, shell: shell, showSession: !model.quotesUnavailable)
             } else {
-                Text(strings.t(.watchlistQuoteUnavailable)).font(.callout).foregroundStyle(theme.secondaryLabel)
+                Text("—").font(.visionCallout).foregroundStyle(theme.secondaryLabel)
+                    .accessibilityLabel(strings.t(.watchlistQuoteUnavailable))
             }
             Text(
                 strings.t(.watchlistTargetPrice) + " "
                     + ResearchWatchlistUI.money(item.targetPrice, currency: item.currency, shell: shell)
             )
-            .font(.footnote).monospacedDigit()
-            if metric?.isAtOrBelowTarget == true {
+            .font(.visionFootnote).monospacedDigit().foregroundStyle(theme.secondaryLabel)
+            if let percent = metric?.absoluteDistancePercent, let signed = metric?.distancePercent, signed < 0 {
+                Label(ResearchWatchlistUI.percent(percent, digits: 1, shell: shell) + " "
+                    + strings.t(.watchlistChartBelowTarget), systemImage: "checkmark")
+                    .font(.visionCaption.weight(.medium)).foregroundStyle(theme.success)
+            } else if metric?.isAtOrBelowTarget == true {
                 Label(strings.t(.watchlistAtTargetShort), systemImage: "checkmark").font(.caption2.weight(.medium))
                     .foregroundStyle(theme.success).padding(.horizontal, 6).padding(.vertical, 1)
                     .background(Capsule().fill(theme.success.opacity(0.15)))

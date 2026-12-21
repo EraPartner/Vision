@@ -5,6 +5,18 @@ import Testing
 
 @Suite("Research Watchlist request scopes and drafts")
 @MainActor struct ResearchWatchlistTests {
+    @Test func quotedRowsShowTargetDistanceWithoutAnAddedPrice() async throws {
+        let transport = WatchlistTransport()
+        await transport.useDollarTargets()
+        let model = ResearchWatchlistModel(
+            service: APIClient(baseURL: { URL(string: "https://fixture.invalid") }, transport: transport))
+        await model.load()
+        #expect(model.quotes["AAA"]?.price == 150)
+        #expect(model.metrics[1]?.distancePercent == -25)
+        #expect(model.metrics[2]?.distancePercent == 25)
+        #expect(model.metrics[1]?.sinceAddedPercent == nil)
+    }
+
     @Test func preservesAPIOrderAndConsumesAuthoritativeMetricsWithoutCurrencyConversion() async throws {
         let transport = WatchlistTransport()
         let model = ResearchWatchlistModel(service: client(transport))
@@ -335,6 +347,7 @@ import Testing
         await gate.release()
         await first.value
         #expect(!model.quotes.isEmpty && model.quotesError == nil && !model.isQuotesLoading)
+        #expect(Set(model.metrics.keys) == [1, 2])
     }
 
     @Test func failedFirstQuoteFetchIsRetriedByTheNextLoadOfTheSameSymbols() async throws {
@@ -405,6 +418,13 @@ private actor WatchlistTransport: APITransport {
     private(set) var patchBody: TaxValue?
     private(set) var createBody: TaxValue?
     private var items = [watchlistItem(2, "BBB", target: 90), watchlistItem(1, "AAA", target: 100)]
+    func useDollarTargets() {
+        items = [watchlistItem(1, "AAA", target: 200), watchlistItem(2, "BBB", target: 100)]
+        for index in items.indices {
+            items[index]["currency"] = .string("USD")
+            items[index]["added_price"] = .null
+        }
+    }
     private var quotesFail = false, listFail = false, loseCreate = false
     private var quoteGate: WatchlistGate?, chartGate: WatchlistGate?, writeGate: WatchlistGate?,
         listGate: WatchlistGate?

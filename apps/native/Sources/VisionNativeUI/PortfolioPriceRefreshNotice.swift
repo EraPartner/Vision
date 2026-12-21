@@ -26,7 +26,7 @@ struct PortfolioPriceRefreshNotice: View {
                 VStack(alignment: .leading, spacing: 2) {
                     Label(title, systemImage: symbol(notice))
                     if let detail {
-                        Text(detail).font(.footnote).foregroundStyle(theme.secondaryLabel).lineLimit(3)
+                        Text(detail).font(.visionFootnote).foregroundStyle(theme.secondaryLabel).lineLimit(3)
                     }
                 }
                 .padding(.horizontal, 14)

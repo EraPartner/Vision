@@ -3,6 +3,18 @@ import Observation
 
 @MainActor @Observable
 public final class NetWorthModel {
+    public struct Records: Sendable {
+        public let accounts: [OpenAPI.Account]
+        public let portfolio: PortfolioSummaryData?
+    }
+
+    /// Supplemental records are intentionally separate from the displayed breakdown.
+    public func inspectionRecords(currency: CurrencyCode) async -> Records? {
+        guard let source = service as? any PortfolioService,
+            let accounts = try? await source.portfolioAccounts(), !Task.isCancelled else { return nil }
+        let portfolio = try? await source.portfolioSummary(currency: currency, includeArchived: true)
+        return Records(accounts: accounts, portfolio: portfolio)
+    }
     public private(set) var data: OpenAPI.NetWorthResponse?
     public private(set) var accountRows: [NetWorthAccountRow]?
     /// The server's sum of the row totals, shown as the displayed total of the breakdown.

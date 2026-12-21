@@ -7,6 +7,7 @@ public struct ResearchMarketLookupView: View {
     let shell: NativeShellModel
     @Environment(\.visionTheme) private var theme
     @Environment(\.scenePhase) private var scenePhase
+    @State private var retrying = false
     public init(model: ResearchMarketLookupModel, watchlistAdd: ResearchWatchlistAddModel, shell: NativeShellModel) {
         self.model = model
         self.watchlistAdd = watchlistAdd
@@ -42,40 +43,60 @@ public struct ResearchMarketLookupView: View {
                     autoFocus: true, shell: shell
                 ) { item in
                     if let symbol = item.symbol { shell.navigate(to: .researchMarketLookup(model.selectSymbol(symbol))) }
-                }
+                }.frame(maxWidth: 760, alignment: .leading).zIndex(model.search.isOpen ? 1 : 0)
                 if let symbol = model.state.symbol {
                     ResearchCard {
-                        if model.isQuoteFetching || model.isResolvingProvider {
+                        let quoteFailed = model.errors[model.isProviderAsset ? "chart" : "quote"] != nil
+                        if !model.isResolvingProvider {
+                            ResearchQuoteStatus(
+                                received: model.quote?.price == nil || model.isProviderAsset ? nil : model.quoteReceived,
+                                online: model.isOnline, loading: model.isQuoteFetching, failed: quoteFailed,
+                                missing: model.quote != nil && model.quote?.price == nil, strings: strings)
+                            if quoteFailed && model.isOnline && !model.isQuoteFetching {
+                                retryButton
+                            }
+                        }
+                        if model.isResolvingProvider {
                             ProgressView().frame(maxWidth: .infinity).frame(height: 130)
                         } else if let quote = model.quote {
                             quoteHero(quote)
-                        } else {
+                        } else if !model.isQuoteFetching && !quoteFailed && model.isOnline {
                             Text(strings.t(.marketNoQuote, ["symbol": symbol])).foregroundStyle(theme.secondaryLabel)
                                 .padding(.vertical, 30).frame(maxWidth: .infinity)
                         }
                     }
                     ResearchCard {
-                        HStack {
-                            Text(strings.t(.marketPriceChart)).font(.researchCardTitle)
-                            Spacer()
-                            VisionSegmentedControl(
-                                selection: Binding(
-                                    get: { model.state.range.range },
-                                    set: { shell.replace(with: .researchMarketLookup(model.selectRange($0))) }),
-                                values: ResearchRangeOption.lookup.map(\.range),
-                                title: { strings.t("research.range." + $0) }
-                            ).accessibilityLabel(strings.t(.marketPriceChart)).frame(maxWidth: 510)
+                        ViewThatFits(in: .horizontal) {
+                            HStack {
+                                Text(strings.t(.marketPriceChart)).font(.researchCardTitle).fixedSize()
+                                Spacer()
+                                rangePicker.fixedSize(horizontal: true, vertical: false)
+                            }
+                            VStack(alignment: .leading, spacing: 10) {
+                                Text(strings.t(.marketPriceChart)).font(.researchCardTitle)
+                                rangePicker
+                            }
+                        }
+                        if model.errors["chart"] != nil && !model.isChartFetching && !model.isProviderAsset && model.isOnline {
+                            Label(strings.t(.marketChartRefreshFailed), systemImage: "exclamationmark.triangle")
+                                .font(.visionFootnote).foregroundStyle(theme.warning)
+                            retryButton
                         }
                         if model.isChartFetching || model.isResolvingProvider {
-                            ProgressView().frame(maxWidth: .infinity).frame(height: 320)
-                        } else if let chart = model.chart, !chart.points.isEmpty {
+                            ProgressView(strings.t(.commonLoading)).controlSize(.small)
+                                .frame(maxWidth: .infinity).padding(.vertical, model.chart == nil ? 24 : 0)
+                        }
+                        if let chart = model.chart, let latest = chart.points.last(where: { $0.close != nil }) {
+                            Text(strings.t(.marketLastChartDate, [
+                                "date": ResearchCompareStyle.dateLabel(latest.time, settings: shell.settings),
+                            ]))
+                            .font(.visionFootnote).foregroundStyle(theme.secondaryLabel)
                             ResearchMarketChartView(
                                 data: chart, range: model.state.range.range, positive: (model.quote?.change ?? 0) >= 0,
                                 showsVolume: !model.isProviderAsset, shell: shell)
-                        } else {
-                            Text(strings.t(.marketNoChartData)).foregroundStyle(theme.secondaryLabel).frame(
-                                maxWidth: .infinity
-                            ).frame(height: 320)
+                        } else if !model.isChartFetching && !model.isResolvingProvider && model.errors["chart"] == nil {
+                            Label(strings.t(.marketNoChartData), systemImage: "chart.xyaxis.line")
+                                .foregroundStyle(theme.secondaryLabel).frame(maxWidth: .infinity).padding(.vertical, 24)
                         }
                     }
                     if !model.isProviderAsset {
@@ -91,30 +112,28 @@ public struct ResearchMarketLookupView: View {
                                     VisionSegmentOption(value: ResearchLookupTab.news, title: strings.t(.marketLatestNews)),
                                 ]
                             ).accessibilityLabel(strings.t(.researchDetails)).frame(maxWidth: 500)
-                            if model.isDetailFetching
-                                && (model.state.tab == .analyst
-                                    ? model.analyst == nil
-                                    : model.state.tab == .news ? model.news == nil : model.fundamentals == nil)
-                            {
-                                ProgressView().frame(maxWidth: .infinity).frame(height: 180)
-                            } else if model.state.tab == .analyst {
-                                ResearchMarketAnalystView(model: model, shell: shell)
-                            } else if model.state.tab == .news {
-                                ResearchMarketNewsView(snapshot: model.news, shell: shell)
-                            } else {
-                                ResearchMarketFundamentalsView(snapshot: model.fundamentals, shell: shell)
+                            if model.isDetailFetching {
+                                ProgressView(strings.t(.commonLoading)).controlSize(.small)
+                            } else if model.errors[model.state.tab.rawValue] != nil {
+                                Label(strings.t(.researchUnavailable), systemImage: "exclamationmark.triangle")
+                                    .font(.visionFootnote).foregroundStyle(theme.warning)
+                                if model.isOnline { retryButton }
+                            }
+                            switch model.state.tab {
+                            case .analyst:
+                                if model.analyst != nil { ResearchMarketAnalystView(model: model, shell: shell) }
+                            case .news:
+                                if let news = model.news { ResearchMarketNewsView(snapshot: news, shell: shell) }
+                            case .fundamentals:
+                                if let data = model.fundamentals { ResearchMarketFundamentalsView(snapshot: data, shell: shell) }
                             }
                         }
                     }
-                } else {
-                    ResearchCard {
-                        VisionEmptyState(
-                            symbol: "magnifyingglass", title: strings.t(.marketSearchTicker),
-                            description: strings.t(.marketSearchHint)
-                        ) {}.padding(.vertical, 50)
-                    }
+                } else if !model.isOnline {
+                    Label(strings.t(.researchQuotesOffline), systemImage: "wifi.slash")
+                        .font(.visionCallout).foregroundStyle(theme.secondaryLabel)
                 }
-            }.padding(VisionPageLayout.padding).frame(maxWidth: .infinity, alignment: .leading)
+            }.visionPageContent(maxWidth: VisionPageLayout.dashboardWidth)
         }
         .overlay(alignment: .bottom) {
             NoticeBanner(notice: watchlistAdd.notice ?? actionNotice, strings: strings) {
@@ -166,6 +185,33 @@ public struct ResearchMarketLookupView: View {
             ResearchWatchlistAddSheet(model: watchlistAdd, shell: shell)
         }
     }
+    private func rangeLabel(_ range: String) -> String {
+        strings.t("research.range." + range)
+    }
+
+    private var rangePicker: some View {
+        VisionSegmentedControl(
+            selection: Binding(
+                get: { model.state.range.range },
+                set: { shell.replace(with: .researchMarketLookup(model.selectRange($0))) }),
+            values: ResearchRangeOption.lookup.map(\.range),
+            title: { rangeLabel($0) }
+        ).accessibilityLabel(strings.t(.marketPriceChart)).frame(maxWidth: 510)
+    }
+
+    private var retryButton: some View {
+        Button(strings.t(.commonRetry)) {
+            guard !retrying else { return }
+            retrying = true
+            Task {
+                defer { retrying = false }
+                await model.retryFailedReads()
+            }
+        }
+        .buttonStyle(.vision(.outline, size: .sm))
+        .disabled(retrying || model.isQuoteFetching || model.isChartFetching || model.isDetailFetching)
+    }
+
     private var actionNotice: ScreenNotice? {
         guard !model.action.globalNoticesAttached else { return nil }
         guard let notice = model.action.notice else { return nil }
@@ -183,33 +229,51 @@ public struct ResearchMarketLookupView: View {
         }.buttonStyle(.visionPrimary)
     }
     private func quoteHero(_ quote: ResearchQuote) -> some View {
-        HStack(alignment: .top, spacing: 16) {
+        VisionResponsiveColumns(weights: [3, 2], minimumPageWidth: 570, spacing: 16) {
             VStack(alignment: .leading, spacing: 2) {
-                HStack(spacing: 8) {
+                FlowLayout(spacing: 8) {
                     Text(quote.symbol).font(Font.visionTitle1).accessibilityAddTraits(
                         .isHeader)
                     if let type = quote.type, !type.isEmpty { VisionBadge(text: type, tone: .secondary, small: true) }
                     if let exchange = quote.exchange {
-                        Text(exchange).font(.footnote).foregroundStyle(theme.secondaryLabel)
+                        Text(exchange).font(.visionFootnote).foregroundStyle(theme.secondaryLabel)
                     }
                 }
                 if let name = quote.name { Text(name).foregroundStyle(theme.secondaryLabel) }
-                HStack(alignment: .firstTextBaseline, spacing: 12) {
+                FlowLayout(spacing: 12) {
                     if let price = quote.price {
                         Text(ResearchMarketDisplay.money(price, currency: quote.currency, shell: shell, digits: 2))
                             .font(.visionLargeTitle.monospacedDigit())
+                    } else {
+                        Text(verbatim: "—").font(.visionLargeTitle).foregroundStyle(theme.secondaryLabel)
+                            .accessibilityLabel(strings.t(.researchUnavailable))
                     }
                     let changeLabel = quoteChangeLabel(quote)
                     if !changeLabel.isEmpty {
                         DeltaPill(quote.changePercent ?? quote.change ?? 0, label: changeLabel)
                     }
                 }.padding(.top, 14)
+                ResearchQuoteContext(
+                    quote: quote, shell: shell, showSession: model.isOnline && model.errors["quote"] == nil,
+                    showSparkline: model.chart?.currency != quote.currency)
             }
-            Spacer(minLength: 0)
-            if !model.isProviderAsset {
-                Label(strings.t(.marketAutoRefresh), systemImage: "clock").font(.footnote)
-                    .foregroundStyle(theme.secondaryLabel)
+            VStack(alignment: .trailing, spacing: 6) {
+                if let chart = model.chart, chart.currency == quote.currency {
+                    let closes = chart.points.compactMap(\.close)
+                    if closes.count > 1 {
+                        AccountSparkline(points: closes, trend: AccountsModel.trend(closes))
+                            .frame(maxWidth: 150).frame(height: 36)
+                            .accessibilityHidden(true)
+                        Text(rangeLabel(model.state.range.range))
+                            .font(.visionCaption).foregroundStyle(theme.secondaryLabel)
+                    }
+                }
+                if !model.isProviderAsset && model.isOnline && model.errors["quote"] == nil && quote.price != nil {
+                    Label(strings.t(.marketAutoRefresh), systemImage: "clock").font(.visionFootnote)
+                        .foregroundStyle(theme.secondaryLabel)
+                }
             }
+            .frame(maxWidth: .infinity, alignment: .trailing)
         }
     }
     private func quoteChangeLabel(_ quote: ResearchQuote) -> String {
@@ -273,11 +337,20 @@ public struct ResearchMarketLookupView: View {
     /// every row but the last of its list.
     private func metric(_ key: String, _ value: String?, last: Bool = false) -> some View {
         VStack(spacing: 0) {
-            HStack {
-                Text(strings.t(key)).foregroundStyle(theme.secondaryLabel)
-                Spacer()
-                Text(value ?? "—").monospacedDigit().foregroundStyle(theme.foreground)
+            ViewThatFits(in: .horizontal) {
+                HStack {
+                    Text(strings.t(key)).foregroundStyle(theme.secondaryLabel).fixedSize()
+                    Spacer()
+                    Text(value ?? "—").monospacedDigit().foregroundStyle(theme.foreground).fixedSize()
+                }
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(strings.t(key)).foregroundStyle(theme.secondaryLabel)
+                    Text(value ?? "—").monospacedDigit().foregroundStyle(theme.foreground)
+                }.frame(maxWidth: .infinity, alignment: .leading)
             }
+            .accessibilityElement(children: .combine)
+            .accessibilityLabel(strings.t(key))
+            .accessibilityValue(value ?? strings.t(.researchUnavailable))
             .padding(.horizontal, 16).padding(.vertical, 10).frame(minHeight: 40)
             if !last { VisionListDivider() }
         }

@@ -128,6 +128,11 @@ nonisolated public struct VisionDialogMetrics: Equatable, Sendable {
         case fitContent
         /// A fixed share of the window height (`h-[82vh]` for the settings dialog).
         case fraction(Double)
+        /// For a panel that lays out its own header, scroll area and footer: as tall as the content
+        /// needs and never taller than `Overlay.dialogMaxHeightFraction` of the window. The content's
+        /// scroll area caps itself at its content's height (`visionDialogScrollArea`), so a short
+        /// form leaves no empty band above the footer (#310) and a long one scrolls between them.
+        case selfScrolling
     }
 
     /// The widest the panel grows; it shrinks to the window less a margin on each side. `nil` lets
@@ -222,6 +227,10 @@ public struct VisionGlassDialog<Content: View>: View {
             stack
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
                 .frame(width: width, height: available.height * CGFloat(share))
+        case .selfScrolling:
+            VisionDialogHeightCap(limit: maxHeight) {
+                stack.frame(width: width, alignment: .topLeading)
+            }
         case .fitContent:
             if let width {
                 ScrollView {
@@ -243,6 +252,39 @@ public struct VisionGlassDialog<Content: View>: View {
                 ) { stack }
             }
         }
+    }
+}
+
+/// Proposes `limit` to its content and takes the height the content returns, never more: a plain
+/// `frame(maxHeight:)` takes the whole proposal whatever the content needs.
+private struct VisionDialogHeightCap: Layout {
+    let limit: CGFloat
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        guard let content = subviews.first else { return .zero }
+        let size = content.sizeThatFits(ProposedViewSize(width: proposal.width, height: limit))
+        return CGSize(width: size.width, height: min(size.height, limit))
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        subviews.first?.place(
+            at: bounds.origin, anchor: .topLeading,
+            proposal: ProposedViewSize(width: bounds.width, height: bounds.height))
+    }
+}
+
+/// The scroll area of a `.selfScrolling` dialog: it grows to its content's height and no further,
+/// and scrolls once the panel's height cap leaves it less.
+struct VisionDialogScrollArea<Content: View>: View {
+    @ViewBuilder var content: Content
+    @State private var contentHeight: CGFloat = 0
+
+    var body: some View {
+        ScrollView {
+            content.onGeometryChange(for: CGFloat.self) { $0.size.height } action: { contentHeight = $0 }
+        }
+        .scrollBounceBehavior(.basedOnSize)
+        .frame(maxHeight: contentHeight > 0 ? contentHeight : .infinity)
     }
 }
 
@@ -290,10 +332,11 @@ struct VisionDialogContentFit: Layout {
 
 extension View {
     /// A dialog body's size for a content-sized dialog (`VisionDialogMetrics(maxWidth: nil)`): a
-    /// fixed width and a preferred height that gives way when the window is shorter, so the
-    /// body's own `ScrollView` takes the difference instead of the card clipping it.
+    /// preferred size capped by the available panel, which may exclude the sidebar.
     func visionDialogFrame(width: CGFloat, height: CGFloat) -> some View {
-        frame(width: width).frame(minHeight: 0, idealHeight: height, maxHeight: height)
+        frame(
+            minWidth: 0, idealWidth: width, maxWidth: width,
+            minHeight: 0, idealHeight: height, maxHeight: height)
     }
 }
 
@@ -364,7 +407,7 @@ struct VisionAlertPanel<Actions: View>: View {
                     .accessibilityAddTraits(.isHeader)
                 if let message, !message.isEmpty {
                     Text(message)
-                        .font(.body)
+                        .font(.visionBody)
                         .foregroundStyle(theme.secondaryLabel)
                         .fixedSize(horizontal: false, vertical: true)
                 }

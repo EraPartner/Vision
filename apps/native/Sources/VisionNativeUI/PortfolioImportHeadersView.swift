@@ -31,14 +31,14 @@ struct PortfolioImportHeadersView: View {
                     .foregroundStyle(theme.secondaryLabel)
             } else {
                 HStack {
-                    Label(strings.t(.csvHeadersTitle), systemImage: "tablecells").font(.callout.weight(.medium))
+                    Label(strings.t(.csvHeadersTitle), systemImage: "tablecells").font(.visionCallout.weight(.medium))
                     Text(strings.t(.csvHeadersColumns, ["n": String(headers.count)])).foregroundStyle(
                         theme.secondaryLabel)
                     if let separator = detectedSeparator {
                         Text(strings.t(.csvHeadersDelimiterDetected, ["sep": separatorLabel(separator)]))
                             .foregroundStyle(theme.secondaryLabel)
                     }
-                }.font(.caption)
+                }.font(.visionCaption)
                 LazyVGrid(
                     columns: [GridItem(.adaptive(minimum: 160), alignment: .leading)], alignment: .leading, spacing: 6
                 ) {
@@ -55,7 +55,7 @@ struct PortfolioImportHeadersView: View {
                                 GridRow {
                                     ForEach(0..<columnCount, id: \.self) { index in
                                         Text(index < headers.count ? headers[index] : "—").font(
-                                            .caption.weight(.semibold)
+                                            .visionCaption.weight(.semibold)
                                         )
                                         .foregroundStyle(
                                             index < headers.count && highlighted.contains(headers[index])
@@ -67,7 +67,7 @@ struct PortfolioImportHeadersView: View {
                                 ForEach(Array(rows.prefix(5).indices), id: \.self) { index in
                                     GridRow {
                                         ForEach(0..<columnCount, id: \.self) { column in
-                                            Text(column < rows[index].count ? rows[index][column] : "").font(.caption)
+                                            Text(column < rows[index].count ? rows[index][column] : "").font(.visionCaption)
                                                 .textSelection(.enabled).frame(
                                                     minWidth: 120, maxWidth: 220, alignment: .leading)
                                         }

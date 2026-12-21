@@ -15,7 +15,7 @@ struct TagField: View {
     @Environment(\.visionTheme) var theme
 
     var body: some View {
-        HStack(spacing: 4) {
+        FlowLayout(spacing: 4) {
             ForEach(selected, id: \.self) { slug in
                 TagChip(
                     slug: slug, color: pickers.tag(slug)?.color,
@@ -26,24 +26,21 @@ struct TagField: View {
                 Button {
                     isOpen = true
                 } label: {
-                    Image(systemName: "tag")
-                        .imageScale(.small)
-                        .foregroundStyle(theme.tertiaryLabel)
+                    HStack(spacing: 5) {
+                        Image(systemName: "tag").imageScale(.small)
+                        if selected.isEmpty { Text(label).font(.visionCallout) }
+                    }
+                    .foregroundStyle(theme.secondaryLabel)
+                    .frame(minHeight: 22)
                 }
                 .buttonStyle(.borderless)
                 .accessibilityLabel(label)
             }
-            Spacer(minLength: 0)
         }
-        .padding(.horizontal, 8)
-        .padding(.vertical, 5)
-        .frame(maxWidth: .infinity, minHeight: 28, alignment: .leading)
-        .background(
-            RoundedRectangle(cornerRadius: DesignTokens.Radius.control)
-                .fill(theme.foreground.opacity(0.04)))
-        .overlay(
-            RoundedRectangle(cornerRadius: DesignTokens.Radius.control)
-                .strokeBorder(theme.border.opacity(0.7), lineWidth: 1))
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .modifier(VisionFieldChromeModifier(
+            isFocused: isOpen, horizontalPadding: VisionControlMetrics.fieldHorizontalPadding,
+            verticalPadding: 4, minHeight: VisionControlMetrics.fieldHeight, alignment: .leading))
         .contentShape(Rectangle())
         .onTapGesture {
             if !disabled { isOpen = true }
@@ -54,6 +51,7 @@ struct TagField: View {
         .accessibilityValue(selected.joined(separator: ", "))
         .popover(isPresented: $isOpen, arrowEdge: .bottom) {
             TagPopover(pickers: pickers, selected: selected, strings: strings, onChange: onChange)
+                .onExitCommand { isOpen = false }
                 .environment(\.visionTheme, theme)
         }
     }
@@ -90,7 +88,7 @@ struct TagChip: View {
         let tint = TagColor.color(color) ?? theme.foreground.opacity(0.8)
         HStack(spacing: 3) {
             Text(slug)
-                .font(.caption)
+                .font(.visionCaption)
                 .lineLimit(1)
                 // High Contrast keeps the tag's colour on the chip's edge and fill only.
                 .foregroundStyle(theme.selection.variant == .highContrast ? theme.foreground : tint)
@@ -183,18 +181,18 @@ struct TagPopover: View {
                 } icon: {
                     Image(systemName: "exclamationmark.circle.fill")
                 }
-                .font(.footnote)
+                .font(.visionFootnote)
                 .foregroundStyle(theme.destructive)
                 .accessibilityElement(children: .combine)
             }
             if state.showsSlugHint {
                 Text(strings.t(.tagsSlugifyHint).replacingOccurrences(of: "{{slug}}", with: state.liveSlug))
-                    .font(.footnote)
+                    .font(.visionFootnote)
                     .foregroundStyle(theme.secondaryLabel)
             }
             if suggestions.isEmpty && !canCreate {
                 Text(strings.t(.tagsEmpty))
-                    .font(.footnote)
+                    .font(.visionFootnote)
                     .foregroundStyle(theme.secondaryLabel)
                     .frame(maxWidth: .infinity)
                     .padding(.vertical, 10)

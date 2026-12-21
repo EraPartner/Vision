@@ -29,13 +29,18 @@ struct NativeSettingsGeneralView: View {
                     value: integer("showDecimalPlaces", fallback: 2),
                     options: decimalOptions)
                 Divider()
-                NativeSettingsSelectRow(
-                    title: strings.t(.settingsGeneralDateFormat),
-                    value: string("dateFormat", fallback: "DD/MM/YYYY"),
-                    options: [
-                        ("DD/MM/YYYY", "ddmmyyyy"), ("MM/DD/YYYY", "mmddyyyy"), ("YYYY-MM-DD", "yyyymmdd"),
-                        ("DD.MM.YYYY", "ddmmyyyy2"), ("DD-MM-YYYY", "ddmmyyyy3"),
-                    ].map { .init(value: $0.0, label: strings.t("settings.dateFormat." + $0.1)) })
+                NativeSettingsRow(title: strings.t(.settingsGeneralDateFormat), stacked: true) {
+                    VisionSelect(
+                        selection: string("dateFormat", fallback: "DD/MM/YYYY"),
+                        options: [
+                            ("DD/MM/YYYY", "ddmmyyyy"), ("MM/DD/YYYY", "mmddyyyy"), ("YYYY-MM-DD", "yyyymmdd"),
+                            ("DD.MM.YYYY", "ddmmyyyy2"), ("DD-MM-YYYY", "ddmmyyyy3"),
+                        ].map { VisionSelectOption(value: $0.0, title: strings.t("settings.dateFormat." + $0.1)) },
+                        accessibilityLabel: strings.t(.settingsGeneralDateFormat), expands: true)
+                }
+            }
+            NativeSettingsGroup(title: strings.t(.settingsGeneralFormatPreview)) {
+                preview.padding(16)
             }
             NativeSettingsGroup(title: strings.t(.settingsGroupLocaleDisplay)) {
                 NativeSettingsSelectRow(
@@ -62,6 +67,20 @@ struct NativeSettingsGeneralView: View {
                     })
             }
         }
+    }
+    private var preview: some View {
+        let locale = NumberFormat(rawValue: model.appString("numberFormat", fallback: "eu"))?.locale ?? NumberFormat.eu.locale
+        let date = AppDateFormat(rawValue: model.appString("dateFormat", fallback: "DD/MM/YYYY")) ?? .dayMonthYearSlash
+        let digits = model.appInt("showDecimalPlaces", fallback: 2)
+        let example = Decimal.literal("12345.678")
+        return LazyVGrid(columns: [GridItem(.adaptive(minimum: 104), alignment: .leading)], spacing: 10) {
+            Text(VisionFormat.decimal(example, fractionDigits: digits, locale: locale))
+            if let code = CurrencyCode(rawValue: model.appString("defaultCurrency", fallback: "EUR")) {
+                Text(VisionFormat.currency(example, code: code, locale: locale, fractionDigits: digits))
+            }
+            Text(VisionFormat.percent(Decimal.literal("12.34"), digits: 2, locale: locale))
+            Text(VisionFormat.appDate(year: 2024, month: 12, day: 31, format: date))
+        }.monospacedDigit()
     }
     private var decimalOptions: [NativeSettingsOption] {
         let locale =

@@ -71,19 +71,19 @@ struct NativeSettingsAboutView: View {
         let summary = status.releaseSummary
         return HStack(alignment: .center, spacing: 12) {
             VStack(alignment: .leading, spacing: 4) {
-                Text(title).font(.body).foregroundStyle(status.upToDate ? theme.success : theme.warning)
+                Text(title).font(.visionBody).foregroundStyle(status.upToDate ? theme.success : theme.warning)
                 if !status.upToDate, let published = status.publishedAt, !published.isEmpty {
                     Text(
                         strings.t(.settingsAppReleased) + " "
                             + VisionFormat.appDate(published, format: shell.settings.dateFormat)
                     )
-                    .font(.footnote).foregroundStyle(theme.secondaryLabel)
+                    .font(.visionFootnote).foregroundStyle(theme.secondaryLabel)
                 }
                 if !status.upToDate, !summary.isEmpty {
-                    Text(summary).font(.footnote).foregroundStyle(theme.secondaryLabel).lineLimit(2)
+                    Text(summary).font(.visionFootnote).foregroundStyle(theme.secondaryLabel).lineLimit(2)
                 }
                 if let error = status.error, !error.isEmpty {
-                    Text(error).font(.footnote).foregroundStyle(theme.destructive)
+                    Text(error).font(.visionFootnote).foregroundStyle(theme.destructive)
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -126,11 +126,11 @@ struct NativeSettingsAboutView: View {
                         ).accessibilityHidden(true)
                     VStack(alignment: .leading, spacing: 4) {
                         // `APP_NAME` (lib/appIdentity.ts): the product name, not the bundle variant.
-                        Text(verbatim: "Vision").font(.visionCardTitle)
-                        Text(strings.t(.settingsAppVersion, ["version": model.version ?? "—"])).font(.body)
+                        Text(verbatim: "Vision").font(.visionTitle1).accessibilityAddTraits(.isHeader)
+                        Text(strings.t(.settingsAppVersion, ["version": model.version ?? "—"])).font(.visionBody)
                             .foregroundStyle(theme.secondaryLabel)
-                        Text(strings.t(.settingsAppLicense, ["license": model.license])).font(.footnote)
-                            .foregroundStyle(theme.tertiaryLabel)
+                        Text(strings.t(.settingsAppLicense, ["license": model.license])).font(.visionFootnote)
+                            .foregroundStyle(theme.secondaryLabel)
                     }
                     Spacer()
                     VStack(alignment: .trailing, spacing: 8) {
@@ -159,7 +159,8 @@ struct NativeSettingsAboutView: View {
                     Button(strings.t(.settingsAppRestart)) { Task { await restartOnboarding() } }
                         .buttonStyle(.visionOutline).disabled(model.restartingOnboarding)
                 }
-                Divider()
+            }
+            NativeSettingsGroup {
                 NativeSettingsRow(
                     title: strings.t(.settingsAppAdminMode), description: strings.t(.settingsAppAdminModeHint)
                 ) {

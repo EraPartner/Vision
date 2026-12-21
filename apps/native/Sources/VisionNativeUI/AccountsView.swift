@@ -89,6 +89,9 @@ public struct AccountsView: View {
         }
     }
 
+    // Reserve the same trailing column as each balance row.
+    private var actionInset: CGFloat { 8 + VisionControlMetrics.heightSm + 12 + 12 + 12 }
+
     private func groupSection(_ group: AccountGroup) -> some View {
         VStack(alignment: .leading, spacing: 8) {
             HStack(alignment: .firstTextBaseline) {
@@ -98,6 +101,7 @@ public struct AccountsView: View {
                 Spacer()
                 AccountSubtotalText(subtotal: model.subtotal(group), currency: model.displayCurrency, strings: strings, settings: settings)
             }
+            .padding(.trailing, actionInset)
             accountList(group.accounts)
         }
         .accessibilityElement(children: .contain)
@@ -122,11 +126,11 @@ public struct AccountsView: View {
                     Text(strings.t(.accountsNetCash))
                         .font(.headline)
                     Text(strings.t(.accountsNetCashHint))
-                        .font(.footnote)
+                        .font(.visionFootnote)
                         .foregroundStyle(theme.secondaryLabel)
                     if case .amount(let total) = model.netCash, total.incomplete {
                         Label(strings.t(.accountsTotalIncomplete), systemImage: "exclamationmark.triangle")
-                            .font(.footnote)
+                            .font(.visionFootnote)
                             .foregroundStyle(theme.warning)
                     }
                 }
@@ -141,10 +145,11 @@ public struct AccountsView: View {
                         .accessibilityLabel(strings.t(.commonLoading))
                 case .unavailable:
                     Text(strings.t(.accountsGroupSubtotalUnavailable))
-                        .font(.footnote)
+                        .font(.visionFootnote)
                         .foregroundStyle(theme.warning)
                 }
             }
+            .padding(.trailing, max(0, actionInset - VisionPageLayout.padding))
         }
         .accessibilityElement(children: .contain)
         .accessibilityLabel(strings.t(.accountsNetCash))
@@ -174,6 +179,7 @@ public struct AccountsView: View {
                 Spacer()
                 AccountSubtotalText(subtotal: model.subtotal(group), currency: model.displayCurrency, strings: strings, settings: settings)
             }
+            .padding(.trailing, actionInset)
             if model.archivedOpen {
                 accountList(group.accounts)
             }
@@ -202,15 +208,15 @@ struct AccountSubtotalText: View {
                 Text(strings.t(.accountsGroupSubtotalUnavailable))
                     .foregroundStyle(theme.warning)
             case .amount(let total):
-                MoneyText(amount: total.amount, currency: currency, settings: settings, signed: false, colored: false)
-                    .fontWeight(.medium)
                 if total.incomplete {
                     Text(strings.t(.accountsGroupSubtotalIncomplete))
                         .foregroundStyle(theme.warning)
                 }
+                MoneyText(amount: total.amount, currency: currency, settings: settings, signed: false, colored: false)
+                    .fontWeight(.medium)
             }
         }
-        .font(.footnote)
+        .font(.visionFootnote)
     }
 }
 
@@ -230,17 +236,20 @@ struct AccountHubRow: View {
     private var holdingsOnly: Bool { AccountKinds.isHoldingsOnly(account) }
 
     var body: some View {
-        HStack(alignment: .center, spacing: 12) {
+        HStack(alignment: .firstTextBaseline, spacing: 12) {
             // The whole row opens the account; the drift chip and the menu are their own
             // buttons, so the row is a tap target rather than a button around them.
-            HStack(alignment: .center, spacing: 12) {
-                // ListRow's leading glyph: a bare 18 pt icon in label-secondary, no tile.
+            // The name and the balance share their first baseline whatever the subtitle lines
+            // below either of them (#116, #117); the glyph and the chevron centre on that line.
+            HStack(alignment: .firstTextBaseline, spacing: 12) {
                 Image(systemName: AccountKinds.kind(account)?.symbol ?? "building.columns")
                     .font(.system(size: 16, weight: .regular))
                     .foregroundStyle(theme.secondaryLabel)
                     .frame(width: 28, height: 28)
+                    .background(theme.foreground.opacity(0.055), in: RoundedRectangle(cornerRadius: 8))
+                    .alignmentGuide(.firstTextBaseline) { $0[VerticalAlignment.center] + 5 }
                     .accessibilityHidden(true)
-                VStack(alignment: .leading, spacing: 0) {
+                VStack(alignment: .leading, spacing: 3) {
                     titleLine
                     subtitle
                 }
@@ -249,7 +258,9 @@ struct AccountHubRow: View {
                     .frame(minWidth: 128, alignment: .trailing)
                 Image(systemName: "chevron.right")
                     .imageScale(.small)
+                    .frame(width: 12)
                     .foregroundStyle(theme.tertiaryLabel)
+                    .alignmentGuide(.firstTextBaseline) { $0[VerticalAlignment.center] + 5 }
                     .accessibilityHidden(true)
             }
             .contentShape(Rectangle())
@@ -265,7 +276,8 @@ struct AccountHubRow: View {
             .accessibilityAddTraits(.isButton)
             .accessibilityLabel(label)
             .accessibilityAction { model.openDetail(account) }
-            rowMenu
+            rowMenu.frame(width: VisionControlMetrics.heightSm)
+                .alignmentGuide(.firstTextBaseline) { $0[VerticalAlignment.center] + 5 }
         }
         // `ListRow`: `px-4 py-2.5`, the ••• menu in `pr-2` beside it.
         .padding(.leading, 16)
@@ -296,19 +308,35 @@ struct AccountHubRow: View {
     @ViewBuilder
     private var subtitle: some View {
         if let drift = model.drift(account) {
-            AccountDriftChip(drift: drift, strings: strings) { model.openReconcile(account) }
+            let showsDate = drift.statementDate != nil && drift.statementDate == account.anchorDate?.description
+                && account.computedBalance != nil && model.provenance(account) != nil && !holdingsOnly
+            AccountDriftChip(drift: drift, strings: strings, showsDateElsewhere: showsDate) {
+                model.openReconcile(account)
+            }
         }
+        // Wraps rather than truncating the institution at narrow widths and in Dutch.
         Text(model.meta(account))
             .font(Self.footnote)
             .foregroundStyle(theme.secondaryLabel)
-            .lineLimit(1)
+            .lineLimit(2)
+            .fixedSize(horizontal: false, vertical: true)
         if isPortfolio {
             if !holdingsOnly, let balance = account.computedBalance {
-                HStack(spacing: 4) {
+                let cash = HStack(spacing: 4) {
                     Text(strings.t(.accountsPortfolioCash))
                     MoneyText(amount: balance, currency: account.currency, settings: settings, signed: false, colored: false)
-                    if let provenance = model.provenance(account) {
-                        Text(verbatim: "· \(provenance)")
+                }
+                let provenance = model.provenance(account)
+                // The cash amount and its provenance share a line when they fit; otherwise the
+                // provenance moves to its own line instead of being cut off.
+                ViewThatFits(in: .horizontal) {
+                    HStack(spacing: 4) {
+                        cash
+                        if let provenance { Text(verbatim: "· \(provenance)") }
+                    }
+                    VStack(alignment: .leading, spacing: 1) {
+                        cash
+                        if let provenance { Text(provenance) }
                     }
                 }
                 .font(Self.footnote)
@@ -346,31 +374,31 @@ struct AccountHubRow: View {
                         amount: metrics.holdingsValue, currency: model.displayCurrency, settings: settings, signed: false,
                         colored: false
                     )
-                    .font(.body.weight(.medium))
+                    .font(.visionBody.weight(.medium))
                     Text(strings.t(.accountsPortfolioHoldings))
-                        .font(.caption)
-                        .foregroundStyle(theme.tertiaryLabel)
+                        .visionFigureLabel()
+                    let visibleGain = VisionFormat.displayValue(metrics.gainLoss, fractionDigits: settings.showDecimalPlaces)
                     HStack(spacing: 4) {
                         Text(strings.t(.accountsPortfolioPnl))
                         MoneyText.styled(
                             MoneyText.text(
                                 metrics.gainLoss, currency: model.displayCurrency, settings: settings, signed: true),
                             decimalSeparator: settings.numberFormat.locale.decimalSeparator?.first,
-                            color: Self.gainColor(metrics.gainLoss, theme: theme)
+                            color: Self.gainColor(visibleGain, theme: theme)
                         )
                         .monospacedDigit()
                     }
-                    .font(.footnote)
-                    .foregroundStyle(Self.gainColor(metrics.gainLoss, theme: theme))
+                    .font(.visionFootnote)
+                    .foregroundStyle(Self.gainColor(visibleGain, theme: theme))
                 }
             } else {
                 Text(strings.t(metrics == nil ? "accounts.trackedInPortfolio" : "accounts.portfolio.noAssignedHoldings"))
-                    .font(.footnote)
+                    .font(.visionFootnote)
                     .foregroundStyle(theme.secondaryLabel)
             }
         } else if let balance = account.computedBalance {
             MoneyText(amount: balance, currency: account.currency, settings: settings, signed: false, colored: false)
-                .font(.body.weight(.medium))
+                .font(.visionBody.weight(.medium))
                 .visionTooltip(strings.t(.accountsBalanceTooltip))
         }
     }
@@ -420,12 +448,13 @@ struct AccountHubRow: View {
 struct AccountDriftChip: View {
     let drift: AccountDrift
     let strings: any Localizing
+    var showsDateElsewhere = false
     let open: () -> Void
 
     var body: some View {
         Button(action: open) {
             // `badgeVariants({ variant })` without a size: the default `px-2.5`, as on the web.
-            VisionBadge(text: drift.label, tone: drift.stale ? .warning : .destructive)
+            VisionBadge(text: showsDateElsewhere ? drift.amountLabel : drift.label, tone: drift.stale ? .warning : .destructive)
         }
         .buttonStyle(.plain)
         .visionTooltip(strings.t(drift.tooltipKey))

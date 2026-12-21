@@ -106,12 +106,13 @@ public struct CategoriesView: View {
                 } else {
                     let tree = model.tree
                     let expanded = model.expanded
+                    let palette = shell.statistics?.model.categoryListPalette ?? [:]
                     LazyVStack(alignment: .leading, spacing: 0) {
                         ForEach(Array(rows.enumerated()), id: \.element.id) { index, row in
                             if index > 0 { Divider().opacity(0.5) }
                             CategoryTreeRowView(
                                 model: model, row: row, tree: tree, isExpanded: expanded.contains(row.id),
-                                strings: strings)
+                                strings: strings, rootHue: palette[row.node.id])
                         }
                     }
                 }
@@ -129,6 +130,7 @@ struct CategoryTreeRowView: View {
     let tree: CategoryTree
     let isExpanded: Bool
     let strings: any Localizing
+    let rootHue: Int?
     @Environment(\.visionTheme) private var theme
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
@@ -157,6 +159,13 @@ struct CategoryTreeRowView: View {
                     .frame(width: 20, height: 20)
                     .accessibilityHidden(true)
             }
+            if row.level == 0 {
+                let slot = CategoryColorSlots.Slot(palette: rootHue ?? CategoryColorSlots.base(node.name), shade: 0)
+                Image(systemName: row.isBranch ? (isExpanded ? "folder.fill" : "folder") : "tag.fill")
+                    .foregroundStyle(node.isActive ? StatisticsCategoryDonut.color(slot, theme: theme) : theme.secondaryLabel)
+                    .frame(width: 20)
+                    .accessibilityHidden(true)
+            }
             Button {
                 model.openTransactions(node)
             } label: {
@@ -171,21 +180,23 @@ struct CategoryTreeRowView: View {
             .pointerStyle(.link)
             .visionTooltip(label)
             .accessibilityAddTraits(.isLink)
-            if row.isBranch {
-                VisionBadge(text: String(tree.subtreeCount(node.id)), tone: .secondary, small: true)
-            }
             if !node.isActive {
                 VisionBadge(text: strings.t(.categoriesPageStatusInactive), tone: .muted, small: true)
             }
             if let description = node.description, !description.isEmpty {
                 Text(description)
-                    .font(.footnote)
+                    .font(.visionFootnote)
                     .foregroundStyle(theme.secondaryLabel)
                     .lineLimit(1)
                     .truncationMode(.tail)
                     .frame(maxWidth: 200, alignment: .leading)
             }
             Spacer(minLength: 8)
+            if row.isBranch {
+                Text(String(tree.subtreeCount(node.id)))
+                    .font(.visionCallout.monospacedDigit()).foregroundStyle(theme.secondaryLabel)
+                    .frame(minWidth: 32, alignment: .trailing)
+            }
             rowMenu
         }
         .padding(.leading, CGFloat(row.level) * 20 + 12)
@@ -231,7 +242,7 @@ struct CategoryTreeRowView: View {
                     if row.isBranch {
                         // The web helper line: `type-footnote text-label-secondary`.
                         Text(strings.t(.categoriesPageDeleteChildrenFirst))
-                            .font(.footnote).foregroundStyle(theme.secondaryLabel)
+                            .font(.visionFootnote).foregroundStyle(theme.secondaryLabel)
                     }
                 } icon: {
                     Image(systemName: "trash")
@@ -335,6 +346,7 @@ struct CategoryNodeSheet: View {
 
     var body: some View {
         if let form = model.form {
+            let missingName = form.body == nil
             AccountDialogFrame(title: strings.t(form.titleKey), closeLabel: strings.t(.commonClose), width: 448) {
                 AccountField(label: strings.t(.categoriesPageNodeName)) {
                     TextField(
@@ -344,10 +356,10 @@ struct CategoryNodeSheet: View {
                     .focused($nameFocused)
                     .onSubmit(submit)
                     .accessibilityLabel(strings.t(.categoriesPageNodeName))
-                    if form.showsNameError {
+                    if missingName {
                         Text(strings.t(.validationRequired))
-                            .font(.footnote)
-                            .foregroundStyle(theme.destructive)
+                            .font(.visionFootnote)
+                            .foregroundStyle(form.showsNameError ? theme.destructive : theme.secondaryLabel)
                     }
                 }
                 AccountField(label: strings.t(.categoriesPageParent)) {
@@ -378,9 +390,14 @@ struct CategoryNodeSheet: View {
                 }
                 .buttonStyle(.visionPrimary)
                 .keyboardShortcut(.defaultAction)
-                .disabled(model.isSavingForm)
+                .disabled(model.isSavingForm || missingName)
             }
-            .onAppear { nameFocused = true }
+            .defaultFocus($nameFocused, true)
+            .task {
+                await Task.yield()
+                guard !Task.isCancelled else { return }
+                nameFocused = true
+            }
             .onChange(of: model.nameFocusRequest) { _, _ in nameFocused = true }
         }
     }
@@ -431,7 +448,7 @@ struct CategoryMergeSheet: View {
                 AdminCard(padding: 12) {
                     VStack(alignment: .leading, spacing: 2) {
                         Text(strings.t(.categoriesPageMergeSourceLabel))
-                            .font(.footnote)
+                            .font(.visionFootnote)
                             .foregroundStyle(theme.secondaryLabel)
                         Text(CategoryTree.pathLabel(draft.source))
                             .fontWeight(.medium)
@@ -448,7 +465,7 @@ struct CategoryMergeSheet: View {
                 }
                 if let summary = model.mergeSummary {
                     Text(summary)
-                        .font(.callout)
+                        .font(.visionCallout)
                         .foregroundStyle(theme.secondaryLabel)
                         .fixedSize(horizontal: false, vertical: true)
                 }

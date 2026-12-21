@@ -104,8 +104,16 @@ enum PortfolioSummaryService {
 
     /// `getRowsForPortfolioMath`: the three event tables as one ordered stream, with the
     /// filters the summary's `activeInvestmentsOnly` passes.
-    static func mathRows(_ session: BackendSession, activeOnly: Bool = true) throws -> [MathRow] {
-        let whereClause = activeOnly ? " WHERE i.is_active = 1" : ""
+    static func mathRows(
+        _ session: BackendSession, activeOnly: Bool = true, investment: InvestmentID? = nil
+    ) throws -> [MathRow] {
+        var whereClause = activeOnly ? " WHERE i.is_active = 1" : ""
+        var parameters: [SQLValue] = []
+        if let investment {
+            whereClause += (activeOnly ? " AND" : " WHERE") + " i.id = ?"
+            // The same scope is applied to transactions, transfers and adjustments.
+            parameters = Array(repeating: .integer(Int64(investment.rawValue)), count: 3)
+        }
         return try session.rows(
             """
             SELECT * FROM (
@@ -134,7 +142,7 @@ enum PortfolioSummaryService {
                    aa.adjustment_kind, aa.basis_policy, aa.eligible_source_record_hashes, 'standard'
             FROM portfolio_asset_adjustments aa JOIN investments i ON i.id = aa.investment_id\(whereClause)
             ) events ORDER BY events.date, events."id::bigint"
-            """).map(mathRow)
+            """, parameters).map(mathRow)
     }
 
     /// The investments of `getPortfolioSummary`'s first query, its `COALESCE` overrides

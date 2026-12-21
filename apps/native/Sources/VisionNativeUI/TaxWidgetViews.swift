@@ -6,6 +6,7 @@ struct TaxCard<Content: View>: View {
     var description: String? = nil
     /// `CardTitle variant="sm"` (type-title-3).
     var small = false
+    var fillsRow = false
     @ViewBuilder var content: () -> Content
     @Environment(\.visionTheme) private var theme
 
@@ -17,7 +18,8 @@ struct TaxCard<Content: View>: View {
             }
             if let description { Text(description).foregroundStyle(theme.secondaryLabel) }
             content()
-        }.padding(24).frame(maxWidth: .infinity, alignment: .leading)
+        }.padding(VisionPageLayout.padding)
+            .frame(maxWidth: .infinity, maxHeight: fillsRow ? .infinity : nil, alignment: .topLeading)
             .visionCardBackground()
     }
 }
@@ -52,7 +54,7 @@ struct TaxMoneyRow: View {
                 }
             }
             .foregroundStyle(tone ?? theme.foreground)
-        }.font(strong ? .headline : .body).padding(.vertical, 3)
+        }.font(strong ? .headline : .visionBody).padding(.vertical, 3)
             .accessibilityElement(children: .combine)
     }
 }
@@ -81,7 +83,7 @@ struct TaxWidgetsSheet: View {
                         VStack(alignment: .leading, spacing: 2) {
                             Text(strings.t(widget.labelKey)).foregroundStyle(theme.foreground)
                             if let key = widget.descriptionKey {
-                                Text(strings.t(key)).font(.footnote).foregroundStyle(theme.secondaryLabel)
+                                Text(strings.t(key)).font(.visionFootnote).foregroundStyle(theme.secondaryLabel)
                             }
                         }
                         Spacer(minLength: 8)
@@ -140,6 +142,10 @@ struct TaxRulesView: View {
         ("investmentTitle", ["investment.savings", "investment.dividends", "investment.foreign"]),
         ("otherTaxesTitle", ["other.vat", "other.tob", "other.property"]),
     ]
+    private static let sources: [String: NativeTextKey] = [
+        "federalBracketsTitle": .taxRulesFederalBracketsSource, "socialSecurityTitle": .taxRulesSocialSecuritySource,
+        "investmentTitle": .taxRulesInvestmentSource, "otherTaxesTitle": .taxRulesOtherTaxesSource,
+    ]
     var body: some View {
         TaxCard {
             VisionDisclosure(
@@ -152,13 +158,19 @@ struct TaxRulesView: View {
                     })
             ) {
                 VStack(alignment: .leading, spacing: 14) {
-                    Text(strings.t(.taxRulesDescription)).font(.footnote).foregroundStyle(theme.secondaryLabel)
+                    Text(strings.t(.taxRulesDescription)).font(.visionFootnote).foregroundStyle(theme.secondaryLabel)
                     ForEach(sections, id: \.0) { title, keys in
                         // `rounded-card bg-foreground/[0.04] p-4` with a headline and footnote bullets.
                         VStack(alignment: .leading, spacing: 8) {
                             Text(strings.t("tax.rules." + title)).font(.headline).foregroundStyle(theme.foreground)
                             VisionBulletList(items: keys.map { strings.t("tax.rules." + $0) })
-                                .font(.footnote).foregroundStyle(theme.secondaryLabel)
+                                .font(.visionFootnote).foregroundStyle(theme.secondaryLabel)
+                            // The legal basis per group, so each figure can be checked (UI audit #230).
+                            if let source = Self.sources[title] {
+                                Label(strings.t(source), systemImage: "building.columns")
+                                    .font(.visionCaption).foregroundStyle(theme.tertiaryLabel)
+                                    .fixedSize(horizontal: false, vertical: true)
+                            }
                         }
                         .padding(16)
                         .frame(maxWidth: .infinity, alignment: .leading)

@@ -67,6 +67,8 @@ struct VisionModalPresenter<Panel: View>: ViewModifier {
     @State private var shown = false
     @State private var contentDisablesDismissal = false
     @State private var exitTask: Task<Void, Never>?
+    @State private var opener: NativeOverlayFocusSnapshot?
+    @State private var returnFocus: Task<Void, Never>?
     /// The press that opened the panel, in window coordinates (`useGenieOrigin`); nil when it was
     /// opened from the keyboard.
     @State private var genieOrigin: CGPoint?
@@ -74,12 +76,13 @@ struct VisionModalPresenter<Panel: View>: ViewModifier {
     @State private var panelFrame: CGRect = .zero
     @FocusState private var panelFocused: Bool
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
     @Environment(\.visionFullEffects) private var fullEffects
     @Environment(\.visionVisualEffects) private var visualEffects
     @Environment(\.visionTheme) private var theme
 
     /// `:root.fx-full .modal-overlay` or the enhanced tier's frosted rule.
-    private var frosted: Bool { !theme.isPrintReport && (fullEffects || visualEffects == .enhanced) }
+    private var frosted: Bool { !reduceTransparency && !theme.isPrintReport && (fullEffects || visualEffects == .enhanced) }
 
     private var scrimOpacity: Double {
         guard frosted else { return DesignTokens.Overlay.scrim }
@@ -108,7 +111,7 @@ struct VisionModalPresenter<Panel: View>: ViewModifier {
 
     func body(content: Content) -> some View {
         content
-            .blur(radius: frosted && shown ? CGFloat(DesignTokens.Overlay.blur) : 0)
+            .blur(radius: frosted && shown ? CGFloat(DesignTokens.Overlay.blur) * 0.5 : 0)
             .disabled(isPresented)
             .accessibilityHidden(mounted)
             .overlay { if mounted { layer } }
@@ -118,7 +121,11 @@ struct VisionModalPresenter<Panel: View>: ViewModifier {
                 registerMounted(mounted)
                 GenieOrigin.startMonitoring()
             }
-            .onDisappear { registerMounted(false) }
+            .onDisappear {
+                returnFocus?.cancel()
+                opener = nil
+                registerMounted(false)
+            }
     }
 
     /// `.modal-overlay` in the document: the aurora, ticker and shimmers hold while it is.
@@ -208,8 +215,14 @@ struct VisionModalPresenter<Panel: View>: ViewModifier {
     private func sync(_ presented: Bool) {
         exitTask?.cancel()
         exitTask = nil
+        returnFocus?.cancel()
         if presented {
-            if !mounted { genieOrigin = GenieOrigin.recentPress() }
+            if !mounted {
+                genieOrigin = GenieOrigin.recentPress()
+                if let window = NSApp.keyWindow {
+                    opener = NativeOverlayFocusSnapshot.capture(window.firstResponder)
+                }
+            }
             mounted = true
             if reduceMotion {
                 shown = true
@@ -241,6 +254,22 @@ struct VisionModalPresenter<Panel: View>: ViewModifier {
         shown = false
         mounted = false
         contentDisablesDismissal = false
+        if let snapshot = opener, let window = snapshot.view?.window, window === NSApp.keyWindow {
+            let previousDepth = VisionModalRegistry.shared.openCount
+            // Wait for the presenting fields to re-enable. A replacement modal, another
+            // window or a field the user already focused must keep its responder.
+            returnFocus = Task { @MainActor [weak window] in
+                await Task.yield()
+                guard let window, !Task.isCancelled, NSApp.keyWindow === window,
+                    window.attachedSheet == nil, VisionModalRegistry.shared.openCount < previousDepth
+                else { return }
+                if let current = NativeOverlayFocusSnapshot.capture(window.firstResponder),
+                    current.isAvailable(in: window), current.view !== snapshot.view
+                { return }
+                snapshot.restore(in: window)
+            }
+        }
+        opener = nil
         onDismiss?()
     }
 }

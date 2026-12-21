@@ -94,14 +94,16 @@ public struct OwesView: View {
                     HStack(alignment: .bottom) {
                         VStack(alignment: .leading, spacing: 4) {
                             Text(strings.t(.owesPageTotalOutstanding))
-                                .font(.footnote)
-                                .foregroundStyle(theme.secondaryLabel)
-                            Text(model.peopleLabel())
-                                .font(.callout)
+                                .visionFigureLabel()
+                            let splitCount = (model.summary ?? []).reduce(0) { $0 + $1.splitCount }
+                            let splitLabel = strings.t(splitCount == 1 ? .owesPageSplit : .owesPageSplits, ["n": String(splitCount)])
+                            // The detail stays below the label in weight and size.
+                            Text(model.peopleLabel() + " · " + splitLabel)
+                                .font(.visionFootnote)
                                 .foregroundStyle(theme.secondaryLabel)
                             if model.unconvertedCount > 0 {
                                 Text(strings.tc("owesPage.fxUnavailable", model.unconvertedCount))
-                                    .font(.footnote)
+                                    .font(.visionFootnote)
                                     .foregroundStyle(theme.warning)
                             }
                         }
@@ -110,6 +112,7 @@ public struct OwesView: View {
                             amount: model.totalOutstanding, currency: model.defaultCurrency, settings: settings,
                             signed: false, colored: false, display: .largeTitle
                         )
+                        .padding(.trailing, 16)
                     }
                 }
             }
@@ -143,29 +146,34 @@ public struct OwesView: View {
             Task { await model.open(item) }
         } label: {
             HStack(spacing: 12) {
+                PayeeMonogram(name: item.recipientName)
                 VStack(alignment: .leading, spacing: 0) {
                     Text(item.recipientName)
                         .lineLimit(1)
-                    HStack(spacing: 16) {
-                        Text(model.personSubtitle(item))
-                            .font(.footnote)
-                            .foregroundStyle(theme.secondaryLabel)
-                            .lineLimit(1)
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                        ProgressView(value: OwesModel.progress(paid: item.totalPaid, of: item.totalOwed))
-                            .progressViewStyle(.vision(height: Self.progressHeight))
-                            .frame(width: Self.progressWidth)
-                            .accessibilityLabel(
-                                strings.t(.owesPageRepaymentProgress, ["recipient": item.recipientName]))
+                    // The counts keep their full line; in a narrow row the progress moves below
+                    // them instead of truncating them (#17).
+                    ViewThatFits(in: .horizontal) {
+                        HStack(spacing: 16) {
+                            personSubtitle(item).frame(maxWidth: .infinity, alignment: .leading)
+                            personProgress(item)
+                        }
+                        VStack(alignment: .leading, spacing: 4) {
+                            personSubtitle(item)
+                            personProgress(item)
+                        }
                     }
                 }
+                // Fills the row, so every person's monogram and name start at the same x; a
+                // content-sized column centred each row on its own width.
+                .frame(maxWidth: .infinity, alignment: .leading)
                 MoneyText(
                     amount: item.remaining, currency: model.defaultCurrency, settings: settings, signed: false,
                     colored: false
                 )
                 .font(.headline)
-                .frame(width: Self.amountWidth, alignment: .trailing)
+                .frame(minWidth: Self.amountWidth, alignment: .trailing)
                 Image(systemName: "chevron.right")
+                    .frame(width: 12)
                     .imageScale(.small)
                     .foregroundStyle(theme.tertiaryLabel)
                     .accessibilityHidden(true)
@@ -176,6 +184,32 @@ public struct OwesView: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+    }
+
+    private func personSubtitle(_ item: OpenAPI.SplitOwed) -> some View {
+        // Wraps to a second line rather than cutting off the paid and total amounts.
+        Text(model.personSubtitle(item))
+            .font(.visionFootnote)
+            .foregroundStyle(theme.secondaryLabel)
+            .lineLimit(2)
+            .fixedSize(horizontal: false, vertical: true)
+    }
+
+    @ViewBuilder private func personProgress(_ item: OpenAPI.SplitOwed) -> some View {
+        if item.totalOwed > 0 {
+            let fraction = OwesModel.progress(paid: item.totalPaid, of: item.totalOwed)
+            let percent = VisionFormat.percent(
+                Decimal(fraction) * 100, digits: 1, locale: settings.numberFormat.locale)
+            VStack(alignment: .trailing, spacing: 4) {
+                Text(percent).font(.visionCaption).monospacedDigit().foregroundStyle(theme.secondaryLabel)
+                ProgressView(value: fraction)
+                    .progressViewStyle(.vision(height: Self.progressHeight))
+                    .frame(width: Self.progressWidth)
+            }
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(strings.t(.owesPageRepaymentProgress, ["recipient": item.recipientName]))
+            .accessibilityValue(percent)
+        }
     }
 
     /// `h-1`.
@@ -254,7 +288,7 @@ struct OwesPersonDetail: View {
                     Button(strings.t(model.isSettlingAll ? "owesPage.settleAll.loading" : "owesPage.settleAll.button")) {
                         model.requestSettleAll()
                     }
-                    .buttonStyle(.visionPrimary)
+                    .buttonStyle(.visionOutline)
                     .disabled(items.isEmpty || model.isSettlingAll)
                 }
             }
@@ -306,58 +340,88 @@ struct OwesPersonDetail: View {
     /// payment and the row menu on the trailing side.
     private func splitRow(_ split: OpenAPI.SplitOwedDetail) -> some View {
         let title = model.title(split)
-        let date = model.dateText(split)
-        let context = "\(title), \(date)"
-        let currency = model.currency(of: split)
-        return HStack(alignment: .center, spacing: 12) {
-            VStack(alignment: .leading, spacing: 0) {
-                HStack(alignment: .firstTextBaseline, spacing: 8) {
-                    Button(title) {
-                        model.openTransaction(split.transactionId, label: title)
-                    }
-                    .buttonStyle(.plain)
-                    .fontWeight(.medium)
-                    .foregroundStyle(theme.foreground)
-                    .lineLimit(1)
-                    Text(date)
-                        .font(.footnote)
-                        .foregroundStyle(theme.secondaryLabel)
-                        .fixedSize()
-                }
-                HStack(spacing: 16) {
-                    Text(model.originalText(split))
-                        .font(.footnote)
-                        .foregroundStyle(theme.secondaryLabel)
-                        .lineLimit(1)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                    ProgressView(value: OwesModel.progress(paid: split.amountPaid, of: split.amount))
-                        .progressViewStyle(.vision(height: OwesView.progressHeight))
-                        .frame(width: OwesView.progressWidth)
-                        .accessibilityLabel(strings.t(.owesPageRepaymentProgress, ["recipient": person.name]))
-                    Text(
-                        verbatim: "\(model.money(split.amountPaid, currency: currency)) / \(model.money(split.amount, currency: currency))"
-                    )
-                    .font(.footnote.monospacedDigit())
-                    .foregroundStyle(theme.secondaryLabel)
-                    .fixedSize()
+        let context = "\(title), \(model.dateText(split))"
+        // One line when the details keep 260 pt; narrower, the balance and actions move under
+        // the details instead of truncating the title and Record payment (#17).
+        return ViewThatFits(in: .horizontal) {
+            HStack(alignment: .center, spacing: 12) {
+                splitDetails(split).frame(minWidth: 260, maxWidth: .infinity, alignment: .leading)
+                splitBalance(split)
+                splitActions(split, context: context)
+            }
+            VStack(alignment: .leading, spacing: 10) {
+                splitDetails(split).frame(maxWidth: .infinity, alignment: .leading)
+                HStack(alignment: .center, spacing: 12) {
+                    splitBalance(split)
+                    Spacer(minLength: 0)
+                    splitActions(split, context: context)
                 }
             }
-            MoneyText(amount: split.remaining, currency: currency, settings: settings, signed: false, colored: false)
-                .font(.headline)
-                .frame(width: OwesView.amountWidth, alignment: .trailing)
-            Button {
-                model.openPayment(split)
-            } label: {
-                Label(strings.t(.owesPageRecordPayment), systemImage: "banknote")
-            }
-            .buttonStyle(.vision(.outline, size: .sm))
-            .accessibilityLabel("\(strings.t(.owesPageRecordPayment)): \(context)")
-            splitMenu(split, context: context)
         }
         .padding(.leading, 16)
         .padding(.trailing, 8)
         .padding(.vertical, 10)
         .frame(minHeight: 44)
+    }
+
+    private func splitDetails(_ split: OpenAPI.SplitOwedDetail) -> some View {
+        let title = model.title(split)
+        let currency = model.currency(of: split)
+        return VStack(alignment: .leading, spacing: 0) {
+            HStack(alignment: .firstTextBaseline, spacing: 8) {
+                Button(title) {
+                    model.openTransaction(split.transactionId, label: title)
+                }
+                .buttonStyle(.plain)
+                .fontWeight(.medium)
+                .foregroundStyle(theme.foreground)
+                .lineLimit(1)
+                Text(model.dateText(split))
+                    .font(.visionFootnote)
+                    .foregroundStyle(theme.secondaryLabel)
+                    .fixedSize()
+            }
+            VStack(alignment: .leading, spacing: 4) {
+                Text(model.originalText(split))
+                Text(strings.t(.owesPageShare, ["amount": model.money(split.amount, currency: currency)])
+                    + " · " + strings.t(.owesPagePaid, ["amount": model.money(split.amountPaid, currency: currency)]))
+                ProgressView(value: OwesModel.progress(paid: split.amountPaid, of: split.amount))
+                    .progressViewStyle(.vision(height: OwesView.progressHeight))
+                    .frame(maxWidth: OwesView.progressWidth)
+                    .accessibilityLabel(strings.t(.owesPageRepaymentProgress, ["recipient": person.name]))
+                if split.amountPaid > 0 {
+                    SplitRepayments(model: model, split: split, strings: strings, settings: settings)
+                        .id(split.amountPaid)
+                }
+            }
+            .font(.visionFootnote.monospacedDigit())
+            .foregroundStyle(theme.secondaryLabel)
+            .fixedSize(horizontal: false, vertical: true)
+            .padding(.top, 4)
+        }
+    }
+
+    private func splitBalance(_ split: OpenAPI.SplitOwedDetail) -> some View {
+        VStack(alignment: .trailing, spacing: 3) {
+            Text(strings.t(.owesPageBalance)).visionFigureLabel()
+            MoneyText(
+                amount: split.remaining, currency: model.currency(of: split), settings: settings, signed: false,
+                colored: false
+            )
+            .font(.headline)
+        }.frame(minWidth: OwesView.amountWidth, alignment: .trailing)
+    }
+
+    @ViewBuilder private func splitActions(_ split: OpenAPI.SplitOwedDetail, context: String) -> some View {
+        Button {
+            model.openPayment(split)
+        } label: {
+            Label(strings.t(.owesPageRecordPayment), systemImage: "banknote")
+        }
+        .buttonStyle(.vision(.outline, size: .sm))
+        .fixedSize()
+        .accessibilityLabel("\(strings.t(.owesPageRecordPayment)): \(context)")
+        splitMenu(split, context: context)
     }
 
     private func splitMenu(_ split: OpenAPI.SplitOwedDetail, context: String) -> some View {
@@ -383,6 +447,51 @@ struct OwesPersonDetail: View {
         .menuIndicator(.hidden)
         .fixedSize()
         .accessibilityLabel(strings.t(.owesPageRowMenu, ["name": context]))
+    }
+}
+
+/// Load only when the user expands a partially repaid split.
+private struct SplitRepayments: View {
+    let model: OwesModel
+    let split: OpenAPI.SplitOwedDetail
+    let strings: any Localizing
+    let settings: NativeAppSettings
+    @State private var expanded = false
+    @State private var rows: [OpenAPI.SplitPayment]?
+    @State private var failed = false
+    @State private var retry = 0
+
+    var body: some View {
+        DisclosureGroup(strings.t(.plannedPageHistoryTitle), isExpanded: $expanded) {
+            if expanded {
+                VStack(alignment: .leading, spacing: 6) {
+                    if let rows {
+                        if rows.isEmpty { Text(strings.t(.plannedPageHistoryEmpty)) }
+                        ForEach(rows, id: \.id) { row in
+                            VStack(alignment: .leading) {
+                                LabeledContent(VisionFormat.appDate(row.paidAt.description, format: settings.dateFormat)) {
+                                    MoneyText(amount: row.amount, currency: split.transactionCurrency,
+                                        settings: settings, signed: false, colored: false)
+                                }
+                                if let note = row.note, !note.isEmpty { Text(note) }
+                            }
+                        }
+                    } else if failed {
+                        Text(strings.t(.plannedPageHistoryLoadFailed))
+                        Button(strings.t(.commonRetry)) { retry += 1 }
+                    } else { ProgressView(strings.t(.plannedPageHistoryLoading)) }
+                }
+                .task(id: retry) {
+                    failed = false
+                    do {
+                        let result = try await model.repayments(splitId: split.id)
+                        if !Task.isCancelled { rows = result }
+                    } catch {
+                        if !Task.isCancelled { failed = true }
+                    }
+                }
+            }
+        }
     }
 }
 
@@ -499,7 +608,7 @@ struct OwesPaymentSheet: View {
                 onClose: { model.closePayment() })
             VStack(alignment: .leading, spacing: 6) {
                 Text(strings.t(.owesPageRecordDialogAmount))
-                    .font(.callout.weight(.medium))
+                    .font(.visionCallout.weight(.medium))
                     .foregroundStyle(theme.foreground)
                 TextField(
                     strings.t(.owesPageRecordDialogPlaceholder),
@@ -511,12 +620,12 @@ struct OwesPaymentSheet: View {
                 .accessibilityLabel(strings.t(.owesPageRecordDialogAmount))
                 if model.payment?.invalid == true {
                     Text(strings.t(.owesPageRecordDialogInvalidAmount))
-                        .font(.footnote)
+                        .font(.visionFootnote)
                         .foregroundStyle(theme.destructive)
                 }
                 if let payment = model.payment {
                     Text(strings.t(.owesPageRecordDialogRemaining, ["amount": model.money(payment.remaining, currency: payment.currency)]))
-                        .font(.footnote)
+                        .font(.visionFootnote)
                         .foregroundStyle(theme.secondaryLabel)
                 }
             }

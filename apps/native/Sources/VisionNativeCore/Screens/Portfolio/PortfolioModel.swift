@@ -155,6 +155,12 @@ public final class PortfolioModel {
     }
     public var newsSymbols: [String] { Array(active.compactMap(\.symbol).filter { !$0.isEmpty }.prefix(10)) }
     @ObservationIgnored private let service: any PortfolioService
+
+    /// A Research shortcut must not reset the portfolio screen's period, filters or load state.
+    public func shortcutHoldings() async throws -> [PortfolioHolding] {
+        if let summary { return summary.summaries }
+        return try await service.portfolioSummary(currency: currency, includeArchived: false).summaries
+    }
     @ObservationIgnored private let now: @Sendable () -> Date
     @ObservationIgnored private var loadedAt: [String: Date] = [:]
     @ObservationIgnored private var performanceCache: [String: PortfolioPerformanceData] = [:]
@@ -541,6 +547,16 @@ public final class PortfolioModel {
         _ = await loadHistory(investmentId: id)
     }
     public func closeDetail() { selectedInvestmentId = nil }
+    public func openLots(for holding: PortfolioHolding) async throws -> [PortfolioOpenLot]? {
+        let version = historyVersion
+        guard !holding.oversold, let lots = try await service.portfolioOpenLots(id: holding.id),
+            !Task.isCancelled, version == historyVersion,
+            VisionFormat.displayValue(lots.reduce(Decimal.zero) { $0 + $1.units }, fractionDigits: 8)
+                == VisionFormat.displayValue(holding.totalUnits, fractionDigits: 8)
+        else { return nil }
+        return lots
+    }
+
     public func independentHistory(investmentId: InvestmentID) async throws -> [PortfolioTransaction] {
         if let (date, rows) = historyCache[investmentId], now().timeIntervalSince(date) < 120 { return rows }
         let version = historyVersion

@@ -2,6 +2,7 @@ import Foundation
 import Testing
 
 @testable import VisionBackend
+import VisionNativeCore
 
 /// timestamps.golden.json: PostgreSQL 18.6 outputs with `TimeZone = 'Europe/Brussels'`,
 /// replayed with the same session zone.

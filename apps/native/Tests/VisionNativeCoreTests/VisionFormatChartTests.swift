@@ -29,6 +29,20 @@ import Testing
         }
     }
 
+    /// #28: an amount that rounds to zero at display precision shows as an unsigned zero,
+    /// while the stored value and any visible amount keep their sign.
+    @Test func amountsThatRoundToZeroNeverShowANegativeZero() {
+        let american = Locale(identifier: "en_US")
+        #expect(VisionFormat.currency(-0.004, code: .eur, locale: american, fractionDigits: 2) == "€0.00")
+        #expect(VisionFormat.currency(-0.004, code: .eur, locale: american, fractionDigits: 2, signed: true) == "€0.00")
+        #expect(VisionFormat.currency(-0.4, code: .eur, locale: american, fractionDigits: 0) == "€0")
+        #expect(VisionFormat.decimal(-0.0004, fractionDigits: 3, locale: american) == "0.000")
+        #expect(VisionFormat.currency(-0.005, code: .eur, locale: american, fractionDigits: 2) == "-€0.01")
+        #expect(VisionFormat.displayValue(-0.004, fractionDigits: 2) == 0)
+        #expect(VisionFormat.displayValue(-0.005, fractionDigits: 2) == Decimal(string: "-0.005"))
+        #expect(VisionFormat.displayValue(-12.001, fractionDigits: 2) == Decimal(string: "-12.001"))
+    }
+
     @Test func axisAmountsUnderAThousandKeepNoFractionDigits() {
         let german = Locale(identifier: "de_DE")
         #expect(normalised(VisionFormat.currencyAxisCompact(0, code: .eur, locale: german)) == "0 €")

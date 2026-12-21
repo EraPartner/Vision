@@ -188,7 +188,7 @@ extension View {
     }
 
     /// A full-width card: `padding`, leading-aligned, on the web `<Card>` surface.
-    func visionCard(padding: CGFloat = 20, stroke: Color? = nil, interactive: Bool = false) -> some View {
+    func visionCard(padding: CGFloat = VisionPageLayout.regularInset, stroke: Color? = nil, interactive: Bool = false) -> some View {
         self.padding(padding)
             .frame(maxWidth: .infinity, alignment: .leading)
             .visionCardBackground(stroke: stroke, interactive: interactive)
@@ -198,6 +198,20 @@ extension View {
 /// The screen frame every native screen shares: the web `<main>` padding (`p-6`, 24 pt) and
 /// `PageShell`'s 24 pt rhythm, filling the detail column's width as the web pages do.
 nonisolated enum VisionPageLayout {
+    static let compactInset: CGFloat = 16
+    static let regularInset: CGFloat = 20
     static let padding: CGFloat = 24
     static let spacing: CGFloat = 24
+    static let dashboardWidth: CGFloat = 1680
+}
+
+extension View {
+    /// Share the leading edge and title inset while leaving data tables room to expand.
+    func visionPageContent(maxWidth: CGFloat = .infinity) -> some View {
+        padding(.horizontal, VisionPageLayout.padding)
+            .padding(.top, VisionPageLayout.compactInset)
+            .padding(.bottom, VisionPageLayout.padding)
+            .frame(maxWidth: maxWidth, alignment: .leading)
+            .frame(maxWidth: .infinity)
+    }
 }

@@ -8,7 +8,7 @@ struct ResearchDossierLinksView: View {
     private var strings: any Localizing { shell.strings }
     var body: some View {
         ResearchCard(title: strings.t(.dossiersLinks)) {
-            Text(strings.t(.dossiersLinksHint)).font(.callout).foregroundStyle(theme.secondaryLabel)
+            Text(strings.t(.dossiersLinksHint)).font(.visionCallout).foregroundStyle(theme.secondaryLabel)
             ForEach(model.detail?.linkDetails.filter { $0.status == .deleted } ?? []) { item in
                 ResearchDossierMessage(
                     text: strings.t(.dossiersDeletedLink, ["label": item.labelSnapshot, "id": item.historicalId]),
@@ -75,7 +75,7 @@ struct ResearchDossierLinkPicker<ID: Hashable & Sendable>: View {
     }
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            if hasError { Text(strings.t(.dossiersLinksError)).font(.caption).foregroundStyle(theme.destructive) }
+            if hasError { Text(strings.t(.dossiersLinksError)).font(.visionCaption).foregroundStyle(theme.destructive) }
             DisclosureGroup(isExpanded: $isExpanded) {
                 VStack(alignment: .leading, spacing: 10) {
                     if items.count > 8 {
@@ -93,7 +93,7 @@ struct ResearchDossierLinkPicker<ID: Hashable & Sendable>: View {
                                 .toggleStyle(.visionCheckbox).frame(maxWidth: .infinity, alignment: .leading)
                             }
                             if !hasError && visible.isEmpty {
-                                Text(strings.t(.dossiersNoMatchingLinks)).font(.caption).foregroundStyle(
+                                Text(strings.t(.dossiersNoMatchingLinks)).font(.visionCaption).foregroundStyle(
                                     theme.secondaryLabel)
                             }
                         }.padding(.vertical, 5)
@@ -101,8 +101,8 @@ struct ResearchDossierLinkPicker<ID: Hashable & Sendable>: View {
                 }.padding(.top, 8)
             } label: {
                 HStack(spacing: 6) {
-                    Text(label).font(.callout.weight(.medium))
-                    Text(strings.t(.dossiersLinksSelected, ["count": String(selected.count)])).font(.caption)
+                    Text(label).font(.visionCallout.weight(.medium))
+                    Text(strings.t(.dossiersLinksSelected, ["count": String(selected.count)])).font(.visionCaption)
                         .foregroundStyle(theme.secondaryLabel)
                 }
             }.padding(12).background(theme.foreground.opacity(0.025), in: RoundedRectangle(cornerRadius: DesignTokens.Radius.md))
@@ -128,12 +128,12 @@ struct ResearchDossierHistoryView: View {
                             strings.t(.dossiersVersion, ["version": String(version.version)]) + " · "
                                 + timestamp(version.createdAt)
                         )
-                        .font(.callout.weight(.medium))
+                        .font(.visionCallout.weight(.medium))
                         Text(
                             version.snapshot.conclusion.isEmpty
                                 ? strings.t(.dossiersNoConclusion) : version.snapshot.conclusion
                         )
-                        .font(.caption).foregroundStyle(theme.secondaryLabel)
+                        .font(.visionCaption).foregroundStyle(theme.secondaryLabel)
                     }
                     Spacer()
                     Button(strings.t(.dossiersRestore), systemImage: "arrow.counterclockwise") {

@@ -8,6 +8,7 @@ struct PortfolioTaxAdjustmentsSheet: View {
     let model: PortfolioTaxModel
     let shell: NativeShellModel
     @FocusState private var interestFocused: InvestmentID?
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.visionTheme) private var theme
     private var strings: any Localizing { shell.strings }
 
@@ -21,10 +22,10 @@ struct PortfolioTaxAdjustmentsSheet: View {
                     closeLabel: strings.t(.commonClose), onClose: { model.closeAdjustments() }
                 )
                 .keyboardShortcut(.cancelAction)
-                HStack(alignment: .top, spacing: 24) {
+                HStack(alignment: .top, spacing: 12) {
                     total("tax.totalTaxesPaid", value: model.draftTotals.taxes)
                     total("tax.totalFeesPaid", value: model.draftTotals.fees)
-                }
+                }.padding(.horizontal, 16)
             }.padding(.horizontal, 24).padding(.top, 24).padding(.bottom, 20)
             ScrollViewReader { proxy in
                 ScrollView {
@@ -48,7 +49,7 @@ struct PortfolioTaxAdjustmentsSheet: View {
                 }
                 .onChange(of: model.focusInvestmentID) { _, id in
                     guard let id else { return }
-                    withAnimation { proxy.scrollTo(id, anchor: .center) }
+                    withAnimation(reduceMotion ? nil : .default) { proxy.scrollTo(id, anchor: .center) }
                     interestFocused = id
                 }
             }
@@ -71,7 +72,7 @@ struct PortfolioTaxAdjustmentsSheet: View {
             HStack(spacing: 8) {
                 Text(row.name).fontWeight(.medium).foregroundStyle(theme.foreground)
                 if let symbol = row.symbol {
-                    Text(symbol).font(.footnote.monospaced()).foregroundStyle(theme.secondaryLabel)
+                    Text(symbol).font(.visionFootnote.monospaced()).foregroundStyle(theme.secondaryLabel)
                 }
                 VisionBadge(text: strings.t("portfolio.assetClass." + row.assetClass.rawValue), small: true)
             }
@@ -96,7 +97,7 @@ struct PortfolioTaxAdjustmentsSheet: View {
                                 }, accessibilityLabel: strings.t(.taxEtfStructure) + ": " + row.name,
                                 expands: true
                             ).frame(maxWidth: 320, alignment: .leading)
-                            Text(strings.t(.taxEtfStructureDesc)).font(.footnote).foregroundStyle(
+                            Text(strings.t(.taxEtfStructureDesc)).font(.visionFootnote).foregroundStyle(
                                 theme.secondaryLabel)
                         }
                         if row.showsReynders {
@@ -109,7 +110,7 @@ struct PortfolioTaxAdjustmentsSheet: View {
                                 }, accessibilityLabel: strings.t(.taxSubjectToReynders) + ": " + row.name,
                                 expands: true
                             ).frame(maxWidth: 320, alignment: .leading)
-                            Text(strings.t(.taxSubjectToReyndersDesc)).font(.footnote).foregroundStyle(
+                            Text(strings.t(.taxSubjectToReyndersDesc)).font(.visionFootnote).foregroundStyle(
                                 theme.secondaryLabel)
                             if row.reyndersResolved {
                                 VStack(alignment: .leading, spacing: 6) {
@@ -119,9 +120,9 @@ struct PortfolioTaxAdjustmentsSheet: View {
                                         .accessibilityLabel(strings.t(.taxReyndersInterestPortion) + ": " + row.name)
                                     if row.hasInvalidInterestPortion {
                                         Text(strings.t(.addInvErrorNumberInvalid) + " (0–100)")
-                                            .font(.footnote).foregroundStyle(theme.destructive)
+                                            .font(.visionFootnote).foregroundStyle(theme.destructive)
                                     }
-                                    Text(strings.t(.taxReyndersInterestPortionDesc)).font(.footnote).foregroundStyle(
+                                    Text(strings.t(.taxReyndersInterestPortionDesc)).font(.visionFootnote).foregroundStyle(
                                         theme.secondaryLabel)
                                 }
                             }
@@ -140,7 +141,8 @@ struct PortfolioTaxAdjustmentsSheet: View {
             TextField(
                 LocaleNumber.editable(0, format: shell.settings.numberFormat), text: binding(row.id, path, default: "")
             )
-            .textFieldStyle(.vision).accessibilityLabel(strings.t(title) + ": " + row.name)
+            .textFieldStyle(.vision).monospacedDigit().multilineTextAlignment(.trailing)
+            .accessibilityLabel(strings.t(title) + ": " + row.name)
         }.frame(maxWidth: .infinity, alignment: .leading)
     }
     /// The web `Label` above an input: subheadline, medium weight, foreground.
@@ -148,11 +150,14 @@ struct PortfolioTaxAdjustmentsSheet: View {
         Text(strings.t(key)).font(.subheadline.weight(.medium)).foregroundStyle(theme.foreground)
     }
     private func total(_ title: String, value: Decimal) -> some View {
-        VStack(alignment: .leading, spacing: 4) {
-            Text(strings.t(title)).font(.caption).foregroundStyle(theme.tertiaryLabel)
+        VStack(alignment: .trailing, spacing: 4) {
+            Text(strings.t(title)).visionFigureLabel()
             Text(MoneyText.text(value, currency: TaxScreens.currency, settings: shell.settings))
-                .font(.visionCardTitle).monospacedDigit().foregroundStyle(theme.loss)
-        }.frame(maxWidth: .infinity, alignment: .leading).accessibilityElement(children: .combine)
+                .font(.visionCardTitle).monospacedDigit().foregroundStyle(theme.foreground)
+        }
+        .frame(maxWidth: .infinity, alignment: .trailing)
+        .padding(.trailing, VisionControlMetrics.fieldHorizontalPadding)
+        .accessibilityElement(children: .combine)
     }
     private func draft(_ id: InvestmentID) -> PortfolioTaxAdjustmentDraft? { model.draftRows.first { $0.id == id } }
     private func binding<Value>(

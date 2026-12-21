@@ -23,7 +23,7 @@ struct AIChatToolChart: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             if noData {
-                Text(strings.t(.aiChatNoChartData)).font(.caption).foregroundStyle(theme.secondaryLabel)
+                Text(strings.t(.aiChatNoChartData)).font(.visionCaption).foregroundStyle(theme.secondaryLabel)
             } else if presentation.renderAs == .pie {
                 pie
             } else {
@@ -159,13 +159,13 @@ struct AIChatToolChart: View {
                                 + VisionFormat.percent(
                                     row.labelPercent, digits: 0, locale: shell.settings.numberFormat.locale)
                         )
-                        .font(.caption).foregroundStyle(color(row.id))
+                        .font(.visionCaption).foregroundStyle(color(row.id))
                         .position(x: far.x + (cos(middle) >= 0 ? 34 : -34), y: far.y).accessibilityHidden(true)
                     }
                     if let selected, let row = presentation.pieRows.first(where: { $0.id == selected }) {
                         VStack(spacing: 2) {
-                            Text(verbatim: row.name).font(.caption).multilineTextAlignment(.center).lineLimit(2)
-                            Text(verbatim: VisionFormat.plain(row.value)).font(.callout.weight(.semibold))
+                            Text(verbatim: row.name).font(.visionCaption).multilineTextAlignment(.center).lineLimit(2)
+                            Text(verbatim: VisionFormat.plain(row.value)).font(.visionCallout.weight(.semibold))
                                 .monospacedDigit()
                         }
                         .frame(maxWidth: 72)

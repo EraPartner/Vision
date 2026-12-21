@@ -24,7 +24,7 @@ struct VisionCallout<Content: View>: View {
                     .foregroundStyle(theme.foreground)
                     .accessibilityAddTraits(.isHeader)
                 content()
-                    .font(.body)
+                    .font(.visionBody)
                     .foregroundStyle(theme.secondaryLabel)
                     .fixedSize(horizontal: false, vertical: true)
             }

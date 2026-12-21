@@ -119,6 +119,18 @@ struct InsightsTests {
         #expect(state.filters.recipientId == 42)
     }
 
+    @Test func paceDrillsUseElapsedDatesEvenAfterTheMonthChanges() throws {
+        let pace = try insightFixture(HomeSpendingPace.self, insightPaceJSON)
+        let today: CalendarDay = "2026-11-01"
+        for type in [TransactionTypeFilter.expense, .income] {
+            let destination = try #require(InsightsRoutes.paceDrill(pace, today: today, type: type, label: "October"))
+            let route = DestinationURL.Link(destination)
+            #expect(route.value("start_date") == "2026-10-01")
+            #expect(route.value("end_date") == "2026-10-03")
+            #expect(route.value("transaction_type") == type.rawValue)
+        }
+    }
+
     @Test func homeIncomeAndSpendingDrillsCarryTheirCardLabel() throws {
         let month = try insightFixture(InsightMonthlySummary.self, insightMonthsJSON).months[0]
         for (type, label) in [("income", "Latest month's income"), ("expense", "Latest month's spending")] {
@@ -815,6 +827,31 @@ struct StatisticsDataTests {
             StatisticsFlow.self,
             #"{"nodes":[{"id":"a","label":"A","value":1},{"id":"b","label":"B","value":1}],"links":[{"source":"a","target":"b","value":1},{"source":"b","target":"a","value":1}],"year":2026}"#)
         #expect(StatisticsFlowLayout(flow: cycle, width: 632, height: 332).nodes.isEmpty)
+    }
+    @Test func yearToDateTotalsCutEveryYearAtTheSameMonth() throws {
+        let monthly = try insightFixture(
+            InsightMonthlySummary.self,
+            #"{"months":[{"month":3,"year":2025,"period_start":"2025-03-01","period_end":"2025-03-31","total_spending":-40,"total_income":100,"net_amount":60,"transaction_count":2},{"month":9,"year":2025,"period_start":"2025-09-01","period_end":"2025-09-30","total_spending":-70,"total_income":300,"net_amount":230,"transaction_count":3},{"month":2,"year":2026,"period_start":"2026-02-01","period_end":"2026-02-28","total_spending":-10,"total_income":50,"net_amount":40,"transaction_count":1},{"month":4,"year":2026,"period_start":"2026-04-01","period_end":"2026-04-30","total_spending":0,"total_income":0,"net_amount":0,"transaction_count":0}]}"#)
+        let snapshot = StatisticsSnapshot(
+            monthly: monthly, pivot: try insightFixture(StatisticsCategoryPivot.self, statisticsPivotJSON),
+            recipients: try insightFixture(StatisticsRecipientInsights.self, #"{"topMerchants":[],"monthOverMonth":[]}"#),
+            recipientYears: try insightFixture(StatisticsRecipientYears.self, #"{"recipientsByYear":{}}"#))
+        // April 2026 has no records, so the cut-off is February.
+        #expect(snapshot.yearToDateMonth == 2)
+        let full = snapshot.years
+        #expect(full.map(\.income) == [400, 50])
+        #expect(full.first?.firstMonth == 3)
+        let ytd = snapshot.years(throughMonth: 3)
+        #expect(ytd.map(\.year) == [2025, 2026])
+        #expect(ytd.map(\.income) == [100, 50])
+        #expect(ytd.map(\.spending) == [40, 10])
+        #expect(ytd.map(\.count) == [2, 1])
+        let short = try #require(snapshot.yearlyDrill(year: 2025, throughMonth: 3))
+        #expect(DestinationURL.Link(short).value("start_date") == "2025-03-01")
+        #expect(DestinationURL.Link(short).value("end_date") == "2025-03-31")
+        let fullYear = try #require(snapshot.yearlyDrill(year: 2025, throughMonth: nil))
+        #expect(DestinationURL.Link(fullYear).value("end_date") == "2025-09-30")
+        #expect(snapshot.yearlyDrill(year: 2025, throughMonth: 2) == nil)
     }
     @Test func yearlyTotalsAndRhythmKeepCurrentMonthOutOfExtremes() throws {
         let snapshot = try statisticsSnapshotFixture()

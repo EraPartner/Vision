@@ -96,7 +96,7 @@ public struct NativeOnboardingView: View {
             HStack(spacing: 8) {
                 Image(systemName: stepSymbol).font(.system(size: 13, weight: .semibold))
                     .foregroundStyle(theme.primary).accessibilityHidden(true)
-                Text(stepOfText).font(.callout.weight(.medium)).foregroundStyle(theme.secondaryLabel)
+                Text(stepOfText).font(.visionCallout.weight(.medium)).foregroundStyle(theme.secondaryLabel)
             }
             .padding(.top, 4)
         }.padding(.horizontal, 24).padding(.top, 24).padding(.bottom, 16)
@@ -196,7 +196,7 @@ public struct NativeOnboardingView: View {
             Image(systemName: symbol).font(.system(size: 10, weight: .semibold)).accessibilityHidden(true)
             Text(text)
         }
-        .font(.caption.weight(.medium)).foregroundStyle(theme.foreground.opacity(0.8))
+        .font(.visionCaption.weight(.medium)).foregroundStyle(theme.foreground.opacity(0.8))
         .padding(.horizontal, 8).padding(.vertical, 3)
         .background(Capsule().fill(theme.foreground.opacity(0.06)))
     }
@@ -210,7 +210,7 @@ public struct NativeOnboardingView: View {
         let tint = section == "budgeting" ? Color(token: theme.palette.chart3) : theme.primary
         let shape = RoundedRectangle(cornerRadius: DesignTokens.Radius.card, style: .continuous)
         return VStack(alignment: .leading, spacing: 12) {
-            Text(strings.t("onboarding.overview.\(section).label")).font(.footnote.weight(.medium))
+            Text(strings.t("onboarding.overview.\(section).label")).font(.visionFootnote.weight(.medium))
                 .foregroundStyle(tint).accessibilityAddTraits(.isHeader)
             VStack(alignment: .leading, spacing: 14) {
                 ForEach(items) { feature in featureLabel(feature) }
@@ -250,7 +250,7 @@ public struct NativeOnboardingView: View {
             VStack(alignment: .leading, spacing: 2) {
                 Text(strings.t("onboarding.feature.\(feature.id).title")).font(.headline)
                     .foregroundStyle(theme.foreground)
-                Text(strings.t("onboarding.feature.\(feature.id).desc")).font(.footnote).foregroundStyle(
+                Text(strings.t("onboarding.feature.\(feature.id).desc")).font(.visionFootnote).foregroundStyle(
                     theme.secondaryLabel
                 ).lineLimit(2).multilineTextAlignment(.leading)
             }
@@ -275,7 +275,7 @@ public struct NativeOnboardingView: View {
                                 in: RoundedRectangle(cornerRadius: DesignTokens.Radius.control, style: .continuous)
                             )
                             .accessibilityHidden(true)
-                        Text(strings.t("onboarding.backup.reason.\(reason)")).font(.body)
+                        Text(strings.t("onboarding.backup.reason.\(reason)")).font(.visionBody)
                             .foregroundStyle(theme.foreground).fixedSize(horizontal: false, vertical: true)
                             .frame(maxWidth: .infinity, minHeight: 32, alignment: .leading)
                     }
@@ -284,7 +284,7 @@ public struct NativeOnboardingView: View {
                 }
             }
             VStack(alignment: .leading, spacing: 8) {
-                Text(strings.t(.onboardingBackupHint)).font(.footnote).foregroundStyle(theme.secondaryLabel)
+                Text(strings.t(.onboardingBackupHint)).font(.visionFootnote).foregroundStyle(theme.secondaryLabel)
                 Button {
                     Task { await model.finish(settingsSection: "backup") }
                 } label: {
@@ -297,7 +297,7 @@ public struct NativeOnboardingView: View {
             }
             HStack(spacing: 12) {
                 Rectangle().fill(theme.border).frame(height: 1).accessibilityHidden(true)
-                Text(strings.t(.onboardingRestoreOrTitle)).font(.footnote).foregroundStyle(theme.secondaryLabel)
+                Text(strings.t(.onboardingRestoreOrTitle)).font(.visionFootnote).foregroundStyle(theme.secondaryLabel)
                     .fixedSize()
                 Rectangle().fill(theme.border).frame(height: 1).accessibilityHidden(true)
             }

@@ -155,6 +155,53 @@ enum MarketLookupArea {
     }
 }
 
+/// Short in-memory histories of regular-session observations. Sampling reuses quote reads,
+/// without making chart requests for every visible symbol. The graph shows observations
+/// in order, never interpolated prices or an assumed exchange calendar.
+struct MarketQuoteHistory: Sendable {
+    private struct Sample: Sendable {
+        let time: Double
+        let price: Double
+    }
+    private struct Instrument: Hashable, Sendable {
+        let symbol: String
+        let currency: String
+    }
+    private var series: [Instrument: [Sample]] = [:]
+
+    mutating func record(_ quote: WireObject, nowMs: Double) -> JSONValue? {
+        guard let symbol = quote["symbol"]?.stringValue, !symbol.isEmpty,
+            let currency = quote["currency"]?.stringValue, !currency.isEmpty,
+            case .number(let time)? = quote["regularMarketTime"],
+            time >= 946_684_800, time.rounded() == time, time * 1000 <= nowMs,
+            case .number(let price)? = quote["regularMarketPrice"], price.isFinite
+        else { return nil }
+        let key = Instrument(symbol: symbol, currency: currency)
+        var samples = series[key] ?? []
+        var observation: [String: JSONValue] = ["time": .double(time)]
+        if let state = quote["marketState"]?.stringValue {
+            observation["state"] = .string(state)
+        }
+        // A slower concurrent read must not overwrite more recent samples.
+        if let previous = samples.last, previous.time > time { return .object(observation) }
+        if samples.last?.time == time { samples.removeLast() }
+        samples.removeAll { time - $0.time > 86_400 }
+        samples.append(Sample(time: time, price: price))
+        if samples.count > 24 { samples.removeFirst() }
+        if series[key] == nil, series.count >= 256,
+            let oldest = series.min(by: { ($0.value.last?.time ?? 0) < ($1.value.last?.time ?? 0) })
+        {
+            series[oldest.key] = nil
+        }
+        series[key] = samples
+        if samples.count >= 3, let first = samples.first {
+            observation["from"] = .double(first.time)
+            observation["prices"] = .array(samples.map { .double($0.price) })
+        }
+        return .object(observation)
+    }
+}
+
 /// The non-HTTP half of `services/marketLookupService.ts`: the quote cache with in-flight
 /// coalescing, and the search/chart/news fetch-and-shape logic. Every function returns the
 /// response `data` payload the route emits, with `JSON.stringify`'s own key set (an
@@ -177,8 +224,13 @@ final class MarketLookupService: Sendable {
     }
 
     /// The cache and the in-flight map of `getCachedQuote`.
-    private let quoteCache = Mutex<[String: (quote: [String: JSONValue], expiresAt: Double)]>([:])
-    private let inFlight = Mutex<[String: Task<[String: JSONValue]?, Never>]>([:])
+    private struct CachedQuote: Sendable {
+        let fields: [String: JSONValue]
+        let observation: JSONValue?
+    }
+    private let history = Mutex(MarketQuoteHistory())
+    private let quoteCache = Mutex<[String: (quote: CachedQuote, expiresAt: Double)]>([:])
+    private let inFlight = Mutex<[String: Task<CachedQuote?, Never>]>([:])
 
     // MARK: - Tolerant payload leaves (`adapters/schemas.ts` over the client's answers)
 
@@ -482,15 +534,15 @@ final class MarketLookupService: Sendable {
     /// `getCachedQuote`: the cache hit, the shared in-flight fetch, or a fresh build. Only
     /// successful quotes are cached; a failure answers nil so one bad symbol cannot fail
     /// the batch.
-    func cachedQuote(_ symbol: String, basic: Bool) async -> [String: JSONValue]? {
+    private func cachedQuote(_ symbol: String, basic: Bool) async -> CachedQuote? {
         let key = (basic ? "basic" : "full") + ":" + symbol
         let now = await now()
         if let cached = quoteCache.withLock({ $0[key] }), now < cached.expiresAt {
             return cached.quote
         }
-        let task = inFlight.withLock { flights -> Task<[String: JSONValue]?, Never> in
+        let task = inFlight.withLock { flights -> Task<CachedQuote?, Never> in
             if let existing = flights[key] { return existing }
-            let task = Task<[String: JSONValue]?, Never> {
+            let task = Task<CachedQuote?, Never> {
                 let quote = await self.buildQuote(symbol, basic: basic)
                 if let quote {
                     // Expired quotes are dropped on every write (Astra audit-102 #73).
@@ -510,19 +562,24 @@ final class MarketLookupService: Sendable {
 
     /// `buildQuote`: one symbol's live quote through the Yahoo client. A rejected quote
     /// answers nil; a rejected summary leaves the merge without its fields.
-    func buildQuote(_ symbol: String, basic: Bool) async -> [String: JSONValue]? {
+    private func buildQuote(_ symbol: String, basic: Bool) async -> CachedQuote? {
         let now = await now()
+        func mapped(_ quote: WireObject?, summary: WireObject?) -> CachedQuote? {
+            guard let quote, let fields = Self.buildQuote(quote, summary: summary) else { return nil }
+            let observation = history.withLock { $0.record(quote, nowMs: now) }
+            return CachedQuote(fields: fields, observation: observation)
+        }
         do {
             if basic {
                 let quotes = try await yahoo.quote(symbols: [symbol], nowMs: now)
-                return Self.buildQuote(quotes.arrayValue?.first?.objectValue, summary: nil)
+                return mapped(quotes.arrayValue?.first?.objectValue, summary: nil)
             }
             async let quoteTask = yahoo.quote(symbols: [symbol], nowMs: now)
             let summary = try? await yahoo.quoteSummary(symbol: symbol, modules: MarketLookupArea.summaryModules)
             guard let quote = try await quoteTask.arrayValue?.first?.objectValue else { return nil }
             // A rejected or unparsable summary is `s = undefined` in the full path: the
             // fallbacks still run, with a null consensus and no analyst actions.
-            return Self.buildQuote(quote, summary: summary?.objectValue ?? WireObject())
+            return mapped(quote, summary: summary?.objectValue ?? WireObject())
         } catch {
             return nil
         }
@@ -530,14 +587,14 @@ final class MarketLookupService: Sendable {
 
     /// `getQuotes`: the canonical `{ items, total }` payload; a failed symbol is dropped
     /// rather than failing the batch.
-    func getQuotes(_ symbolList: [String], basic: Bool) async -> [String: JSONValue] {
+    func getQuotes(_ symbolList: [String], basic: Bool, nativeObservations: Bool = false) async -> [String: JSONValue] {
         var unique: [String] = []
         for symbol in symbolList where !unique.contains(symbol) { unique.append(symbol) }
         let concurrency = basic
             ? MarketLookupArea.quoteFetchConcurrency
             : MarketLookupArea.quoteFetchConcurrency / 2
-        var answers: [String: [String: JSONValue]?] = [:]
-        await withTaskGroup(of: (String, [String: JSONValue]?).self) { group in
+        var answers: [String: CachedQuote?] = [:]
+        await withTaskGroup(of: (String, CachedQuote?).self) { group in
             var next = 0
             func addNext() {
                 let symbol = unique[next]
@@ -553,7 +610,9 @@ final class MarketLookupService: Sendable {
         var items: [JSONValue] = []
         for symbol in symbolList {
             if let quote = answers[symbol] ?? nil {
-                items.append(.object(quote))
+                var fields = quote.fields
+                if nativeObservations { fields["marketObservation"] = quote.observation }
+                items.append(.object(fields))
             }
         }
         return [

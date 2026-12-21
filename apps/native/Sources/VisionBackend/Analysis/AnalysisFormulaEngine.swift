@@ -1,4 +1,5 @@
 import Foundation
+import VisionNativeCore
 
 /// The body of a formula evaluation (`EvaluateAnalysisFormulasInput`). Formulas, columns and
 /// units stay the JSON the request held: the TypeScript engine validates them itself, and

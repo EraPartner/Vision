@@ -8,6 +8,8 @@ public import VisionNativeCore
 /// inactive, Uncategorized only), the More actions menu (Merge payees) and Add payee.
 public struct RecipientsView: View {
     private let model: RecipientsModel
+    @State private var compactTable = false
+    @State private var showSecondaryColumns = false
     private let shell: NativeShellModel
     @Environment(\.visionTheme) private var theme
 
@@ -23,6 +25,12 @@ public struct RecipientsView: View {
     }
 
     public var body: some View {
+        GeometryReader { viewport in
+            page(viewportHeight: viewport.size.height)
+        }
+    }
+
+    private func page(viewportHeight: CGFloat) -> some View {
         AdminPage {
             VisionPageHeader(
                 title: strings.t(.recipientsPageTableTitle),
@@ -40,7 +48,7 @@ public struct RecipientsView: View {
                     .buttonStyle(.visionPrimary)
                 }
             }
-            content
+            content(viewportHeight: viewportHeight)
         }
         .task { await model.appear() }
         // The inline category picker names categories from the shared tree.
@@ -77,6 +85,10 @@ public struct RecipientsView: View {
     /// The View menu: Show inactive and Uncategorized only.
     private var viewMenu: some View {
         Menu {
+            if compactTable {
+                Toggle(strings.t(.recipientsPageDetails), isOn: $showSecondaryColumns)
+                Divider()
+            }
             Toggle(
                 strings.t(.commonIncludeInactive),
                 isOn: Binding(get: { model.showAll }, set: { on in Task { await model.setShowAll(on) } }))
@@ -110,7 +122,7 @@ public struct RecipientsView: View {
     // MARK: Content
 
     @ViewBuilder
-    private var content: some View {
+    private func content(viewportHeight: CGFloat) -> some View {
         if model.isLoading {
             AdminCard {
                 VStack(alignment: .leading, spacing: 8) {
@@ -131,7 +143,7 @@ public struct RecipientsView: View {
             }
         } else {
             AdminCard(padding: 0) {
-                table
+                table(viewportHeight: viewportHeight)
             }
             if model.loadMoreFailed {
                 loadMoreAlert
@@ -168,7 +180,7 @@ public struct RecipientsView: View {
             })
     }
 
-    private var table: some View {
+    private func table(viewportHeight: CGFloat) -> some View {
         LocalDataTable(
             title: "", subtitle: "", columns: columns, rows: model.shownRows, totalCount: model.rows?.count ?? 0,
             query: queryBinding, filterValues: { model.filterValues($0) }, strings: strings,
@@ -185,9 +197,11 @@ public struct RecipientsView: View {
         .rowDoubleClicked { payee in
             if model.editing?.id != payee.id { model.startEditing(payee) }
         }
-        .searchPlaceholder(strings.t(.tableSearchDatabase))
-        // RecipientsPage: `VirtualDataTable maxHeight={700}`; the header stays and the rows scroll.
-        .bodyMaxHeight(700)
+        .searchPlaceholder(strings.t(.recipientsPageSearch))
+        // Reserve room for the page heading, controls and column header above the scrolling rows.
+        .bodyMaxHeight(max(240, viewportHeight - 280))
+        // 1094 = the six columns' natural widths (1062) plus the table's 16 pt side insets.
+        .onGeometryChange(for: Bool.self) { $0.size.width < 1094 } action: { compactTable = $0 }
     }
 
     /// `recipientsPage.loadMoreFailed` with Retry.
@@ -213,10 +227,10 @@ public struct RecipientsView: View {
     // MARK: Columns
 
     private var columns: [LocalDataColumn<OpenAPI.Recipient>] {
-        [
+        let all: [LocalDataColumn<OpenAPI.Recipient>] = [
             LocalDataColumn(
                 key: PayeeColumns.name, title: strings.t(.recipientsPageColRecipient), width: 260, minWidth: 200,
-                flexible: true
+                flexible: true, headerInset: 32
             ) { payee in nameCell(payee) },
             LocalDataColumn(
                 key: PayeeColumns.account, title: strings.t(.recipientsPageColAccount), width: 200, minWidth: 120
@@ -230,10 +244,11 @@ public struct RecipientsView: View {
             LocalDataColumn(
                 key: PayeeColumns.status, title: strings.t(.recipientsPageColStatus), width: 110, minWidth: 90
             ) { payee in
-                VisionBadge(
-                    text: strings.t(
-                        payee.isActive ? "recipientsPage.statusActive" : "recipientsPage.statusInactive"),
-                    tone: .muted, small: true)
+                if payee.isActive {
+                    Text(strings.t(.recipientsPageStatusActive)).font(.visionFootnote).foregroundStyle(theme.secondaryLabel)
+                } else {
+                    VisionBadge(text: strings.t(.recipientsPageStatusInactive), tone: .secondary, small: true)
+                }
             },
             LocalDataColumn(
                 key: "actions", title: "", width: 72, minWidth: 72, alignment: .trailing,
@@ -242,6 +257,19 @@ public struct RecipientsView: View {
                 actionsCell(payee)
             },
         ]
+        // Editing needs every field, including normally collapsed details.
+        guard compactTable else { return all }
+        let secondary = [PayeeColumns.category, PayeeColumns.account, PayeeColumns.notes]
+        // Mid-table, a trailing actions column would butt against the next column's header
+        // (Dutch "Bewerken" touched "Gebruikelijke rekening"), so it starts at its leading edge.
+        let leading = all.map { column in
+            var column = column
+            if column.key == "actions" { column.alignment = .leading }
+            return column
+        }
+        let primary = leading.filter { !secondary.contains($0.key) }
+        guard showSecondaryColumns || model.editing != nil else { return primary }
+        return primary + leading.filter { secondary.contains($0.key) }
     }
 
     private func isEditing(_ payee: OpenAPI.Recipient) -> Bool {
@@ -261,6 +289,7 @@ public struct RecipientsView: View {
             .accessibilityLabel("\(strings.t(.recipientsPageColRecipient)): \(payee.name)")
         } else {
             HStack(spacing: 6) {
+                PayeeMonogram(name: payee.name)
                 Button {
                     model.openTransactions(payee)
                 } label: {
@@ -297,11 +326,13 @@ public struct RecipientsView: View {
     private func accountCell(_ payee: OpenAPI.Recipient) -> some View {
         // `primary_bank_account || t("recipientsPage.none")`.
         let account = payee.primaryBankAccount.flatMap { $0.isEmpty ? nil : $0 }
-        return Text(account ?? strings.t(.recipientsPageNone))
-            .font(.callout.monospaced())
+        // A missing value reads "—" like the other tables; VoiceOver still says "None" (#34).
+        return Text(account ?? "—")
+            .font(.visionCallout.monospaced())
             .foregroundStyle(theme.secondaryLabel)
             .strikethrough(!payee.isActive)
             .lineLimit(1)
+            .accessibilityLabel(account ?? strings.t(.recipientsPageNone))
             .truncationMode(.middle)
             .textSelection(.enabled)
     }
@@ -335,7 +366,7 @@ public struct RecipientsView: View {
         } else {
             let notes = payee.notes ?? ""
             Text(notes.isEmpty ? "—" : notes)
-                .font(.callout)
+                .font(.visionCallout)
                 .foregroundStyle(theme.secondaryLabel)
                 .strikethrough(!payee.isActive)
                 .lineLimit(1)
@@ -495,6 +526,7 @@ struct PayeeAddSheet: View {
 
     var body: some View {
         if let draft = model.add {
+            let missingName = draft.name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
             AccountDialogFrame(
                 title: strings.t(.formAddRecipientTitle), closeLabel: strings.t(.commonClose), width: 448
             ) {
@@ -507,10 +539,10 @@ struct PayeeAddSheet: View {
                     .focused($nameFocused)
                     .onSubmit(submit)
                     .accessibilityLabel(strings.t(.formAddRecipientName))
-                    if draft.showsNameError {
+                    if missingName {
                         Text(strings.t(.formNameRequired))
-                            .font(.footnote)
-                            .foregroundStyle(theme.destructive)
+                            .font(.visionFootnote)
+                            .foregroundStyle(draft.showsNameError ? theme.destructive : theme.secondaryLabel)
                     }
                 }
                 AccountField(label: strings.t(.addRecNotesOptional)) {
@@ -533,9 +565,14 @@ struct PayeeAddSheet: View {
                 }
                 .buttonStyle(.visionPrimary)
                 .keyboardShortcut(.defaultAction)
-                .disabled(draft.isSaving)
+                .disabled(draft.isSaving || missingName)
             }
-            .onAppear { nameFocused = true }
+            .defaultFocus($nameFocused, true)
+            .task {
+                await Task.yield()
+                guard !Task.isCancelled else { return }
+                nameFocused = true
+            }
             .onChange(of: model.addFocusRequest) { _, _ in nameFocused = true }
         }
     }
@@ -660,7 +697,7 @@ struct PayeeMergeSheet: View {
                                 .imageScale(.small)
                                 .accessibilityHidden(true)
                         }
-                        .font(.caption.weight(.medium))
+                        .font(.visionCaption.weight(.medium))
                         .padding(.horizontal, 8)
                         .padding(.vertical, 3)
                         .background(Capsule().fill(theme.foreground.opacity(0.08)))
@@ -705,7 +742,7 @@ struct PayeeSearchList: View {
             Divider()
             if payees.isEmpty {
                 Text(emptyText)
-                    .font(.callout)
+                    .font(.visionCallout)
                     .foregroundStyle(theme.secondaryLabel)
                     .frame(maxWidth: .infinity)
                     .padding(.vertical, 14)
@@ -743,7 +780,7 @@ struct PayeeSearchList: View {
                     .lineLimit(1)
                 if payee.primaryRecipientId != nil {
                     Text(strings.t(.mergeAliasOf, ["name": payee.primaryRecipientName ?? ""]))
-                        .font(.footnote)
+                        .font(.visionFootnote)
                         .foregroundStyle(theme.secondaryLabel)
                         .lineLimit(1)
                 }
@@ -834,7 +871,7 @@ struct MatchRulesSheet: View {
             VStack(alignment: .leading, spacing: 3) {
                 HStack(spacing: 6) {
                     Text(rule.pattern)
-                        .font(.callout.monospaced())
+                        .font(.visionCallout.monospaced())
                         .textSelection(.enabled)
                         .fixedSize(horizontal: false, vertical: true)
                     VisionBadge(text: kindLabel, tone: .outline, small: true)
@@ -854,7 +891,7 @@ struct MatchRulesSheet: View {
                 }
                 if let notes = rule.notes, !notes.isEmpty {
                     Text(notes)
-                        .font(.footnote)
+                        .font(.visionFootnote)
                         .foregroundStyle(theme.secondaryLabel)
                 }
             }
@@ -919,7 +956,7 @@ struct MatchRuleFormCard: View {
                                 get: { model.rules?.form?.pattern ?? "" }, set: { model.rules?.setPattern($0) })
                         )
                         .textFieldStyle(.vision)
-                        .font(.body.monospaced())
+                        .font(.visionBody.monospaced())
                         .focused($patternFocused)
                         .onSubmit(save)
                         .accessibilityLabel(strings.t(.recipientPatternsPatternLabel))
@@ -944,7 +981,7 @@ struct MatchRuleFormCard: View {
                                 ? strings.t(.recipientPatternsPreviewCount, ["n": String(count)])
                                 : strings.t(.recipientPatternsPreviewZero)
                         )
-                        .font(.footnote)
+                        .font(.visionFootnote)
                         .foregroundStyle(count > 0 ? theme.primary : theme.secondaryLabel)
                     }
                 }

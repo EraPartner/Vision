@@ -351,6 +351,8 @@ struct ResearchChartBuilderTests {
         // Astra report 1, finding 61: with five series there is no room for volume, so the
         // preset is not offered.
         #expect(!model.canApply(.priceVolume) && model.canApply(.sma))
+        #expect(model.presetRequirement(.priceVolume) == .researchBuilderNeedSpace)
+        #expect(model.presetRequirement(.sma) == nil)
         model.preset(.priceVolume)
         #expect(model.state == state)
         model.addIndicator(type: .ema)

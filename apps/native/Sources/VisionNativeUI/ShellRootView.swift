@@ -115,6 +115,13 @@ public struct ShellRootView: View {
                                         // The frame keeps a node to measure when no banner shows.
                                         shellBanners
                                             .frame(maxWidth: .infinity)
+                                            // The banners sit above the page, so a page's drawer or
+                                            // dialog would show them over its own top. They step
+                                            // aside while one is open, as the topbar does; the
+                                            // opacity keeps their height so the page does not move.
+                                            .opacity(pageModalOpen ? 0 : 1)
+                                            .allowsHitTesting(!pageModalOpen)
+                                            .accessibilityHidden(pageModalOpen)
                                             .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { height in
                                                 bannersHeight = height
                                             }
@@ -258,6 +265,7 @@ public struct ShellRootView: View {
                 .environment(\.visionTheme, theme)
             }
         }
+        .symbolEffectsRemoved(reduceMotion)
         .background {
             NativeOverlayFocusReturnBridge(
                 owner: overlayFocusReturn, context: NativeOverlayFocusContext(shell: model),
@@ -360,6 +368,8 @@ public struct ShellRootView: View {
         .environment(\.visionVisualEffects, model.nativeSettings?.effectiveVisualEffects ?? .standard)
         .environment(\.visionFullEffects, model.nativeSettings?.fullEffects ?? false)
         .environment(\.colorScheme, theme.colorScheme)
+        // Text without its own font uses `type-body` (14 pt), not the 13 pt macOS body.
+        .font(.visionBody)
         // `<details>`: a click anywhere on a disclosure's title row toggles it, not only the chevron.
         .disclosureGroupStyle(.vision)
     }
@@ -411,7 +421,7 @@ struct NativeSidebar: View {
                 .frame(height: 32)
                 if model.commandPalette != nil { searchField }
             }
-            .padding(.horizontal, 12)
+            .padding(.horizontal, 8)
             .padding(.top, 4)
             .padding(.bottom, 8)
             // The web sidebar's own rows instead of a system source list: the list drew the
@@ -521,19 +531,23 @@ struct NativeSidebar: View {
             } label: {
                 HStack(spacing: 10) {
                     // VisionSymbol: a nav item may name one of Vision's own glyphs (the metals gold bar).
-                    VisionSymbol(item.symbol, size: 14)
-                        .foregroundStyle(Color(token: theme.glass.icon))
+                    VisionSymbol(item.symbol, size: 14, weight: isActive ? .semibold : .regular)
+                        .foregroundStyle(isActive ? theme.primary : theme.secondaryLabel)
                         .frame(width: 17, height: 17)
                     Text(title)
-                        .font(.callout)
+                        .font(.visionCallout)
                         .fontWeight(isActive ? .semibold : .regular)
-                        .foregroundStyle(Color(token: theme.glass.foreground))
-                        .lineLimit(1)
+                        .foregroundStyle(Color(token: theme.glass.foreground, opacity: isActive ? 1 : 0.88))
+                        // Long titles (Dutch Portefeuillegeschiedenis importeren) wrap to a
+                        // second line instead of truncating; single-line rows keep 32 pt.
+                        .lineLimit(2)
+                        .fixedSize(horizontal: false, vertical: true)
                     Spacer(minLength: 4)
                     badgeView(item)
                 }
                 .padding(.horizontal, 8)
-                .frame(height: 32)
+                .padding(.vertical, 4)
+                .frame(minHeight: 32)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .contentShape(Rectangle())
             }
@@ -546,22 +560,11 @@ struct NativeSidebar: View {
         }
     }
 
-    /// `NavItemBadge`: hidden at zero, capped at 99+; "hot" counts are an 18 pt primary pill,
-    /// quiet ones plain tertiary figures.
+    /// Count pills share their shape with the compact rail.
     @ViewBuilder
     private func badgeView(_ item: NavItem) -> some View {
         let count = item.badge.map { model.badgeCount($0) } ?? 0
-        if count > 0 {
-            let hot = item.badge == .needsCategory || item.badge == .plannedDue
-            Text(count > 99 ? "99+" : String(count))
-                .font(.caption.weight(hot ? .medium : .regular))
-                .monospacedDigit()
-                .foregroundStyle(hot ? theme.primaryForeground : theme.tertiaryLabel)
-                .padding(.horizontal, 6)
-                .frame(minWidth: 18, minHeight: 18)
-                .background(Capsule().fill(hot ? theme.primary : Color.clear))
-                .accessibilityHidden(true)
-        }
+        if count > 0, let kind = item.badge { SidebarCountPill(count: count, kind: kind) }
     }
 
     private func badgeLabel(_ item: NavItem) -> String { model.sidebarBadgeLabel(item) }
@@ -586,23 +589,23 @@ struct NativeSidebar: View {
         Button {
             model.openPalette()
         } label: {
-            HStack(spacing: 6) {
-                Image(systemName: "magnifyingglass")
+            HStack(spacing: 10) {
+                Image(systemName: "magnifyingglass").frame(width: 17)
                 // One line at any sidebar width: the hint truncates and the shortcut hides
                 // before the text would wrap.
                 ViewThatFits(in: .horizontal) {
                     HStack(spacing: 6) {
                         Text(model.strings.t(.commandPaletteHint)).fixedSize()
                         Spacer(minLength: 4)
-                        Text("⌘K").font(.caption).foregroundStyle(.tertiary).fixedSize()
+                        Text("⌘K").font(.visionCaption).foregroundStyle(theme.secondaryLabel).fixedSize()
                     }
                     Text(model.strings.t(.commandPaletteHint)).lineLimit(1).truncationMode(.tail)
                         .frame(maxWidth: .infinity, alignment: .leading)
                 }
             }
-            .font(.callout)
-            .foregroundStyle(theme.tertiaryLabel)
-            .padding(.horizontal, 10)
+            .font(.visionCallout)
+            .foregroundStyle(theme.secondaryLabel)
+            .padding(.horizontal, 8)
             .frame(height: 32)
             .background(
                 RoundedRectangle(cornerRadius: DesignTokens.Radius.chip).fill(theme.foreground.opacity(0.06)))
@@ -620,7 +623,7 @@ struct NativeSidebar: View {
         } label: {
             HStack(spacing: 10) {
                 // The web logo: the Vision mark on a 28 pt primary-to-accent gradient chip.
-                SidebarBrandChip()
+                SidebarBrandChip().frame(width: 33)
                 Text(verbatim: "Vision").font(.visionDisplayHeadline)
                     .foregroundStyle(Color(token: theme.glass.foreground))
                 Spacer(minLength: 0)
@@ -628,7 +631,7 @@ struct NativeSidebar: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        // No tooltip: the web button carries only its aria-label.
+        .help(model.strings.t(.ariaToggleSidebar))
         .accessibilityLabel(model.strings.t(.ariaToggleSidebar))
     }
 
@@ -665,7 +668,7 @@ struct NativeSidebar: View {
                 model.openSettings()
             }
         }
-        .padding(.horizontal, 10)
+        .padding(.horizontal, 8)
         .padding(.bottom, 10)
     }
 
@@ -673,8 +676,12 @@ struct NativeSidebar: View {
         title: String, symbol: String, isActive: Bool, updateReady: Bool = false, action: @escaping () -> Void
     ) -> some View {
         Button(action: action) {
-            HStack(spacing: 8) {
-                Label(title, systemImage: symbol)
+            HStack(spacing: 10) {
+                VisionSymbol(symbol, size: 14, weight: isActive ? .semibold : .regular)
+                    .frame(width: 17, height: 17)
+                    .foregroundStyle(isActive ? theme.primary : theme.secondaryLabel)
+                    .accessibilityHidden(true)
+                Text(title).font(.visionCallout.weight(isActive ? .semibold : .regular))
                 Spacer(minLength: 0)
                 // The update-ready dot: `h-[7px] w-[7px] rounded-full bg-primary ml-auto`.
                 if updateReady {
@@ -682,7 +689,7 @@ struct NativeSidebar: View {
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(.vertical, 5)
+            .frame(minHeight: 32)
             .padding(.horizontal, 8)
             .contentShape(Rectangle())
         }
@@ -779,29 +786,31 @@ private struct SidebarRowSurface<Label: View>: View {
     }
 }
 
-/// `SidebarGroupLabel` with the group's collapse button: the chevron shows while the pointer
-/// is over the header or the group is collapsed.
+/// Keep the disclosure affordance visible for keyboard and pointer users.
 private struct SidebarSectionHeader: View {
     let title: String
     let collapsible: Bool
     let isExpanded: Bool
     let toggleLabel: String
     let toggle: () -> Void
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var hovering = false
     @Environment(\.visionTheme) private var theme
 
     var body: some View {
         let label = HStack(spacing: 4) {
             Text(title)
-                .font(.caption.weight(.medium))
+                .font(.visionCaption.weight(.medium))
                 .foregroundStyle(theme.secondaryLabel)
                 .lineLimit(1)
             Spacer(minLength: 4)
             if collapsible {
-                Image(systemName: isExpanded ? "chevron.down" : "chevron.right")
-                    .font(.system(size: 9, weight: .semibold))
-                    .foregroundStyle(theme.tertiaryLabel)
-                    .opacity(hovering || !isExpanded ? 1 : 0)
+                Image(systemName: "chevron.right")
+                    .font(.caption2.weight(.semibold))
+                    .foregroundStyle(hovering ? theme.foreground : theme.secondaryLabel)
+                    .rotationEffect(.degrees(isExpanded ? 90 : 0))
+                    .animation(VisionControlMetrics.fastTransition(reduceMotion: reduceMotion), value: isExpanded)
+                    .accessibilityHidden(true)
             }
         }
         .padding(.horizontal, 8)

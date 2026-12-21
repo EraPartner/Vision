@@ -21,7 +21,7 @@ public struct NativeSettingsInsightsView: View {
     }
     public var body: some View {
         NativeSettingsSection(title: strings.t(.settingsSectionStatistics)) {
-            NativeSettingsGroup(title: strings.t(.settingsDashboardExclusionScope)) {
+            NativeSettingsGroup {
                 NativeSettingsSelectRow(
                     title: strings.t(.settingsDashboardExclusionScope),
                     description: strings.t(.settingsDashboardExclusionScopeHint),
@@ -86,7 +86,7 @@ public struct NativeSettingsInsightsView: View {
                         ForEach(groups) { group in
                             HStack {
                                 NativeSettingsInsightsMixedCheckbox(
-                                    title: group.name,
+                                    title: CategoryPathText.display(group.name),
                                     state: NativeSettingsInsightsQuery.checkState(
                                         group.items, excluded: model.excludedCategoryIds),
                                     foreground: theme.palette.foreground
@@ -96,8 +96,9 @@ public struct NativeSettingsInsightsView: View {
                                             group.items, excluded: model.excludedCategoryIds))
                                 }
                                 Spacer()
-                                Text(String(group.items.count)).font(.caption).monospacedDigit().foregroundStyle(
-                                    theme.tertiaryLabel)
+                                let excluded = group.items.filter { model.excludedCategoryIds.contains($0.id) }.count
+                                Text("\(excluded) / \(group.items.count)").font(.visionCaption).monospacedDigit()
+                                    .foregroundStyle(theme.secondaryLabel)
                             }.padding(8).background(theme.muted, in: RoundedRectangle(cornerRadius: 8))
                             ForEach(group.items, id: \.id) { category in
                                 HStack {
@@ -110,11 +111,13 @@ public struct NativeSettingsInsightsView: View {
                                                         category.id, excluded: model.excludedCategoryIds))
                                             })
                                     ) {
-                                        Text(verbatim: category.path.joined(separator: " / ")).frame(
+                                        let path = category.path.count > 1 ? category.path.dropFirst().joined(separator: ":") : category.name
+                                        Text(verbatim: CategoryPathText.display(path))
+                                            .accessibilityLabel(CategoryPathText.display(category.path.joined(separator: ":"))).frame(
                                             maxWidth: .infinity, alignment: .leading)
                                     }.toggleStyle(.visionCheckbox)
                                     if !category.isActive { hiddenBadge }
-                                }.font(.callout).padding(.leading, 26).padding(.horizontal, 8).padding(.vertical, 5)
+                                }.font(.visionCallout).padding(.leading, 26).padding(.horizontal, 8).padding(.vertical, 5)
                             }
                         }
                     }
@@ -151,7 +154,7 @@ public struct NativeSettingsInsightsView: View {
                                 Text(verbatim: recipient.name).frame(maxWidth: .infinity, alignment: .leading)
                             }.toggleStyle(.visionCheckbox)
                             if !recipient.isActive { hiddenBadge }
-                        }.font(.callout).padding(.horizontal, 8).padding(.vertical, 6)
+                        }.font(.visionCallout).padding(.horizontal, 8).padding(.vertical, 6)
                     }
                 }.padding(.trailing, 8)
             }.frame(height: 200).padding(16)
@@ -160,20 +163,20 @@ public struct NativeSettingsInsightsView: View {
     private func listHeader(_ key: String, hint: String, count: Int) -> some View {
         VStack(alignment: .leading, spacing: 6) {
             HStack {
-                Text(strings.t(key)).font(.body.weight(.medium)).foregroundStyle(theme.secondaryLabel)
+                Text(strings.t(key)).font(.visionBody.weight(.medium)).foregroundStyle(theme.secondaryLabel)
                     .accessibilityAddTraits(.isHeader)
                 Spacer()
                 VisionBadge(text: strings.tc("settings.dashboard.excludedCount", count), tone: .secondary, small: true)
                     .monospacedDigit()
             }
-            Text(strings.t(hint)).font(.footnote).foregroundStyle(theme.secondaryLabel)
+            Text(strings.t(hint)).font(.visionFootnote).foregroundStyle(theme.secondaryLabel)
         }.padding(.horizontal, 16).padding(.top, 16).padding(.bottom, 8)
     }
     private var hiddenBadge: some View {
         VisionBadge(text: strings.t(.settingsDashboardHidden), tone: .outline, small: true)
     }
     private func empty(_ key: String) -> some View {
-        Text(strings.t(key)).font(.callout).foregroundStyle(theme.secondaryLabel).frame(maxWidth: .infinity).padding(
+        Text(strings.t(key)).font(.visionCallout).foregroundStyle(theme.secondaryLabel).frame(maxWidth: .infinity).padding(
             .vertical, 20)
     }
 }

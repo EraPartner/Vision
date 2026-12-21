@@ -606,6 +606,24 @@ extension TransactionPatch {
         #expect(!model.isFetchingMore)
     }
 
+    @Test func returningToTransactionsRestoresTheSelectedRow() async throws {
+        let service = FakeTransactionsService(rows: TxFixture.rows(5))
+        let (model, shell) = try await TxFixture.opened(service)
+        defer { withExtendedLifetime(shell) {} }
+        model.select(3)
+        model.scrollAnchor = 2
+        shell.show("/accounts")
+        await shell.settingsSettled()
+        // The screen's view tears down after the route changes and clears the selection.
+        model.disappear()
+        shell.show("/transactions")
+        await shell.settingsSettled()
+        await model.sync()
+        #expect(model.selectedId == 3)
+        #expect(model.inspector?.id == 3)
+        #expect(model.returnPlace?.top == 2)
+    }
+
     @Test func leftRowsAreReleasedAfterTheDelayAndReloadOnReturn() async throws {
         let service = FakeTransactionsService(rows: TxFixture.rows(3))
         let (model, shell) = try await TxFixture.opened(service)
@@ -658,6 +676,31 @@ extension TransactionPatch {
         await model.clearSearch()
         #expect(shell.link.value("search") == nil)
         #expect(model.emptyState == .noTransactions)
+    }
+
+    @Test func resettingTheTableKeepsRouteFiltersAndClearingFiltersKeepsOnlyTheSort() async throws {
+        let service = FakeTransactionsService(rows: TxFixture.rows(6))
+        let (model, shell) = try await TxFixture.opened(
+            service, route: "/transactions?uncategorised=true&search=bakery&sort_key=amount&sort_dir=asc")
+        model.columnFilters.set(TransactionColumn.recipient.rawValue, to: "bakery")
+        await model.clearAll()
+        #expect(model.filters.uncategorised)
+        #expect(model.columnFilters.isEmpty)
+        #expect(model.searchText.isEmpty)
+        #expect(model.sort == nil)
+        #expect(shell.link.value("search") == nil)
+
+        model.searchText = "garage"
+        await model.commitSearch()
+        await model.toggleSort(.amount)
+        model.columnFilters.set(TransactionColumn.recipient.rawValue, to: "garage")
+        model.clearFilters()
+        await model.sync()
+        #expect(shell.link == "/transactions?sort_key=amount&sort_dir=asc")
+        #expect(model.columnFilters.isEmpty)
+        #expect(model.searchText.isEmpty)
+        #expect(model.search.isEmpty)
+        #expect(model.visibleRows.count == 6)
     }
 
     @Test func theSortIsWrittenWithReplaceAndFiltersArePushed() async throws {
@@ -815,6 +858,46 @@ extension TransactionPatch {
         #expect(await service.created.isEmpty)
     }
 
+    @Test func splitPreviewMatchesSubmittedCentsAcrossEmptyCardsAndModes() throws {
+        let form = SplitDialogModel(row: TransactionRow(TxFixture.wire(id: 1, amount: -10)), service: FakeSplitsService())
+        form.addEntry()
+        form.addEntry()
+        let cards = form.entries
+        form.setRecipient(cards[0].id, to: 1)
+        #expect(form.uniformEqualShare == 5)
+        form.setRecipient(cards[2].id, to: 2)
+        #expect(form.uniformEqualShare == nil)
+        #expect(form.automaticShare(for: cards[1].id) == nil)
+        let preview = cards.compactMap { form.automaticShare(for: $0.id) }
+        #expect(preview == [Decimal(334) / 100, Decimal(333) / 100])
+        let submitted = try #require(form.shares(format: .eu))
+        #expect(submitted.map(\.amount) == preview)
+        form.setSplitType(.full)
+        #expect(cards.compactMap { form.automaticShare(for: $0.id) } == [5, 5])
+        form.setSplitType(.custom)
+        #expect(form.automaticShare(for: cards[0].id) == nil)
+    }
+
+    @Test func escapeFromTheTableRespectsTheInspectorEditorAndSplitDialog() async throws {
+        let (model, shell) = try await TxFixture.opened(FakeTransactionsService(rows: TxFixture.rows(3)))
+        defer { withExtendedLifetime(shell) {} }
+        model.select(1)
+        let inspector = try #require(model.inspector)
+        let row = try #require(model.selectedRow)
+        inspector.rulePayee = row.recipientId
+        _ = model.handleRowKey(.close, from: row.id)
+        #expect(inspector.rulePayee == nil)
+        #expect(model.selectedId == row.id)
+        model.requestSplit(row)
+        #expect(model.splitForm != nil)
+        _ = model.handleRowKey(.close, from: row.id)
+        #expect(model.splitForm == nil)
+        #expect(model.inspector === inspector)
+        #expect(model.selectedId == row.id)
+        _ = model.handleRowKey(.close, from: row.id)
+        #expect(model.selectedId == nil)
+    }
+
     @Test func theInspectorFollowsTheSelectionAndFocusReturns() async throws {
         let service = FakeTransactionsService(rows: TxFixture.rows(4))
         let (model, shell) = try await TxFixture.opened(service)
@@ -858,6 +941,9 @@ extension TransactionPatch {
         model.select(1)
         let inspector = try #require(model.inspector)
         await inspector.load(recipientId: 4)
+        // The payee's other transactions, without the one shown (#112).
+        #expect(inspector.payeeHistory?.rows.map(\.id) == [2, 3])
+        #expect(inspector.payeeHistory?.total == 3)
         let row = try #require(model.row(1))
         let tips = try #require(inspector.tips(for: row, labels: model.labels))
         #expect(tips.othersNeedingCategory == 2)

@@ -6,6 +6,8 @@ public protocol AccountsService: Sendable {
     /// `getAccounts({ active })`: `"all"` for the hub and the detail, `"true"` for the broker
     /// destinations of Close account and Transfer lots.
     func accounts(active: String) async throws -> [OpenAPI.Account]
+    /// Superseded readings, most recently replaced first. Older transports cannot supply them.
+    func statementHistory(id: AccountID, currency: CurrencyCode) async throws -> [OpenAPI.Account.StatementBalancesItem]?
     /// `getPortfolioSummary({ currency })`: its `byAccount` and `accountTotals` rows
     /// (`getBrokerAccountMetrics`).
     func portfolioAccountRows(currency: CurrencyCode) async throws -> AccountPortfolioSummary
@@ -40,6 +42,12 @@ public protocol AccountsService: Sendable {
     /// `bulkRetagPortfolioTransactions({ transaction_ids, from_account_id, to_account_id,
     /// idempotency_key })`: `to_account_id: null` moves the lots to Unassigned.
     func retagLots(_ request: LotRetagRequest) async throws -> LotRetagReceipt
+}
+
+extension AccountsService {
+    public func statementHistory(
+        id: AccountID, currency: CurrencyCode
+    ) async throws -> [OpenAPI.Account.StatementBalancesItem]? { nil }
 }
 
 /// `ReconcileMode`.

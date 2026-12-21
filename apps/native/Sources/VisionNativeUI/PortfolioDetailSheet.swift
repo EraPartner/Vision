@@ -7,7 +7,8 @@ struct PortfolioDetailSheet: View {
     let model: PortfolioModel
     let editing: PortfolioEditingModel
     let shell: NativeShellModel
-    @State private var tab = "performance"
+    private enum Tab: Hashable { case performance, transactions, lots }
+    @State private var tab = Tab.performance
     @Environment(\.visionTheme) private var theme
     private var strings: any Localizing { shell.strings }
     var body: some View {
@@ -22,28 +23,28 @@ struct PortfolioDetailSheet: View {
                 header(holding)
                 if !holding.isActive {
                     Label(strings.t(.portfolioArchivedExcluded), systemImage: "archivebox")
-                        .font(.callout).foregroundStyle(theme.secondaryLabel)
+                        .font(.visionCallout).foregroundStyle(theme.secondaryLabel)
                         .padding(12).frame(maxWidth: .infinity, alignment: .leading)
                         .background(
                             theme.foreground.opacity(0.04),
                             in: RoundedRectangle(cornerRadius: DesignTokens.Radius.card, style: .continuous))
                 }
-                VisionSegmentedControl(
-                    selection: $tab,
-                    options: [
-                        VisionSegmentOption(value: "performance", title: strings.t(.invDetailTabPerformance)),
-                        VisionSegmentOption(
-                            value: "transactions",
-                            title: strings.t(.invDetailTabTransactions, ["n": String(model.transactions.count)])),
-                    ]
-                )
+                let tabs = detailTabs(holding)
+                ViewThatFits(in: .horizontal) {
+                    VisionSegmentedControl(selection: $tab, options: tabs)
+                        .fixedSize(horizontal: true, vertical: false)
+                    VisionSegmentedControl(selection: $tab, options: tabs, vertical: true)
+                }
                 .accessibilityElement(children: .contain).accessibilityLabel(strings.t(.invDetailBreakdown))
                 .frame(maxWidth: .infinity)
-                if tab == "performance" {
-                    ScrollView { performance(holding) }.frame(maxHeight: 620)
+                .onChange(of: holding.id) { tab = .performance }
+                if tab == .performance {
+                    ScrollView { performance(holding) }.frame(minHeight: 280, idealHeight: 520, maxHeight: 620)
                 } else {
-                    PortfolioDetailHistoryTable(model: model, editing: editing, holding: holding, shell: shell)
-                        .frame(minHeight: 280, maxHeight: 620)
+                    PortfolioDetailHistoryTable(
+                        model: model, editing: editing, holding: holding, shell: shell, lotsOnly: tab == .lots)
+                        .id(tab)
+                        .frame(minHeight: 280, idealHeight: 520, maxHeight: 620)
                 }
                 if holding.isActive, let investment = model.investment(id: holding.id) {
                     HStack {
@@ -75,6 +76,19 @@ struct PortfolioDetailSheet: View {
                 if previous == true && current != true && model.error == nil { model.closeDetail() }
             }
     }
+    private func detailTabs(_ holding: PortfolioHolding) -> [VisionSegmentOption<Tab>] {
+        var tabs: [VisionSegmentOption<Tab>] = [
+            VisionSegmentOption(value: .performance, title: strings.t(.invDetailTabPerformance)),
+            VisionSegmentOption(
+                value: .transactions,
+                title: strings.t(.invDetailTabTransactions, ["n": String(model.transactions.count)])),
+        ]
+        if PortfolioAssetKinds.unitBased(holding.assetClass) {
+            tabs.append(VisionSegmentOption(value: .lots, title: strings.t(.invDetailTabLots)))
+        }
+        return tabs
+    }
+
     /// `InvestmentDetailDialog`'s header: symbol, linked name and badges on one line, the
     /// close control top right, then the outline Edit and Archive actions.
     private func header(_ holding: PortfolioHolding) -> some View {
@@ -95,6 +109,7 @@ struct PortfolioDetailSheet: View {
                         .visionTooltip(strings.t(.portfolioOversoldDescription))
                 }
                 Spacer(minLength: 0)
+                FinancialInspector(shell: shell, source: .holding(holding, model))
                 VisionDialogCloseButton(label: strings.t(.commonClose)) { model.closeDetail() }
                     .keyboardShortcut(.cancelAction)
             }
@@ -105,10 +120,18 @@ struct PortfolioDetailSheet: View {
                     }
                     .accessibilityLabel(strings.t(.commonEdit) + ": " + holding.name)
                     .disabled(!model.historyComplete || model.historyLoading)
-                    Button(strings.t(.portfolioArchiveInvestment), systemImage: "archivebox") {
-                        editing.confirmArchive(investment: investment)
+                    Menu {
+                        Button(strings.t(.portfolioArchiveInvestment), systemImage: "archivebox") {
+                            editing.confirmArchive(investment: investment)
+                        }
+                    } label: {
+                        Image(systemName: "ellipsis").frame(width: 24, height: 20)
                     }
-                    .accessibilityLabel(strings.t(.portfolioArchiveInvestment) + ": " + holding.name)
+                    .menuStyle(.button)
+                    .menuIndicator(.hidden)
+                    .fixedSize()
+                    .visionTooltip(strings.t(.portfolioMenu))
+                    .accessibilityLabel(strings.t(.portfolioMenu) + ": " + holding.name)
                     .disabled(!model.historyComplete || model.historyLoading)
                 }
                 .buttonStyle(.visionOutline).controlSize(.small)
@@ -130,7 +153,7 @@ struct PortfolioDetailSheet: View {
         VStack(alignment: .leading, spacing: 18) {
             HStack(alignment: .top, spacing: 30) {
                 VStack(alignment: .leading, spacing: 6) {
-                    Text(strings.t(.invDetailCurrentValue)).font(.caption).foregroundStyle(theme.secondaryLabel)
+                    Text(strings.t(.invDetailCurrentValue)).visionFigureLabel()
                     if holding.valuationUnavailable {
                         Text(strings.t(.portfolioHoldingPriceUnavailable)).font(.largeTitle)
                             .foregroundStyle(theme.secondaryLabel)
@@ -138,14 +161,25 @@ struct PortfolioDetailSheet: View {
                         Text(money(holding.currentValue, currency: holding.currency)).font(.largeTitle).monospacedDigit()
                     }
                     PortfolioPriceFreshnessCaption(holdings: [holding], shell: shell)
+                    // A manual price has no live freshness caption; its valuation date is when it was
+                    // last entered (UI audit #194).
+                    if (holding.priceProvider ?? .manual) == .manual, let stamp = holding.priceUpdatedAt {
+                        Label(
+                            strings.t(.portfolioStalePriceTooltip, [
+                                "date": VisionFormat.appDateTime(
+                                    stamp, format: shell.settings.dateFormat,
+                                    locale: shell.settings.numberFormat.locale)
+                            ]), systemImage: "clock"
+                        )
+                        .font(.visionCaption).foregroundStyle(theme.secondaryLabel)
+                    }
                 }
                 Spacer()
                 if !holding.valuationUnavailable {
                     VStack(alignment: .trailing, spacing: 6) {
-                        Text(strings.t(.invDetailTotalGainLoss)).font(.caption).foregroundStyle(theme.secondaryLabel)
-                        Text(money(holding.gainLoss, currency: holding.currency, signed: true)).font(.title)
-                            .monospacedDigit()
-                            .foregroundStyle(holding.gainLoss >= 0 ? theme.gain : theme.loss)
+                        Text(strings.t(.invDetailTotalGainLoss)).visionFigureLabel()
+                        MoneyText(amount: holding.gainLoss, currency: holding.currency, settings: shell.settings)
+                            .font(.title)
                         Text(
                             VisionFormat.percent(
                                 holding.gainLossPercent, digits: 2, locale: shell.settings.numberFormat.locale)
@@ -158,11 +192,14 @@ struct PortfolioDetailSheet: View {
                     Text(strings.t(.invDetailBreakdown)).font(.headline)
                     row("invDetail.totalCost", holding.totalBuyCost, currency: holding.currency)
                     if [.stock, .etf, .crypto, .metals].contains(holding.assetClass) {
-                        LabeledContent(
-                            strings.t(.invDetailUnitsHeld),
-                            value: VisionFormat.decimal(
-                                holding.totalUnits, fractionDigits: 4, locale: shell.settings.numberFormat.locale))
+                        HStack(alignment: .firstTextBaseline) {
+                            Text(strings.t(.invDetailUnitsHeld))
+                            Spacer()
+                            Text(holding.formattedUnits(holding.totalUnits, locale: shell.settings.numberFormat.locale))
+                                .monospacedDigit()
+                        }.accessibilityElement(children: .combine)
                         row("invDetail.avgCostPerUnit", holding.avgCostBasis, currency: holding.currency)
+                        PortfolioBasisHelp(settings: shell.settings, strings: strings)
                         if holding.currentPrice != 0 {
                             row("invDetail.currentPrice", holding.currentPrice, currency: holding.currency)
                         }
@@ -216,7 +253,7 @@ struct PortfolioDetailSheet: View {
                         row("portfolio.assetGain", holding.assetGain, currency: holding.currency, signed: true)
                         row("portfolio.fxEffect", holding.fxGain, currency: holding.currency, signed: true)
                         if holding.usedFallbackRate == true {
-                            Text(strings.t(.portfolioFxFallbackNote)).font(.caption).foregroundStyle(theme.warning)
+                            Text(strings.t(.portfolioFxFallbackNote)).font(.visionCaption).foregroundStyle(theme.warning)
                         }
                     }
                 }
@@ -252,8 +289,11 @@ struct PortfolioDetailSheet: View {
         HStack(alignment: .firstTextBaseline) {
             Text(strings.t(key, params))
             Spacer()
-            Text(amount.map { money($0, currency: currency, signed: signed) } ?? "—").monospacedDigit()
-                .foregroundStyle(signed ? ((amount ?? 0) >= 0 ? theme.gain : theme.loss) : theme.foreground)
+            if let amount {
+                MoneyText(amount: amount, currency: currency, settings: shell.settings, signed: signed, colored: signed)
+            } else {
+                Text("—")
+            }
         }.accessibilityElement(children: .combine)
     }
     private func money(_ amount: Decimal, currency: CurrencyCode, signed: Bool = false) -> String {

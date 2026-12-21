@@ -1,4 +1,5 @@
 import Foundation
+import VisionNativeCore
 
 /// A failure the formula engine reports by code (`AnalysisFormulaError`).
 struct AnalysisFormulaError: Error, Equatable, Sendable {

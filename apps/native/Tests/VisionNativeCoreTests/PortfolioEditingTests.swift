@@ -148,6 +148,24 @@ struct PortfolioEditingDraftTests {
         #expect(draft.assetClass == .crypto)
         #expect(!draft.isChoosingType)
     }
+    @Test(arguments: [OpenAPI.AssetClass.realEstate, .bond, .savings])
+    func initialPurchaseHonorsTheDisplayedAccountChoice(_ asset: OpenAPI.AssetClass) throws {
+        var draft = PortfolioInvestmentDraft(
+            settings: .init(numberFormat: .us), today: "2026-10-13", allowedAssetClasses: [asset])
+        draft.initialAmount = "100"
+        let suggested = try #require(try draft.initialPurchase(format: .us, defaultBroker: 3))
+        #expect(suggested.fields["account_id"] == .number(3))
+
+        draft.brokerWasChosen = true
+        draft.initialAccountId = 7
+        let chosen = try #require(try draft.initialPurchase(format: .us, defaultBroker: 3))
+        #expect(chosen.fields["account_id"] == .number(7))
+
+        draft.initialAccountId = nil
+        let unassigned = try #require(try draft.initialPurchase(format: .us, defaultBroker: 3))
+        #expect(unassigned.fields["account_id"] == nil)
+    }
+
     @Test func initialPurchaseRequiresAmountUnitsAndDateBeforeAnInvestmentIsWritten() throws {
         var draft = PortfolioInvestmentDraft(
             settings: .init(numberFormat: .us), today: "2026-10-13", allowedAssetClasses: [.stock])
@@ -350,6 +368,27 @@ struct PortfolioEditingModelTests {
         model.beginAddInvestment()
         #expect(model.defaultBrokerId == 2)
     }
+    @Test(arguments: [OpenAPI.AssetClass.realEstate, .bond, .savings])
+    func initialPurchaseCannotInheritAnUnrelatedTradeAccount(_ asset: OpenAPI.AssetClass) async throws {
+        let service = EditingFixtureService()
+        let model = PortfolioEditingModel(service: service)
+        await model.loadOptions()
+        model.bindTransactions([try editingTransaction(account: 2)])
+        model.beginAddInvestment()
+        model.investmentDraft?.selectAssetClass(.stock)
+        #expect(model.defaultBrokerId == 2)
+        model.investmentDraft?.initialAccountId = 1
+        model.investmentDraft?.initialUnits = "2"
+        model.investmentDraft?.brokerWasChosen = true
+        model.investmentDraft?.selectAssetClass(asset)
+        #expect(model.defaultBrokerId == nil)
+        model.investmentDraft?.name = "Synthetic purchase"
+        model.investmentDraft?.initialAmount = "100"
+        #expect(await model.saveEditor(strings: strings))
+        let purchase = try #require(await service.createdTrades.first)
+        #expect(purchase.fields["account_id"] == nil)
+        #expect(purchase.fields["units"] == nil)
+    }
     @Test func failedRetagRetriesKeepTheKeyAndPartialOrOversizeHistoriesNeverWrite() async throws {
         let service = EditingFixtureService()
         await service.failFirstRetag()
@@ -541,6 +580,7 @@ private func editingBroker(id: Int, active: Bool = true) -> OpenAPI.Account {
 private actor EditingFixtureService: PortfolioEditingService {
     var createdInvestmentCalls = 0
     var createdTradeInvestmentIds: [InvestmentID] = []
+    var createdTrades: [PortfolioEditingPayload] = []
     var deletedInvestmentIds: [InvestmentID] = []
     var retags: [PortfolioEditingPayload] = []
     private var tradeFails = false
@@ -595,6 +635,7 @@ private actor EditingFixtureService: PortfolioEditingService {
         -> PortfolioTransaction
     {
         createdTradeInvestmentIds.append(investmentId)
+        createdTrades.append(payload)
         if tradeFails {
             tradeFails = false
             throw APIError.backendUnavailable

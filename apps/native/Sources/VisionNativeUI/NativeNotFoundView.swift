@@ -26,7 +26,7 @@ public struct NativeNotFoundView: View {
                 Button(shell.strings.t(.navTransactions)) { shell.navigate(to: .transactions(.init())) }
                 Text("·").accessibilityHidden(true)
                 Button(shell.strings.t(.navImportExport)) { shell.navigate(to: .importExport) }
-            }.buttonStyle(.plain).font(.callout).foregroundStyle(theme.secondaryLabel)
+            }.buttonStyle(.plain).font(.visionCallout).foregroundStyle(theme.secondaryLabel)
                 .accessibilityAddTraits(.isLink)
         }.multilineTextAlignment(.center).frame(maxWidth: 448).padding(32)
             .frame(maxWidth: .infinity, maxHeight: .infinity).foregroundStyle(theme.foreground)

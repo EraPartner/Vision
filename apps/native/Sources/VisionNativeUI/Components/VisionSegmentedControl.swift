@@ -125,17 +125,49 @@ struct VisionSegmentedControl<Value: Hashable>: View {
         return copy
     }
 
-    private var track: some View {
+    @ViewBuilder private var track: some View {
+        if vertical {
+            track(vertical: true)
+        } else {
+            // Long translated tab names can need two rows even with compact padding.
+            ViewThatFits(in: .horizontal) {
+                track(vertical: false)
+                if !compact { track(vertical: false, dense: true) }
+                if options.count >= 4 { twoRows }
+                track(vertical: true)
+            }
+        }
+    }
+
+    private var twoRows: some View {
+        let split = (options.count + 1) / 2
+        return Grid(horizontalSpacing: 0, verticalSpacing: 0) {
+            ForEach(0..<2, id: \.self) { row in
+                GridRow {
+                    ForEach(options.dropFirst(row * split).prefix(split)) { option in
+                        segment(option, vertical: false, dense: true, inGrid: true)
+                    }
+                }
+            }
+        }
+        .padding(trackPadding)
+        .background(theme.foreground.opacity(0.06), in: RoundedRectangle(cornerRadius: VisionControlMetrics.radius))
+        .accessibilityElement(children: .contain)
+        .visionAccessibilityLabel(label)
+    }
+
+    private func track(vertical: Bool, dense: Bool = false) -> some View {
         let shape = RoundedRectangle(cornerRadius: VisionControlMetrics.radius, style: .continuous)
         let axis = vertical ? AnyLayout(VStackLayout(spacing: 0)) : AnyLayout(HStackLayout(spacing: 0))
         return axis {
             ForEach(options) { option in
-                segment(option)
+                segment(option, vertical: vertical, dense: dense)
             }
         }
         .padding(trackPadding)
         .frame(maxWidth: fillsWidth ? .infinity : nil)
-        .frame(height: vertical ? nil : size.height)
+        .frame(minHeight: vertical ? nil : size.height)
+        .fixedSize(horizontal: false, vertical: true)
         .background(shape.fill(theme.foreground.opacity(0.06)))
         .animation(VisionControlMetrics.snappySpring(reduceMotion: reduceMotion), value: selection)
         .accessibilityElement(children: .contain)
@@ -148,7 +180,9 @@ struct VisionSegmentedControl<Value: Hashable>: View {
     /// `rounded-[calc(var(--radius-control)-0.125rem)]`: concentric with the track.
     private var segmentRadius: CGFloat { VisionControlMetrics.radius - trackPadding }
 
-    private func segment(_ option: VisionSegmentOption<Value>) -> some View {
+    private func segment(
+        _ option: VisionSegmentOption<Value>, vertical: Bool, dense: Bool = false, inGrid: Bool = false
+    ) -> some View {
         let isSelected = option.value == selection
         return Button {
             selection = option.value
@@ -157,15 +191,22 @@ struct VisionSegmentedControl<Value: Hashable>: View {
                 if let symbol = option.systemImage {
                     Image(systemName: symbol).accessibilityHidden(true)
                 }
-                Text(option.title).lineLimit(vertical ? nil : 1)
+                Text(option.title)
+                    .lineLimit(vertical ? nil : 1)
+                    .fixedSize(horizontal: !vertical, vertical: true)
             }
-            .frame(maxWidth: (vertical || fillsWidth) ? .infinity : nil, minHeight: vertical ? 40 : nil)
+            .frame(
+                maxWidth: (vertical || fillsWidth || inGrid) ? .infinity : nil,
+                minHeight: vertical ? 40 : (inGrid ? size.height - 2 * trackPadding : nil))
             .padding(.vertical, vertical ? 2 : 0)
         }
         .buttonStyle(
             VisionSegmentButtonStyle(
                 isSelected: isSelected, radius: segmentRadius, namespace: pillSpace,
-                isDimmed: !isEnabled || option.isDisabled, compact: compact)
+                isDimmed: !isEnabled || option.isDisabled, compact: compact || dense,
+                // The segment's own focus, not the inherited `isFocused`, which a focused page or
+                // panel container makes true for every control in it (#61).
+                isFocused: focus == option.value)
         )
         .disabled(option.isDisabled)
         .focused($focus, equals: option.value)
@@ -195,11 +236,12 @@ private struct VisionSegmentButtonStyle: ButtonStyle {
     let namespace: Namespace.ID
     let isDimmed: Bool
     let compact: Bool
+    let isFocused: Bool
 
     func makeBody(configuration: Configuration) -> some View {
         SegmentBody(
             configuration: configuration, isSelected: isSelected, radius: radius, namespace: namespace,
-            isDimmed: isDimmed, compact: compact)
+            isDimmed: isDimmed, compact: compact, isFocused: isFocused)
     }
 
     private struct SegmentBody: View {
@@ -209,6 +251,7 @@ private struct VisionSegmentButtonStyle: ButtonStyle {
         let namespace: Namespace.ID
         let isDimmed: Bool
         let compact: Bool
+        let isFocused: Bool
         @Environment(\.visionTheme) private var theme
         @Environment(\.accessibilityReduceMotion) private var reduceMotion
         @State private var hovering = false
@@ -236,7 +279,7 @@ private struct VisionSegmentButtonStyle: ButtonStyle {
                     }
                 }
                 .contentShape(shape)
-                .visionFocusRing(cornerRadius: radius)
+                .visionFocusRing(isFocused, cornerRadius: radius)
                 .opacity(isDimmed ? VisionControlMetrics.disabledOpacity : 1)
                 .scaleEffect(VisionControlMetrics.pressScale(configuration.isPressed, reduceMotion: reduceMotion))
                 .animation(VisionControlMetrics.pressTransition(reduceMotion: reduceMotion), value: configuration.isPressed)

@@ -22,37 +22,25 @@ struct PortfolioImportFileDropzone: View {
     }
     var body: some View {
         VStack(spacing: 10) {
-            Image(systemName: file == nil ? "icloud.and.arrow.up" : "doc")
-                .font(.system(size: 34)).foregroundStyle(file == nil ? theme.tertiaryLabel : theme.primary)
+            Image(systemName: file == nil ? "doc.badge.plus" : "doc")
+                .font(.system(size: 28)).foregroundStyle(file == nil ? theme.secondaryLabel : theme.primary)
                 .accessibilityHidden(true)
             if let file {
-                Text(verbatim: file.filename).font(.body.weight(.medium)).lineLimit(1).truncationMode(.middle)
+                Text(verbatim: file.filename).font(.visionBody.weight(.medium)).lineLimit(1).truncationMode(.middle)
                 Text("\(Int((Double(file.data.count) / 1024).rounded())) \(strings.t(.commonKb))")
-                    .font(.caption).foregroundStyle(theme.secondaryLabel)
+                    .font(.visionCaption).foregroundStyle(theme.secondaryLabel)
                 if let remove {
                     Button(strings.t(.importPageRemove), systemImage: "trash", role: .destructive, action: remove)
                         .buttonStyle(.vision(.ghost, size: .sm))
                 }
             } else {
                 Text(strings.t(multiple ? "portfolioImport.session.files" : "portfolioImport.dropzone"))
-                    .font(.body.weight(.medium))
-                // The session dropzone shows only its label; the single-file one adds the hint.
-                if !multiple {
-                    Text(strings.t(.importPageDropzoneOr)).font(.callout).foregroundStyle(theme.secondaryLabel)
-                }
+                    .font(.visionBody.weight(.medium))
+                Text(strings.t(.importPageDropzoneOr)).font(.visionCallout).foregroundStyle(theme.secondaryLabel)
             }
             if reading { ProgressView().controlSize(.small) }
-        }.frame(maxWidth: .infinity).padding(multiple ? 40 : 32)
-            .background(
-                targeted ? theme.primary.opacity(0.05) : .clear,
-                in: RoundedRectangle(cornerRadius: DesignTokens.Radius.card)
-            )
-            .overlay(
-                RoundedRectangle(cornerRadius: DesignTokens.Radius.card).strokeBorder(
-                    targeted ? theme.primary : theme.border.opacity(multiple ? 0.6 : 1),
-                    style: StrokeStyle(lineWidth: multiple ? 1 : 2, dash: [6, 4]))
-            )
-            .contentShape(RoundedRectangle(cornerRadius: DesignTokens.Radius.card))
+        }
+            .modifier(ImportDropSurface(targeted: targeted))
             .onTapGesture { if !isDisabled && !reading { picker = true } }
             .focusable().onKeyPress(keys: [.return, .space]) { _ in
                 guard !isDisabled && !reading else { return .ignored }

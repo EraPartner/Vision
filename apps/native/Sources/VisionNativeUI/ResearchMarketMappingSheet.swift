@@ -43,25 +43,25 @@ struct ResearchMarketMappingSheet: View {
                                 }
                                 VStack(alignment: .leading, spacing: 4) {
                                     HStack {
-                                        Text(proposal.provider.uppercased()).font(.callout.weight(.medium))
+                                        Text(proposal.provider.uppercased()).font(.visionCallout.weight(.medium))
                                         Text(strings.t("research.mapping.status." + status(proposal.status))).font(
-                                            .caption
+                                            .visionCaption
                                         ).foregroundStyle(statusTone(proposal.status))
                                     }
                                     if let symbol = proposal.providerSymbol { Text(symbol).monospaced() }
                                     let details = [proposal.resolvedName, proposal.exchange, proposal.currency]
                                         .compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " · ")
                                     if !details.isEmpty {
-                                        Text(details).font(.caption).foregroundStyle(theme.secondaryLabel)
+                                        Text(details).font(.visionCaption).foregroundStyle(theme.secondaryLabel)
                                     }
                                     if let reason = proposal.reason {
-                                        Text(reason).font(.caption).foregroundStyle(theme.secondaryLabel)
+                                        Text(reason).font(.visionCaption).foregroundStyle(theme.secondaryLabel)
                                     }
                                     if let error = proposal.error {
-                                        Text(error).font(.caption).foregroundStyle(theme.destructive)
+                                        Text(error).font(.visionCaption).foregroundStyle(theme.destructive)
                                     }
                                     if proposal.fromHolding == true {
-                                        Text(strings.t(.researchMappingFromHolding)).font(.caption).foregroundStyle(
+                                        Text(strings.t(.researchMappingFromHolding)).font(.visionCaption).foregroundStyle(
                                             theme.success)
                                     }
                                 }
@@ -86,17 +86,17 @@ struct ResearchMarketMappingSheet: View {
                             HStack(alignment: .top) {
                                 VStack(alignment: .leading, spacing: 4) {
                                     Text(mapping.provider.uppercased() + " · " + (mapping.providerSymbol ?? "—")).font(
-                                        .callout.weight(.medium))
+                                        .visionCallout.weight(.medium))
                                     Text(
                                         [mapping.resolvedName, mapping.exchange, mapping.currency].compactMap { $0 }
                                             .joined(separator: " · ")
-                                    ).font(.caption).foregroundStyle(theme.secondaryLabel)
+                                    ).font(.visionCaption).foregroundStyle(theme.secondaryLabel)
                                     if let date = mapping.verifiedAt {
                                         Text(
                                             strings.t(
                                                 "research.mapping.verified",
                                                 ["date": VisionFormat.appDate(date, format: shell.settings.dateFormat)])
-                                        ).font(.caption).foregroundStyle(theme.secondaryLabel)
+                                        ).font(.visionCaption).foregroundStyle(theme.secondaryLabel)
                                     }
                                 }
                                 Spacer()
@@ -130,7 +130,7 @@ struct ResearchMarketMappingSheet: View {
                         }
                     }
                     if let key = model.noticeKey {
-                        Text(strings.t(key)).font(.callout).foregroundStyle(
+                        Text(strings.t(key)).font(.visionCallout).foregroundStyle(
                             key.hasSuffix("Error") ? theme.destructive : theme.success)
                     }
                 }

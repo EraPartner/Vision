@@ -16,7 +16,7 @@ struct DeltaPill: View {
                 .accessibilityHidden(true)
             Text(label).monospacedDigit()
         }
-        .font(.footnote.weight(.medium))
+        .font(.visionFootnote.weight(.medium))
         .lineLimit(1)
         .foregroundStyle(tint)
         .padding(.horizontal, 8)

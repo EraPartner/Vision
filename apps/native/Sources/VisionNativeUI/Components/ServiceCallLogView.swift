@@ -4,6 +4,7 @@ import VisionNativeCore
 /// The admin-mode service-call log (ADR-278): the floating "Calls" pill (⌘⇧A) and the log panel
 /// above it. Copy is English: a developer tool, like the operation names it lists.
 struct ServiceCallLogOverlay: View {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     let model: ServiceCallLogModel
     @Environment(\.visionTheme) private var theme
 
@@ -16,7 +17,7 @@ struct ServiceCallLogOverlay: View {
             toggle
         }
         .padding(16)
-        .animation(.easeOut(duration: 0.2), value: model.isOpen)
+        .animation(reduceMotion ? nil : .easeOut(duration: 0.2), value: model.isOpen)
     }
 
     /// A pill: secondary text that turns foreground on hover, a `primary/50` border and primary
@@ -37,6 +38,7 @@ struct ServiceCallLogOverlay: View {
 }
 
 private struct ServiceCallLogToggleLabel: View {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     let isOpen: Bool
     let inFlight: Int
     @State private var hovering = false
@@ -68,7 +70,7 @@ private struct ServiceCallLogToggleLabel: View {
                 lineWidth: VisionControlMetrics.borderWidth))
         .contentShape(Capsule())
         .onHover { hovering = $0 }
-        .animation(.easeOut(duration: DesignTokens.Duration.fast), value: hovering)
+        .animation(reduceMotion ? nil : .easeOut(duration: DesignTokens.Duration.fast), value: hovering)
     }
 }
 
@@ -106,7 +108,7 @@ private struct ServiceCallLogPanel: View {
                 Button {
                     model.tab = tab
                 } label: {
-                    Text(verbatim: title).font(.footnote)
+                    Text(verbatim: title).font(.visionFootnote)
                         .foregroundStyle(active ? theme.foreground : theme.secondaryLabel)
                         .padding(.horizontal, 12).frame(height: 28)
                         .overlay(alignment: .bottom) {
@@ -186,19 +188,19 @@ private struct ServiceCallRow: View {
 
     var body: some View {
         HStack(spacing: 8) {
-            Text(ServiceCallLogFormat.service(event)).font(.caption.monospaced()).lineLimit(1)
+            Text(ServiceCallLogFormat.service(event)).font(.visionCaption.monospaced()).lineLimit(1)
                 .frame(width: 110, alignment: .leading)
                 .foregroundStyle(event.source == .service ? theme.info : theme.secondaryLabel)
-            Text(event.operation).font(.caption.monospaced()).lineLimit(1).truncationMode(.middle)
+            Text(event.operation).font(.visionCaption.monospaced()).lineLimit(1).truncationMode(.middle)
                 .foregroundStyle(event.isFailure ? theme.loss : theme.foreground)
             Spacer(minLength: 4)
             if event.outcome == .inFlight {
                 Text("…").foregroundStyle(theme.warning).symbolEffect(.pulse)
             } else {
-                Text(ServiceCallLogFormat.outcome(event.outcome)).font(.caption.monospaced())
+                Text(ServiceCallLogFormat.outcome(event.outcome)).font(.visionCaption.monospaced())
                     .foregroundStyle(outcomeColor)
                 if let duration = event.durationMs {
-                    Text(ServiceCallLogFormat.duration(duration)).font(.caption.monospacedDigit())
+                    Text(ServiceCallLogFormat.duration(duration)).font(.visionCaption.monospacedDigit())
                         .foregroundStyle(duration >= ServiceCallLogModel.slowThresholdMs ? theme.warning : theme.secondaryLabel)
                 }
             }
@@ -249,7 +251,7 @@ private struct ServiceCallDetail: View {
     private func row(_ label: String, _ value: String, color: Color? = nil) -> some View {
         VStack(alignment: .leading, spacing: 1) {
             Text(label).font(.caption2).foregroundStyle(theme.secondaryLabel)
-            Text(value).font(.caption.monospaced()).foregroundStyle(color ?? theme.foreground).textSelection(.enabled)
+            Text(value).font(.visionCaption.monospaced()).foregroundStyle(color ?? theme.foreground).textSelection(.enabled)
                 .fixedSize(horizontal: false, vertical: true)
         }
     }
@@ -272,9 +274,9 @@ private struct ServiceCallMetricsView: View {
                 section("Slow calls (>1 s) — \(model.slowCalls.count)") {
                     ForEach(model.slowCalls.prefix(10)) { event in
                         HStack {
-                            Text(event.key).font(.caption.monospaced()).lineLimit(1).truncationMode(.middle)
+                            Text(event.key).font(.visionCaption.monospaced()).lineLimit(1).truncationMode(.middle)
                             Spacer()
-                            Text(String(format: "%.2fs", (event.durationMs ?? 0) / 1000)).font(.caption.monospacedDigit())
+                            Text(String(format: "%.2fs", (event.durationMs ?? 0) / 1000)).font(.visionCaption.monospacedDigit())
                                 .foregroundStyle(theme.warning)
                         }
                     }
@@ -282,13 +284,13 @@ private struct ServiceCallMetricsView: View {
                 section("Top operations by call count") {
                     ForEach(model.topOperations.prefix(10)) { stats in
                         HStack(spacing: 8) {
-                            Text(stats.key).font(.caption.monospaced()).lineLimit(1).truncationMode(.middle)
+                            Text(stats.key).font(.visionCaption.monospaced()).lineLimit(1).truncationMode(.middle)
                             Spacer()
-                            Text("\(stats.count)×").font(.caption.monospacedDigit())
-                            Text("p95:\(Int(stats.p95.rounded()))ms").font(.caption.monospacedDigit())
+                            Text("\(stats.count)×").font(.visionCaption.monospacedDigit())
+                            Text("p95:\(Int(stats.p95.rounded()))ms").font(.visionCaption.monospacedDigit())
                                 .foregroundStyle(stats.p95 >= ServiceCallLogModel.slowThresholdMs ? theme.warning : theme.secondaryLabel)
                             if stats.errorCount > 0 {
-                                Text("\(stats.errorCount)err").font(.caption.monospacedDigit()).foregroundStyle(theme.loss)
+                                Text("\(stats.errorCount)err").font(.visionCaption.monospacedDigit()).foregroundStyle(theme.loss)
                             }
                         }
                     }
@@ -302,7 +304,7 @@ private struct ServiceCallMetricsView: View {
 
     private func stat(_ title: String, _ value: String, sub: String?, warn: Bool) -> some View {
         VStack(alignment: .leading, spacing: 2) {
-            Text(title).font(.caption).foregroundStyle(theme.secondaryLabel)
+            Text(title).font(.visionCaption).foregroundStyle(theme.secondaryLabel)
             Text(value).font(.title3.monospacedDigit().weight(.semibold))
                 .foregroundStyle(warn ? theme.warning : theme.foreground)
             if let sub { Text(sub).font(.caption2).foregroundStyle(theme.secondaryLabel) }

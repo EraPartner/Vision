@@ -105,6 +105,25 @@ struct PortfolioReadTests {
         #expect(model.holdingTotals(assetClasses: [.realEstate]).monthlyRentRateMissing)
     }
 
+    @Test func cryptoUnitsAndUnrealizedReturnKeepTheirOwnPrecisionAndBasis() throws {
+        var row = portfolioHoldingWire(id: 1)
+        row["assetClass"] = .string("crypto")
+        row["gainLossPercent"] = .number(42)
+        row["unrealizedGainPercent"] = .number(-5)
+        row["nativeAvgCostBasis"] = .number(Decimal(string: "0.0007")!)
+        let holding = try row.decode(PortfolioHolding.self)
+        #expect(holding.openPositionPercent == -5)
+        let units = try #require(Decimal(string: "0.00001234"))
+        #expect(holding.formattedUnits(units, locale: Locale(identifier: "nl_BE")) == "0,00001234")
+        #expect(holding.formattedUnits(units, locale: Locale(identifier: "en_US")) == "0.00001234")
+        row["unrealizedGainPercent"] = .null
+        #expect(try row.decode(PortfolioHolding.self).openPositionPercent == nil)
+        row["unrealizedGainPercent"] = .number(0)
+        #expect(try row.decode(PortfolioHolding.self).openPositionPercent == 0)
+        row["nativeAvgCostBasis"] = .number(0)
+        #expect(try row.decode(PortfolioHolding.self).openPositionPercent == nil)
+    }
+
     @Test func rentAndFeeFiguresAreReadFromTheServerSummary() throws {
         var row = portfolioHoldingWire(id: 3)
         row["monthlyRent"] = .number(850)

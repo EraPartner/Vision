@@ -26,6 +26,9 @@ public enum MigrationLedger {
         Entry(
             version: 4, name: "0004_recipient_pattern_reviews",
             sha256: "e98ddd7051e14e225faf939428719ab8ae51cbad0acc6b69a20b03cf330dac9f"),
+        Entry(
+            version: 5, name: "0005_account_statement_history",
+            sha256: "447efff37ea3344e58a45e95e8249155dc2f79cb1352835ad2041f2dea272516"),
     ]
 
     public enum Mismatch: Error, Equatable, Sendable, CustomStringConvertible {

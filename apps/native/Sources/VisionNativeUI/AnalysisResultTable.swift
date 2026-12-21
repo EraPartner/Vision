@@ -30,7 +30,7 @@ struct AnalysisResultTable: View {
                     title: { strings.t(Self.modeKey($0)) }, size: .sm
                 )
                 .visionAccessibilityLabel(strings.t(.analysisDisplayValues)).fixedSize()
-                Text(strings.t(.analysisDisplayPrecisionHelp)).font(.caption).foregroundStyle(theme.secondaryLabel)
+                Text(strings.t(.analysisDisplayPrecisionHelp)).font(.visionCaption).foregroundStyle(theme.secondaryLabel)
             }
             ScrollView(.horizontal) {
                 Grid(alignment: .leading, horizontalSpacing: 18, verticalSpacing: 0) {
@@ -43,7 +43,7 @@ struct AnalysisResultTable: View {
                         GridRow {
                             ForEach(columns) { column in
                                 Text(verbatim: display(row[column.id], column: column))
-                                    .font(mode == .raw ? .callout.monospaced() : .callout)
+                                    .font(mode == .raw ? .visionCallout.monospaced() : .visionCallout)
                                     .monospacedDigit().lineLimit(1).truncationMode(.tail).frame(
                                         maxWidth: 300, alignment: .leading
                                     )
@@ -80,7 +80,7 @@ struct AnalysisResultTable: View {
                                 "total": String(result.rows.count),
                             ])
                     )
-                    .font(.caption).foregroundStyle(theme.secondaryLabel)
+                    .font(.visionCaption).foregroundStyle(theme.secondaryLabel)
                     Spacer()
                     Button(strings.t(.analysisPrevious)) { page = max(0, current - 1) }.disabled(current == 0)
                     Button(strings.t(.analysisNext)) { page = current + 1 }.disabled(current + 1 == pages)
@@ -98,13 +98,13 @@ struct AnalysisResultTable: View {
                 Image(systemName: Self.sortSymbol(active)).font(.caption2)
                     .foregroundStyle(active == nil ? theme.tertiaryLabel : theme.primary)
                     .accessibilityHidden(true)
-            }.buttonStyle(.plain).font(.caption.weight(.medium))
+            }.buttonStyle(.plain).font(.visionCaption.weight(.medium))
                 .padding(.vertical, 10).accessibilityLabel(label(column.id))
                 .accessibilityAddTraits(.isHeader)
                 .accessibilityValue(
                     Text(verbatim: TableAccessibility.sortValue(ascending: active.map { $0.direction != "desc" }, strings: strings)))
         } else {
-            Text(label(column.id)).font(.caption.weight(.medium)).padding(.vertical, 10)
+            Text(label(column.id)).font(.visionCaption.weight(.medium)).padding(.vertical, 10)
                 .accessibilityAddTraits(.isHeader)
         }
     }

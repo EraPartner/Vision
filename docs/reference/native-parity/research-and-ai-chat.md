@@ -2,8 +2,8 @@
 title: "Native parity inventory: Research and AI chat"
 type: reference
 status: active
-date: 2026-12-08
-updated: 2026-10-25
+date: 2026-12-21
+updated: 2026-12-21
 tags:
   [
     reference,
@@ -73,6 +73,14 @@ The native equivalent is `ResearchSymbolSearchView` in `ResearchUIComponents.swi
 **`RowMenu`**. A ••• button that opens a dropdown menu. Used for every header and row menu below.
 
 ## Screens
+
+The native watchlist keeps target distances with the displayed quotes when a visit restarts during a request. The chart dialog fits the available width beside the sidebar and scrolls vertically in short windows.
+
+Native quote rows display the provider’s regular-market timestamp when reliable. A compact sparkline requires at least three distinct observations of the same symbol and currency within 24 hours. The in-memory history keeps up to 24 samples per series for up to 256 series. Session status reflects the provider response and is hidden when offline or refresh fails. These observations reuse normal reads.
+
+Native chart presets explain when a missing price series, instrument requirement or five-series limit prevents application.
+
+On Research Home, Markets and symbol lookup, cached quotes show the elapsed minutes since retrieval after one minute. Cache hits and failed refreshes preserve the receipt time. The chart date refers to the last historical observation. Neither date certifies when the instrument last traded.
 
 ### `/research` — Research
 
@@ -350,7 +358,7 @@ Component: `apps/frontend/src/pages/research/PortfolioForecastPage.tsx`. The Lif
 > [!note] Native Forecast implementation and verification
 > `ResearchForecastScreenView.swift` mounts `ResearchForecastView.swift` through the native shell and owns visit, settings and connectivity propagation. `Screens/ResearchForecast/ResearchForecastModel.swift` retains the 60-month/Historical/50% blended-share/Parametric/1000-path defaults, 450 ms input debounce and five-minute cache. Invalid or pending input hides prior results; the UI also checks displayed currency and number-format scope. The parent coordinator owns loading and real-exit reset, with no polling or leave guard added.
 >
-> `ResearchForecastChart.swift` renders the six authoritative percentile/capital series with the source colors, line widths, dashed strokes and monotone interpolation. Its persistent legend, full-date/currency readout, hover and arrow/Home/End/Escape selection use raw Decimal amounts; Double is limited to drawing coordinates and date hit testing. Reduced Motion disables the median number transition. Syntax, strict formatting, actual Core interfaces, Foundation formatting and Charts API inspection have been checked on Linux. Full macOS build, responsive rendering, VoiceOver, keyboard and Vision Demo verification remain pending.
+> `ResearchForecastChart.swift` renders the six authoritative percentile/capital series with a median line, dashed capital line and shaded middle 50% and 80% intervals. Its persistent legend, full-date/currency readout, hover and arrow/Home/End/Escape selection use raw Decimal amounts; Double is limited to drawing coordinates and date hit testing. Reduced Motion disables the median number transition. Syntax, strict formatting, actual Core interfaces, Foundation formatting and Charts API inspection have been checked on Linux. Full macOS build, responsive rendering, VoiceOver, keyboard and Vision Demo verification remain pending.
 
 **Regions shown:**
 
@@ -688,6 +696,10 @@ Opened from: investigation row 6. Source: `apps/frontend/src/features/ai-chat/AI
 | Arrow keys            | Forecast Return blend slider                                                                                            | Change the blend in 5 % steps                                                                          | `apps/frontend/src/pages/research/PortfolioForecastPage.tsx:374`                                                                                                                                                                                                             |
 
 ## Cross-cutting notes
+
+Compare and Chart builder can show portfolio symbols before the user visits Portfolio. When there is no loaded summary, the empty workflow requests the active summary without changing Portfolio filters. Watchlist uses one status for missing prices, offline mode and quote failures. Investigation identifies the recorded model when supplied and labels the configured default separately before a run. Connection details use localized endpoint classes without raw addresses or provider errors.
+
+The collapsed investigation settings show the selected depth. The header carries the endpoint and research scope once. A running job without a recorded model can show the configured default, labeled as such. Completed jobs never infer their model from the current default.
 
 - **No Electron bridge calls.** None of the files in scope call `window.electronAPI` or `ElectronBridge`. Behaviour that the desktop shell must still honour: external links opened with `target="_blank"` (news articles, Ollama setup guide, web evidence), clipboard write (Chart builder Copy share link, `navigator.clipboard.writeText`), browser downloads via a blob `<a download>` (dossier exports, `apps/frontend/src/pages/research/ResearchDossiersPage.tsx:119`), and a native file picker (investigation document upload).
 - **Local-only state that a native app must persist:** Chart builder layout library in browser storage (`LOCAL_STORAGE_KEYS.CHART_BUILDER_LAYOUTS`, v2, 250 KB cap). The AI chat model override and tools toggle are page-only state and reset on reload.

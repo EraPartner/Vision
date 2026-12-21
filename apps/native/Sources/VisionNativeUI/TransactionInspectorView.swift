@@ -5,7 +5,7 @@ import UniformTypeIdentifiers
 import VisionNativeCore
 
 /// `TransactionInspector`: the payee, the date, account and status, and the amount; the
-/// Category and payee pickers with their tips; Details with a pencil per editable field; the
+/// Category and payee pickers with their tips, editable detail rows with a shared menu, the
 /// tags; the attachments; and the footer actions. Docked beside the table, or in a sheet.
 struct TransactionInspectorView: View {
     let model: TransactionsModel
@@ -13,6 +13,8 @@ struct TransactionInspectorView: View {
     let row: TransactionRow
     let shell: NativeShellModel
     let docked: Bool
+    @State private var hoveredField: TransactionDetailField?
+    @FocusState private var focusedField: TransactionDetailField?
     @Environment(\.visionTheme) private var theme
 
     private var strings: any Localizing { shell.strings }
@@ -26,6 +28,8 @@ struct TransactionInspectorView: View {
                 classifySection
                 detailsSection
                 tagsSection
+                payeeHistorySection
+                LinkedPlannedPayments(shell: shell, transactionID: row.id)
                 TransactionAttachmentsPanel(model: model, attachments: inspector.attachments, strings: strings)
                 footer
             }
@@ -35,9 +39,31 @@ struct TransactionInspectorView: View {
         .background {
             if docked { Color.clear.visionCardBackground() }
         }
-        .task(id: row.recipientId) { await inspector.load(recipientId: row.recipientId) }
+        .task(id: row.recipientId) {
+            if inspector.rulePayee != row.recipientId {
+                inspector.rulePayee = nil
+                inspector.ruleCategory = nil
+                inspector.ruleFailed = false
+            }
+            await inspector.load(recipientId: row.recipientId)
+        }
         .task { await inspector.attachments.load() }
-        .onExitCommand { model.closeInspector() }
+        .onExitCommand {
+            // The button that opened Split can still own keyboard focus.
+            if model.splitForm != nil {
+                model.dismissSplit()
+                return
+            }
+            guard !inspector.savingRule, !inspector.isSaving else { return }
+            if let field = inspector.editingField {
+                inspector.cancelEdit()
+                focusedField = field
+            } else if inspector.rulePayee != nil {
+                inspector.rulePayee = nil
+            } else {
+                model.closeInspector()
+            }
+        }
         .accessibilityElement(children: .contain)
         .accessibilityLabel(strings.t(.txPageDetailsTitle))
     }
@@ -47,12 +73,15 @@ struct TransactionInspectorView: View {
     private var header: some View {
         HStack(alignment: .top, spacing: 8) {
             VStack(alignment: .leading, spacing: 4) {
-                Text(row.recipient(labels))
-                    .font(Font.visionTitle3)
-                    .lineLimit(2)
-                    .accessibilityAddTraits(.isHeader)
+                HStack(spacing: 4) {
+                    Text(row.recipient(labels))
+                        .font(Font.visionCardTitle)
+                        .lineLimit(2)
+                        .accessibilityAddTraits(.isHeader)
+                    FinancialInspector(shell: shell, source: .transaction(row, row.recipient(labels)))
+                }
                 Text(verbatim: subtitle)
-                    .font(.footnote)
+                    .font(.visionFootnote)
                     .foregroundStyle(theme.secondaryLabel)
                 MoneyText(amount: row.amount, currency: row.displayCurrency, settings: settings, display: .largeTitle)
                     .strikethrough(!row.isActive)
@@ -62,7 +91,8 @@ struct TransactionInspectorView: View {
             VisionDialogCloseButton(label: strings.t(.commonClose)) {
                 model.closeInspector()
             }
-            .keyboardShortcut(docked ? nil : .cancelAction)
+            .keyboardShortcut(
+                docked || inspector.rulePayee != nil || inspector.editingField != nil || model.splitForm != nil ? nil : .cancelAction)
         }
     }
 
@@ -79,10 +109,8 @@ struct TransactionInspectorView: View {
         VStack(alignment: .leading, spacing: 8) {
             if let title {
                 Text(title)
-                    .font(.caption2.weight(.medium))
-                    .tracking(1.3)
-                    .foregroundStyle(Color(token: theme.palette.mutedForeground).opacity(0.8))
-                    .textCase(.uppercase)
+                    .font(.visionCallout.weight(.semibold))
+                    .foregroundStyle(theme.secondaryLabel)
                     .accessibilityAddTraits(.isHeader)
             }
             content()
@@ -97,7 +125,7 @@ struct TransactionInspectorView: View {
                 HStack(spacing: 6) {
                     TransactionCategoryDot(category: row.category(labels), uncategorised: row.isUncategorised(labels))
                     Text(strings.t(.txPageFieldCategory))
-                        .font(.footnote)
+                        .font(.visionFootnote)
                         .foregroundStyle(theme.secondaryLabel)
                 }
                 CategoryPicker(
@@ -108,7 +136,7 @@ struct TransactionInspectorView: View {
             }
             VStack(alignment: .leading, spacing: 4) {
                 Text(strings.t(.txPageFieldRecipient))
-                    .font(.footnote)
+                    .font(.visionFootnote)
                     .foregroundStyle(theme.secondaryLabel)
                 RecipientPicker(
                     pickers: model.pickers, value: row.recipientId, disabled: model.updatesInFlight > 0,
@@ -123,7 +151,8 @@ struct TransactionInspectorView: View {
 
     @ViewBuilder
     private var tips: some View {
-        if let tips = inspector.tips(for: row, labels: labels), let recipient = inspector.recipient {
+        if let tips = inspector.tips(for: row, labels: labels), let recipient = inspector.recipient,
+            recipient.id == row.recipientId {
             if tips.showsTipBox {
                 VStack(alignment: .leading, spacing: 8) {
                     if tips.showsUseForAll {
@@ -140,7 +169,7 @@ struct TransactionInspectorView: View {
                         tipLine(
                             strings.t(
                                 "txPage.inspector.alwaysUseQuestion",
-                                ["category": row.category(labels), "name": recipient.name]),
+                                ["category": CategoryPathText.display(row.category(labels)), "name": recipient.name]),
                             action: strings.t(.txPageInspectorAlwaysUse)
                         ) {
                             Task { await model.alwaysUse() }
@@ -153,34 +182,98 @@ struct TransactionInspectorView: View {
                     RoundedRectangle(cornerRadius: DesignTokens.Radius.control)
                         .fill(theme.foreground.opacity(0.04)))
             }
-            if tips.ruleApplies {
+            if inspector.rulePayee == recipient.id {
+                ruleEditor(recipient)
+            } else if tips.ruleApplies {
                 tipLine(
                     strings.t(
-                        "txPage.inspector.ruleApplies", ["name": recipient.name, "category": row.category(labels)]),
+                        "txPage.inspector.ruleApplies", ["name": recipient.name, "category": CategoryPathText.display(row.category(labels))]),
                     action: strings.t(.txPageInspectorEditRule)
                 ) {
-                    model.editRule()
+                    inspector.ruleCategory = recipient.defaultCategoryId
+                    inspector.rulePayee = recipient.id
+                    inspector.ruleFailed = false
                 }
             }
+        }
+    }
+
+    private func ruleEditor(_ payee: OpenAPI.Recipient) -> some View {
+        let label = strings.t(.txPageInspectorEditDefault, ["name": payee.name])
+        return VStack(alignment: .leading, spacing: 6) {
+            Text(label).font(.visionCallout.weight(.medium))
+            CategoryPicker(pickers: model.pickers, value: inspector.ruleCategory, strings: strings) { id in
+                inspector.ruleCategory = id
+            }
+            .accessibilityLabel(label)
+            if inspector.ruleFailed {
+                Text(strings.t(.recipientsUpdateFailedTitle)).foregroundStyle(theme.destructive)
+            }
+            HStack {
+                Button(strings.t(.commonCancel)) { inspector.rulePayee = nil }
+                    .buttonStyle(.visionOutline)
+                    .keyboardShortcut(model.splitForm == nil ? .cancelAction : nil)
+                if inspector.savingRule { ProgressView().controlSize(.small) }
+                Button(strings.t(.commonSave)) {
+                    inspector.submitRule { category in
+                        await saveRule(payee, category: category)
+                    }
+                }
+                .buttonStyle(.visionPrimary)
+                .disabled(inspector.ruleCategory == payee.defaultCategoryId)
+            }
+        }
+        .disabled(shell.recipients.isUpdating || inspector.savingRule)
+    }
+
+    // Rebuilding the inspector as a sheet during a resize must not start another save.
+    private func saveRule(_ payee: OpenAPI.Recipient, category: CategoryID?) async {
+        await shell.recipients.setDefaultCategory(payee, to: category)
+        await model.pickers.load()
+        guard model.inspector === inspector, inspector.rulePayee == payee.id, model.selectedRow?.recipientId == payee.id else { return }
+        await inspector.load(recipientId: payee.id, force: true)
+        guard inspector.rulePayee == payee.id else { return }
+        if let current = inspector.recipient, current.id == payee.id, current.defaultCategoryId == category {
+            inspector.rulePayee = nil
+        } else {
+            inspector.ruleFailed = true
         }
     }
 
     private func tipLine(_ text: String, action title: String, perform: @escaping () -> Void) -> some View {
         VStack(alignment: .leading, spacing: 4) {
             Text(text)
-                .font(.footnote)
+                .font(.visionFootnote)
                 .foregroundStyle(theme.secondaryLabel)
                 .fixedSize(horizontal: false, vertical: true)
             Button(title, action: perform)
                 .buttonStyle(.visionLink)
-                .font(.footnote)
+                .font(.visionFootnote)
         }
     }
 
     // MARK: Details
 
     private var detailsSection: some View {
-        section(strings.t(.txPageInspectorDetails)) {
+        section(nil) {
+            HStack {
+                Text(strings.t(.txPageInspectorDetails))
+                    .font(.visionCallout.weight(.semibold))
+                    .foregroundStyle(theme.secondaryLabel)
+                    .accessibilityAddTraits(.isHeader)
+                Spacer()
+                VisionMenu {
+                    ForEach(TransactionDetailField.allCases, id: \.self) { field in
+                        Button(strings.t(field.labelKey)) {
+                            inspector.startEdit(field, row: row, format: settings.numberFormat)
+                        }
+                    }
+                } label: {
+                    Label(strings.t(.commonEdit), systemImage: "pencil")
+                }
+                .buttonStyle(.vision(.ghost, size: .sm))
+                .disabled(inspector.editingField != nil || inspector.isSaving)
+            }
             VStack(alignment: .leading, spacing: 0) {
                 fieldRow(.date) { Text(VisionFormat.appDate(row.date, format: settings.dateFormat)) }
                 Divider()
@@ -202,14 +295,21 @@ struct TransactionInspectorView: View {
                 Divider()
                 fieldRow(.comment) { valueText(row.comment) }
                 Divider()
-                staticRow(strings.t(.txPageFieldId)) { Text(verbatim: String(row.id.rawValue)).monospacedDigit() }
+                DisclosureGroup(strings.t(.txPageFieldId)) {
+                    Text(verbatim: String(row.id.rawValue)).monospacedDigit().textSelection(.enabled)
+                }
+                .font(.visionFootnote)
+                .foregroundStyle(theme.secondaryLabel)
+                .padding(.vertical, 8)
             }
         }
     }
 
     private func valueText(_ value: String?) -> some View {
-        Text(value.flatMap { $0.isEmpty ? nil : $0 } ?? "—")
-            .foregroundStyle((value ?? "").isEmpty ? theme.tertiaryLabel : theme.foreground)
+        let empty = value?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ?? true
+        return Text(empty ? "—" : (value ?? ""))
+            .font(empty ? .visionFootnote : .visionBody)
+            .foregroundStyle(empty ? theme.tertiaryLabel : theme.foreground)
             .multilineTextAlignment(.trailing)
     }
 
@@ -254,29 +354,39 @@ struct TransactionInspectorView: View {
                 }
                 if field == .amount && inspector.amountError {
                     Text(strings.t(.addTxnInvalidAmount))
-                        .font(.footnote)
+                        .font(.visionFootnote)
                         .foregroundStyle(theme.destructive)
                 }
             }
             .padding(.vertical, 8)
         } else {
-            HStack(alignment: .firstTextBaseline, spacing: 12) {
-                Text(label)
-                    .foregroundStyle(theme.secondaryLabel)
-                Spacer(minLength: 8)
-                value()
-                Button {
-                    inspector.startEdit(field, row: row, format: settings.numberFormat)
-                } label: {
-                    Image(systemName: "pencil")
-                        .imageScale(.small)
+            Button {
+                inspector.startEdit(field, row: row, format: settings.numberFormat)
+            } label: {
+                HStack(alignment: .firstTextBaseline, spacing: 12) {
+                    Text(label).foregroundStyle(theme.secondaryLabel)
+                    Spacer(minLength: 8)
+                    value()
                 }
-                .buttonStyle(.vision(.ghost, size: .iconXs))
-                .foregroundStyle(theme.tertiaryLabel)
-                .visionTooltip(strings.t(.commonEditField, ["field": label]))
-                .accessibilityLabel(strings.t(.commonEditField, ["field": label]))
+                .padding(.vertical, 8)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .contentShape(Rectangle())
             }
-            .padding(.vertical, 8)
+            .buttonStyle(.plain)
+            .focused($focusedField, equals: field)
+            .disabled(inspector.editingField != nil || inspector.isSaving)
+            .onHover { inside in
+                if inside { hoveredField = field }
+                else if hoveredField == field { hoveredField = nil }
+            }
+            .background {
+                if hoveredField == field && inspector.editingField == nil {
+                    RoundedRectangle(cornerRadius: DesignTokens.Radius.control)
+                        .fill(theme.foreground.opacity(0.05))
+                }
+            }
+            .visionTooltip(strings.t(.commonEditField, ["field": label]))
+            .accessibilityHint(strings.t(.commonEditField, ["field": label]))
         }
     }
 
@@ -312,6 +422,34 @@ struct TransactionInspectorView: View {
     }
 
     // MARK: Tags and footer
+
+    /// The payee's most recent other amounts, so an unusual charge stands out (#112).
+    @ViewBuilder private var payeeHistorySection: some View {
+        if let history = inspector.payeeHistory, !history.rows.isEmpty, let name = row.recipientName {
+            section(strings.t(.txPageInspectorPayeeHistory, ["name": name])) {
+                VStack(alignment: .leading, spacing: 0) {
+                    ForEach(Array(history.rows.enumerated()), id: \.element.id) { index, item in
+                        if index > 0 { Divider() }
+                        HStack(spacing: 8) {
+                            Text(VisionFormat.appDate(item.date, format: settings.dateFormat))
+                                .foregroundStyle(theme.secondaryLabel)
+                            Spacer(minLength: 8)
+                            MoneyText(amount: item.amount, currency: item.displayCurrency, settings: settings)
+                        }
+                        .font(.visionCallout)
+                        .monospacedDigit()
+                        .padding(.vertical, 6)
+                        .accessibilityElement(children: .combine)
+                    }
+                }
+                if history.total > history.rows.count + 1 {
+                    Text(strings.t(.txPageInspectorPayeeHistoryMore, ["count": String(history.total)]))
+                        .font(.visionFootnote)
+                        .foregroundStyle(theme.secondaryLabel)
+                }
+            }
+        }
+    }
 
     private var tagsSection: some View {
         section(strings.t(.txPageFieldTags)) {
@@ -377,7 +515,7 @@ struct TransactionAttachmentsPanel: View {
         VStack(alignment: .leading, spacing: 8) {
             HStack {
                 Text(strings.t(.txPageAttachments))
-                    .font(.caption.weight(.semibold))
+                    .font(.visionCaption.weight(.semibold))
                     .foregroundStyle(theme.secondaryLabel)
                     .textCase(.uppercase)
                     .accessibilityAddTraits(.isHeader)
@@ -399,7 +537,7 @@ struct TransactionAttachmentsPanel: View {
             }
             if attachments.uploadFailed {
                 Text(strings.t(.txPageUploadError))
-                    .font(.footnote)
+                    .font(.visionFootnote)
                     .foregroundStyle(theme.destructive)
             }
             list
@@ -428,7 +566,7 @@ struct TransactionAttachmentsPanel: View {
                 .accessibilityLabel(strings.t(.commonLoading))
         } else if attachments.loadFailed {
             Text(strings.t(.txPageAttachmentsError))
-                .font(.footnote)
+                .font(.visionFootnote)
                 .foregroundStyle(theme.destructive)
         } else if let items = attachments.items, !items.isEmpty {
             VStack(alignment: .leading, spacing: 6) {
@@ -438,7 +576,7 @@ struct TransactionAttachmentsPanel: View {
             }
         } else {
             Text(strings.t(.txPageNoAttachments))
-                .font(.footnote)
+                .font(.visionFootnote)
                 .foregroundStyle(theme.tertiaryLabel)
         }
     }
@@ -467,7 +605,7 @@ struct TransactionAttachmentsPanel: View {
                 .buttonStyle(.visionLink)
                 .lineLimit(1)
                 Text(TransactionAttachmentsModel.size(item.sizeBytes))
-                    .font(.caption)
+                    .font(.visionCaption)
                     .foregroundStyle(theme.tertiaryLabel)
             }
             Spacer(minLength: 0)

@@ -14,11 +14,12 @@ struct VisionPageHeader<Actions: View>: View {
         PageHeaderLayout {
             titleBlock
             // One subview however many actions the screen passes (`gap-2`). When even the wrapped
-            // row is too narrow (long Dutch labels, a small window, View Zoom) the actions stack,
-            // trailing-aligned, instead of running past the screen.
+            // row is too narrow (long Dutch labels, a small window, View Zoom) the actions wrap
+            // into trailing-aligned rows instead of running past the screen; one per line took
+            // five rows on Portfolio taxes at about 560 pt (#17).
             ViewThatFits(in: .horizontal) {
                 HStack(spacing: 8) { actions() }
-                VStack(alignment: .trailing, spacing: 8) { actions() }
+                FlowLayout(spacing: 8, trailingRows: true) { actions() }
             }
         }
         // `usePageTitle`: the topbar shows this title once the header has scrolled away.
@@ -26,7 +27,7 @@ struct VisionPageHeader<Actions: View>: View {
     }
 
     private var titleBlock: some View {
-        HStack(alignment: .center, spacing: 12) {
+        HStack(alignment: .top, spacing: 12) {
             // PageHeader's default icon: a bare 20 pt muted glyph in a 36 pt slot (its gradient
             // tile only shows when a page passes an icon colour).
             VisionSymbol(symbol, size: 18)
@@ -36,6 +37,8 @@ struct VisionPageHeader<Actions: View>: View {
             VStack(alignment: .leading, spacing: 4) {
                 Text(title)
                     .font(.visionLargeTitle)
+                    .lineLimit(nil)
+                    .fixedSize(horizontal: false, vertical: true)
                     .visionCanvasTextHalo(.pageHeader)
                     .accessibilityAddTraits(.isHeader)
                 if !subtitle.isEmpty {
@@ -65,13 +68,13 @@ struct PageHeaderLayout: Layout {
         guard let title = subviews.first else { return }
         let plan = Self.plan(width: bounds.width, subviews: subviews)
         title.place(
-            at: CGPoint(x: bounds.minX, y: bounds.minY + (plan.rowHeight - plan.titleHeight) / 2),
+            at: CGPoint(x: bounds.minX, y: bounds.minY),
             proposal: ProposedViewSize(width: plan.titleWidth, height: plan.titleHeight))
         guard subviews.count > 1 else { return }
         let actions = subviews[1]
         let size = plan.actionSize
         guard size.width > 0 else { return }
-        let originY = plan.wraps ? bounds.minY + plan.rowHeight + Self.gap : bounds.minY + (plan.rowHeight - size.height) / 2
+        let originY = plan.wraps ? bounds.minY + plan.rowHeight + Self.gap : bounds.minY
         actions.place(
             at: CGPoint(x: bounds.maxX - size.width, y: originY), proposal: ProposedViewSize(size))
     }
@@ -163,7 +166,7 @@ struct VisionEmptyState<Action: View>: View {
                 .accessibilityAddTraits(.isHeader)
             if let description {
                 Text(description)
-                    .font(.callout)
+                    .font(.visionCallout)
                     .foregroundStyle(theme.secondaryLabel)
                     .multilineTextAlignment(.center)
                     .frame(maxWidth: compact ? 320 : 384)

@@ -78,7 +78,7 @@ import Observation
     @ObservationIgnored private var fitDate: Date?
     @ObservationIgnored private var fitRevision = UUID()
     @ObservationIgnored private var fitTask: Task<Void, Never>?
-    @ObservationIgnored private var statusFailed = false
+    public private(set) var statusFailed = false
     private enum Lane: CaseIterable, Hashable { case status, models, providers }
 
     public init(
@@ -99,7 +99,7 @@ import Observation
     public var statusLabelKey: String {
         isLoadingStatus
             ? "settings.aiChat.statusChecking"
-            : ollamaStatus?.ok == true ? "settings.aiChat.statusReady" : "settings.aiChat.statusUnreachable"
+            : !statusFailed && ollamaStatus?.ok == true ? "settings.aiChat.statusReady" : "settings.aiChat.statusUnreachable"
     }
     public var modelPlaceholderKey: String {
         ollamaStatus?.ok != true

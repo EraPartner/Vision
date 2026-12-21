@@ -308,6 +308,34 @@ enum AccountsFixture {
 // MARK: - Routes
 
 @Suite struct AccountsRouteTests {
+    @MainActor @Test func transferProjectionRespectsEachLedgerCutoff() {
+        let source = AccountsFixture.account(1, "A", balance: 100, anchorDate: "2026-10-10")
+        let destination = AccountsFixture.account(2, "B", balance: 20, anchorDate: "2026-10-09")
+        func projection(_ account: OpenAPI.Account, _ date: String, _ amount: Decimal) -> Decimal? {
+            TransactionsModel.projectedBalance(account, currency: "EUR", change: amount,
+                postingDate: date, today: "2026-10-11")
+        }
+        #expect(projection(source, "2026-10-09", -25) == 100)
+        #expect(projection(source, "2026-10-10", -25) == nil)
+        #expect(projection(destination, "2026-10-10", 25) == 45)
+        #expect(projection(source, "2026-10-11", -25) == 75)
+        #expect(projection(source, "2026-10-12", -25) == nil)
+    }
+
+    @MainActor @Test func transferPreviewRequiresCompleteNativeCashBalances() {
+        let checking = AccountsFixture.account(1, "Main", balance: 0)
+        #expect(TransactionsModel.transferBalance(checking, currency: "EUR") == 0)
+        #expect(TransactionsModel.transferBalance(checking, currency: "USD") == nil)
+        for account in [
+            AccountsFixture.account(1, "Incomplete", balance: 14, incomplete: true),
+            AccountsFixture.account(2, "Mixed", multiCurrencyCash: true),
+            AccountsFixture.account(3, "Closed", isActive: false),
+            AccountsFixture.account(4, "Unknown", balance: nil),
+        ] {
+            #expect(TransactionsModel.transferBalance(account, currency: "EUR") == nil)
+        }
+    }
+
     @Test func theRoutesParseBothWays() throws {
         #expect(NativeScreen.screen(forPath: "/accounts") == .accounts)
         #expect(NativeScreen.screen(forPath: "/accounts/12") == .accountDetail(id: 12))
@@ -394,6 +422,8 @@ enum AccountsFixture {
 
     @Test func provenanceReadsTheAnchorOrTheSum() {
         let settings = NativeAppSettings()
+        let empty = AccountsFixture.account(1, "A", postAnchorCount: 0)
+        #expect(AccountProvenance.text(empty, settings: settings, strings: AccountsFixture.strings) == nil)
         let sum = AccountsFixture.account(1, "A", postAnchorCount: 1)
         #expect(AccountProvenance.text(sum, settings: settings, strings: AccountsFixture.strings) == "Sum of 1 entry")
         let anchored = AccountsFixture.account(1, "A", anchorDate: "2026-09-30", postAnchorCount: 4)
@@ -1113,6 +1143,9 @@ enum AccountsFixture {
         #expect(await service.ledgerRequests == ["2:0:100", "2:100:100"])
         let points = model.sparkPoints(account)
         #expect(points.count == 100)
+        let samples = model.datedSparkPoints(account)
+        #expect(samples.first?.date == "2026-09-13")
+        #expect(samples.last?.date == "2026-10-28")
         #expect(points.first == 901)
         #expect(points.last == 1000)
         #expect(AccountsModel.trend(points) == .up)

@@ -23,7 +23,7 @@ struct AnalysisWorkbenchReportView: View {
                             }
                         }
                     }
-                }.font(.caption).textSelection(.enabled)
+                }.font(.visionCaption).textSelection(.enabled)
             }
             if let rows = output.rows {
                 ScrollView(.horizontal) {
@@ -43,9 +43,9 @@ struct AnalysisWorkbenchReportView: View {
                                 ForEach(columns) { Text(verbatim: display(row[$0.id], type: $0.type, id: $0.id)) }
                             }
                         }
-                    }.font(.caption).monospacedDigit().textSelection(.enabled)
+                    }.font(.visionCaption).monospacedDigit().textSelection(.enabled)
                 }
-                Text("\(text("previewRows")): \(min(rows.count, 10)) / \(rows.count)").font(.caption).foregroundStyle(
+                Text("\(text("previewRows")): \(min(rows.count, 10)) / \(rows.count)").font(.visionCaption).foregroundStyle(
                     theme.secondaryLabel)
             }
             if let scenarios = raw["scenarios"]?.arrayValue {
@@ -72,7 +72,7 @@ struct AnalysisWorkbenchReportView: View {
                                 .foregroundStyle(theme.destructive)
                             }
                         }
-                    }.font(.caption).monospacedDigit().textSelection(.enabled)
+                    }.font(.visionCaption).monospacedDigit().textSelection(.enabled)
                 }
             }
             if let reason = raw["reason"]?.stringValue, !reason.isEmpty {
@@ -88,10 +88,10 @@ struct AnalysisWorkbenchReportView: View {
                             Text(text("outcome")).foregroundStyle(theme.secondaryLabel)
                             Text(verbatim: display(raw["outcome"]))
                         }
-                    }.font(.callout).monospacedDigit().textSelection(.enabled)
+                    }.font(.visionCallout).monospacedDigit().textSelection(.enabled)
                     DisclosureGroup(text("technicalDetails"), isExpanded: $technical) {
                         Text("\(reason) · \(text("iterations")): \(AnalysisPresentation.rawText(raw["iterations"]))")
-                            .font(.caption).textSelection(.enabled).padding(.top, 8)
+                            .font(.visionCaption).textSelection(.enabled).padding(.top, 8)
                     }
                 }
             }
@@ -99,7 +99,7 @@ struct AnalysisWorkbenchReportView: View {
                 Text(
                     "\(AnalysisPresentation.rawText(lineage["type"])): \(AnalysisPresentation.rawText(lineage["inputRows"] ?? .string(""))) / \(AnalysisPresentation.rawText(lineage["outputRows"] ?? .string(""))) \(text("unmatched")): \(AnalysisPresentation.rawText(lineage["unmatchedRows"] ?? .number(0)))"
                 )
-                .font(.caption).foregroundStyle(theme.secondaryLabel)
+                .font(.visionCaption).foregroundStyle(theme.secondaryLabel)
             }
         }
     }
@@ -136,7 +136,7 @@ struct AnalysisWorkbenchReportView: View {
             Text(
                 "\(AnalysisPresentation.rawText(error["formulaId"]))\(error["rowIndex"]?.decimalValue.map { " (\(NSDecimalNumber(decimal: $0 + 1).stringValue))" } ?? ""): \(AnalysisPresentation.rawText(error["message"]))"
             )
-            .font(.callout).foregroundStyle(theme.destructive).textSelection(.enabled)
+            .font(.visionCallout).foregroundStyle(theme.destructive).textSelection(.enabled)
         }
     }
 }

@@ -71,6 +71,13 @@ public struct BackendSplitsService: SplitsService, Sendable {
         }
     }
 
+    public func repayments(splitId: SplitID) async throws -> [OpenAPI.SplitPayment] {
+        try await call { session in
+            try SplitsArea.payments(session, split: splitId, page: nil).data
+                .decode(OpenAPIOperations.GetSplitPayments.Response.self).items
+        }
+    }
+
     public func recordPayment(splitId: SplitID, amount: Decimal) async throws {
         try await call { session in
             _ = try SplitsArea.pay(

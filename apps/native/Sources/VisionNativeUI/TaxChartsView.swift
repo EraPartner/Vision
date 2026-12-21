@@ -46,7 +46,7 @@ struct TaxMonthlyIncomeView: View {
                         ], currency: data.currency, settings: shell.settings,
                         title: shell.strings.t(.taxIncomeBreakdownTitle), bars: true, height: 280,
                         customColors: ["income": theme.primary, "pitReserve": Color(token: theme.palette.chart5)],
-                        legend: .hidden, yAxis: .full, selection: $selection, rangeStart: $rangeStart
+                        legend: .bottomLeading, yAxis: .full, selection: $selection, rangeStart: $rangeStart
                     )
                     .environment(\.locale, shell.settings.numberFormat.locale)
                 }
@@ -104,12 +104,12 @@ struct TaxYearlyOverviewView: View {
                         ], currency: data.currency, settings: shell.settings,
                         title: shell.strings.t(.taxYearlyTitle), bars: true, height: 300,
                         customColors: ["net": theme.primary, "pit": Color(token: theme.palette.chart5)],
-                        legend: .hidden, yAxis: .full, selection: $selection, rangeStart: $rangeStart
+                        legend: .bottomLeading, yAxis: .full, selection: $selection, rangeStart: $rangeStart
                     )
                     .environment(\.locale, shell.settings.numberFormat.locale)
                     if data.yearlyIncome.contains(where: \.isApproximated) {
                         Label(shell.strings.t(.taxYearlyApproximatedNote), systemImage: "info.circle")
-                            .font(.footnote).foregroundStyle(.secondary)
+                            .font(.visionFootnote).foregroundStyle(.secondary)
                     }
                 }
             } else {
@@ -148,9 +148,7 @@ struct TaxTrendStripView: View {
             ) {
                 // The web strip: one equal column per year (up to four per row), filling the card.
                 LazyVGrid(
-                    columns: Array(
-                        repeating: GridItem(.flexible(minimum: 120), spacing: 8, alignment: .leading),
-                        count: min(years.count, 4)),
+                    columns: [GridItem(.adaptive(minimum: 160), spacing: 8, alignment: .topLeading)],
                     spacing: 8
                 ) {
                     ForEach(years, id: \.year) { year in
@@ -159,7 +157,11 @@ struct TaxTrendStripView: View {
                         } label: {
                             VStack(alignment: .leading, spacing: 6) {
                                 HStack {
-                                    Text(String(year.year)).font(.caption).monospacedDigit()
+                                    Text(String(year.year)).font(.visionCallout.weight(.medium)).monospacedDigit()
+                                    if year.year == overview.year {
+                                        Image(systemName: "checkmark.circle.fill")
+                                            .foregroundStyle(theme.primary).accessibilityHidden(true)
+                                    }
                                     Spacer(minLength: 0)
                                     TaxChartYearStatusView(
                                         isFiled: year.isFiled,
@@ -170,7 +172,7 @@ struct TaxTrendStripView: View {
                                 Text(
                                     "\(year.calculation.effectiveRate.map { VisionFormat.percent($0, locale: shell.settings.numberFormat.locale) } ?? "—") \(shell.strings.t(.taxTrendStripEffective))"
                                 )
-                                .font(.caption).foregroundStyle(theme.secondaryLabel)
+                                .font(.visionCaption).foregroundStyle(theme.secondaryLabel)
                                 GeometryReader { geometry in
                                     Capsule().fill(theme.foreground.opacity(0.08))
                                     Capsule().fill(theme.primary.opacity(year.year == overview.year ? 1 : 0.4))
@@ -205,7 +207,7 @@ struct TaxTrendStripView: View {
     }
     private func widthRatio(_ value: Decimal, max maximum: Decimal) -> CGFloat {
         guard maximum > 0 else { return 0 }
-        return CGFloat(NSDecimalNumber(decimal: min(1, max(Decimal(4) / 100, value / maximum))).doubleValue)
+        return CGFloat(NSDecimalNumber(decimal: min(1, max(0, value / maximum))).doubleValue)
     }
 }
 
@@ -283,7 +285,7 @@ struct TaxYearComparisonView: View {
                                     hasFrozenCalculation: selected.hasFrozenCalculation, strings: shell.strings)
                             }.gridColumnAlignment(.trailing)
                             Text(shell.strings.t(.taxComparisonHeaderDelta)).gridColumnAlignment(.trailing)
-                        }.font(.caption.weight(.medium)).foregroundStyle(theme.secondaryLabel)
+                        }.font(.visionCaption.weight(.medium)).foregroundStyle(theme.secondaryLabel)
                         comparisonRow(
                             "grossIncome", a: overview.calculation.grossIncome,
                             b: selected.calculation.grossIncome, higherIsBetter: true)

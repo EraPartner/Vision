@@ -3,6 +3,7 @@ public import Foundation
 /// The split calls of the Split transaction dialog, the bulk Split and `/owes`
 /// (apps/frontend/src/lib/api/splits.ts), so tests can use a fake.
 public protocol SplitsService: Sendable {
+    func repayments(splitId: SplitID) async throws -> [OpenAPI.SplitPayment]
     /// `getSplitsByTransaction(transactionId)`.
     func splits(transactionId: TransactionID) async throws -> [OpenAPI.Split]
     /// `createSplitsBatch(transactionId, splits)`.
@@ -78,7 +79,17 @@ public enum BulkSplitMode: String, CaseIterable, Sendable {
     public var labelKey: String { self == .equal ? "splitDialog.equalSplit" : "splitDialog.othersPayAll" }
 }
 
+extension SplitsService {
+    public func repayments(splitId: SplitID) async throws -> [OpenAPI.SplitPayment] {
+        throw DomainError.internal("Payment history unavailable")
+    }
+}
+
 extension APIClient: SplitsService {
+    public func repayments(splitId: SplitID) async throws -> [OpenAPI.SplitPayment] {
+        try await send(OpenAPIOperations.GetSplitPayments(id: splitId)).items
+    }
+
     public func splits(transactionId: TransactionID) async throws -> [OpenAPI.Split] {
         try await send(OpenAPIOperations.GetSplitsByTransaction(id: transactionId)).items
     }

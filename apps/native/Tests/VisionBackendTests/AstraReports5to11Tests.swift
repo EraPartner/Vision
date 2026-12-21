@@ -167,6 +167,41 @@ import VisionNativeCore
 
     // MARK: - Planned totals (audit-102 #21, #22)
 
+    @Test func nativeReceiptsSeparatePausedAndPaidRecordsFromTodaysPayments() async throws {
+        let live = try Live([
+            "INSERT INTO planned_transactions (id, planned_date, amount, currency, is_active, is_executed, created_at, updated_at)"
+                + " VALUES " + [(1, 1, 0), (2, 0, 0), (3, 1, 1)].map { id, active, executed in
+                    "(\(id), today(), vision_numeric('-15.25', 18, 4), 'EUR', \(active), \(executed),"
+                        + " \(AstraReport4BackendTests.stamp), \(AstraReport4BackendTests.stamp))"
+                }.joined(separator: ", ")
+        ])
+        let dependencies = InProcessBackend.liveForApp(database: live.database)
+        let home = try await BackendHomeService(dependencies: dependencies).homeCalculation(currency: .eur)
+        let planned = try await BackendPlannedService(dependencies: dependencies).plannedCalculation(currency: .eur)
+        for receipt in [home, planned] {
+            let calculation = try #require(receipt)
+            #expect(calculation.records.count == 3)
+            #expect(calculation.records.filter { !$0.isActive }.map(\.id.rawValue) == [2])
+            #expect(calculation.records.filter(\.isExecuted).map(\.id.rawValue) == [3])
+            #expect(calculation.restOfMonth?.map(\.id.rawValue) == [1])
+            #expect(calculation.restOfMonth?.first?.amount == Decimal(string: "-15.25"))
+        }
+        #expect(planned?.window?.map(\.id.rawValue) == [1])
+    }
+
+    @Test func plannedReceiptMatchesTheStoredMonthlyCommitment() async throws {
+        let live = try Live([
+            "INSERT INTO planned_transactions (id, planned_date, amount, currency, is_recurring, recurrence_pattern,"
+                + " is_active, created_at, updated_at) VALUES (1, '2026-01-01', vision_numeric('-15.25', 18, 4),"
+                + " 'EUR', 1, 'monthly', 1, \(AstraReport4BackendTests.stamp), \(AstraReport4BackendTests.stamp))"
+        ])
+        let service = BackendPlannedService(dependencies: InProcessBackend.liveForApp(database: live.database))
+        let receipt = try await service.plannedCalculation(currency: .eur)
+        #expect(receipt?.monthly?.count == 1)
+        #expect(receipt?.monthly?.first?.amount == Decimal(string: "-15.25"))
+        #expect(receipt?.totals.monthlyEquivalent.total == receipt?.monthly?.first?.amount)
+    }
+
     /// Audit-102 #21: a schedule that ended years ago adds nothing to the monthly equivalent.
     @Test func anEndedScheduleLeavesTheMonthlyEquivalent() async throws {
         let live = try Live([

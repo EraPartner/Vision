@@ -23,7 +23,7 @@ struct AIInvestigationDocumentsView: View {
                         Task { await model.uploadPickedDocument() }
                     }.disabled(model.busy)
                     Text(strings.t(.aiResearchDocumentCount, ["count": String(model.documents.count)]))
-                        .font(.caption).foregroundStyle(theme.secondaryLabel)
+                        .font(.visionCaption).foregroundStyle(theme.secondaryLabel)
                 }
                 if !model.documents.isEmpty {
                     VStack(spacing: 0) {
@@ -41,7 +41,7 @@ struct AIInvestigationDocumentsView: View {
                             "benchmark": model.resolvedBenchmark ?? strings.t(.aiResearchNoBenchmark),
                         ])
                 )
-                .font(.caption).foregroundStyle(theme.secondaryLabel)
+                .font(.visionCaption).foregroundStyle(theme.secondaryLabel)
                 HStack(alignment: .top, spacing: 16) {
                     dateField(
                         "aiResearch.dateFrom", value: Binding(get: { model.dateFrom }, set: { model.dateFrom = $0 }))
@@ -73,8 +73,8 @@ struct AIInvestigationDocumentsView: View {
         HStack(spacing: 12) {
             Image(systemName: "doc.text").foregroundStyle(theme.secondaryLabel).accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 4) {
-                Text(document.title).font(.callout)
-                Text(document.extractionStatus.rawValue).font(.caption).foregroundStyle(theme.secondaryLabel)
+                Text(document.title).font(.visionCallout)
+                Text(document.extractionStatus.rawValue).font(.visionCaption).foregroundStyle(theme.secondaryLabel)
             }
             Spacer(minLength: 12)
             Button {
@@ -87,14 +87,14 @@ struct AIInvestigationDocumentsView: View {
         }.padding(.vertical, 10)
     }
     private var evidenceTitle: some View {
-        Text(strings.t(.aiResearchEvidenceOptions)).font(.callout.weight(.medium))
+        Text(strings.t(.aiResearchEvidenceOptions)).font(.visionCallout.weight(.medium))
     }
     private var evidenceSummary: some View {
-        Text(summary).font(.footnote).foregroundStyle(theme.secondaryLabel)
+        Text(summary).font(.visionFootnote).foregroundStyle(theme.secondaryLabel)
     }
     private func dateField(_ key: String, value: Binding<String>) -> some View {
         VStack(alignment: .leading, spacing: 6) {
-            Text(strings.t(key)).font(.caption)
+            Text(strings.t(key)).font(.visionCaption)
             VisionDateField(
                 day: PlannedDay(ymd: value.wrappedValue, calendar: calendar), placeholder: strings.t(key),
                 allowClear: true,

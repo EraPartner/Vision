@@ -5,7 +5,7 @@ extension TaxProfileSheet {
     var householdStep: some View {
         VStack(alignment: .leading, spacing: 18) {
             Text(strings.t(.taxHouseholdSectionTitle)).font(.headline)
-            Text(strings.t(.taxHouseholdSectionDesc)).font(.footnote).foregroundStyle(theme.secondaryLabel)
+            Text(strings.t(.taxHouseholdSectionDesc)).font(.visionFootnote).foregroundStyle(theme.secondaryLabel)
             if let assessment = model.assessment {
                 VStack(alignment: .leading, spacing: 6) {
                     HStack {
@@ -17,15 +17,15 @@ extension TaxProfileSheet {
                                         ?? String(model.year)
                                 ]))
                         Spacer()
-                        Text(strings.t("tax.household.assessment.mode.\(assessment.mode.rawValue)")).font(.footnote)
+                        Text(strings.t("tax.household.assessment.mode.\(assessment.mode.rawValue)")).font(.visionFootnote)
                     }
-                    Text(strings.t("tax.household.assessment.reason.\(assessment.reason.rawValue)")).font(.footnote)
-                    Text(verbatim: assessment.legalBasis).font(.caption).foregroundStyle(theme.tertiaryLabel)
+                    Text(strings.t("tax.household.assessment.reason.\(assessment.reason.rawValue)")).font(.visionFootnote)
+                    Text(verbatim: assessment.legalBasis).font(.visionCaption).foregroundStyle(theme.tertiaryLabel)
                 }.padding(12).background(theme.muted.opacity(0.5), in: RoundedRectangle(cornerRadius: DesignTokens.Radius.md))
             }
             if model.isComputing { ProgressView().controlSize(.small) }
             if let error = model.previewError {
-                Text(verbatim: error).font(.footnote).foregroundStyle(theme.destructive)
+                Text(verbatim: error).font(.visionFootnote).foregroundStyle(theme.destructive)
                 Button(strings.t(.commonRetry)) { model.retryPreview() }.buttonStyle(.visionOutline)
             }
             Toggle(
@@ -34,7 +34,7 @@ extension TaxProfileSheet {
                     get: { draft.partners.contains { $0["id"]?.stringValue == "B" } },
                     set: { value in model.edit { $0.setHasPartner(value) } })
             ).toggleStyle(.visionSwitch)
-            Text(strings.t(.taxHouseholdFieldHasPartnerDesc)).font(.footnote).foregroundStyle(theme.secondaryLabel)
+            Text(strings.t(.taxHouseholdFieldHasPartnerDesc)).font(.visionFootnote).foregroundStyle(theme.secondaryLabel)
             if model.assessment?.electable == true {
                 Toggle(
                     strings.t(.taxHouseholdFieldDeathYearJoint),
@@ -68,13 +68,13 @@ extension TaxProfileSheet {
                     shown: share == 100 ? "B" : (share == 0 ? "A" : nil)
                 ).disabled(share != nil)
                 if share != nil {
-                    Text(strings.t(.taxHouseholdFieldOwnHomeClaimantShareSet)).font(.footnote).foregroundStyle(
+                    Text(strings.t(.taxHouseholdFieldOwnHomeClaimantShareSet)).font(.visionFootnote).foregroundStyle(
                         theme.secondaryLabel)
                 }
                 number(
                     "tax.household.field.mortgageSharePartnerB", path: ["home", "mortgageSharePartnerB"], optional: true
                 )
-                Text(strings.t(.taxHouseholdClaimsNote)).font(.footnote).foregroundStyle(theme.secondaryLabel)
+                Text(strings.t(.taxHouseholdClaimsNote)).font(.visionFootnote).foregroundStyle(theme.secondaryLabel)
             }
         }
     }

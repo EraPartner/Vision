@@ -128,9 +128,9 @@ extension TextFieldStyle where Self == VisionTextFieldStyle {
 }
 
 extension Text {
-    /// A text field prompt in `text-label-tertiary`:
+    /// Italics distinguish prompts without reducing their contrast:
     /// `TextField("Name", text: $name, prompt: Text("Name").visionPlaceholder(theme: theme))`.
-    func visionPlaceholder(theme: VisionTheme) -> Text { foregroundStyle(theme.tertiaryLabel) }
+    func visionPlaceholder(theme: VisionTheme) -> Text { italic().foregroundStyle(theme.secondaryLabel) }
 }
 
 /// `DialogHeader` + `DialogTitle` + `DialogDescription` with the `DialogContent` close
@@ -179,7 +179,7 @@ struct VisionDialogCloseButton: View {
             Image(systemName: "xmark")
                 .font(.system(size: 12, weight: .semibold))
                 .foregroundStyle(hovering ? theme.foreground : theme.secondaryLabel)
-                .frame(width: 24, height: 24)
+                .frame(width: VisionControlMetrics.heightSm, height: VisionControlMetrics.heightSm)
                 .background(
                     RoundedRectangle(cornerRadius: DesignTokens.Radius.chip, style: .continuous)
                         .fill(theme.foreground.opacity(hovering ? 0.06 : 0)))

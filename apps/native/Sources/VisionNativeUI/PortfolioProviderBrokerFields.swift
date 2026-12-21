@@ -18,7 +18,7 @@ struct PortfolioProviderFields: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
             VStack(alignment: .leading, spacing: 5) {
-                Text(strings.t(.addInvLabelPriceProvider)).font(.callout)
+                Text(strings.t(.addInvLabelPriceProvider)).font(.visionCallout)
                 VisionSelect(
                     selection: Binding(get: { draft.provider }, set: { model.investmentDraft?.provider.select($0) }),
                     options: model.providers.map { provider in
@@ -27,13 +27,15 @@ struct PortfolioProviderFields: View {
                             title: provider.key == .manual ? strings.t(.addInvProviderManual) : provider.name)
                     }, accessibilityLabel: strings.t(.addInvLabelPriceProvider), expands: true)
             }
-            if let selected = model.providers.first(where: { $0.key == draft.provider }) {
-                let known = [.manual, .binance, .yahoo, .custom, .kinesis].contains(selected.key)
-                Text(known ? strings.t("addInv.provider.hint." + selected.key.rawValue) : selected.description)
-                    .font(.footnote).foregroundStyle(theme.secondaryLabel)
-            }
+            // The hint describes the symbol, so it sits under the symbol field; without one
+            // (manual, custom) it stays under the source picker.
             if draft.provider != .manual && draft.provider != .custom {
-                input("addInv.label.providerId", \.id)
+                VStack(alignment: .leading, spacing: 5) {
+                    input("addInv.label.providerId", \.id)
+                    providerHint
+                }
+            } else {
+                providerHint
             }
             if draft.provider == .custom {
                 input("addInv.label.latestJsonEndpoint", \.latestUrl)
@@ -45,10 +47,19 @@ struct PortfolioProviderFields: View {
             }
         }
     }
+    @ViewBuilder private var providerHint: some View {
+        if let selected = model.providers.first(where: { $0.key == draft.provider }) {
+            let known = [.manual, .binance, .yahoo, .custom, .kinesis].contains(selected.key)
+            Text(known ? strings.t("addInv.provider.hint." + selected.key.rawValue) : selected.description)
+                .font(.visionFootnote).foregroundStyle(theme.secondaryLabel)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+    }
+
     private func input(_ key: String, _ path: WritableKeyPath<PortfolioProviderDraft, String>) -> some View {
         VStack(alignment: .leading, spacing: 5) {
-            Text(strings.t(key)).font(.callout)
-            TextField("", text: text(path)).textFieldStyle(.vision).font(.system(.body, design: .monospaced))
+            Text(strings.t(key)).font(.visionCallout)
+            TextField("", text: text(path)).textFieldStyle(.vision).font(.system(size: 14, design: .monospaced))
                 .accessibilityLabel(strings.t(key))
         }
     }
@@ -61,6 +72,7 @@ struct PortfolioBrokerField: View {
     let wasChosen: Bool
     let onChoose: (AccountID?) -> Void
     var compact = false
+    var initialPurchase = false
     @State private var expanded = false
     @Environment(\.visionTheme) private var theme
     private var strings: any Localizing { shell.strings }
@@ -77,21 +89,33 @@ struct PortfolioBrokerField: View {
                     Text(label)
                     Text("·").accessibilityHidden(true)
                     Button(strings.t(.addPortTxnBrokerChange)) { expanded = true }.buttonStyle(.visionLink)
-                }.font(.footnote).foregroundStyle(theme.secondaryLabel)
+                }.font(.visionFootnote).foregroundStyle(theme.secondaryLabel)
             } else {
-                Text(strings.t(.addPortTxnBroker)).font(.callout)
+                Label(strings.t(initialPurchase ? .portfolioPurchaseAccount : .addPortTxnBroker), systemImage: "building.columns")
+                    .font(.visionCallout.weight(.medium))
                 VisionSelect(
                     selection: Binding(get: { effective }, set: { onChoose($0) }),
                     options: [VisionSelectOption<AccountID?>(value: nil, title: strings.t(.addPortTxnBrokerUnassigned))]
                         + model.brokers.map {
                             VisionSelectOption<AccountID?>(value: $0.id, title: AccountKinds.label($0))
                         },
-                    accessibilityLabel: strings.t(.addPortTxnBroker), expands: true
+                    accessibilityLabel: strings.t(initialPurchase ? .portfolioPurchaseAccount : .addPortTxnBroker), expands: true
                 ).disabled(model.brokersLoading)
+                if model.brokersLoading || (!wasChosen && model.brokerHistoryLoading) {
+                    ProgressView(strings.t(.commonLoading)).controlSize(.small)
+                } else if let broker = model.brokers.first(where: { $0.id == effective }) {
+                    Text(verbatim: [broker.institution, broker.currency.rawValue].compactMap { $0 }.joined(separator: " · "))
+                        .font(.visionFootnote).foregroundStyle(theme.secondaryLabel)
+                    if initialPurchase && !wasChosen {
+                        Label(strings.t(.portfolioSuggestedAccount), systemImage: "info.circle")
+                            .font(.visionFootnote).foregroundStyle(theme.secondaryLabel)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                }
             }
             if let error = model.brokersError ?? model.brokerHistoryError {
                 HStack {
-                    Text(error).font(.footnote).foregroundStyle(theme.destructive)
+                    Text(error).font(.visionFootnote).foregroundStyle(theme.destructive)
                     Button(strings.t(.commonRetry)) { Task { await model.loadOptions() } }
                 }
             }

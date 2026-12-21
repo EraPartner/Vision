@@ -19,8 +19,10 @@ public struct ResearchBenchmark: Equatable, Sendable, Identifiable {
     public static var benchmarks: [ResearchBenchmark] { Self.benchmarkDefinitions }
     public let search: ResearchSearchModel
     public private(set) var benchmarkQuotes: [ResearchQuote] = []
+    public private(set) var benchmarkQuotesReceived: Date?
     public private(set) var watchlist: [ResearchWatchlistItem] = []
     public private(set) var watchlistQuotes: [ResearchQuote] = []
+    public private(set) var watchlistQuotesReceived: Date?
     public private(set) var news: [ResearchNewsArticle] = []
     public private(set) var isBenchmarksLoading = false
     public private(set) var isWatchlistLoading = false
@@ -67,11 +69,12 @@ public struct ResearchBenchmark: Equatable, Sendable, Identifiable {
         do {
             let service = service
             let symbols = Self.benchmarkDefinitions.map(\.symbol)
-            let values: [ResearchQuote] = try await cache.request(
+            let (values, received): ([ResearchQuote], Date) = try await cache.datedRequest(
                 key: ResearchReadKey.quotes(symbols: symbols), freshFor: 60, force: force
             ) { try await service.marketQuotes(symbols: symbols, detail: "basic") }
             guard generation == benchmarkRevision else { return }
             benchmarkQuotes = values
+            benchmarkQuotesReceived = received
             errors["benchmarks"] = nil
         } catch { if generation == benchmarkRevision { errors["benchmarks"] = error.localizedDescription } }
     }
@@ -112,13 +115,14 @@ public struct ResearchBenchmark: Equatable, Sendable, Identifiable {
         defer { if generation == quoteRevision { isWatchlistQuotesLoading = false } }
         do {
             let service = service
-            let values: [ResearchQuote] = try await cache.request(
+            let (values, received): ([ResearchQuote], Date) = try await cache.datedRequest(
                 key: ResearchReadKey.quotes(symbols: symbols), freshFor: 60, force: force
             ) { try await service.marketQuotes(symbols: symbols, detail: "basic") }
             guard generation == quoteRevision, symbols == watchlist.compactMap(\.symbol).filter({ !$0.isEmpty }) else {
                 return
             }
             watchlistQuotes = values
+            watchlistQuotesReceived = received
             errors["quotes"] = nil
         } catch { if generation == quoteRevision { errors["quotes"] = error.localizedDescription } }
     }

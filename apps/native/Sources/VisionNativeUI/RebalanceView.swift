@@ -15,12 +15,11 @@ public struct RebalanceView: View {
     }
     public var body: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: 20) {
+            VStack(alignment: .leading, spacing: VisionPageLayout.spacing) {
                 VisionPageHeader(
                     title: strings.t(.rebalanceTitle), subtitle: strings.t(.rebalanceSubtitle), symbol: "scalemass"
                 ) { EmptyView() }
-                // `<Card className="max-w-4xl">`: the form sizes to its content, 896 pt at most.
-                inputsCard.frame(maxWidth: 896, alignment: .leading)
+                inputsCard.frame(maxWidth: .infinity, alignment: .leading)
                 if let projection = model.projection { projectionCard(projection) }
                 if model.showEditor { editorCard }
                 Text(strings.t(.rebalanceNoSellNote)).foregroundStyle(theme.secondaryLabel)
@@ -29,7 +28,7 @@ public struct RebalanceView: View {
                 }
                 if let error = model.computeError { Text(verbatim: error).foregroundStyle(theme.destructive) }
                 if let result = model.result { resultCards(result) }
-            }.padding(VisionPageLayout.padding).frame(maxWidth: .infinity, alignment: .leading)
+            }.visionPageContent(maxWidth: VisionPageLayout.dashboardWidth)
         }
         .task(id: DestinationURL.encode(shell.destination) + settings.defaultCurrency.rawValue + String(shell.settingsRevision)) {
             await model.load(draft: requestedDraft, settings: settings)
@@ -73,29 +72,40 @@ public struct RebalanceView: View {
             }
             if model.isLoadingInputs || model.isLoadingPlans { ProgressView().controlSize(.small) }
             if let error = model.inputsError {
-                Text(verbatim: error).font(.footnote).foregroundStyle(theme.destructive)
+                Text(verbatim: error).font(.visionFootnote).foregroundStyle(theme.destructive)
                 Button(strings.t(.commonRetry)) { Task { await reload() } }.buttonStyle(.visionOutline)
             }
             if let error = model.plansError {
-                Text(verbatim: error).font(.footnote).foregroundStyle(theme.destructive)
+                Text(verbatim: error).font(.visionFootnote).foregroundStyle(theme.destructive)
                 Button(strings.t(.commonRetry)) { Task { await reload() } }.buttonStyle(.visionOutline)
             }
-            if let preset = model.draft.preset {
+            let weights = allocationWeights
+            if !weights.isEmpty {
                 Divider()
-                Text(strings.t(.rebalanceTarget)).font(.caption).foregroundStyle(theme.tertiaryLabel)
-                ViewThatFits(in: .horizontal) {
-                    HStack(spacing: 10) {
-                        ForEach(preset.weights, id: \.0) { sleeve, weight in
-                            targetChip(sleeve, weight)
-                        }
+                Text(strings.t(.rebalanceTarget)).font(.visionCallout.weight(.medium)).foregroundStyle(theme.secondaryLabel)
+                Grid(alignment: .leading, horizontalSpacing: 12, verticalSpacing: 8) {
+                    ForEach(weights, id: \.0) { sleeve, weight in
+                        GridRow {
+                            Text(label(sleeve))
+                            ProgressView(value: NSDecimalNumber(decimal: weight).doubleValue)
+                                .progressViewStyle(.vision(height: 6))
+                                .frame(minWidth: 48)
+                                .accessibilityHidden(true)
+                            Text(percent(weight)).monospacedDigit().gridColumnAlignment(.trailing)
+                        }.accessibilityElement(children: .combine)
                     }
-                    VStack(alignment: .leading, spacing: 8) {
-                        ForEach(preset.weights, id: \.0) { sleeve, weight in targetChip(sleeve, weight) }
-                    }
-                }
+                }.font(.visionCallout)
             }
         }
     }
+    private var allocationWeights: [(String, Decimal)] {
+        if let preset = model.draft.preset { return preset.weights }
+        let weights = RebalanceForm.weights(model.draft.rows, format: model.numberFormat)
+        let total = weights.values.reduce(Decimal.zero, +)
+        guard total > 0 else { return [] }
+        return weights.keys.sorted().map { ($0, (weights[$0] ?? 0) / total) }
+    }
+
     var sourcePicker: some View {
         field("rebalance.targetModel") {
             VisionSelect(
@@ -139,7 +149,7 @@ public struct RebalanceView: View {
                 .textFieldStyle(.vision).multilineTextAlignment(.trailing).monospacedDigit()
                 .frame(width: 160).focused($focus, equals: "reserve")
                 .accessibilityLabel(strings.t(.rebalanceCommitmentReserveFloor))
-            Text(strings.t(.rebalanceReserveHelp, ["currency": model.currency.rawValue])).font(.footnote)
+            Text(strings.t(.rebalanceReserveHelp, ["currency": model.currency.rawValue])).font(.visionFootnote)
                 .foregroundStyle(theme.secondaryLabel).frame(maxWidth: 260, alignment: .leading)
         }
     }
@@ -161,11 +171,11 @@ public struct RebalanceView: View {
         card("rebalance.commitment.title") {
             HStack(alignment: .top, spacing: 24) {
                 VStack(alignment: .leading, spacing: 6) {
-                    Text(strings.t(.rebalanceCommitmentCandidateLabel)).font(.caption)
+                    Text(strings.t(.rebalanceCommitmentCandidateLabel)).font(.visionCaption)
                         .foregroundStyle(theme.tertiaryLabel)
                     Text(money(value.candidateCashCap)).font(Font.visionTitle3)
                         .monospacedDigit()
-                    Text(strings.t(.rebalanceCommitmentEstimateWarning)).font(.footnote).foregroundStyle(
+                    Text(strings.t(.rebalanceCommitmentEstimateWarning)).font(.visionFootnote).foregroundStyle(
                         theme.secondaryLabel)
                 }.frame(maxWidth: .infinity, alignment: .leading)
                 Text(
@@ -180,7 +190,7 @@ public struct RebalanceView: View {
                     bullet(strings.t(.rebalanceCommitmentIncludes, ["date": value.horizonEnd]))
                     bullet(strings.t(.rebalanceCommitmentExchangeRates))
                     bullet(strings.t(.rebalanceCommitmentExclusions))
-                }.font(.footnote).foregroundStyle(theme.secondaryLabel).padding(.top, 8)
+                }.font(.visionFootnote).foregroundStyle(theme.secondaryLabel).padding(.top, 8)
             }
             // `Disclosure variant="inset" px-3 py-2`: a bordered inset row.
             .visionInsetPanel(padding: 10, cornerRadius: DesignTokens.Radius.control, bordered: true)
@@ -191,15 +201,15 @@ public struct RebalanceView: View {
             card("rebalance.availableCash", label: true) {
                 Text(money(model.availableCash == 0 ? result.availableCash : model.availableCash))
                     .font(.visionCardTitle).monospacedDigit()
-                Text(strings.t(.rebalanceAvailableCashHint)).font(.footnote).foregroundStyle(theme.secondaryLabel)
+                Text(strings.t(.rebalanceAvailableCashHint)).font(.visionFootnote).foregroundStyle(theme.secondaryLabel)
                 // `(inputs.data ?? result).unconvertedCurrencies`: cash without a stored rate is left out.
                 if !((model.inputs ?? result).unconvertedCurrencies ?? []).isEmpty {
-                    Text(strings.t(.accountsTotalIncomplete)).font(.footnote).foregroundStyle(theme.warning)
+                    Text(strings.t(.accountsTotalIncomplete)).font(.visionFootnote).foregroundStyle(theme.warning)
                 }
             }
             card("rebalance.totalDeployed", label: true) {
                 Text(money(result.totalDeployed)).font(.visionCardTitle).monospacedDigit()
-                Text(strings.t(.rebalanceTotalDeployedHint)).font(.footnote).foregroundStyle(theme.secondaryLabel)
+                Text(strings.t(.rebalanceTotalDeployedHint)).font(.visionFootnote).foregroundStyle(theme.secondaryLabel)
             }
         }
         card("rebalance.deploymentPlan") {
@@ -210,7 +220,7 @@ public struct RebalanceView: View {
                         Text(strings.t(.rebalanceCurrent))
                         Text(strings.t(.rebalanceTarget))
                         Text(strings.t(.rebalanceDeploy))
-                    }.font(.callout.weight(.medium)).foregroundStyle(theme.secondaryLabel)
+                    }.font(.visionCallout.weight(.medium)).foregroundStyle(theme.secondaryLabel)
                     Divider().gridCellUnsizedAxes(.horizontal)
                     ForEach(result.sleeves, id: \.self) { sleeve in
                         GridRow {
@@ -236,9 +246,6 @@ public struct RebalanceView: View {
             Text(text)
         }
     }
-    func targetChip(_ sleeve: String, _ weight: Decimal) -> some View {
-        VisionBadge(text: "\(label(sleeve)) \(percent(weight))", tone: .muted).monospacedDigit()
-    }
     func label(_ sleeve: String) -> String {
         let key = "rebalance.sleeve.\(sleeve)"
         let value = strings.t(key)
@@ -260,7 +267,7 @@ public struct RebalanceView: View {
         VStack(alignment: .leading, spacing: 14) {
             if let title {
                 if label {
-                    Text(strings.t(title)).font(.body.weight(.medium)).foregroundStyle(theme.secondaryLabel)
+                    Text(strings.t(title)).font(.visionBody.weight(.medium)).foregroundStyle(theme.secondaryLabel)
                 } else {
                     Text(strings.t(title)).font(Font.visionTitle3)
                         .accessibilityAddTraits(.isHeader)
@@ -272,7 +279,7 @@ public struct RebalanceView: View {
     }
     func field<Content: View>(_ key: String, @ViewBuilder content: () -> Content) -> some View {
         VStack(alignment: .leading, spacing: 6) {
-            Text(strings.t(key)).font(.callout.weight(.medium))
+            Text(strings.t(key)).font(.visionCallout.weight(.medium))
             content()
         }
     }

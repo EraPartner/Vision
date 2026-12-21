@@ -43,6 +43,7 @@ struct VisionSelect<Value: Hashable>: View {
     @Environment(\.visionTheme) private var theme
     @State private var isOpen = false
     @State private var triggerWidth: CGFloat = 0
+    @FocusState private var triggerFocused: Bool
 
     init(
         selection: Binding<Value?>, entries: [VisionSelectEntry<Value>], placeholder: String = "",
@@ -92,28 +93,34 @@ struct VisionSelect<Value: Hashable>: View {
         .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { triggerWidth = $0 }
         .accessibilityValue(selectedTitle ?? placeholder)
         .visionAccessibilityLabel(accessibilityLabel)
+        .focused($triggerFocused)
         .popover(isPresented: $isOpen, arrowEdge: .bottom) {
             VisionSelectList(
                 entries: entries, selection: selection, minWidth: max(triggerWidth, VisionSelectList<Value>.minWidth),
-                dismiss: { isOpen = false })
+                dismiss: {
+                    isOpen = false
+                    triggerFocused = true
+                })
         }
     }
 
     private var trigger: some View {
-        VisionFieldChrome {
+        // The trigger's own focus: a focused page or panel container makes the inherited
+        // `isFocused` true for every field, so the chrome would never tell them apart (#61).
+        VisionFieldChrome(isFocused: triggerFocused) {
             HStack(spacing: 8) {
                 if let swatch = selectedSwatch {
                     Circle().fill(swatch).frame(width: 12, height: 12).accessibilityHidden(true)
                 }
-                Text(selectedTitle ?? placeholder)
+                (selectedTitle.map { Text(verbatim: $0).foregroundStyle(theme.foreground) }
+                    ?? Text(verbatim: placeholder).visionPlaceholder(theme: theme))
                     .font(VisionControlMetrics.fieldFont)
-                    .foregroundStyle(selectedTitle == nil ? theme.tertiaryLabel : theme.foreground)
                     .lineLimit(1)
                     .help(selectedTitle ?? "")
                 if expands { Spacer(minLength: 0) }
-                Image(systemName: "chevron.down")
-                    .font(.system(size: 12, weight: .semibold))
-                    .foregroundStyle(theme.foreground.opacity(0.6))
+                Image(systemName: "chevron.up.chevron.down")
+                    .font(.visionCaption.weight(.medium))
+                    .foregroundStyle(theme.secondaryLabel)
                     .accessibilityHidden(true)
             }
             .frame(maxWidth: expands ? .infinity : nil, alignment: .leading)
@@ -156,12 +163,13 @@ private struct VisionSelectList<Value: Hashable>: View {
             VisionGlassSurface(material: .thick, cornerRadius: CGFloat(DesignTokens.Radius.card))
         )
         .presentationBackground(.clear)
+        .onExitCommand(perform: dismiss)
         .task { focused = initialFocus }
     }
 
     private var initialFocus: Int? {
         entries.indices.first { index in
-            if case .option(let option) = entries[index] { return option.value == selection.wrappedValue }
+            if case .option(let option) = entries[index] { return !option.isDisabled && option.value == selection.wrappedValue }
             return false
         } ?? enabledIndices.first
     }

@@ -38,7 +38,7 @@ struct AnalysisFormulaEditorView: View {
                         HStack {
                             Text(formulaLabel(index)).frame(maxWidth: .infinity, alignment: .leading)
                             Text(t("option." + (model.draft.formulas[index]["scope"]?.stringValue ?? "row"))).font(
-                                .caption)
+                                .visionCaption)
                         }
                     }
                 }.padding(12)
@@ -93,9 +93,9 @@ struct AnalysisFormulaEditorView: View {
             key: "scope", value: text(index, "scope"), choices: ["row", "summary"], shell: shell, clearable: false,
             segmented: true)
         VStack(alignment: .leading, spacing: 4) {
-            Text(t("expression")).font(.callout)
+            Text(t("expression")).font(.visionCallout)
             TextField(t("expression"), text: text(index, "expression")).textFieldStyle(.vision)
-                .font(.body.monospaced()).focused($focusedExpression, equals: index)
+                .font(.visionBody.monospaced()).focused($focusedExpression, equals: index)
             Menu(t("insertField")) {
                 ForEach(model.columns, id: \.id) { column in
                     Button("row." + column.id) { insert("row." + column.id, separated: true) }
@@ -111,7 +111,7 @@ struct AnalysisFormulaEditorView: View {
             }
         }
         let scope = model.draft.formulas[index]["scope"]?.stringValue ?? "row"
-        Text(t("scopeHelp." + scope)).font(.callout).foregroundStyle(theme.secondaryLabel)
+        Text(t("scopeHelp." + scope)).font(.visionCallout).foregroundStyle(theme.secondaryLabel)
         if text(index, "expression").wrappedValue.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
             scope == "row", let field = model.starterField
         {
@@ -147,7 +147,7 @@ struct AnalysisFormulaEditorView: View {
                                 HStack {
                                     Text(model.fieldLabel(column.id, strings: shell.strings))
                                     if model.fieldLabel(column.id, strings: shell.strings) != column.id {
-                                        Text(column.id).font(.caption.monospaced()).foregroundStyle(
+                                        Text(column.id).font(.visionCaption.monospaced()).foregroundStyle(
                                             theme.secondaryLabel)
                                     }
                                 }.frame(maxWidth: .infinity, alignment: .leading)
@@ -170,7 +170,7 @@ struct AnalysisFormulaEditorView: View {
                             selectedFunction = function
                             insert(function + "(")
                         }), choices: Self.functions, shell: shell, labels: { $0 })
-                Text(t("help")).font(.caption).foregroundStyle(theme.secondaryLabel)
+                Text(t("help")).font(.visionCaption).foregroundStyle(theme.secondaryLabel)
                 if !selectedFunction.isEmpty {
                     Text(
                         selectedFunction + ": "
@@ -179,7 +179,7 @@ struct AnalysisFormulaEditorView: View {
                                     ? "statisticsHelp"
                                     : ["NPV", "PV", "FV", "PMT"].contains(selectedFunction) ? "financialHelp" : "help")
                     )
-                    .font(.caption).foregroundStyle(theme.secondaryLabel)
+                    .font(.visionCaption).foregroundStyle(theme.secondaryLabel)
                 }
             }.padding(.top, 8)
         }

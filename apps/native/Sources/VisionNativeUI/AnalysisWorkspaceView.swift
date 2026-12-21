@@ -6,7 +6,11 @@ public struct AnalysisWorkspaceView: View {
     let workbench: AnalysisWorkbenchModel
     let shell: NativeShellModel
     @State private var templatesOpen = true
-    @State private var builderOpen = true
+    private enum Section: String, CaseIterable {
+        case data, prepare, calculate, present
+    }
+    @State private var activeSection = Section.data
+    @State private var builderOpen = false
     @State private var toolsOpen = false
     @State private var resultFocusRequest = 0
     @FocusState private var builderFocused: Bool
@@ -21,49 +25,58 @@ public struct AnalysisWorkspaceView: View {
     private var strings: any Localizing { shell.strings }
 
     public var body: some View {
-        GeometryReader { _ in
+        GeometryReader { geometry in
+            let sideBySide = geometry.size.width >= 1280 && model.displayedResult != nil
             ScrollViewReader { proxy in
-                ScrollView {
-                    VStack(alignment: .leading, spacing: VisionPageLayout.spacing) {
-                        VisionPageHeader(
-                            title: strings.t(.analysisTitle), subtitle: strings.t(.analysisSubtitle),
-                            symbol: VisionPageSymbol.of("/analysis", fallback: "chart.bar"))
-                        workflow(proxy)
-                        // The web page is one column: the editor and result cards, then
-                        // `<aside className="grid items-start gap-4 lg:grid-cols-2">` with the
-                        // Reusable analysis and Saved analyses cards side by side under them.
-                        VStack(alignment: .leading, spacing: 24) {
+                HStack(alignment: .top, spacing: 0) {
+                    ScrollView {
+                        VStack(alignment: .leading, spacing: VisionPageLayout.spacing) {
+                            VisionPageHeader(
+                                title: strings.t(.analysisTitle), subtitle: strings.t(.analysisSubtitle),
+                                symbol: VisionPageSymbol.of("/analysis", fallback: "chart.bar"))
+                            workflow(proxy)
                             VStack(alignment: .leading, spacing: 24) {
-                                if model.dataset?.relation.hasPrefix("service:") == true { financialParameters }
-                                templates(proxy)
-                                query(proxy)
-                                if model.displayedResult != nil {
-                                    AnalysisResultView(model: model, shell: shell, focusRequest: resultFocusRequest)
-                                }
-                                // The web renders the Refine card with or without a result, so the
-                                // Prepare and Calculate links always have a section to open and scroll to.
-                                AnalysisPanel {
-                                    DisclosureGroup(strings.t(.analysisRefineTitle), isExpanded: $toolsOpen) {
-                                        VStack(alignment: .leading, spacing: 12) {
-                                            Text(strings.t(.analysisRefineHelp)).font(.callout).foregroundStyle(
-                                                theme.secondaryLabel)
-                                            AnalysisWorkbenchView(model: workbench, shell: shell)
-                                        }.padding(.top, 12)
+                                VStack(alignment: .leading, spacing: 24) {
+                                    if model.dataset?.relation.hasPrefix("service:") == true { financialParameters }
+                                    templates(proxy)
+                                    query(proxy)
+                                    if !sideBySide, model.displayedResult != nil {
+                                        AnalysisResultView(model: model, shell: shell, focusRequest: resultFocusRequest)
                                     }
+                                    // The web renders the Refine card with or without a result, so the
+                                    // Prepare and Calculate links always have a section to open and scroll to.
+                                    AnalysisPanel {
+                                        DisclosureGroup(strings.t(.analysisRefineTitle), isExpanded: $toolsOpen) {
+                                            VStack(alignment: .leading, spacing: 12) {
+                                                Text(strings.t(.analysisRefineHelp)).font(.visionCallout).foregroundStyle(
+                                                    theme.secondaryLabel)
+                                                AnalysisWorkbenchView(model: workbench, shell: shell)
+                                            }.padding(.top, 12)
+                                        }
+                                    }
+                                    savedFeedback
+                                }.frame(maxWidth: .infinity, alignment: .leading)
+                                VisionResponsiveColumns(weights: [1, 1], spacing: 16, loneChildSpans: false) {
+                                    AnalysisReusableView(model: model, shell: shell)
+                                    AnalysisSavedLibraryView(
+                                        model: model, shell: shell,
+                                        onSelect: {
+                                            templatesOpen = false
+                                            builderOpen = true
+                                        })
                                 }
-                                savedFeedback
-                            }.frame(maxWidth: .infinity, alignment: .leading)
-                            VisionResponsiveColumns(weights: [1, 1], spacing: 16, loneChildSpans: false) {
-                                AnalysisReusableView(model: model, shell: shell)
-                                AnalysisSavedLibraryView(
-                                    model: model, shell: shell,
-                                    onSelect: {
-                                        templatesOpen = false
-                                        builderOpen = true
-                                    })
                             }
+                        }.padding(VisionPageLayout.padding).frame(maxWidth: .infinity, alignment: .leading)
+                    }
+                    if sideBySide {
+                        Divider()
+                        ScrollView {
+                            AnalysisResultView(model: model, shell: shell, focusRequest: resultFocusRequest)
+                                .padding(VisionPageLayout.padding)
+                                .frame(maxWidth: .infinity, alignment: .leading)
                         }
-                    }.padding(VisionPageLayout.padding).frame(maxWidth: .infinity, alignment: .leading)
+                        .frame(width: geometry.size.width * 0.48)
+                    }
                 }
             }
         }
@@ -93,17 +106,20 @@ public struct AnalysisWorkspaceView: View {
     }
 
     private func workflow(_ proxy: ScrollViewProxy) -> some View {
-        HStack(spacing: 10) {
-            ForEach(["data", "prepare", "calculate", "present"], id: \.self) { section in
-                Button(strings.t("analysis.workflow." + section)) {
-                    if section == "prepare" || section == "calculate" { toolsOpen = true }
+        FlowLayout(spacing: 8) {
+            ForEach(Section.allCases, id: \.self) { section in
+                Button(strings.t("analysis.workflow." + section.rawValue)) {
+                    activeSection = section
+                    if section == .data { builderOpen = true }
+                    if section == .prepare || section == .calculate { toolsOpen = true }
+                    if section == .present { resultFocusRequest += 1 }
                     Task {
                         await Task.yield()
-                        scroll(proxy, to: "analysis-" + section)
+                        scroll(proxy, to: "analysis-" + section.rawValue)
                     }
-                }.buttonStyle(.visionOutline)
-                // `<a href="#analysis-present">`: always enabled; without a result there is no
-                // section to scroll to, as on the web.
+                }.buttonStyle(.vision(activeSection == section ? .outline : .ghost, size: .sm))
+                .disabled(section == .present && model.displayedResult == nil)
+                .accessibilityAddTraits(activeSection == section ? .isSelected : [])
             }
         }.accessibilityElement(children: .contain).accessibilityLabel(strings.t(.analysisWorkflowTitle))
     }
@@ -124,7 +140,7 @@ public struct AnalysisWorkspaceView: View {
     }
     private func financialText(_ key: String, path: WritableKeyPath<AnalysisPlan, String?>) -> some View {
         VStack(alignment: .leading, spacing: 5) {
-            Text(strings.t("analysis.ext.financial." + key)).font(.callout)
+            Text(strings.t("analysis.ext.financial." + key)).font(.visionCallout)
             TextField(
                 "",
                 text: Binding(
@@ -137,7 +153,7 @@ public struct AnalysisWorkspaceView: View {
     }
     private func financialDate(_ key: String, path: WritableKeyPath<AnalysisPlan, String?>) -> some View {
         VStack(alignment: .leading, spacing: 5) {
-            Text(strings.t("analysis.ext.financial." + key)).font(.callout)
+            Text(strings.t("analysis.ext.financial." + key)).font(.visionCallout)
             VisionDateField(
                 day: PlannedDay(ymd: model.plan[keyPath: path], calendar: .current),
                 placeholder: strings.t("analysis.ext.financial." + key), allowClear: true,
@@ -155,7 +171,7 @@ public struct AnalysisWorkspaceView: View {
             ) {
                 VStack(alignment: .leading, spacing: 12) {
                     Text(strings.t(.analysisTaskStartHelp))
-                        .font(.callout)
+                        .font(.visionCallout)
                         .foregroundStyle(theme.secondaryLabel)
                         .frame(maxWidth: 560, alignment: .leading)
                         .fixedSize(horizontal: false, vertical: true)
@@ -171,7 +187,7 @@ public struct AnalysisWorkspaceView: View {
                             } label: {
                                 VStack(alignment: .leading, spacing: 5) {
                                     Text(strings.t(template.titleKey)).font(.headline)
-                                    Text(strings.t(template.descriptionKey)).font(.footnote).foregroundStyle(
+                                    Text(strings.t(template.descriptionKey)).font(.visionFootnote).foregroundStyle(
                                         theme.secondaryLabel)
                                 }.padding(12).frame(maxWidth: .infinity, alignment: .leading).contentShape(Rectangle())
                             }.buttonStyle(.plain)
@@ -198,6 +214,7 @@ public struct AnalysisWorkspaceView: View {
                         if await model.run(offset: 0) {
                             builderOpen = false
                             toolsOpen = false
+                            activeSection = .present
                             resultFocusRequest += 1
                             await Task.yield()
                             scroll(proxy, to: "analysis-present")
@@ -231,7 +248,7 @@ public struct AnalysisWorkspaceView: View {
             if let error = model.error {
                 Text(strings.t(error)).foregroundStyle(theme.destructive).textSelection(.enabled)
                 if model.lastUsableResult != nil {
-                    Text(strings.t(.analysisLastResultPreserved)).font(.footnote).foregroundStyle(
+                    Text(strings.t(.analysisLastResultPreserved)).font(.visionFootnote).foregroundStyle(
                         theme.secondaryLabel)
                 }
             }
@@ -263,7 +280,7 @@ public struct AnalysisWorkspaceView: View {
     }
     private func summaryItem(_ key: String, value: String) -> some View {
         VStack(alignment: .leading, spacing: 4) {
-            Text(strings.t(key)).font(.footnote).foregroundStyle(theme.secondaryLabel)
+            Text(strings.t(key)).font(.visionFootnote).foregroundStyle(theme.secondaryLabel)
             Text(value.isEmpty ? "—" : value)
         }.accessibilityElement(children: .combine)
     }

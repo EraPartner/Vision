@@ -2,8 +2,8 @@
 title: "Native parity inventory: Net worth, brokerage import and portfolio tax"
 type: reference
 status: active
-date: 2026-10-25
-updated: 2026-10-25
+date: 2026-12-21
+updated: 2026-12-20
 tags:
   [
     reference,
@@ -32,6 +32,12 @@ Intent docs: [[docs/features/net-worth|Net Worth]], [[docs/features/portfolio-im
 
 ## Screens
 
+Import portfolio history uses one page heading. The statement card starts with file selection instructions and keeps import history in a disclosure below the form.
+
+The native Net worth page uses the same amount and percentage layout for monthly and all-time changes. Investment tax charts show series legends beneath the plots.
+
+The native net worth inspector shows the received account split and its difference from the headline. A separate on-demand read identifies cash excluded from net worth, archived holdings and price dates. Those records can be newer than the headline.
+
 ### `/portfolio/net-worth`: Net worth
 
 Component: `apps/frontend/src/pages/portfolio/net-worth/NetWorthPage.tsx`. Feature doc: [[docs/features/net-worth|Net Worth]].
@@ -49,7 +55,7 @@ The native mapping is: page rows **1–4 and 15** in `NetWorthView` (`refreshBut
 - Stale-prices warning banner, `portfolio.stalePricesBanner` "{n} prices are out of date…" shown when any live-priced holding is stale; appends the offline hint when offline (`apps/frontend/src/features/portfolio/StalePricesBanner.tsx:32`).
 - Hero card, left column: eyebrow `networth.title`; rolling-digit net worth total; monthly change amount and percent coloured gain/loss with `networth.thisMonth` "this month"; price freshness caption `networth.investmentPricesAsOf` "Investment prices as of {date}" or `networth.investmentPricesNotFetched` "Live investment prices not fetched" (hidden for manual-only portfolios); `networth.sinceStart` "All time" change with trend icon and percent (`apps/frontend/src/pages/portfolio/net-worth/NetWorthPage.tsx:356`, `apps/frontend/src/features/portfolio/PriceFreshnessCaption.tsx:22`).
 - Hero card, right column: two proportional bars, `networth.assets` "Assets" (with detail `networth.liquid` "Cash & savings" and `networth.investments` "Investments" amounts) and `networth.debt` "Debt"; an empty bar shows "—" (`apps/frontend/src/pages/portfolio/net-worth/NetWorthPage.tsx:418`).
-- By-account card (rows and total from `GET /api/info/net-worth/by-account`, converted on the server; Swift no longer partitions or converts) `networth.byAccount.title` "By account" with `networth.byAccount.description`: one row per net-worth account (label, localized account type `accounts.type.*`, cash and holdings split when both are non-zero, total), an `networth.byAccount.unassigned` "Unassigned" row with `networth.byAccount.unassignedHint`, an empty row `networth.byAccount.none`, and a closing `networth.byAccount.displayedTotal` "Displayed total" row that reads `networth.byAccount.matches` "Matches net worth" or `networth.byAccount.above` / `networth.byAccount.below` plus the difference, with `networth.byAccount.differenceHint` below when they differ (`apps/frontend/src/pages/portfolio/net-worth/NetWorthByAccountList.tsx:37`). Loading shows a skeleton; failure shows `networth.byAccount.unavailable` (`apps/frontend/src/pages/portfolio/net-worth/NetWorthPage.tsx:462`).
+- By-account card (rows and total from `GET /api/info/net-worth/by-account`, converted on the server; Swift no longer partitions or converts) `networth.byAccount.title` "By account" with `networth.byAccount.description`: one row per net-worth account (label, localized account type `accounts.type.*`, cash and holdings split when both are non-zero, total), an `networth.byAccount.unassigned` "Unassigned" row with `networth.byAccount.unassignedHint`, an empty row `networth.byAccount.none`, and a closing `networth.byAccount.displayedTotal` "Displayed total" row that reads `networth.byAccount.matches` "Matches net worth" or `networth.byAccount.above` / `networth.byAccount.below` plus the difference, with `networth.byAccount.differenceHint` below when they differ (`apps/frontend/src/pages/portfolio/net-worth/NetWorthByAccountList.tsx:37`). The native screen and print report show the difference to the cent and its direction. Only the warning uses a tolerance of one cent per row plus half a cent for rounding (`NetWorthAccountRow.comparison`). Loading shows a skeleton; failure shows `networth.byAccount.unavailable` (`apps/frontend/src/pages/portfolio/net-worth/NetWorthPage.tsx:462`).
 - Chart card `networth.overTime` "Net worth over time" with description `networth.chartDesc`: area chart of Total (`networth.seriesTotal`), Cash & savings, Investments and, only when any day has debt, Liabilities (`networth.liabilities`); static legend; 380 px tall; full daily resolution (`apps/frontend/src/pages/portfolio/net-worth/NetWorthChart.tsx:113`).
 - Three compact stat cards scoped to the selected period: `networth.peak` "Highest point", `networth.lowest` "Lowest point", `networth.daysTracked` "Days tracked" (`apps/frontend/src/pages/portfolio/net-worth/NetWorthPage.tsx:510`).
 - Daily breakdown table `networth.dailyBreakdown` "Daily breakdown", newest first, columns `networth.date` Date, Cash & savings, Liabilities (only when debt exists), Investments, `networth.title` Net worth (bold), `networth.change` Change (signed, gain/loss coloured, "—" on the oldest row); 520 px virtual scroll, server-paginated (`apps/frontend/src/pages/portfolio/net-worth/SnapshotDataTable.tsx:62`).

@@ -31,7 +31,7 @@ public struct AnalysisResultView: View {
                         .accessibilityAddTraits(.isHeader)
                         VisionBadge(text: String(result.window.returnedRows), tone: .secondary).monospacedDigit()
                     }
-                    Text(strings.t(.analysisResultsHelp)).font(.callout).foregroundStyle(theme.secondaryLabel)
+                    Text(strings.t(.analysisResultsHelp)).font(.visionCallout).foregroundStyle(theme.secondaryLabel)
                     if model.queryOutdated || model.transformationsOutdated {
                         Text(strings.t(.analysisResultsOutdated)).foregroundStyle(theme.warning)
                     }
@@ -42,7 +42,7 @@ public struct AnalysisResultView: View {
                                 Text(
                                     "\(AnalysisPresentation.rawText(error["formulaId"]))\(error["rowIndex"]?.decimalValue.map { " (" + strings.t(.analysisFormulaErrorRow, ["row": NSDecimalNumber(decimal: $0 + 1).stringValue]) + ")" } ?? ""): \(AnalysisPresentation.rawText(error["message"]))"
                                 )
-                                .font(.caption).textSelection(.enabled)
+                                .font(.visionCaption).textSelection(.enabled)
                             }
                         }.foregroundStyle(theme.warning)
                     }
@@ -64,7 +64,7 @@ public struct AnalysisResultView: View {
                                         ? "analysis.truncated"
                                         : result.window.hasMore == true ? "analysis.moreRows" : "analysis.completeRows")
                             )
-                            .font(.caption).foregroundStyle(theme.secondaryLabel)
+                            .font(.visionCaption).foregroundStyle(theme.secondaryLabel)
                             Spacer()
                             Button(strings.t(.analysisPrevious)) {
                                 Task { _ = await model.run(offset: max(0, model.offset - model.plan.limit)) }
@@ -90,7 +90,7 @@ public struct AnalysisResultView: View {
                                     "missing": AnalysisPresentation.rawText(coverage["unavailableRows"] ?? .number(0)),
                                 ])
                         )
-                        .font(.caption).foregroundStyle(theme.secondaryLabel)
+                        .font(.visionCaption).foregroundStyle(theme.secondaryLabel)
                     }
                     if let provenance = result.provenance?.objectValue {
                         DisclosureGroup(strings.t(.analysisExtFinancialProvenance), isExpanded: $provenanceExpanded)
@@ -100,7 +100,7 @@ public struct AnalysisResultView: View {
                                     Text(verbatim: key)
                                     Text(verbatim: AnalysisPresentation.rawText(provenance[key]))
                                 }
-                                .font(.caption).textSelection(.enabled)
+                                .font(.visionCaption).textSelection(.enabled)
                             }
                         }
                     }

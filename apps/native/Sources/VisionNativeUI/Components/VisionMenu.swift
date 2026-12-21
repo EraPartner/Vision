@@ -25,6 +25,7 @@ struct VisionMenu<Content: View, MenuLabel: View>: View {
     private let content: () -> Content
     private let label: () -> MenuLabel
     @State private var isOpen = false
+    @FocusState private var triggerFocused: Bool
 
     init(@ViewBuilder content: @escaping () -> Content, @ViewBuilder label: @escaping () -> MenuLabel) {
         self.content = content
@@ -37,9 +38,18 @@ struct VisionMenu<Content: View, MenuLabel: View>: View {
         } label: {
             label()
         }
+        .focused($triggerFocused)
         .popover(isPresented: $isOpen, arrowEdge: .bottom) {
-            VisionMenuPanel(dismiss: { isOpen = false }, content: content)
+            VisionMenuPanel(dismiss: dismissMenu, content: content)
+                .onExitCommand(perform: dismissMenu)
         }
+    }
+
+    /// Return focus before invoking a selection so a newly opened sheet can take it.
+    /// Outside clicks keep the pointer's own focus destination.
+    private func dismissMenu() {
+        isOpen = false
+        triggerFocused = true
     }
 }
 

@@ -16,9 +16,9 @@ struct AnalysisPreparationStepView: View {
                     set: { model.step.type = AnalysisPreparationStepType(rawValue: $0) ?? .convert }),
                 choices: AnalysisPreparationStepDraft.types, shell: shell,
                 clearable: false)
-            Text(t("stepHelp." + model.step.type.rawValue)).font(.callout).foregroundStyle(theme.secondaryLabel)
+            Text(t("stepHelp." + model.step.type.rawValue)).font(.visionCallout).foregroundStyle(theme.secondaryLabel)
             if [AnalysisPreparationStepType.lookup, .append].contains(model.step.type), model.attachments.isEmpty {
-                Text(t("attachmentRequired")).font(.callout).foregroundStyle(theme.secondaryLabel)
+                Text(t("attachmentRequired")).font(.visionCallout).foregroundStyle(theme.secondaryLabel)
             }
             if [AnalysisPreparationStepType.convert, .lookup].contains(model.step.type) { fieldPicker("column", value: $model.step.column) }
             if model.step.type == .convert {

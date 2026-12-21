@@ -156,8 +156,10 @@ private let childEnvironment = ["PATH": "/usr/bin:/bin"]
             }
         }
         guard bound == 0, Darwin.listen(descriptor, 1) == 0 else {
+            let failure = errno
+            let operation = bound == 0 ? "listen" : "bind"
             Darwin.close(descriptor)
-            Issue.record("could not listen on 127.0.0.1")
+            Issue.record("\(operation) on 127.0.0.1 failed with errno \(failure): \(String(cString: strerror(failure)))")
             return
         }
         var actual = sockaddr_in()

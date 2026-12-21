@@ -28,7 +28,7 @@ struct AnalysisQueryBuilderView: View {
                     title: { strings.t($0 == .visual ? "analysis.visual" : "analysis.sql") },
                     label: strings.t(.analysisMode))
                 VStack(alignment: .leading, spacing: 8) {
-                    Text(strings.t(.analysisWorkspace)).font(.callout.weight(.medium))
+                    Text(strings.t(.analysisWorkspace)).font(.visionCallout.weight(.medium))
                     VisionSelect(
                         selection: Binding(get: { model.workspace }, set: { model.workspace = $0 }),
                         options: AnalysisWorkspace.allCases.map {
@@ -57,7 +57,7 @@ struct AnalysisQueryBuilderView: View {
     private func visual(_ dataset: AnalysisDataset) -> some View {
         VStack(alignment: .leading, spacing: 18) {
             VStack(alignment: .leading, spacing: 8) {
-                Text(strings.t(.analysisDataset)).font(.callout.weight(.medium))
+                Text(strings.t(.analysisDataset)).font(.visionCallout.weight(.medium))
                 VisionSelect(
                     selection: Binding(get: { model.plan.datasetId }, set: { value in model.selectDataset(value) }),
                     options: model.datasets.map { VisionSelectOption(value: $0.id, title: label($0.label)) },
@@ -67,10 +67,10 @@ struct AnalysisQueryBuilderView: View {
                 columns: [GridItem(.adaptive(minimum: 290), alignment: .leading)], alignment: .leading, spacing: 24
             ) {
                 VStack(alignment: .leading, spacing: 10) {
-                    Text(strings.t(.analysisFields)).font(.callout.weight(.medium))
-                    Text(strings.t(.analysisFieldsHelp)).font(.footnote).foregroundStyle(theme.secondaryLabel)
+                    Text(strings.t(.analysisFields)).font(.visionCallout.weight(.medium))
+                    Text(strings.t(.analysisFieldsHelp)).font(.visionFootnote).foregroundStyle(theme.secondaryLabel)
                     TextField(strings.t(.analysisSearchFields), text: $fieldSearch).textFieldStyle(.vision)
-                    Toggle(strings.t(.analysisTechnicalFields), isOn: $technicalFields).font(.footnote)
+                    Toggle(strings.t(.analysisTechnicalFields), isOn: $technicalFields).font(.visionFootnote)
                     ScrollView {
                         LazyVStack(alignment: .leading, spacing: 8) {
                             ForEach(dataset.fields.filter(visible)) { field in
@@ -84,8 +84,8 @@ struct AnalysisQueryBuilderView: View {
                     }.frame(maxHeight: 220)
                 }
                 VStack(alignment: .leading, spacing: 10) {
-                    Text(strings.t(.analysisMeasures)).font(.callout.weight(.medium))
-                    Text(strings.t(.analysisMeasuresHelp)).font(.footnote).foregroundStyle(theme.secondaryLabel)
+                    Text(strings.t(.analysisMeasures)).font(.visionCallout.weight(.medium))
+                    Text(strings.t(.analysisMeasuresHelp)).font(.visionFootnote).foregroundStyle(theme.secondaryLabel)
                     ForEach(dataset.measures) { measure in
                         Toggle(
                             label(measure.label ?? measure.id),
@@ -107,7 +107,7 @@ struct AnalysisQueryBuilderView: View {
                 }.frame(maxHeight: .infinity, alignment: .top)
             }
             VStack(alignment: .leading, spacing: 8) {
-                Text(strings.t(.analysisGroups)).font(.callout.weight(.medium))
+                Text(strings.t(.analysisGroups)).font(.visionCallout.weight(.medium))
                 LazyVGrid(columns: [GridItem(.adaptive(minimum: 180), alignment: .leading)], alignment: .leading) {
                     ForEach(model.plan.fields, id: \.self) { id in
                         Toggle(
@@ -119,7 +119,7 @@ struct AnalysisQueryBuilderView: View {
             }
             VStack(alignment: .leading, spacing: 10) {
                 HStack {
-                    Text(strings.t(.analysisFilters)).font(.callout.weight(.medium))
+                    Text(strings.t(.analysisFilters)).font(.visionCallout.weight(.medium))
                     Spacer()
                     Button(strings.t(.analysisAddFilter), systemImage: "plus") { model.addFilter() }
                         .buttonStyle(.visionOutline).disabled(dataset.fields.isEmpty)
@@ -207,12 +207,12 @@ struct AnalysisSQLEditorView: View {
     }
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
-            Text(strings.t(.analysisSqlEditor)).font(.callout.weight(.medium))
+            Text(strings.t(.analysisSqlEditor)).font(.visionCallout.weight(.medium))
             TextEditor(text: Binding(get: { model.sql }, set: { model.sql = $0 }))
-                .font(.body.monospaced()).visionTextEditor(minHeight: 220)
+                .font(.visionBody.monospaced()).visionTextEditor(minHeight: 220)
                 .accessibilityLabel(strings.t(.analysisSqlEditor))
             VStack(alignment: .leading, spacing: 10) {
-                Text(strings.t(.analysisApprovedDatasets)).font(.callout.weight(.medium))
+                Text(strings.t(.analysisApprovedDatasets)).font(.visionCallout.weight(.medium))
                 LazyVGrid(columns: [GridItem(.adaptive(minimum: 180), alignment: .leading)], alignment: .leading) {
                     ForEach(model.datasets) { dataset in
                         Toggle(
@@ -232,20 +232,20 @@ struct AnalysisSQLEditorView: View {
                         ForEach(Array(dataset.fields.prefix(12))) { field in
                             Button(field.id) {
                                 model.sql += (model.sql.isEmpty || model.sql.hasSuffix(" ") ? "" : " ") + field.id
-                            }.font(.caption.monospaced()).buttonStyle(.visionOutline)
+                            }.font(.visionCaption.monospaced()).buttonStyle(.visionOutline)
                         }
                     }
                 }
             }.padding(12).overlay(RoundedRectangle(cornerRadius: DesignTokens.Radius.control).stroke(theme.border.opacity(0.6)))
             VStack(alignment: .leading, spacing: 6) {
-                Text(strings.t(.analysisSqlParameters)).font(.callout)
+                Text(strings.t(.analysisSqlParameters)).font(.visionCallout)
                 TextField(
                     "[\"2026-01-01\", 100]", text: Binding(get: { model.sqlValues }, set: { model.sqlValues = $0 })
                 )
-                .font(.body.monospaced()).textFieldStyle(.vision)
+                .font(.visionBody.monospaced()).textFieldStyle(.vision)
                 .accessibilityLabel(strings.t(.analysisSqlParameters))
-                Text(strings.t(.analysisSqlParametersHint)).font(.footnote).foregroundStyle(theme.secondaryLabel)
-                Text(strings.t(.analysisSqlHint)).font(.footnote).foregroundStyle(theme.secondaryLabel)
+                Text(strings.t(.analysisSqlParametersHint)).font(.visionFootnote).foregroundStyle(theme.secondaryLabel)
+                Text(strings.t(.analysisSqlHint)).font(.visionFootnote).foregroundStyle(theme.secondaryLabel)
             }
             if !model.sqlHistory.isEmpty {
                 DisclosureGroup(strings.t(.analysisQueryHistory), isExpanded: $historyOpen) {
@@ -254,7 +254,7 @@ struct AnalysisSQLEditorView: View {
                             Button {
                                 model.sql = query
                             } label: {
-                                Text(query).font(.caption.monospaced()).lineLimit(2).frame(
+                                Text(query).font(.visionCaption.monospaced()).lineLimit(2).frame(
                                     maxWidth: .infinity, alignment: .leading)
                             }.buttonStyle(.visionGhost).padding(.vertical, 4).visionTooltip(query)
                         }

@@ -8,15 +8,8 @@ import VisionNativeCore
 /// day. The generator validates its own config and answers the enumerated reasons as one
 /// 400; an unsupported type answers its own 401-worded 400.
 enum LoanSchedule {
-    /// One `LoanInstallment`.
-    struct Installment: Sendable, Equatable {
-        let number: Int
-        let dueDate: String
-        let paymentAmount: Double
-        let principalAmount: Double
-        let interestAmount: Double
-        let remainingPrincipal: Double
-    }
+    /// One `LoanInstallment`; the arithmetic lives in Core, shared with the planned-payment form.
+    typealias Installment = LoanRepaymentSchedule.Installment
 
     /// The generator's return value.
     struct Answer: Sendable {
@@ -55,10 +48,7 @@ enum LoanSchedule {
     }
 
     /// `roundMoney(value, 2)`: half-even to two places, doubles in and out.
-    static func money(_ value: Double) -> Double {
-        guard let decimal = try? PrecisionDecimal.from(SQLArguments.wireText(value)) else { return value }
-        return decimal.toDecimalPlaces(2).toNumber
-    }
+    static func money(_ value: Double) -> Double { LoanRepaymentSchedule.money(value) }
 
     /// The raw loan config fields, as the request body holds them.
     struct Config: Sendable {
@@ -68,45 +58,6 @@ enum LoanSchedule {
         var loanTermMonths: WireValue?
         var loanStartDate: WireValue?
         var loanPaymentDay: WireValue?
-    }
-
-    /// `addMonthsAtDay`: `monthOffset` months after the base date, on `preferredDay`,
-    /// clamped to the target month's last day. The base's own day-of-month is ignored
-    /// (the TypeScript only reads the year and month of the split), and a year from 0 to 99
-    /// means 1900 to 1999, as `Date.UTC` reads it.
-    static func addMonthsAtDay(_ baseDateStr: String, _ monthOffset: Int, _ preferredDay: Int) -> String {
-        let parts = baseDateStr.split(separator: "-", omittingEmptySubsequences: false)
-            .map { NumberText.fromString(String($0)) }
-        let year = parts.count > 0 ? parts[0] : .nan
-        let month = parts.count > 1 ? parts[1] : .nan
-        guard month.isFinite, year.isFinite,
-            let firstOfTargetDay = exactDay(
-                CalendarDays.carriedDayNumber(year: Int(year), monthIndex: Int(month) - 1 + monthOffset, day: 1))
-        else { return "Invalid Date" }
-        // The last day of the target month is the 0th of the next.
-        let lastDay: Int
-        if let zeroth = exactDay(
-            CalendarDays.carriedDayNumber(year: firstOfTargetDay.year, monthIndex: firstOfTargetDay.month, day: 0))
-        {
-            lastDay = zeroth.day
-        } else {
-            lastDay = 1
-        }
-        let day = max(1, min(Int(LoanSchedule.nonZeroOr(Double(preferredDay), 1)), lastDay))
-        guard let result = exactDay(
-            CalendarDays.carriedDayNumber(year: firstOfTargetDay.year, monthIndex: firstOfTargetDay.month - 1, day: day))
-        else { return "Invalid Date" }
-        return "\(String(format: "%04d", result.year))-\(String(format: "%02d", result.month))-\(String(format: "%02d", result.day))"
-    }
-
-    /// A carried day number as a civil date, or nil when it falls outside the day grid a
-    /// JavaScript `Date` holds (the Invalid Date of the ported arithmetic).
-    private static func exactDay(_ dayNumber: Int) ->
-        (year: Int, month: Int, day: Int)?
-    {
-        guard dayNumber.magnitude <= CalendarDays.dayLimit else { return nil }
-        let day = FormulaSemantics.CalendarDay(dayNumber: dayNumber)
-        return (day.year, day.month, day.day)
     }
 
     /// `nonZeroOr` of `lib/math.ts`.
@@ -180,66 +131,17 @@ enum LoanSchedule {
         let paymentDay = validated.normalized.paymentDay
         let startDate = validated.normalized.startDate
 
-        let monthlyRate = annualRate / 100 / 12
-        var remaining = principal
-        var schedule: [Installment] = []
-
-        let regularPayment: Double
-        if loanType == "amortizing" {
-            if abs(monthlyRate) < 0.0000001 {
-                regularPayment = principal / termMonths
-            } else {
-                regularPayment = (principal * monthlyRate)
-                    / (1 - Foundation.pow(1 + monthlyRate, -termMonths))
-            }
-        } else if loanType == "fixed_principal" {
-            regularPayment = principal / termMonths
-        } else if loanType == "interest_only" {
-            regularPayment = principal * monthlyRate
-        } else {
+        guard let kind = LoanRepaymentSchedule.Kind(rawValue: loanType) else {
             throw BackendHTTPError.validation(
                 "Unsupported loan_type '\(loanType)'. Use amortizing, fixed_principal, or interest_only."
             )
         }
-
-        // A first installment before the loan exists shifts the whole schedule a month.
-        let startDateStr = startDate?.wireString ?? ""
-        let startYmd = String(startDateStr.prefix(10))
-        let monthOffset = addMonthsAtDay(
-            startDateStr, 0, Int(validated.normalized.paymentDay)
-        ) < startYmd ? 1 : 0
-
-        for installment in 1...Int(termMonths) {
-            let dueDate = addMonthsAtDay(startDateStr, installment - 1 + monthOffset, Int(paymentDay))
-            let interestAmount = money(remaining * monthlyRate)
-            var principalAmount: Double
-            var paymentAmount: Double
-            if loanType == "amortizing" {
-                principalAmount = money(regularPayment - interestAmount)
-                if installment == Int(termMonths) || principalAmount > remaining {
-                    principalAmount = money(remaining)
-                }
-                paymentAmount = money(principalAmount + interestAmount)
-            } else if loanType == "fixed_principal" {
-                principalAmount = money(principal / termMonths)
-                if installment == Int(termMonths) || principalAmount > remaining {
-                    principalAmount = money(remaining)
-                }
-                paymentAmount = money(principalAmount + interestAmount)
-            } else {
-                principalAmount = installment == Int(termMonths) ? money(remaining) : 0
-                paymentAmount = money(principalAmount + interestAmount)
-            }
-            remaining = money(max(0, remaining - principalAmount))
-            schedule.append(
-                Installment(
-                    number: installment, dueDate: dueDate, paymentAmount: paymentAmount,
-                    principalAmount: principalAmount, interestAmount: interestAmount,
-                    remainingPrincipal: remaining))
-        }
+        let plan = LoanRepaymentSchedule.plan(
+            kind: kind, principal: principal, annualRate: annualRate, termMonths: Int(termMonths),
+            startDate: startDate?.wireString ?? "", paymentDay: Int(paymentDay))
         return Answer(
-            regularPaymentAmount: money(regularPayment), firstDueDate: schedule.first?.dueDate,
-            schedule: schedule)
+            regularPaymentAmount: plan.regularPaymentAmount, firstDueDate: plan.firstDueDate,
+            schedule: plan.schedule)
     }
 }
 

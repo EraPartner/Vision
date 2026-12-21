@@ -28,6 +28,11 @@ public struct TransactionsView: View {
 
     /// The inspector docks beside the list from the `lg` width.
     private var isDocked: Bool { Double(pageWidth) >= TransactionsModel.dockedInspectorWidth }
+    /// The card's width: the page less a docked inspector and the gap beside it.
+    private var cardWidth: CGFloat {
+        isDocked && model.selectedRow != nil ? pageWidth - CGFloat(TransactionsModel.inspectorWidth) - 16 : pageWidth
+    }
+    private var toolbarInline: Bool { cardWidth >= TransactionsTableCard.inlineToolbarMinimumWidth }
 
     /// Below the `lg` width the selected row's inspector is a sheet.
     private var inspectorIsSheet: Bool { model.inspectorIsSheet(pageWidth: Double(pageWidth)) }
@@ -118,7 +123,7 @@ public struct TransactionsView: View {
             }
         } else {
             header(subtitle: model.subtitle())
-            TransactionsToolbar(model: model, strings: strings)
+            if !toolbarInline { TransactionsToolbar(model: model, strings: strings) }
             if model.filters.showsBanner {
                 TransactionFilterBanner(model: model, strings: strings)
             }
@@ -127,7 +132,7 @@ public struct TransactionsView: View {
                 // a wide intrinsic width, so without it the HStack kept that width, pushed the
                 // inspector off the window and the table never measured a width small enough to
                 // switch to the stacked layout.
-                TransactionsTableCard(model: model, shell: shell)
+                TransactionsTableCard(model: model, shell: shell, toolbarInline: toolbarInline)
                     .frame(minWidth: 0, maxWidth: .infinity)
                     .layoutPriority(0)
                 if isDocked, let row = model.selectedRow, let inspector = model.inspector {
@@ -194,7 +199,7 @@ public struct TransactionsView: View {
                 .font(.headline)
                 .accessibilityAddTraits(.isHeader)
             Text(message)
-                .font(.callout)
+                .font(.visionCallout)
                 .foregroundStyle(theme.secondaryLabel)
                 .multilineTextAlignment(.center)
             Button(strings.t(.commonRetry)) {
@@ -223,9 +228,18 @@ private struct TransactionDialogs: ViewModifier {
     let hosts: Bool
 
     private var strings: any Localizing { shell.strings }
+    @State private var availableHeight: CGFloat = 0
+
+    private var splitFitsContent: Bool {
+        let count = model.splitForm?.entries.count ?? 1
+        // Reserve room for the header, validation message and actions before sizing to the rows.
+        return count <= TransactionSplitSheet.fittingEntryLimit
+            && availableHeight * DesignTokens.Overlay.dialogMaxHeightFraction >= 400 + CGFloat(count) * 144
+    }
 
     func body(content: Content) -> some View {
         content
+            .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { availableHeight = $0 }
             // The buttons decide; the binding only reads.
             .visionAlert(
                 title: strings.t(.txPageDeleteTitle),
@@ -279,11 +293,14 @@ private struct TransactionDialogs: ViewModifier {
                     set: { item in
                         if item == nil { model.dismissSplit() }
                     }),
+                // A few people: the panel takes their height (a fixed 76 % left most of a tall
+                // window empty, #106). More: the tallest panel, with only the people scrolling.
                 metrics: .init(
-                    maxWidth: 512, height: .fraction(DesignTokens.Overlay.dialogMaxHeightFraction), padding: 0,
-                    spacing: 0)
+                    maxWidth: 512,
+                    height: splitFitsContent ? .fitContent : .fraction(DesignTokens.Overlay.dialogMaxHeightFraction),
+                    padding: 0, spacing: 0)
             ) { item in
-                TransactionSplitSheet(model: model, form: item.form, shell: shell)
+                TransactionSplitSheet(model: model, form: item.form, shell: shell, fitsContent: splitFitsContent)
                     .environment(\.visionTheme, theme)
                     .environment(\.colorScheme, theme.colorScheme)
             }
@@ -313,6 +330,11 @@ struct TransactionsToolbar: View {
             dateMenu(filters)
             typeMenu(filters)
             needsCategoryChip(filters)
+            // One way to drop every active chip filter (#84); the sort stays.
+            if filters.hasMainFilter || filters.uncategorised || filters.hasTagFilter {
+                Button(strings.t(.ariaClearFilter)) { model.clearFilters() }
+                    .buttonStyle(.vision(.ghost, size: .sm))
+            }
             viewMenu
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -392,14 +414,16 @@ struct TransactionsToolbar: View {
     }
 
     private func categoryChip(_ filters: TransactionFilters) -> some View {
-        Button {
+        let title = model.pickers.activeCategories.first(where: { $0.id == filters.categoryId })
+            .map { CategoryPathText.display($0.path.joined(separator: ":")) } ?? model.categoryChipLabel()
+        return Button {
             categoriesOpen.toggle()
         } label: {
-            chipLabel(model.categoryChipLabel(), symbol: "tag", active: filters.categoryId != nil)
+            chipLabel(title, symbol: "tag", active: filters.categoryId != nil)
         }
         .buttonStyle(.plain)
         .accessibilityLabel(strings.t(.txPageFilterCategoryAria))
-        .accessibilityValue(model.categoryChipLabel())
+        .accessibilityValue(title)
         .popover(isPresented: $categoriesOpen, arrowEdge: .bottom) {
             PickerList(
                 search: $categorySearch, searchPlaceholder: strings.t(.comboboxCategorySearch),
@@ -425,8 +449,9 @@ struct TransactionsToolbar: View {
                 })
         }
         for node in model.pickers.activeCategories {
-            let label = PickerDataModel.label(node)
-            guard query.isEmpty || "\(label) \(node.id)".lowercased().contains(query) else { continue }
+            let label = CategoryPathText.display(node.path.joined(separator: ":"))
+            guard query.isEmpty || "\(label) \(PickerDataModel.label(node)) \(node.id)".lowercased().contains(query)
+            else { continue }
             options.append(
                 PickerOption(id: String(node.id.rawValue), title: label, isSelected: filters.categoryId == node.id) {
                     model.setCategoryFilter(node.id)
@@ -537,13 +562,13 @@ struct TransactionFilterBanner: View {
             VStack(alignment: .leading, spacing: 6) {
                 if filters.hasMainFilter {
                     Text(strings.t(.txPageFilteredBy, ["label": model.bannerLabel()]))
-                        .font(.callout.weight(.medium))
+                        .font(.visionCallout.weight(.medium))
                         .lineLimit(2)
                 }
                 if let tags = filters.tags {
                     HStack(spacing: 6) {
                         Text(strings.t(.filterTagsLabel))
-                            .font(.footnote)
+                            .font(.visionFootnote)
                             .foregroundStyle(theme.secondaryLabel)
                         ForEach(tags, id: \.self) { slug in
                             TagChip(slug: slug, color: model.pickers.tag(slug)?.color)
@@ -641,7 +666,7 @@ struct TransactionQuickLookSheet: View {
                         .filter { !$0.isEmpty }
                         .joined(separator: " · ")
                 )
-                .font(.callout)
+                .font(.visionCallout)
                 .foregroundStyle(theme.secondaryLabel)
             }
             HStack(spacing: 8) {
@@ -668,7 +693,7 @@ struct TransactionQuickLookSheet: View {
                         .fill(theme.foreground.opacity(0.04)))
             }
             Text(strings.t(.quickLookHint))
-                .font(.caption.weight(.medium))
+                .font(.visionCaption.weight(.medium))
                 .foregroundStyle(theme.tertiaryLabel)
                 .frame(maxWidth: .infinity)
         }

@@ -31,7 +31,7 @@ struct PortfolioImportHistoryView: View {
                                     Text(verbatim: batch.sourceFilename ?? batch.adapterName).lineLimit(1)
                                         .truncationMode(.middle)
                                     Text(strings.t(.portfolioImportSessionBatch, ["id": String(batch.id.rawValue)]))
-                                        .font(.caption).foregroundStyle(theme.secondaryLabel)
+                                        .font(.visionCaption).foregroundStyle(theme.secondaryLabel)
                                 }
                                 Spacer()
                                 if batch.canRollback {

@@ -2,6 +2,7 @@ import Foundation
 
 public struct NativeStatisticsPrintLocalState: Equatable, Sendable {
     public var rollingAverage = false
+    public var yearToDate = false
     public var selection: [String: String] = [:]
     public var rangeStart: [String: String] = [:]
     public init() {}

@@ -71,6 +71,19 @@ struct ResearchCoreTests {
             try await researchCoreClient(transport).researchPresentation(.object(["kind": .string("watchlist")]))
         }
     }
+    @Test func failedRefreshKeepsTheOriginalReceiptTime() async throws {
+        let cache = ResearchReadCache()
+        let first = try await cache.datedRequest(key: "quotes", freshFor: 60) { 7 }
+        await #expect(throws: CancellationError.self) {
+            try await cache.datedRequest(key: "quotes", freshFor: 60, force: true) { () -> Int in
+                throw CancellationError()
+            }
+        }
+        let retained = try await cache.datedRequest(key: "quotes", freshFor: 60) { 9 }
+        #expect(retained.value == 7)
+        #expect(retained.received == first.received)
+    }
+
     @Test func readCacheKeepsAtMostItsCapacityAndEvictsTheLeastRecentlyUsed() async throws {
         let cache = ResearchReadCache(capacity: 3)
         for name in ["a", "b", "c"] {

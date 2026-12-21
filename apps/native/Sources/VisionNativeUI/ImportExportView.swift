@@ -149,7 +149,7 @@ struct ImportCommitReceiptCard: View {
                     verbatim: strings.tc("importPage.commitReceiptDuplicates", receipt.duplicates) + " · "
                         + strings.tc("importPage.commitReceiptErrors", receipt.errors)
                 )
-                .font(.footnote)
+                .font(.visionFootnote)
                 .foregroundStyle(theme.secondaryLabel)
                 if receipt.imported > 0 {
                     Button(action: showImported) {
@@ -204,7 +204,7 @@ struct ImportBankCard: View {
                         .font(.visionCardTitle)
                         .accessibilityAddTraits(.isHeader)
                     Text(strings.t(.importPageCsvImportDesc))
-                        .font(.body)
+                        .font(.visionBody)
                         .foregroundStyle(theme.secondaryLabel)
                 }
                 CSVDropzone(
@@ -259,7 +259,7 @@ struct ImportBankCard: View {
     private var bankSource: some View {
         VStack(alignment: .leading, spacing: 6) {
             Text(strings.t(.importPageBankSource))
-                .font(.body.weight(.medium))
+                .font(.visionBody.weight(.medium))
             VisionSelect(
                 selection: Binding(get: { model.selection }, set: { model.selectSource($0) }),
                 entries: bankSourceEntries, placeholder: strings.t(.importPageBankSourcePlaceholder),
@@ -267,12 +267,15 @@ struct ImportBankCard: View {
             )
             if let status = model.detectionStatus(strings) {
                 Text(status)
-                    .font(.footnote)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .font(.visionFootnote)
                     .foregroundStyle(theme.secondaryLabel)
                     .accessibilityAddTraits(.updatesFrequently)
             }
             Text(strings.t(.importPageBankHint))
-                .font(.footnote)
+                .lineLimit(nil)
+                .fixedSize(horizontal: false, vertical: true)
+                .font(.visionFootnote)
                 .foregroundStyle(theme.secondaryLabel)
         }
     }
@@ -286,11 +289,11 @@ struct ImportBankCard: View {
                 VStack(alignment: .leading, spacing: 10) {
                     HStack {
                         Text(progress.labelKey.map { strings.t($0) } ?? "")
-                            .font(.body.weight(.medium))
+                            .font(.visionBody.weight(.medium))
                             .foregroundStyle(theme.secondaryLabel)
                         Spacer()
                         Text(verbatim: "\(progress.percent)%")
-                            .font(.body.weight(.medium).monospacedDigit())
+                            .font(.visionBody.weight(.medium).monospacedDigit())
                     }
                     ProgressView(value: progress.fraction)
                         .progressViewStyle(.linear)
@@ -312,7 +315,7 @@ struct ImportBankCard: View {
                                     .foregroundStyle(theme.destructive)
                             }
                         }
-                        .font(.footnote)
+                        .font(.visionFootnote)
                     }
                 }
                 .padding(16)
@@ -326,7 +329,7 @@ struct ImportBankCard: View {
                         .symbolEffect(.bounce, value: progress)
                         .accessibilityHidden(true)
                     VStack(alignment: .leading, spacing: 2) {
-                        Text(strings.t(.importPageComplete)).font(.body.weight(.medium))
+                        Text(strings.t(.importPageComplete)).font(.visionBody.weight(.medium))
                         Text(
                             strings.t(
                                 "importPage.progressSummary",
@@ -335,7 +338,7 @@ struct ImportBankCard: View {
                                     "errors": String(progress.errors),
                                 ])
                         )
-                        .font(.footnote)
+                        .font(.visionFootnote)
                     }
                     Spacer(minLength: 0)
                 }
@@ -348,7 +351,7 @@ struct ImportBankCard: View {
                     Image(systemName: "xmark.circle.fill")
                         .font(.title3)
                         .accessibilityHidden(true)
-                    Text(strings.t(.importPageFailed)).font(.body.weight(.medium))
+                    Text(strings.t(.importPageFailed)).font(.visionBody.weight(.medium))
                     Spacer(minLength: 0)
                 }
                 .foregroundStyle(theme.destructive)
@@ -368,7 +371,7 @@ struct ImportBankCard: View {
             Divider()
             HStack(spacing: 12) {
                 Text(strings.t(model.hintKey ?? "importPage.hint.ready"))
-                    .font(.footnote)
+                    .font(.visionFootnote)
                     .foregroundStyle(theme.secondaryLabel)
                     .frame(maxWidth: .infinity, alignment: .leading)
                 if model.isImporting {

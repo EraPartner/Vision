@@ -9,6 +9,7 @@ struct InsightRankedChart: View {
     let strings: any Localizing
     @State private var selection: String?
     @State private var rowsWidth: CGFloat = 0
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     private let onSelectionChange: (String?) -> Void
     @Environment(\.visionTheme) private var theme
     @FocusState private var focused: Bool
@@ -30,9 +31,7 @@ struct InsightRankedChart: View {
             // The web TopRecipientsChart: names in a fixed left gutter, one palette colour per
             // bar (`--chart-1…8`). Drawn as rows rather than a Swift Charts y axis, whose
             // labels sat half a band above their bars.
-            // BarChart `layout="horizontal"`: no value labels on the bars; a `valueTickFormat`
-            // (`formatAxisCompact`) axis under them on a nice 0…max scale, and the full amount in
-            // the hover tooltip titled with the full name.
+            // Reserve the amount column before sizing the bars and their axis.
             let domainMax = Self.domainMax(rows)
             VStack(alignment: .leading, spacing: 6) {
                 ForEach(Array(rows.enumerated()), id: \.element.id) { position, row in
@@ -65,7 +64,7 @@ struct InsightRankedChart: View {
             .accessibilityValue(
                 ChartAccessibility.series(
                     strings, kind: .bar, categoryCount: rows.count, seriesLabels: [strings.t(.statsPageSpending)]))
-            if !rows.isEmpty { valueAxis(domainMax: domainMax) }
+            if !rows.isEmpty && plotWidth >= 240 { valueAxis(domainMax: domainMax) }
         }
     }
 
@@ -74,7 +73,8 @@ struct InsightRankedChart: View {
     private static let rowHeight: CGFloat = 24
     private static let rowSpacing: CGFloat = 6
 
-    private var plotWidth: CGFloat { max(0, rowsWidth - Self.gutter) }
+    private var amountWidth: CGFloat { min(168, max(112, rowsWidth * 0.24)) }
+    private var plotWidth: CGFloat { max(0, rowsWidth - Self.gutter - amountWidth - 12) }
 
     /// `scaleLinear({ domain: [0, max], nice: true })`.
     private static func domainMax(_ rows: [CustomChartEntity]) -> Double {
@@ -137,7 +137,7 @@ struct InsightRankedChart: View {
         let dimmed = selection != nil && selection != row.id
         return HStack(spacing: 12) {
             Text(row.name)
-                .font(.callout)
+                .font(.visionCallout)
                 .foregroundStyle(selection == row.id ? theme.foreground : theme.secondaryLabel)
                 .lineLimit(1).truncationMode(.tail)
                 .frame(width: 160, alignment: .trailing)
@@ -145,6 +145,8 @@ struct InsightRankedChart: View {
                 .fill(barColor(position))
                 .frame(width: barWidth(row, domainMax: domainMax), height: 14)
                 .frame(maxWidth: .infinity, alignment: .leading)
+            MoneyText(amount: row.total, currency: currency, settings: settings, signed: false, colored: false)
+                .font(.visionCallout.monospacedDigit()).frame(width: amountWidth, alignment: .trailing)
         }
         .frame(height: Self.rowHeight)
         .opacity(dimmed ? 0.5 : 1)
@@ -153,16 +155,11 @@ struct InsightRankedChart: View {
             if hovering { selection = row.id } else if selection == row.id { selection = nil }
         }
         .accessibilityElement(children: .combine)
-        .animation(.easeOut(duration: DesignTokens.Duration.fast), value: dimmed)
+        .animation(reduceMotion ? nil : .easeOut(duration: DesignTokens.Duration.fast), value: dimmed)
     }
 
     private func barColor(_ position: Int) -> Color {
-        let palette = theme.palette
-        let colors = [
-            palette.chart1, palette.chart2, palette.chart3, palette.chart4,
-            palette.chart5, palette.chart6, palette.chart7, palette.chart8,
-        ]
-        return Color(token: colors[position % colors.count])
+        Color(token: theme.palette.chart1).opacity(position == 0 ? 1 : 0.78)
     }
 }
 
@@ -179,10 +176,12 @@ struct StatisticsCategoryDonut: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     init(
-        rows: [StatisticsCategory], settings: NativeAppSettings, currency: CurrencyCode, strings: any Localizing,
+        rows: [StatisticsCategory], slots: [String: CategoryColorSlots.Slot],
+        settings: NativeAppSettings, currency: CurrencyCode, strings: any Localizing,
         initialSelection: String? = nil, onSelectionChange: @escaping (String?) -> Void = { _ in }
     ) {
         self.rows = rows
+        self.slots = slots
         self.settings = settings
         self.currency = currency
         self.strings = strings
@@ -198,22 +197,22 @@ struct StatisticsCategoryDonut: View {
                     angularInset: 2
                 )
                 .foregroundStyle(by: .value(strings.t(.categoriesTitle), row.name))
-                .accessibilityLabel(row.name)
+                .accessibilityLabel(CategoryPathText.display(row.name))
                 .accessibilityValue(MoneyText.text(row.total, currency: currency, settings: settings, signed: false))
             }
             .chartAngleSelection(value: $angle)
-            .chartForegroundStyleScale(domain: rows.map(\.name), range: rows.map { color($0.path.first ?? $0.name) })
+            .chartForegroundStyleScale(domain: rows.map(\.name), range: rows.map { color($0) })
             .chartLegend(.hidden)
             .chartBackground { _ in
                 // `DonutChart`'s centre morph: the hovered slice's swatch and name over its amount.
                 if let row = rows.first(where: { $0.id == selected }) {
                     VStack(spacing: 2) {
                         HStack(spacing: 6) {
-                            Circle().fill(color(row.path.first ?? row.name)).frame(width: 8, height: 8)
+                            Circle().fill(color(row)).frame(width: 8, height: 8)
                                 .accessibilityHidden(true)
-                            Text(row.name).lineLimit(1).truncationMode(.tail)
+                            Text(CategoryPathText.display(row.name)).lineLimit(1).truncationMode(.tail)
                         }
-                        .font(.footnote).foregroundStyle(theme.secondaryLabel)
+                        .font(.visionFootnote).foregroundStyle(theme.secondaryLabel)
                         MoneyText(
                             amount: row.total, currency: currency, settings: settings, signed: false, colored: false
                         )
@@ -222,6 +221,13 @@ struct StatisticsCategoryDonut: View {
                     .frame(maxWidth: 170)
                     .id(row.id)
                     .transition(DonutHoverMotion.center(reduceMotion: reduceMotion))
+                } else if !rows.isEmpty {
+                    VStack(spacing: 3) {
+                        Text(strings.t(.statisticsShownCategories, ["count": String(rows.count)]))
+                            .font(.visionCaption).foregroundStyle(theme.secondaryLabel)
+                        MoneyText(amount: rows.reduce(Decimal.zero) { $0 + $1.total }, currency: currency,
+                            settings: settings, signed: false, colored: false).font(.headline)
+                    }.frame(maxWidth: 150).accessibilityElement(children: .combine)
                 }
             }
             .animation(DonutHoverMotion.arc(reduceMotion: reduceMotion), value: selected)
@@ -271,8 +277,26 @@ struct StatisticsCategoryDonut: View {
                         return value < total
                     }?.id
             }
-            // `ChartLegend` under the donut, each entry carrying its amount ("HOUSING: MORTGAGE · 22.380,00 €").
-            ChartLegendRow(items: rows.map(legendItem))
+            // #239: category, amount and share in aligned columns. The share is of the shown
+            // categories, the same whole the donut divides.
+            let shownTotal = rows.reduce(Decimal.zero) { $0 + $1.total }
+            Grid(alignment: .leading, horizontalSpacing: 10, verticalSpacing: 6) {
+                ForEach(rows) { row in
+                    GridRow {
+                        Circle().fill(color(row)).frame(width: 8, height: 8)
+                            .accessibilityHidden(true)
+                        Text(CategoryPathText.display(row.name)).frame(maxWidth: .infinity, alignment: .leading)
+                        Text(MoneyText.text(row.total, currency: currency, settings: settings, signed: false))
+                            .monospacedDigit().gridColumnAlignment(.trailing)
+                        Text(shownTotal > 0
+                            ? VisionFormat.percent(row.total / shownTotal * 100, digits: 1, locale: settings.numberFormat.locale)
+                            : "—")
+                            .monospacedDigit().gridColumnAlignment(.trailing)
+                    }
+                    .foregroundStyle(row.id == selected ? theme.foreground : theme.secondaryLabel)
+                    .accessibilityElement(children: .combine)
+                }
+            }.font(.visionFootnote)
         }
     }
     /// The slice under `point`, inside the ring only.
@@ -294,18 +318,19 @@ struct StatisticsCategoryDonut: View {
             return position < end
         }
     }
-    private func legendItem(_ row: StatisticsCategory) -> ChartLegendItem {
-        let amount = MoneyText.text(row.total, currency: currency, settings: settings, signed: false)
-        return ChartLegendItem(id: row.id, label: row.name + " · " + amount, color: color(row.path.first ?? row.name))
+    private let slots: [String: CategoryColorSlots.Slot]
+    private func color(_ row: StatisticsCategory) -> Color {
+        guard let slot = slots[row.id] else { return Self.categoryColor(row.path.first ?? row.name, theme: theme) }
+        return Self.color(slot, theme: theme)
     }
-    private func color(_ root: String) -> Color {
-        var hash: Int32 = 0
-        for character in root.trimmingCharacters(in: .whitespaces).uppercased().utf16 {
-            hash = hash &* 31 &+ Int32(character)
-        }
+    static func color(_ slot: CategoryColorSlots.Slot, theme: VisionTheme) -> Color {
         let p = theme.palette
-        return Color(
-            token: [p.chart1, p.chart2, p.chart3, p.chart4, p.chart5, p.chart6, p.chart7, p.chart8][
-                Int(abs(Int64(hash)) % 8)])
+        let base = Color(token: [p.chart1, p.chart2, p.chart3, p.chart4, p.chart5, p.chart6, p.chart7, p.chart8][
+            slot.palette])
+        return base.opacity([1, 0.66, 0.42][min(slot.shade, 2)])
+    }
+    /// A root category's hashed colour, shared by the Categories list and the trend lines.
+    static func categoryColor(_ root: String, theme: VisionTheme) -> Color {
+        color(CategoryColorSlots.Slot(palette: CategoryColorSlots.base(root), shade: 0), theme: theme)
     }
 }

@@ -23,7 +23,7 @@ struct NativeSettingsAppearanceView: View {
                     }
                 }
             }
-            NativeSettingsGroup(title: strings.t(.settingsGroupSidebar)) {
+            NativeSettingsGroup {
                 NativeSettingsSelectRow(
                     title: strings.t(.settingsAppearanceSidebar),
                     description: strings.t(.settingsAppearanceSidebarHint),
@@ -82,7 +82,7 @@ struct NativeSettingsAppearanceView: View {
                                 ? "settings.appearance.visualEffectsAutoNote"
                                 : "settings.appearance.visualEffectsOverrideNote")
                     )
-                    .font(.caption).foregroundStyle(
+                    .font(.visionCaption).foregroundStyle(
                         model.effectiveVisualEffects == .reduced ? theme.primary : theme.warning
                     )
                     .padding(.horizontal, 16).padding(.bottom, 12)
@@ -157,30 +157,32 @@ struct NativeSettingsAppearanceView: View {
     }
     private func variantButton(_ item: ThemeVariant) -> some View {
         let key = item == .highContrast ? "highContrast" : item.rawValue
-        let palette = DesignTokens.palette(item, shell.theme.appearance)
+        let preview = VisionTheme(selection: ThemeSelection(
+            variant: item, appearance: shell.theme.appearance, colorblindGainLoss: shell.theme.colorblindGainLoss))
         return Button {
             model.updateTheme(["variant": .string(item.rawValue)])
         } label: {
             HStack(spacing: 12) {
                 VStack(alignment: .leading, spacing: 4) {
-                    Text(strings.t("settings.appearance.variants." + key)).font(.body)
-                    Text(strings.t("settings.appearance.variantsDesc." + key)).font(.caption).foregroundStyle(
+                    Text(strings.t("settings.appearance.variants." + key)).font(.visionBody)
+                    Text(strings.t("settings.appearance.variantsDesc." + key)).font(.visionCaption).foregroundStyle(
                         theme.secondaryLabel)
                 }
                 Spacer()
-                HStack(spacing: 4) {
-                    ForEach(
-                        Array(
-                            [
-                                palette.background, palette.primary, palette.accent, palette.chart3, palette.chart4,
-                                palette.destructive,
-                            ].enumerated()), id: \.offset
-                    ) { _, token in
-                        Circle().fill(Color(token: token)).frame(width: 14, height: 14).overlay(
-                            Circle().stroke(theme.border)
-                        ).accessibilityHidden(true)
+                VStack(alignment: .leading, spacing: 5) {
+                    HStack(spacing: 6) {
+                        Image(systemName: "chart.pie").foregroundStyle(preview.primary)
+                        Text(verbatim: "Vision").font(.visionDisplayHeadline).foregroundStyle(preview.foreground)
                     }
+                    HStack(spacing: 10) {
+                        Text("+" + VisionFormat.percent(2, locale: shell.settings.numberFormat.locale))
+                            .foregroundStyle(preview.gain)
+                        Text(VisionFormat.percent(-1, locale: shell.settings.numberFormat.locale))
+                            .foregroundStyle(preview.loss)
+                    }.font(.visionCaption.weight(.medium)).monospacedDigit()
                 }
+                .padding(8).background(preview.card, in: RoundedRectangle(cornerRadius: DesignTokens.Radius.control))
+                .accessibilityHidden(true)
             }.padding(12).frame(maxWidth: .infinity, alignment: .leading)
                 .background(
                     variant == item.rawValue ? theme.primary.opacity(0.08) : Color.clear,
@@ -196,7 +198,7 @@ struct NativeSettingsAppearanceView: View {
     }
     private func schedule(_ key: String, title: String, fallback: String) -> some View {
         VStack(alignment: .leading, spacing: 6) {
-            Text(strings.t(title)).font(.caption)
+            Text(strings.t(title)).font(.visionCaption)
             NativeSettingsAppearanceTimeField(
                 value: model.themeScheduleString(key, fallback: fallback), label: strings.t(title), strings: strings
             ) {
@@ -254,7 +256,7 @@ struct NativeSettingsAppearanceTimeField: View {
                 .onSubmit(commit)
                 .onChange(of: focused) { _, isFocused in if !isFocused { commit() } }
             if invalid {
-                Text(message).font(.footnote).foregroundStyle(theme.destructive)
+                Text(message).font(.visionFootnote).foregroundStyle(theme.destructive)
                     .task { AccessibilityNotification.Announcement(message).post() }
             }
         }

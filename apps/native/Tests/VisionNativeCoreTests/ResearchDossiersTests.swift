@@ -51,6 +51,22 @@ struct ResearchDossiersTests {
         #expect(requests.first { $0.path == "/api/investments" }?.query == [.init(name: "limit", value: "1000")])
         #expect(!requests.contains { $0.path.contains("versions") })
     }
+    @Test func discardingAnInvalidNewDraftClearsItsErrorWithoutWriting() async {
+        let transport = DossiersTransport()
+        let model = dossierModel(transport)
+        await model.load()
+        model.requestNew()
+        model.draft?.title = "Incomplete"
+        await model.save()
+        #expect(model.error == "dossiers.required")
+        #expect(model.hasUnsavedChanges)
+        model.discardNewDraft()
+        #expect(model.error == nil && model.draft == nil && !model.hasUnsavedChanges)
+        model.requestNew()
+        #expect(model.draft?.title == "" && !model.hasUnsavedChanges)
+        #expect(await transport.writes.isEmpty)
+    }
+
     @Test func newIsLocalUntilSaveAndRequiredEvidenceNeverPostsBlankCitations() async throws {
         let transport = DossiersTransport()
         let model = dossierModel(transport)

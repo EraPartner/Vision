@@ -8,7 +8,7 @@ struct PortfolioTaxAssetClassChart: View {
     var body: some View {
         TaxCard(
             title: shell.strings.t(.taxWidgetTaxByAssetClass),
-            description: shell.strings.t(.taxTaxByAssetClassDesc)
+            description: shell.strings.t(.taxTaxByAssetClassDesc), fillsRow: true
         ) {
             PortfolioTaxBarChart(
                 rows: data.taxByAssetClass.map {
@@ -16,8 +16,7 @@ struct PortfolioTaxAssetClassChart: View {
                         id: $0.assetClass.rawValue,
                         label: shell.strings.t("portfolio.assetClass." + $0.assetClass.rawValue),
                         taxes: $0.taxes, fees: $0.fees)
-                }, title: shell.strings.t(.taxWidgetTaxByAssetClass), currency: data.currency, shell: shell,
-                showsLegend: true)
+                }, title: shell.strings.t(.taxWidgetTaxByAssetClass), currency: data.currency, shell: shell)
         }
     }
 }
@@ -52,8 +51,6 @@ private struct PortfolioTaxBarChart: View {
     let title: String
     let currency: CurrencyCode
     let shell: NativeShellModel
-    /// The asset-class chart carries its legend under the plot (`ChartCard legend`); the monthly trend has none.
-    var showsLegend = false
     @State private var selection: String?
     @FocusState private var focused: Bool
     @Environment(\.visionTheme) private var theme
@@ -143,15 +140,13 @@ private struct PortfolioTaxBarChart: View {
             .accessibilityValue(
                 ChartAccessibility.series(
                     shell.strings, kind: .bar, categoryCount: rows.count, seriesLabels: [taxLabel, feeLabel]))
-            if showsLegend {
-                ChartLegendRow(items: [
-                    ChartLegendItem(id: "taxes", label: taxLabel, color: taxColor),
-                    ChartLegendItem(id: "fees", label: feeLabel, color: feeColor),
-                ])
-            }
+            ChartLegendRow(items: [
+                ChartLegendItem(id: "taxes", label: taxLabel, color: taxColor),
+                ChartLegendItem(id: "fees", label: feeLabel, color: feeColor),
+            ])
             if let row = selected {
                 VStack(alignment: .leading, spacing: 5) {
-                    Text(row.label).font(.caption.weight(.medium))
+                    Text(row.label).font(.visionCaption.weight(.medium))
                     HStack {
                         Text(taxLabel)
                         Spacer()
@@ -162,7 +157,7 @@ private struct PortfolioTaxBarChart: View {
                         Spacer()
                         Text(money(row.fees)).monospacedDigit()
                     }
-                }.font(.caption).padding(10)
+                }.font(.visionCaption).padding(10)
                     .background(
                         theme.foreground.opacity(0.04), in: RoundedRectangle(cornerRadius: DesignTokens.Radius.md))
                     .accessibilityElement(children: .combine)

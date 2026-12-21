@@ -44,7 +44,7 @@ public struct TableDataEditorView: View {
             toolbar(pending: pending)
             if pending {
                 Text(strings.t(.dbEditorLockedWhilePending))
-                    .font(.footnote)
+                    .font(.visionFootnote)
                     .foregroundStyle(theme.secondaryLabel)
             }
             if let error = model.errorState(strings: strings) {
@@ -90,7 +90,7 @@ public struct TableDataEditorView: View {
             shell.navigate(to: TableEditorRoute.maintenancePath)
         } label: {
             Label(strings.t(.dbEditorBack), systemImage: "chevron.left")
-                .font(.callout)
+                .font(.visionCallout)
         }
         .buttonStyle(.plain)
         .foregroundStyle(theme.secondaryLabel)
@@ -127,7 +127,7 @@ public struct TableDataEditorView: View {
                 .foregroundStyle(theme.warning)
                 .accessibilityHidden(true)
             Text(text)
-                .font(.callout)
+                .font(.visionCallout)
             Spacer(minLength: 0)
         }
         .padding(12)
@@ -158,7 +158,7 @@ public struct TableDataEditorView: View {
             if pending {
                 let count = strings.tc("dbEditor.pendingCount", model.pendingCount)
                 Text(count)
-                    .font(.callout.weight(.medium))
+                    .font(.visionCallout.weight(.medium))
                 Button {
                     model.discardAll()
                 } label: {
@@ -246,7 +246,7 @@ public struct TableDataEditorView: View {
                                 .accessibilityLabel(Text(verbatim: "PK"))
                         }
                         Text(column.name)
-                            .font(.footnote.monospaced())
+                            .font(.visionFootnote.monospaced())
                             .multilineTextAlignment(.leading)
                         if let active {
                             Image(systemName: active.direction == .asc ? "chevron.up" : "chevron.down")
@@ -292,7 +292,7 @@ public struct TableDataEditorView: View {
                         .accessibilityHidden(true)
                     TextField(strings.t(.dbEditorFilterPlaceholder), text: filterBinding(column.name))
                         .textFieldStyle(.plain)
-                        .font(.footnote.monospaced())
+                        .font(.visionFootnote.monospaced())
                         .onSubmit { Task { await model.applyFilters() } }
                         .accessibilityLabel(Text(verbatim: "\(strings.t(.dbEditorFilterPlaceholder)) \(column.name)"))
                 }
@@ -447,7 +447,7 @@ public struct TableDataEditorView: View {
     private func inlineEditor(_ cell: TableDataEditorModel.Cell, label: String) -> some View {
         TextField(label, text: editingText)
             .textFieldStyle(.vision)
-            .font(.footnote.monospaced())
+            .font(.visionFootnote.monospaced())
             .labelsHidden()
             .accessibilityLabel(label)
             .focused($focusedEditor, equals: cell)
@@ -465,7 +465,7 @@ public struct TableDataEditorView: View {
         let shown = TableCellValue.display(model.value(cell))
         return HStack(spacing: 4) {
             Text(shown.text)
-                .font(.footnote.monospaced())
+                .font(.visionFootnote.monospaced())
                 .italic(shown.isNull)
                 .strikethrough(deleted)
                 .foregroundStyle(shown.isNull ? theme.tertiaryLabel : theme.foreground)
@@ -543,7 +543,7 @@ public struct TableDataEditorView: View {
             .accessibilityLabel(strings.t(.dbEditorNextPage))
             .visionTooltip(strings.t(.dbEditorNextPage))
         }
-        .font(.footnote)
+        .font(.visionFootnote)
         .foregroundStyle(theme.secondaryLabel)
         .padding(.horizontal, 16)
         .padding(.vertical, 8)
@@ -609,10 +609,10 @@ struct ReviewChangesSheet: View {
                     ForEach(Array(model.previewStatements.enumerated()), id: \.offset) { _, statement in
                         HStack(alignment: .firstTextBaseline, spacing: 8) {
                             Text(statement.op)
-                                .font(.caption.weight(.medium))
+                                .font(.visionCaption.weight(.medium))
                                 .foregroundStyle(theme.secondaryLabel)
                             Text(verbatim: "\(statement.preview);")
-                                .font(.footnote.monospaced())
+                                .font(.visionFootnote.monospaced())
                                 .textSelection(.enabled)
                                 .fixedSize(horizontal: false, vertical: true)
                         }

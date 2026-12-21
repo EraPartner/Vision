@@ -74,14 +74,14 @@ public struct AdminOverviewView: View {
                     AdminIconBadge(symbol: tile.symbol)
                     VStack(alignment: .leading, spacing: 2) {
                         Text(tile.title)
-                            .font(.callout)
+                            .font(.visionCallout)
                             .foregroundStyle(theme.secondaryLabel)
                         Text(tile.value)
                             .font(.visionCardTitle)
                             .monospacedDigit()
                         if let subtext = tile.subtext {
                             Text(subtext)
-                                .font(.footnote)
+                                .font(.visionFootnote)
                                 .foregroundStyle(theme.secondaryLabel)
                         }
                     }

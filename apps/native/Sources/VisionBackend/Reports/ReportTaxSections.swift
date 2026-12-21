@@ -1,4 +1,5 @@
 import Foundation
+import VisionNativeCore
 
 /// The tax report's sections (`services/reports/sections`), from the data `fetchTaxData`
 /// returns.

@@ -40,7 +40,7 @@ struct NativeNoticeHost: View {
                             title(entry.notice),
                             systemImage: ActionNotice.symbol(entry.notice.kind))
                         if let detail = entry.notice.detail, !detail.isEmpty {
-                            Text(detail).font(.footnote).foregroundStyle(theme.secondaryLabel).lineLimit(3)
+                            Text(detail).font(.visionFootnote).foregroundStyle(theme.secondaryLabel).lineLimit(3)
                         }
                     }
                     if let key = entry.actionTitleKey {

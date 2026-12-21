@@ -122,7 +122,7 @@ struct TaxComputationFlowView: View {
     private var netStage: TaxFlowStage {
         TaxFlowStage(
             id: "net", label: strings.t(.taxCardNetTakeHome), amount: c.netTakeHome,
-            tone: (c.netTakeHome ?? 0) >= 0 ? theme.gain : theme.loss,
+            tone: c.netTakeHome.map { MoneyTone($0).color(theme, neutral: theme.foreground) } ?? theme.secondaryLabel,
             note: strings.t(.taxCardNetTakeHomeDesc), weight: 2)
     }
 
@@ -144,7 +144,7 @@ struct TaxComputationFlowView: View {
     /// Figures that sit outside the personal-income-tax chain (`KeyValueRows`).
     private var coda: some View {
         VStack(alignment: .leading, spacing: 4) {
-            Text(strings.t(.taxFlowCodaTitle)).font(.caption).foregroundStyle(theme.tertiaryLabel)
+            Text(strings.t(.taxFlowCodaTitle)).font(.visionCaption).foregroundStyle(theme.tertiaryLabel)
             codaRow(
                 strings.t(.taxPitRowPortfolioTaxesYear, ["year": String(overview.year)]), portfolioTaxes,
                 tone: theme.loss)
@@ -160,9 +160,9 @@ struct TaxComputationFlowView: View {
 
     private func codaRow(_ title: String, _ amount: Decimal?, tone: Color) -> some View {
         HStack(alignment: .firstTextBaseline, spacing: 12) {
-            Text(title).font(.footnote).foregroundStyle(theme.secondaryLabel)
+            Text(title).font(.visionFootnote).foregroundStyle(theme.secondaryLabel)
                 .frame(maxWidth: .infinity, alignment: .leading)
-            Text(money(amount)).font(.body.weight(.medium)).monospacedDigit().foregroundStyle(tone)
+            Text(money(amount)).font(.visionBody.weight(.medium)).monospacedDigit().foregroundStyle(tone)
         }
         .padding(.vertical, 8)
         .accessibilityElement(children: .combine)
@@ -172,6 +172,7 @@ struct TaxComputationFlowView: View {
 /// One node of the TaxComputationFlow timeline.
 private struct TaxFlowStageRow: View {
     let stage: TaxFlowStage
+    @State private var showsOperations = true
     let isLast: Bool
     let shell: NativeShellModel
     @Environment(\.visionTheme) private var theme
@@ -247,7 +248,7 @@ private struct TaxFlowStageRow: View {
 
     private var label: some View {
         Text(stage.label)
-            .font(stage.weight == 2 ? Font.headline : Font.body.weight(.medium))
+            .font(stage.weight == 2 ? Font.headline : Font.visionBody.weight(.medium))
             .foregroundStyle(theme.foreground)
             .fixedSize(horizontal: false, vertical: true)
     }
@@ -263,7 +264,7 @@ private struct TaxFlowStageRow: View {
     private var detail: some View {
         HStack(alignment: .center, spacing: 12) {
             if let note = stage.note {
-                Text(note).font(.footnote).foregroundStyle(theme.secondaryLabel)
+                Text(note).font(.visionFootnote).foregroundStyle(theme.secondaryLabel)
                     .fixedSize(horizontal: false, vertical: true)
             }
             if let chip = stage.chip {
@@ -276,16 +277,23 @@ private struct TaxFlowStageRow: View {
     private func operations(_ group: TaxFlowGroup) -> some View {
         if let prose = group.prose {
             Text(prose)
-                .font(.footnote.italic())
+                .font(.visionFootnote.italic())
                 .foregroundStyle(theme.secondaryLabel)
                 .fixedSize(horizontal: false, vertical: true)
                 .padding(.top, 10)
         } else if !group.items.isEmpty {
             VStack(alignment: .leading, spacing: 6) {
                 if let heading = group.heading {
-                    Text(heading).font(.caption).foregroundStyle(theme.tertiaryLabel)
+                    DisclosureGroup(isExpanded: $showsOperations) {
+                        VStack(alignment: .leading, spacing: 6) {
+                            ForEach(group.items) { item in operationRow(item) }
+                        }.padding(.top, 6)
+                    } label: {
+                        Text(heading).font(.visionCallout.weight(.medium)).foregroundStyle(theme.secondaryLabel)
+                    }
+                } else {
+                    ForEach(group.items) { item in operationRow(item) }
                 }
-                ForEach(group.items) { item in operationRow(item) }
             }
             .padding(.horizontal, 12)
             .padding(.vertical, 8)
@@ -307,7 +315,7 @@ private struct TaxFlowStageRow: View {
                     .fontWeight(.medium).monospacedDigit().foregroundStyle(theme.foreground)
             }
         }
-        .font(.footnote)
+        .font(.visionFootnote)
         .accessibilityElement(children: .combine)
     }
 }
@@ -366,12 +374,12 @@ struct TaxPITBreakdownView: View {
             ) {
                 VStack(alignment: .leading, spacing: 8) {
                     Text(strings.t(.taxPitDescription)).foregroundStyle(theme.secondaryLabel)
-                    Text(strings.t(.taxPitTooltip)).font(.caption).foregroundStyle(theme.secondaryLabel)
+                    Text(strings.t(.taxPitTooltip)).font(.visionCaption).foregroundStyle(theme.secondaryLabel)
                     HStack {
                         Text(strings.t(.taxPitTableComponent))
                         Spacer()
                         Text(strings.t(.taxPitTableAmount))
-                    }.font(.caption.weight(.semibold)).padding(.top, 10)
+                    }.font(.visionCaption.weight(.semibold)).padding(.top, 10)
                     ForEach(rows, id: \.0) { key, amount, tone in
                         VStack(alignment: .leading, spacing: 2) {
                             TaxMoneyRow(
@@ -494,16 +502,16 @@ struct TaxHouseholdBreakdownView: View {
                             Grid(alignment: .leading, horizontalSpacing: printLayout ? 10 : 24, verticalSpacing: 10) {
                                 GridRow {
                                     // `<Table>` is `w-full`: the component column takes the spare width.
-                                    Text(strings.t(.taxPitTableComponent)).font(.caption.weight(.semibold))
+                                    Text(strings.t(.taxPitTableComponent)).font(.visionCaption.weight(.semibold))
                                         .frame(maxWidth: .infinity, alignment: .leading)
                                     ForEach(partners, id: \.partnerId) { partner in
                                         Text(
                                             TaxYearPresentation.partner(
                                                 partner.partnerId.rawValue, overview: overview, strings: strings)
-                                        ).font(.caption.weight(.semibold))
+                                        ).font(.visionCaption.weight(.semibold))
                                     }
                                     Text(strings.t(.taxHouseholdBreakdownColumnHousehold)).font(
-                                        .caption.weight(.semibold))
+                                        .visionCaption.weight(.semibold))
                                 }
                                 ForEach(data.householdBreakdownRows) { row in
                                     GridRow {
@@ -537,7 +545,7 @@ struct TaxHouseholdBreakdownView: View {
                             }.frame(minWidth: printLayout ? nil : 620, alignment: .leading)
                         }
                         if data.recordedIncomeByPartner != nil {
-                            Text(strings.t(.taxHouseholdBreakdownRecordedNote)).font(.caption).foregroundStyle(
+                            Text(strings.t(.taxHouseholdBreakdownRecordedNote)).font(.visionCaption).foregroundStyle(
                                 theme.secondaryLabel)
                         }
                         LabeledContent(
@@ -553,7 +561,7 @@ struct TaxHouseholdBreakdownView: View {
                         }
                         VisionBadge(text: overview.result.assessment.legalBasis, tone: .outline)
                         Text(strings.t("tax.household.assessment.reason." + overview.result.assessment.reason.rawValue)).font(
-                            .caption
+                            .visionCaption
                         ).foregroundStyle(theme.secondaryLabel)
                     }.padding(.top, 12)
                 }
@@ -682,7 +690,7 @@ private struct TaxHouseholdPrintFooter: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             if hasRecordedIncome {
-                Text(strings.t(.taxHouseholdBreakdownRecordedNote)).font(.caption).foregroundStyle(
+                Text(strings.t(.taxHouseholdBreakdownRecordedNote)).font(.visionCaption).foregroundStyle(
                     theme.secondaryLabel)
             }
             LabeledContent(
@@ -696,10 +704,10 @@ private struct TaxHouseholdPrintFooter: View {
                         amount: overview.result.quotient.benefit, shell: shell, tone: theme.gain)
                 }
             }
-            Text(overview.result.assessment.legalBasis).font(.caption)
+            Text(overview.result.assessment.legalBasis).font(.visionCaption)
                 .padding(6).overlay(RoundedRectangle(cornerRadius: DesignTokens.Radius.md).stroke(theme.border))
             Text(strings.t("tax.household.assessment.reason." + overview.result.assessment.reason.rawValue))
-                .font(.caption).foregroundStyle(theme.secondaryLabel)
+                .font(.visionCaption).foregroundStyle(theme.secondaryLabel)
         }.padding(NativeTaxPrintTable.inset).frame(maxWidth: .infinity, alignment: .leading)
     }
 }

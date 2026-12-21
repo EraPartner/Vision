@@ -36,7 +36,7 @@ struct AIChatConversationRail: View {
                     } else if model.conversations.isEmpty {
                         VStack(spacing: 10) {
                             Image(systemName: "bubble.left").font(.title2)
-                            Text(strings.t(.aiChatNoConversations)).font(.callout).multilineTextAlignment(.center)
+                            Text(strings.t(.aiChatNoConversations)).font(.visionCallout).multilineTextAlignment(.center)
                         }.foregroundStyle(theme.secondaryLabel).padding(.vertical, 30).frame(maxWidth: .infinity)
                     }
                     ForEach(model.conversations) { conversation in
@@ -47,10 +47,10 @@ struct AIChatConversationRail: View {
                             } label: {
                                 let active = model.selectedID == conversation.id
                                 HStack(spacing: 8) {
-                                    Image(systemName: "bubble.left").font(.caption)
+                                    Image(systemName: "bubble.left").font(.visionCaption)
                                         .foregroundStyle(active ? theme.primary : theme.secondaryLabel)
                                     Text(conversation.title.isEmpty ? strings.t(.aiChatUntitled) : conversation.title)
-                                        .font(.callout).lineLimit(1).frame(maxWidth: .infinity, alignment: .leading)
+                                        .font(.visionCallout).lineLimit(1).frame(maxWidth: .infinity, alignment: .leading)
                                         .foregroundStyle(active ? theme.foreground : theme.secondaryLabel)
                                     if model.streamingIDs.contains(conversation.id) {
                                         Circle().fill(theme.primary).frame(width: 6, height: 6)
@@ -133,7 +133,7 @@ private struct AIChatRenameSheet: View {
             VisionDialogHeader(
                 title: strings.t(.aiChatRenameTitle), closeLabel: strings.t(.commonClose), onClose: { dismiss() })
             VStack(alignment: .leading, spacing: 8) {
-                Text(strings.t(.aiChatRenameLabel)).font(.body.weight(.medium)).foregroundStyle(theme.foreground)
+                Text(strings.t(.aiChatRenameLabel)).font(.visionBody.weight(.medium)).foregroundStyle(theme.foreground)
                 TextField(
                     strings.t(.aiChatRenameLabel),
                     text: Binding(get: { title }, set: { title = AIChatTextLimit.prefix($0, utf16: 120) })

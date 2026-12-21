@@ -248,6 +248,16 @@ public struct PortfolioHolding: Decodable, Equatable, Sendable, Identifiable {
     /// leaves it out of the totals (Astra audit-102 #31).
     public var valuationUnavailable = false
     public var isClosed: Bool { totalUnits <= 0 && currentValue == 0 && !valuationUnavailable }
+    /// The server's overall return also includes realized gains, income and expenses.
+    /// Only the open position's percentage belongs beside its unrealized amount.
+    package var openPositionPercent: Decimal? {
+        guard !valuationUnavailable, totalUnits > 0, (nativeAvgCostBasis ?? avgCostBasis) > 0 else { return nil }
+        return unrealizedGainPercent
+    }
+
+    package func formattedUnits(_ units: Decimal, locale: Locale) -> String {
+        VisionFormat.decimal(units, fractionDigits: assetClass == .crypto ? 8 : 4, locale: locale)
+    }
     /// A provider other than `manual`; an absent or empty provider is manual.
     public var hasLiveProvider: Bool {
         guard let provider = priceProvider, provider != .unknown("") else { return false }

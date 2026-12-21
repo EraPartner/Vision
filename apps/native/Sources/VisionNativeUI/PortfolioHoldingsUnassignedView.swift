@@ -46,7 +46,7 @@ struct PortfolioHoldingsUnassignedView: View {
                                 .buttonStyle(.visionOutline).controlSize(.small)
                         }
                     }
-                }.font(.caption)
+                }.font(.visionCaption)
                     .confirmationDialog(
                         strings.t(.portfolioAssignLotsReviewTitle), isPresented: $confirming,
                         titleVisibility: .visible
@@ -69,7 +69,7 @@ struct PortfolioHoldingsUnassignedView: View {
                     } message: {
                         Text(
                             strings.t(
-                                "portfolio.assignLotsReviewDescription",
+                                ids.count == 1 ? "portfolio.assignLotReviewDescription" : "portfolio.assignLotsReviewDescription",
                                 [
                                     "count": String(ids.count),
                                     "instrument": holding.name,
@@ -81,47 +81,57 @@ struct PortfolioHoldingsUnassignedView: View {
             if holding.isActive && !holding.fullyAssigned { await load(force: true) }
         }
     }
-    /// UnassignedLotsNudge: `flex flex-wrap items-center gap-2 rounded-card border border-warning/30
-    /// bg-warning/10 px-3 py-2` holding the warning glyph, the count, the broker select and the
-    /// assign button (or the over-limit / no-broker note).
     private var callout: some View {
-        let shape = RoundedRectangle(cornerRadius: DesignTokens.Radius.card, style: .continuous)
-        return HStack(alignment: .center, spacing: 8) {
-            Image(systemName: "exclamationmark.triangle").font(.system(size: 14))
-                .foregroundStyle(theme.warning).accessibilityHidden(true)
-            Text(strings.t(.portfolioUnassignedLots, ["count": String(ids.count)]))
-                .foregroundStyle(theme.secondaryLabel)
+        VStack(alignment: .leading, spacing: 8) {
+            Label {
+                Text(ids.count == 1 ? strings.t(.portfolioUnassignedLot)
+                    : strings.t(.portfolioUnassignedLots, ["count": String(ids.count)]))
+                    .font(.visionCallout.weight(.medium))
+            } icon: {
+                Image(systemName: "exclamationmark.triangle").foregroundStyle(theme.warning)
+            }
             if editing.brokers.isEmpty {
                 Text(strings.t(.portfolioUnassignedLotsNoBroker)).fontWeight(.medium)
                     .foregroundStyle(theme.warning)
             } else {
-                brokerSelect
-                Button(strings.t(.portfolioAssignLots)) { confirming = true }
-                    .buttonStyle(.visionOutline).controlSize(.small)
-                    .disabled(
-                        effectiveBroker == nil || ids.count > 500 || editing.isMutating
-                            || editing.isSaving || editing.brokersLoading || editing.brokersError != nil
-                            || editing.brokerHistoryLoading || editing.brokerHistoryError != nil
-                    )
+                // The button follows its picker; a narrow row stacks them.
+                ViewThatFits(in: .horizontal) {
+                    HStack(spacing: 12) {
+                        brokerSelect
+                        assignButton
+                        Spacer(minLength: 0)
+                    }
+                    VStack(alignment: .leading, spacing: 8) {
+                        brokerSelect
+                        assignButton
+                    }
+                }
                 if ids.count > 500 {
                     Text(strings.t(.portfolioAssignLotsOverLimit)).fontWeight(.medium)
                         .foregroundStyle(theme.warning)
                 }
             }
-            Spacer(minLength: 0)
         }
-        .padding(.horizontal, 12).padding(.vertical, 8)
-        .background(theme.warning.opacity(0.10), in: shape)
-        .overlay(shape.strokeBorder(theme.warning.opacity(0.30), lineWidth: 1))
+        .padding(.vertical, 8)
         .accessibilityElement(children: .contain)
+    }
+    private var assignButton: some View {
+        Button(strings.t(.portfolioAssignLots)) { confirming = true }
+            .buttonStyle(.visionOutline).controlSize(.small)
+            .fixedSize()
+            .disabled(
+                effectiveBroker == nil || ids.count > 500 || editing.isMutating
+                    || editing.isSaving || editing.brokersLoading || editing.brokersError != nil
+                    || editing.brokerHistoryLoading || editing.brokerHistoryError != nil
+            )
     }
     private var brokerSelect: some View {
         VisionSelect(
             selection: Binding(get: { effectiveBroker }, set: { brokerId = $0 }),
             entries: editing.brokers.map { broker in
                 VisionSelectEntry.option(VisionSelectOption(value: broker.id, title: broker.name))
-            }, accessibilityLabel: strings.t(.portfolioAssignLotsBroker)
-        ).frame(minWidth: 128, maxWidth: 220)
+            }, accessibilityLabel: strings.t(.portfolioAssignLotsBroker), expands: true
+        ).frame(minWidth: 150, maxWidth: 420)
     }
     private func load(force: Bool = false) async {
         guard force || !loading else { return }

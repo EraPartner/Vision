@@ -1,4 +1,5 @@
 import Foundation
+import VisionNativeCore
 
 /// `dashboardService.ts`'s pure half and `dashboardSuggestions.ts`: the tax dashboard figures
 /// the route answers, derived from the overview, the monthly summary, the category pivot and

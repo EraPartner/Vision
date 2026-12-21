@@ -2,6 +2,17 @@ public import SwiftUI
 public import VisionNativeCore
 
 struct PortfolioTransactionForm: View {
+    private func derivedValue(_ label: String, _ value: Decimal) -> some View {
+        HStack {
+            Label(label, systemImage: "function")
+            Spacer()
+            Text(LocaleNumber.editable(value, format: shell.settings.numberFormat)).monospacedDigit()
+        }
+        .font(.visionCallout)
+        .visionInsetPanel(padding: 10)
+        .accessibilityElement(children: .combine)
+    }
+
     /// The focus and scroll id of the free-text field, which issues can target.
     private static let noteField = "note"
     /// `AddPortfolioTransactionDialog`'s panel: the form lays out its own header, scroll area and footer.
@@ -11,6 +22,7 @@ struct PortfolioTransactionForm: View {
     let shell: NativeShellModel
     @FocusState private var focused: String?
     @Environment(\.visionTheme) private var theme
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     private var strings: any Localizing { shell.strings }
     private var draft: PortfolioTradeDraft? { model.tradeDraft }
     private var isEditing: Bool { draft?.isEditing ?? false }
@@ -54,7 +66,7 @@ struct PortfolioTransactionForm: View {
                     }.padding(.horizontal, 24).padding(.bottom, 24)
                 }.onChange(of: model.issue) {
                     if let issue = model.issue {
-                        withAnimation { proxy.scrollTo(issue.field, anchor: .center) }
+                        withAnimation(reduceMotion ? nil : .default) { proxy.scrollTo(issue.field, anchor: .center) }
                         focused = issue.field
                     }
                 }
@@ -95,11 +107,16 @@ struct PortfolioTransactionForm: View {
             lockGift: !isEditing && draft?.isGift == true)
         if let draft, draft.isBuySell {
             let input = draft.unitInput(format: shell.settings.numberFormat)
-            if input.consistent, draft.amount.isEmpty, let amount = input.amount {
-                Text(LocaleNumber.editable(amount, format: shell.settings.numberFormat)).font(.footnote)
-                    .monospacedDigit()
-            } else if !input.consistent {
-                Text(strings.t(.addPortTxnErrorTwoOfThreeRequired)).font(.footnote).foregroundStyle(
+            if input.consistent && input.providedCount == 2 {
+                if draft.amount.isEmpty, let amount = input.amount {
+                    derivedValue(strings.t(.addPortTxnTotalAmount, ["currency": draft.currency.rawValue]), amount)
+                } else if draft.units.isEmpty, let units = input.units {
+                    derivedValue(strings.t(.addPortTxnUnits), units)
+                } else if draft.pricePerUnit.isEmpty, let price = input.price {
+                    derivedValue(strings.t(.addPortTxnPricePerUnit), price)
+                }
+            } else if !input.consistent || input.providedCount < 2 {
+                Text(strings.t(.addPortTxnErrorTwoOfThreeRequired)).font(.visionFootnote).foregroundStyle(
                     theme.secondaryLabel)
             }
         }
@@ -116,7 +133,7 @@ struct PortfolioTransactionForm: View {
                         VisionSelectOption(
                             value: $0, title: strings.t("addPortTxn.dividendConvention." + $0.rawValue))
                     }, accessibilityLabel: strings.t(.addPortTxnDividendAmountConvention), expands: true)
-                Text(strings.t(.addPortTxnDividendConventionHelp)).font(.footnote).foregroundStyle(
+                Text(strings.t(.addPortTxnDividendConventionHelp)).font(.visionFootnote).foregroundStyle(
                     theme.secondaryLabel)
             }
         }
@@ -163,7 +180,7 @@ struct PortfolioTransactionForm: View {
                 .disabled(lockGift).focused($focused, equals: id).onSubmit(save).accessibilityLabel(
                     strings.t(key, variables))
             if let issue = model.issue, issue.field == id {
-                Text(strings.t(issue.key)).font(.footnote).foregroundStyle(theme.destructive)
+                Text(strings.t(issue.key)).font(.visionFootnote).foregroundStyle(theme.destructive)
             }
         }.id(id)
     }
@@ -184,7 +201,7 @@ struct PortfolioTransactionForm: View {
             )
             .focused($focused, equals: id)
             if let issue = model.issue, issue.field == id {
-                Text(strings.t(issue.key)).font(.footnote).foregroundStyle(theme.destructive)
+                Text(strings.t(issue.key)).font(.visionFootnote).foregroundStyle(theme.destructive)
             }
         }.id(id)
     }

@@ -5,6 +5,7 @@ struct NativeSettingsBackupView: View {
     @Bindable var model: NativeSettingsBackupModel
     let shell: NativeShellModel
     @State private var confirmingRestore = false
+    @State private var verifyRequest: UUID?
     @Environment(\.visionTheme) private var theme
     init(model: NativeSettingsBackupModel, shell: NativeShellModel) {
         self.model = model
@@ -17,7 +18,7 @@ struct NativeSettingsBackupView: View {
                 NativeSettingsGroup {
                     VStack(spacing: 4) {
                         Text(strings.t(.settingsBackupElectronOnly))
-                        Text(strings.t(.settingsBackupDescription)).font(.caption).foregroundStyle(
+                        Text(strings.t(.settingsBackupDescription)).font(.visionCaption).foregroundStyle(
                             theme.secondaryLabel)
                     }.frame(maxWidth: .infinity).padding(24)
                 }
@@ -65,18 +66,19 @@ struct NativeSettingsBackupView: View {
                 stacked: true
             ) {
                 HStack {
-                    Text(model.backupDir.isEmpty ? strings.t(.settingsBackupNotConfigured) : model.backupDir)
-                        .font(.system(.callout, design: .monospaced)).textSelection(.enabled).lineLimit(1)
-                        .truncationMode(.head)
-                        .frame(maxWidth: .infinity, alignment: .leading).help(model.backupDir)
-                        .padding(.horizontal, 10).frame(minHeight: 30)
-                        .background(
-                            Color(token: theme.palette.background, opacity: 0.8),
-                            in: RoundedRectangle(cornerRadius: DesignTokens.Radius.control, style: .continuous)
-                        )
-                        .overlay(
-                            RoundedRectangle(cornerRadius: DesignTokens.Radius.control, style: .continuous)
-                                .strokeBorder(Color(token: theme.palette.input, opacity: 0.7), lineWidth: 1))
+                    if model.backupDir.isEmpty {
+                        Text(strings.t(.settingsBackupNotConfigured)).foregroundStyle(theme.secondaryLabel)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                    } else {
+                        DisclosureGroup {
+                            Text(verbatim: model.backupDir).font(.visionCaption.monospaced()).textSelection(.enabled)
+                                .fixedSize(horizontal: false, vertical: true)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                        } label: {
+                            Label(URL(fileURLWithPath: model.backupDir).lastPathComponent, systemImage: "folder")
+                                .lineLimit(2).truncationMode(.middle)
+                        }.frame(maxWidth: .infinity, alignment: .leading)
+                    }
                     Button {
                         Task { await model.browseDirectory() }
                     } label: {
@@ -110,8 +112,84 @@ struct NativeSettingsBackupView: View {
                     }
                 }.buttonStyle(.visionOutline).disabled(model.backupRunning || model.backupDir.isEmpty)
             }
+            if let history = model.history {
+                backupHistory(history)
+            } else {
+                if let failure = model.lastManualFailure {
+                    Label(strings.t(.settingsBackupSessionFailure, ["time": backupTime(failure)]),
+                        systemImage: "exclamationmark.triangle")
+                        .font(.visionCallout).foregroundStyle(theme.destructive)
+                }
+                if let success = model.lastManualSuccess {
+                    Label(strings.t(.settingsBackupSessionSuccess, ["time": backupTime(success)]),
+                        systemImage: "clock")
+                        .font(.visionCallout).foregroundStyle(theme.secondaryLabel)
+                }
+            }
         }
     }
+
+    private func backupHistory(_ history: BackupHistory) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
+            if history.unsaved {
+                Label(strings.t(.settingsBackupHistoryUnsaved), systemImage: "exclamationmark.triangle")
+                    .foregroundStyle(theme.destructive)
+            }
+            if let failure = history.failure {
+                Label(strings.t(.settingsBackupHistoryFailure, ["time": backupTime(failure)]),
+                    systemImage: "exclamationmark.triangle").foregroundStyle(theme.destructive)
+            }
+            if let file = history.file {
+                Text(strings.t(.settingsBackupHistorySuccess, ["time": backupTime(file.completed)]))
+                    .foregroundStyle(theme.foreground)
+                Text(verbatim: file.name).textSelection(.enabled).font(.visionCaption.monospaced())
+                HStack {
+                    Label(
+                        file.encrypted ? strings.t(.settingsBackupHistoryEncrypted) : strings.t(.settingsBackupHistoryPlain),
+                        systemImage: file.encrypted ? "lock" : "lock.open")
+                    if let bytes = file.bytes {
+                        Text(ByteCountFormatter.string(fromByteCount: Int64(clamping: bytes), countStyle: .file))
+                    }
+                }
+                switch history.verification {
+                case .matched(let date):
+                    Label(strings.t(.settingsBackupHistoryVerified, ["time": backupTime(date)]),
+                        systemImage: "checkmark.circle")
+                case .changed:
+                    Text(strings.t(.settingsBackupHistoryChanged)).foregroundStyle(theme.destructive)
+                case .unavailable:
+                    Text(strings.t(.settingsBackupHistoryUnavailable)).foregroundStyle(theme.destructive)
+                case nil:
+                    Text(strings.t(.settingsBackupHistoryPending))
+                }
+                if file.bytes != nil {
+                    Button { verifyRequest = UUID() } label: {
+                        HStack {
+                            if model.checkingFile { ProgressView().controlSize(.small) }
+                            Text(strings.t(.settingsBackupHistoryVerify))
+                        }
+                    }
+                    .buttonStyle(.visionOutline)
+                    .disabled(model.checkingFile || model.backupRunning)
+                    .task(id: verifyRequest) {
+                        guard verifyRequest != nil else { return }
+                        let request = verifyRequest
+                        await model.refreshHistory(verify: true)
+                        if verifyRequest == request { verifyRequest = nil }
+                    }
+                }
+            } else if history.failure == nil {
+                Text(strings.t(.settingsBackupHistoryEmpty))
+            }
+        }
+        .font(.visionCallout).foregroundStyle(theme.secondaryLabel)
+        .fixedSize(horizontal: false, vertical: true)
+    }
+    private func backupTime(_ date: Date) -> String {
+        VisionFormat.appDate(date, format: shell.settings.dateFormat) + " "
+            + VisionFormat.time(date, locale: shell.settings.numberFormat.locale, timeZone: .current)
+    }
+
     private var passphraseGroup: some View {
         NativeSettingsGroup(
             title: strings.t(.settingsBackupPassphraseTitle),
@@ -137,7 +215,7 @@ struct NativeSettingsBackupView: View {
                         .buttonStyle(NativeSettingsGhostButtonStyle())
                 }.disabled(model.passphraseControlsDisabled)
                 if model.encryptionStatus?.secureStorageAvailable != true {
-                    Text(strings.t(.settingsBackupPassphraseUnavailable)).font(.caption).foregroundStyle(
+                    Text(strings.t(.settingsBackupPassphraseUnavailable)).font(.visionCaption).foregroundStyle(
                         theme.destructive)
                 }
             }
@@ -165,7 +243,7 @@ struct NativeSettingsBackupView: View {
                             ? strings.t(.settingsRestoreNoFile)
                             : URL(fileURLWithPath: model.restoreFile).lastPathComponent
                     )
-                    .font(.system(.callout, design: .monospaced)).lineLimit(1).textSelection(.enabled)
+                    .font(.visionCallout).lineLimit(2).truncationMode(.middle).textSelection(.enabled)
                     .frame(maxWidth: .infinity, alignment: .leading).help(model.restoreFile)
                     .padding(.horizontal, 10).frame(minHeight: 30)
                     .background(
@@ -184,8 +262,11 @@ struct NativeSettingsBackupView: View {
                 }
             }
             Divider()
+            Label(strings.t(.settingsRestoreWarning), systemImage: "exclamationmark.triangle")
+                .foregroundStyle(theme.warning).font(.visionCallout.weight(.medium))
+                .fixedSize(horizontal: false, vertical: true)
             NativeSettingsRow(
-                title: strings.t(.settingsRestoreRunNow), description: strings.t(.settingsRestoreWarning),
+                title: strings.t(.settingsRestoreRunNow), description: nil,
                 destructive: true
             ) {
                 Button(role: .destructive) {

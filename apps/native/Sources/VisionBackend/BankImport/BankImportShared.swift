@@ -1,4 +1,5 @@
 import Foundation
+import VisionNativeCore
 
 /// One bank transaction as an adapter reads it from a statement (`ParsedBankTransaction` of
 /// `importPipeline/adapters/_shared.ts`).

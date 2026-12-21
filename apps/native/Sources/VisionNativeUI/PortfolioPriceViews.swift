@@ -31,7 +31,7 @@ struct PortfolioPriceFreshnessCaption: View {
     @Environment(\.visionTheme) private var theme
     var body: some View {
         if let label = PortfolioPricePresentation.freshness(holdings, shell: shell) {
-            Label(label, systemImage: "clock").font(.caption).foregroundStyle(theme.secondaryLabel)
+            Label(label, systemImage: "clock").font(.visionCaption).foregroundStyle(theme.secondaryLabel)
         }
     }
 }
@@ -51,7 +51,7 @@ struct PortfolioStalePricesBanner: View {
                         systemImage: "exclamationmark.triangle"
                     ).foregroundStyle(theme.warning)
                     if !model.isOnline {
-                        Text(shell.strings.t(.portfolioRefreshPricesOffline)).font(.callout).foregroundStyle(
+                        Text(shell.strings.t(.portfolioRefreshPricesOffline)).font(.visionCallout).foregroundStyle(
                             theme.secondaryLabel)
                     }
                     Spacer()
@@ -59,7 +59,7 @@ struct PortfolioStalePricesBanner: View {
                         Task { await model.refreshPrices() }
                     }.disabled(model.isRefreshingPrices || !model.isOnline)
                 }
-                if let error = model.priceError { Text(error).font(.callout).foregroundStyle(theme.destructive) }
+                if let error = model.priceError { Text(error).font(.visionCallout).foregroundStyle(theme.destructive) }
             }
         }
     }

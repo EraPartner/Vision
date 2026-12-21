@@ -88,7 +88,7 @@ public struct ProviderHealthView: View {
 
     private func header(_ title: String) -> some View {
         Text(title)
-            .font(.caption.weight(.medium))
+            .font(.visionCaption.weight(.medium))
             .foregroundStyle(theme.secondaryLabel)
             // `TableHead` `h-10`.
             .padding(.vertical, 12)
@@ -115,7 +115,7 @@ public struct ProviderHealthView: View {
                     model.toggleExpanded(row.provider)
                 } label: {
                     Text(error)
-                        .font(.footnote)
+                        .font(.visionFootnote)
                         .underline()
                         .lineLimit(1)
                         .truncationMode(.tail)
@@ -128,7 +128,7 @@ public struct ProviderHealthView: View {
                 .accessibilityAddTraits(model.isExpanded(row.provider) ? [.isToggle, .isSelected] : [.isToggle])
             } else {
                 Text(verbatim: "—")
-                    .font(.footnote)
+                    .font(.visionFootnote)
                     .foregroundStyle(theme.tertiaryLabel)
             }
             Button {
@@ -159,7 +159,7 @@ public struct ProviderHealthView: View {
                 }
                 Spacer(minLength: 0)
             }
-            .font(.footnote.monospaced())
+            .font(.visionFootnote.monospaced())
             .textSelection(.enabled)
             .padding(.horizontal, 12)
             .padding(.vertical, 8)

@@ -2,8 +2,8 @@
 title: "Native parity inventory: Analysis workspace and monitors"
 type: reference
 status: active
-date: 2026-10-13
-updated: 2026-10-13
+date: 2026-12-19
+updated: 2026-12-19
 tags:
   [
     reference,
@@ -27,6 +27,8 @@ aliases: [native parity analysis]
 Both routes are separate pages in the route manifest (`apps/frontend/src/lib/routePreload.ts:35`, `apps/frontend/src/lib/routePreload.ts:40`). Monitors is not a tab or query parameter of `/analysis`: it is its own sidebar entry `nav.analysisMonitors` "Analysis monitors" (`apps/frontend/src/lib/navigation.ts:247`) with an unread badge, next to `nav.analysisWorkspace` "Analysis workspace" (`apps/frontend/src/lib/navigation.ts:241`). The Analysis page has no link to Monitors. The Monitors page links back to `/analysis` only from its empty-target state.
 
 ## Screens
+
+The native workspace initially shows templates with the builder collapsed. Selecting a saved analysis or starting a blank one opens the builder.
 
 ### `/analysis` — Analysis workspace
 

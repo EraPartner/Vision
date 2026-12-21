@@ -26,12 +26,11 @@ public struct ImportReviewView: View {
 
     public var body: some View {
         ScrollView {
-            LazyVStack(alignment: .leading, spacing: 20) {
+            LazyVStack(alignment: .leading, spacing: VisionPageLayout.spacing) {
                 content
             }
-            .padding(24)
-            .frame(maxWidth: Self.maxContentWidth, alignment: .leading)
-            .frame(maxWidth: .infinity)
+            // The shared page insets and rhythm (#1, #7), at the review's reading width (#12).
+            .visionPageContent(maxWidth: Self.maxContentWidth)
         }
         .foregroundStyle(theme.foreground)
         .task(id: batchId) { await model.appear(batchId: batchId) }
@@ -95,7 +94,7 @@ public struct ImportReviewView: View {
                 .font(.headline)
                 .accessibilityAddTraits(.isHeader)
             Text(message)
-                .font(.callout)
+                .font(.visionCallout)
                 .foregroundStyle(theme.secondaryLabel)
                 .multilineTextAlignment(.center)
             Button(strings.t(.commonRetry)) {
@@ -120,6 +119,21 @@ public struct ImportReviewView: View {
                 title: strings.t(.importReviewTitle),
                 subtitle: strings.t(.importReviewSubtitle, ["n": String(preview.totalRows)]),
                 symbol: NavigationRegistry.matchItem(path: ImportRoutes.path)?.symbol ?? "square.and.arrow.down")
+        }
+        let rows = preview.rows
+        let keys = Set(model.accountDisclosure.filter { !$0.isUnspecified }.map(\.key))
+        let institutions = (model.accounts ?? []).filter { account in
+            keys.contains(ImportAccountDisclosure.normalize(account.name))
+        }.compactMap(\.institution)
+        AdminCard {
+            ImportReviewFacts(
+                shell: shell, dates: rows.map(\.txDate), institutions: institutions,
+                duplicates: preview.alreadyImported,
+                needsReview: rows.filter { row in
+                    guard row.alreadyImported != true, row.userOverrideRecipientId == nil else { return false }
+                    let source = ImportMatchKind(source: row.matchSource)
+                    return source == .unresolved || source == .fuzzy
+                }.count)
         }
         legend(preview)
         accounts
@@ -182,7 +196,7 @@ public struct ImportReviewView: View {
                             .font(Font.visionTitle3)
                             .accessibilityAddTraits(.isHeader)
                         Text(strings.t(.importReviewAccountsDesc))
-                            .font(.body)
+                            .font(.visionBody)
                             .foregroundStyle(theme.secondaryLabel)
                     }
                     .padding(24)
@@ -248,7 +262,7 @@ public struct ImportReviewView: View {
                         .font(Font.visionTitle3)
                         .accessibilityAddTraits(.isHeader)
                     Text(strings.t(.importReviewGroupsDesc))
-                        .font(.body)
+                        .font(.visionBody)
                         .foregroundStyle(theme.secondaryLabel)
                 }
                 .padding(24)
@@ -279,14 +293,14 @@ public struct ImportReviewView: View {
         HStack(spacing: 12) {
             VStack(alignment: .leading, spacing: 6) {
                 Text(strings.t(.importReviewReadyHint))
-                    .font(.footnote)
+                    .font(.visionFootnote)
                     .foregroundStyle(theme.secondaryLabel)
                 if model.isSavingEdits {
-                    Text(strings.t(.importReviewSavingEdits)).font(.footnote).foregroundStyle(theme.secondaryLabel)
+                    Text(strings.t(.importReviewSavingEdits)).font(.visionFootnote).foregroundStyle(theme.secondaryLabel)
                 }
                 if model.hasEditErrors {
                     HStack(spacing: 8) {
-                        Text(strings.t(.importReviewEditsFailed)).font(.footnote).foregroundStyle(theme.destructive)
+                        Text(strings.t(.importReviewEditsFailed)).font(.visionFootnote).foregroundStyle(theme.destructive)
                         Button(strings.t(.importReviewReviewSavedEdits)) {
                             Task { await model.reviewSavedEdits() }
                         }
@@ -342,7 +356,7 @@ struct ImportMatchBadge: View {
             VisionBadge(text: text, tone: .warning)
         case .pattern:
             Text(text)
-                .font(.caption.weight(.medium))
+                .font(.visionCaption.weight(.medium))
                 .lineLimit(1)
                 .padding(.horizontal, 8)
                 .padding(.vertical, 2)
@@ -387,7 +401,7 @@ struct ImportReviewGroupView: View {
                             .lineLimit(1)
                             .truncationMode(.tail)
                         Text(strings.t(.importReviewRowCount, ["n": String(group.rowCount)]))
-                            .font(.footnote)
+                            .font(.visionFootnote)
                             .foregroundStyle(theme.secondaryLabel)
                             .fixedSize()
                         Spacer(minLength: 0)
@@ -425,16 +439,16 @@ struct ImportReviewGroupView: View {
             if let pattern = group.matchedPatternText, !pattern.isEmpty {
                 HStack(spacing: 4) {
                     Text(verbatim: "\(strings.t(.importReviewPattern)):")
-                    Text(verbatim: pattern).font(.footnote.monospaced())
+                    Text(verbatim: pattern).font(.visionFootnote.monospaced())
                 }
-                .font(.footnote)
+                .font(.visionFootnote)
                 .foregroundStyle(theme.secondaryLabel)
                 .lineLimit(1)
                 .truncationMode(.tail)
             }
             FlowLayout(spacing: 12) {
                 Text(strings.t(.importReviewCategory))
-                    .font(.footnote)
+                    .font(.visionFootnote)
                     .foregroundStyle(theme.secondaryLabel)
                 // A group whose rows resolve to different categories shows none, as the web does.
                 let mixed =
@@ -450,7 +464,7 @@ struct ImportReviewGroupView: View {
                 .frame(width: 260)
                 .accessibilityLabel(strings.t(.importReviewCategory))
                 if mixed {
-                    Text(strings.t(.importReviewMixedCategories)).font(.footnote).foregroundStyle(theme.secondaryLabel)
+                    Text(strings.t(.importReviewMixedCategories)).font(.visionFootnote).foregroundStyle(theme.secondaryLabel)
                 }
                 if state.recipientId != nil {
                     Toggle(
@@ -460,7 +474,7 @@ struct ImportReviewGroupView: View {
                             set: { model.setPersistDefault($0, for: group) })
                     )
                     .toggleStyle(.visionCheckbox)
-                    .font(.footnote)
+                    .font(.visionFootnote)
                     .disabled(model.isBusy || state.categorySaving)
                 }
             }
@@ -495,7 +509,7 @@ struct ImportReviewGroupView: View {
                 .fontWeight(.medium)
                 .fixedSize()
         }
-        .font(.footnote)
+        .font(.visionFootnote)
         .padding(.vertical, 8)
         .accessibilityElement(children: .combine)
     }
@@ -537,7 +551,7 @@ struct ImportReviewPayeePicker: View {
                 await pickers.searchRecipients(search)
             }
         }
-        .font(.footnote)
+        .font(.visionFootnote)
         .accessibilityLabel(accessibilityName)
     }
 

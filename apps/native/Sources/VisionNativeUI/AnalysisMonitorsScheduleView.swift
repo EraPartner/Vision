@@ -28,14 +28,14 @@ struct AnalysisMonitorsScheduleView: View {
                     "monitors.scheduleSummary",
                     ["interval": duration(draft.intervalMinutes), "cooldown": duration(draft.cooldownMinutes)])
             )
-            .font(.caption).foregroundStyle(theme.secondaryLabel)
+            .font(.visionCaption).foregroundStyle(theme.secondaryLabel)
         }
     }
     private func field(
         _ key: String, value: String, input: AnalysisMonitorInput, range: String, set: @escaping (String) -> Void
     ) -> some View {
         VStack(alignment: .leading, spacing: 4) {
-            Text(strings.t(key)).font(.caption)
+            Text(strings.t(key)).font(.visionCaption)
             nonisolated(unsafe) let apply = set  // lint:allow nonisolated-unsafe the field answers on the main actor; only the @Sendable Binding setter reads it
             TextField(strings.t(key), text: Binding(get: { value }, set: { apply($0) }))
                 .textFieldStyle(.vision).focused(focus, equals: input)

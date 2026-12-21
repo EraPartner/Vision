@@ -27,7 +27,8 @@ struct TaxProfileSheet: View {
                     } label: {
                         VStack(spacing: 4) {
                             Image(systemName: step.index < model.step.index ? "checkmark" : icon(step))
-                            Text(strings.t(step.titleKey)).font(.caption).lineLimit(1)
+                            Text(strings.t(step.titleKey)).font(.visionCaption.weight(model.step == step ? .semibold : .regular))
+                                .lineLimit(2, reservesSpace: true).multilineTextAlignment(.center)
                         }
                         .foregroundStyle(model.step == step ? theme.foreground : theme.secondaryLabel)
                         .frame(maxWidth: .infinity).padding(.vertical, 6).contentShape(Rectangle())
@@ -37,7 +38,13 @@ struct TaxProfileSheet: View {
                                 .fill(model.step == step ? theme.card : .clear)
                                 .shadow(color: .black.opacity(model.step == step ? 0.08 : 0), radius: 1, y: 1)
                         )
+                        .accessibilityLabel(strings.t(step.titleKey))
+                        .accessibilityValue(
+                            strings.t(
+                                .taxProfileStepProgress,
+                                ["current": String(step.index + 1), "total": String(TaxProfileStep.allCases.count)]))
                         .accessibilityAddTraits(model.step == step ? .isSelected : [])
+                        .accessibilityRemoveTraits(model.step == step ? [] : .isSelected)
                 }
             }
             .padding(2)
@@ -50,7 +57,7 @@ struct TaxProfileSheet: View {
                 strings.t(
                     "tax.profile.stepProgress",
                     ["current": String(model.step.index + 1), "total": String(TaxProfileStep.allCases.count)]))
-                .font(.footnote).foregroundStyle(theme.secondaryLabel).frame(maxWidth: .infinity, alignment: .leading)
+                .font(.visionFootnote).foregroundStyle(theme.secondaryLabel).frame(maxWidth: .infinity, alignment: .leading)
                 .padding(.horizontal, 24).padding(.vertical, 8)
             ScrollView {
                 VStack(alignment: .leading, spacing: 18) {
@@ -73,6 +80,7 @@ struct TaxProfileSheet: View {
                     }.disabled(model.isLocked)
                 }.padding(.horizontal, 24).padding(.vertical, 20)
             }
+            .id(model.step)
             Divider()
             HStack(spacing: 8) {
                 Button(strings.t(.commonBack), systemImage: "chevron.left") { model.back() }
@@ -99,7 +107,7 @@ struct TaxProfileSheet: View {
                     Button(strings.t(.taxHistoricalFiledLockAmendCta)) { model.amendFiledYear() }
                         .buttonStyle(.visionOutline)
                 } else {
-                    Text(strings.t(.taxHistoricalFiledLockAmendActive)).font(.footnote.weight(.medium))
+                    Text(strings.t(.taxHistoricalFiledLockAmendActive)).font(.visionFootnote.weight(.medium))
                         .foregroundStyle(theme.warning)
                 }
                 if let onUnfile {
@@ -221,21 +229,21 @@ struct TaxProfileSheet: View {
             }
             content()
             if strings.t(key + ".desc") != key + ".desc" {
-                Text(strings.t(key + ".desc")).font(.footnote).foregroundStyle(theme.secondaryLabel)
+                Text(strings.t(key + ".desc")).font(.visionFootnote).foregroundStyle(theme.secondaryLabel)
             }
         }
     }
     func intro(_ section: String) -> some View {
         VStack(alignment: .leading, spacing: 5) {
             Text(strings.t("tax.profile.section.\(section).title")).font(.headline)
-            Text(strings.t("tax.profile.section.\(section).desc")).font(.footnote).foregroundStyle(theme.secondaryLabel)
+            Text(strings.t("tax.profile.section.\(section).desc")).font(.visionFootnote).foregroundStyle(theme.secondaryLabel)
         }
     }
     func note(_ title: String, _ body: String, year: Int) -> some View {
         // `Alert variant="warning"`: a tinted, bordered callout.
         VStack(alignment: .leading, spacing: 5) {
-            Text(strings.t(title)).font(.callout.weight(.medium)).foregroundStyle(theme.foreground)
-            Text(strings.t(body, ["year": String(year)])).font(.footnote).foregroundStyle(theme.secondaryLabel)
+            Text(strings.t(title)).font(.visionCallout.weight(.medium)).foregroundStyle(theme.foreground)
+            Text(strings.t(body, ["year": String(year)])).font(.visionFootnote).foregroundStyle(theme.secondaryLabel)
         }.padding(12).frame(maxWidth: .infinity, alignment: .leading)
             .background(
                 theme.warning.opacity(0.08),

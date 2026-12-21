@@ -190,7 +190,10 @@ public final class PortfolioEditingModel {
     }
     private var today: String { PlannedDates.day(now(), calendar: .current).ymd }
     public var defaultBrokerId: AccountID? {
-        preferredBrokerId(investmentId: presentation == .transaction ? tradeDraft?.investment.id : nil)
+        // A recent trade gives no evidence about the account for a property or deposit.
+        if presentation == .investment, let asset = investmentDraft?.assetClass,
+            !PortfolioAssetKinds.unitBased(asset) { return nil }
+        return preferredBrokerId(investmentId: presentation == .transaction ? tradeDraft?.investment.id : nil)
     }
     public func preferredBrokerId(investmentId: InvestmentID?) -> AccountID? {
         guard !brokersLoading, brokersError == nil, !brokerHistoryLoading, brokerHistoryError == nil,

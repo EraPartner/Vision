@@ -13,7 +13,7 @@ struct TransactionBulkBar: View {
     var body: some View {
         HStack(spacing: 8) {
             Text(strings.t(.txPageBulkNSelected, ["n": String(model.bulkCount)]))
-                .font(.callout.weight(.medium))
+                .font(.visionCallout.weight(.medium))
                 .accessibilityAddTraits(.updatesFrequently)
             if model.canSelectAllMatching {
                 Button(strings.t(.txPageBulkSelectAllMatching, ["n": String(model.total)])) {
@@ -284,7 +284,7 @@ struct TransactionBulkDialogView: View {
                 )
                 .accessibilityLabel(strings.t(.splitDialogSplitType))
                 Text(strings.t(drafts.splitMode.hintKey))
-                    .font(.footnote)
+                    .font(.visionFootnote)
                     .foregroundStyle(theme.secondaryLabel)
             }
         }
@@ -293,7 +293,7 @@ struct TransactionBulkDialogView: View {
     private func labeled<Content: View>(_ key: String, @ViewBuilder content: () -> Content) -> some View {
         VStack(alignment: .leading, spacing: 6) {
             Text(strings.t(key))
-                .font(.callout.weight(.medium))
+                .font(.visionCallout.weight(.medium))
                 .foregroundStyle(theme.foreground)
             content()
         }

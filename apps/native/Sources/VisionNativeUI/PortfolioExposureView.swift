@@ -50,7 +50,7 @@ struct PortfolioExposureView: View {
                     Label(
                         shell.strings.t(.portfolioExposureWarnings, ["count": String(data.warnings.count)]),
                         systemImage: "exclamationmark.triangle"
-                    ).font(.footnote).foregroundStyle(theme.warning)
+                    ).font(.visionFootnote).foregroundStyle(theme.warning)
                 }
                 let stale = data.fundSources.filter(\.stale)
                 if !stale.isEmpty {
@@ -58,10 +58,10 @@ struct PortfolioExposureView: View {
                         shell.strings.t(.portfolioExposureStale) + ": "
                             + stale.map(\.investmentName).joined(separator: ", ")
                     )
-                    .font(.footnote).foregroundStyle(theme.warning)
+                    .font(.visionFootnote).foregroundStyle(theme.warning)
                 }
                 exposureRows(selected, data)
-                Text(shell.strings.t(.portfolioExposureFxBoundary)).font(.caption).foregroundStyle(
+                Text(shell.strings.t(.portfolioExposureFxBoundary)).font(.visionCaption).foregroundStyle(
                     theme.secondaryLabel)
             } else if model.errors["exposure"] == nil {
                 ProgressView().frame(maxWidth: .infinity).padding(24)
@@ -107,7 +107,7 @@ struct PortfolioExposureView: View {
                     .accessibilityAddTraits(.isHeader)
                 if selected.unclassifiedValue > 0 || data.uncoveredValue > 0 {
                     Text(shell.strings.t(.portfolioExposurePartialCoverageHint))
-                        .font(.footnote).foregroundStyle(theme.secondaryLabel)
+                        .font(.visionFootnote).foregroundStyle(theme.secondaryLabel)
                 }
             }
             if data.totalValue > 0 && segments.allSatisfy({ (0...100).contains($0.percent) })
@@ -146,33 +146,33 @@ struct PortfolioExposureView: View {
             HStack(spacing: 8) {
                 Circle().fill(item.color).frame(width: 10, height: 10).accessibilityHidden(true)
                 Text(shell.strings.t("portfolio.exposure." + item.key))
-            }.font(.caption).foregroundStyle(theme.secondaryLabel)
+            }.font(.visionCaption).foregroundStyle(theme.secondaryLabel)
             HStack(alignment: .firstTextBaseline, spacing: 8) {
                 MoneyText(
                     amount: item.amount, currency: currency, settings: shell.settings, signed: false,
                     colored: false, display: .title3)
-                Text(percent(item.percent)).font(.footnote).monospacedDigit().foregroundStyle(theme.secondaryLabel)
+                Text(percent(item.percent)).font(.visionFootnote).monospacedDigit().foregroundStyle(theme.secondaryLabel)
             }
             Text(shell.strings.t("portfolio.exposure." + item.key + "Hint"))
-                .font(.caption).foregroundStyle(theme.secondaryLabel)
+                .font(.visionCaption).foregroundStyle(theme.secondaryLabel)
         }.frame(maxWidth: .infinity, alignment: .leading)
     }
 
-    /// The web row group: `divide-y divide-border/60 rounded-card border border-border/60`.
+    /// The row group inside the card: control radius and a tint, no second outline (#13, #15).
     private func exposureRows(_ selected: PortfolioExposureDimension, _ data: PortfolioExposureData) -> some View {
-        let shape = RoundedRectangle(cornerRadius: DesignTokens.Radius.card, style: .continuous)
+        let shape = RoundedRectangle(cornerRadius: DesignTokens.Radius.control, style: .continuous)
         return VStack(spacing: 0) {
             ForEach(Array(selected.rows.enumerated()), id: \.element.id) { index, row in
                 if index > 0 { Rectangle().fill(theme.border.opacity(0.6)).frame(height: 1) }
                 exposureRow(row, data)
             }
             if selected.rows.isEmpty {
-                Text(shell.strings.t(.portfolioExposureNoneClassified)).font(.footnote)
+                Text(shell.strings.t(.portfolioExposureNoneClassified)).font(.visionFootnote)
                     .foregroundStyle(theme.secondaryLabel).padding(12).frame(maxWidth: .infinity, alignment: .leading)
             }
         }
+        .background(theme.foreground.opacity(0.025), in: shape)
         .clipShape(shape)
-        .overlay(shape.strokeBorder(theme.border.opacity(0.6), lineWidth: 1))
     }
     private func exposureRow(_ row: PortfolioExposureRow, _ data: PortfolioExposureData) -> some View {
         DisclosureGroup {
@@ -189,10 +189,10 @@ struct PortfolioExposureView: View {
                                     + ": " + item.investmentName)
                             if let date = item.sourceAsOfDate {
                                 Text(shell.strings.t(.portfolioExposureSourceAsOf, ["date": date]))
-                                    .font(.caption).foregroundStyle(theme.secondaryLabel)
+                                    .font(.visionCaption).foregroundStyle(theme.secondaryLabel)
                             }
                             if item.stale {
-                                Text(shell.strings.t(.portfolioExposureStale)).font(.caption)
+                                Text(shell.strings.t(.portfolioExposureStale)).font(.visionCaption)
                                     .foregroundStyle(theme.warning)
                             }
                         }
@@ -200,7 +200,7 @@ struct PortfolioExposureView: View {
                         MoneyText(
                             amount: item.amount, currency: data.currency, settings: shell.settings,
                             signed: false, colored: false)
-                    }.font(.footnote)
+                    }.font(.visionFootnote)
                 }
             }.padding(.vertical, 10)
         } label: {
@@ -210,7 +210,7 @@ struct PortfolioExposureView: View {
                 MoneyText(
                     amount: row.amount, currency: data.currency, settings: shell.settings, signed: false,
                     colored: false)
-                Text(percent(row.weightPercent)).font(.caption).monospacedDigit().foregroundStyle(
+                Text(percent(row.weightPercent)).font(.visionCaption).monospacedDigit().foregroundStyle(
                     theme.secondaryLabel)
             }
         }.padding(12)
@@ -218,11 +218,11 @@ struct PortfolioExposureView: View {
     private var sourcesDisclosure: some View {
         DisclosureGroup(shell.strings.t(.portfolioExposureSourcesAndImport)) {
             VStack(alignment: .leading, spacing: 12) {
-                Text(shell.strings.t(.portfolioExposureSourceBoundary)).font(.footnote).foregroundStyle(
+                Text(shell.strings.t(.portfolioExposureSourceBoundary)).font(.visionFootnote).foregroundStyle(
                     theme.secondaryLabel)
                 ForEach(data?.fundSources ?? [], id: \.investmentId) { source in
                     VStack(alignment: .leading, spacing: 4) {
-                        Text(source.investmentName).font(.callout.weight(.medium))
+                        Text(source.investmentName).font(.visionCallout.weight(.medium))
                         Text(
                             shell.strings.t(
                                 "portfolio.exposure.sourceStatus",
@@ -231,18 +231,18 @@ struct PortfolioExposureView: View {
                                     "age": String(source.ageDays), "maximum": String(source.maximumAgeDays),
                                 ])
                         )
-                        .font(.footnote).foregroundStyle(theme.secondaryLabel)
+                        .font(.visionFootnote).foregroundStyle(theme.secondaryLabel)
                         Text(
                             shell.strings.t(source.stale ? "portfolio.exposure.stale" : "portfolio.exposure.fresh")
                         )
-                        .font(.caption).foregroundStyle(source.stale ? theme.warning : theme.secondaryLabel)
+                        .font(.visionCaption).foregroundStyle(source.stale ? theme.warning : theme.secondaryLabel)
                     }
                 }
                 Button(shell.strings.t(.portfolioExposureImportSources), systemImage: "square.and.arrow.up") {
                     importing = true
                 }
                 .buttonStyle(.visionOutline).disabled(editing.isMutating)
-                Text(shell.strings.t(.portfolioExposureImportHint)).font(.caption).foregroundStyle(
+                Text(shell.strings.t(.portfolioExposureImportHint)).font(.visionCaption).foregroundStyle(
                     theme.secondaryLabel)
             }.padding(.top, 12)
         }

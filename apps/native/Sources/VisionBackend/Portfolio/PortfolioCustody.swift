@@ -1,4 +1,5 @@
 import Foundation
+import VisionNativeCore
 
 /// The ADR-108 partition surfaces of `packages/shared-utils/src/portfolio.ts`
 /// and the custody projection of `portfolioCustody.ts`: per-(investment,
@@ -21,6 +22,7 @@ enum PortfolioCustody {
         private(set) var keys: [Double?] = []
         private var buckets: [Double: [PortfolioCore.Txn]] = [:]
         private var nullBucket: [PortfolioCore.Txn] = []
+        var openLots: [(account: Double?, lot: PortfolioCore.CustodyLot)] = []
 
         mutating func push(_ key: Double?, _ row: PortfolioCore.Txn) {
             if let key {
@@ -166,7 +168,7 @@ enum PortfolioCustody {
     /// are replay events; the temporary legs carry the remaining lots.
     static func projectAssetTransferPartitions(
         _ txns: [PortfolioCore.Txn], method: String = "weighted_avg",
-        opts: PortfolioCore.BasisOptions = PortfolioCore.BasisOptions()
+        opts: PortfolioCore.BasisOptions = PortfolioCore.BasisOptions(), includeOpenLots: Bool = false
     ) throws -> Streams {
         let ZERO = PrecisionDecimal.zero
         var partitions = Streams()
@@ -441,6 +443,13 @@ enum PortfolioCustody {
                 }
             default:
                 partitions.push(key, row)
+            }
+        }
+        if includeOpenLots {
+            for key in custodyKeys {
+                for lot in lotsAt(key) where lot.units.gt(ZERO) {
+                    partitions.openLots.append((key, lot))
+                }
             }
         }
         return partitions
