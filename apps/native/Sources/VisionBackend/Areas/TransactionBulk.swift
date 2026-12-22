@@ -232,20 +232,18 @@ enum TransactionBulkArea {
     /// checked inside the caller's write transaction.
     static func lockAccounts(_ session: BackendSession, _ txIds: [Int]) throws {
         guard !txIds.isEmpty else { return }
-        let ownership = try session.rows(
-            "SELECT id, account_id FROM transactions WHERE id IN (SELECT value FROM json_each(?)) ORDER BY id",
+        // The first row whose account is closed or missing, not every row (consolidated-95 #66).
+        let closed = try session.row(
+            """
+            SELECT 1 AS found
+            FROM json_each(?) AS picked
+            JOIN transactions t ON t.id = picked.value
+            LEFT JOIN accounts a ON a.id = t.account_id
+            WHERE t.account_id IS NOT NULL AND a.is_active IS NOT 1
+            LIMIT 1
+            """,
             [.text(WireValue.array(txIds.map { .int($0) }).jsonText)])
-        var accountIds = Set<Int>()
-        for row in ownership {
-            if let account = try row.optionalInt64("account_id") { accountIds.insert(Int(account)) }
-        }
-        guard !accountIds.isEmpty else { return }
-        let accounts = try session.rows(
-            "SELECT id, is_active FROM accounts WHERE id IN (SELECT value FROM json_each(?)) ORDER BY id",
-            [.text(WireValue.array(accountIds.sorted().map { .int($0) }).jsonText)])
-        if accounts.count != accountIds.count
-            || accounts.contains(where: { (try? $0.bool("is_active")) != true })
-        {
+        if closed != nil {
             throw BackendHTTPError.validation(
                 "Reopen the account before changing its ledger balance")
         }

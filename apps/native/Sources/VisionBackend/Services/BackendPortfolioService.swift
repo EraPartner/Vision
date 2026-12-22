@@ -97,7 +97,7 @@ public struct BackendPortfolioService: Sendable, PortfolioService, PortfolioEdit
 
     public func portfolioAccounts() async throws -> [OpenAPI.Account] {
         try await call { session in
-            let page = try AccountsArea.list(session, active: QueryInput.activeOrAll("all"), page: nil)
+            let page = try AccountsArea.list(session, active: QueryInput.activeOrAll("all"), page: nil, caches: caches)
             return try Self.items(of: page).decode([OpenAPI.Account].self)
         }
     }
@@ -273,7 +273,7 @@ public struct BackendPortfolioService: Sendable, PortfolioService, PortfolioEdit
 
     public func portfolioEditingAccounts() async throws -> [OpenAPI.Account] {
         try await call { session in
-            let page = try AccountsArea.list(session, active: QueryInput.activeOrAll("true"), page: nil)
+            let page = try AccountsArea.list(session, active: QueryInput.activeOrAll("true"), page: nil, caches: caches)
             return try Self.items(of: page).decode([OpenAPI.Account].self)
         }
     }
@@ -378,7 +378,7 @@ public struct BackendPortfolioService: Sendable, PortfolioService, PortfolioEdit
                     limit: IntegralDouble.clamped(limit.map(String.init), min: 1, max: 5000, fallback: 50),
                     offset: IntegralDouble.clamped(offset.map(String.init), min: 0, fallback: 0))
             }
-            return try InfoFiguresArea.netWorth(session, target: currency.rawValue, page: page).data
+            return try InfoFiguresArea.netWorth(session, target: currency.rawValue, page: page, caches: caches).data
                 .decode(OpenAPI.NetWorthResponse.self)
         }
     }

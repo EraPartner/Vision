@@ -120,56 +120,19 @@ extension AggregationsArea {
         topMerchants.sort { $0.totalSpend > $1.totalSpend }
 
         // The month-over-month card: like-for-like windows, capped at the same day-of-month.
+        // Both windows are days of the rows grouped above (consolidated-95 #53).
         let todayYmd = session.today()
-        let momRows = try session.rows(
-            """
-            SELECT
-              COALESCE(pr.id, r.id)       AS recipient_id,
-              COALESCE(pr.name, r.name)   AS recipient_name,
-              to_char(t.date, 'YYYY-MM')  AS period,
-              t.date,
-              t.currency,
-              dec_sum(dec_abs(t.amount))  AS abs_amount
-            FROM transactions t
-            JOIN recipients r ON t.recipient_id = r.id
-            LEFT JOIN recipients pr ON r.primary_recipient_id = pr.id
-            WHERE dec_sign(t.amount) < 0
-              AND t.is_active = true
-              AND t.is_transfer = false
-              AND t.date >= add_months(date_trunc('month', ?), -1)
-              AND (
-                t.date >= date_trunc('month', ?)
-                OR t.date <= add_days(add_months(date_trunc('month', ?), -1),
-                                      date_diff_days(?, date_trunc('month', ?)))
-              )
-              \(excl.whereClause)
-              \(dateWhere)
-            GROUP BY COALESCE(pr.id, r.id), COALESCE(pr.name, r.name), to_char(t.date, 'YYYY-MM'), t.date, t.currency
-            """,
-            [.text(todayYmd), .text(todayYmd), .text(todayYmd), .text(todayYmd), .text(todayYmd)])
-        let momConverted = try convert(
-            session, rows: try momRows.map { row in
-                ConvertibleRow(
-                    amount: (try? PrecisionDecimal.from(try row.text("abs_amount")).toNumber) ?? 0,
-                    currency: AccountsArea.storedCurrencyCode(try row.text("currency")),
-                    date: String(try row.text("date").prefix(10)),
-                    count: 1,
-                    entityId: Int((try? row.int64("recipient_id")) ?? 0),  // lint:allow raw-id a pivot row's grouping key, not a stored entity id
-                    label: try row.text("recipient_name"),
-                    period: try row.text("period"))
-            }, target: target, tally: &tally)
-
-        let periodRow = try session.row(
-            """
-            SELECT to_char(?, 'YYYY-MM') AS current_period,
-                   to_char(add_months(?, -1), 'YYYY-MM') AS prev_period
-            """,
-            [.text(todayYmd), .text(todayYmd)])
-        guard let periodRow else {
-            throw SQLRowDecodingError(column: "current_period", problem: "the period query returned no row")
+        let monthStart = try CalendarDays.firstOfMonth(todayYmd, monthOffset: 0)
+        let previousStart = try CalendarDays.firstOfMonth(todayYmd, monthOffset: -1)
+        let previousEnd = try CalendarDays.adding(
+            CalendarDays.difference(from: monthStart, to: todayYmd), to: previousStart)
+        let momConverted = topConverted.filter { row in
+            row.date >= previousStart && (row.date >= monthStart || row.date <= previousEnd)
         }
-        let currentPeriod = try periodRow.text("current_period")
-        let prevPeriod = try periodRow.text("prev_period")
+        for row in momConverted where row.amountEur == nil { tally.note(row.currency, 1) }
+
+        let currentPeriod = String(monthStart.prefix(7))
+        let prevPeriod = String(previousStart.prefix(7))
 
         struct MomAgg {
             var name: String
@@ -186,9 +149,10 @@ extension AggregationsArea {
                 momAgg[rid] = MomAgg(name: row.label)
             }
             var agg = momAgg[rid]!  // lint:allow force-unwrap seeded in the nil check above
-            if row.period == currentPeriod {
+            let period = row.date.prefix(7)
+            if period == currentPeriod {
                 agg.current = try PrecisionDecimal(agg.current).plus(PrecisionDecimal(eur)).toNumber
-            } else if row.period == prevPeriod {
+            } else if period == prevPeriod {
                 agg.previous = try PrecisionDecimal(agg.previous).plus(PrecisionDecimal(eur)).toNumber
             }
             momAgg[rid] = agg

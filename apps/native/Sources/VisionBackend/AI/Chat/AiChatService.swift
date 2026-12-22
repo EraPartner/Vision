@@ -303,7 +303,11 @@ struct AiChatService {
         let activeModel = model ?? (conversation.model.isEmpty ? AiSettings.defaultModel : conversation.model)
 
         let history = try await database.run { session in
-            try AiChatRepository.getMessages(session, conversationId: conversation.id)
+            // A retry drops the rows after the question, so it cannot tell its window yet.
+            try retryLastTurn
+                ? AiChatRepository.getMessages(session, conversationId: conversation.id)
+                : AiChatRepository.getTurnHistory(
+                    session, conversationId: conversation.id, window: AiSettings.maxHistoryMessages)
         }
         var historyBeforeTurn = history
         var effectiveMessage = message

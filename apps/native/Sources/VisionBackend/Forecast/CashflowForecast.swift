@@ -66,6 +66,13 @@ enum CashflowForecast {
         var plannedCurrent: [DailyNet] = []
         var unconvertedCount = 0
         var unconvertedCurrencies: Set<String> = []
+
+        /// The four series as a memo key.
+        var key: String {
+            [history, currentActual, scheduledActual, plannedCurrent].map { series in
+                series.map { "\($0.date):\($0.net)" }.joined(separator: ",")
+            }.joined(separator: "|")
+        }
     }
 
     /// One grouped (date, currency) row of the four `getCashflowForecastData` queries.
@@ -208,7 +215,7 @@ enum CashflowForecast {
     }
 
     /// What `runForecastEngine` returns.
-    struct EngineOutput {
+    struct EngineOutput: Sendable {
         var actualDaily: [(date: String, net: Double?, cumulative: Double?)] = []
         var methods: [MethodResult] = []
         var planned: [DailyNet] = []

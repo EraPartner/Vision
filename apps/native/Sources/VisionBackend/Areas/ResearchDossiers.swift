@@ -327,6 +327,15 @@ enum ResearchDossiersArea {
     {
         let previousEvidence = previous?["evidence"]?.arrayValue ?? []
         var evidence = content["evidence"]?.arrayValue ?? []
+        // Citations of one document read it once (consolidated-95 #50).
+        var documents: [String: SQLRow?] = [:]
+        func document(_ id: String) throws -> SQLRow? {
+            if let known = documents[id] { return known }
+            let row = try session.row(
+                "SELECT id, title, version, content_sha256 FROM ai_research_documents WHERE id = ?", [.text(id)])
+            documents[id] = .some(row)
+            return row
+        }
         for index in evidence.indices {
             guard var item = evidence[index].objectValue,
                 var source = item["source"]?.objectValue,
@@ -339,14 +348,7 @@ enum ResearchDossiersArea {
                     && storedItem["source"] == .object(source)
             }
             if previouslySaved { continue }
-            guard
-                let document = try session.row(
-                    """
-                    SELECT id, title, version, content_sha256 FROM ai_research_documents
-                    WHERE id = ?
-                    """,
-                    [.text(documentId)])
-            else {
+            guard let document = try document(documentId) else {
                 throw sourceMismatch(
                     "Document source is unavailable; only an unchanged saved citation may be retained")
             }
@@ -627,11 +629,12 @@ enum ResearchDossiersArea {
         try session.write(
             """
             INSERT INTO research_dossier_versions (dossier_id, version, snapshot_json, created_at)
-            VALUES (?, ?, vision_jsonb(?), now())
+            VALUES (?, ?, ?, now())
             """,
+            // The update stored this content in its canonical form already (consolidated-95 #48).
             [
                 .text(id), .integer(Int64(try updated.integerId("version"))),
-                .text(WireValue.object(content).jsonText),
+                .text(try updated.text("content_json")),
             ])
         try replaceLinks(session, dossier: id, entries: entries)
         return try hydrate(session, updated)

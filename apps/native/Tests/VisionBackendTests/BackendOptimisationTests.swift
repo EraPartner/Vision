@@ -256,4 +256,273 @@ import VisionNativeCore
         #expect(listed.first?["p95_ms"] == .int(90))
         #expect(listed.first?["error_rate"] == .double(20))
     }
+
+    // MARK: - Net worth, pivots and the monthly summary
+
+    private static func json(_ value: JSONValue) throws -> [String: Any] {
+        try #require(try JSONSerialization.jsonObject(with: JSONEncoder().encode(value)) as? [String: Any])
+    }
+
+    /// Consolidated-95 #1: the chart and the table pages share one history until a write.
+    @Test func netWorthPagesShareOneHistoryUntilAWrite() async throws {
+        let live = try R4.Live([
+            R4.recipients, R4.account(1), R4.transaction(id: 1, date: "2026-01-05", amount: "100"),
+            R4.transaction(id: 2, date: "2026-01-07", amount: "-30"),
+        ])
+        let caches = BackendResponseCaches()
+        let page = PageParams(limit: IntegralDouble(value: 2), offset: IntegralDouble(value: 0))
+        func answer(_ page: PageParams?, cached: Bool) async throws -> JSONValue {
+            try await live.database.run { session in
+                try InfoFiguresArea.netWorth(session, target: "EUR", page: page, caches: cached ? caches : nil).data
+            }
+        }
+        #expect(try await answer(nil, cached: true) == answer(nil, cached: false))
+        #expect(try await answer(page, cached: true) == answer(page, cached: false))
+        let before = try await answer(page, cached: true)
+        _ = try await live.send(.delete, "/api/transactions/2")
+        #expect(try await answer(page, cached: true) == answer(page, cached: false))
+        #expect(try await answer(page, cached: true) != before)
+    }
+
+    /// Consolidated-95 #3: every level of a financial pivot answers as its own run over the source.
+    @Test func financialPivotLevelsMatchSeparateRuns() async throws {
+        let stamp = R4.stamp
+        func rate(_ currency: String, _ date: String, _ rate: String) -> String {
+            "INSERT INTO exchange_rates (currency_code, rate_to_eur, rate_date, is_latest, updated_at) VALUES"
+                + " ('\(currency)', vision_numeric('\(rate)', 20, 10), '\(date)', 0, \(stamp))"
+        }
+        let database = try Self.database(
+            [
+                rate("USD", "2026-01-01", "0.9"), rate("USD", "2026-01-02", "0.8"), rate("GBP", "2026-01-01", "1.2"),
+                rate("GBP", "2026-01-02", "1.1"), rate("JPY", "2026-01-02", "0.006"),
+            ], today: "2026-01-03")
+        let measure = "avg_rate_to_eur"
+        @Sendable func plan(_ groups: [String]) -> WireObject {
+            WireObject([
+                ("version", .int(1)), ("datasetId", .string("fx-history")),
+                ("fields", .array(groups.map(WireValue.string))), ("groups", .array(groups.map(WireValue.string))),
+                ("measures", .array([.string(measure)])), ("orderBy", .array([])), ("limit", .int(1000)),
+                (
+                    "filters",
+                    .array([
+                        .object(WireObject([
+                            ("fieldId", .string("currency")), ("operator", .string("neq")), ("value", .string("JPY")),
+                        ]))
+                    ])
+                ),
+            ])
+        }
+        try await database.run { session in
+            let result = try AnalysisPivot.execute(
+                session, plan: plan([]),
+                config: WireObject([
+                    ("rows", .array([.string("date")])), ("columns", .array([])), ("values", .array([.string(measure)])),
+                ]), requestId: "0f8fad5b-d9cb-469f-a165-70867728950e")
+            let levels = result["levels"]?.arrayValue ?? []
+            #expect(levels.count == 2)
+            for level in levels {
+                let groups = level.objectValue?["groups"]?.arrayValue?.compactMap(\.stringValue) ?? []
+                let alone = try AnalysisFinancialDatasets.execute(
+                    session, plan: plan(groups), requestId: "0f8fad5b-d9cb-469f-a165-70867728950e-0-0", offset: 0,
+                    limit: 1000)
+                let rows = (level.objectValue?["rows"]?.arrayValue ?? []).compactMap(\.objectValue)
+                let expected = (alone["rows"]?.arrayValue ?? []).compactMap(\.objectValue)
+                #expect(rows.count == expected.count && !rows.isEmpty)
+                for (row, other) in zip(rows, expected) {
+                    #expect(row[measure] == other[measure])
+                    #expect(groups.allSatisfy { row[$0] == other[$0] })
+                }
+            }
+        }
+    }
+
+    /// Consolidated-95 #45: the six-month summary leaves out older and future rows as before.
+    @Test func theMonthlySummaryKeepsItsSixMonths() async throws {
+        let dates = ["2024-12-31", "2025-07-31", "2025-08-01", "2025-12-31", "2026-01-31", "2026-02-01"]
+        let database = try Self.database(
+            [R4.recipients, R4.account(1)]
+                + dates.enumerated().map { R4.transaction(id: $0.offset + 1, date: $0.element, amount: "-10") },
+            today: "2026-01-15")
+        // The account scope takes the live query.
+        let data = try await database.run { session in
+            try AggregationsArea.monthlySummaryData(
+                session, target: "EUR", excludedCategoryIds: [], excludedRecipientIds: [], startDate: nil, endDate: nil,
+                allTime: false, accountIds: [1]).data
+        }
+        let months = (data["months"]?.arrayValue ?? []).compactMap(\.objectValue)
+        #expect(months.count == 6)
+        #expect(months.map { $0["transaction_count"]?.wireNumber ?? $0["transactionCount"]?.wireNumber } == [1, 0, 0, 0, 1, 1])
+    }
+
+    /// Consolidated-95 #53: the month comparison reads the same days as before: this month so far
+    /// (and later rows), and last month up to the same day.
+    @Test(arguments: [("2026-03-31", 40.0, 30.0), ("2026-03-15", 40.0, 10.0)])
+    func theMerchantComparisonKeepsItsWindows(today: String, current: Double, previous: Double) async throws {
+        let rows = [
+            ("2026-01-31", "-1"), ("2026-02-01", "-10"), ("2026-02-28", "-20"), ("2026-03-01", "-15"), ("2026-03-31", "-25"),
+        ]
+        let database = try Self.database(
+            [R4.recipients, R4.account(1)]
+                + rows.enumerated().map { R4.transaction(id: $0.offset + 1, date: $0.element.0, amount: $0.element.1) },
+            today: today)
+        let data = try await database.run { session in
+            try AggregationsArea.recipientInsightsData(
+                session, target: "EUR", excludedCategoryIds: [], excludedRecipientIds: [], startDate: nil, endDate: nil)
+        }
+        let comparison = (data["monthOverMonth"]?.arrayValue ?? []).first?.objectValue
+        #expect(comparison?["currentSpend"]?.wireNumber == current)
+        #expect(comparison?["previousSpend"]?.wireNumber == previous)
+    }
+
+    // MARK: - Research documents
+
+    /// Consolidated-95 #65: the compiled chain cleans as before: nested markup, entities in order,
+    /// and characters outside the basic plane.
+    @Test func htmlCleaningKeepsItsChain() {
+        let html = "<style a>p{}</STYLE><P>caf\u{E9} &amp;lt; \u{1F600}&nbsp;x</P><br/>1 &LT; 2 &gt; 0<script>if(a<b){}</script>$1\\n<h2>T</h2>"
+        #expect(AiResearchIngest.cleanHtml(html) == "  caf\u{E9} &lt; \u{1F600} x\n\n1 < 2 > 0 $1\\n T\n")
+        #expect(AiResearchIngest.cleanHtml("") == "")
+    }
+
+    /// Consolidated-95 #10 and #11: a repeated upload answers the stored document, a changed one
+    /// makes another, and the keyword search still finds the passages of both.
+    @Test func aRepeatedResearchUploadAnswersTheStoredDocument() async throws {
+        let database = try Self.database([], today: "2026-01-05")
+        let stack = AiChatStack(fetcher: ParityTests.StubFetcher(stubs: [:]))
+        func upload(_ text: String, source: String = " Notes ") async throws -> SQLRow {
+            try await AiResearchIngest.ingest(
+                database, stack: stack, title: "Notes", sourceName: source, mediaType: "text/plain",
+                buffer: Data(text.utf8))
+        }
+        let first = try await upload("Solar output rose in spring.")
+        let again = try await upload("Solar output rose in spring.")
+        #expect(try again.text("id") == first.text("id"))
+        let changed = try await upload("Solar output fell in autumn.")
+        #expect(try changed.text("id") != first.text("id"))
+        let found = try await database.run { session in
+            try AiResearchDocuments.keywordSearch(session, search: "solar", limit: 5)
+        }
+        #expect(found.count == 2)
+        #expect(found.allSatisfy { $0.score > 0 && $0.passage.embeddingVector == nil })
+    }
+
+    /// Consolidated-95 #9: a match and a rank of the same or of alternating documents read the
+    /// right document.
+    @Test func fullTextCallsReadTheirOwnDocument() throws {
+        let documents = ["red blue red", "blue green", "red", "", "caf\u{E9} red", "cafe\u{301} red"]
+        for query in ["red", "blue -green", "caf\u{E9}", "\"blue red\""] {
+            let parsed = try SQLFullText.websearchToTsquery(query)
+            for document in documents {
+                let vector = SQLFullText.toTsvector(document)
+                #expect(try SQLFullText.match(document, query) == SQLFullText.tsMatch(vector, parsed))
+                #expect(try SQLFullText.rank(document, query) == SQLFullText.tsRankCd(vector, parsed))
+            }
+        }
+    }
+
+    // MARK: - Counts, transfers and the bulk checks
+
+    /// Consolidated-95 #13 and #69: the count alone is the list's total, and the AI tools' page is
+    /// the list's page.
+    @Test func countsAndPagesMatchTheTransactionList() async throws {
+        let database = try Self.database(
+            [
+                R4.recipients, R4.account(1), R4.transaction(id: 1, date: "2026-01-05", amount: "-10"),
+                R4.transaction(id: 2, date: "2026-01-06", amount: "-20"),
+                R4.transaction(id: 3, date: "2026-01-07", amount: "-30", active: false),
+                "INSERT INTO categories (id, general, detail, name, path_name, updated_at) VALUES"
+                    + " (1, 'Food', 'Out', 'Out', 'Food:Out', \(R4.stamp))",
+                "UPDATE transactions SET category_id = 1 WHERE id = 2",
+            ], today: "2026-01-08")
+        try await database.run { session in
+            var query = TransactionsArea.ListQuery()
+            query.filters.active = true
+            query.limit = IntegralDouble(value: 1)
+            let counted = try TransactionsArea.uncategorisedCount(session, query)
+            #expect(counted == 1)
+            query.uncategorised = true
+            let listed = try TransactionsArea.uncategorisedWithCount(session, query).1
+            let countedAgain = try TransactionsArea.uncategorisedCount(session, query)
+            #expect(countedAgain == listed)
+            query.uncategorised = false
+            query.limit = IntegralDouble(value: 10)
+            let page = try TransactionsArea.page(session, query).map(\.id)
+            let rows = try TransactionsArea.allWithCount(session, query).0.map(\.id)
+            #expect(page == rows && page.count == 2)
+            let unread = try AnalysisMonitors.unreadCount(session)
+            #expect(unread == 0)
+        }
+    }
+
+    /// Consolidated-95 #47: one inflow pairs; two candidates, on either side, pair with none.
+    @Test func transferPairsStayMutuallyUnique() async throws {
+        let database = try Self.database(
+            [
+                R4.recipients, R4.account(1), R4.account(2), R4.account(3),
+                R4.transaction(id: 1, date: "2026-01-05", amount: "-10"),
+                R4.transaction(id: 2, date: "2026-01-06", amount: "10", account: 2),
+                R4.transaction(id: 3, date: "2026-01-05", amount: "-20"),
+                R4.transaction(id: 4, date: "2026-01-05", amount: "20", account: 2),
+                R4.transaction(id: 5, date: "2026-01-05", amount: "20", account: 3),
+                R4.transaction(id: 6, date: "2026-01-05", amount: "-30"),
+                R4.transaction(id: 7, date: "2026-01-05", amount: "-30", account: 3),
+                R4.transaction(id: 8, date: "2026-01-05", amount: "30", account: 2),
+            ], today: "2026-01-08")
+        let pairs = try await database.run { session in try TransferReconciliation.uniquePairs(session, windowDays: 3) }
+        #expect(pairs == [TransferReconciliation.Pair(outId: 1, inId: 2)])
+    }
+
+    /// Consolidated-95 #66: a closed account refuses the bulk change; open accounts,
+    /// rows without an account and unknown ids do not.
+    @Test func bulkChangesNeedOpenAccounts() async throws {
+        let database = try Self.database(
+            [
+                R4.recipients, R4.account(1), R4.account(2),
+                R4.transaction(id: 1, date: "2026-01-05", amount: "-10"),
+                R4.transaction(id: 2, date: "2026-01-05", amount: "-10", account: 2),
+                "UPDATE accounts SET is_active = 0 WHERE id = 2",
+                "INSERT INTO transactions (id, date, amount, currency, recipient_id, account_id, is_active, created_at,"
+                    + " updated_at) VALUES (4, '2026-01-05', vision_numeric('-1', 18, 4), 'EUR', 1, NULL, 1,"
+                    + " \(R4.stamp), \(R4.stamp))",
+            ], today: "2026-01-08")
+        try await database.run { session in
+            for allowed in [[], [1], [4], [1, 4, 77]] { try TransactionBulkArea.lockAccounts(session, allowed) }
+            for refused in [[2], [1, 2, 4]] {
+                #expect(throws: BackendHTTPError.self) { try TransactionBulkArea.lockAccounts(session, refused) }
+            }
+        }
+    }
+}
+
+@Suite("List-74 text and digest helpers")
+struct TextHelperOptimisationTests {
+    /// List-74 #2: the blocks searched for case variants hold every one of them.
+    @Test func casedBlocksCoverEveryCaseVariant() {
+        var missed: [UInt32] = []
+        for value in UInt32(0)...0x10FFFF {
+            guard let scalar = Unicode.Scalar(value) else { continue }
+            let changes = scalar.properties.lowercaseMapping != String(scalar) || scalar.properties.uppercaseMapping != String(scalar)
+            if changes, !RecipientText.casedBlocks.contains(where: { $0.contains(value) }) { missed.append(value) }
+        }
+        #expect(missed.isEmpty)
+    }
+
+    /// List-74 #16: the kept pattern follows the query's pattern and escape.
+    @Test func ilikeFollowsAChangingPattern() throws {
+        for (value, pattern, escape, expected) in [
+            ("ABC", "a%", "\\", true), ("ABC", "b%", "\\", false), ("A%C", "a!%c", "!", true), ("ABC", "a!%c", "!", false),
+            ("\u{C9}", "\u{E9}", "\\", false),
+        ] {
+            #expect(try SQLText.ilike(value, pattern, escape: escape) == expected)
+            let folded = try SQLText.foldedPattern(pattern, escape: escape)
+            #expect(try SQLText.ilike(value, folded: folded) == expected)
+        }
+    }
+
+    /// List-74 #47: the published FIPS 180-4 answers.
+    @Test func sha256MatchesTheStandard() {
+        #expect(SHA256Digest.hex([]) == "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855")
+        #expect(
+            SHA256Digest.hex(Array("abc".utf8)) == "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad")
+    }
 }

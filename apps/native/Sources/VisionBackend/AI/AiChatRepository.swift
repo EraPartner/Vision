@@ -199,6 +199,27 @@ enum AiChatRepository {
             [.text(conversationId)]).map(Message.init)
     }
 
+    /// `getMessages` for a chat turn: every row, but only the last `window` with their stored
+    /// tool payloads and replies. An older row keeps its role, tool name and question, which is
+    /// all a turn reads of it, so a long conversation does not parse every old tool result.
+    static func getTurnHistory(
+        _ session: BackendSession,
+        conversationId: String,  // lint:allow raw-id the router contract's own conversation id spelling
+        window: Int
+    ) throws -> [Message] {
+        try session.rows(
+            """
+            WITH recent AS (
+              SELECT id FROM ai_messages WHERE conversation_id = ?1 ORDER BY created_at DESC, id DESC LIMIT ?2)
+            SELECT id, conversation_id, role, tool_name, status, created_at,
+                   CASE WHEN role = 'user' OR id IN (SELECT id FROM recent) THEN content END AS content,
+                   CASE WHEN id IN (SELECT id FROM recent) THEN tool_args END AS tool_args,
+                   CASE WHEN id IN (SELECT id FROM recent) THEN tool_result END AS tool_result
+              FROM ai_messages WHERE conversation_id = ?1 ORDER BY created_at, id
+            """,
+            [.text(conversationId), .integer(Int64(max(0, window)))]).map(Message.init)
+    }
+
     /// `jsonb()` of the repository: a value stored as canonical jsonb text, null for nil.
     static func jsonbText(_ value: WireValue?) -> SQLValue {
         guard let value else { return .null }

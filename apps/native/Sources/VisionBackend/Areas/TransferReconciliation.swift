@@ -40,22 +40,22 @@ enum TransferReconciliation {
         let inId: Int  // lint:allow raw-id the pair SQL binds plain transaction row ids
     }
 
-    /// `listUniqueTransferPairs`: only mutually unique pairs.
+    /// `listUniqueTransferPairs`: only mutually unique pairs. One search per outflow finds the
+    /// inflow and that it is the only one (consolidated-95 #47).
     static func uniquePairs(_ session: BackendSession, windowDays: Int) throws -> [Pair] {
         try session.rows(
             """
             SELECT first_match.out_id AS out_id, b.id AS in_id
             FROM (
               SELECT a.id AS out_id,
-                     \(candidateCount("a", "b", windowDays)) AS n,
-                     (SELECT min(candidate.id)
+                     (SELECT CASE WHEN count(*) = 1 THEN min(candidate.id) END
                         FROM (SELECT b.id FROM transactions b WHERE \(candidate("a", "b", windowDays)) LIMIT 2) candidate
                      ) AS in_id
               FROM transactions a
               WHERE \(openRow("a")) AND dec_sign(a.amount) < 0
             ) first_match
             JOIN transactions b ON b.id = first_match.in_id
-            WHERE first_match.n = 1 AND \(candidateCount("b", "reverse_out", windowDays)) = 1
+            WHERE \(candidateCount("b", "reverse_out", windowDays)) = 1
             """
         ).map { Pair(outId: try $0.integerId("out_id"), inId: try $0.integerId("in_id")) }
     }

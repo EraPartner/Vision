@@ -306,6 +306,30 @@ import VisionNativeCore
         #expect(await ExchangeRatesArea.refresh(database: database, fetcher: working))
     }
 
+    /// Answers after a moment, so that callers overlap, and counts the requests.
+    private actor CountingFetcher: ProviderFetching {
+        private(set) var requests = 0
+        func get(_ url: URL, timeout: TimeInterval) async throws -> ProviderResponse {
+            requests += 1
+            try await Task.sleep(for: .milliseconds(150))
+            return ProviderResponse(status: 200, body: Data("<Cube currency='USD' rate='1.08'/>".utf8))
+        }
+    }
+
+    /// List-74 #38: callers that overlap share one refresh; the next one asks again.
+    @Test func overlappingRefreshesShareOneRequest() async throws {
+        let database = try Self.database([])
+        let fetcher = CountingFetcher()
+        let stored = await withTaskGroup(of: Bool.self) { group in
+            for _ in 0..<5 { group.addTask { await ExchangeRatesArea.refresh(database: database, fetcher: fetcher) } }
+            return await group.reduce(into: []) { $0.append($1) }
+        }
+        #expect(stored == [true, true, true, true, true])
+        #expect(await fetcher.requests == 2)
+        #expect(await ExchangeRatesArea.refresh(database: database, fetcher: fetcher))
+        #expect(await fetcher.requests == 4)
+    }
+
     /// Finding 22: the Swift backend computes "today" in the zone the Bun backend runs with.
     @Test func theInProcessDatabaseFollowsTheBackendZone() async throws {
         let brussels = try #require(TimeZone(identifier: "Europe/Brussels"))

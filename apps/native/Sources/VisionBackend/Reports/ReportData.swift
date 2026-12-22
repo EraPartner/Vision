@@ -167,7 +167,8 @@ enum ReportData {
                     excludedRecipientIds: excludedRecipientIds, startDate: startDate, endDate: endDate)) : .null
         data["banks"] =
             want("banks")
-            ? envelopeData(try AggregationsArea.bankBalances(session, request: request("getBankBalances"))) : .null
+            ? envelopeData(try AggregationsArea.bankBalances(
+                    session, request: request("getBankBalances"), includeHistory: false)) : .null
         data["averages"] =
             want("averages")
             ? envelopeData(try AggregationsArea.averageVsCurrent(session, request: request("getAverageVsCurrent")))
@@ -412,7 +413,7 @@ enum ReportData {
         }
         var breakdown: [WireObject]?
         if needs("portfolioExecutiveSummary", "portfolioAllocation", "topHoldings", "assetClassDetail") {
-            let live = try PortfolioSummaryResponse.build(session, target: currency)
+            let live = try PortfolioSummaryResponse.build(session, target: currency, figuresOnly: true)
             breakdown = InfoFiguresArea.breakdownSummary(live).compactMap { toWireValue($0).objectValue }.map(normalizedBreakdown)
         }
         var dividends: WireObject?

@@ -84,7 +84,7 @@ enum AiToolsPortfolio {
         let build: @Sendable (BackendSession) throws -> PortfolioSummaryResponse.Result = { session in
             try PortfolioSummaryResponse.build(
                 session, target: currency, activeInvestmentsOnly: activeInvestmentsOnly,
-                throughDate: throughDate)
+                throughDate: throughDate, figuresOnly: true)
         }
         let result: PortfolioSummaryResponse.Result
         if let cache {

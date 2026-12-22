@@ -113,6 +113,19 @@ enum BelgianTaxDashboard {
         return try terms.reduce(PrecisionDecimal.zero) { try $0.plus(PrecisionDecimal($1)) }.toNumber
     }
 
+    /// The income categories a household's profile picks.
+    private static func incomeCategories(_ household: WireValue?) throws -> Set<Double> {
+        let profile = try HouseholdMigration.project(
+            object(household), jointFiling: HouseholdTaxSettings.filesJointly)
+        return Set((profile["taxIncomeCategoryIds"]?.arrayValue ?? []).map(\.wireNumber))
+    }
+
+    /// Whether `build` reads the category pivot: only for the year's or the live income
+    /// categories.
+    static func readsPivot(overview: WireObject) throws -> Bool {
+        try !incomeCategories(overview["household"]).isEmpty || !incomeCategories(overview["liveHousehold"]).isEmpty
+    }
+
     /// `buildTaxDashboard(overview, months, pivot, investments, convert, currency,
     /// monthlyUnconverted)`.
     static func build(
@@ -206,9 +219,8 @@ enum BelgianTaxDashboard {
                     jointFiling: HouseholdTaxSettings.filesJointly)
             }
             next["taxYear"] = .number(year)
-            let model = TaxHousehold(next)
-            let calculation = try BelgianTaxCalculation.json(HouseholdTax.compute(model), model)
-            return calculation.objectValue?["totalPIT"]?.wireNumber ?? 0
+            let result = try HouseholdTax.compute(TaxHousehold(next))
+            return TaxJSON.number(BelgianTaxCalculation.totalPIT(result)).wireNumber ?? 0
         }
 
         let monthly = stableSorted(
@@ -329,15 +341,30 @@ enum BelgianTaxDashboard {
             })
         years.formUnion(transactionYears)
         let liveYear = overview["liveYear"]?.wireNumber ?? 0
+        // The live household's calculation, which the overview of the live year already holds
+        // unless it is a frozen filing (consolidated-95 #91).
+        let liveCalculation: WireValue
+        if !overview.flag("isHistorical"), overview["calculationSource"] == .string("computed"),
+            let calculated = overview["calculation"]
+        {
+            liveCalculation = calculated
+        } else {
+            let model = TaxHousehold(object(overview["liveHousehold"]))
+            liveCalculation = try BelgianTaxCalculation.json(HouseholdTax.compute(model), model)
+        }
         let yearCalculations: [WireValue] = try years
             .sorted { $0 > $1 }
             .map { year -> WireValue in
                 let meta = metadataFor(year)
-                let household = householdForYear(year)
-                let model = TaxHousehold(household)
-                let frozen = meta["frozenCalculation"]
-                let calculation =
-                    try frozen ?? BelgianTaxCalculation.json(HouseholdTax.compute(model), model)
+                let calculation: WireValue
+                if let frozen = meta["frozenCalculation"] {
+                    calculation = frozen
+                } else if year == liveYear {
+                    calculation = liveCalculation
+                } else {
+                    let model = TaxHousehold(householdForYear(year))
+                    calculation = try BelgianTaxCalculation.json(HouseholdTax.compute(model), model)
+                }
                 return .object(
                     WireObject([
                         ("year", TaxJSON.number(year)),
@@ -408,9 +435,6 @@ enum BelgianTaxDashboard {
                 row("finalTax", "total") { partnerNumber($0, ["totalPIT"]) },
             ]
         let hasStatsData = monthly.contains { $0.income > 0 }
-        let liveCalculation = try BelgianTaxCalculation.json(
-            HouseholdTax.compute(TaxHousehold(object(overview["liveHousehold"]))),
-            TaxHousehold(object(overview["liveHousehold"])))
         let marginalRate = liveCalculation.objectValue?["marginalRate"]?.wireNumber ?? 0
 
         let incomeSource: (count: Double, currencies: [String])

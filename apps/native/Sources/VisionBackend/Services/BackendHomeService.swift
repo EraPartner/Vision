@@ -84,7 +84,7 @@ public struct BackendHomeService: Sendable, HomeService {
                 mcPaths: 500,
                 mcPercentiles: [25, 75],
                 includeBacktest: includeBacktest)
-            return try ForecastRoutesArea.rolling(session, options: rolling).data
+            return try ForecastRoutesArea.rolling(session, options: rolling, caches: caches).data
                 .decode(AggregationEnvelope<InsightForecast>.self).data
         }
     }
@@ -110,8 +110,7 @@ public struct BackendHomeService: Sendable, HomeService {
             var query = TransactionsArea.ListQuery()
             query.filters.active = true
             query.uncategorised = true
-            query.limit = IntegralDouble(value: 1)
-            return try TransactionsArea.list(session, query).data.decode(OpenAPI.TransactionList.self).total
+            return try TransactionsArea.uncategorisedCount(session, query)
         }
     }
 
@@ -128,7 +127,7 @@ public struct BackendHomeService: Sendable, HomeService {
 
     public func homeAccounts() async throws -> [OpenAPI.Account] {
         try await call { session in
-            let page = try AccountsArea.list(session, active: QueryInput.activeOrAll("all"), page: nil)
+            let page = try AccountsArea.list(session, active: QueryInput.activeOrAll("all"), page: nil, caches: caches)
             return try Self.items(of: page).decode([OpenAPI.Account].self)
         }
     }
@@ -168,7 +167,7 @@ public struct BackendHomeService: Sendable, HomeService {
 
     public func homeAccountTotals(currency: CurrencyCode) async throws -> OpenAPI.AccountTotals? {
         try await call { session in
-            return try AccountsArea.accountTotals(session, target: currency.rawValue).data
+            return try AccountsArea.accountTotals(session, target: currency.rawValue, caches: caches).data
                 .decode(OpenAPI.AccountTotals.self)
         }
     }

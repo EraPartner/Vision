@@ -72,8 +72,11 @@ enum InfoFiguresArea {
         _ session: BackendSession, target: String, all: Bool, caches: BackendResponseCaches? = nil
     ) throws -> HandlerResult {
         let build = { () throws -> HandlerResult in
-            HandlerResult(data: .object(try PortfolioSummaryResponse.build(
-                session, target: target, activeInvestmentsOnly: !all, includeArchivedPresentation: all).json))
+            let summary = try !all && caches != nil
+                ? PortfolioSummaryResponse.active(session, target: target, caches: caches)
+                : PortfolioSummaryResponse.build(
+                    session, target: target, activeInvestmentsOnly: !all, includeArchivedPresentation: all)
+            return HandlerResult(data: .object(summary.json))
         }
         guard let caches else { return try build() }
         return try caches.portfolioSummary.resolve(
@@ -175,7 +178,7 @@ enum InfoFiguresArea {
                 return .object(row)
             }
 
-            let live = try PortfolioSummaryResponse.build(session, target: target)
+            let live = try PortfolioSummaryResponse.active(session, target: target, caches: caches)
             var metricsJSON: JSONValue = .null
             if var snapshotMetrics {
                 for key in ["totalPortfolioValue", "totalInvested", "totalGainLoss", "totalReturnPct"] {
@@ -363,7 +366,7 @@ enum InfoFiguresArea {
     ) throws -> HandlerResult {
         // `resolveLivePortfolioValue`: a failing summary leaves the stored value.
         let build = { () throws -> [String: JSONValue] in
-            let live = try? PortfolioSummaryResponse.build(session, target: target)
+            let live = try? PortfolioSummaryResponse.active(session, target: target, caches: caches)
             return try NetWorthSeries.build(session, target: target, liveInvestments: live?.totalPortfolioValue)
         }
         let data: [String: JSONValue]
@@ -403,7 +406,7 @@ enum InfoFiguresArea {
     static func netWorthByAccount(_ session: BackendSession, target: String) throws -> HandlerResult {  // lint:allow raw-currency the normalized target currency of the route
         let listed = try AccountsArea.list(session, active: nil, page: nil)
         let accounts = listed.data["items"]?.arrayValue ?? []
-        let summary = try PortfolioSummaryResponse.build(session, target: target)
+        let summary = try PortfolioSummaryResponse.build(session, target: target, figuresOnly: true)
         let rates = try AccountsArea.latestRatesToEur(session)
 
         var accountsById: [Int: [String: JSONValue]] = [:]  // lint:allow raw-id account ids of the response rows

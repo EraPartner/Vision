@@ -961,9 +961,10 @@ enum PortfolioImportReconciliationArea {
                 feeUnits: replaced.feeUnits)
         }
         var proposedActions: [(action: PlanAction, row: ReconciliationSourceRow)] = []
+        let rowByID = Dictionary(rows.map { ($0.id.rawValue, $0) }, uniquingKeysWith: { first, _ in first })
         for action in result.plan.actions
         where [.insert, .transfer, .adjustment].contains(action.action) {
-            guard let row = rows.first(where: { $0.id.rawValue == action.rowID.rawValue }) else {
+            guard let row = rowByID[action.rowID.rawValue] else {
                 throw RequiredValueError(
                     message: "insert, transfer and adjustment actions come from these matched rows")
             }

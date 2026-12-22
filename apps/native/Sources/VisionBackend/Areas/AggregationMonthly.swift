@@ -216,6 +216,9 @@ extension AggregationsArea {
           LEFT JOIN recipients r ON t.recipient_id = r.id
           LEFT JOIN recipients pr ON r.primary_recipient_id = pr.id
           WHERE t.is_active = 1
+          -- Only the listed months are read below (consolidated-95 #45).
+          AND t.date >= (SELECT first_month FROM bounds)
+          AND t.date < (SELECT add_months(last_month, 1) FROM bounds)
           \(includeTransfers ? "" : "AND t.is_transfer = 0")
           \(excl.whereClause)
           \(transactionFilters)

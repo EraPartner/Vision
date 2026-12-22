@@ -165,6 +165,11 @@ enum HouseholdTaxSettings {
     /// `filesJointly` on a household's JSON.
     static func filesJointly(_ household: WireObject) -> Bool { HouseholdAssessment.filesJointly(TaxHousehold(household)) }
 
+    /// The settings `overview` reads.
+    static let overviewKeys = [
+        "belgian_tax_profile", "belgian_tax_profile_snapshots_v1", householdKey, snapshotsKey, snapshotMetaKey,
+    ]
+
     /// `buildTaxOverview(settings, expected, requestedYear)`.
     static func overview(settings: WireObject, expected: WireObject, requestedYear: Double?) throws -> WireValue {
         func record(_ value: WireValue?) -> WireObject { value?.objectValue ?? WireObject() }

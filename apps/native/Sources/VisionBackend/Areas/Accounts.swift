@@ -233,9 +233,21 @@ enum AccountsArea {
             """, arguments)
     }
 
+    /// Every account's row, which the list and the totals of one screen share while nothing is
+    /// written (consolidated-95 #51).
+    static func allRows(_ session: BackendSession, caches: BackendResponseCaches?) throws -> [SQLRow] {
+        guard let caches else { return try getAllRows(session, active: nil, page: nil) }
+        return try caches.accountRows.resolve(
+            key: session.today(), ttlMs: 60_000, nowMs: session.currentInstant().ms, stamp: session.changeStamp()
+        ) { try getAllRows(session, active: nil, page: nil) }
+    }
+
     /// `accountRepository.getAll` then `accountService.list`.
-    static func list(_ session: BackendSession, active: Bool?, page: PageParams?) throws -> HandlerResult {
-        let rows = try getAllRows(session, active: active, page: page)
+    static func list(
+        _ session: BackendSession, active: Bool?, page: PageParams?, caches: BackendResponseCaches? = nil
+    ) throws -> HandlerResult {
+        let rows = active == nil && page == nil
+            ? try allRows(session, caches: caches) : try getAllRows(session, active: active, page: page)
         let rates = try latestRatesToEur(session)
         let items = try rows.map { try listItem($0, rates: rates) }
         let total: Int
@@ -320,8 +332,11 @@ enum AccountsArea {
     /// `holdingsByAccount`: the position value per account from the canonical portfolio summary
     /// (`getPortfolioSummary(target)` through the shared Bun cache; here every request computes
     /// it), or nil when the summary cannot be computed — `holdings_unavailable`.
-    static func totalsHoldings(_ session: BackendSession, target: String) throws -> [Int: PrecisionDecimal]? {  // lint:allow raw-currency the normalized display currency
-        guard let summary = try? PortfolioSummaryResponse.build(session, target: target) else { return nil }
+    static func totalsHoldings(
+        _ session: BackendSession, target: String, caches: BackendResponseCaches?  // lint:allow raw-currency the normalized display currency
+    ) throws -> [Int: PrecisionDecimal]? {
+        guard let summary = try? PortfolioSummaryResponse.active(session, target: target, caches: caches)
+        else { return nil }
         var values: [Int: PrecisionDecimal] = [:]
         for row in summary.byAccount {
             guard let accountId = totalNumber(row["account_id"]),
@@ -353,10 +368,12 @@ enum AccountsArea {
 
     /// The totals over a typed target currency (ADR-275): the route parses the query, the
     /// native service passes the code.
-    static func accountTotals(_ session: BackendSession, target: String) throws -> HandlerResult {
+    static func accountTotals(
+        _ session: BackendSession, target: String, caches: BackendResponseCaches? = nil
+    ) throws -> HandlerResult {
         let rates = try latestRatesToEur(session)
         var accounts: [TotalsAccount] = []
-        for row in try getAllRows(session, active: nil, page: nil) {
+        for row in try allRows(session, caches: caches) {
             let account = try AccountRow(row)
             let parts = try balanceParts(try row.optionalText("balance_parts"))
             var amounts: [PrecisionDecimal] = []
@@ -377,7 +394,7 @@ enum AccountsArea {
         }
 
         let holdings = accounts.contains { portfolioTypes.contains($0.type) }
-            ? try totalsHoldings(session, target: target)
+            ? try totalsHoldings(session, target: target, caches: caches)
             : [:]
 
         var groups: [String: JSONValue] = [:]

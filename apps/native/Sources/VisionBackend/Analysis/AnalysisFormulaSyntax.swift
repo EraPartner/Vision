@@ -110,10 +110,7 @@ enum FormulaFunction: String, Sendable {
     }
 
     var isFinancial: Bool {
-        switch self {
-        case .netPresentValue, .presentValue, .futureValue, .payment: return true
-        default: return false
-        }
+        self == .netPresentValue || self == .presentValue || self == .futureValue || self == .payment
     }
 }
 
@@ -127,6 +124,36 @@ indirect enum FormulaExpression: Equatable, Sendable {
     case call(FormulaFunction, [FormulaExpression])
     case unary(negate: Bool, FormulaExpression)
     case binary(FormulaOperator, FormulaExpression, FormulaExpression)
+
+    /// Every name the expression reads.
+    var references: [String] {
+        switch self {
+        case .decimal, .string, .boolean, .null: return []
+        case .reference(let name): return [name]
+        case .call(_, let arguments): return arguments.flatMap(\.references)
+        case .unary(_, let value): return value.references
+        case .binary(_, let left, let right): return left.references + right.references
+        }
+    }
+
+    /// Equal with equal text: `==` also equates two spellings of one accented letter, which a
+    /// formula can tell apart.
+    static func sameText(_ a: FormulaExpression, _ b: FormulaExpression) -> Bool {
+        switch (a, b) {
+        case (.string(let left), .string(let right)), (.reference(let left), .reference(let right)):
+            return left.utf8.elementsEqual(right.utf8)
+        case (.call(let left, let leftArguments), .call(let right, let rightArguments)):
+            return left == right && leftArguments.count == rightArguments.count
+                && zip(leftArguments, rightArguments).allSatisfy { sameText($0, $1) }
+        case (.unary(let left, let leftValue), .unary(let right, let rightValue)):
+            return left == right && sameText(leftValue, rightValue)
+        case (.binary(let left, let leftFirst, let leftSecond), .binary(let right, let rightFirst, let rightSecond)):
+            return left == right && sameText(leftFirst, rightFirst) && sameText(leftSecond, rightSecond)
+        case (.decimal, _), (.boolean, _), (.null, _), (.string, _), (.reference, _), (.call, _), (.unary, _), (.binary, _):
+            // Different kinds never compare equal; numbers, flags and null hold no text.
+            return a == b
+        }
+    }
 }
 
 /// The tokenizer and recursive-descent parser of `analysisFormulaEngine.ts`.

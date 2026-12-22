@@ -105,25 +105,34 @@ You cannot modify data. You cannot send transactions. You cannot reach the inter
         return String(value.prefix(limit - 1)) + "…"
     }
 
-    /// `summarizedValue`.
-    static func summarizedValue(_ value: WireValue, _ previewChars: Int) -> WireValue {
-        let text = jsonText(value)
-        return .object(WireObject([
-            ("truncated", .bool(true)),
-            ("originalCharacters", .int(text.count)),
-            ("preview", .string(truncateText(text, previewChars))),
-        ]))
+    /// `summarizedValue`, serialized once for every preview length the search tries.
+    struct SummarizedValue: Sendable {
+        private let text: String
+        private let count: Int
+
+        init(_ value: WireValue) {
+            text = jsonText(value)
+            count = text.count
+        }
+
+        func callAsFunction(_ previewChars: Int) -> WireValue {
+            .object(WireObject([
+                ("truncated", .bool(true)),
+                ("originalCharacters", .int(count)),
+                ("preview", .string(count <= previewChars ? text : truncateText(text, previewChars))),
+            ]))
+        }
     }
 
     /// `fitJsonPreviews`: the largest equal preview allowance whose JSON stays within the
     /// limit, binary-searched as the TypeScript does.
     static func fitJsonPreviews(
-        _ build: @Sendable (Int) -> WireValue, _ limit: Int
+        _ build: (Int) -> WireValue, _ limit: Int
     ) -> String? {
-        if jsonText(build(0)).count > limit { return nil }
+        var best = jsonText(build(0))
+        if best.count > limit { return nil }
         var low = 0
         var high = limit
-        var best = jsonText(build(0))
         while low <= high {
             let middle = (low + high) / 2
             let candidate = jsonText(build(middle))
@@ -144,29 +153,22 @@ You cannot modify data. You cannot send transactions. You cannot reach the inter
         let hasMeta = result.has("meta")
         let hasError = result.has("error")
         let hasOk = result.has("ok")
-        @Sendable func envelope(previewChars: Int, summarize: Bool) -> WireValue {
+        func envelope(_ field: (String) -> WireValue) -> WireValue {
             var object = WireObject()
             if hasOk { object["ok"] = result["ok"] ?? .null }
-            if hasMeta {
-                object["meta"] = summarize
-                    ? summarizedValue(result["meta"] ?? .null, previewChars) : result["meta"] ?? .null
-            }
-            if hasError {
-                object["error"] = summarize
-                    ? summarizedValue(result["error"] ?? .null, previewChars) : result["error"] ?? .null
-            }
-            if hasData {
-                object["data"] = summarize
-                    ? summarizedValue(result["data"] ?? .null, previewChars) : result["data"] ?? .null
-            } else {
-                object["truncated"] = .bool(true)
-            }
+            if hasMeta { object["meta"] = field("meta") }
+            if hasError { object["error"] = field("error") }
+            if hasData { object["data"] = field("data") } else { object["truncated"] = .bool(true) }
             return .object(object)
         }
-        if let full = fitJsonPreviews({ envelope(previewChars: $0, summarize: false) }, limit) {
-            return full
-        }
-        if let summarized = fitJsonPreviews({ envelope(previewChars: $0, summarize: true) }, limit) {
+        // The full values do not depend on a preview length, so they are serialized once.
+        let full = jsonText(envelope { result[$0] ?? .null })
+        if full.count <= limit { return full }
+        let summaries = Dictionary(
+            uniqueKeysWithValues: ["meta", "error", "data"].filter(result.has).map { key in
+                (key, SummarizedValue(result[key] ?? .null))
+            })
+        if let summarized = fitJsonPreviews({ length in envelope { summaries[$0]?(length) ?? .null } }, limit) {
             return summarized
         }
         var markers = WireObject()
@@ -259,7 +261,8 @@ You cannot modify data. You cannot send transactions. You cannot reach the inter
             return bounded
         }
 
-        if let generic = fitJsonPreviews({ summarizedValue(payload, $0) }, limit) {
+        let summary = SummarizedValue(payload)
+        if let generic = fitJsonPreviews({ summary($0) }, limit) {
             return generic
         }
         if limit >= 18 { return "{\"truncated\":true}" }

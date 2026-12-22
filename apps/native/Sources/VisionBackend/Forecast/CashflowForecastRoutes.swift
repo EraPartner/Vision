@@ -126,6 +126,11 @@ extension CashflowForecast {
         return inputs
     }
 
+    /// The accuracy rows as a memo key.
+    private static func accuracyText(_ accuracy: [ForecastEnsemble.Accuracy]) -> String {
+        accuracy.map { "\($0.method):\($0.rmse ?? 0):\($0.sampleDays ?? 0)" }.joined(separator: ",")
+    }
+
     /// `getCashflowForecastData(historyMonths, exclusions, targetCurrency)`.
     private static func loadMonthInputs(
         _ session: BackendSession, options: MonthOptions, includeTransfers: Bool, today: String
@@ -451,12 +456,8 @@ extension CashflowForecast {
         // The payload memo (`payloadMemo` of forecast/index.ts, ADR-273): the key covers every
         // loaded input, so a write that changes the forecast misses it. The memo skips only the
         // simulation; the database cache write below still runs on a hit, as it does in Bun.
-        let historyKey = inputs.history.map { "\($0.date):\($0.net)" }.joined(separator: ",")
-        let currentKey = inputs.currentActual.map { "\($0.date):\($0.net)" }.joined(separator: ",")
-        let scheduledKey = inputs.scheduledActual.map { "\($0.date):\($0.net)" }.joined(separator: ",")
-        let plannedKey = inputs.plannedCurrent.map { "\($0.date):\($0.net)" }.joined(separator: ",")
-        let seriesKey = [historyKey, currentKey, scheduledKey, plannedKey].joined(separator: "|")
-        let accuracyKey = accuracy.map { "\($0.method):\($0.rmse ?? 0):\($0.sampleDays ?? 0)" }.joined(separator: ",")
+        let seriesKey = inputs.key
+        let accuracyKey = accuracyText(accuracy)
         let unconvertedKey = "\(inputs.unconvertedCount)|" + inputs.unconvertedCurrencies.sorted().joined(separator: ",")
         let parametersKey = "\(options.userId)|\(hash)|\(yyyymm)|\(todayDay)"
         let monteCarloKey = "\(options.mcPaths)|" + options.mcPercentiles.map { "\($0)" }.joined(separator: ",")
@@ -574,7 +575,7 @@ extension CashflowForecast {
     /// `computeCashflowForecastRolling`: past `daysBack` days of actuals plus `daysForward`
     /// days of projection on one continuous date axis.
     static func computeRolling(
-        _ session: BackendSession, options: RollingOptions
+        _ session: BackendSession, options: RollingOptions, caches: BackendResponseCaches? = nil
     ) throws -> (payload: WireObject, source: String, computedAt: String?) {
         let todayIso = session.today()
         var all: [String] = []
@@ -607,12 +608,23 @@ extension CashflowForecast {
             "\(options.userId)|\(todayIso)|\(options.daysBack)|\(options.daysForward)|\(hash)"))
 
         let accuracy = try latestAccuracy(session, userId: options.userId)
-        let engine = try runEngineOptions(
-            history: inputs.history, currentActual: inputs.currentActual,
-            scheduledActual: inputs.scheduledActual, plannedCurrent: inputs.plannedCurrent,
-            all: all, future: future, todayIndex: todayIndex,
-            includePlanned: options.includePlanned, mcPaths: options.mcPaths,
-            mcPercentiles: options.mcPercentiles, seed: seed, accuracy: accuracy)
+        let runEngine = {
+            try runEngineOptions(
+                history: inputs.history, currentActual: inputs.currentActual,
+                scheduledActual: inputs.scheduledActual, plannedCurrent: inputs.plannedCurrent,
+                all: all, future: future, todayIndex: todayIndex,
+                includePlanned: options.includePlanned, mcPaths: options.mcPaths,
+                mcPercentiles: options.mcPercentiles, seed: seed, accuracy: accuracy)
+        }
+        // The key covers every argument; the seed comes from the user, the day, the window and
+        // the filter hash.
+        let engine =
+            try caches?.rollingForecastEngine.resolve(
+                key: [
+                    inputs.key, accuracyText(accuracy), options.userId, hash, todayIso,
+                    "\(options.daysBack)|\(options.daysForward)|\(options.includePlanned)|\(options.mcPaths)|\(options.mcPercentiles)",
+                ].joined(separator: "|"),
+                ttlMs: nil, nowMs: session.currentInstant().ms, stamp: nil, runEngine) ?? runEngine()
 
         var diagnostics: WireObject? = nil
         if options.includeBacktest {

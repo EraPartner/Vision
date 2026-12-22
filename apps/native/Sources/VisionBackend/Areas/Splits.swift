@@ -283,7 +283,8 @@ enum SplitsArea {
         }
         // A recipient whose only open splits lack a rate still owes money: keep the row
         // (with zero converted figures) after the convertible ones.
-        for (offset, id) in order.enumerated() where !projected.contains(where: { $0.recipientId == id }) {
+        let converted = Set(projected.map(\.recipientId))
+        for (offset, id) in order.enumerated() where !converted.contains(id) {
             let entry = recipients[offset]
             guard entry.unconvertedCount > 0 else { continue }
             projected.append((

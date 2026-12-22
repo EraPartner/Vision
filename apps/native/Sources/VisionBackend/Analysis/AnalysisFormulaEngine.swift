@@ -251,8 +251,32 @@ enum AnalysisFormulaEngine {
         let value: FormulaValue
     }
 
+    /// The aggregates one formula already computed whose value is the same for every row it runs
+    /// on, so a row formula's `SUM(x)` reads the column once (consolidated-95 #24).
+    private final class SharedAggregates {
+        private var entries: [(call: FormulaExpression, result: Result<FormulaValue, any Error>)] = []
+        private var varying: [FormulaExpression] = []
+
+        func result(of call: FormulaExpression) -> Result<FormulaValue, any Error>? {
+            entries.first { FormulaExpression.sameText($0.call, call) }?.result
+        }
+
+        func isVarying(_ call: FormulaExpression) -> Bool {
+            varying.contains { FormulaExpression.sameText($0, call) }
+        }
+
+        func store(_ call: FormulaExpression, _ result: Result<FormulaValue, any Error>) {
+            entries.append((call, result))
+        }
+
+        func markVarying(_ call: FormulaExpression) { varying.append(call) }
+    }
+
     private struct Run {
         let request: AnalysisFormulaRequest
+        /// The running formula's name and its shared aggregates.
+        private var running = ""
+        private var shared = SharedAggregates()
         /// `calculatedRows`: the rows with the formulas computed so far.
         var rows: [WireObject]
         var summaries = WireObject()
@@ -572,7 +596,56 @@ enum AnalysisFormulaEngine {
             try entries.compactMap { try FormulaSemantics.decimal($0.value) }
         }
 
+        /// Whether an aggregate has one value for the whole of the running formula: nothing it
+        /// reads belongs to the row the formula is computing, or is a cell the formula itself
+        /// writes as it goes from row to row.
+        private func isShared(_ function: FormulaFunction, _ arguments: [FormulaExpression]) -> Bool {
+            if running == Key.currency || running == Key.investment { return false }
+            if units.values.contains(where: {
+                $0[.currencyColumn]?.wireString == running || $0[.instrumentColumn]?.wireString == running
+            }) { return false }
+            let declared = request.columns.map { $0[Key.unit] } + request.assumptionUnits.entries.map { $0.1 }
+            let cells = [FormulaUnit.Field.currencyColumn.rawValue, FormulaUnit.Field.instrumentColumn.rawValue]
+            for unit in declared {
+                guard let fields = unit?.objectValue else { continue }
+                if cells.contains(where: { fields[$0]?.wireString == running }) { return false }
+            }
+            for (index, argument) in arguments.enumerated() {
+                // The operator and the value of COUNTIF and SUMIF are read on the formula's own row.
+                let ownRow = (function == .countIf || function == .sumIf) && (index == 1 || index == 2)
+                for name in argument.references where !name.hasPrefix(Prefix.assumption) {
+                    if ownRow { return false }
+                    var key = name
+                    if name.hasPrefix(Prefix.formula) {
+                        key = String(name.dropFirst(Prefix.formula.count))
+                        // A formula without its own cell on a row is read from the computing row.
+                        if rows.contains(where: { $0[key] == nil }) { return false }
+                    } else if name.hasPrefix(Prefix.row) {
+                        key = String(name.dropFirst(Prefix.row.count))
+                    }
+                    if key == running { return false }
+                }
+            }
+            return true
+        }
+
         private func call(_ function: FormulaFunction, _ arguments: [FormulaExpression], _ frame: Frame) throws
+            -> FormulaValue
+        {
+            guard function.isAggregate else { return try compute(function, arguments, frame) }
+            let call = FormulaExpression.call(function, arguments)
+            if let known = shared.result(of: call) { return try known.get() }
+            if shared.isVarying(call) { return try compute(function, arguments, frame) }
+            guard isShared(function, arguments) else {
+                shared.markVarying(call)
+                return try compute(function, arguments, frame)
+            }
+            let result = Result<FormulaValue, any Error> { try compute(function, arguments, frame) }
+            shared.store(call, result)
+            return try result.get()
+        }
+
+        private func compute(_ function: FormulaFunction, _ arguments: [FormulaExpression], _ frame: Frame) throws
             -> FormulaValue
         {
             if function.isAggregate, !request.inputComplete {
@@ -758,6 +831,8 @@ enum AnalysisFormulaEngine {
         }
 
         mutating func run(_ formula: Formula) throws {
+            running = formula.name
+            shared = SharedAggregates()
             do {
                 let inferred = try inferUnit(formula.expression, rows: request.rows)
                 let declared = FormulaSemantics.truthy(formula.declaredUnit) ? formula.declaredUnit : nil

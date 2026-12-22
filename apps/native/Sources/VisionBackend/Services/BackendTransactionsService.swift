@@ -13,6 +13,8 @@ public struct BackendTransactionsService: Sendable, TransactionsService, Transac
     let database: BackendDatabase
     private let followUps: LedgerFollowUps
     private let views: MaterializedViewRefresher
+    /// The filtered totals of the lists being scrolled.
+    private let counts = ResponseMemo<Int>(maxEntries: 8)
 
     public init(dependencies: InProcessBackend.AppDependencies) {
         self.init(
@@ -29,7 +31,7 @@ public struct BackendTransactionsService: Sendable, TransactionsService, Transac
 
     public func transactionPage(_ query: TransactionListQuery, offset: Int) async throws -> TransactionPage {
         try await call { session in
-            let list = try TransactionsArea.list(session, Self.listQuery(query, offset: offset)).data
+            let list = try TransactionsArea.list(session, Self.listQuery(query, offset: offset), counts: counts).data
                 .decode(OpenAPI.TransactionList.self)
             return TransactionPage(items: list.items, total: list.total)
         }
@@ -41,9 +43,7 @@ public struct BackendTransactionsService: Sendable, TransactionsService, Transac
             list.filters.recipientId = recipientId
             list.filters.active = true
             list.uncategorised = true
-            list.limit = IntegralDouble(value: 1)
-            return try TransactionsArea.list(session, list).data
-                .decode(OpenAPI.TransactionList.self).total
+            return try TransactionsArea.uncategorisedCount(session, list)
         }
     }
 
@@ -53,7 +53,13 @@ public struct BackendTransactionsService: Sendable, TransactionsService, Transac
             return try TransactionsArea.update(session, id: id, fields: fields).data
                 .decode(OpenAPI.Transaction.self)
         }
-        followUps.scheduleReconcile()
+        // Transfers pair by date, account, amount and currency among active rows, so another
+        // field changes the totals' views and the forecast but no pair (consolidated-95 #71).
+        if patch.movesRunningBalances {
+            followUps.scheduleReconcile()
+        } else {
+            followUps.scheduleAggregationRefresh()
+        }
         return updated
     }
 
@@ -85,7 +91,8 @@ public struct BackendTransactionsService: Sendable, TransactionsService, Transac
                 fields: TransactionBulkCategoryRequest.Body.Fields(categoryId: categoryId))
             return try TransactionBulkArea.update(session, body: WireValue(try JSONValue(encoding: body)))
         }
-        if TransactionBulkArea.count(result, "updated") > 0 { followUps.scheduleReconcile() }
+        // Only the category changed, which no transfer pair depends on (consolidated-95 #71).
+        if TransactionBulkArea.count(result, "updated") > 0 { followUps.scheduleAggregationRefresh() }
         return try result.data.decode(BulkUpdateResult.self)
     }
 

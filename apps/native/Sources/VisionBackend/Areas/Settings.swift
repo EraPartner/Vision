@@ -181,8 +181,17 @@ enum SettingsArea {
     }
 
     /// `GET /api/settings`: every row by key, with the stored baselines on request.
-    static func list(_ session: BackendSession, withBaselines: Bool) throws -> WireValue {
-        let rows = try session.rows("SELECT key, value FROM user_settings ORDER BY key")
+    /// With `keys`, only those settings: their snapshots can be large, and the others need
+    /// not be parsed.
+    static func list(_ session: BackendSession, withBaselines: Bool, keys: [String]? = nil) throws -> WireValue {
+        let rows: [SQLRow]
+        if let keys {
+            rows = try session.rows(
+                "SELECT key, value FROM user_settings WHERE key IN (SELECT value FROM json_each(?)) ORDER BY key",
+                [.text(WireValue.array(keys.map(WireValue.string)).jsonText)])
+        } else {
+            rows = try session.rows("SELECT key, value FROM user_settings ORDER BY key")
+        }
         var settings = WireObject()
         var expected = WireObject()
         for row in rows {

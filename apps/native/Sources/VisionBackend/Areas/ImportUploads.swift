@@ -1221,19 +1221,31 @@ enum ImportUploadsArea {
         }
         guard !normalizedByRaw.isEmpty else { return out }
         let recipients = try session.rows("SELECT id, normalized_name FROM recipients", [])
+            .compactMap { row -> (id: Int64, name: String)? in
+                guard let name = try? row.text("normalized_name"), let id = try? row.int64("id") else { return nil }
+                return (id, name)
+            }
+        // The first row wins, as in the scan this replaces.
+        let exactIds = Dictionary(recipients.map { ($0.name, $0.id) }, uniquingKeysWith: { first, _ in first })
+        // Each recipient's trigrams once, however many names are matched (consolidated-95 #23).
+        lazy var candidates = recipients.map { (id: $0.id, trigrams: SQLText.trigrams($0.name)) }
+        let threshold = SQLText.float4Value(0.7)
         for raw in normalizedByRaw.keys.sorted() {
             guard let norm = normalizedByRaw[raw] else { continue }
-            if let exact = recipients.first(where: { (try? $0.text("normalized_name")) == norm }),
-                let id = try? exact.int64("id") {
+            if let id = exactIds[norm] {
                 out[raw] = RecipientMatch(recipientId: id, similarity: 1, exact: true)
                 continue
             }
             var best: (id: Int64, similarity: Double)? = nil
-            for row in recipients {
-                guard let name = try? row.text("normalized_name"), name != norm else { continue }
-                let similarity = SQLText.float4Value(SQLText.similarity(name, norm))
-                guard similarity >= 0.3, similarity >= SQLText.float4Value(0.7) else { continue }
-                guard let id = try? row.int64("id") else { continue }
+            let wanted = SQLText.trigrams(norm)
+            for (id, trigrams) in candidates {
+                // `similarity` is at most the smaller set over the larger one.
+                let sizes = (small: min(wanted.count, trigrams.count), large: max(wanted.count, trigrams.count))
+                guard sizes.small > 0, Double(sizes.small) >= 0.69 * Double(sizes.large) else { continue }
+                let common = wanted.intersection(trigrams).count
+                let similarity = SQLText.float4Value(
+                    Double(common) / Double(wanted.count + trigrams.count - common))
+                guard similarity >= threshold else { continue }
                 if let current = best {
                     if similarity > current.similarity || (similarity == current.similarity && id < current.id) {
                         best = (id, similarity)

@@ -153,8 +153,23 @@ enum PortfolioCustody {
         !txn.fees.decimal.eq(PrecisionDecimal.zero) || !txn.taxes.decimal.eq(PrecisionDecimal.zero)
     }
 
+    /// Puts `lot` at its place in lots already in acquisition order, behind the lots it ties
+    /// with, as `sortedByAcquisition` would. Replays are chronological, so it nearly always
+    /// belongs last (consolidated-95 #5).
+    static func insertByAcquisition(
+        _ lot: PortfolioCore.CustodyLot, into lots: inout [PortfolioCore.CustodyLot]
+    ) {
+        var index = lots.count
+        while index > 0 {
+            let byDate = lot.acquiredDate.utf16Compare(lots[index - 1].acquiredDate)
+            guard byDate < 0 || (byDate == 0 && lot.acquisitionId < lots[index - 1].acquisitionId) else { break }
+            index -= 1
+        }
+        lots.insert(lot, at: index)
+    }
+
     /// `acquisitionOrder` sorts a lot array stably (JS sort keeps ties).
-    private static func sortedByAcquisition(_ lots: [PortfolioCore.CustodyLot]) -> [PortfolioCore.CustodyLot] {
+    static func sortedByAcquisition(_ lots: [PortfolioCore.CustodyLot]) -> [PortfolioCore.CustodyLot] {
         lots.enumerated().sorted { left, right in
             let byDate = left.element.acquiredDate.utf16Compare(right.element.acquiredDate)
             if byDate != 0 { return byDate < 0 }
@@ -273,9 +288,12 @@ enum PortfolioCustody {
                     currency: row.nativeCurrency ?? row.currency,
                     fxResolved: row.currency == PortfolioCore.euroCurrency
                         || (row.fxMultiplier?.decimal.gt(ZERO) ?? false))
-                var lots = lotsAt(key)
-                lots.append(lot)
-                setLots(key, sortedByAcquisition(lots))
+                register(key)
+                if let key {
+                    insertByAcquisition(lot, into: &custody[key, default: []])
+                } else {
+                    insertByAcquisition(lot, into: &custodyNull)
+                }
                 partitions.push(key, row)
             case .sell:
                 _ = consume(key, units)

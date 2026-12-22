@@ -54,8 +54,7 @@ public struct BackendShellService: Sendable, ShellNotificationsService, NativeSi
             var query = TransactionsArea.ListQuery()
             query.filters.active = true
             query.uncategorised = true
-            query.limit = IntegralDouble(value: 1)
-            return try TransactionsArea.list(session, query).data.decode(OpenAPI.TransactionList.self).total
+            return try TransactionsArea.uncategorisedCount(session, query)
         }
     }
 
@@ -66,13 +65,7 @@ public struct BackendShellService: Sendable, ShellNotificationsService, NativeSi
     }
 
     public func sidebarMonitorUnreadCount() async throws -> Int {
-        struct Unread: Decodable, Sendable {
-            let unreadCount: Int
-        }
-        return try await call { session in
-            try AnalysisMonitors.notifications(session, page: (limit: 50, offset: 0)).data
-                .decode(Unread.self).unreadCount
-        }
+        try await call { session in try AnalysisMonitors.unreadCount(session) }
     }
 
     // MARK: - The seam's helpers

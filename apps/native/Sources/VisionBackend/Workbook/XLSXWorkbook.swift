@@ -54,9 +54,15 @@ enum XLSXWorkbook {
         return !keepingByteOrderMark && decoded.first == 0xFEFF ? Array(decoded.dropFirst()) : decoded
     }
 
+    static func isPart(_ name: Units) -> Bool {
+        func ends(_ suffix: String) -> Bool { name.reversed().starts(with: suffix.utf16.reversed()) }
+        return ends(".xml") || ends(".xml.rels")
+    }
+
     /// `readZipXmlParts(bytes)`: the `*.xml` and `*.xml.rels` entries by name; a later entry of
     /// the same name replaces an earlier one.
-    static func xmlParts(_ bytes: [UInt8]) throws -> [Units: [UInt8]] {
+    /// `inflated` holds entries that were already inflated, by the offset of their local header.
+    static func xmlParts(_ bytes: [UInt8], inflated: [Int: RawInflate.Output] = [:]) throws -> [Units: [UInt8]] {
         var end = -1
         var offset = bytes.count - 22
         while offset >= max(0, bytes.count - 65557) {
@@ -81,8 +87,7 @@ enum XLSXWorkbook {
             let localOffset = try u32(bytes, offset + 42)
             let name = decodeUTF8(bytes[min(offset + 46, bytes.count)..<min(offset + 46 + nameLength, bytes.count)])
             offset += 46 + nameLength + (try u16(bytes, offset + 30)) + (try u16(bytes, offset + 32))
-            func ends(_ suffix: String) -> Bool { name.reversed().starts(with: suffix.utf16.reversed()) }
-            if !ends(".xml") && !ends(".xml.rels") { continue }
+            guard isPart(name) else { continue }
             guard flags & 1 == 0 else { throw Unreadable(reason: "encrypted entry") }
             guard localOffset + 30 <= bytes.count, try u32(bytes, localOffset) == 0x0403_4b50 else {
                 throw Unreadable(reason: "bad local header")
@@ -94,10 +99,10 @@ enum XLSXWorkbook {
             case 0: parts[name] = data
             case 8:
                 // A `DecompressionStream` refuses bytes after the end of the stream.
-                guard let inflated = try? RawInflate.inflate(data), inflated.consumed == data.count else {
-                    throw Unreadable(reason: "damaged entry")
-                }
-                parts[name] = inflated.bytes
+                guard let output = inflated[localOffset] ?? (try? RawInflate.inflate(data)),
+                    output.consumed == data.count
+                else { throw Unreadable(reason: "damaged entry") }
+                parts[name] = output.bytes
             default: throw Unreadable(reason: "unsupported method \(method)")
             }
         }
@@ -702,9 +707,9 @@ enum XLSXWorkbook {
     }
 
     /// `readXlsxWorkbook(bytes, { trim, parseNumber })` with the raw number text kept.
-    static func read(_ bytes: [UInt8], trim: Bool = true) throws -> [XLSXSheet] {
+    static func read(_ bytes: [UInt8], trim: Bool = true, inflated: [Int: RawInflate.Output] = [:]) throws -> [XLSXSheet] {
         do {
-            let parts = try xmlParts(bytes)
+            let parts = try xmlParts(bytes, inflated: inflated)
             func part(_ name: Units) -> Units? { parts[name].map { decodeUTF8($0) } }
             func required(_ name: Units) throws -> Units {
                 guard let content = part(name) else { throw Unreadable(reason: "\(text(name)) not found") }
@@ -746,7 +751,10 @@ extension PortfolioUpload {
     /// `assertBoundedWorkbook(bytes)`: bounds the ZIP inflation before the reader decompresses
     /// XML. Every entry must be stored or deflated, unencrypted, named once, inside the archive
     /// and exactly as long as it declares.
-    static func assertBounded(_ bytes: [UInt8]) throws {
+    ///
+    /// Answers the inflated XML entries by their local header, for the reader that follows.
+    @discardableResult
+    static func assertBounded(_ bytes: [UInt8]) throws -> [Int: RawInflate.Output] {
         func fail(_ message: String) -> StatementImportError { .validation(message) }
         func u16(_ at: Int) -> Int { Int(bytes[at]) | Int(bytes[at + 1]) << 8 }
         func u32(_ at: Int) -> Int { u16(at) | u16(at + 2) << 16 }
@@ -769,6 +777,7 @@ extension PortfolioUpload {
         else { throw fail("Unsupported XLSX archive layout or size") }
         offset = directoryOffset
         var expanded = 0
+        var inflated: [Int: RawInflate.Output] = [:]
         var names: Set<[UInt16]> = []
         for _ in 0..<entryCount {
             guard offset + 46 <= end, u32(offset) == 0x0201_4b50 else { throw fail("Invalid XLSX archive directory") }
@@ -792,21 +801,24 @@ extension PortfolioUpload {
             let dataOffset = localOffset + 30 + u16(localOffset + 26) + u16(localOffset + 28)
             guard dataOffset + compressed <= directoryOffset else { throw fail("Invalid XLSX archive entry bounds") }
             let payload = Array(bytes[dataOffset..<(dataOffset + compressed)])
-            let size =
-                method == 0 ? payload.count : (try? RawInflate.inflate(payload, limit: max(1, uncompressed)))?.bytes.count
-            guard size == uncompressed else { throw fail("XLSX archive entry does not match its declared size") }
+            let output = method == 0 ? nil : try? RawInflate.inflate(payload, limit: max(1, uncompressed))
+            guard (method == 0 ? payload.count : output?.bytes.count) == uncompressed else {
+                throw fail("XLSX archive entry does not match its declared size")
+            }
+            if let output, XLSXWorkbook.isPart(name) { inflated[localOffset] = output }
             offset += length
         }
         guard offset == end, names.contains(Array("xl/workbook.xml".utf16)),
             names.contains(Array("[Content_Types].xml".utf16))
         else { throw fail("Uploaded archive is not an XLSX workbook") }
+        return inflated
     }
 
     /// `readPortfolioWorkbook(file)`: the bounded workbook with untrimmed strings and raw
     /// number text, and the SHA-256 of the file for each row's provenance.
     static func workbook(_ bytes: [UInt8]) throws -> (sheets: [XLSXSheet], sourceFileHash: String) {
-        try assertBounded(bytes)
-        guard let sheets = try? XLSXWorkbook.read(bytes, trim: false) else {
+        let inflated = try assertBounded(bytes)
+        guard let sheets = try? XLSXWorkbook.read(bytes, trim: false, inflated: inflated) else {
             throw StatementImportError.validation("XLSX workbook could not be read safely")
         }
         let cells = sheets.reduce(0) { $0 + $1.rows.reduce(0) { $0 + $1.count } }

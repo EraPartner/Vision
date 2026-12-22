@@ -48,9 +48,13 @@ enum AiResearchDocuments {
         }
     }
 
-    /// `selectReadyPassages`'s projection, shared by the keyword and the semantic search.
-    private static let readyColumns = """
-        p.id, p.document_id, p.ordinal, p.page_number, p.section, p.content, p.embedding_json,
+    /// `selectReadyPassages`'s projection for the semantic search.
+    private static let readyColumns = "p.embedding_json, \(keywordColumns)"
+
+    /// The same without the embedding, which the keyword search never reads
+    /// (consolidated-95 #11).
+    private static let keywordColumns = """
+        p.id, p.document_id, p.ordinal, p.page_number, p.section, p.content,
         d.title, d.source_name, d.version, d.content_sha256 AS document_hash
         """
 
@@ -60,7 +64,7 @@ enum AiResearchDocuments {
         let document = "coalesce(p.section, '') || ' ' || p.content"
         let rows = try session.rows(
             """
-            SELECT \(readyColumns), vision_fts_rank(\(document), ?) AS score
+            SELECT \(keywordColumns), NULL AS embedding_json, vision_fts_rank(\(document), ?) AS score
             FROM ai_research_passages AS p
             JOIN ai_research_documents AS d ON d.id = p.document_id
             WHERE d.extraction_status = 'ready' AND vision_fts_match(\(document), ?)
