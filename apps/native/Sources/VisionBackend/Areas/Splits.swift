@@ -763,9 +763,17 @@ enum SplitsArea {
             throw BackendHTTPError.validation(expectedObject(body))
         }
         var issues: [String] = []
-        var rawIds: [WireValue]? = nil
+        var transactions: [TransactionID] = []
         if case .array(let ids)? = object["transaction_ids"], !ids.isEmpty, ids.count <= maxBulkIds {
-            rawIds = ids
+            var rejected: [String] = []
+            for (index, raw) in ids.enumerated() {
+                if let id = TransactionsArea.validId(raw) {
+                    transactions.append(TransactionID(rawValue: id))
+                } else {
+                    rejected.append("transaction_ids[\(index)] must be a positive integer")
+                }
+            }
+            if !rejected.isEmpty { issues.append("transaction_ids: \(rejected.joined(separator: ", "))") }
         } else {
             issues.append("transaction_ids: transaction_ids must be a non-empty array of up to \(maxBulkIds) IDs")
         }
@@ -781,27 +789,15 @@ enum SplitsArea {
         if let rawNote = object["note"], rawNote != .null {
             if let text = rawNote.stringValue {
                 note = text
-                if text.count > 500 {
+                if text.utf16.count > 500 {
                     issues.append("note: Too big: expected string to have <=500 characters")
                 }
             } else {
                 issues.append("note: Invalid input: expected string, received \(rawNote.validationTypeName)")
             }
         }
-        guard issues.isEmpty, let ids = rawIds, let recipient else {
+        guard issues.isEmpty, let recipient else {
             throw BackendHTTPError.validation(issues.joined(separator: "; "))
-        }
-        var transactions: [TransactionID] = []
-        var rejected: [String] = []
-        for raw in ids {
-            if let id = TransactionsArea.validId(raw) {
-                transactions.append(TransactionID(rawValue: id))
-            } else {
-                rejected.append("transaction_ids[\(rejected.count)] must be a positive integer")
-            }
-        }
-        if !rejected.isEmpty {
-            throw BackendHTTPError.validation("transaction_ids: \(rejected.joined(separator: ", "))")
         }
         return (transactions, RecipientID(rawValue: recipient), mode, note)
     }

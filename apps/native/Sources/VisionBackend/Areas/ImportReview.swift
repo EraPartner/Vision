@@ -110,6 +110,12 @@ enum ImportReviewArea {
               ORDER BY isr.row_index ASC
             """,
             [.integer(Int64(batch))])
+        let inLedger = try ImportIdentity.importedUnderEitherForm(
+            session, ImportIdentity.earlierFingerprints(session, batchId: batch))
+        let isImported: (SQLRow) throws -> Bool = { row in
+            if try row.bool("already_imported::bool") { return true }
+            return inLedger.contains(try row.int64("id"))
+        }
 
         struct PreviewGroup {
             let key: Int?
@@ -148,7 +154,7 @@ enum ImportReviewArea {
                     "matched_pattern_id": try optionalIdValue(row, "matched_pattern_id"),
                     "user_override_recipient_id": try optionalIdValue(row, "user_override_recipient_id"),
                     "override_category_id": try optionalIdValue(row, "override_category_id"),
-                    "already_imported": .bool(try row.bool("already_imported::bool")),
+                    "already_imported": .bool(try isImported(row)),
                 ])
             }
             let effective =
@@ -192,7 +198,7 @@ enum ImportReviewArea {
             }
             let source = try row.optionalText("match_source") ?? "unresolved"
             totals[source, default: 0] += 1
-            if try row.bool("already_imported::bool") { alreadyImported += 1 }
+            if try isImported(row) { alreadyImported += 1 }
         }
 
         var totalsJSON: [String: JSONValue] = [:]

@@ -760,7 +760,7 @@ extension PortfolioImportRollbackArea {
                     'legacy', json((SELECT \(fullRepairTransactionSQL(alias: "pt")) FROM portfolio_transactions pt WHERE pt.id = ?)),
                     'imported', json((SELECT \(fullRepairTransactionSQL(alias: "pt")) FROM portfolio_transactions pt WHERE pt.id = ?)),
                     'originalBatch', json(?),
-                    'originalStaging', (SELECT json_group_array(json(\(repairStagingSQL(alias: "s")))) FROM portfolio_import_staging_rows s WHERE s.id IN (SELECT value FROM json_each(?))))
+                    'originalStaging', json((SELECT json_group_array(json(\(repairStagingSQL(alias: "s")))) FROM portfolio_import_staging_rows s WHERE s.id IN (SELECT value FROM json_each(?)))))
                 ) RETURNING id
                 """,
                 [.integer(Int64(receipt.batchID)), .integer(Int64(receipt.stagingRowID)),

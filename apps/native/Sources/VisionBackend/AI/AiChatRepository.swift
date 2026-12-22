@@ -138,7 +138,12 @@ enum AiChatRepository {
             LIMIT ? OFFSET ?
             """,
             [page.limit.sqlValue, page.offset.sqlValue])
-        let total = (try? rows.first?.text("total_count")).flatMap { Int($0) } ?? 0
+        // A page past the last row has no row to carry the total.
+        guard let first = rows.first else {
+            let count = try session.row("SELECT COUNT(*) AS total_count FROM ai_conversations")
+            return (rows, Int(try count?.int64("total_count") ?? 0))
+        }
+        let total = Int(try first.text("total_count")) ?? 0
         return (rows, total)
     }
 

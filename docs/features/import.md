@@ -548,7 +548,10 @@ Duplicate identity is independent from exact source provenance. See
 - `source_record_hash`: byte-sensitive SHA-256 of the literal logical CSV record; non-unique.
 - `dedup_fingerprint`: SHA-256 of a canonical, versioned tuple. The tuple includes domain,
   account identity, currency, and either an immutable source transaction ID or normalized date,
-  amount, recipient, recipient account, and memo.
+  amount, recipient, recipient account, and memo. Validation leaves the recipient account empty for
+  bank rows (it never selected the column), so the fingerprints in the ledger are computed without
+  it. The Swift importer first filled it in; commit and preview therefore also look a row up under
+  that earlier form (`ImportIdentity.earlierFingerprints`), and write only the current one.
 - `dedup_occurrence`: one-based position among rows with the same fallback field identity. This
   preserves two legitimate identical purchases while making a complete re-import a no-op.
 

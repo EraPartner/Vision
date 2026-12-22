@@ -126,7 +126,7 @@ enum AiChatArea {
         case .string(let text):
             if TextWhitespace.trim(text).isEmpty {
                 issues.append("\"message\" is required")
-            } else if text.count > maxMessageLength {
+            } else if text.utf16.count > maxMessageLength {
                 issues.append("\"message\" must be <= \(maxMessageLength) chars")
             } else {
                 message = text
@@ -305,7 +305,7 @@ enum AiChatArea {
         if let value = object["title"] {
             switch value {
             case .string(let text):
-                if text.count > maxTitleLength {
+                if text.utf16.count > maxTitleLength {
                     issues.append("\"title\" must be a string up to \(maxTitleLength) chars")
                 } else {
                     title = text
@@ -336,7 +336,7 @@ enum AiChatArea {
         let (title, issue) = nonBlank(object["title"], message: "\"title\" is required")
         if let issue { throw BackendHTTPError.validation(issue) }
         guard let title else { throw BackendHTTPError.validation("\"title\" is required") }
-        if title.count > maxTitleLength {
+        if title.utf16.count > maxTitleLength {
             throw BackendHTTPError.validation("\"title\" must be <= \(maxTitleLength) chars")
         }
         return title
