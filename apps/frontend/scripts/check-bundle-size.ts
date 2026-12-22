@@ -91,7 +91,9 @@ const BUDGETS_KB = {
   // (with ADR-216 merged).
   // Raised from 450 for React 19.3 (react-vendor 54.79 -> 63.07) and the aligned Radix
   // family update (radix-ui 46.44 -> 47.37): 449.26 -> 458.57 measured.
-  preload: 460,
+  // Raised from 460 for Vite 8.3.7 (GHSA-p4f5-76q4-ffq7), whose chunking moves code into
+  // LanguageHydration and the entry chunk with no app change: 459.67 -> 460.00 measured.
+  preload: 461,
   // 1310.71 measured after the lazily loaded xlsx chunk arrived with the
   // IBKR funding import (2026-10-08); raised from 1180 (was 1100 before that).
   // Raised from 1340 for the lazily loaded Belgian-tax household engine, its

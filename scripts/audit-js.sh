@@ -19,6 +19,13 @@
 #   patterns. Reached only through kysely-codegen > micromatch, a dev-only tool
 #   that is never bundled; its only pattern is the fixed `db:codegen` argument.
 #
+# Accepted risk (Electron lockfile; recheck when electron-builder moves to plist >= 5.0.1):
+#   GHSA-rwwr-mcmf-whxp  plist < 5.0.1 uncontrolled recursion in its binary plist parser.
+#   app-builder-lib pins plist 3.1.0 exactly, and plist 5 is ESM-only on @xmldom 0.9, so an
+#   override cannot be verified without a macOS release build. Reached only at packaging time
+#   through electron-builder, which parses the repository's own Info.plist and entitlements;
+#   plist is never shipped in the app.
+#
 # Not covered here: SheetJS `xlsx` is installed from its own CDN tarball
 # (https://cdn.sheetjs.com/xlsx-0.20.3/xlsx-0.20.3.tgz, pinned by sha512 in
 # bun.lock) because SheetJS no longer publishes to npm. Dependabot cannot update
@@ -34,4 +41,4 @@
 set -eu
 
 bun audit --audit-level=high --ignore=GHSA-vfj7-8cjw-p6xm
-(cd packaging/electron && bun audit --audit-level=high)
+(cd packaging/electron && bun audit --audit-level=high --ignore=GHSA-rwwr-mcmf-whxp)
