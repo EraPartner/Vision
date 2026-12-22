@@ -6,6 +6,7 @@ public struct AIChatView: View {
     let investigation: AIInvestigationModel
     let shell: NativeShellModel
     @State private var conversationsOpen = false
+    /// The breakpoint the page width reaches.
     @State private var width: CGFloat = 0
     @Environment(\.visionTheme) private var theme
 
@@ -69,7 +70,7 @@ public struct AIChatView: View {
             }.frame(maxHeight: .infinity)
         }.padding(VisionPageLayout.padding).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
             .onGeometryChange(for: CGFloat.self) {
-                $0.size.width
+                VisionBreakpoint.reached($0.size.width, VisionBreakpoint.md)
             } action: {
                 width = $0
             }

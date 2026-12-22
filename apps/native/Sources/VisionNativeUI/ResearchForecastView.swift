@@ -5,6 +5,7 @@ public struct ResearchForecastView: View {
     let model: ResearchForecastModel
     let shell: NativeShellModel
     @State private var assumptionsOpen = false
+    /// The breakpoint the page width reaches.
     @State private var width: CGFloat = 0
     @Environment(\.visionTheme) private var theme
     public init(model: ResearchForecastModel, shell: NativeShellModel) {
@@ -93,7 +94,8 @@ public struct ResearchForecastView: View {
             }.visionPageContent(maxWidth: VisionPageLayout.dashboardWidth)
         }
         .onGeometryChange(for: CGFloat.self) {
-            $0.size.width
+            VisionBreakpoint.reached(
+                $0.size.width, VisionBreakpoint.sm, VisionBreakpoint.md, VisionBreakpoint.lg)
         } action: {
             width = $0
         }

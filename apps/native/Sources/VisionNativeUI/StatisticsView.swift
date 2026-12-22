@@ -6,7 +6,8 @@ public struct StatisticsView: View {
     let screens: StatisticsScreens
     let shell: NativeShellModel
     @State private var customize = false
-    @State private var windowWidth = InsightsBreakpoint.initialWidth
+    /// Whether the window reaches `lg`. Assumed until measured.
+    @State private var windowIsLarge = true
     @State private var pivotWidth: CGFloat = 0
     private let printSection: NativeStatisticsPrintSection?
     @Environment(\.visionTheme) private var theme
@@ -73,7 +74,7 @@ public struct StatisticsView: View {
     }
     private var isPrinting: Bool { printSection != nil }
     /// Tailwind `lg:`: two-column grids (never in a print report, which has its own pages).
-    private var isLarge: Bool { !isPrinting && windowWidth >= InsightsBreakpoint.lg }
+    private var isLarge: Bool { !isPrinting && windowIsLarge }
     private func includes(_ section: NativeStatisticsPrintSection) -> Bool {
         printSection == nil || printSection == section
     }
@@ -147,7 +148,7 @@ public struct StatisticsView: View {
                 }
             }.visionPageContent()
         }
-        .insightsWindowWidth($windowWidth)
+        .insightsWindowIsLarge($windowIsLarge)
         .task(id: DestinationURL.encode(shell.destination) + currency.rawValue + String(shell.settingsRevision)) {
             await reload()
         }

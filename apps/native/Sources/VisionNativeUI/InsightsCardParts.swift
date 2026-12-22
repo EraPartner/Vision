@@ -1,23 +1,16 @@
 import SwiftUI
 import VisionNativeCore
 
-/// The Tailwind viewport breakpoints (`sm` 640, `md` 768, `lg` 1024, `xl` 1280 px) the Home and
-/// Insights grids switch on. They compare against the window width, as the web compares against
-/// the viewport (sidebar included), not against the screen column.
-enum InsightsBreakpoint {
-    static let lg: CGFloat = 1024
-    /// Assumed until the first measurement arrives.
-    static let initialWidth: CGFloat = 1280
-}
-
 extension View {
-    /// Writes the window width into `width`: the trailing edge of this view in window
-    /// coordinates, which is the right edge of the detail column.
-    func insightsWindowWidth(_ width: Binding<CGFloat>) -> some View {
-        onGeometryChange(for: CGFloat.self) { proxy in
-            proxy.frame(in: .global).maxX
+    /// Writes whether the window is at least `lg` (1024 px) wide, the breakpoint the Home and
+    /// Insights grids switch on. It reads the trailing edge of this view in window coordinates, so
+    /// the sidebar counts, as the viewport does on the web. An unmeasured view writes nothing.
+    func insightsWindowIsLarge(_ isLarge: Binding<Bool>) -> some View {
+        onGeometryChange(for: Bool?.self) { proxy in
+            let width = proxy.frame(in: .global).maxX
+            return width > 0 ? width >= VisionBreakpoint.lg : nil
         } action: { measured in
-            if measured > 0 { width.wrappedValue = measured }
+            if let measured { isLarge.wrappedValue = measured }
         }
     }
 }

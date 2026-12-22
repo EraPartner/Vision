@@ -5,7 +5,7 @@ status: accepted
 date: 2026-12-22
 tags: [adr, architecture, swift, backend, performance, caching, staleness, adr-273]
 description: "Accepted 2026-12-22. The write stamp of the Swift backend's response caches (ADR-273) no longer counts the rows a materialized-view refresh rewrites. The refresh runs seconds after a write and restates rows the source write already changed, so counting it dropped every cached response a second time. A handler that reads a materialized view must not cache its answer under the stamp."
-aliases: [adr-281, write stamp derived tables, sourceChanges]
+aliases: [adr-282, write stamp derived tables, sourceChanges]
 related_code:
   [
     "apps/native/Sources/VisionBackend/Persistence/SQLiteConnection.swift",
