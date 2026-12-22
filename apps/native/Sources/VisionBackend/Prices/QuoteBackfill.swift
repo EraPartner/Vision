@@ -202,7 +202,13 @@ enum QuoteBackfill {
             guard !raw.isEmpty else { continue }
             hasHistory = true
             let clean = sanitizeIsolatedSpikes(raw)
+            // The fetch stored the points it answered; without a spike to repair there is
+            // nothing to save again. (Kinesis answers its own repaired points, stored or not.)
+            let unchanged = clean == raw && investment.provider != "kinesis"  // lint:allow string-literal-compare the recorded provider name, from the investment column
             try await database.run { session in
+                if unchanged, let provider = investment.provider,
+                    try PricesArea.isStored(session, investment.id, raw, source: provider)
+                { return }
                 try PricesArea.storePoints(session, investment.id, clean, investment.provider)
             }
         }

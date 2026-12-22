@@ -273,12 +273,21 @@ enum DeductionCandidates {
         // contributes nothing (the safe default).
         var categoryOrder: [String] = []
         var byCategory: [String: CategoryTotal] = [:]
-        for row in source {
-            guard row.amount.gte(.zero) == false else { continue }
-            guard let categoryName = row.categoryName else { continue }
+        /// What the classification reads: a category's stored path, or else its name.
+        enum Classified: Hashable {
+            case path(of: Int)
+            case name(String)
+        }
+        var classifications: [Classified: String?] = [:]
+        func deductionType(_ row: Row, named categoryName: String) -> String? {
+            let path = row.effectiveCategory.flatMap { pathsById[$0] }
+            let key: Classified =
+                if let category = row.effectiveCategory, path != nil { .path(of: category) } else { .name(categoryName) }
+            // An unrecognized category is remembered too (consolidated-95 #46).
+            if let known = classifications[key] { return known }
             let general: String
             let detail: String
-            if let path = row.effectiveCategory.flatMap({ pathsById[$0] }) {
+            if let path {
                 general = path.first ?? ""
                 detail = path.dropFirst().joined(separator: " ")
             } else {
@@ -286,9 +295,14 @@ enum DeductionCandidates {
                 general = parsed.general
                 detail = parsed.detail
             }
-            guard let deductionType = DeductionClassifier.classify(general: general, detail: detail) else {
-                continue
-            }
+            let type = DeductionClassifier.classify(general: general, detail: detail)
+            classifications[key] = .some(type)
+            return type
+        }
+        for row in source {
+            guard row.amount.gte(.zero) == false else { continue }
+            guard let categoryName = row.categoryName else { continue }
+            guard let deductionType = deductionType(row, named: categoryName) else { continue }
             let spend = row.amount.lt(.zero) ? PrecisionDecimal.zero.minus(row.amount) : row.amount
             let accountOwner = row.account.flatMap { ownerById[$0] } ?? "me"
             if byCategory[categoryName] == nil {
