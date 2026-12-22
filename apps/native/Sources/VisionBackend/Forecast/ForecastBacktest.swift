@@ -75,7 +75,7 @@ enum ForecastBacktest {
     }
 
     private static func precedes(_ a: String, _ b: String) -> Bool {
-        Array(a.utf16).lexicographicallyPrecedes(Array(b.utf16))
+        a.utf16.lexicographicallyPrecedes(b.utf16)
     }
 
     private static func score(_ predicted: [ForecastPoint], _ actual: [DailyNet]) -> MonthResult {
@@ -107,15 +107,21 @@ enum ForecastBacktest {
         history: [DailyNet], methods: [Method], asOfMonth: String, windowMonths: Int = defaultWindowMonths
     ) throws -> [MethodResult] {
         var results = methods.map { MethodResult(id: $0.id, label: $0.label) }
+        // The dense history once, through the last training day of the whole window: a month's
+        // training history is a prefix of it, so later days never enter (list-74 #29).
+        let lastTarget = try addMonths(asOfMonth, -1)
+        let dense = try TrainingHistory(history.filter { precedes(String($0.date.prefix(7)), lastTarget) }) {
+            let previous = try addMonths(lastTarget, -1)
+            return "\(previous)-\(pad(try daysInMonth(previous)))"
+        }
+        var byDate: [String: Double] = [:]
+        for row in history { byDate[row.date, default: 0] += row.net }
         for k in stride(from: windowMonths, through: 1, by: -1) {
             let target = try addMonths(asOfMonth, -k)
             let previous = try addMonths(target, -1)
             let trainEnd = "\(previous)-\(pad(try daysInMonth(previous)))"
-            let training = try ForecastCalendar.densify(
-                history.filter { precedes(String($0.date.prefix(7)), target) }, through: trainEnd)
+            let training = try dense.through(trainEnd)
             if training.isEmpty { continue }
-            var byDate: [String: Double] = [:]
-            for row in history where row.date.prefix(7) == target { byDate[row.date, default: 0] += row.net }
             let actual = (1...(try daysInMonth(target))).map { day -> DailyNet in
                 let date = "\(target)-\(pad(day))"
                 return DailyNet(date: date, net: byDate[date] ?? 0)
@@ -183,6 +189,8 @@ extension ForecastBacktest {
         var results = methods.map { RollingMethodResult(id: $0.id, label: $0.label) }
         var actualByDate: [String: Double] = [:]
         for row in history { actualByDate[row.date] = row.net }
+        let lastAnchor = try CalendarDays.adding(-daysForward, to: todayIso)
+        let dense = try TrainingHistory(history.filter { $0.date <= lastAnchor }) { lastAnchor }
 
         for k in 1...windowCount {
             let anchorEndOffset = -(k * daysForward)
@@ -193,8 +201,7 @@ extension ForecastBacktest {
             }
             if forecastDates.isEmpty { continue }
 
-            let training = try ForecastCalendar.densify(
-                history.filter { $0.date <= anchorEnd }, through: anchorEnd)
+            let training = try dense.through(anchorEnd)
             if training.isEmpty { continue }
 
             let actual = forecastDates.map { DailyNet(date: $0, net: actualByDate[$0] ?? 0) }
@@ -234,5 +241,23 @@ extension ForecastBacktest {
             results[index].windows = count
         }
         return results
+    }
+}
+
+/// The dense daily history a walk-forward backtest trains on, from which each step takes the
+/// days up to its own cutoff.
+private struct TrainingHistory {
+    private let days: [DailyNet]
+    private let firstDay: Int
+
+    init(_ history: [DailyNet], through end: () throws -> String) throws {
+        days = try history.isEmpty ? [] : ForecastCalendar.densify(history, through: end())
+        firstDay = try days.first.map { try CalendarDays.epochDay($0.date) } ?? 0
+    }
+
+    /// The days through `end`: none when the history starts after it.
+    func through(_ end: String) throws -> [DailyNet] {
+        guard !days.isEmpty else { return [] }
+        return Array(days.prefix(max(0, try CalendarDays.epochDay(end) - firstDay + 1)))
     }
 }

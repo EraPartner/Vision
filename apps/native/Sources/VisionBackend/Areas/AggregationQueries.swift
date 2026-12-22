@@ -91,7 +91,7 @@ extension AggregationsArea {
         let startDate = ymd("start_date")
         let endDate = ymd("end_date")
         if let startDate, let endDate,
-            Array(endDate.utf16).lexicographicallyPrecedes(Array(startDate.utf16))
+            endDate.utf16.lexicographicallyPrecedes(startDate.utf16)
         {
             issues.append("start_date must not be after end_date")
         }
@@ -156,7 +156,7 @@ extension AggregationsArea {
         /// `unconverted_currencies` response fields.
         func fields(_ object: inout WireObject) {
             object["unconverted_count"] = .int(count)
-            object["unconverted_currencies"] = .array(currencies.sorted { Array($0.utf16).lexicographicallyPrecedes(Array($1.utf16)) }.map(WireValue.string))
+            object["unconverted_currencies"] = .array(currencies.sorted { $0.utf16.lexicographicallyPrecedes($1.utf16) }.map(WireValue.string))
         }
     }
 

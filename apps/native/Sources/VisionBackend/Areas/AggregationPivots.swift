@@ -364,9 +364,9 @@ extension AggregationsArea {
         }
         var conversion = WireObject()
         conversion["usedHistoricalFallback"] = .bool(!fellBack.isEmpty)
-        conversion["affectedCurrencies"] = .array(fellBack.sorted { Array($0.utf16).lexicographicallyPrecedes(Array($1.utf16)) }.map(WireValue.string))
+        conversion["affectedCurrencies"] = .array(fellBack.sorted { $0.utf16.lexicographicallyPrecedes($1.utf16) }.map(WireValue.string))
         conversion["unconvertedCount"] = .int(tally.count)
-        conversion["unconvertedCurrencies"] = .array(tally.currencies.sorted { Array($0.utf16).lexicographicallyPrecedes(Array($1.utf16)) }.map(WireValue.string))
+        conversion["unconvertedCurrencies"] = .array(tally.currencies.sorted { $0.utf16.lexicographicallyPrecedes($1.utf16) }.map(WireValue.string))
         return conversion
     }
 
@@ -395,7 +395,7 @@ extension AggregationsArea {
             periods[row.period, default: [:]][row.entityId] = entity
         }
         var pivot = WireObject()
-        for period in periods.keys.sorted(by: { Array($0.utf16).lexicographicallyPrecedes(Array($1.utf16)) }) {
+        for period in periods.keys.sorted(by: { $0.utf16.lexicographicallyPrecedes($1.utf16) }) {
             var list: [(total: Double, json: WireValue)] = []
             for id in order[period] ?? [] {
                 guard var entity = periods[period]?[id] else { continue }

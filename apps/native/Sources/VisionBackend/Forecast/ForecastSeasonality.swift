@@ -41,7 +41,7 @@ enum ForecastCalendar {
 
     /// `orderedMonthKeys(history)`.
     static func orderedMonthKeys(_ history: [DailyNet]) -> [String] {
-        Array(Set(history.map { monthKey($0.date) })).sorted { Array($0.utf16).lexicographicallyPrecedes(Array($1.utf16)) }
+        Array(Set(history.map { monthKey($0.date) })).sorted { $0.utf16.lexicographicallyPrecedes($1.utf16) }
     }
 
     /// `toNumber(divide(addAll(values), n))`: the mean through the decimal type.
@@ -56,9 +56,9 @@ enum ForecastCalendar {
         if history.isEmpty { return history }
         var byDate: [String: Double] = [:]
         for row in history { byDate[row.date, default: 0] += row.net.isNaN ? 0 : row.net }
-        let sorted = byDate.keys.sorted { Array($0.utf16).lexicographicallyPrecedes(Array($1.utf16)) }
+        let sorted = byDate.keys.sorted { $0.utf16.lexicographicallyPrecedes($1.utf16) }
         guard let start = sorted.first, let last = sorted.last else { return history }
-        let precedes = { (a: String, b: String) in Array(a.utf16).lexicographicallyPrecedes(Array(b.utf16)) }
+        let precedes = { (a: String, b: String) in a.utf16.lexicographicallyPrecedes(b.utf16) }
         let endText: String
         if let end, !end.isEmpty, !precedes(end, start) { endText = end } else { endText = last }
         let startDay = try CalendarDays.epochDay(start)

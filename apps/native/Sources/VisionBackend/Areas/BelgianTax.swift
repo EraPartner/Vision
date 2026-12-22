@@ -163,7 +163,7 @@ enum BelgianTaxArea {
         let endDate = dateBound(
             AggregationsArea.queryValues(request, "end_date"), "end_date", issues: &issues)
         if let startDate, let endDate,
-            Array(endDate.utf16).lexicographicallyPrecedes(Array(startDate.utf16))
+            endDate.utf16.lexicographicallyPrecedes(startDate.utf16)
         {
             issues.append("start_date must not be after end_date")
         }

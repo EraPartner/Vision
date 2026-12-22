@@ -529,7 +529,7 @@ extension AggregationsArea {
         }
         var dailyData: [WireValue] = []
         var totalCurrentSpending = PrecisionDecimal.zero
-        for date in dayOrder.sorted(by: { Array($0.utf16).lexicographicallyPrecedes(Array($1.utf16)) }) {
+        for date in dayOrder.sorted(by: { $0.utf16.lexicographicallyPrecedes($1.utf16) }) {
             let day = dailyMap[date] ?? (0, 0)
             let spending = try roundMoney(day.spending)
             let income = try roundMoney(day.income)

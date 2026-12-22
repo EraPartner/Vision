@@ -1,4 +1,5 @@
 import Foundation
+import Synchronization
 
 /// `simulationBands.ts`: the percentile bands of simulated paths, per day and cumulative.
 struct SimulationSummary: Equatable, Sendable {
@@ -26,7 +27,8 @@ struct SimulationSummary: Equatable, Sendable {
     }
 
     /// `summarizeSimulationPaths(samples, forecastDates, percentiles)`: `samples[h][p]` is day
-    /// `h` of path `p`. The samples must be finite.
+    /// `h` of path `p`. The samples must be finite. Without percentiles only the central
+    /// series is worked out, which is all a backtest reads (consolidated-95 #27).
     static func summarize(samples: [[Double]], dates: [String], percentiles: [Double]) -> SimulationSummary {
         let pathCount = samples.first?.count ?? 0
         var cumulative = [Double](repeating: 0, count: pathCount)
@@ -36,13 +38,14 @@ struct SimulationSummary: Equatable, Sendable {
         for (h, date) in dates.enumerated() {
             let day = samples[h]
             let dailySorted = day.sorted()
+            series.append(ForecastPoint(date: date, value: ForecastCalendar.quantile(dailySorted, 50)))
+            if percentiles.isEmpty { continue }
             for p in 0..<pathCount { cumulative[p] += p < day.count ? day[p] : .nan }
             let cumulativeSorted = cumulative.sorted()
             for (index, q) in percentiles.enumerated() {
                 daily[index].append(ForecastPoint(date: date, value: ForecastCalendar.quantile(dailySorted, q)))
                 running[index].append(ForecastPoint(date: date, value: ForecastCalendar.quantile(cumulativeSorted, q)))
             }
-            series.append(ForecastPoint(date: date, value: ForecastCalendar.quantile(dailySorted, 50)))
         }
         let keys = percentiles.map { "p" + NumberText.text($0) }
         return SimulationSummary(
@@ -73,9 +76,9 @@ enum MonteCarloForecast {
     /// Normal draws around each day's bucket mean, with the bucket's standard deviation.
     static func parametric(
         history: [DailyNet], dates: [String], paths: Int = defaultPaths, percentiles: [Double] = defaultPercentiles,
-        seed: ForecastRandom.Seed = .text("default")
+        seed: ForecastRandom.Seed = .text("default"), seasonality: SharedSeasonality = SharedSeasonality()
     ) throws -> SimulationSummary {
-        let buckets = try SeasonalityBuckets(history)
+        let buckets = try seasonality.buckets(for: history)
         var random = ForecastRandom(seed)
         if dates.isEmpty { return SimulationSummary() }
         let rows = try dates.map { date -> (mean: Double, std: Double) in
@@ -93,10 +96,10 @@ enum MonteCarloForecast {
     /// seven days on average.
     static func blockBootstrap(
         history: [DailyNet], dates: [String], paths: Int = defaultPaths, percentiles: [Double] = defaultPercentiles,
-        seed: ForecastRandom.Seed = .text("default")
+        seed: ForecastRandom.Seed = .text("default"), seasonality: SharedSeasonality = SharedSeasonality()
     ) throws -> SimulationSummary {
         if dates.isEmpty { return SimulationSummary() }
-        let buckets = try SeasonalityBuckets(history)
+        let buckets = try seasonality.buckets(for: history)
         let residuals = try history.map { $0.net - (try buckets.lookup($0.date).mean) }
         var random = ForecastRandom(seed)
         if residuals.isEmpty {
@@ -121,5 +124,19 @@ enum MonteCarloForecast {
             }
         }
         return SimulationSummary.summarize(samples: samples, dates: dates, percentiles: percentiles)
+    }
+}
+
+/// The seasonality buckets both Monte Carlo methods read, built once for a history they share
+/// (consolidated-95 #31). Each method keeps its own random stream.
+final class SharedSeasonality: Sendable {
+    private let last: Mutex<(history: [DailyNet], buckets: SeasonalityBuckets)?> = Mutex(nil)
+
+    func buckets(for history: [DailyNet]) throws -> SeasonalityBuckets {
+        // Comparing an array with a copy of itself is one pointer comparison.
+        if let known = last.withLock({ $0?.history == history ? $0?.buckets : nil }) { return known }
+        let built = try SeasonalityBuckets(history)
+        last.withLock { $0 = (history, built) }
+        return built
     }
 }

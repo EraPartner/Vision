@@ -56,7 +56,7 @@ public enum MigrationRules {
         guard let files else { throw MigrationError("Migrations directory missing: \(directory)") }
         let names = files.keys.filter { $0.hasSuffix(".sql") }
         // `Array.prototype.sort` orders by UTF-16 code unit.
-        let ordered = names.sorted { Array($0.utf16).lexicographicallyPrecedes(Array($1.utf16)) }
+        let ordered = names.sorted { $0.utf16.lexicographicallyPrecedes($1.utf16) }
         var migrations: [Migration] = []
         for file in ordered where !file.hasSuffix(".down.sql") {
             guard let version = version(ofFile: file) else { throw MigrationError("Invalid migration file name: \(file)") }

@@ -82,12 +82,17 @@ enum ForecastEnsemble {
         let eligible = outputs.filter { !$0.failed }
         if eligible.isEmpty { return dates.map { ForecastPoint(date: $0, value: 0) } }
         let effective = effectiveWeights(weights, eligible: eligible.map(\.id))
+        // Each method's weight and its values by date, read once (consolidated-95 #26). A
+        // repeated date keeps its first value.
+        let members = eligible.map { method in
+            (
+                weight: weight(effective, method.id) ?? 0,
+                values: Dictionary(method.series.map { ($0.date, $0.value) }, uniquingKeysWith: { first, _ in first })
+            )
+        }
         return dates.map { date in
             var value = 0.0
-            for method in eligible {
-                let point = method.series.first { $0.date == date }
-                value += (weight(effective, method.id) ?? 0) * (point?.value ?? 0)
-            }
+            for member in members { value += member.weight * (member.values[date] ?? 0) }
             return ForecastPoint(date: date, value: value)
         }
     }

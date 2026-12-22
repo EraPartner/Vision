@@ -668,7 +668,7 @@ enum ReportData {
         data["inKindIncomeCount"] = .number(Double(inKindCount))
         data["unconvertedCount"] = .number(Double(tally.count))
         data["unconvertedCurrencies"] = .array(
-            tally.currencies.sorted { Array($0.utf16).lexicographicallyPrecedes(Array($1.utf16)) }.map(WireValue.string))
+            tally.currencies.sorted { $0.utf16.lexicographicallyPrecedes($1.utf16) }.map(WireValue.string))
         return data
     }
 
@@ -978,7 +978,7 @@ enum ReportData {
             })
         data["unconvertedCount"] = .number(Double(tally.count))
         data["unconvertedCurrencies"] = .array(
-            tally.currencies.sorted { Array($0.utf16).lexicographicallyPrecedes(Array($1.utf16)) }.map(WireValue.string))
+            tally.currencies.sorted { $0.utf16.lexicographicallyPrecedes($1.utf16) }.map(WireValue.string))
         return data
     }
 

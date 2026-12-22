@@ -127,7 +127,7 @@ enum ForecastRoutesArea {
         for methodId in order {
             guard let history = byMethod[methodId] else { continue }
             let sorted = history.sorted {
-                Array($1.asOfMonth.utf16).lexicographicallyPrecedes(Array($0.asOfMonth.utf16))
+                $1.asOfMonth.utf16.lexicographicallyPrecedes($0.asOfMonth.utf16)
             }
             guard let latest = sorted.first else { continue }
             methods.append(.object(WireObject([
