@@ -149,7 +149,10 @@ import VisionNativeCore
             settings: shell.settings, strings: shell.strings, calendar: PlannedDates.local,
             onChange: { _ in }, close: {}
         ), in: shell, width: 340)
-        #expect(text.contains("2010"))
+        // ImageRenderer leaves out the AppKit month and year menus on some macOS runners, so the
+        // grid proves the month: March 2010 starts on a Monday and fills 31 + 11 April cells.
         #expect(text.contains("29 30 31 1 2"))
+        #expect(text.contains("31 1 2 3 4 5 6 7 8 9 10 11"))
+        #expect(!text.contains("28 1 2"), "no leading cells from February")
     }
 }
