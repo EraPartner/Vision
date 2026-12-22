@@ -5,11 +5,6 @@ import VisionNativeCore
 /// `services/portfolioImportProbe.ts`, P29): the read-only statement probe. It detects a
 /// maintained statement (`detectPortfolioImportRecords`) and previews the first `PEEK_BYTES`
 /// of the file (`parseCsvText`); nothing is staged or written.
-///
-/// Not ported: SheetJS. TypeScript reads a legacy XLS file, and looks for the IBKR funding
-/// workbook in any workbook, with it; the Swift backend has no XLS reader and does not import
-/// that workbook either (`PortfolioAdapters.parse`). Here an XLS file, and an XLSX workbook
-/// with a `Deposit` or `Withdrawal` sheet, are never detected (ADR-272).
 enum PortfolioImportProbeArea {
     /// `PEEK_BYTES` of `@vision/shared-utils/csv-separator`.
     static let peekBytes = 16_384
@@ -26,6 +21,8 @@ enum PortfolioImportProbeArea {
     struct Detected: Equatable {
         var source: String
         var sourceAccountIdentities: [String]
+        /// Set when the statement has a parser of its own beside its source's usual one.
+        var preset: PortfolioParserConfig.Format?
     }
 
     struct Preview: Equatable {
@@ -109,11 +106,13 @@ enum PortfolioImportProbeArea {
         }
         func string(_ value: String?) -> JSONValue { value.map(JSONValue.string) ?? .null }
         return .object([
-            "detected": detected.map { found in
-                .object([
+            "detected": detected.map { found -> JSONValue in
+                var fields: [String: JSONValue] = [
                     "source": .string(found.source),
                     "sourceAccountIdentities": .array(found.sourceAccountIdentities.map(JSONValue.string)),
-                ])
+                ]
+                fields["presetKey"] = found.preset.map { .string($0.rawValue) }
+                return .object(fields)
             } ?? .null,
             "detectionError": string(detectionError),
             "preview": preview.map { found in
@@ -133,8 +132,8 @@ enum PortfolioImportProbeArea {
         if name.hasSuffix(".xls") || name.hasSuffix(".xlsx") {
             switch PortfolioUpload.format(of: bytes) {
             case .csv: return nil
-            // SheetJS only: see the type's note.
-            case .xls: return nil
+            // The IBKR funding workbook is the only supported legacy XLS statement.
+            case .xls: return try StatementWorkbook.read(bytes).fundingDetection()
             case .xlsx: break
             }
             try PortfolioUpload.assertBounded(bytes)
@@ -144,7 +143,9 @@ enum PortfolioImportProbeArea {
             } catch {
                 throw StatementImportError.validation("XLSX workbook could not be read")
             }
-            if sheets.contains(where: { $0.name == "Deposit" || $0.name == "Withdrawal" }) { return nil }  // lint:allow string-literal-compare the IBKR funding sheet names
+            if sheets.contains(where: { IbkrFundingHistory.columns[$0.name] != nil }) {
+                return try StatementWorkbook.read(bytes).fundingDetection()
+            }
             let matches = sheets.compactMap { sheet in
                 detectRecords(sheet.rows.map { row in row.map(cellText) })
             }

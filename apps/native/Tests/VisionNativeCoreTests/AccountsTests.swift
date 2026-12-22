@@ -933,7 +933,7 @@ enum AccountsFixture {
         model.openMerge(source)
         await model.selectMergeTarget(2)
         #expect(model.merge?.previewReady == true)
-        #expect(model.merge?.blockedByCustody == true)
+        #expect(model.merge?.isRefused == true)
         #expect(model.merge?.canAcknowledge == false)
         model.setMergeAcknowledged(true)
         #expect(model.merge?.acknowledged == false)
@@ -950,6 +950,26 @@ enum AccountsFixture {
         #expect(adjustmentLine.contains("units of #8"))
         #expect(adjustmentLine.hasSuffix("import #10"))
         await model.confirmMerge()
+        let log = await service.log
+        #expect(!log.contains { $0.hasPrefix("merge ") })
+    }
+
+    /// Two opening balances in one currency: the server refuses, so the dialog does first.
+    @Test func openingBalancesInOneCurrencyBlockTheMerge() async throws {
+        let source = AccountsFixture.account(1, "Old")
+        let service = FakeAccountsService(list: [source, AccountsFixture.account(2, "New")])
+        await service.set(
+            preview: .success(
+                AccountMergePreview(
+                    into: 2, source: 1, transactions: 3, planned: 0, projectedBalance: 0, openingBalancesCollide: true)))
+        let (model, shell) = try await AccountsFixture.opened(service, route: "/accounts/1")
+        defer { withExtendedLifetime(shell) {} }
+        model.openMerge(source)
+        await model.selectMergeTarget(2)
+        #expect(model.merge?.canAcknowledge == false)
+        model.setMergeAcknowledged(true)
+        await model.confirmMerge()
+        #expect(model.merge?.canMerge == false)
         let log = await service.log
         #expect(!log.contains { $0.hasPrefix("merge ") })
     }

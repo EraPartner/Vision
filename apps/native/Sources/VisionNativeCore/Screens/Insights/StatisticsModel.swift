@@ -167,6 +167,9 @@ public final class StatisticsModel {
         }
         currency = LedgerCurrency.display(settings)
         window = nextWindow
+        // A money flow left on the current year follows the new one; an earlier choice stays.
+        let currentYear = calendar.component(.year, from: now())
+        if flowYear == currentYear - 1, day.hasPrefix(String(flowYear)) { flowYear = currentYear }
         day = nextDay
         if !force, let fetchedAt, now().timeIntervalSince(fetchedAt) < 30 {
             if tab == .flow && flow == nil { await loadFlow() }

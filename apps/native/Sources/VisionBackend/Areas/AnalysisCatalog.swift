@@ -5,8 +5,7 @@ import VisionNativeCore
 /// their fields, measures and joins, plus the financial service datasets of
 /// `services/analysisFinancialDatasets.ts` (`FINANCIAL_ANALYSIS_DATASETS`).
 ///
-/// The answer is static: no route input and no database read. The execute, drill
-/// and pivot routes of P23 are not ported yet, so they keep going to Bun.
+/// The answer is static: no route input and no database read.
 enum AnalysisCatalogArea {
     /// One base-dataset entry: `[label, value type, SQL expression, currency marker?]`.
     typealias Entry = (label: String, type: String, sql: String, currency: Bool)

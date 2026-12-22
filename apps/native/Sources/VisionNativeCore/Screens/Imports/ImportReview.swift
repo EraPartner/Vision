@@ -521,6 +521,8 @@ public final class ImportReviewModel {
     @ObservationIgnored public var onCommitted: @MainActor (ImportCommitReceipt) -> Void = { _ in }
     /// Commit or Discard changed Import history (`invalidateQueries(batchesAll)`).
     @ObservationIgnored public var onHistoryChanged: @MainActor () -> Void = {}
+    /// The commit wrote transactions, recipients and planned links that other screens show.
+    @ObservationIgnored public var didMutateData: @MainActor () async -> Void = {}
 
     @ObservationIgnored private let service: any ImportReviewService
     @ObservationIgnored private let importNotices: ImportNoticeCenter
@@ -852,9 +854,6 @@ public final class ImportReviewModel {
                         titleKey: "importReview.toast.reviewAccounts", route: Self.accountsRoute,
                         duration: Self.newAccountsDuration))
             }
-            // TODO(native parity): the web also invalidates transactions, planned-payment
-            // suggestions, upcoming payments and account data here; wire those once the
-            // screens that show them are native.
             onHistoryChanged()
             if let receipt = ImportCommitReceipt(
                 imported: result.imported, duplicates: result.duplicates, errors: result.errors,
@@ -864,6 +863,7 @@ public final class ImportReviewModel {
             }
             forget(batchId)
             navigationRequest = .replace(ImportRoutes.path)
+            await didMutateData()
         } catch {
             importNotices.post(.error, "importReview.toast.commitFailed", detail: ImportErrorText.text(error, strings: strings))
         }

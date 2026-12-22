@@ -900,14 +900,51 @@ enum ImportFixture {
 
 @MainActor
 @Suite struct ImportShellTests {
-    func makeShell(_ imports: ImportsModel, adminMode: Bool = false) -> NativeShellModel {
+    func makeShell(
+        _ imports: ImportsModel, accounts: AccountsModel = AccountsFixture.idleModel(), adminMode: Bool = false
+    ) -> NativeShellModel {
         NativeShellModel(
             strings: ImportFixture.strings, theme: ThemeSelection(appearance: .light),
             exchangeRates: ExchangeRatesModel(service: FakeExchangeRatesService()), admin: AdminFixture.screens(),
             planned: PlannedFixture.idleModel(), imports: imports, transactions: TransactionsFixture.idleModel(),
-            accounts: AccountsFixture.idleModel(),
+            accounts: accounts,
             categories: CategoriesFixture.idleModel(), recipients: RecipientsFixture.idleModel(),
             loadSettings: { NativeAppSettings(adminMode: adminMode) })
+    }
+
+    /// A committed review, an import without one, a rollback and a recipient file each change
+    /// what the other screens show: their cached lists go stale at once, not after two minutes.
+    @Test func bankImportsAndRollbacksRetireTheOtherScreensLists() async throws {
+        let imports = ImportFixture.model(FakeImportService(batches: [ImportFixture.batch(3)]))
+        let service = FakeAccountsService(list: [AccountsFixture.account(1, "Current")])
+        let accounts = AccountsFixture.model(service)
+        let shell = makeShell(imports, accounts: accounts)
+        defer { withExtendedLifetime(shell) {} }
+        await imports.appear(strings: ImportFixture.strings)
+        await accounts.load()
+        await accounts.load()
+        #expect(await service.listRequests.count == 1)
+
+        await imports.review.appear(batchId: 42)
+        await imports.review.commit(strings: ImportFixture.strings)
+        await accounts.load()
+        #expect(await service.listRequests.count == 2)
+
+        imports.requestRollback(try #require(imports.historyBatches.first))
+        await imports.confirmRollback(strings: ImportFixture.strings)
+        await accounts.load()
+        #expect(await service.listRequests.count == 3)
+
+        imports.chooseFile(ImportFixture.file())
+        imports.selectSource(.adapter("kbc"))
+        await imports.startImport(strings: ImportFixture.strings)
+        await accounts.load()
+        #expect(await service.listRequests.count == 4)
+
+        imports.recipientsCSV.chooseFile(ImportFixture.file("recipients.csv"))
+        await imports.recipientsCSV.startImport(strings: ImportFixture.strings)
+        await accounts.load()
+        #expect(await service.listRequests.count == 5)
     }
 
     @Test func importIsNativeWithoutAdminModeOnceSettingsLoad() async throws {

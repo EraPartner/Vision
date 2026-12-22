@@ -182,6 +182,7 @@
  "accounts.mergePreview.incomplete": "Resulting converted balance is incomplete because an exchange rate is missing.",
  "accounts.mergePreview.interleaved": "Both accounts have statement readings, so the statement anchor will be cleared.",
  "accounts.mergePreview.loading": "Calculating what would move…",
+ "accounts.mergePreview.openingBalances": "These accounts can't be merged yet. Both have an opening balance in the same currency. Remove one of the two, then merge.",
  "accounts.mergePreview.summary": "{transactions} transactions + {planned} planned will move; resulting balance {balance}.",
  "accounts.mergeTargetLabel": "Keep this account",
  "accounts.mergeTargetPlaceholder": "Select the account to keep",

@@ -153,6 +153,9 @@ public final class PlannedRecurringModel {
         inFlight = nil
     }
 
+    /// Transactions changed elsewhere: the patterns refetch on the next load.
+    func invalidate() { fetchedAt = nil }
+
     /// Track invalidated the patterns: fetch again.
     public func reloadPatterns() async {
         fetchedAt = nil

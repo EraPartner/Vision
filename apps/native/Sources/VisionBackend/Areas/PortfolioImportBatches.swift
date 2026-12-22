@@ -4,10 +4,8 @@ import VisionNativeCore
 /// `registerImportBatchRoutes` as `routes/portfolioImportRoutes.ts` wires it for the portfolio
 /// pipeline (`repositories/portfolioImportBatchRepository.ts`): the batch history list, the
 /// detail read, the review preview (its groups, match-source totals and account routing) and
-/// the rollback delete. The receipt-driven restores inside `rollbackBatch` (adoption and
-/// duplicate-repair journals) are not ported yet: the read runs and answers any batch whose
-/// journals are empty, and refuses one that still holds receipts (the corpus only replays
-/// empty journals; the receipt paths come with their own corpus).
+/// the rollback delete. `PortfolioImportRollbackArea` restores what the adoption and
+/// duplicate-repair receipts recorded.
 enum PortfolioImportBatchesArea {
     /// `registerImportBatchRoutes`'s `inProgressStatuses` for the portfolio pipeline.
     static let inProgressStatuses = ["pending", "staging", "validating", "matching", "committing"]
@@ -19,8 +17,6 @@ enum PortfolioImportBatchesArea {
         """
     /// `PORTFOLIO_ACCOUNT_TYPES` of `portfolioImportAccountService.ts`.
     static let portfolioAccountTypes = ["brokerage", "crypto_exchange", "wallet"]
-
-    /// A receipt journal the rollback cannot restore yet.
 
     // MARK: - Params
 

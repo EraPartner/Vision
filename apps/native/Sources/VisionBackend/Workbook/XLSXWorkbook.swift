@@ -26,8 +26,8 @@ enum XLSXWorkbook {
         let reason: String
     }
 
-    private static func units(_ text: String) -> Units { Array(text.utf16) }
-    private static func text(_ units: Units) -> String { String(decoding: units, as: UTF16.self) }
+    static func units(_ text: String) -> Units { Array(text.utf16) }
+    static func text(_ units: Units) -> String { String(decoding: units, as: UTF16.self) }
     private static func number(_ units: Units) -> Double { NumberText.fromString(text(units)) }
     private static func nonZero(_ value: Double?) -> Bool { value.map { $0 != 0 && !$0.isNaN } ?? false }
 
@@ -349,7 +349,7 @@ enum XLSXWorkbook {
         "http://purl.oclc.org/ooxml/officeDocument/relationships/",
     ].map(units)
 
-    private static func relationTarget(_ target: Units) -> Units {
+    static func relationTarget(_ target: Units) -> Units {
         target.first == 47 ? Array(target.dropFirst()) : units("xl/") + target
     }
 
@@ -415,7 +415,7 @@ enum XLSXWorkbook {
         }
     }
 
-    private static func sharedStrings(_ xml: Units) throws -> [Units] {
+    static func sharedStrings(_ xml: Units) throws -> [Units] {
         var strings: [Units] = []
         var item: (state: TextState, text: Units)?
         var handlers = XLSXMarkup.Handlers()
@@ -741,7 +741,7 @@ extension PortfolioUpload {
     static let maxUploadBytes = 50 * 1024 * 1024
     private static let maxWorkbookBytes = 100 * 1024 * 1024
     private static let maxWorkbookEntries = 1000
-    private static let maxWorkbookCells = 500_000
+    static let maxWorkbookCells = 500_000
 
     /// `assertBoundedWorkbook(bytes)`: bounds the ZIP inflation before the reader decompresses
     /// XML. Every entry must be stored or deflated, unencrypted, named once, inside the archive

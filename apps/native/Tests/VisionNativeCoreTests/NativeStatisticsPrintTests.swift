@@ -109,6 +109,23 @@ import Testing
         #expect(presentation.screens.model.recipientQuery == snapshot.recipientQuery)
         #expect(presentation.screens.model.recipientVisibleCount == 1)
     }
+    /// Date sweep P9: an app left open over New Year kept last year's money flow.
+    @Test func theMoneyFlowYearFollowsTheNewYear() async throws {
+        let clock = ImportClock()
+        clock.advance(7_632_000)  // to 30 December 2026
+        let model = StatisticsModel(service: StatisticsPrintFixtureService(), now: { clock.now })
+        let route = try #require(DestinationURL.Link(raw: "/statistics?window=all&tab=overview"))
+        await model.appear(settings: settings, route: route)
+        #expect(model.flowYear == 2026)
+        clock.advance(345_600)  // to 3 January 2027
+        await model.appear(settings: settings, route: route)
+        #expect(model.flowYear == 2027)
+        model.flowYear = 2025
+        clock.advance(86_400)
+        await model.appear(settings: settings, route: route)
+        #expect(model.flowYear == 2025)
+    }
+
     @Test func rejectsUnloadedOrDifferentRouteWindowAndCurrency() async throws {
         let service = StatisticsPrintFixtureService()
         let screens = StatisticsScreens(

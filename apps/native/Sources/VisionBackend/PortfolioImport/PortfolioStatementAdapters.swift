@@ -208,9 +208,8 @@ enum PortfolioUpload {
 }
 
 /// The portfolio statement adapters that read CSV (`portfolioImportPipeline`): the generic
-/// column mapping and the IBKR, Kinesis, Nexo, Nexo Pro and Saxo statements, and the Saxo
-/// workbook. The IBKR funding workbook is read by SheetJS in the TypeScript, which has no
-/// Swift port; `IbkrFundingHistory` reads the sheets once something has read the file.
+/// column mapping and the IBKR, Kinesis, Nexo, Nexo Pro and Saxo statements, and the Saxo and
+/// IBKR funding workbooks.
 enum PortfolioAdapters {
     typealias Text = BankImportText
 
@@ -224,8 +223,7 @@ enum PortfolioAdapters {
         case .nexoTransactionHistory: parsed = try NexoStatement.parse(bytes, config)
         case .nexoProSpotHistory: parsed = try NexoProSpotHistory.parse(bytes, config)
         case .saxoTransactionHistory: parsed = try SaxoStatement.parse(bytes, config)
-        case .ibkrFundingHistory:
-            throw StatementImportError.failed("IBKR funding workbooks are not read by the Swift backend yet")
+        case .ibkrFundingHistory: parsed = try IbkrFundingHistory.parse(bytes)
         case nil: parsed = try generic(bytes, config)
         }
         let numbers = parsed.rows.flatMap { [$0.units, $0.pricePerUnit, $0.amount, $0.fees, $0.taxes, $0.fxRateToEur] }

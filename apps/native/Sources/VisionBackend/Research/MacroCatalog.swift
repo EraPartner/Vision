@@ -159,7 +159,7 @@ enum MacroCatalog {
     ]
 
     /// `trimToRange`: the last `range` months measured back from the most recent point, in the
-    /// app timezone's calendar as `setMonth` computes in the server's.
+    /// app timezone's calendar.
     static func trim(_ points: [(time: Double, close: Double)], _ range: String?) -> [(time: Double, close: Double)] {
         guard let range, range != "max", let last = points.last,
             let months = rangeMonths[range], months > 0
@@ -167,7 +167,11 @@ enum MacroCatalog {
         // `setMonth` keeps the local wall clock: the same local time `months` earlier, so a
         // daylight-saving change in between moves the start as Bun does (Astra audit-102 #10).
         var parts = AppTimeZone.app.parts(at: Date(timeIntervalSince1970: last.time / 1000))
-        parts.month -= months
+        let month = parts.year * 12 + parts.month - 1 - months
+        parts.year = month / 12
+        parts.month = month % 12 + 1
+        // The last day of a month too short for the day, where `setMonth` runs into the next one.
+        parts.day = min(parts.day, CalendarDay.daysInMonth(year: parts.year, month: parts.month))
         let fraction = last.time - (last.time / 1000).rounded(.down) * 1000
         let start = AppTimeZone.app.instant(parts).timeIntervalSince1970 * 1000 + fraction
         return points.filter { $0.time >= start }

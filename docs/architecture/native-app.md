@@ -2,7 +2,7 @@
 title: Vision Native App Architecture
 type: architecture-doc
 status: active
-date: 2026-12-20
+date: 2026-12-22
 updated: 2026-12-20
 tags:
   [
@@ -1938,12 +1938,10 @@ The read-only statement probe runs in-process too (P29, `Areas/PortfolioImportPr
 `probePortfolioImport` (`POST /api/portfolio/import/probe`) reads the file through the portfolio
 upload boundary, checks its `separator`, `encoding` and `skipRows` fields, detects a maintained
 statement by its header signature (IBKR, Kinesis, Nexo, Nexo Pro and Saxo, with the account
-identities a Kinesis or Saxo file carries; a workbook only as a Saxo export), and previews the
-first 16 KiB as `parseCsvText` does. `CSVParse` gained csv-parse's `record_delimiter` list and
-`bom` options for it. SheetJS is not ported: a legacy XLS file and an XLSX workbook with a
-`Deposit` or `Withdrawal` sheet are never detected, where TypeScript can detect the IBKR funding
-workbook (which the Swift import cannot read either). The `portfolioImportProbe` corpus (63
-steps) pins the rest.
+identities a Kinesis or Saxo file carries; a workbook as a Saxo export or as the IBKR funding
+workbook, XLS or XLSX), and previews the first 16 KiB as `parseCsvText` does. `CSVParse` gained
+csv-parse's `record_delimiter` list and `bom` options for it. The `portfolioImportProbe` corpus (63
+steps) pins the CSV and Saxo answers, and `ibkr-funding-workbooks.jsonl` the funding ones.
 
 The price routes run in-process (`Areas/Prices.swift`, with the pure `VisionBackend/Prices`
 core): `POST /refresh-prices` walks the same live-price chain (`refreshPrices` ->
@@ -2065,8 +2063,12 @@ over the XML event parser `XLSXMarkup`), a raw DEFLATE decoder and SHA-256 in pl
 (`RawInflate`, `SHA256Digest`), and the workbook checks of `portfolioUpload.ts`
 (`PortfolioUpload.assertBounded`, `PortfolioUpload.workbook`). `SaxoWorkbook.swift` reads the
 detailed Saxo XLSX export, and `IbkrFundingHistory` turns the sheets of an IBKR funding workbook into
-rows. The TypeScript reads that funding workbook (XLS or XLSX) with SheetJS, which has no Swift
-port, so `PortfolioAdapters.parse` still refuses the `ibkr_funding_history` format. Known
+rows. The TypeScript reads that funding workbook with SheetJS; `StatementWorkbook` replaces it, over
+`XLSWorkbook` (BIFF8 records in the OLE2 container of `CompoundFile`) for an XLS file and the XLSX
+parts for the other. It refuses hidden or merged sheets, formulas, macros and error values, as the
+TypeScript does, and two things SheetJS lets through: a BIFF5 or older XLS file, and an XLSX formula
+cell without a stored value. Its answers are pinned on 38 files recorded with SheetJS (`workbook.jsonl`
+and `ibkr-funding-workbooks.jsonl` in `apps/native/parity/plans/`). Known
 differences from the TypeScript: a date cell (`t="d"`) whose text is not one of the ISO 8601 forms
 of the language standard makes the workbook unreadable, where the TypeScript asks the engine's own
 date parser; text holding half a surrogate pair carries U+FFFD instead; a sheet with a row or

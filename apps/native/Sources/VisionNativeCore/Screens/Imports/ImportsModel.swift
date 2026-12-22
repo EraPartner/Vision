@@ -100,6 +100,9 @@ public final class ImportsModel {
     /// `/import/:batchId/review`.
     public let review: ImportReviewModel
 
+    /// An import or a rollback changed data that other screens show.
+    @ObservationIgnored public var didMutateData: (@MainActor () async -> Void)?
+
     @ObservationIgnored private let service: any ImportService
     @ObservationIgnored private let now: @Sendable () -> Date
     @ObservationIgnored private var bypassNextNavigation = false
@@ -131,6 +134,9 @@ public final class ImportsModel {
         self.review = ImportReviewModel(service: review, pickers: pickers, importNotices: importNotices)
         self.review.onCommitted = { [weak self] receipt in self?.showCommitReceipt(receipt) }
         self.review.onHistoryChanged = { [weak self] in self?.invalidateHistory() }
+        self.review.didMutateData = { [weak self] in await self?.didMutateData?() }
+        self.recipientsCSV.didMutateData = { [weak self] in await self?.didMutateData?() }
+        self.categoriesCSV.didMutateData = { [weak self] in await self?.didMutateData?() }
     }
 
     // MARK: Lifecycle
@@ -623,6 +629,7 @@ public final class ImportsModel {
                     ["n": String(result.imported), "dups": String(result.duplicates), "total": String(result.total)])
                 resetCard(keepingProgress: true)
                 importDidEnd()
+                await didMutateData?()
                 await refreshHistory(strings: strings)
             }
         } catch {
@@ -825,6 +832,7 @@ public final class ImportsModel {
         do {
             let deleted = try await service.rollbackImportBatch(id: batch.id)
             post(.success, "importHistory.rollbackSuccess", ["n": String(deleted)])
+            await didMutateData?()
             await refreshHistory(strings: strings)
         } catch {
             post(.error, "importHistory.rollbackFailed", detail: ImportErrorText.text(error, strings: strings))

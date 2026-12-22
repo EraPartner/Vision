@@ -2,8 +2,8 @@ import Foundation
 import VisionNativeCore
 
 /// How the report renderers read their data. The TypeScript renderers take the fetched data
-/// as plain objects and lean on JavaScript's conversions; the data fetchers are not ported
-/// yet, so the Swift renderers read the same JSON with the same conversions.
+/// as plain objects and lean on JavaScript's conversions; the Swift renderers read the same
+/// JSON with the same conversions.
 extension Optional where Wrapped == WireValue {
     /// `value?.[key]`: `nil` is `undefined`.
     subscript(key: String) -> WireValue? { self?.objectValue?[key] }

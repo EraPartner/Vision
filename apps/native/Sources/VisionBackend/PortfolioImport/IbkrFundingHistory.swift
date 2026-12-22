@@ -3,8 +3,8 @@ import VisionNativeCore
 
 /// IBKR Client Portal "Transaction Status & History" funding workbook
 /// (`ibkrFundingHistoryAdapter.ts`): each completed deposit or withdrawal becomes one cash row
-/// in its own currency, identified by the account and IBKR reference number. The TypeScript
-/// reads the file with SheetJS; this starts from the sheets as that reader returns them.
+/// in its own currency, identified by the account and IBKR reference number.
+/// `StatementWorkbook.fundingSheets` reads the file.
 enum IbkrFundingHistory {
     enum Cell: Equatable, Sendable {
         case text(String)
@@ -20,7 +20,8 @@ enum IbkrFundingHistory {
         var sourceFormat: String
     }
 
-    private static let columns: [String: [String]] = [
+    /// The header of each sheet the export can hold.
+    static let columns: [String: [String]] = [
         "Deposit": [
             "Request Date", "Reference Number", "Method", "Account ID", "Account Title", "Delivering Institution",
             "From Account Number", "Routing Number", "Date Received", "Date Available for Trading",
@@ -165,13 +166,18 @@ enum IbkrFundingHistory {
             institution: institution.isEmpty ? nil : institution)
     }
 
-    private static func json(_ cell: Cell?) -> WireValue {
+    static func json(_ cell: Cell?) -> WireValue {
         switch cell {
         case nil: return .null
         case .text(let value): return .object(WireObject([("type", .string("text")), ("value", .string(value))]))
         case .number(let value): return .object(WireObject([("type", .string("number")), ("value", .string(value))]))
         case .boolean(let value): return .object(WireObject([("type", .string("boolean")), ("value", .bool(value))]))
         }
+    }
+
+    /// `parseIbkrFundingHistory(filePath)`.
+    static func parse(_ bytes: [UInt8]) throws -> ParsedPortfolioRows {
+        try parse(try StatementWorkbook.fundingSheets(bytes))
     }
 
     /// `parseIbkrFundingHistory`, from the sheets the workbook reader returned.
@@ -233,5 +239,60 @@ enum IbkrFundingHistory {
         }
         parsed.sourceColumns = names
         return parsed
+    }
+}
+
+extension StatementWorkbook {
+    /// `detectIbkrFundingWorkbook(workbook, utils)`: the funding export, recognised only when
+    /// every row proves its account, reference, dates and amount. Statuses and methods are left
+    /// to the parser. Any doubt is nil, so the person chooses the parser.
+    func fundingDetection() -> PortfolioImportProbeArea.Detected? {
+        guard hasSupportedSheets else { return nil }
+        var identities: Set<String> = []
+        var references: Set<[String]> = []
+        var cellCount = 0
+        for sheet in sheets {
+            guard let headers = IbkrFundingHistory.columns[sheet.name], sheet.isWorksheet, !sheet.hasMergedCells,
+                sheet.isWithinLimits(&cellCount)
+            else { return nil }
+            var onlyText = true
+            let rows = sheet.grid { cell -> String in
+                guard case .text(let text) = cell else {
+                    onlyText = false
+                    return ""
+                }
+                return text
+            }
+            guard onlyText, rows.first == headers.map(Optional.some) else { return nil }
+            for row in rows.dropFirst() where !row.allSatisfy({ ($0 ?? "").isEmpty }) {
+                let record = Dictionary(uniqueKeysWithValues: zip(headers, row.map { $0 ?? "" }))
+                guard let movement = Self.provenMovement(record, isDeposit: sheet.name == "Deposit"),  // lint:allow string-literal-compare an IBKR funding sheet name
+                    references.insert([movement.account, movement.reference]).inserted
+                else { return nil }
+                identities.insert(movement.account)
+            }
+        }
+        guard identities.count == 1 else { return nil }
+        return PortfolioImportProbeArea.Detected(
+            source: "ibkr", sourceAccountIdentities: Array(identities), preset: .ibkrFundingHistory)
+    }
+
+    private static func provenMovement(_ record: [String: String], isDeposit: Bool) -> (account: String, reference: String)? {
+        func field(_ name: String) -> String { PortfolioImportProbeArea.cell(record[name]) }
+        let proven = ["Request Date", "Reference Number", "Account ID", "Amount", "Status"]
+        guard proven.allSatisfy({ !field($0).isEmpty && field($0) == record[$0] }) else { return nil }
+        let requested = field("Request Date")
+        let processed = field(isDeposit ? "Date Received" : "Date Processed")
+        let completed = processed.isEmpty ? requested : processed
+        let amount = field("Amount")
+        guard let from = CalendarDay(requested), let to = CalendarDay(completed), from <= to,
+            field("Account ID").wholeMatch(of: /[A-Z][A-Z0-9*\-]{2,49}/) != nil,
+            field("Reference Number").wholeMatch(of: /[A-Za-z0-9\-]{1,100}/) != nil,
+            let match = amount.wholeMatch(
+                of: /([A-Z]{3}) ((?:0|[1-9][0-9]*|[1-9][0-9]{0,2}(?:,[0-9]{3})+)(?:\.[0-9]{1,8})?)/),
+            IbkrFundingFacts.fundingCurrencies.contains(String(match.1)),
+            NumberText.fromString(match.2.filter { $0 != "," }) > 0
+        else { return nil }
+        return (field("Account ID"), field("Reference Number"))
     }
 }

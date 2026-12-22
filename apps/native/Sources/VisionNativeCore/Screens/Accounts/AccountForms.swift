@@ -542,17 +542,17 @@ public struct MergeDraft: Equatable, Sendable {
         return data.source == source.id && data.into == targetId
     }
 
-    /// The preview lists custody history the merge cannot move, so the server would refuse.
-    public var blockedByCustody: Bool {
+    /// The preview names custody history or opening balances the server would refuse to merge.
+    public var isRefused: Bool {
         guard previewReady, case .loaded(let data)? = preview else { return false }
-        return data.custody.blocksMerge
+        return data.isRefused
     }
 
     /// The acknowledgement checkbox is enabled.
-    public var canAcknowledge: Bool { previewReady && !blockedByCustody && !isMerging }
+    public var canAcknowledge: Bool { previewReady && !isRefused && !isMerging }
 
     /// The Merge button.
-    public var canMerge: Bool { targetId != nil && acknowledged && previewReady && !blockedByCustody && !isMerging }
+    public var canMerge: Bool { targetId != nil && acknowledged && previewReady && !isRefused && !isMerging }
 }
 
 /// The destination of `PortfolioLotRetagChoice`.
