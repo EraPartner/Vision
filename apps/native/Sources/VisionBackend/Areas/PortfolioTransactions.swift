@@ -1101,10 +1101,12 @@ extension PortfolioTransactionsArea {
             }
             let date = txn.date ?? existing.date
             recomputedFx = try storedRateToEur(session, currency, date)
-            // A rate stamped for the old currency is wrong for the new one: with no rate to
-            // replace it, it is cleared so valuation falls back to the historical quotes
-            // (Astra report 4, finding 2). Swift only: the TypeScript keeps the old rate.
-            staleFx = currency.uppercased() != existing.currency.uppercased()
+            // A rate stamped for the old currency or the old day is wrong for the new one: with
+            // no rate to replace it, it is cleared so valuation falls back to the historical
+            // quotes (Astra report 4 finding 2, report 12 #7). Swift only: the TypeScript keeps
+            // the old rate.
+            let moved = currency.uppercased() != "EUR" && date.prefix(10) != existing.date.prefix(10)
+            staleFx = (moved || currency.uppercased() != existing.currency.uppercased())
                 && existing.fxRateToEur != nil
         }
         if let rate = recomputedFx {

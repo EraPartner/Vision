@@ -62,8 +62,10 @@ public enum BankImportDetector {
         switch format {
         case .belfius:
             let head = lines(sample).prefix(15)
+            // A KBC or ING row opens with a Belgian account number too, so the rows alone name
+            // Belfius only without their header (Astra report 12 #1).
             return head.contains { $0.contains("Laatste saldo;") }
-                || head.contains { line in
+                || !matches(.kbc, sample: sample) && head.contains { line in
                     startsWithBelgianIBAN(line.trimmingCharacters(in: .whitespacesAndNewlines))
                         && line.components(separatedBy: ";").count >= belfiusMinimumFields
                 }

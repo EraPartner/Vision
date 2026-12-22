@@ -733,14 +733,13 @@ enum ImportUploadsArea {
         _ = try session.row(
             "UPDATE import_batches SET status = 'staging' WHERE id = ? RETURNING id",
             [.integer(Int64(batchId))])
-        // The adapter (`stageBatch`'s choice): a customConfig only reaches the generic
-        // adapter (parseWithConfig) for a label the registry does not hold; a
-        // registry-named label keeps the bank's own parse, the config unread.
+        // A custom setup is always read with its own columns, also when the parser is named
+        // like a bank (Astra report 12 #14). Swift only: the TypeScript took the bank's parser.
         let parsed: ParsedBankTransactions
-        if let bank = BankAdapters.bank(named: adapterName) {
-            parsed = try BankAdapters.parse(bank, file.bytes)
-        } else if let customConfig {
+        if let customConfig {
             parsed = try BankAdapters.parse(custom: customConfig, file.bytes)
+        } else if let bank = BankAdapters.bank(named: adapterName) {
+            parsed = try BankAdapters.parse(bank, file.bytes)
         } else {
             throw PipelineFailure(text: "Unknown adapter: \(adapterName)")
         }

@@ -91,25 +91,23 @@ enum CrossWorkspaceAnalytics {
 
         var out: [(String, Double)] = []
         var allocated = PrecisionDecimal.zero
-        var topSleeve: (String, PrecisionDecimal)?
-        var topShort = try PrecisionDecimal.from("-1")
         for (sleeve, short) in shortfalls {
             let amount = DecimalMoney.roundToCents(try deployable.times(short).dividedBy(shortfallSum))
             out.append((sleeve, amount.toNumber))
             allocated = allocated.plus(amount)
-            if short.gt(topShort) {
-                topShort = short
-                topSleeve = (sleeve, short)
-            }
         }
-        if let topSleeve {
-            let residual = DecimalMoney.roundToCents(deployable.minus(allocated))
-            if !residual.isZero {
-                let updated = DecimalMoney.roundToCents(
-                    try PrecisionDecimal.from(SQLArguments.wireText(
-                        out.first { $0.0 == topSleeve.0 }!.1)).plus(residual))
-                out = out.map { $0.0 == topSleeve.0 ? ($0.0, updated.toNumber) : $0 }
-            }
+        // The rounding difference goes to the largest shortfall. One too large to take from it
+        // carries on to the next, so no purchase turns negative (Astra report 12 #17). Swift only:
+        // the TypeScript takes it all from the first.
+        var residual = DecimalMoney.roundToCents(deployable.minus(allocated))
+        let bySize = shortfalls.indices.sorted {
+            shortfalls[$0].1.gt(shortfalls[$1].1) || (!shortfalls[$1].1.gt(shortfalls[$0].1) && $0 < $1)
+        }
+        for index in bySize where !residual.isZero {
+            let current = try PrecisionDecimal.from(SQLArguments.wireText(out[index].1))
+            let updated = PrecisionDecimal.max(.zero, DecimalMoney.roundToCents(current.plus(residual)))
+            residual = residual.minus(updated.minus(current))
+            out[index].1 = updated.toNumber
         }
         return out
     }

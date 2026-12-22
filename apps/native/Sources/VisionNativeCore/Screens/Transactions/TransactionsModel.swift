@@ -218,6 +218,9 @@ public final class TransactionsModel {
     @ObservationIgnored public let calendar: Calendar
     @ObservationIgnored var fetchedAt: Date?
     @ObservationIgnored private var loadedOffset = 0
+    /// Loaded rows edited since the last page: each may have left the query's rows or moved in
+    /// them, so the next page starts that many rows earlier (Astra report 12 #12).
+    @ObservationIgnored private var editedSincePage: Set<TransactionID> = []
     /// Deletes held for the Undo window: the row left the list, the server still has it, and
     /// each task sends the DELETE once the window ends or a flush asks for it.
     @ObservationIgnored private var deferredDeletes: [TransactionID: DeferredDelete] = [:]
@@ -303,10 +306,10 @@ public final class TransactionsModel {
         let param = next.search.isEmpty ? nil : next.search
         if param != lastSearchParam {
             lastSearchParam = param
-            if let param {
-                searchText = param
-                search = param
-            }
+            // A link without a search opens the whole list it names: a search typed before would
+            // narrow another account's or payee's rows (Astra report 12 #13).
+            searchText = param ?? ""
+            search = param ?? ""
         }
         let consumesIntent = next.opensNewTransaction || next.selection != nil
         if next.opensNewTransaction {
@@ -535,6 +538,7 @@ public final class TransactionsModel {
             rows = page.items.map(TransactionRow.init)
             total = page.total
             loadedOffset = page.items.count
+            editedSincePage = []
             error = nil
             fetchedAt = now()
             reconcileSelection()
@@ -580,6 +584,7 @@ public final class TransactionsModel {
         rows = nil
         total = 0
         loadedOffset = 0
+        editedSincePage = []
         fetchedAt = nil
         visibleCache = nil
         returnPlace = nil
@@ -599,14 +604,22 @@ public final class TransactionsModel {
         isFetchingMore = true
         let mine = listVersion
         do {
-            let page = try await service.transactionPage(query, offset: loadedOffset)
-            guard mine == listVersion else { return }
-            // Append in place: a new array per page would copy every loaded row.
-            let existing = Set((rows ?? []).map(\.id))
-            let fresh = page.items.filter { !existing.contains($0.id) }.map(TransactionRow.init)
-            if rows == nil { rows = fresh } else { rows?.append(contentsOf: fresh) }
-            loadedOffset += page.items.count
-            total = page.total
+            // Pages of nothing but rows already shown (a whole page of them was edited) are passed.
+            var appended = false
+            repeat {
+                let edited = editedSincePage
+                let offset = max(0, loadedOffset - edited.count)
+                let page = try await service.transactionPage(query, offset: offset)
+                guard mine == listVersion else { return }
+                // Append in place: a new array per page would copy every loaded row.
+                let existing = Set((rows ?? []).map(\.id))
+                let fresh = page.items.filter { !existing.contains($0.id) }.map(TransactionRow.init)
+                if rows == nil { rows = fresh } else { rows?.append(contentsOf: fresh) }
+                loadedOffset = offset + page.items.count
+                editedSincePage.subtract(edited)
+                total = page.total
+                appended = !fresh.isEmpty || page.items.isEmpty
+            } while !appended && hasMore
         } catch is CancellationError {
             if mine == listVersion { isFetchingMore = false }
             return
@@ -747,6 +760,8 @@ public final class TransactionsModel {
     public func footer() -> String {
         let loaded = rows?.count ?? 0
         let shown = visibleRows.count
+        // An edited row stays listed after it left the query's rows.
+        let total = max(total, loaded)
         var text =
             !columnFilters.isEmpty && shown != loaded
             ? strings.t(.tableShownOfFiltered, ["shown": String(shown), "total": String(total)])
@@ -1053,6 +1068,7 @@ public final class TransactionsModel {
         defer { updatesInFlight -= 1 }
         do {
             let wire = try await service.updateTransaction(id: id, patch: patch)
+            if row(id) != nil { editedSincePage.insert(id) }
             if let index = rows?.firstIndex(where: { $0.id == id }), var merged = rows?[index] {
                 merged.merge(wire)
                 rows?[index] = merged
@@ -1110,6 +1126,7 @@ public final class TransactionsModel {
         // The server's list lost the row too: the next page starts one earlier, or it would
         // skip the row that moved up into this page.
         loadedOffset = max(0, loadedOffset - 1)
+        editedSincePage.remove(id)
         reconcileSelection()
     }
 

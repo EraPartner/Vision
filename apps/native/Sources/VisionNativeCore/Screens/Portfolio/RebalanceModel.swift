@@ -28,8 +28,10 @@ public final class RebalanceModel {
     public var availableCash: Decimal { inputs?.availableCash ?? 0 }
     public var showEditor: Bool { draft.preset == nil }
     public var hasValidRows: Bool { !RebalanceForm.weights(draft.rows, format: numberFormat).isEmpty }
+    /// The percentages the target is built from: one without a class, or not above 0, is not sent
+    /// and must not make the total read 100% (Astra report 12 #9).
     public var weightTotal: Decimal {
-        draft.rows.reduce(0) { $0 + LocaleNumber.parseOrZero($1.pct, format: numberFormat) }
+        RebalanceForm.weights(draft.rows, format: numberFormat).values.reduce(0, +) * 100
     }
     public var canCompute: Bool { !isComputing && (!showEditor || hasValidRows) }
     public var canSave: Bool { !isSaving && setting != nil && hasValidRows }

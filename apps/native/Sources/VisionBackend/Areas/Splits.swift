@@ -834,14 +834,18 @@ enum SplitsArea {
                     skippedAlready += 1
                     continue
                 }
-                // `computeBulkSplitAmount`: half or the whole absolute total, on cents.
-                let share = DecimalMoney.roundToCents(
-                    // lint:allow string-literal-compare the two bulk preset labels of lib/calculations/splits.ts
-                    mode == "full" ? totals.total.abs : try totals.total.abs.dividedBy(PrecisionDecimal.from("2")))
-                if share.isZero || !share.toNumber.isFinite {
+                // `computeBulkSplitAmount`: half or the whole absolute total, on cents. The whole
+                // of an amount past the cents is that amount: 1.006 rounded to 1.01 would exceed
+                // its own transaction (Astra report 12 #15). Swift only.
+                let isFull = mode == "full"  // lint:allow string-literal-compare the two bulk preset labels of lib/calculations/splits.ts
+                let whole = totals.total.abs
+                let cents = DecimalMoney.roundToCents(
+                    isFull ? whole : try whole.dividedBy(PrecisionDecimal.from("2")))
+                if cents.isZero || !cents.toNumber.isFinite {
                     skippedZero += 1
                     continue
                 }
+                let share = isFull ? whole : cents
                 try validateAllocation(new: share, transactionTotal: totals.total, currentSplitTotal: totals.splits)
                 items.append(
                     try insertSplit(
