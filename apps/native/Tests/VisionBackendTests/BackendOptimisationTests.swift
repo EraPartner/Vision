@@ -454,6 +454,29 @@ import VisionNativeCore
         }
     }
 
+    /// The chat tool lists only the active rows whose effective category is empty: a recipient's
+    /// default category counts, as on the Transactions screen.
+    @Test func theUncategorisedChatToolSkipsCategorisedRows() async throws {
+        let database = try Self.database(
+            [
+                R4.recipients, R4.account(1), R4.transaction(id: 1, date: "2026-01-05", amount: "-10"),
+                R4.transaction(id: 2, date: "2026-01-06", amount: "-20"),
+                R4.transaction(id: 3, date: "2026-01-07", amount: "-30", active: false),
+                R4.transaction(id: 4, date: "2026-01-08", amount: "-40"),
+                "INSERT INTO categories (id, general, detail, name, path_name, updated_at) VALUES"
+                    + " (1, 'Food', 'Out', 'Out', 'Food:Out', \(R4.stamp))",
+                "INSERT INTO recipients (id, name, normalized_name, default_category_id, updated_at) VALUES"
+                    + " (90, 'Bakery', 'bakery', 1, \(R4.stamp))",
+                "UPDATE transactions SET category_id = 1 WHERE id = 2",
+                "UPDATE transactions SET recipient_id = 90 WHERE id = 4",
+            ], today: "2026-01-09")
+        let tool = try #require(AiChatTools.tools.first { $0.name == "getUncategorisedTransactions" })
+        let answer = try await tool.run(WireObject(), AiChatTools.Context(database: database))
+        let rows = try #require(answer.objectValue?["data"]?.arrayValue)
+        #expect(rows.map { $0.objectValue?["id"] } == [.int(1)])
+        #expect(answer.objectValue?["meta"]?.objectValue?["count"] == .int(1))
+    }
+
     /// Consolidated-95 #47: one inflow pairs; two candidates, on either side, pair with none.
     @Test func transferPairsStayMutuallyUnique() async throws {
         let database = try Self.database(

@@ -412,7 +412,7 @@ struct OllamaClient: Sendable {
         }
     }
 
-    /// `embed`: `/api/embed` with the 1..64 non-empty input bound and the vector checks.
+    /// `embed`: `/api/embed` with the bound of 1 to 64 texts that are not blank and the vector checks.
     func embed(
         input: [String], model: String? = nil, keepAlive: KeepAlive? = nil
     ) async throws -> EmbedResult {
@@ -420,7 +420,7 @@ struct OllamaClient: Sendable {
         guard let model, !model.isEmpty else {
             throw OllamaError("No local embedding model is configured", code: "EMBEDDING_MODEL_UNAVAILABLE")
         }
-        guard !input.isEmpty, input.count <= 64, input.allSatisfy({ !$0.isEmpty && $0.allSatisfy { !$0.isWhitespace } })
+        guard !input.isEmpty, input.count <= 64, input.allSatisfy({ !TextWhitespace.trim($0).isEmpty })
         else {
             throw OllamaError("embed requires 1 to 64 non-empty strings", code: "INVALID_INPUT")
         }

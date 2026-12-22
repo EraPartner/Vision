@@ -67,6 +67,17 @@ import VisionNativeCore
         #"{"message":{"content":" 5"},"done":true,"done_reason":"stop","eval_count":3}"#,
     ]
 
+    /// Ordinary sentences are embedded; only a blank text or a wrong number of texts is refused.
+    @Test func embedAcceptsTextWithSpaces() async throws {
+        let client = OllamaClient(
+            fetcher: Whole(body: #"{"model":"nomic","embeddings":[[0.5,1],[2,3]]}"#), baseUrl: "http://127.0.0.1:11434")
+        let result = try await client.embed(input: ["net profit rose", "two\nlines"], model: "nomic")
+        #expect(result.model == "nomic" && result.embeddings == [[0.5, 1], [2, 3]])
+        for refused in [[], ["fine", " \n\u{A0}"], [""], [String](repeating: "a", count: 65)] {
+            await #expect(throws: OllamaError.self) { try await client.embed(input: refused, model: "nomic") }
+        }
+    }
+
     @Test func eachTokenArrivesBeforeTheNextLine() async throws {
         let fetcher = Scripted(Self.answer)
         let result = try await Self.stream(fetcher) { fetcher.note("token \($0)") }
