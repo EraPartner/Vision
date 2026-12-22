@@ -1,6 +1,7 @@
 #if canImport(AppKit)
     import AppKit
     import PDFKit
+    import SwiftUI
     import Testing
     @testable import VisionNativeUI
 
@@ -186,6 +187,53 @@
             #expect(find("header", in: pages).count == 1)
             #expect(find("body", in: pages).count == 1)
             #expect(find("footer", in: pages).count == 1)
+        }
+
+        /// Consolidated-95 #22: a long table prints the same pages as before while only the views
+        /// of the page being printed exist.
+        @Test func aLongTablePrintsTheSamePagesWithoutKeepingItsViews() throws {
+            final class Live { var views: [() -> NSView?] = [] }
+            let live = Live()
+            func printed(keptRows: Int) throws -> (pages: NativePagePrintPagesView, document: PDFDocument) {
+                let info = paper(height: 200)
+                let pages = NativePagePrintPagesView(printInfo: info, keptTableRows: keptRows) { width in
+                    let text = { (label: String, lines: Int) in
+                        NativePagePrintRow { _ in
+                            let view = NativePrintHostingView(
+                                rootView: Text(label).font(.system(size: 10)).foregroundStyle(.black)
+                                    .frame(width: width, height: CGFloat(14 * lines), alignment: .topLeading))
+                            live.views.append { [weak view] in view }
+                            return view
+                        }
+                    }
+                    return [
+                        NativePagePrintTableBlock(
+                            header: text("Heading", 1), rows: (0..<200).map { text("Row \($0) end", $0 % 3 + 1) },
+                            footer: text("Footer", 1), spacing: 2)
+                    ]
+                }
+                let file = FileManager.default.temporaryDirectory.appendingPathComponent("\(UUID().uuidString).pdf")
+                defer { try? FileManager.default.removeItem(at: file) }
+                info.jobDisposition = .save
+                info.dictionary()[NSPrintInfo.AttributeKey.jobSavingURL] = file
+                let operation = NSPrintOperation(view: pages, printInfo: info)
+                operation.showsPrintPanel = false
+                operation.showsProgressPanel = false
+                #expect(operation.run())
+                return (pages, try #require(PDFDocument(data: Data(contentsOf: file))))
+            }
+            let kept = try printed(keptRows: 1000)
+            live.views.removeAll()
+            let built = try autoreleasepool { try printed(keptRows: 100) }
+            #expect(built.document.pageCount == kept.document.pageCount && built.document.pageCount > 20)
+            for index in 0..<kept.document.pageCount {
+                let page = try #require(built.document.page(at: index))
+                let before = try #require(kept.document.page(at: index))
+                #expect(NativePDFGlyphs.layout(page) == NativePDFGlyphs.layout(before))
+            }
+            #expect(built.document.string?.contains("Row 199 end") == true)
+            let remaining = live.views.filter { $0() != nil }.count
+            #expect(remaining < 60, "\(remaining) row views are still alive")
         }
 
         private func row(_ id: String, height: CGFloat) -> NativePagePrintRow {

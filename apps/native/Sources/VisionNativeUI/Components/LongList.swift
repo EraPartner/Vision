@@ -22,6 +22,18 @@ nonisolated enum LongList {
         }
         return kept.map(\.text)
     }
+
+    /// The few of `rows` that together hold the widest texts of every column.
+    static func widest<Row>(_ rows: [Row], columns: [(Row) -> String]) -> [Row] {
+        var picked: Set<Int> = []
+        for column in columns {
+            let texts = rows.map(column)
+            for text in widest(texts) {
+                if let index = texts.firstIndex(of: text) { picked.insert(index) }
+            }
+        }
+        return picked.sorted().map { rows[$0] }
+    }
 }
 
 /// Which messages of a chat are drawn lazily: the ones that were already far above the end when the

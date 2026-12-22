@@ -57,25 +57,26 @@ public struct EndpointLivenessView: View {
     private var table: some View {
         let rows = model.filteredRows
         // `<Table>`: full width; Method is `w-24`, the rest share the card.
-        VisionTable(
-            columns: [.leading, .leading, .trailing, .trailing, .trailing, .trailing, .trailing], fixedColumns: [0]
-        ) {
-            ForEach(Array(columns.enumerated()), id: \.offset) { _, column in
-                Text(column)
-                    .font(.visionCaption.weight(.medium))
-                    .foregroundStyle(theme.secondaryLabel)
-                    .padding(.vertical, 8)
-                    .accessibilityAddTraits(.isHeader)
-            }
-            if model.isLoading {
-                ForEach(0..<10, id: \.self) { _ in
-                    VisionTableDivider()
-                    ForEach(0..<7, id: \.self) { _ in SkeletonBar(width: 56, height: 14).padding(.vertical, 10) }
-                }
-            } else if !rows.isEmpty {
-                ForEach(rows) { row in
-                    VisionTableDivider()
-                    endpointRow(row)
+        let alignments: [HorizontalAlignment] = [
+            .leading, .leading, .trailing, .trailing, .trailing, .trailing, .trailing,
+        ]
+        if !model.isLoading && LongList.isLong(rows.count) {
+            VisionLongTable(
+                columns: alignments, fixedColumns: [0], rows: rows, samples: widestRows(rows), header: { header },
+                cells: { endpointRow($0) })
+        } else {
+            VisionTable(columns: alignments, fixedColumns: [0]) {
+                header
+                if model.isLoading {
+                    ForEach(0..<10, id: \.self) { _ in
+                        VisionTableDivider()
+                        ForEach(0..<7, id: \.self) { _ in SkeletonBar(width: 56, height: 14).padding(.vertical, 10) }
+                    }
+                } else if !rows.isEmpty {
+                    ForEach(rows) { row in
+                        VisionTableDivider()
+                        endpointRow(row)
+                    }
                 }
             }
         }
@@ -85,6 +86,26 @@ public struct EndpointLivenessView: View {
             }
             .padding(.vertical, 24)
         }
+    }
+
+    private var header: some View {
+        ForEach(Array(columns.enumerated()), id: \.offset) { _, column in
+            Text(column)
+                .font(.visionCaption.weight(.medium))
+                .foregroundStyle(theme.secondaryLabel)
+                .padding(.vertical, 8)
+                .accessibilityAddTraits(.isHeader)
+        }
+    }
+
+    /// The rows that decide the column widths of the long table.
+    private func widestRows(_ rows: [EndpointRow]) -> [EndpointRow] {
+        let locale = shell.settings.numberFormat.locale
+        return LongList.widest(
+            rows,
+            columns: [
+                \.method, \.path, \.requests, \.errors, { $0.errorRate(locale: locale) }, \.p50, \.p95,
+            ])
     }
 
     private func methodColor(_ tone: EndpointRow.MethodTone) -> Color {

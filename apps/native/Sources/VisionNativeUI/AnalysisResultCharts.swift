@@ -105,9 +105,7 @@ struct AnalysisResultCharts: View {
                             dashed: kind == .line && AnalysisSeriesStyle.isDashed(index))
                     })
                 DisclosureGroup(strings.t(.analysisExtChartTable), isExpanded: $tableExpanded) {
-                    ScrollView(.horizontal) {
-                        detailTable.font(.visionCaption).monospacedDigit().textSelection(.enabled).padding(.top, 10)
-                    }
+                    detailTable.font(.visionCaption).monospacedDigit().textSelection(.enabled)
                 }
             }
         }.onChange(of: spec) { clearSelection() }.onChange(of: result) { clearSelection() }
@@ -120,17 +118,20 @@ struct AnalysisResultCharts: View {
                 headers: ids.map(seriesLabel), rowCount: points.count, widest: widestCells(ids, points),
                 cell: { row, column in formatted(points[row].raw[ids[column]], id: ids[column]) })
         } else {
-            Grid(alignment: .leading, horizontalSpacing: 18, verticalSpacing: 8) {
-                GridRow {
-                    Text(seriesLabel(xID))
-                    ForEach(yIDs, id: \.self) { Text(seriesLabel($0)) }
-                }.fontWeight(.medium)
-                ForEach(points) { point in
+            ScrollView(.horizontal) {
+                Grid(alignment: .leading, horizontalSpacing: 18, verticalSpacing: 8) {
                     GridRow {
-                        Text(verbatim: formatted(point.raw[xID], id: xID))
-                        ForEach(yIDs, id: \.self) { Text(verbatim: formatted(point.raw[$0], id: $0)) }
+                        Text(seriesLabel(xID))
+                        ForEach(yIDs, id: \.self) { Text(seriesLabel($0)) }
+                    }.fontWeight(.medium)
+                    ForEach(points) { point in
+                        GridRow {
+                            Text(verbatim: formatted(point.raw[xID], id: xID))
+                            ForEach(yIDs, id: \.self) { Text(verbatim: formatted(point.raw[$0], id: $0)) }
+                        }
                     }
                 }
+                .padding(.top, 10)
             }
         }
     }
@@ -465,15 +466,36 @@ struct AnalysisResultCharts: View {
 }
 
 /// The chart's detail table for many rows: the short table's layout, with only the visible rows made.
-private struct AnalysisLongTable: View {
+struct AnalysisLongTable: View {
     let headers: [String]
     let rowCount: Int
     /// Per column, the cells that can be the widest.
     let widest: [[String]]
     let cell: (_ row: Int, _ column: Int) -> String
     @State private var widths: [Int: CGFloat] = [:]
+    @State private var availableWidth: CGFloat?
 
+    private var overflows: Bool {
+        guard let availableWidth else { return false }
+        return widths.values.reduce(0, +) + 18 * CGFloat(max(0, headers.count - 1)) > availableWidth + 0.5
+    }
+
+    /// Sideways scrolling only when the columns need it: inside a second scroll view SwiftUI may
+    /// build every row.
     var body: some View {
+        Group {
+            if overflows {
+                ScrollView(.horizontal) { table.padding(.top, 10) }
+            } else {
+                table.padding(.top, 10)
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width in
+            if availableWidth != width { availableWidth = width }
+        }
+    }
+    private var table: some View {
         VStack(alignment: .leading, spacing: 8) {
             row { headers[$0] }.fontWeight(.medium)
                 .background(alignment: .topLeading) { sizers.hidden().accessibilityHidden(true) }

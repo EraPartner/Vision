@@ -3315,8 +3315,17 @@ counterpart:
   the 30 s mark from the input clock instead of polling; in-app input resumes motion at once and
   leaves the away state to the minute poll. Thermal `.fair` halves the aurora and drift rates.
   The shader source is the resource `Resources/Shaders/Aurora.metal`, compiled asynchronously
-  (precompiled only with `VISION_PRECOMPILE_METAL=1`); its drawables are released after a minute
-  out of sight.
+  unless the build compiled it into the app: `install-native.sh` sets `VISION_PRECOMPILE_METAL=1`
+  for Release builds on a Mac with Xcode's Metal Toolchain. Its drawables are released after a
+  minute out of sight. The noise values of the grid points a frame reads are worked out once by a
+  compute kernel (`AuroraLattice`) and again only when the drift leaves the grid.
+- **Ticker.** The portfolio tape is one layer that Core Animation slides (`TickerStrip`); while it
+  holds, the view stands at the held place. VoiceOver and Switch Control get the SwiftUI timeline,
+  because they follow view frames.
+- **Long admin tables.** `VisionLongTable` builds only the visible rows of a table of more than 60
+  rows. Column widths come from the header and a few rows with the widest cells.
+- **Printing.** A table of more than 120 rows builds the row views of the page being printed and
+  drops them with the next page; the page breaks are measured first.
 - **Memory.** The transactions ledger lets its loaded rows go 2 minutes after the page is left
   (`QUERY_GC_TIME_MS.LARGE_LIST`); coming back later shows the loading state. Statistics lets its
   snapshots and flow go 10 minutes after the page is left (`StatisticsModel.releaseAfter`).

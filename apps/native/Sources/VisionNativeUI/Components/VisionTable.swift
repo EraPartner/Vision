@@ -129,6 +129,9 @@ struct VisionTableLayout: Layout {
     var availableWidth: CGFloat? = nil
     /// Receives the cell rows' extents for the hover band; nil for a table without one.
     var hover: VisionTableHover? = nil
+    /// Column widths worked out elsewhere (a row of `VisionLongTable`): the cells are not measured
+    /// for them.
+    var givenWidths: [CGFloat]? = nil
 
     struct Cache {
         var width: CGFloat?
@@ -243,13 +246,18 @@ struct VisionTableLayout: Layout {
         if let plan = cache.plan, cache.width == finite { return plan }
         let count = max(1, columns.count)
         let grouped = Self.rows(spans: subviews.map { $0[VisionTableSpanKey.self] }, columnCount: count)
-        var ideal = [CGFloat](repeating: 0, count: count)
-        for row in grouped where !row.spans {
-            for (column, index) in row.indices.enumerated() {
-                ideal[column] = max(ideal[column], subviews[index].sizeThatFits(.unspecified).width)
+        let widths: [CGFloat]
+        if let givenWidths, givenWidths.count == count {
+            widths = givenWidths
+        } else {
+            var ideal = [CGFloat](repeating: 0, count: count)
+            for row in grouped where !row.spans {
+                for (column, index) in row.indices.enumerated() {
+                    ideal[column] = max(ideal[column], subviews[index].sizeThatFits(.unspecified).width)
+                }
             }
+            widths = Self.columnWidths(ideal: ideal, available: finite, spacing: columnSpacing, fixed: fixedColumns)
         }
-        let widths = Self.columnWidths(ideal: ideal, available: finite, spacing: columnSpacing, fixed: fixedColumns)
         let contentWidth = widths.reduce(0, +) + columnSpacing * CGFloat(count - 1)
         let tableWidth = max(finite ?? 0, contentWidth)
         var rows: [Plan.Row] = []
