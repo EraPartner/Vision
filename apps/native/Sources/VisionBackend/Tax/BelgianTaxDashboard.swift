@@ -220,7 +220,7 @@ enum BelgianTaxDashboard {
             }
             next["taxYear"] = .number(year)
             let result = try HouseholdTax.compute(TaxHousehold(next))
-            return TaxJSON.number(BelgianTaxCalculation.totalPIT(result)).wireNumber ?? 0
+            return TaxJSON.number(BelgianTaxCalculation.totalPIT(result)).wireNumber
         }
 
         let monthly = stableSorted(

@@ -195,7 +195,7 @@ struct PortfolioImportTests {
         let key = model.scopeKey
         let builds = model.scopeKeyBuilds
         #expect(model.scopeKey == key && model.scopeKeyBuilds == builds)
-        await model.setPolicy(.preferSource)
+        model.setPolicy(.preferSource)
         #expect(model.scopeKey != key && model.scopeKeyBuilds == builds + 1)
     }
 

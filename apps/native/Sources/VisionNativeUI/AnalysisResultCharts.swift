@@ -129,8 +129,9 @@ struct AnalysisResultCharts: View {
             let model = preparation.drawing(size: geometry.size)
             AnalysisChartCanvas(
                 key: .init(
-                    revision: preparation.revision, size: geometry.size, theme: theme,
-                    dateFormat: shell.settings.dateFormat, numberFormat: shell.settings.numberFormat)
+                    revision: preparation.revision, size: geometry.size, theme: theme.selection,
+                    isPrintReport: theme.isPrintReport, dateFormat: shell.settings.dateFormat,
+                    numberFormat: shell.settings.numberFormat)
             ) { context in
                 for step in 0...4 {
                     let value = model.minimum + model.span * Double(step) / 4
@@ -432,10 +433,11 @@ struct AnalysisResultCharts: View {
 /// The drawn chart. It is drawn again only when something it shows changes, so the pointer
 /// moving over it redraws nothing.
 private struct AnalysisChartCanvas: View, Equatable {
-    struct Key: Equatable {
+    nonisolated struct Key: Equatable {
         let revision: Int
         let size: CGSize
-        let theme: VisionTheme
+        let theme: ThemeSelection
+        let isPrintReport: Bool
         let dateFormat: AppDateFormat
         let numberFormat: NumberFormat
     }

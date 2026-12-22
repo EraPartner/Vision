@@ -75,7 +75,7 @@ import VisionNativeCore
         struct Rebuilt: Error {}
         // Both memos are filled: neither loader runs again.
         try await database.run { session in
-            let stamp = try session.changeStamp()
+            let stamp = session.changeStamp()
             let now = session.currentInstant().ms
             _ = try caches.activePortfolio.resolve(
                 key: "USD:\(session.today())", ttlMs: 60_000, nowMs: now, stamp: stamp) { throw Rebuilt() }
