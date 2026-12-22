@@ -26,25 +26,32 @@ struct SimulationSummary: Equatable, Sendable {
             ]))
     }
 
-    /// `summarizeSimulationPaths(samples, forecastDates, percentiles)`: `samples[h][p]` is day
-    /// `h` of path `p`. The samples must be finite. Without percentiles only the central
-    /// series is worked out, which is all a backtest reads (consolidated-95 #27).
-    static func summarize(samples: [[Double]], dates: [String], percentiles: [Double]) -> SimulationSummary {
-        let pathCount = samples.first?.count ?? 0
+    /// `summarizeSimulationPaths(samples, forecastDates, percentiles)`. `samples` holds the days one
+    /// after the other in one buffer, every day with one finite value per path. Without percentiles
+    /// only the central series is worked out, which is all a backtest reads (consolidated-95 #27).
+    /// The sorts share one buffer (list-74 #50).
+    static func summarize(samples: [Double], dates: [String], percentiles: [Double]) -> SimulationSummary {
+        let pathCount = dates.isEmpty ? 0 : samples.count / dates.count
         var cumulative = [Double](repeating: 0, count: pathCount)
+        var sorted: [Double] = []
+        sorted.reserveCapacity(pathCount)
         var daily: [[ForecastPoint]] = percentiles.map { _ in [] }
         var running: [[ForecastPoint]] = percentiles.map { _ in [] }
         var series: [ForecastPoint] = []
         for (h, date) in dates.enumerated() {
-            let day = samples[h]
-            let dailySorted = day.sorted()
-            series.append(ForecastPoint(date: date, value: ForecastCalendar.quantile(dailySorted, 50)))
+            let day = samples[(h * pathCount)..<((h + 1) * pathCount)]
+            sorted.replaceSubrange(sorted.startIndex..., with: day)
+            sorted.sort()
+            series.append(ForecastPoint(date: date, value: ForecastCalendar.quantile(sorted, 50)))
             if percentiles.isEmpty { continue }
-            for p in 0..<pathCount { cumulative[p] += p < day.count ? day[p] : .nan }
-            let cumulativeSorted = cumulative.sorted()
             for (index, q) in percentiles.enumerated() {
-                daily[index].append(ForecastPoint(date: date, value: ForecastCalendar.quantile(dailySorted, q)))
-                running[index].append(ForecastPoint(date: date, value: ForecastCalendar.quantile(cumulativeSorted, q)))
+                daily[index].append(ForecastPoint(date: date, value: ForecastCalendar.quantile(sorted, q)))
+            }
+            for p in 0..<pathCount { cumulative[p] += day[day.startIndex + p] }
+            sorted.replaceSubrange(sorted.startIndex..., with: cumulative)
+            sorted.sort()
+            for (index, q) in percentiles.enumerated() {
+                running[index].append(ForecastPoint(date: date, value: ForecastCalendar.quantile(sorted, q)))
             }
         }
         let keys = percentiles.map { "p" + NumberText.text($0) }
@@ -85,9 +92,10 @@ enum MonteCarloForecast {
             let bucket = try buckets.lookup(date)
             return (bucket.mean, bucket.std.isFinite ? bucket.std : 0)
         }
-        var samples = [[Double]](repeating: [Double](repeating: 0, count: max(paths, 0)), count: rows.count)
-        for p in 0..<max(paths, 0) {
-            for (h, row) in rows.enumerated() { samples[h][p] = row.mean + row.std * random.gaussian() }
+        let paths = max(paths, 0)
+        var samples = [Double](repeating: 0, count: rows.count * paths)
+        for p in 0..<paths {
+            for (h, row) in rows.enumerated() { samples[h * paths + p] = row.mean + row.std * random.gaussian() }
         }
         return SimulationSummary.summarize(samples: samples, dates: dates, percentiles: percentiles)
     }
@@ -114,12 +122,13 @@ enum MonteCarloForecast {
         let restart = 1 / meanBlockLength
         let count = Double(residuals.count)
         let means = try dates.map { try buckets.lookup($0).mean }
-        var samples = [[Double]](repeating: [Double](repeating: 0, count: max(paths, 0)), count: means.count)
-        for p in 0..<max(paths, 0) {
+        let paths = max(paths, 0)
+        var samples = [Double](repeating: 0, count: means.count * paths)
+        for p in 0..<paths {
             var index = Int((random.next() * count).rounded(.down))
             for (h, mean) in means.enumerated() {
                 if random.next() < restart { index = Int((random.next() * count).rounded(.down)) }
-                samples[h][p] = mean + residuals[index]
+                samples[h * paths + p] = mean + residuals[index]
                 index = (index + 1) % residuals.count
             }
         }
