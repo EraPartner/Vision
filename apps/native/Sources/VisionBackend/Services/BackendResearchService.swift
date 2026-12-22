@@ -120,7 +120,7 @@ public struct BackendResearchService: Sendable, ResearchService, ForecastService
 
     public func researchRatesToEur() async throws -> [CurrencyCode: Decimal] {
         let listed = try await call { session in try ExchangeRatesArea.list(session) }
-        let rates = try JSONDecoder().decode(OpenAPI.ExchangeRates.self, from: Data(listed.body.jsonText.utf8))
+        let rates = try listed.body.envelopeValue.decode(OpenAPI.ExchangeRates.self)
         var result: [CurrencyCode: Decimal] = [.eur: 1]
         for rate in rates.rates where rate.rateToEur > 0 { result[rate.currency] = rate.rateToEur }
         return result

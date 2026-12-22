@@ -119,16 +119,10 @@ enum BackendEnvelope {
         return UUID().uuidString.lowercased()
     }
 
-    static func encode(_ value: JSONValue) throws -> Data {
-        let encoder = JSONEncoder()
-        encoder.outputFormatting = [.withoutEscapingSlashes]
-        return try encoder.encode(value)
-    }
-
     // lint:allow raw-id the envelope's opaque request correlation token
     static func response(status: Int, body: JSONValue, requestId: String) throws -> APIResponse {
-        APIResponse(
-            status: status, body: try encode(body),
+        try APIResponse(
+            status: status, json: body,
             headers: ["content-type": "application/json; charset=utf-8", "x-request-id": requestId])
     }
 
@@ -145,15 +139,11 @@ enum BackendEnvelope {
         }
         var meta: [String: JSONValue] = ["requestId": .string(requestId)]
         for (key, value) in result.meta { meta[key] = value }
-        var response = try response(
-            status: result.status,
-            body: .object([
-                "ok": .bool(true), "data": result.data, "meta": .object(meta),
-            ]),
-            requestId: requestId)
+        let body: JSONValue = .object(["ok": .bool(true), "data": result.data, "meta": .object(meta)])
+        var response = try response(status: result.status, body: body, requestId: requestId)
         if !result.headers.isEmpty {
-            response = APIResponse(
-                status: response.status, body: response.body,
+            response = try APIResponse(
+                status: response.status, json: body,
                 headers: response.headers.merging(result.headers) { _, route in route })
         }
         return response

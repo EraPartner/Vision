@@ -19,7 +19,7 @@ public struct BackendExchangeRatesService: ExchangeRatesService, Sendable {
         let listed = try await database.run { session in
             try ExchangeRatesArea.list(session)
         }
-        return try JSONDecoder().decode(OpenAPI.ExchangeRates.self, from: Data(listed.body.jsonText.utf8))
+        return try listed.body.envelopeValue.decode(OpenAPI.ExchangeRates.self)
     }
 
     /// The refresh: both providers, ECB winning where they overlap. A refresh that stored no

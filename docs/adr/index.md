@@ -297,6 +297,10 @@ See [[docs/adr/template\|the ADR template]] for the format to use when creating 
 
 ## Recent Decisions
 
+### 2026-12-22 · In-process answers without JSON text
+
+[[docs/adr/283-in-process-answers-without-json-text|ADR-283]] hands an in-process answer to the client as a JSON value and decodes it directly, amending ADR-270's response body.
+
 ### 2026-12-20 · Previous statement readings
 
 [[docs/adr/281-account-statement-history|ADR-281]] keeps replaced account readings by currency for reconciliation.
