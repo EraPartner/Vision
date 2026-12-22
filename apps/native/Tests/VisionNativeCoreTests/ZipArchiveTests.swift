@@ -96,9 +96,16 @@ private func run(_ executable: String, _ arguments: [String], in directory: Stri
     /// and across any split.
     @Test func theChecksumMatchesThePlainDefinition() {
         func plain(_ bytes: [UInt8]) -> UInt32 {
-            ~bytes.reduce(~UInt32(0)) { crc, byte in
-                (0..<8).reduce(crc ^ UInt32(byte)) { value, _ in (value & 1) == 1 ? 0xEDB8_8320 ^ (value >> 1) : value >> 1 }
+            var crc = UInt32.max
+            for byte in bytes {
+                crc ^= UInt32(byte)
+                for _ in 0..<8 {
+                    let carry: UInt32 = crc & 1
+                    crc >>= 1
+                    if carry == 1 { crc ^= 0xEDB8_8320 }
+                }
             }
+            return ~crc
         }
         #expect(CRC32.checksum(Array("123456789".utf8)) == 0xCBF4_3926)
         let bytes = (0..<300).map { UInt8(truncatingIfNeeded: $0 &* 73 &+ 11) }
