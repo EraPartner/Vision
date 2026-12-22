@@ -3,7 +3,7 @@ title: Vision Native App Architecture
 type: architecture-doc
 status: active
 date: 2026-12-22
-updated: 2026-12-20
+updated: 2026-12-22
 tags:
   [
     architecture,
@@ -432,7 +432,7 @@ interchangeable:
 
 | Piece          | Implementation                                                                                                   |
 | -------------- | ---------------------------------------------------------------------------------------------------------------- |
-| Zip            | `ZipArchive.swift`: streaming writer and reader, deflate through the Compression framework, zip64, CRC-32 checks |
+| Zip            | `ZipArchive.swift`: streaming writer and reader, deflate through the Compression framework (JPEG, PNG, WebP and HEIC files are stored), zip64, CRC-32 checks |
 | v2 encryption  | `VISIONBAK2`, 16-byte salt, 12-byte nonce, AES-256-GCM, 16-byte tag; key `scrypt(N=2^15, r=8, p=1)`              |
 | v1 decryption  | `VISIONBAK1`, 16-byte IV, AES-256-CBC; key `scrypt(N=2^14, r=8, p=1)` with the salt `vision-backup-v1`           |
 | Bare databases | `.sqlite3` and `.enc` (`VISIONENC2`) restore as database-only backups; `VISIONENC1` is refused by name           |
@@ -2059,8 +2059,8 @@ number beyond 1e±5000 is refused as exceeding the numeric limits; a type mappin
 name of `Object.prototype` (`constructor`, `toString`) is an unknown transaction type.
 
 `VisionBackend/Workbook/` holds the XLSX reader of `packages/shared-utils/src/xlsx` (`XLSXWorkbook`
-over the XML event parser `XLSXMarkup`), a raw DEFLATE decoder and SHA-256 in plain Swift
-(`RawInflate`, `SHA256Digest`), and the workbook checks of `portfolioUpload.ts`
+over the XML event parser `XLSXMarkup`), a raw DEFLATE decoder in plain Swift (`RawInflate`), SHA-256
+through CryptoKit (`SHA256Digest`), and the workbook checks of `portfolioUpload.ts`
 (`PortfolioUpload.assertBounded`, `PortfolioUpload.workbook`). `SaxoWorkbook.swift` reads the
 detailed Saxo XLSX export, and `IbkrFundingHistory` turns the sheets of an IBKR funding workbook into
 rows. The TypeScript reads that funding workbook with SheetJS; `StatementWorkbook` replaces it, over
