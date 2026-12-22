@@ -1,4 +1,5 @@
 import Foundation
+import VisionNativeCore
 
 /// Nexo "Transactions" export (`nexoTransactionHistoryAdapter.ts`). Fiat deposits and
 /// withdrawals arrive as two lifecycle rows that are paired here; conversions between cash

@@ -196,12 +196,12 @@ struct AccountField<Control: View>: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
             Text(label)
-                .font(.callout.weight(.medium))
+                .font(.visionCallout.weight(.medium))
                 .foregroundStyle(theme.foreground)
             control()
             if let hint {
                 Text(hint)
-                    .font(.footnote)
+                    .font(.visionFootnote)
                     .foregroundStyle(theme.secondaryLabel)
                     .fixedSize(horizontal: false, vertical: true)
             }
@@ -355,7 +355,7 @@ struct AccountFormSheet: View {
                 .padding(.top, 8)
         } label: {
             Text(strings.t(.accountsAdvanced))
-                .font(.callout.weight(.medium))
+                .font(.visionCallout.weight(.medium))
         }
     }
 
@@ -373,7 +373,7 @@ struct AccountFormSheet: View {
                 .accessibilityLabel(strings.t(form.openingLabelKey))
                 if form.showsOpeningError {
                     Text(strings.t(.accountsOpeningBalanceInvalid))
-                        .font(.footnote)
+                        .font(.visionFootnote)
                         .foregroundStyle(theme.destructive)
                 }
             }
@@ -388,14 +388,14 @@ struct AccountFormSheet: View {
                 .focused($focus, equals: .openingDate)
                 if form.showsOpeningDateError {
                     Text(strings.t(.validationRequired))
-                        .font(.footnote)
+                        .font(.visionFootnote)
                         .foregroundStyle(theme.destructive)
                 }
             }
             .frame(width: 170)
         }
         Text(strings.t(.accountsOpeningBalanceCreateHint))
-            .font(.footnote)
+            .font(.visionFootnote)
             .foregroundStyle(theme.secondaryLabel)
     }
 
@@ -427,7 +427,7 @@ struct AccountFormSheet: View {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(strings.t(.accountsFieldSpendable))
                     Text(strings.t(.accountsFieldSpendableHint))
-                        .font(.footnote)
+                        .font(.visionFootnote)
                         .foregroundStyle(theme.secondaryLabel)
                 }
             }
@@ -447,6 +447,18 @@ struct AccountFormSheet: View {
 /// date and Save reading, the live Difference, the backdated warning, the three resolutions
 /// and Show transactions since.
 struct ReconcileSheet: View {
+    private enum Resolution {
+        case accept, adjustment, opening
+
+        var submitKey: NativeTextKey {
+            switch self {
+            case .accept: .accountsReconcileAcceptSubmit
+            case .adjustment: .accountsReconcileAdjustSubmit
+            case .opening: .accountsReconcileBackfillSubmit
+            }
+        }
+    }
+    @State private var choice: Resolution?
     let model: AccountsModel
     let shell: NativeShellModel
     @Environment(\.visionTheme) private var theme
@@ -473,20 +485,34 @@ struct ReconcileSheet: View {
                                 "accounts.reconcile.backdatedWarning",
                                 ["date": readingDate.text(format: settings.dateFormat)])
                         )
-                        .font(.footnote)
+                        .font(.visionFootnote)
                         .fixedSize(horizontal: false, vertical: true)
                         sinceButton(draft, emphasized: true, busy: busy)
                     }
                 }
                 resolutions(draft, busy: busy)
             } footer: {
-                if draft.sinceDate != nil && !backdated {
-                    sinceButton(draft, emphasized: false, busy: busy)
-                }
                 Spacer()
                 Button(strings.t(.commonCancel)) { model.closeReconcile() }
                     .keyboardShortcut(.cancelAction)
                     .disabled(busy)
+                if let choice {
+                    Button(strings.t(choice.submitKey)) {
+                        Task {
+                            guard model.reconcile == draft else { return }
+                            switch choice {
+                            case .accept: await model.resolve(.accept)
+                            case .adjustment: await model.resolve(.adjustment)
+                            case .opening: await model.backfillOpening()
+                            }
+                        }
+                    }
+                    .buttonStyle(.visionPrimary)
+                    .disabled(busy || (choice == .opening ? !draft.canBackfill : draft.readingBlocksResolution))
+                }
+            }
+            .onChange(of: draft) { _, next in
+                if next.pendingAction == nil { choice = nil }
             }
         }
     }
@@ -511,61 +537,24 @@ struct ReconcileSheet: View {
                         .disabled(busy)
                     }
                 }
-                row(strings.t(.accountsReconcileStatementLabel), money(draft.statement, draft.selectedCurrency))
+                row(strings.t(.accountsReconcileStatementLabel),
+                    draft.storedStatementDate == nil ? "—" : money(draft.statement, draft.selectedCurrency))
+                // Both figures carry their source on the right, in one case and style (#124).
+                let statementCaption = draft.storedStatementDate.map {
+                    strings.t(.accountsProvenanceStatement, ["date": VisionFormat.appDate($0, format: settings.dateFormat)])
+                }
+                if let statementCaption {
+                    Text(statementCaption)
+                        .font(.visionFootnote)
+                        .foregroundStyle(theme.secondaryLabel)
+                        .frame(maxWidth: .infinity, alignment: .trailing)
+                }
                 row(strings.t(.accountsReconcileComputedLabel), money(draft.computed, draft.account.currency))
                 if !draft.baseIsComputed {
                     row(
                         strings.t(.accountsReconcileReconcilableLabel, ["currency": draft.selectedCurrency.rawValue]),
                         money(draft.base, draft.selectedCurrency))
                 }
-                if let provenance = model.provenance(draft.account) {
-                    Text(provenance)
-                        .font(.footnote)
-                        .foregroundStyle(theme.secondaryLabel)
-                        .frame(maxWidth: .infinity, alignment: .trailing)
-                }
-                if !draft.baseIsComputed {
-                    Text(strings.t(.accountsReconcileReconcilableHint, ["currency": draft.selectedCurrency.rawValue]))
-                        .font(.footnote)
-                        .foregroundStyle(theme.secondaryLabel)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
-                Divider()
-                HStack(alignment: .top, spacing: 12) {
-                    AccountField(label: strings.t(.accountsReconcileReadingLabel)) {
-                        TextField(
-                            money(draft.statement, draft.selectedCurrency),
-                            text: Binding(get: { model.reconcile?.reading ?? "" }, set: { model.reconcile?.setReading($0) })
-                        )
-                        .textFieldStyle(.vision)
-                        .disabled(busy)
-                        .accessibilityLabel(strings.t(.accountsReconcileReadingLabel))
-                    }
-                    AccountField(label: strings.t(.accountsReconcileReadingDateLabel)) {
-                        VisionDateField(
-                            day: draft.readingDate, placeholder: strings.t(.accountsReconcileReadingDateLabel),
-                            allowClear: true, disabled: busy, settings: settings, strings: strings,
-                            calendar: model.calendar
-                        ) { day in
-                            model.reconcile?.readingDate = day
-                        }
-                    }
-                    .frame(width: 170)
-                }
-                Text(strings.t(.accountsReconcileReadingHint))
-                    .font(.footnote)
-                    .foregroundStyle(theme.secondaryLabel)
-                    .fixedSize(horizontal: false, vertical: true)
-                Button {
-                    Task { await model.saveReading() }
-                } label: {
-                    HStack(spacing: 6) {
-                        if draft.pendingAction == .saveReading { ProgressView().controlSize(.small) }
-                        Text(strings.t(.accountsReconcileReadingSubmit))
-                    }
-                }
-                .buttonStyle(.visionOutline)
-                .disabled(busy || !draft.canSaveReading)
                 Divider()
                 HStack {
                     Text(strings.t(.accountsReconcileDeltaLabel))
@@ -578,19 +567,75 @@ struct ReconcileSheet: View {
                 }
                 if draft.hasReading {
                     Text(strings.t(.accountsReconcileDeltaPreview))
-                        .font(.footnote)
+                        .font(.visionFootnote)
                         .foregroundStyle(theme.secondaryLabel)
+                }
+                if draft.sinceDate != nil && !draft.isBackdated(today: model.today.ymd) {
+                    sinceButton(draft, emphasized: false, busy: busy)
+                }
+                // A provenance that only repeats the statement caption says nothing new here.
+                if let provenance = model.provenance(draft.account), provenance != statementCaption {
+                    Text(provenance)
+                        .font(.visionFootnote)
+                        .foregroundStyle(theme.secondaryLabel)
+                        .frame(maxWidth: .infinity, alignment: .trailing)
+                }
+                if !draft.baseIsComputed {
+                    Text(strings.t(.accountsReconcileReconcilableHint, ["currency": draft.selectedCurrency.rawValue]))
+                        .font(.visionFootnote)
+                        .foregroundStyle(theme.secondaryLabel)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                PreviousReadings(model: model, draft: draft, strings: strings, settings: settings)
+                    .id(draft.selectedCurrency)
+                Divider()
+                HStack(alignment: .top, spacing: 12) {
+                    AccountField(label: strings.t(.accountsReconcileReadingLabel)) {
+                        TextField(
+                            money(draft.statement, draft.selectedCurrency),
+                            text: Binding(get: { model.reconcile?.reading ?? "" }, set: { model.reconcile?.setReading($0) })
+                        )
+                        .textFieldStyle(.vision)
+                        .disabled(busy)
+                        .accessibilityLabel(strings.t(.accountsReconcileReadingLabel))
+                        .multilineTextAlignment(.trailing)
+                        .monospacedDigit()
+                    }
+                    AccountField(label: strings.t(.accountsReconcileReadingDateLabel)) {
+                        VisionDateField(
+                            day: draft.readingDate, placeholder: strings.t(.accountsReconcileReadingDateLabel),
+                            allowClear: true, disabled: busy, settings: settings, strings: strings,
+                            calendar: model.calendar
+                        ) { day in
+                            model.reconcile?.readingDate = day
+                        }
+                    }
+                    .frame(width: 170)
                 }
                 if draft.readingInvalid {
                     Text(strings.t(.accountsReconcileReadingInvalid))
-                        .font(.footnote)
+                        .font(.visionFootnote)
                         .foregroundStyle(theme.destructive)
                 }
                 if draft.readingNeedsDate {
                     Text(strings.t(.accountsReconcileReadingNeedsDate))
-                        .font(.footnote)
+                        .font(.visionFootnote)
                         .foregroundStyle(theme.warning)
                 }
+                Text(strings.t(.accountsReconcileReadingHint))
+                    .font(.visionFootnote)
+                    .foregroundStyle(theme.secondaryLabel)
+                    .fixedSize(horizontal: false, vertical: true)
+                Button {
+                    Task { await model.saveReading() }
+                } label: {
+                    HStack(spacing: 6) {
+                        if draft.pendingAction == .saveReading { ProgressView().controlSize(.small) }
+                        Text(strings.t(.accountsReconcileReadingSubmit))
+                    }
+                }
+                .buttonStyle(.visionOutline)
+                .disabled(busy || !draft.canSaveReading)
             }
         }
     }
@@ -609,56 +654,44 @@ struct ReconcileSheet: View {
     @ViewBuilder
     private func resolutions(_ draft: ReconcileDraft, busy: Bool) -> some View {
         let blocked = busy || draft.readingBlocksResolution
-        resolution(
-            title: "accounts.reconcile.acceptTitle", description: strings.t(.accountsReconcileAcceptDescription),
-            button: "accounts.reconcile.acceptSubmit", pending: draft.pendingAction == .resolve(.accept),
-            disabled: blocked, prominent: true
-        ) {
-            Task { await model.resolve(.accept) }
-        }
-        resolution(
-            title: "accounts.reconcile.adjustTitle", description: strings.t(.accountsReconcileAdjustDescription),
-            button: "accounts.reconcile.adjustSubmit", pending: draft.pendingAction == .resolve(.adjustment),
-            disabled: blocked, prominent: false
-        ) {
-            Task { await model.resolve(.adjustment) }
-        }
+        resolution(.accept, title: strings.t(.accountsReconcileAcceptTitle),
+            description: strings.t(.accountsReconcileAcceptDescription), disabled: blocked)
+        resolution(.adjustment, title: strings.t(.accountsReconcileAdjustTitle),
+            description: strings.t(.accountsReconcileAdjustDescription), disabled: blocked)
         if draft.canBackfill {
-            resolution(
-                title: "accounts.reconcile.backfillTitle",
-                description: strings.t(
-                    "accounts.reconcile.backfillDescription",
-                    ["balance": money(draft.backfillBalance, draft.selectedCurrency)]),
-                button: "accounts.reconcile.backfillSubmit", pending: draft.pendingAction == .backfill,
-                disabled: busy, prominent: false
-            ) {
-                Task { await model.backfillOpening() }
-            }
+            let date = VisionFormat.appDate(draft.backfillDate(today: model.today.ymd), format: settings.dateFormat)
+            resolution(.opening, title: strings.t(.accountsReconcileBackfillTitle) + " · " + date,
+                description: strings.t(.accountsReconcileBackfillDescription, [
+                    "balance": money(draft.backfillBalance, draft.selectedCurrency),
+                ]), disabled: busy)
         }
     }
 
-    private func resolution(
-        title: String, description: String, button: String, pending: Bool, disabled: Bool, prominent: Bool,
-        action: @escaping () -> Void
-    ) -> some View {
-        VStack(alignment: .leading, spacing: 4) {
-            Text(strings.t(title))
-                .font(.headline)
-            Text(description)
-                .font(.footnote)
-                .foregroundStyle(theme.secondaryLabel)
-                .fixedSize(horizontal: false, vertical: true)
-            Button(action: action) {
-                HStack(spacing: 6) {
-                    if pending { ProgressView().controlSize(.small) }
-                    Text(strings.t(button))
+    private func resolution(_ method: Resolution, title: String, description: String, disabled: Bool) -> some View {
+        let selected = choice == method
+        return Button {
+            choice = method
+        } label: {
+            HStack(alignment: .top, spacing: 10) {
+                Image(systemName: selected ? "checkmark.circle.fill" : "circle")
+                    .foregroundStyle(selected ? theme.primary : theme.secondaryLabel)
+                    .accessibilityHidden(true)
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(title).font(.visionCallout.weight(.semibold))
+                    Text(description).font(.visionFootnote).foregroundStyle(theme.secondaryLabel)
                 }
-                .frame(maxWidth: .infinity)
+                .fixedSize(horizontal: false, vertical: true)
+                .frame(maxWidth: .infinity, alignment: .leading)
             }
-            .modifier(ResolutionButtonStyle(prominent: prominent))
-            .disabled(disabled)
-            .padding(.top, 4)
+            .multilineTextAlignment(.leading)
+            .padding(12)
+            .background((selected ? theme.primary : theme.foreground).opacity(selected ? 0.09 : 0.04),
+                in: RoundedRectangle(cornerRadius: DesignTokens.Radius.control))
+            .contentShape(Rectangle())
         }
+        .buttonStyle(.plain)
+        .disabled(disabled)
+        .accessibilityAddTraits(selected ? .isSelected : [])
     }
 
     private func sinceButton(_ draft: ReconcileDraft, emphasized: Bool, busy: Bool) -> some View {
@@ -676,16 +709,47 @@ struct ReconcileSheet: View {
     }
 }
 
-/// Accept is the prominent resolution; the others are bordered.
-private struct ResolutionButtonStyle: ViewModifier {
-    let prominent: Bool
+private struct PreviousReadings: View {
+    let model: AccountsModel
+    let draft: ReconcileDraft
+    let strings: any Localizing
+    let settings: NativeAppSettings
+    @State private var readings: [OpenAPI.Account.StatementBalancesItem]?
+    @State private var loaded = false
 
-    func body(content: Content) -> some View {
-        if prominent {
-            content.buttonStyle(.visionPrimary)
-        } else {
-            content.buttonStyle(.visionOutline)
+    var body: some View {
+        DisclosureGroup(strings.t(.accountsReconcileHistory)) {
+            VStack(alignment: .leading, spacing: 6) {
+                if !loaded {
+                    ProgressView().controlSize(.small)
+                } else if let readings {
+                    Text(strings.t(readings.isEmpty ? .accountsReconcileHistoryEmpty : .accountsReconcileHistoryHint))
+                        .foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                    ForEach(readings.indices, id: \.self) { index in
+                        let item = readings[index]
+                        HStack {
+                            Text(VisionFormat.appDate(item.balanceDate.description, format: settings.dateFormat))
+                            Spacer(minLength: 8)
+                            Text(VisionFormat.currency(
+                                item.balance, code: item.currency, locale: settings.numberFormat.locale,
+                                fractionDigits: item.balance == NetWorthAccountRow.cents(item.balance) ? 2 : 4))
+                        }.monospacedDigit().accessibilityElement(children: .combine)
+                    }
+                } else {
+                    Text(strings.t(.accountsReconcileHistoryUnavailable))
+                }
+            }
+            .font(.visionFootnote)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .task(id: [String(draft.account.id.rawValue), draft.storedStatementDate ?? "", String(describing: draft.statement)]) {
+                loaded = false
+                let values = await model.previousReadings(for: draft)
+                guard !Task.isCancelled else { return }
+                readings = values
+                loaded = true
+            }
         }
+        .font(.visionCallout)
     }
 }
 
@@ -808,7 +872,7 @@ struct MergeAccountSheet: View {
                                 ["source": AccountKinds.label(draft.source), "target": AccountKinds.label(target)])
                         } ?? strings.t(.accountsMergeIrreversible)
                     )
-                    .font(.callout)
+                    .font(.visionCallout)
                     .fixedSize(horizontal: false, vertical: true)
                 }
                 if let target, target.type != draft.source.type {
@@ -820,7 +884,7 @@ struct MergeAccountSheet: View {
                                 "targetType": strings.t("accounts.type.\(target.type.rawValue)"),
                             ])
                     )
-                    .font(.callout)
+                    .font(.visionCallout)
                     .foregroundStyle(theme.warning)
                     .fixedSize(horizontal: false, vertical: true)
                 }
@@ -870,7 +934,7 @@ struct MergeAccountSheet: View {
                 Text(strings.t(.accountsMergePreviewCustodyMore, ["count": model.count(custody.unlisted)]))
             }
         }
-        .font(.footnote)
+        .font(.visionFootnote)
         .accessibilityElement(children: .combine)
     }
 
@@ -897,12 +961,12 @@ struct MergeAccountSheet: View {
                                 Text(verbatim: "\(model.money(part.balance, currency: part.currency)) \(strings.t(.accountsBalanceExcluded))")
                             }
                         }
-                        .font(.footnote)
+                        .font(.visionFootnote)
                         .foregroundStyle(theme.warning)
                     }
                     if data.stampsInterleaved {
                         Label(strings.t(.accountsMergePreviewInterleaved), systemImage: "exclamationmark.triangle")
-                            .font(.footnote)
+                            .font(.visionFootnote)
                             .foregroundStyle(theme.warning)
                     }
                     if data.custody.blocksMerge {
@@ -957,7 +1021,7 @@ struct LotDestinationChoice: View {
                 Text(strings.t(.accountsClosePortfolioLots))
                     .fontWeight(.medium)
                 Text(strings.t(.accountsClosePortfolioLotsCount, ["count": String(eligibleCount)]))
-                    .font(.caption)
+                    .font(.visionCaption)
                     .foregroundStyle(theme.secondaryLabel)
             }
             VisionSelect(
@@ -1003,7 +1067,7 @@ struct CloseAccountSheet: View {
                             VStack(alignment: .leading, spacing: 2) {
                                 Text(strings.t(.accountsCloseZeroOut))
                                 Text(strings.t(.accountsCloseZeroOutHint))
-                                    .font(.footnote)
+                                    .font(.visionFootnote)
                                     .foregroundStyle(theme.secondaryLabel)
                                     .fixedSize(horizontal: false, vertical: true)
                             }
@@ -1038,12 +1102,12 @@ struct CloseAccountSheet: View {
             HStack(spacing: 8) {
                 ProgressView().controlSize(.small)
                 Text(strings.t(.accountsClosePortfolioLoading))
-                    .font(.footnote)
+                    .font(.visionFootnote)
                     .foregroundStyle(theme.secondaryLabel)
             }
         case .failed?:
             Text(strings.t(.accountsClosePortfolioUnavailable))
-                .font(.footnote)
+                .font(.visionFootnote)
                 .foregroundStyle(theme.warning)
         case .loaded(let preview)?:
             if preview.eligibleCount > 0 {
@@ -1057,7 +1121,7 @@ struct CloseAccountSheet: View {
                         }
                         if preview.isOverLimit {
                             Text(strings.t(.accountsClosePortfolioOverLimit, ["limit": String(preview.limit)]))
-                                .font(.footnote)
+                                .font(.visionFootnote)
                                 .foregroundStyle(theme.warning)
                                 .fixedSize(horizontal: false, vertical: true)
                         }
@@ -1129,7 +1193,7 @@ struct BrokerTransferSheet: View {
             HStack(spacing: 8) {
                 ProgressView().controlSize(.small)
                 Text(strings.t(.portfolioBrokerTransferLoading))
-                    .font(.footnote)
+                    .font(.visionFootnote)
                     .foregroundStyle(theme.secondaryLabel)
             }
         } else if draft.preview.isFailed {
@@ -1141,11 +1205,11 @@ struct BrokerTransferSheet: View {
             }
         } else if draft.preview.value?.eligibleCount == 0 {
             Text(strings.t(.portfolioBrokerTransferEmpty))
-                .font(.footnote)
+                .font(.visionFootnote)
                 .foregroundStyle(theme.secondaryLabel)
         } else if draft.accounts.isLoading {
             Text(strings.t(.portfolioBrokerTransferAccountsLoading))
-                .font(.footnote)
+                .font(.visionFootnote)
                 .foregroundStyle(theme.secondaryLabel)
         } else if draft.accounts.isFailed {
             AccountCallout(tint: theme.warning) {
@@ -1165,7 +1229,7 @@ struct BrokerTransferSheet: View {
             }
             if draft.isOverLimit {
                 Text(strings.t(.portfolioBrokerTransferOverLimit, ["limit": String(preview.limit)]))
-                    .font(.caption)
+                    .font(.visionCaption)
                     .foregroundStyle(theme.warning)
             }
         }

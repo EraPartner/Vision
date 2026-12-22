@@ -1,11 +1,16 @@
 import SwiftUI
 import VisionNativeCore
 
+private extension EnvironmentValues {
+    @Entry var pickerListWidth: CGFloat = 336
+}
+
 /// One row of a searchable picker popover.
 struct PickerOption: Identifiable {
     let id: String
     let title: String
     var detail: String?
+    var depth = 0
     var isSelected = false
     /// The italic "none" row.
     var isNone = false
@@ -25,6 +30,10 @@ struct PickerButton<Content: View>: View {
     /// the same placeholder or account name with nothing saying which field it is.
     var accessibilityName: String? = nil
     @Binding var isOpen: Bool
+    @FocusState private var triggerFocused: Bool
+    @Namespace private var triggerScope
+    @Environment(\.resetFocus) private var resetFocus
+    @State private var measuredWidth: CGFloat = 336
     @ViewBuilder let content: () -> Content
     @Environment(\.visionTheme) var theme
 
@@ -38,14 +47,14 @@ struct PickerButton<Content: View>: View {
             isOpen.toggle()
         } label: {
             HStack(spacing: 6) {
-                Text(label ?? placeholder)
-                    .foregroundStyle(label == nil ? theme.tertiaryLabel : theme.foreground)
+                (label.map { Text(verbatim: $0).foregroundStyle(theme.foreground) }
+                    ?? Text(verbatim: placeholder).visionPlaceholder(theme: theme))
                     .lineLimit(1)
                     .truncationMode(.tail)
                 Spacer(minLength: 0)
                 Image(systemName: "chevron.up.chevron.down")
-                    .imageScale(.small)
-                    .foregroundStyle(theme.tertiaryLabel)
+                    .font(.visionCaption.weight(.medium))
+                    .foregroundStyle(theme.secondaryLabel)
                     .accessibilityHidden(true)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -53,10 +62,20 @@ struct PickerButton<Content: View>: View {
         }
         .buttonStyle(.visionOutline)
         .disabled(disabled)
-        // A tab stop like the web combobox trigger, so a form can move focus to an invalid
-        // picker; Space, Return or Down opens it (setting, not toggling, so a key the button
-        // also handles cannot close it again).
-        .focusable(!disabled)
+        // Keep one editable Tab stop even when keyboard navigation is disabled.
+        .focusable(false)
+        .focusable(!disabled, interactions: .edit)
+        .focused($triggerFocused)
+        .prefersDefaultFocus(!disabled, in: triggerScope)
+        .focusScope(triggerScope)
+        // Its own focus: inside a focused panel the inherited `isFocused` is true for every
+        // control, which the button style ignores, so the trigger drew no ring at all (#61).
+        // The outline style's own ring uses the same shape, so where both draw they coincide.
+        .visionFocusRing(triggerFocused, cornerRadius: VisionControlMetrics.radius)
+        .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { measuredWidth = $0 }
+        .onChange(of: isOpen) { _, open in
+            if !open, !disabled { resetFocus(in: triggerScope) }
+        }
         .onKeyPress(keys: [.space, .return, .downArrow]) { _ in
             isOpen = true
             return .handled
@@ -69,7 +88,9 @@ struct PickerButton<Content: View>: View {
         .accessibilityValue(label ?? placeholder)
         .popover(isPresented: $isOpen, arrowEdge: .bottom) {
             content()
+                .onExitCommand { isOpen = false }
                 .environment(\.visionTheme, theme)
+                .environment(\.pickerListWidth, min(480, max(280, measuredWidth)))
         }
     }
 }
@@ -83,6 +104,7 @@ struct PickerList: View {
     let emptyText: String?
     let options: [PickerOption]
     @FocusState private var searchFocused: Bool
+    @Environment(\.pickerListWidth) private var listWidth
     @State private var activeRow: String?
     /// True while the pointer made the last active-row change, so hover never scrolls the list.
     @State private var activeByPointer = false
@@ -109,7 +131,7 @@ struct PickerList: View {
                 }
             if options.isEmpty, let emptyText {
                 Text(emptyText)
-                    .font(.footnote)
+                    .font(.visionFootnote)
                     .foregroundStyle(theme.secondaryLabel)
                     .frame(maxWidth: .infinity)
                     .padding(.vertical, 12)
@@ -141,10 +163,13 @@ struct PickerList: View {
             }
         }
         .padding(8)
-        .frame(width: 280)
-        .onAppear {
+        .frame(width: listWidth)
+        .defaultFocus($searchFocused, true)
+        .onAppear { activeRow = options.first?.id }
+        .task {
+            await Task.yield()
+            guard !Task.isCancelled else { return }
             searchFocused = true
-            activeRow = options.first?.id
         }
         .onChange(of: search) { _, _ in activeRow = options.first?.id }
         .onChange(of: options.map(\.id)) { _, ids in activeRow = PickerActiveRow.kept(activeRow, in: ids) }
@@ -165,17 +190,20 @@ struct PickerList: View {
                     .foregroundStyle(option.symbol == nil ? theme.foreground : theme.primary)
                     .opacity(option.isSelected || option.symbol != nil ? 1 : 0)
                     .accessibilityHidden(true)
-                Text(option.title)
-                    .italic(option.isNone)
-                    .foregroundStyle(
-                        option.symbol != nil ? theme.primary : option.isNone ? theme.secondaryLabel : theme.foreground)
-                    .lineLimit(1)
-                if let detail = option.detail {
-                    Text(detail)
-                        .font(.footnote)
-                        .foregroundStyle(theme.secondaryLabel)
-                        .lineLimit(1)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(option.title)
+                        .italic(option.isNone)
+                        .foregroundStyle(
+                            option.symbol != nil ? theme.primary : option.isNone ? theme.secondaryLabel : theme.foreground)
+                        .lineLimit(2)
+                    if let detail = option.detail, !detail.isEmpty {
+                        Text(detail)
+                            .font(.visionFootnote)
+                            .foregroundStyle(theme.secondaryLabel)
+                            .lineLimit(2)
+                    }
                 }
+                .padding(.leading, CGFloat(min(3, option.depth)) * 10)
                 Spacer(minLength: 0)
             }
             .padding(.horizontal, 6)
@@ -226,6 +254,7 @@ struct RecipientPicker: View {
     let value: RecipientID?
     var disabled = false
     var invalid = false
+    var required = false
     /// `active`: only the active payees.
     var activeOnly = false
     let strings: any Localizing
@@ -237,7 +266,8 @@ struct RecipientPicker: View {
 
     var body: some View {
         PickerButton(
-            label: pickers.recipientName(value), placeholder: strings.t(.comboboxRecipientPlaceholder),
+            label: pickers.recipientName(value),
+            placeholder: strings.t(value == nil && !invalid && !required ? .comboboxRecipientNone : .comboboxRecipientPlaceholder),
             invalid: invalid, disabled: disabled, isOpen: $isOpen
         ) {
             PickerList(
@@ -272,10 +302,12 @@ struct RecipientPicker: View {
                     onCreate(name)
                 })
         }
-        options.append(
-            PickerOption(id: "none", title: strings.t(.comboboxRecipientNone), isSelected: value == nil, isNone: true) {
-                pick(nil)
-            })
+        if !required {
+            options.append(
+                PickerOption(id: "none", title: strings.t(.comboboxRecipientNone), isSelected: value == nil, isNone: true) {
+                    pick(nil)
+                })
+        }
         for recipient in shown {
             options.append(
                 PickerOption(
@@ -306,7 +338,10 @@ struct CategoryPicker: View {
 
     var body: some View {
         PickerButton(
-            label: pickers.categoryLabel(value), placeholder: strings.t(.comboboxCategoryPlaceholder),
+            label: value.flatMap { id in
+                pickers.activeCategories.first(where: { $0.id == id }).map { CategoryPathText.display($0.path.joined(separator: ":")) }
+            },
+            placeholder: strings.t(value == nil ? .comboboxCategoryNone : .comboboxCategoryPlaceholder),
             disabled: disabled, isOpen: $isOpen
         ) {
             PickerList(
@@ -331,7 +366,11 @@ struct CategoryPicker: View {
             let label = PickerDataModel.label(node)
             guard query.isEmpty || "\(label) \(node.id.rawValue)".lowercased().contains(query) else { continue }
             options.append(
-                PickerOption(id: String(node.id.rawValue), title: label, isSelected: node.id == value) {
+                PickerOption(
+                    id: String(node.id.rawValue), title: CategoryPathText.display(node.path.last ?? label),
+                    detail: node.path.count > 1 ? CategoryPathText.display(node.path.dropLast().joined(separator: ":")) : nil,
+                    depth: max(0, node.path.count - 1), isSelected: node.id == value
+                ) {
                     pick(node.id)
                 })
         }

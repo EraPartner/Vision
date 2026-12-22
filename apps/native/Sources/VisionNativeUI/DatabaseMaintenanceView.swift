@@ -44,7 +44,7 @@ public struct DatabaseMaintenanceView: View {
                     table
                         .padding(.horizontal, 16)
                     Text(strings.t(.dbMaintenanceStatsNote))
-                        .font(.footnote)
+                        .font(.visionFootnote)
                         .foregroundStyle(theme.secondaryLabel)
                         .padding(.horizontal, 24)
                         .padding(.top, 12)
@@ -93,7 +93,7 @@ public struct DatabaseMaintenanceView: View {
                 AdminIconBadge(symbol: symbol)
                 VStack(alignment: .leading, spacing: 2) {
                     Text(label)
-                        .font(.callout)
+                        .font(.visionCallout)
                         .foregroundStyle(theme.secondaryLabel)
                     if model.isLoading {
                         SkeletonBar(width: 80, height: 24)
@@ -133,7 +133,7 @@ public struct DatabaseMaintenanceView: View {
         VisionTable(columns: headers.map { $0.trailing ? .trailing : .leading } + [.trailing], fixedColumns: [5]) {
             ForEach(headers) { header in
                 Text(strings.t(header.key))
-                    .font(.caption.weight(.medium))
+                    .font(.visionCaption.weight(.medium))
                     .foregroundStyle(theme.secondaryLabel)
                     .padding(.vertical, 8)
                     .accessibilityAddTraits(.isHeader)
@@ -175,7 +175,7 @@ public struct DatabaseMaintenanceView: View {
                 shell.navigate(to: row.editorRoute)
             } label: {
                 Text(row.table)
-                    .font(.footnote.monospaced())
+                    .font(.visionFootnote.monospaced())
                     .underline()
             }
             .buttonStyle(.plain)
@@ -185,13 +185,13 @@ public struct DatabaseMaintenanceView: View {
             .padding(.vertical, 12)
             Text(row.liveRows).monospacedDigit()
             Text(row.lastVacuum)
-                .font(.footnote)
+                .font(.visionFootnote)
                 .monospacedDigit()
                 .foregroundStyle(theme.secondaryLabel)
                 .lineLimit(1)
                 .fixedSize()
             Text(row.lastAnalyze)
-                .font(.footnote)
+                .font(.visionFootnote)
                 .monospacedDigit()
                 .foregroundStyle(theme.secondaryLabel)
                 .lineLimit(1)

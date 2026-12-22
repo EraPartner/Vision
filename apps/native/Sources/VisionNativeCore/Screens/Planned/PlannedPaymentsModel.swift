@@ -1,9 +1,17 @@
 public import Foundation
 import Observation
 
+/// The source of a linked payment disclosure.
+public enum PlannedAssociation: Equatable, Sendable {
+    case account(AccountID)
+    case transaction(TransactionID)
+}
+
 /// The planned-payment API calls of `/planned` (apps/frontend/src/lib/api/planned.ts and the
 /// transaction lookup of the Payment history dialog), so tests can use a fake.
 public protocol PlannedPaymentsService: Sendable {
+    func associatedPayments(_ association: PlannedAssociation) async throws -> [OpenAPI.PlannedTransaction]
+    func plannedCalculation(currency: CurrencyCode) async throws -> PlannedCalculation?
     /// `getPlannedTransactions({ active: !showAll, limit: 1000 })`: the rows.
     func plannedPayments(includePaused: Bool) async throws -> [OpenAPI.PlannedTransaction]
     /// `getPlannedTotals(currency)`: rest-of-month, Estimated monthly and the next-days window,
@@ -17,7 +25,67 @@ public protocol PlannedPaymentsService: Sendable {
     func transaction(id: TransactionID) async throws -> OpenAPI.Transaction?
 }
 
+/// The in-process service captures contributions during the same read as the totals.
+/// An absent receipt is distinct from an empty set of commitments.
+public struct PlannedCalculation: Sendable {
+    public struct Line: Identifiable, Sendable {
+        public let id: PlannedTransactionID
+        public let dates: [String]
+        public let amount: Decimal?
+        public let label: String?
+        package init(id: PlannedTransactionID, label: String?, dates: [String], amount: Decimal?) {
+            self.label = label
+            self.id = id
+            self.dates = dates
+            self.amount = amount
+        }
+    }
+    public struct Record: Identifiable, Sendable {
+        public let id: PlannedTransactionID
+        public let label: String?
+        public let isActive: Bool
+        public let isExecuted: Bool
+        package init(id: PlannedTransactionID, label: String?, isActive: Bool, isExecuted: Bool) {
+            self.id = id
+            self.label = label
+            self.isActive = isActive
+            self.isExecuted = isExecuted
+        }
+    }
+
+    public let records: [Record]
+    public let totals: OpenAPI.PlannedTotals
+    public let window: [Line]?
+    public let monthly: [Line]?
+    public let restOfMonth: [Line]?
+    package init(
+        totals: OpenAPI.PlannedTotals, window: [Line]? = nil, monthly: [Line]? = nil,
+        restOfMonth: [Line]? = nil, records: [Record] = []
+    ) {
+        self.records = records
+        self.restOfMonth = restOfMonth
+        self.totals = totals
+        self.window = window
+        self.monthly = monthly
+    }
+}
+
 extension PlannedPaymentsService {
+    public func associatedPayments(_ association: PlannedAssociation) async throws -> [OpenAPI.PlannedTransaction] {
+        let rows = try await plannedPayments(includePaused: true)
+        return rows.filter { row in
+            switch association {
+            case .account(let id):
+                return row.accountId == id
+            case .transaction(let id):
+                return row.executedTransactionId == id || row.executions?.contains { $0.executedTransactionId == id } == true
+            }
+        }
+    }
+
+    public func plannedCalculation(currency: CurrencyCode) async throws -> PlannedCalculation? {
+        try await plannedTotals(currency: currency).map { PlannedCalculation(totals: $0) }
+    }
     public func plannedTotals(currency: CurrencyCode) async throws -> OpenAPI.PlannedTotals? { nil }
 }
 
@@ -97,6 +165,8 @@ public final class PlannedPaymentsModel {
 
     /// `show_all` of the route the screen shows.
     public private(set) var showAll = false
+    /// The route's direction and due window (#75); `nil` shows every row of the view.
+    public private(set) var focus: Destination.PlannedFocus?
     public private(set) var lists: [Bool: ListState] = [:]
     /// The table's search, column filters and sort (component state, not in the URL).
     public var table = LocalTableQuery()
@@ -110,7 +180,8 @@ public final class PlannedPaymentsModel {
     public private(set) var isHistoryPresented = false
     public let history: PlannedHistoryModel
     /// `usePlannedTotals(currency)`: `nil` until the server answers (the totals show skeletons).
-    public private(set) var totals: OpenAPI.PlannedTotals?
+    public private(set) var calculation: PlannedCalculation?
+    public var totals: OpenAPI.PlannedTotals? { calculation?.totals }
     /// The open planned-payment sheet's request.
     public private(set) var editorRequest: PlannedEditorRequest?
     /// The planned-payment sheet (`PlannedPaymentForm`) while it is open.
@@ -179,9 +250,10 @@ public final class PlannedPaymentsModel {
 
     /// The screen appeared or the route's `show_all` changed: fetch unless a fresh answer for
     /// that view is cached. The server totals load alongside.
-    public func appear(showAll: Bool, defaultCurrency: CurrencyCode) async {
+    public func appear(showAll: Bool, focus: Destination.PlannedFocus? = nil, defaultCurrency: CurrencyCode) async {
         setDefaultCurrency(defaultCurrency)
         self.showAll = showAll
+        self.focus = focus
         let totalsTask = Task { [weak self] in await self?.loadTotals() }
         let state = current
         if let fetchedAt = state.fetchedAt, state.error == nil, now().timeIntervalSince(fetchedAt) < Self.staleAfter {
@@ -208,11 +280,11 @@ public final class PlannedPaymentsModel {
         let currency = defaultCurrency
         let service = service
         let task = Task { [weak self] in
-            let answer = try? await service.plannedTotals(currency: currency)
+            let answer = try? await service.plannedCalculation(currency: currency)
             guard let self, !Task.isCancelled else { return }
-            if key != self.totalsKey { self.totals = nil }
+            if key != self.totalsKey { self.calculation = nil }
             if let answer {
-                self.totals = answer
+                self.calculation = answer
                 self.totalsKey = key
                 self.totalsFetchedAt = self.now()
             }
@@ -248,6 +320,10 @@ public final class PlannedPaymentsModel {
             guard let payments = state.payments else { continue }
             lists[key]?.payments = payments.map { PlannedPayment($0.wire, defaultCurrency: code) }
         }
+    }
+
+    public func associatedPayments(_ association: PlannedAssociation, currency: CurrencyCode) async throws -> [PlannedPayment] {
+        try await service.associatedPayments(association).map { PlannedPayment($0, defaultCurrency: currency) }
     }
 
     /// One request per view at a time: a second caller awaits the one in flight.
@@ -355,8 +431,13 @@ public final class PlannedPaymentsModel {
     // MARK: Table
 
     /// `filteredPayments`: without `show_all`, paused rows are hidden even when loaded.
+    /// A focus from a summary figure narrows them further by direction and due date.
     public var tablePayments: [PlannedPayment] {
-        showAll ? payments : payments.filter { $0.isActive }
+        let shown = showAll ? payments : payments.filter { $0.isActive }
+        guard let focus else { return shown }
+        return shown.filter {
+            focus.includes(amount: $0.amount, dueDate: $0.dueDate, isRecurring: $0.isRecurring, isExecuted: $0.isExecuted)
+        }
     }
 
     /// The rows the table shows: filtered, searched and sorted on the raw fields.
@@ -381,7 +462,8 @@ public final class PlannedPaymentsModel {
     /// What an empty table says.
     public var emptyState: EmptyState {
         if table.isNarrowed { return .noFilterResults }
-        return payments.isEmpty ? .noPayments : .allPaused
+        if payments.isEmpty { return .noPayments }
+        return focus == nil ? .allPaused : .noFilterResults
     }
 
     // MARK: Row actions

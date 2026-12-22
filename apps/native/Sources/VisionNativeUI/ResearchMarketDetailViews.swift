@@ -63,7 +63,7 @@ struct ResearchMarketFundamentalsView: View {
             VStack(alignment: .leading, spacing: 18) {
                 HStack {
                     if let sector = data.fundamentals["sector"]?.stringValue {
-                        Text(sector).font(.caption).foregroundStyle(theme.secondaryLabel)
+                        Text(sector).font(.visionCaption).foregroundStyle(theme.secondaryLabel)
                     }
                     Spacer()
                     ResearchProvenanceBadge(meta: snapshot?.meta, shell: shell)
@@ -257,7 +257,7 @@ struct ResearchMarketAnalystView: View {
                         strings.t(
                             total == 1 ? "market.analystCount" : "market.analystCountPlural",
                             ["n": ResearchMarketDisplay.number(total, shell: shell, digits: 0)])
-                    ).font(.caption).foregroundStyle(theme.secondaryLabel)
+                    ).font(.visionCaption).foregroundStyle(theme.secondaryLabel)
                     Spacer()
                     ResearchProvenanceBadge(meta: model.analyst?.meta, shell: shell)
                 }
@@ -304,7 +304,7 @@ struct ResearchMarketAnalystView: View {
                                         VisionFormat.appDate(
                                             raw.stringValue ?? raw.decimalValue.map(VisionFormat.plain) ?? "",
                                             format: shell.settings.dateFormat)
-                                    ).font(.caption).foregroundStyle(theme.secondaryLabel)
+                                    ).font(.visionCaption).foregroundStyle(theme.secondaryLabel)
                                 }
                             }
                             Spacer()
@@ -323,7 +323,7 @@ struct ResearchMarketAnalystView: View {
     @ViewBuilder private func target(_ key: String, _ value: Decimal?) -> some View {
         if let value {
             VStack(alignment: .leading, spacing: 5) {
-                Text(strings.t("research.analyst." + key)).font(.caption).foregroundStyle(theme.secondaryLabel)
+                Text(strings.t("research.analyst." + key)).font(.visionCaption).foregroundStyle(theme.secondaryLabel)
                 Text(
                     model.quote.map { ResearchMarketDisplay.money(value, currency: $0.currency, shell: shell) }
                         ?? ResearchMarketDisplay.number(value, shell: shell, digits: 3)
@@ -387,7 +387,7 @@ struct ResearchMarketNewsView: View {
                                                 ResearchMarketDisplay.date(timestamp),
                                                 format: shell.settings.dateFormat, timeZone: .current))
                                     }
-                                }.font(.caption).foregroundStyle(theme.secondaryLabel)
+                                }.font(.visionCaption).foregroundStyle(theme.secondaryLabel)
                             }.frame(maxWidth: .infinity, alignment: .leading)
                             if url != nil {
                                 Image(systemName: "arrow.up.right.square").foregroundStyle(theme.secondaryLabel)

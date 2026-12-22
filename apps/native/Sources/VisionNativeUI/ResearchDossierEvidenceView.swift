@@ -11,7 +11,7 @@ struct ResearchDossierEvidenceListView: View {
                 VStack(alignment: .leading, spacing: 5) {
                     Text(shell.strings.t(.dossiersEvidence)).font(.researchCardTitle)
                         .accessibilityAddTraits(.isHeader)
-                    Text(shell.strings.t(.dossiersEvidenceHint)).font(.callout).foregroundStyle(theme.secondaryLabel)
+                    Text(shell.strings.t(.dossiersEvidenceHint)).font(.visionCallout).foregroundStyle(theme.secondaryLabel)
                 }
                 Spacer()
                 Button(shell.strings.t(.dossiersAddEvidence), systemImage: "plus") { model.addEvidence() }
@@ -68,10 +68,10 @@ struct ResearchDossierEvidenceView: View {
                         set: { model.updateSourceDocument(evidenceId: evidenceId, documentId: $0) }),
                     options: documentOptions, accessibilityLabel: strings.t(.dossiersFieldDocument), expands: true)
                 if model.pickerErrors["documents"] != nil {
-                    Text(strings.t(.dossiersDocumentsError)).font(.caption).foregroundStyle(theme.destructive)
+                    Text(strings.t(.dossiersDocumentsError)).font(.visionCaption).foregroundStyle(theme.destructive)
                 }
                 if let id = item?.source.documentId, !model.documents.contains(where: { $0.id == id }) {
-                    Text(strings.t(.dossiersDocumentUnavailable)).font(.caption).foregroundStyle(theme.warning)
+                    Text(strings.t(.dossiersDocumentUnavailable)).font(.visionCaption).foregroundStyle(theme.warning)
                 }
             }
             HStack(alignment: .top, spacing: 16) {
@@ -107,7 +107,7 @@ struct ResearchDossierEvidenceView: View {
                             "hash": source.contentSha256 ?? "—",
                         ])
                 )
-                .font(.caption).foregroundStyle(theme.tertiaryLabel).textSelection(.enabled)
+                .font(.visionCaption).foregroundStyle(theme.tertiaryLabel).textSelection(.enabled)
             }
         }.accessibilityElement(children: .contain)
     }

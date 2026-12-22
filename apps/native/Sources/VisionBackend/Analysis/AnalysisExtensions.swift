@@ -1,5 +1,6 @@
 import Foundation
 import CryptoKit
+import VisionNativeCore
 
 /// The extension engine's own rejection (`fail()`): the decorated error `inputError`
 /// answers as `INVALID_ANALYSIS_EXTENSION`, a plain one (`code == nil`) as

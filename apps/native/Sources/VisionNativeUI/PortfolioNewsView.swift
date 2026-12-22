@@ -93,6 +93,7 @@ struct PortfolioNewsView: View {
 /// an external-link glyph fading in after the title; publisher, a clock and the relative time,
 /// then the related symbols as outline badges.
 private struct PortfolioNewsRow: View {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     let article: PortfolioNewsArticle
     let last: Bool
     let timeAgo: String?
@@ -120,9 +121,9 @@ private struct PortfolioNewsRow: View {
                 }
                 VStack(alignment: .leading, spacing: 6) {
                     Text(
-                        "\(Text(article.title ?? "—"))\(link == nil ? Text(verbatim: "") : Text(" \(Image(systemName: "arrow.up.forward.square"))").font(.caption).foregroundStyle(theme.foreground.opacity(hot ? 0.6 : 0)))"
+                        "\(Text(article.title ?? "—"))\(link == nil ? Text(verbatim: "") : Text(" \(Image(systemName: "arrow.up.forward.square"))").font(.visionCaption).foregroundStyle(theme.foreground.opacity(hot ? 0.6 : 0)))"
                     )
-                        .font(.body.weight(.medium)).lineLimit(2).multilineTextAlignment(.leading)
+                        .font(.visionBody.weight(.medium)).lineLimit(2).multilineTextAlignment(.leading)
                         .foregroundStyle(hot ? theme.primary : theme.foreground)
                     HStack(spacing: 8) {
                         if let publisher = article.publisher { Text(publisher) }
@@ -134,7 +135,7 @@ private struct PortfolioNewsRow: View {
                         ForEach(article.relatedSymbols, id: \.self) { symbol in
                             VisionBadge(text: symbol, tone: .outline, small: true)
                         }
-                    }.font(.caption).foregroundStyle(theme.secondaryLabel).lineLimit(1)
+                    }.font(.visionCaption).foregroundStyle(theme.secondaryLabel).lineLimit(1)
                 }
                 Spacer(minLength: 0)
             }
@@ -150,7 +151,7 @@ private struct PortfolioNewsRow: View {
         }
         .buttonStyle(.plain).padding(.horizontal, -8).disabled(link == nil)
         .onHover { hovering = $0 }
-        .animation(.easeOut(duration: 0.15), value: hovering)
+        .animation(reduceMotion ? nil : .easeOut(duration: 0.15), value: hovering)
     }
 }
 

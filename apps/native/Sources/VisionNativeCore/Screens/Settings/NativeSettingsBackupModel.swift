@@ -3,7 +3,23 @@ import Observation
 
 @MainActor @Observable public final class NativeSettingsBackupModel {
     public static let reminderKey = "vision.backup.passphrase.reminder.dismissed"
-    public private(set) var backupDir = ""
+    public private(set) var backupDir = "" {
+        didSet {
+            if oldValue != backupDir {
+                lastManualSuccess = nil
+                lastManualFailure = nil
+                history = nil
+                historyRevision = UUID()
+                checkingFile = false
+            }
+        }
+    }
+    public private(set) var lastManualSuccess: Date?
+    public private(set) var lastManualFailure: Date?
+    public private(set) var history: BackupHistory?
+    public private(set) var checkingFile = false
+    @ObservationIgnored private var historyRevision = UUID()
+    @ObservationIgnored private let historyService: BackupService?
     public private(set) var backupOnQuit = false
     public private(set) var loaded = false
     public private(set) var settingsLoading = false
@@ -51,9 +67,27 @@ import Observation
     @ObservationIgnored private var workflow = UUID()
     @ObservationIgnored private var reminderRevision = UUID()
     @ObservationIgnored private var noticeID = 0
-    public init(service: any NativeSettingsDesktopService, reloadDelay: Duration = .seconds(3)) {
+    public init(
+        service: any NativeSettingsDesktopService, reloadDelay: Duration = .seconds(3),
+        historyService: BackupService? = nil
+    ) {
         self.service = service
         self.reloadDelay = reloadDelay
+        self.historyService = historyService
+    }
+
+    public func refreshHistory(verify: Bool = false) async {
+        guard let historyService, !backupDir.isEmpty, isActive else { return }
+        let directory = backupDir
+        let revision = UUID()
+        historyRevision = revision
+        checkingFile = verify
+        let latest = verify
+            ? await historyService.verifyLastBackup(directory: directory)
+            : await historyService.backupHistory(directory: directory)
+        guard revision == historyRevision, directory == backupDir, isActive else { return }
+        history = latest
+        checkingFile = false
     }
     /// Onboarding's independent restore card has no Backup settings/status/reminder queries.
     public func activateRestoreOnly() {
@@ -95,6 +129,7 @@ import Observation
             backupOnQuit = value.backupOnQuit
             loaded = true
             settingsError = nil
+            await refreshHistory()
         } catch { if isActive, captured == visit { settingsError = error.localizedDescription } }
     }
     private func readEncryption(visit captured: UUID) async {
@@ -119,6 +154,7 @@ import Observation
             backupDir = chosen
             loaded = true
             persist(.init(backupDir: chosen, backupOnQuit: backupOnQuit))
+            await refreshHistory()
         } catch { enqueue("settings.backup.failed", kind: .error, detail: error.localizedDescription) }
     }
     public func setBackupOnQuit(_ value: Bool) {
@@ -160,15 +196,24 @@ import Observation
                 return
             }
             if result["success"] == .bool(true) {
+                if directory == backupDir {
+                    lastManualSuccess = Date()
+                    lastManualFailure = nil
+                }
                 enqueue("settings.backup.success", variables: ["file": result["file"]?.stringValue ?? ""])
                 if let warning = result["warning"]?.stringValue { enqueue(warning, kind: .info) }
                 if let count = result["cleanupRemoved"]?.intValue, count > 0 {
                     enqueue("settings.backup.cleanupRemoved", kind: .info, variables: ["count": String(count)])
                 }
             } else {
+                if directory == backupDir { lastManualFailure = Date() }
                 enqueue("settings.backup.failed", kind: .error, detail: result["error"]?.stringValue)
             }
-        } catch { enqueue("settings.backup.failed", kind: .error, detail: error.localizedDescription) }
+        } catch {
+            if directory == backupDir { lastManualFailure = Date() }
+            enqueue("settings.backup.failed", kind: .error, detail: error.localizedDescription)
+        }
+        if directory == backupDir { await refreshHistory() }
     }
     public func savePassphrase() async { await setPassphrase(backupPassphrase, showReminder: true) }
     public func clearPassphrase() async { await setPassphrase("", showReminder: false) }

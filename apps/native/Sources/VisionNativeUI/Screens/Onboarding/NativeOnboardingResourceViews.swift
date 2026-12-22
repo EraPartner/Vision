@@ -9,7 +9,7 @@ struct NativeOnboardingCategoriesView: View {
         if model.draft.categoriesCreated {
             VStack(alignment: .leading, spacing: 12) {
                 Label(strings.t(.onboardingCategoriesCreated), systemImage: "checkmark.circle")
-                Text(strings.t(.onboardingCategoriesManage)).font(.footnote).foregroundStyle(theme.secondaryLabel)
+                Text(strings.t(.onboardingCategoriesManage)).font(.visionFootnote).foregroundStyle(theme.secondaryLabel)
             }
         } else {
             VStack(alignment: .leading, spacing: 16) {
@@ -61,9 +61,9 @@ struct NativeOnboardingCategoriesView: View {
             HStack(spacing: 8) {
                 Text(verbatim: category.emoji).font(.title3).accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: 1) {
-                    Text(strings.t(category.detailKey)).font(.footnote.weight(.medium))
+                    Text(strings.t(category.detailKey)).font(.visionFootnote.weight(.medium))
                         .foregroundStyle(selected ? theme.foreground : theme.secondaryLabel)
-                    Text(verbatim: category.general).font(.footnote).foregroundStyle(theme.tertiaryLabel)
+                    Text(verbatim: category.general).font(.visionFootnote).foregroundStyle(theme.tertiaryLabel)
                 }.lineLimit(1)
                 Spacer(minLength: 0)
                 if selected {
@@ -114,7 +114,7 @@ struct NativeOnboardingBankView: View {
                     }
                 }
             }
-            Text(strings.t(.onboardingBankNotListed)).font(.footnote).foregroundStyle(theme.secondaryLabel)
+            Text(strings.t(.onboardingBankNotListed)).font(.visionFootnote).foregroundStyle(theme.secondaryLabel)
         }
     }
 }
@@ -139,7 +139,7 @@ struct NativeOnboardingImportView: View {
                     systemImage: "checkmark.circle")
                 if result.duplicates > 0 {
                     Text(strings.t(.onboardingImportDuplicates, ["n": String(result.duplicates)]))
-                        .font(.footnote).foregroundStyle(theme.secondaryLabel)
+                        .font(.visionFootnote).foregroundStyle(theme.secondaryLabel)
                 }
             } else if let review = model.draft.reviewBatch {
                 Label(
@@ -149,7 +149,7 @@ struct NativeOnboardingImportView: View {
                 Button(strings.t(.onboardingImportReviewCta)) {
                     Task { await model.finish(path: ImportRoutes.reviewPath(review.batchId)) }
                 }.buttonStyle(.visionPrimary)
-                Text(strings.t(.onboardingImportReviewLater)).font(.footnote).foregroundStyle(theme.secondaryLabel)
+                Text(strings.t(.onboardingImportReviewLater)).font(.visionFootnote).foregroundStyle(theme.secondaryLabel)
             } else {
                 CSVDropzone(
                     file: model.file, compact: true, strings: strings,
@@ -168,7 +168,7 @@ struct NativeOnboardingImportView: View {
                 }
             }
             if model.draft.reviewBatch == nil {
-                Text(strings.t(.onboardingImportSkipHint)).font(.footnote).foregroundStyle(theme.secondaryLabel)
+                Text(strings.t(.onboardingImportSkipHint)).font(.visionFootnote).foregroundStyle(theme.secondaryLabel)
             }
         }
     }

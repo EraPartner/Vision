@@ -79,7 +79,7 @@ struct ChartHoverTooltip: View {
             if let title, !title.isEmpty {
                 // Normal case: an uppercased, tracked date or series title was hard to read.
                 Text(title)
-                    .font(.caption.weight(.medium))
+                    .font(.visionCaption.weight(.medium))
                     .foregroundStyle(Color(token: theme.palette.mutedForeground))
                     .fixedSize(horizontal: false, vertical: true)
             }
@@ -104,7 +104,7 @@ struct ChartHoverTooltip: View {
                 }
             }
         }
-        .font(.footnote)
+        .font(.visionFootnote)
         .padding(.horizontal, 12)
         .padding(.vertical, 8)
         .modifier(ChartTooltipWidth())

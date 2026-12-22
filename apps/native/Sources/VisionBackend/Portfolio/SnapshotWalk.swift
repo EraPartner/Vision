@@ -1,4 +1,5 @@
 import Foundation
+import VisionNativeCore
 
 extension SnapshotBuilder {
     /// `computeDailySnapshots`: the day walk from the first data date to today, over the

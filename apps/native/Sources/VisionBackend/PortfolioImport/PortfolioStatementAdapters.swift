@@ -1,4 +1,5 @@
 import Foundation
+import VisionNativeCore
 
 /// One row as a portfolio statement adapter reads it (`ParsedPortfolioRow` of
 /// `portfolioImportPipeline/portfolioGenericAdapter.ts`). Numbers are magnitudes; the type

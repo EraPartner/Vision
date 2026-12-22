@@ -6,7 +6,7 @@ import Foundation
 
 extension PrecisionDecimal {
     /// What `new Decimal(text)` holds.
-    enum Parsed: Equatable, Sendable {
+    package enum Parsed: Equatable, Sendable {
         case finite(PrecisionDecimal)
         case infinity(negative: Bool)
         case notANumber
@@ -21,10 +21,10 @@ extension PrecisionDecimal {
     private static let maximumSafeInteger = 9_007_199_254_740_991
 
     /// `x.e`: the decimal exponent of the leading digit; 0 for zero.
-    var leadingExponent: Int { coefficient.isZero ? 0 : exponent + coefficient.digitCount - 1 }
+    package var leadingExponent: Int { coefficient.isZero ? 0 : exponent + coefficient.digitCount - 1 }
 
     /// `finalise(x, precision, rounding)`.
-    var roundedToPrecision: PrecisionDecimal { Self.finalised(coefficient, exponent) }
+    package var roundedToPrecision: PrecisionDecimal { Self.finalised(coefficient, exponent) }
 
     /// The product with every digit kept (`times` while `external` is off).
     private func exactTimes(_ other: PrecisionDecimal) -> PrecisionDecimal {
@@ -64,7 +64,7 @@ extension PrecisionDecimal {
     /// `new Decimal(text)`: an optional sign, then a decimal (`12`, `1.5`, `.5`, `1e-7`), with
     /// single `_` separators between digits, or `Infinity`, `NaN`, or a `0x`, `0b` or `0o`
     /// literal with an optional fraction and binary exponent (`0x1.8p3`). No whitespace.
-    static func parse(_ text: String) -> Parsed {
+    package static func parse(_ text: String) -> Parsed {
         var bytes = Array(text.utf8)
         var negative = false
         if bytes.first == UInt8(ascii: "-") {
@@ -198,7 +198,7 @@ extension PrecisionDecimal {
 
     /// `toString()`: plain notation, or exponent notation when the leading exponent is at
     /// most -7 or at least 21 (`toExpNeg`, `toExpPos`).
-    var wireString: String {
+    package var wireString: String {
         let leading = leadingExponent
         guard !coefficient.isZero, leading <= -7 || leading >= 21 else { return toFixed }
         let digits = coefficient.magnitudeDigits
@@ -211,7 +211,7 @@ extension PrecisionDecimal {
     // MARK: Sums and order
 
     /// `Decimal.sum(...values)`: added with every digit kept, rounded once.
-    static func sum(_ values: [PrecisionDecimal]) -> PrecisionDecimal {
+    package static func sum(_ values: [PrecisionDecimal]) -> PrecisionDecimal {
         guard let first = values.first else { return .zero }
         var coefficient = first.coefficient
         var exponent = first.exponent
@@ -224,7 +224,7 @@ extension PrecisionDecimal {
         return finalised(coefficient, exponent)
     }
 
-    static func min(_ a: PrecisionDecimal, _ b: PrecisionDecimal) -> PrecisionDecimal { a.gt(b) ? b : a }
+    package static func min(_ a: PrecisionDecimal, _ b: PrecisionDecimal) -> PrecisionDecimal { a.gt(b) ? b : a }
 
     // MARK: Powers
 
@@ -249,7 +249,7 @@ extension PrecisionDecimal {
 
     /// `intPow(Ctor, x, n, precision)`: exponentiation by squaring on truncated words. The
     /// result is not rounded to the precision.
-    static func integerPower(_ base: PrecisionDecimal, _ power: Int) -> PrecisionDecimal {
+    package static func integerPower(_ base: PrecisionDecimal, _ power: Int) -> PrecisionDecimal {
         // `Math.ceil(pr / LOG_BASE + 4)` words.
         let words = (precision + 6) / 7 + 4
         var result = PrecisionDecimal.one
@@ -281,7 +281,7 @@ extension PrecisionDecimal {
     /// `pow(y)` for the cases the ported callers reach: any base with a whole exponent, or a
     /// positive base with any exponent. Anything else (`NaN` or an infinity in `decimal.js`)
     /// throws.
-    func pow(_ power: PrecisionDecimal) throws -> PrecisionDecimal {
+    package func pow(_ power: PrecisionDecimal) throws -> PrecisionDecimal {
         if isZero || power.isZero {
             // `Math.pow(+x, +y)`
             if power.isZero { return .one }
@@ -303,7 +303,7 @@ extension PrecisionDecimal {
     }
 
     /// `sqrt()` of a value that is not negative, correctly rounded.
-    var squareRoot: PrecisionDecimal {
+    package var squareRoot: PrecisionDecimal {
         guard coefficient.signum > 0 else { return .zero }
         var shift = Swift.max(0, 2 * (Self.precision + 2) - coefficient.digitCount)
         if (exponent - shift) % 2 != 0 { shift += 1 }
@@ -315,18 +315,18 @@ extension PrecisionDecimal {
     /// Fixed-point arithmetic at 80 decimal places for `exp` and `ln`: 50 guard digits beyond
     /// the 30 a result keeps.
     private enum FixedPoint {
-        static let places = 80
-        static let one = ExactInteger.pow10(places)
-        static let ln10: ExactInteger = {
+        package static let places = 80
+        package static let one = ExactInteger.pow10(places)
+        package static let ln10: ExactInteger = {
             // ln 10 = 3 ln 2 + ln 1.25, with ln((n + 1) / (n - 1)) = 2 atanh(1 / n).
             ExactInteger(6) * inverseHyperbolicTangent(reciprocalOf: 3)
                 + ExactInteger(2) * inverseHyperbolicTangent(reciprocalOf: 9)
         }()
 
-        static func multiply(_ a: ExactInteger, _ b: ExactInteger) -> ExactInteger { a * b / one }
+        package static func multiply(_ a: ExactInteger, _ b: ExactInteger) -> ExactInteger { a * b / one }
 
         /// atanh(1 / n) = Σ 1 / ((2i + 1) n^(2i + 1)).
-        static func inverseHyperbolicTangent(reciprocalOf n: Int) -> ExactInteger {
+        package static func inverseHyperbolicTangent(reciprocalOf n: Int) -> ExactInteger {
             let divisor = ExactInteger(n * n)
             var power = one / ExactInteger(n)
             var sum = ExactInteger.zero
@@ -340,7 +340,7 @@ extension PrecisionDecimal {
         }
 
         /// ln x for x > 0.
-        static func naturalLogarithm(_ x: PrecisionDecimal) -> ExactInteger {
+        package static func naturalLogarithm(_ x: PrecisionDecimal) -> ExactInteger {
             let digits = x.coefficient.digitCount
             var tens = x.exponent + digits - 1
             // The significand in [1, 10), then in [0.32, 3.2) so the series converges quickly.
@@ -367,14 +367,14 @@ extension PrecisionDecimal {
         }
 
         /// `factor × value` for a fixed-point `value`.
-        static func scaled(_ factor: PrecisionDecimal, times value: ExactInteger) -> ExactInteger {
+        package static func scaled(_ factor: PrecisionDecimal, times value: ExactInteger) -> ExactInteger {
             let product = factor.coefficient * value
             return factor.exponent >= 0
                 ? product.timesPow10(factor.exponent) : product / ExactInteger.pow10(-factor.exponent)
         }
 
         /// e^t rounded to the precision.
-        static func exponential(_ t: ExactInteger) -> PrecisionDecimal {
+        package static func exponential(_ t: ExactInteger) -> PrecisionDecimal {
             // t = tens × ln 10 + rest with rest in [0, ln 10).
             var (tens, rest) = t.quotientAndRemainder(dividingBy: ln10)
             if rest.signum < 0 {
@@ -398,7 +398,7 @@ extension PrecisionDecimal {
         }
 
         /// ⌊√n⌋ by Newton's iteration from above.
-        static func integerSquareRoot(_ n: ExactInteger) -> ExactInteger {
+        package static func integerSquareRoot(_ n: ExactInteger) -> ExactInteger {
             guard n.signum > 0 else { return .zero }
             var estimate = ExactInteger.pow10((n.digitCount + 1) / 2)
             while true {

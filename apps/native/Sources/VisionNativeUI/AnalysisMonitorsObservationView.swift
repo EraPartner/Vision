@@ -24,18 +24,18 @@ struct AnalysisMonitorsObservationView: View {
         VStack(alignment: .leading, spacing: 6) {
             HStack {
                 AnalysisMonitorsStatus(status: item.status.rawValue, strings: strings)
-                Text(AnalysisMonitorPresentation.dateTime(item.checkedAt)).font(.caption).foregroundStyle(theme.secondaryLabel)
+                Text(AnalysisMonitorPresentation.dateTime(item.checkedAt)).font(.visionCaption).foregroundStyle(theme.secondaryLabel)
                     .monospacedDigit()
             }
             let reason = AnalysisMonitorPresentation.reason(item.reasonCode, fallback: item.reason, strings: strings)
-            if !reason.isEmpty { Text(reason).font(.callout) }
+            if !reason.isEmpty { Text(reason).font(.visionCallout) }
             if item.previousValue != nil || item.currentValue != nil {
                 Text(
                     strings.t(
                         "monitors.valueChange",
                         ["previous": item.previousValue ?? "—", "current": item.currentValue ?? "—"])
                 )
-                .font(.callout).monospacedDigit().textSelection(.enabled)
+                .font(.visionCallout).monospacedDigit().textSelection(.enabled)
             }
             if item.previousEvidenceVersion != nil || item.currentEvidenceVersion != nil {
                 Text(
@@ -46,12 +46,12 @@ struct AnalysisMonitorsObservationView: View {
                             "current": item.currentEvidenceVersion.map(String.init) ?? "—",
                         ])
                 )
-                .font(.callout).monospacedDigit()
+                .font(.visionCallout).monospacedDigit()
             }
             if item.coverage["status"]?.stringValue.map(OpenAPI.AnalysisMonitorObservation.Coverage.Status.init(rawValue:))
                 == .some(.unknownValue)
             {
-                Text(strings.t(.monitorsCoverage)).font(.caption).foregroundStyle(theme.secondaryLabel)
+                Text(strings.t(.monitorsCoverage)).font(.visionCaption).foregroundStyle(theme.secondaryLabel)
             }
         }.padding(.vertical, 8).frame(maxWidth: .infinity, alignment: .leading)
     }

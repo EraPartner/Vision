@@ -26,8 +26,8 @@ public struct ResearchWatchlistAddSheet: View {
                         VStack(alignment: .leading, spacing: 8) {
                             HStack(alignment: .center) {
                                 VStack(alignment: .leading, spacing: 5) {
-                                    Text(asset.name).font(.body.weight(.medium)).foregroundStyle(theme.foreground)
-                                    Text(asset.symbol).font(.caption.monospaced())
+                                    Text(asset.name).font(.visionBody.weight(.medium)).foregroundStyle(theme.foreground)
+                                    Text(asset.symbol).font(.visionCaption.monospaced())
                                         .padding(.horizontal, 6).padding(.vertical, 2)
                                         .overlay(
                                             RoundedRectangle(cornerRadius: DesignTokens.Radius.chip, style: .continuous)
@@ -48,7 +48,7 @@ public struct ResearchWatchlistAddSheet: View {
                                                         rule: .toNearestOrAwayFromZero))
                                         ])
                                 )
-                                .font(.footnote).foregroundStyle(theme.secondaryLabel)
+                                .font(.visionFootnote).foregroundStyle(theme.secondaryLabel)
                             }
                         }
                         .padding(12).frame(maxWidth: .infinity, alignment: .leading)
@@ -87,10 +87,10 @@ public struct ResearchWatchlistAddSheet: View {
                                                 preview.absolutePercent, digits: 1, shell: shell)
                                         ])
                                 )
-                                .font(.caption).foregroundStyle(theme.secondaryLabel)
+                                .font(.visionCaption).foregroundStyle(theme.secondaryLabel)
                             }
                             if model.validationFailed {
-                                Text(strings.t(.addWatchlistInvalidTarget)).font(.caption).foregroundStyle(
+                                Text(strings.t(.addWatchlistInvalidTarget)).font(.visionCaption).foregroundStyle(
                                     theme.destructive)
                             }
                         }
@@ -101,9 +101,9 @@ public struct ResearchWatchlistAddSheet: View {
                                 .accessibilityLabel(strings.t(.addWatchlistNotesOptional))
                         }
                         if model.error != nil {
-                            Text(strings.t(.addWatchlistFailed)).foregroundStyle(theme.destructive).font(.callout)
+                            Text(strings.t(.addWatchlistFailed)).foregroundStyle(theme.destructive).font(.visionCallout)
                             if let error = model.error {
-                                Text(error).font(.caption).foregroundStyle(theme.secondaryLabel)
+                                Text(error).font(.visionCaption).foregroundStyle(theme.secondaryLabel)
                             }
                         }
                     }.padding(.horizontal, 1).disabled(model.isSubmitting)
@@ -138,7 +138,7 @@ public struct ResearchWatchlistAddSheet: View {
     }
     /// The web `Label`: `type-body font-medium text-label-primary` above its input.
     private func fieldLabel(_ text: String) -> some View {
-        Text(text).font(.body.weight(.medium)).foregroundStyle(theme.foreground)
+        Text(text).font(.visionBody.weight(.medium)).foregroundStyle(theme.foreground)
     }
     private var currencyChoices: [String] {
         let standard = ["USD", "EUR", "GBP"]

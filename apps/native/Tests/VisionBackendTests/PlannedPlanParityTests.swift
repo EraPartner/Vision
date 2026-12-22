@@ -2,6 +2,7 @@ import Foundation
 import Testing
 
 @testable import VisionBackend
+import VisionNativeCore
 
 /// Replays `parity/plans/planned.jsonl`: the planned-payment helpers
 /// (`lib/calculations/recurrence.ts` and `lib/plannedMatching.ts`) — the pattern grammar,

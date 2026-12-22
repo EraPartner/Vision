@@ -12,7 +12,7 @@ struct SuggestedDeductionsView: View {
         TaxCard(title: strings.t(.taxSuggestionsTitle)) {
             if suggestions.isEmpty {
                 Text(strings.t(.taxSuggestionsNone))
-                Text(strings.t(.taxSuggestionsRegionalNote)).font(.footnote).foregroundStyle(theme.secondaryLabel)
+                Text(strings.t(.taxSuggestionsRegionalNote)).font(.visionFootnote).foregroundStyle(theme.secondaryLabel)
             } else {
                 ForEach(suggestions) { suggestion in
                     HStack(alignment: .top, spacing: 16) {
@@ -23,9 +23,9 @@ struct SuggestedDeductionsView: View {
                                     suggestion.descriptionKey,
                                     (suggestion.descriptionParams ?? [:]).mapValues { $0.description })
                             )
-                            .font(.callout).foregroundStyle(theme.secondaryLabel)
+                            .font(.visionCallout).foregroundStyle(theme.secondaryLabel)
                             if let key = suggestion.noteKey {
-                                Text(strings.t(key)).font(.footnote).foregroundStyle(theme.secondaryLabel)
+                                Text(strings.t(key)).font(.visionFootnote).foregroundStyle(theme.secondaryLabel)
                             }
                         }.frame(maxWidth: .infinity, alignment: .leading)
                         VStack(alignment: .trailing, spacing: 8) {
@@ -36,7 +36,7 @@ struct SuggestedDeductionsView: View {
                                 )
                                 .font(.headline).monospacedDigit().foregroundStyle(theme.gain)
                             } else {
-                                Text(strings.t(.taxSuggestionsEstimateNote)).font(.footnote).foregroundStyle(
+                                Text(strings.t(.taxSuggestionsEstimateNote)).font(.visionFootnote).foregroundStyle(
                                     theme.secondaryLabel)
                             }
                             Button(strings.t(.taxSuggestionsCta), action: onEditProfile).buttonStyle(.visionOutline)
@@ -45,8 +45,8 @@ struct SuggestedDeductionsView: View {
                     Divider()
                 }
                 Text(strings.t(.taxSuggestionsRegionalTitle)).font(.headline)
-                Text(strings.t(.taxSuggestionsRegionalDesc)).font(.footnote).foregroundStyle(theme.secondaryLabel)
-                Text(strings.t(.taxSuggestionsMultipleResidencesNote)).font(.footnote).foregroundStyle(
+                Text(strings.t(.taxSuggestionsRegionalDesc)).font(.visionFootnote).foregroundStyle(theme.secondaryLabel)
+                Text(strings.t(.taxSuggestionsMultipleResidencesNote)).font(.visionFootnote).foregroundStyle(
                     theme.secondaryLabel)
             }
             Link(destination: URL.literal("https://taxsummaries.pwc.com/belgium/individual/deductions")) {
@@ -89,7 +89,7 @@ struct TaxDeductionsView: View {
                     title: strings.t(.taxDeductionCandidatesTitle),
                     description: strings.t(.taxDeductionCandidatesDescription)
                 ) {
-                    Text(strings.t(.taxDeductionCandidatesDisclaimer)).font(.footnote).foregroundStyle(
+                    Text(strings.t(.taxDeductionCandidatesDisclaimer)).font(.visionFootnote).foregroundStyle(
                         theme.secondaryLabel)
                     ForEach(model.groups) { group in candidate(group) }
                     if let error = model.applyError {
@@ -116,13 +116,13 @@ struct TaxDeductionsView: View {
             VStack(alignment: .leading, spacing: 6) {
                 Text(strings.t("tax.deductionCandidates.type." + group.deductionType)).font(.headline)
                 Text(strings.t(.taxDeductionCandidatesFromCategories, ["count": String(group.categoryCount)]))
-                    .font(.footnote).foregroundStyle(theme.secondaryLabel)
+                    .font(.visionFootnote).foregroundStyle(theme.secondaryLabel)
                 ForEach(Array(group.categories.enumerated()), id: \.offset) { _, category in
                     HStack {
                         Text(category.category).lineLimit(2)
                         Spacer()
                         Text(money(category.total)).monospacedDigit()
-                    }.font(.footnote).foregroundStyle(theme.secondaryLabel)
+                    }.font(.visionFootnote).foregroundStyle(theme.secondaryLabel)
                 }
                 if twoPartners, let household, let mapping = group.mapping, !mapping.isHome {
                     VStack(alignment: .leading, spacing: 4) {
@@ -136,18 +136,18 @@ struct TaxDeductionsView: View {
                                         "current": money(mapping.currentValue(in: household, partner: id)),
                                     ]))
                         }
-                    }.font(.footnote).foregroundStyle(theme.secondaryLabel)
+                    }.font(.visionFootnote).foregroundStyle(theme.secondaryLabel)
                         .accessibilityLabel(strings.t(.taxDeductionCandidatesByPartner))
                 } else {
                     Text(strings.t(.taxDeductionCandidatesCurrentValue, ["value": money(currentTotal(group))]))
-                        .font(.footnote).foregroundStyle(theme.secondaryLabel)
+                        .font(.visionFootnote).foregroundStyle(theme.secondaryLabel)
                 }
             }.frame(maxWidth: .infinity, alignment: .leading)
             VStack(alignment: .trailing, spacing: 10) {
                 Text(money(group.total)).font(.headline).monospacedDigit()
                 if model.appliedTypes.contains(group.deductionType) {
                     Label(strings.t(.taxDeductionCandidatesApplied), systemImage: "checkmark.circle.fill")
-                        .foregroundStyle(theme.gain).font(.callout)
+                        .foregroundStyle(theme.gain).font(.visionCallout)
                 } else {
                     HStack {
                         Button(strings.t(.taxDeductionCandidatesConfirm)) {

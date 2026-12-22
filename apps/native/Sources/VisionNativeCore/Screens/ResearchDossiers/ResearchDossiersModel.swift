@@ -155,6 +155,13 @@ import Observation
         guard active else { return }
         if hasUnsavedChanges { pendingReview = .init(action: .discardForNew, selection: selection) } else { beginNew() }
     }
+    /// Called after the editor confirms discarding any unsaved changes.
+    public func discardNewDraft() {
+        guard active, !busy, selectedId == nil, draft != nil else { return }
+        changeSelection(nil)
+        clearMessages()
+    }
+
     private func beginNew() {
         changeSelection(nil)
         draft = .init()

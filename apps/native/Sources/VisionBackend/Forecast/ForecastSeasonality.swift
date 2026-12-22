@@ -1,4 +1,5 @@
 import Foundation
+import VisionNativeCore
 
 /// One day of history: the net cash movement on a calendar date.
 struct DailyNet: Equatable, Sendable {

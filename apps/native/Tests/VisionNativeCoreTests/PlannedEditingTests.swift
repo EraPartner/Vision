@@ -377,6 +377,58 @@ enum EditingFixture {
         #expect(try #require(form.submit()).create.amount == -100)
     }
 
+    @Test func recurringPreviewRespectsClampedMonthsAndBothLimits() {
+        let form = EditingFixture.form()
+        form.isRecurring = true
+        form.frequency = .monthly
+        form.dueDate = PlannedDay(year: 2028, month: 1, day: 31)
+        form.endDate = PlannedDay(year: 2028, month: 3, day: 29)
+        #expect(form.upcomingDates?.map(\.ymd) == ["2028-01-31", "2028-02-29", "2028-03-29"])
+        form.maxOccurrences = "2"
+        #expect(form.upcomingDates?.map(\.ymd) == ["2028-01-31", "2028-02-29"])
+        form.frequency = .custom
+        form.customDays = "14"
+        #expect(form.upcomingDates?.map(\.ymd) == ["2028-01-31", "2028-02-14"])
+        form.maxOccurrences = "1.5"
+        #expect(form.upcomingDates == nil)
+        #expect(form.errorKey(.maxOccurrences) != nil)
+        form.maxOccurrences = ""
+        form.endDate = PlannedDay(year: 2028, month: 1, day: 30)
+        #expect(form.upcomingDates == [])
+        form.isLoan = true
+        #expect(form.upcomingDates == nil)
+    }
+
+    @Test func aLoanPreviewsItsScheduleOnceItsTermsAreValid() throws {
+        let form = EditingFixture.form()
+        form.isLoan = true
+        form.loanType = .amortizing
+        form.loanPrincipal = "1.000"
+        form.loanRate = "12"
+        #expect(form.loanPreview == nil)
+        form.loanTermMonths = "700"
+        #expect(form.loanPreview == nil)
+        form.loanTermMonths = "12"
+        // 1% a month on 1000 over a year: the annuity 1000 × 0.01 / (1 − 1.01^−12) = 88.85.
+        let plan = try #require(form.loanPreview)
+        #expect(plan.regularPaymentAmount == 88.85)
+        #expect(plan.schedule.count == 12)
+        #expect(plan.firstDueDate == "2026-10-12")
+        let first = try #require(plan.schedule.first)
+        #expect(first.interestAmount == 10)
+        #expect(first.principalAmount == 78.85)
+        #expect(first.remainingPrincipal == 921.15)
+        #expect(plan.schedule.last?.remainingPrincipal == 0)
+        // Interest-free with fixed principal: twelve equal parts and no interest.
+        form.loanType = .fixedPrincipal
+        form.loanRate = "0"
+        let free = try #require(form.loanPreview)
+        #expect(free.schedule.allSatisfy { $0.paymentAmount == 83.33 || $0.paymentAmount == 83.37 })
+        #expect(free.totalInterest == 0)
+        form.isLoan = false
+        #expect(form.loanPreview == nil)
+    }
+
     @Test func aLoanSendsItsTermsAndNoRecurrence() throws {
         let form = EditingFixture.form()
         form.name = "Car loan"
@@ -696,7 +748,7 @@ enum EditingFixture {
         #expect(link.isLoading)
         await link.load()
         #expect(!link.isLoading)
-        // Tolerance 5 %: 950 ± 47.50.
+        #expect(link.amountTolerance == Decimal.literal("47.50"))
         #expect(link.visibleCandidates.map { $0.id } == [1, 3])
         link.setMatchAmount(false)
         #expect(link.visibleCandidates.map { $0.id } == [1, 2, 3])
@@ -712,7 +764,7 @@ enum EditingFixture {
         link.search = ""
         link.setMatchAmount(true)
         link.setToleranceInput("0")
-        // At least one unit of tolerance.
+        #expect(link.amountTolerance == 1)
         #expect(link.visibleCandidates.map { $0.id } == [1])
         link.setToleranceInput("abc")
         #expect(link.filters.amountTolerancePct == 0)

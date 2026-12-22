@@ -81,7 +81,14 @@ public enum DestinationURL {
         "/transactions": { .transactions(transactions($0)) },
         "/owes": { _ in .owes },
         "/accounts": { _ in .accounts },
-        "/planned": { .plannedPayments(showAll: $0.isTrue("show_all")) },
+        "/planned": { query in
+            .plannedPayments(
+                showAll: query.isTrue("show_all"),
+                focus: Destination.PlannedFocus(
+                    direction: query.first("direction").flatMap(Destination.PlannedFocus.Direction.init(rawValue:)),
+                    from: query.first("from").flatMap { CalendarDay($0) },
+                    through: query.first("through").flatMap { CalendarDay($0) }))
+        },
         "/categories": { .categories(categories($0)) },
         "/recipients": { .recipients(recipients($0)) },
         "/statistics": { query in
@@ -395,8 +402,12 @@ public enum DestinationURL {
             return items
         case .accountDetail(_, let since):
             return since.map { [("since", $0)] } ?? []
-        case .plannedPayments(let showAll):
-            return showAll ? [("show_all", "true")] : []
+        case .plannedPayments(let showAll, let focus):
+            var items: [(String, String)] = showAll ? [("show_all", "true")] : []
+            if let direction = focus?.direction { items.append(("direction", direction.rawValue)) }
+            if let from = focus?.from { items.append(("from", from.description)) }
+            if let through = focus?.through { items.append(("through", through.description)) }
+            return items
         case .categories(let state):
             return (state.showAll ? [("show_all", "true")] : []) + state.expanded.map { ("expanded", String($0.rawValue)) }
         case .recipients(let state):

@@ -216,6 +216,10 @@ public struct PortfolioInvestmentDraft: Equatable, Sendable {
     }
     public mutating func selectAssetClass(_ value: OpenAPI.AssetClass) {
         guard !isEditing, allowedAssetClasses.contains(value) else { return }
+        if value != assetClass {
+            initialAccountId = nil
+            brokerWasChosen = false
+        }
         assetClass = value
         isChoosingType = false
         provider.provider = PortfolioAssetKinds.defaultProvider(value)
@@ -274,7 +278,7 @@ public struct PortfolioInvestmentDraft: Equatable, Sendable {
         guard let amount = PortfolioTradeDraft.positive(initialAmount, format: format) else {
             throw PortfolioFormIssue("initialAmount", "addPortTxn.error.amountRequired")
         }
-        let units = PortfolioTradeDraft.positive(initialUnits, format: format)
+        let units = isUnitBased ? PortfolioTradeDraft.positive(initialUnits, format: format) : nil
         if isUnitBased, units == nil {
             throw PortfolioFormIssue("initialUnits", "addPortTxn.error.unitsRequired")
         }

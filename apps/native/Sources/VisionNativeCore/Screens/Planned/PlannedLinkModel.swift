@@ -142,12 +142,16 @@ public final class PlannedLinkModel: Identifiable {
 
     // MARK: Candidates
 
+    public var amountTolerance: Decimal {
+        max(Decimal(1), abs(payment.amount) * (filters.amountTolerancePct / 100))
+    }
+
     /// `filteredCandidates`: the local search, then the amount match (tolerance
     /// `max(1, planned × pct / 100)` in absolute amounts).
     public var visibleCandidates: [OpenAPI.Transaction] {
         let query = search.lowercased()
         let planned = abs(payment.amount)
-        let tolerance = max(Decimal(1), planned * (filters.amountTolerancePct / 100))
+        let tolerance = amountTolerance
         return candidates.filter { transaction in
             if !query.isEmpty {
                 let matches =

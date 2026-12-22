@@ -90,6 +90,7 @@ struct AccountDetailContent: View {
                 if !account.isActive {
                     VisionBadge(text: strings.t(.accountsArchived), tone: .outline)
                 }
+                FinancialInspector(shell: shell, source: .account(account))
                 actionsMenu
             }
         }
@@ -182,7 +183,7 @@ struct AccountDetailContent: View {
                 Label {
                     Text(strings.t(.commonDelete))
                     Text(strings.t(.accountsDeleteHasTransactions))
-                        .font(.footnote).foregroundStyle(theme.secondaryLabel)
+                        .font(.visionFootnote).foregroundStyle(theme.secondaryLabel)
                 } icon: {
                     Image(systemName: "trash")
                 }
@@ -199,7 +200,7 @@ struct AccountDetailContent: View {
                 HStack(alignment: .top, spacing: 16) {
                     VStack(alignment: .leading, spacing: 6) {
                         Text(strings.t(.accountsDetailBalance))
-                            .font(.footnote)
+                            .font(.visionFootnote)
                             .foregroundStyle(theme.secondaryLabel)
                             .accessibilityAddTraits(.isHeader)
                         if holdingsOnly {
@@ -214,15 +215,12 @@ struct AccountDetailContent: View {
                             .visionTooltip(strings.t(.accountsBalanceTooltip))
                             if let provenance = model.provenance(account) {
                                 Text(provenance)
-                                    .font(.footnote)
+                                    .font(.visionFootnote)
                                     .foregroundStyle(theme.secondaryLabel)
                             }
                         } else {
                             Text(strings.t(.accountsDetailNoBalance))
                                 .foregroundStyle(theme.secondaryLabel)
-                        }
-                        if let drift = model.drift(account) {
-                            AccountDriftChip(drift: drift, strings: strings) { model.openReconcile(account) }
                         }
                         if model.showsReconcileButton(account) {
                             Button {
@@ -235,12 +233,37 @@ struct AccountDetailContent: View {
                         }
                     }
                     Spacer(minLength: 16)
-                    let points = model.sparkPoints(account)
-                    if points.count >= 2 {
-                        AccountSparkline(points: points, trend: AccountsModel.trend(points))
-                            .frame(width: 256, height: 64)
-                            .accessibilityElement()
-                            .accessibilityLabel(strings.t(.accountsDetailSparklineAria))
+                    let samples = model.datedSparkPoints(account)
+                    if samples.count >= 2, let start = samples.first, let end = samples.last {
+                        let points = samples.map(\.amount)
+                        VStack(alignment: .leading, spacing: 6) {
+                            Text(strings.t(.accountsDetailSparklineAria)).font(.visionFootnote).foregroundStyle(theme.secondaryLabel)
+                            let startDate = VisionFormat.appDate(start.date, format: settings.dateFormat)
+                            let endDate = VisionFormat.appDate(end.date, format: settings.dateFormat)
+                            Text(startDate == endDate ? startDate : "\(startDate) – \(endDate)")
+                                .font(.visionCaption.monospacedDigit()).foregroundStyle(theme.secondaryLabel)
+                                .fixedSize(horizontal: false, vertical: true)
+                            AccountSparkline(points: points, trend: AccountsModel.trend(points))
+                                .frame(height: 64)
+                                .accessibilityHidden(true)
+                            if let first = points.first, let last = points.last {
+                                HStack {
+                                    MoneyText(amount: first, currency: account.currency, settings: settings, signed: false, colored: false)
+                                    Spacer()
+                                    MoneyText(amount: last, currency: account.currency, settings: settings, signed: false, colored: false)
+                                }.font(.visionCaption)
+                            }
+                        }
+                        .frame(minWidth: 160, maxWidth: 300)
+                        .accessibilityElement(children: .combine)
+                    }
+                }
+                if let drift = model.drift(account) {
+                    Divider()
+                    let dated = drift.statementDate != nil && drift.statementDate == account.anchorDate?.description
+                        && account.computedBalance != nil && model.provenance(account) != nil
+                    AccountDriftChip(drift: drift, strings: strings, showsDateElsewhere: dated) {
+                        model.openReconcile(account)
                     }
                 }
             }
@@ -280,8 +303,7 @@ struct AccountDetailContent: View {
                     HStack(alignment: .top, spacing: 32) {
                         VStack(alignment: .leading, spacing: 2) {
                             Text(strings.t(.accountsPortfolioHoldings))
-                                .font(.footnote)
-                                .foregroundStyle(theme.secondaryLabel)
+                                .visionFigureLabel()
                             MoneyText(
                                 amount: metrics.holdingsValue, currency: model.displayCurrency, settings: settings,
                                 signed: false, colored: false, display: .title1
@@ -289,17 +311,20 @@ struct AccountDetailContent: View {
                         }
                         VStack(alignment: .leading, spacing: 2) {
                             Text(strings.t(.accountsPortfolioPnl))
-                                .font(.footnote)
-                                .foregroundStyle(theme.secondaryLabel)
+                                .visionFigureLabel()
                             MoneyText.styled(
                                 MoneyText.text(
                                     metrics.gainLoss, currency: model.displayCurrency, settings: settings, signed: true),
                                 decimalSeparator: settings.numberFormat.locale.decimalSeparator?.first,
-                                color: AccountHubRow.gainColor(metrics.gainLoss, theme: theme), display: .title1
+                                color: AccountHubRow.gainColor(
+                                    VisionFormat.displayValue(metrics.gainLoss, fractionDigits: settings.showDecimalPlaces),
+                                    theme: theme), display: .title1
                             )
                                 .monospacedDigit()
                                 .font(Font.visionTitle1)
-                                .foregroundStyle(AccountHubRow.gainColor(metrics.gainLoss, theme: theme))
+                                .foregroundStyle(AccountHubRow.gainColor(
+                                    VisionFormat.displayValue(metrics.gainLoss, fractionDigits: settings.showDecimalPlaces),
+                                    theme: theme))
                         }
                     }
                 } else {
@@ -320,7 +345,7 @@ struct AccountDetailContent: View {
                         .font(Font.visionTitle3)
                         .accessibilityAddTraits(.isHeader)
                     Text(strings.t(.accountsDetailUpcomingPlannedHint))
-                        .font(.footnote)
+                        .font(.visionFootnote)
                         .foregroundStyle(theme.secondaryLabel)
                 }
                 if let error = model.plannedError {
@@ -345,7 +370,7 @@ struct AccountDetailContent: View {
                                 Text(strings.t(.txPageColAmount))
                                     .gridColumnAlignment(.trailing)
                             }
-                            .font(.footnote.weight(.medium))
+                            .font(.visionFootnote.weight(.medium))
                             .foregroundStyle(theme.secondaryLabel)
                             ForEach(model.plannedRows) { row in
                                 Divider()
@@ -364,7 +389,7 @@ struct AccountDetailContent: View {
                     }
                     if let note = model.plannedTruncatedText {
                         Text(note)
-                            .font(.footnote)
+                            .font(.visionFootnote)
                             .foregroundStyle(theme.secondaryLabel)
                     }
                 }
@@ -391,7 +416,7 @@ struct AccountDetailContent: View {
                         ForEach(model.details(account)) { entry in
                             VStack(alignment: .leading, spacing: 0) {
                                 Text(strings.t(entry.labelKey))
-                                    .font(.footnote)
+                                    .font(.visionFootnote)
                                     .foregroundStyle(theme.secondaryLabel)
                                 Text(entry.value)
                                     .monospacedDigit()
@@ -430,14 +455,14 @@ struct AccountLedgerCard: View {
                     Spacer()
                     if canView && model.ledgerTotal > 0 {
                         Text(strings.tc("accounts.detail.ledgerCount", model.ledgerTotal))
-                            .font(.footnote)
+                            .font(.visionFootnote)
                             .foregroundStyle(theme.secondaryLabel)
                     }
                 }
                 if let since = model.since {
                     HStack(spacing: 8) {
                         Text(strings.t(.accountsDetailSinceBanner, ["date": VisionFormat.appDate(since, format: settings.dateFormat)]))
-                            .font(.callout)
+                            .font(.visionCallout)
                             .lineLimit(1)
                         Spacer()
                         Button {
@@ -512,7 +537,7 @@ struct AccountLedgerCard: View {
                     Text(strings.t(.txPageFieldBalance))
                         .gridColumnAlignment(.trailing)
                 }
-                .font(.footnote.weight(.medium))
+                .font(.visionFootnote.weight(.medium))
                 .foregroundStyle(theme.secondaryLabel)
                 ForEach(model.visibleLedger) { row in
                     Divider()
@@ -524,20 +549,21 @@ struct AccountLedgerCard: View {
                                 .lineLimit(1)
                             if let memo = row.subtitle {
                                 Text(memo)
-                                    .font(.footnote)
+                                    .font(.visionFootnote)
                                     .foregroundStyle(theme.secondaryLabel)
                                     .lineLimit(1)
                             }
                         }
                         .frame(maxWidth: .infinity, alignment: .leading)
-                        Text(row.categoryName ?? "—")
+                        Text(row.categoryName.map(CategoryPathText.display) ?? "—")
                             .foregroundStyle(theme.secondaryLabel)
                             .lineLimit(1)
                         // The same micro-typography as the balance beside it (smaller symbol and cents).
                         MoneyText.styled(
                             MoneyText.text(row.amount, currency: row.currency, settings: settings, signed: true),
                             decimalSeparator: settings.numberFormat.locale.decimalSeparator?.first,
-                            color: row.amount < 0 ? theme.loss : (row.amount > 0 ? theme.gain : theme.secondaryLabel)
+                            color: MoneyTone(VisionFormat.displayValue(row.amount, fractionDigits: settings.showDecimalPlaces))
+                                .color(theme, neutral: theme.secondaryLabel)
                         )
                         .monospacedDigit()
                         .lineLimit(1)
@@ -566,7 +592,7 @@ struct AccountSparkline: View {
         switch trend {
         case .up: return theme.gain
         case .down: return theme.loss
-        case .flat: return Color(hue: 217 / 360, saturation: 0.91, brightness: 0.96)
+        case .flat: return theme.secondaryLabel
         }
     }
 

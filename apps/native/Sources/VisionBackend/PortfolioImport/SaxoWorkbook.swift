@@ -1,4 +1,5 @@
 import Foundation
+import VisionNativeCore
 
 /// The detailed Saxo XLSX export (`parseWorkbook` of `saxoTransactionHistoryAdapter.ts`): the
 /// `Transacties` sheet joined to its execution (`_Transacties`) and booking (`Bookings`)

@@ -44,6 +44,20 @@ public struct NativeNavigationHistory: Sendable {
     /// The destination Back would show, for the stack's own back button.
     public var previousDestination: Destination? { canGoBack ? entries[index - 1].link.destination : nil }
 
+    /// Suggestions follow the current history branch and never trigger a quote request.
+    public var recentMarketSymbols: [String] {
+        var symbols: [String] = []
+        for entry in entries.prefix(index).reversed() {
+            guard case .researchMarketLookup(let lookup) = entry.link.destination,
+                let raw = lookup.symbol, let symbol = ResearchCompareSymbols.normalize(raw),
+                !symbols.contains(symbol)
+            else { continue }
+            symbols.append(symbol)
+            if symbols.count == 4 { break }
+        }
+        return symbols
+    }
+
     public init(initial: Link = Self.home) {
         entries = [Entry(id: UUID(), link: initial)]
     }

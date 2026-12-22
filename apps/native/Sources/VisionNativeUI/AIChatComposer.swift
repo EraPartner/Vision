@@ -25,7 +25,7 @@ struct AIChatComposer: View {
     /// (`h-8 w-auto min-w-40`).
     private var modelSelect: some View {
         HStack(spacing: 8) {
-            Text(strings.t(.aiChatModel)).font(.footnote).foregroundStyle(theme.secondaryLabel)
+            Text(strings.t(.aiChatModel)).font(.visionFootnote).foregroundStyle(theme.secondaryLabel)
                 .accessibilityHidden(true)
             VisionSelect(
                 selection: modelSelection, entries: modelEntries, placeholder: strings.t(.aiChatSelectModel),
@@ -47,7 +47,7 @@ struct AIChatComposer: View {
                 .toggleStyle(.visionSwitch).fixedSize().disabled(model.composerDisabled || streaming)
                 .accessibilityLabel(strings.t(.aiChatTools))
                 Spacer(minLength: 0)
-            }.font(.footnote)
+            }.font(.visionFootnote)
             HStack(alignment: .bottom, spacing: 8) {
                 ZStack(alignment: .topLeading) {
                     if model.draft.isEmpty {
@@ -75,7 +75,7 @@ struct AIChatComposer: View {
                 Text(strings.t(.aiChatEnterHint))
                 Spacer()
                 Text(String(model.draft.utf16.count) + "/4000").monospacedDigit()
-            }.font(.caption).foregroundStyle(theme.tertiaryLabel)
+            }.font(.visionCaption).foregroundStyle(theme.tertiaryLabel)
         }.frame(maxWidth: 768).frame(maxWidth: .infinity).padding(.horizontal, 16).padding(.vertical, 12)
             .background(theme.card).overlay(alignment: .top) { Divider().opacity(0.6) }
     }

@@ -99,6 +99,19 @@ extension Font {
     static var visionTitle3: Font { VisionFonts.display(17, relativeTo: .title3) }
     /// `type-title-2`: `CardTitle`'s default.
     static var visionCardTitle: Font { VisionFonts.display(20, relativeTo: .title2) }
+
+    // The text roles at the token sizes (`DesignTokens.Typography`) in the system face. The macOS
+    // text styles are 1 to 2 pt smaller (`.body` 13, `.callout` 12, `.footnote` and `.caption`
+    // 10), which made labels above figures the smallest text on a page and inverted label and
+    // detail sizes. Weight stays with the call site (`.weight(_:)`), as with the text styles.
+    /// `type-body`: 14 pt; also the shell's default text size.
+    static var visionBody: Font { .system(size: CGFloat(DesignTokens.Typography.body.size)) }
+    /// `type-callout`: 13 pt.
+    static var visionCallout: Font { .system(size: CGFloat(DesignTokens.Typography.callout.size)) }
+    /// `type-footnote`: 12 pt.
+    static var visionFootnote: Font { .system(size: CGFloat(DesignTokens.Typography.footnote.size)) }
+    /// `type-caption`: 11 pt.
+    static var visionCaption: Font { .system(size: CGFloat(DesignTokens.Typography.caption.size)) }
 }
 
 /// The parts of a `type-*` role that a `Font` cannot carry: tracking (`letter-spacing`, in em) and
@@ -130,4 +143,22 @@ extension View {
             .tracking(VisionTextRoleMetrics.tracking(style))
             .lineSpacing(VisionTextRoleMetrics.lineSpacing(style))
     }
+}
+
+/// The label above a figure ("Value", "Investment return", "Total outstanding"): `type-footnote`
+/// at 500 in the secondary label colour. Labels in the 10 pt caption style and the tertiary colour
+/// read as the least important text on the page, smaller even than the detail line under them.
+private struct VisionFigureLabel: ViewModifier {
+    @Environment(\.visionTheme) private var theme
+
+    func body(content: Content) -> some View {
+        content
+            .font(.visionFootnote.weight(.medium))
+            .foregroundStyle(theme.secondaryLabel)
+    }
+}
+
+extension View {
+    /// The shared label style above a financial figure.
+    func visionFigureLabel() -> some View { modifier(VisionFigureLabel()) }
 }

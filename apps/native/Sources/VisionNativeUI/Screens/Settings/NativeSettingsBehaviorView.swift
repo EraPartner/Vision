@@ -87,9 +87,9 @@ public struct NativeSettingsBehaviorView: View {
             NativeSettingsGroup {
                 NativeSettingsRow(
                     title: strings.t(.settingsAppRecurringDismissalsReset),
-                    description: strings.t(.settingsAppRecurringDismissalsResetHint)
+                    description: strings.t(.settingsAppRecurringDismissalsResetHint), destructive: true
                 ) {
-                    Button(strings.t(.settingsAppReset)) { Task { await model.resetRecurringDismissals() } }
+                    Button(strings.t(.settingsAppReset), role: .destructive) { Task { await model.resetRecurringDismissals() } }
                         .buttonStyle(.visionOutline)
                 }
             }

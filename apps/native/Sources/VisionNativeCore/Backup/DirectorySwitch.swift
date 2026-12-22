@@ -73,6 +73,10 @@ public enum DirectorySwitch {
     static func sha256(_ path: String) throws -> (bytes: UInt64, hex: String) {
         let handle = try BackupFiles.openForReading(path)
         defer { try? handle.close() }
+        return try sha256(handle)
+    }
+
+    static func sha256(_ handle: FileHandle) throws -> (bytes: UInt64, hex: String) {
         var hasher = SHA256()
         var bytes: UInt64 = 0
         while true {

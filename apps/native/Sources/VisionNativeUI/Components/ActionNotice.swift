@@ -47,7 +47,7 @@ struct ActionNotice: View {
                     Label(title, systemImage: Self.symbol(notice.kind))
                     if let detail = notice.detail, !detail.isEmpty {
                         Text(detail)
-                            .font(.footnote)
+                            .font(.visionFootnote)
                             .foregroundStyle(theme.secondaryLabel)
                             .lineLimit(3)
                     }

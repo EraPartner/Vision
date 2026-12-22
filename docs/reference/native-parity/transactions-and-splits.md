@@ -2,8 +2,8 @@
 title: "Native parity inventory: Transactions, splits and Who owes you"
 type: reference
 status: active
-date: 2026-10-25
-updated: 2026-10-25
+date: 2026-12-21
+updated: 2026-12-21
 tags:
   [
     reference,
@@ -29,6 +29,12 @@ All labels below are the English values from `i18n/source/en.json` for the key u
 
 ## Screens
 
+The split editor keeps the action footer visible when the participants exceed the available height. Scroll the participant list to reach additional rows.
+
+Native transfer entry reads fresh account balances on selection. Each side compares its posting date with its own ledger anchor. Earlier entries leave the current balance unchanged. Same-day ties depend on bank sequence and record ID, so the estimate is withheld. Future dates, incomplete balances, mixed currencies, inactive accounts and holdings-only accounts also get no projected balance. The inspector links to the account and transfer peer.
+
+Clear filter removes the route filter, search and column filters while keeping the sort. Reset table keeps the route and resets the search, column filters and sort. Column widths have a separate reset. Escape closes nested editors before the inspector. A payee rule draft follows the inspector when it moves between the dock and drawer. Split previews show shares to the cent.
+
 ### `/transactions` — Transactions
 
 Component: `apps/frontend/src/pages/TransactionsPage.tsx`. Feature doc: [[docs/features/transactions|Transactions]].
@@ -38,7 +44,7 @@ Component: `apps/frontend/src/pages/TransactionsPage.tsx`. Feature doc: [[docs/f
 - Page header: title `txPage.title` "Transactions", subtitle `txPage.countInAccounts` "{n} transactions in {m} accounts" (or `txPage.tableSubtitle` "{n} transactions" when no accounts are known) — `apps/frontend/src/pages/TransactionsPage.tsx:719`, `apps/frontend/src/pages/TransactionsPage.tsx:807`.
 - Loading skeleton (header + 8 row bars) while the first page loads — `apps/frontend/src/pages/TransactionsPage.tsx:743`.
 - Load error with retry (`txPage.error` "Couldn't load transactions: {msg}") — `apps/frontend/src/pages/TransactionsPage.tsx:766`.
-- Filter toolbar of chips (account, category, date, type, Needs category with live count, View menu) — `apps/frontend/src/features/transactions/components/TransactionsToolbar.tsx:191`.
+- Filter toolbar of chips (account, category, date, type, Needs category with live count, View menu) — `apps/frontend/src/features/transactions/components/TransactionsToolbar.tsx:191`. Native only: when the table card is at least 1,240 pt wide (less the docked inspector) and the toolbar fits on one row beside a 320 pt search field, the toolbar moves into the card's search row; otherwise it stays above the search (`TransactionsTableCard.toolbarInline`, UI audit #77).
 - Filter banner, shown only when a URL filter is active: `txPage.filteredBy` "Filtered by {label}" descriptor joined with " · " (filter label, transaction id, payee name from `GET /api/recipients/:id`, category id(s), account id, bank account, type, date range "start → end", amount bound "≥ / ≤ / = / min–max CUR"), tag badges, export buttons, clear button — `apps/frontend/src/features/transactions/components/FilterBanner.tsx:97`.
 - Transactions table card (virtualised, infinite scroll) with search bar, active column-filter chips, sticky sortable/filterable/resizable header, rows, "Loading more…" indicator and footer count `table.loadedOf` "{loaded} of {total} loaded" / `table.shownOfFiltered` "{shown} of {total} shown (filtered)" plus " · " `table.scrollForMore` "Scroll for more" — `apps/frontend/src/components/shared/VirtualDataTable.tsx:1267`, `apps/frontend/src/components/shared/VirtualDataTable.tsx:1790`.
 - Row cells: select checkbox; Date; Payee (`txPage.col.recipient`) with memo as a subline; Category with colour dot or `txPage.needsCategory` "Needs category" (dashed dot); Account (`txPage.col.account`, account display name else bank string); Amount (signed, income tinted, expense in text colour). Excluded rows are struck through / dimmed — `apps/frontend/src/features/transactions/components/TransactionsTable.tsx:164`.
@@ -591,6 +597,8 @@ Source: `apps/frontend/src/components/shared/DatePicker.tsx`. Trigger shows the 
 | `?`                                                            | Anywhere outside inputs                                       | Shortcuts overlay (lists N, ↑↓, ↵, Space, ⌘Z, desktop ⌘N)  | `apps/frontend/src/components/shared/ShortcutsOverlay.tsx:30`                              |
 
 ## Cross-cutting notes
+
+Transaction and account inspectors show related planned payments on demand, with execution dates and links to recorded transactions. The transaction inspector retains the selected payee when editing its default category.
 
 - **Electron-only:** the only desktop-specific path in scope is the native menu ⌘N (`new-transaction` bridge event) which routes through the same `?new=1` deep link. No `window.electronAPI` calls exist in these pages or features. Exports use a synthetic download (`downloadBlob`) in both web and desktop.
 - **Shared `VirtualDataTable`:** one implementation provides search, column sort, column filter popovers, resizing, virtualisation, infinite scroll, scroll restoration per history entry, inline editing, row selection and context menus. On `/transactions` it runs in server mode (sort and search sent to the API, column filters still client-side on loaded rows); on `/owes` detail it runs fully local. Column widths and client column filters are not persisted.

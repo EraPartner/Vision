@@ -56,6 +56,7 @@ struct NativeSidebarRail: View {
     /// The expanded sidebar's Skip to content, kept while the sidebar is collapsed.
     var skipToContent: (() -> Void)? = nil
     @FocusState private var skipFocused: Bool
+    @State private var brandHovered = false
     @Environment(\.visionTheme) private var theme
 
     var body: some View {
@@ -65,9 +66,8 @@ struct NativeSidebarRail: View {
                 VStack(spacing: 2) {
                     ForEach(Array(model.sections.enumerated()), id: \.element.id) { index, section in
                         if index > 0 { Divider().padding(.horizontal, 4).padding(.vertical, 4) }
-                        if model.isSectionExpanded(section) {
-                            ForEach(section.items) { item in navButton(item) }
-                        }
+                        // The rail has no section disclosure controls.
+                        ForEach(section.items) { item in navButton(item) }
                     }
                 }
                 .padding(.vertical, 2)
@@ -111,11 +111,18 @@ struct NativeSidebarRail: View {
             Button {
                 model.toggleSidebar()
             } label: {
-                SidebarBrandChip()
+                Group {
+                    if brandHovered {
+                        Image(systemName: "sidebar.left").font(.title3).foregroundStyle(theme.primary)
+                    } else {
+                        SidebarBrandChip()
+                    }
+                }
                     .frame(width: Self.buttonSize, height: Self.buttonSize)
                     .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
+            .onHover { brandHovered = $0 }
             .help(model.strings.t(.ariaToggleSidebar))
             .accessibilityLabel(model.strings.t(.ariaToggleSidebar))
             if model.commandPalette != nil {
@@ -138,7 +145,7 @@ struct NativeSidebarRail: View {
         let tooltip = item.shortcutKey.map { title + " · G " + $0.uppercased() } ?? title
         return railButton(
             symbol: item.symbol, label: title, tooltip: tooltip, isActive: model.selectedItemURL == item.url,
-            badge: item.badge.map { model.badgeCount($0) } ?? 0, badgeLabel: model.sidebarBadgeLabel(item)
+            kind: item.badge, badgeLabel: model.sidebarBadgeLabel(item)
         ) {
             if item.url != model.path { model.navigate(to: item.url) }
         }
@@ -170,17 +177,21 @@ struct NativeSidebarRail: View {
         .padding(.bottom, 10)
     }
 
-    /// One 32 pt icon button: the glass selection pill when active, a count pill on its corner.
+    /// Counted destinations reserve their own line for the badge.
     private func railButton(
-        symbol: String, label: String, tooltip: String, isActive: Bool, badge: Int = 0, badgeLabel: String = "",
+        symbol: String, label: String, tooltip: String, isActive: Bool, kind: NavBadge? = nil, badgeLabel: String = "",
         dot: Bool = false, action: @escaping () -> Void
     ) -> some View {
-        Button(action: action) {
-            Image(systemName: symbol)
-                .font(.system(size: 15))
-                .foregroundStyle(Color(token: theme.glass.icon))
-                .frame(width: Self.buttonSize, height: Self.buttonSize)
-                .overlay(alignment: .topTrailing) { countPill(badge) }
+        let badge = kind.map { model.badgeCount($0) } ?? 0
+        return Button(action: action) {
+            VStack(spacing: 2) {
+                VisionSymbol(symbol, size: 15, weight: isActive ? .semibold : .regular)
+                    .foregroundStyle(isActive ? theme.primary : theme.secondaryLabel)
+                if badge > 0, let kind { SidebarCountPill(count: badge, kind: kind, compact: true) }
+            }
+                .padding(.vertical, badge > 0 ? 4 : 0)
+                .frame(width: Self.buttonSize)
+                .frame(minHeight: Self.buttonSize)
                 // The update-ready dot, collapsed: `h-[7px] w-[7px]` primary at `right-1 top-1`.
                 .overlay(alignment: .topTrailing) {
                     if dot {
@@ -190,25 +201,30 @@ struct NativeSidebarRail: View {
                 .contentShape(Rectangle())
         }
         .buttonStyle(SidebarRowButtonStyle(isActive: isActive))
-        .help(tooltip)
+        .help(badgeLabel.isEmpty ? tooltip : tooltip + " · " + badgeLabel)
         .accessibilityLabel(label)
         .accessibilityValue(badgeLabel)
         .accessibilityAddTraits(isActive ? .isSelected : [])
     }
 
-    /// `SidebarCount` collapsed: `h-4 min-w-4` primary pill at `-right-1 -top-1`.
-    @ViewBuilder
-    private func countPill(_ count: Int) -> some View {
-        if count > 0 {
-            Text(count > 99 ? "99+" : String(count))
-                .font(.system(size: 10, weight: .medium))
-                .monospacedDigit()
-                .foregroundStyle(theme.primaryForeground)
-                .padding(.horizontal, 4)
-                .frame(minWidth: 16, minHeight: 16)
-                .background(Capsule().fill(theme.primary))
-                .offset(x: 4, y: -4)
-                .accessibilityHidden(true)
-        }
+}
+
+struct SidebarCountPill: View {
+    let count: Int
+    let kind: NavBadge
+    private var needsAction: Bool { kind == .needsCategory || kind == .plannedDue }
+    var compact = false
+    @Environment(\.visionTheme) private var theme
+
+    var body: some View {
+        Text(count > 99 ? "99+" : String(count))
+            .font(compact ? .system(size: 10, weight: .medium) : .visionCaption.weight(.medium))
+            .monospacedDigit()
+            .foregroundStyle(needsAction ? theme.primaryForeground : theme.secondaryLabel)
+            .padding(.horizontal, compact ? 4 : 6)
+            .frame(minWidth: compact ? 16 : 18, minHeight: compact ? 16 : 18)
+            .fixedSize()
+            .background(Capsule().fill(needsAction ? theme.primary : theme.secondaryLabel.opacity(0.10)))
+            .accessibilityHidden(true)
     }
 }

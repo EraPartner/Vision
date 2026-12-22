@@ -1,9 +1,10 @@
 import Foundation
 
 /// Text that is not a finite decimal number. The description is the recorded wire message.
-struct PrecisionDecimalError: Error, Equatable, Sendable, CustomStringConvertible {
-    let input: String
-    var description: String { "[DecimalError] Invalid argument: \(input)" }
+package struct PrecisionDecimalError: Error, Equatable, Sendable, CustomStringConvertible {
+    package let input: String
+    package init(input: String) { self.input = input }
+    package var description: String { "[DecimalError] Invalid argument: \(input)" }
 }
 
 /// Decimal arithmetic at 30 significant digits with half-even rounding: the money and
@@ -15,22 +16,22 @@ struct PrecisionDecimalError: Error, Equatable, Sendable, CustomStringConvertibl
 /// digit; `plus`, `minus`, `times` and `dividedBy` round the result to 30 significant digits.
 /// Only finite values exist: text that reads as not-a-number or an infinity is reported by
 /// `parse` and refused by `init`. The sign of zero is not kept.
-struct PrecisionDecimal: Sendable, Hashable, CustomStringConvertible {
-    enum Rounding: Sendable {
+package struct PrecisionDecimal: Sendable, Hashable, CustomStringConvertible {
+    package enum Rounding: Sendable {
         /// `Decimal.ROUND_HALF_EVEN`, the module default.
         case halfEven
         /// `Decimal.ROUND_HALF_UP`: ties away from zero.
         case halfUp
     }
 
-    static let precision = 30
-    static let zero = PrecisionDecimal(normalizing: .zero, exponent: 0)
-    static let one = PrecisionDecimal(normalizing: .one, exponent: 0)
+    package static let precision = 30
+    package static let zero = PrecisionDecimal(normalizing: .zero, exponent: 0)
+    package static let one = PrecisionDecimal(normalizing: .one, exponent: 0)
 
-    let coefficient: ExactInteger
-    let exponent: Int
+    package let coefficient: ExactInteger
+    package let exponent: Int
 
-    init(normalizing coefficient: ExactInteger, exponent: Int) {
+    package init(normalizing coefficient: ExactInteger, exponent: Int) {
         guard !coefficient.isZero else {
             self.coefficient = .zero
             self.exponent = 0
@@ -46,24 +47,24 @@ struct PrecisionDecimal: Sendable, Hashable, CustomStringConvertible {
         self.exponent = exponent + trailing
     }
 
-    init(_ value: Int) {
+    package init(_ value: Int) {
         self.init(normalizing: ExactInteger(value), exponent: 0)
     }
 
     /// `new Decimal(text)` for text that holds a finite value; see `parse` for the grammar.
-    init(_ text: String) throws {
+    package init(_ text: String) throws {
         guard case .finite(let value) = Self.parse(text) else { throw PrecisionDecimalError(input: text) }
         self = value
     }
 
     /// `new Decimal(number)`: the digits of JavaScript's `String(number)`.
-    init(_ number: Double) throws {
-        guard number.isFinite else { throw PrecisionDecimalError(input: SQLArguments.wireText(number)) }
-        try self.init(SQLArguments.wireText(number))
+    package init(_ number: Double) throws {
+        guard number.isFinite else { throw PrecisionDecimalError(input: JavaScriptNumberText.string(number)) }
+        try self.init(JavaScriptNumberText.string(number))
     }
 
     /// `toDecimal(value)` of `money.ts`: nullish and the empty string are zero.
-    static func from(_ text: String?) throws -> PrecisionDecimal {
+    package static func from(_ text: String?) throws -> PrecisionDecimal {
         guard let text, !text.isEmpty else { return .zero }
         return try PrecisionDecimal(text)
     }
@@ -97,7 +98,7 @@ struct PrecisionDecimal: Sendable, Hashable, CustomStringConvertible {
     }
 
     /// `finalise(x, precision, rounding)`: at most 30 significant digits.
-    static func finalised(_ coefficient: ExactInteger, _ exponent: Int, inexact: Bool = false) -> PrecisionDecimal {
+    package static func finalised(_ coefficient: ExactInteger, _ exponent: Int, inexact: Bool = false) -> PrecisionDecimal {
         let excess = coefficient.isZero ? 0 : coefficient.digitCount - precision
         guard excess > 0 else { return PrecisionDecimal(normalizing: coefficient, exponent: exponent) }
         return PrecisionDecimal(
@@ -105,7 +106,7 @@ struct PrecisionDecimal: Sendable, Hashable, CustomStringConvertible {
     }
 
     /// `toDecimalPlaces(places, rounding)`.
-    func toDecimalPlaces(_ places: Int, _ rounding: Rounding = .halfEven) -> PrecisionDecimal {
+    package func toDecimalPlaces(_ places: Int, _ rounding: Rounding = .halfEven) -> PrecisionDecimal {
         let drop = -exponent - places
         guard drop > 0 else { return self }
         return PrecisionDecimal(normalizing: Self.dropDigits(coefficient, drop, rounding), exponent: -places)
@@ -118,22 +119,22 @@ struct PrecisionDecimal: Sendable, Hashable, CustomStringConvertible {
         return (a.coefficient.timesPow10(a.exponent - exponent), b.coefficient.timesPow10(b.exponent - exponent), exponent)
     }
 
-    func plus(_ other: PrecisionDecimal) -> PrecisionDecimal {
+    package func plus(_ other: PrecisionDecimal) -> PrecisionDecimal {
         let (left, right, exponent) = Self.aligned(self, other)
         return Self.finalised(left + right, exponent)
     }
 
-    func minus(_ other: PrecisionDecimal) -> PrecisionDecimal {
+    package func minus(_ other: PrecisionDecimal) -> PrecisionDecimal {
         let (left, right, exponent) = Self.aligned(self, other)
         return Self.finalised(left - right, exponent)
     }
 
-    func times(_ other: PrecisionDecimal) -> PrecisionDecimal {
+    package func times(_ other: PrecisionDecimal) -> PrecisionDecimal {
         Self.finalised(coefficient * other.coefficient, exponent + other.exponent)
     }
 
     /// `dividedBy`. A zero divisor gives an infinity or `NaN` in `decimal.js`; refused here.
-    func dividedBy(_ other: PrecisionDecimal) throws -> PrecisionDecimal {
+    package func dividedBy(_ other: PrecisionDecimal) throws -> PrecisionDecimal {
         guard !other.coefficient.isZero else { throw PrecisionDecimalError(input: "\(self) / 0") }
         // Enough quotient digits that 30 significant ones and a guard digit are exact.
         let shift = Swift.max(0, Self.precision + 2 + other.coefficient.digitCount - coefficient.digitCount)
@@ -141,28 +142,28 @@ struct PrecisionDecimal: Sendable, Hashable, CustomStringConvertible {
         return Self.finalised(quotient, exponent - other.exponent - shift, inexact: !remainder.isZero)
     }
 
-    var abs: PrecisionDecimal { PrecisionDecimal(normalizing: coefficient.magnitude, exponent: exponent) }
-    var negated: PrecisionDecimal { PrecisionDecimal(normalizing: -coefficient, exponent: exponent) }
-    var isZero: Bool { coefficient.isZero }
+    package var abs: PrecisionDecimal { PrecisionDecimal(normalizing: coefficient.magnitude, exponent: exponent) }
+    package var negated: PrecisionDecimal { PrecisionDecimal(normalizing: -coefficient, exponent: exponent) }
+    package var isZero: Bool { coefficient.isZero }
 
     /// `cmp`: -1, 0 or 1.
-    func compared(to other: PrecisionDecimal) -> Int {
+    package func compared(to other: PrecisionDecimal) -> Int {
         let (left, right, _) = Self.aligned(self, other)
         return left < right ? -1 : (left == right ? 0 : 1)
     }
 
-    func eq(_ other: PrecisionDecimal) -> Bool { compared(to: other) == 0 }
-    func gt(_ other: PrecisionDecimal) -> Bool { compared(to: other) > 0 }
-    func gte(_ other: PrecisionDecimal) -> Bool { compared(to: other) >= 0 }
-    func lt(_ other: PrecisionDecimal) -> Bool { compared(to: other) < 0 }
-    func lte(_ other: PrecisionDecimal) -> Bool { compared(to: other) <= 0 }
+    package func eq(_ other: PrecisionDecimal) -> Bool { compared(to: other) == 0 }
+    package func gt(_ other: PrecisionDecimal) -> Bool { compared(to: other) > 0 }
+    package func gte(_ other: PrecisionDecimal) -> Bool { compared(to: other) >= 0 }
+    package func lt(_ other: PrecisionDecimal) -> Bool { compared(to: other) < 0 }
+    package func lte(_ other: PrecisionDecimal) -> Bool { compared(to: other) <= 0 }
 
-    static func max(_ a: PrecisionDecimal, _ b: PrecisionDecimal) -> PrecisionDecimal { a.gte(b) ? a : b }
+    package static func max(_ a: PrecisionDecimal, _ b: PrecisionDecimal) -> PrecisionDecimal { a.gte(b) ? a : b }
 
     // MARK: Output
 
     /// `toFixed()`: plain notation with every digit and no trailing zeros.
-    var description: String {
+    package var description: String {
         guard !coefficient.isZero else { return "0" }
         let digits = coefficient.magnitudeDigits
         let sign = coefficient.signum < 0 ? "-" : ""
@@ -173,10 +174,10 @@ struct PrecisionDecimal: Sendable, Hashable, CustomStringConvertible {
         return sign + String(padded[..<split]) + "." + String(padded[split...])
     }
 
-    var toFixed: String { description }
+    package var toFixed: String { description }
 
     /// `toNumber()`: the nearest double.
-    var toNumber: Double {
+    package var toNumber: Double {
         guard !coefficient.isZero else { return 0 }
         let sign = coefficient.signum < 0 ? "-" : ""
         return Double("\(sign)\(coefficient.magnitudeDigits)e\(exponent)") ?? .nan

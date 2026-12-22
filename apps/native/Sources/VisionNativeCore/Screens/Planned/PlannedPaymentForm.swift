@@ -20,6 +20,9 @@ public enum PlannedFormField: String, CaseIterable, Sendable {
     case loanRate = "pp-loan-rate"
     case loanTerm = "pp-loan-term"
     case customDays = "pp-custom-days"
+    case maxOccurrences = "pp-max-occurrences"
+    case notes = "pp-notes"
+    case link = "pp-link"
 }
 
 /// What a valid submit sends: the create body for a new payment, the patch for an edit.
@@ -241,7 +244,13 @@ public final class PlannedPaymentFormModel: Identifiable {
             return nil
         case .customDays:
             guard !isLoan, isRecurring, frequency == .custom else { return nil }
-            guard let days = JSInteger.parse(customDays), days >= 1 else { return "plannedForm.customDaysInvalid" }
+            guard let days = Int(customDays), days >= 1 else { return "plannedForm.customDaysInvalid" }
+            return nil
+        case .maxOccurrences:
+            guard showsRecurrenceFields, !maxOccurrences.isEmpty else { return nil }
+            guard let count = Int(maxOccurrences), count > 0 else { return "plannedForm.maxInvalid" }
+            return nil
+        case .notes, .link:
             return nil
         }
     }
@@ -251,11 +260,51 @@ public final class PlannedPaymentFormModel: Identifiable {
         errorsRevealed ? errorKey(field) : nil
     }
 
+    public var firstInvalidField: PlannedFormField? {
+        PlannedFormField.allCases.first { errorKey($0) != nil }
+    }
+
+    /// Keep the preview in day space. Like the execution engine, step from the
+    /// preceding occurrence so a short month clamps subsequent months too.
+    public var upcomingDates: [PlannedDay]? {
+        guard showsRecurrenceFields, let dueDate, errorKey(.customDays) == nil,
+            errorKey(.maxOccurrences) == nil else { return nil }
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = .gmt
+        guard var current = dueDate.date(calendar: calendar) else { return nil }
+        let step: (Calendar.Component, Int)
+        switch frequency {
+        case .daily: step = (.day, 1)
+        case .weekly: step = (.day, 7)
+        case .biweekly: step = (.day, 14)
+        case .monthly: step = (.month, 1)
+        case .quarterly: step = (.month, 3)
+        case .yearly: step = (.month, 12)
+        case .custom:
+            guard let days = Int(customDays) else { return nil }
+            step = (.day, days)
+        }
+        let executed = max(0, initial?.wire.executionCount ?? 0)
+        let remaining = Int(maxOccurrences).map { max(0, $0 - executed) } ?? 4
+        var result: [PlannedDay] = []
+        for _ in 0..<min(4, remaining) {
+            let day = PlannedDay(current, calendar: calendar)
+            guard day.calendarDay != nil, endDate.map({ day.ymd <= $0.ymd }) ?? true else { break }
+            result.append(day)
+            // More than the entire representable calendar cannot yield a valid date.
+            guard step.1 <= 3_652_425,
+                let next = calendar.date(byAdding: step.0, value: step.1, to: current), next > current else { break }
+            current = next
+        }
+        return result
+    }
+
     /// The footer hint: the first missing required field, else how to submit.
     public var hintKey: String {
         if name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { return "plannedForm.hint.name" }
         if !isLoan && amount.isEmpty { return "plannedForm.hint.amount" }
         if accountId == nil { return "plannedForm.hint.bank" }
+        if let field = firstInvalidField, let error = errorKey(field) { return error }
         return isEditing ? "plannedForm.hint.readyEdit" : "plannedForm.hint.readyAdd"
     }
 
@@ -267,7 +316,7 @@ public final class PlannedPaymentFormModel: Identifiable {
     /// `checkValid()` then the payload: `nil` when a field blocks the submit, which reveals
     /// the errors and focuses the first invalid field.
     public func submit() -> PlannedFormSubmission? {
-        if let first = PlannedFormField.allCases.first(where: { errorKey($0) != nil }) {
+        if let first = firstInvalidField {
             errorsRevealed = true
             focusField = first
             focusToken += 1
@@ -285,6 +334,25 @@ public final class PlannedPaymentFormModel: Identifiable {
         var trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
         if trimmed.hasSuffix("%") { trimmed = String(trimmed.dropLast()) }
         return LocaleNumber.parse(trimmed, format: format)
+    }
+
+    /// The repayment schedule the current loan fields describe, computed here with the backend's
+    /// own calculator so the form can preview it before saving; nil until every loan field is
+    /// valid (UI audit #162). An existing loan keeps the start its schedule was built from.
+    package var loanPreview: LoanRepaymentSchedule.Plan? {
+        guard isLoan, let dueDate,
+            let kind = LoanRepaymentSchedule.Kind(rawValue: loanType.rawValue),
+            let principal = LocaleNumber.parse(loanPrincipal, format: numberFormat), principal > 0,
+            let rate = Self.rate(loanRate, format: numberFormat), rate >= 0, rate <= 100,
+            let term = JSInteger.parse(loanTermMonths), (1...600).contains(term)
+        else { return nil }
+        let day = loanPaymentDay.isEmpty ? dueDate.day : JSInteger.parse(loanPaymentDay)
+        guard let day, (1...31).contains(day) else { return nil }
+        let start = initial?.wire.loanStartDate?.description ?? dueDate.ymd
+        return LoanRepaymentSchedule.plan(
+            kind: kind, principal: NSDecimalNumber(decimal: principal).doubleValue,
+            annualRate: NSDecimalNumber(decimal: rate).doubleValue, termMonths: term, startDate: start,
+            paymentDay: day)
     }
 
     /// The loan terms differ from the ones the sheet opened with.

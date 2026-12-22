@@ -5,6 +5,7 @@ import Observation
     public var region: ResearchMarketRegion = .worldwide { didSet { if region != oldValue { selectionChanged() } } }
     public var sector = "overview" { didSet { if sector != oldValue { selectionChanged() } } }
     public private(set) var quotes: [ResearchQuote] = []
+    public private(set) var quotesReceived: Date?
     public private(set) var investments: [PortfolioInvestment] = []
     public private(set) var isLoading = false
     public private(set) var isInvestmentsLoading = false
@@ -72,11 +73,12 @@ import Observation
         defer { if generation == quoteRevision { isLoading = false } }
         do {
             let service = service
-            let values: [ResearchQuote] = try await cache.request(
+            let (values, received): ([ResearchQuote], Date) = try await cache.datedRequest(
                 key: ResearchReadKey.quotes(symbols: symbols), freshFor: 60, force: force
             ) { try await service.marketQuotes(symbols: symbols, detail: "basic") }
             guard generation == quoteRevision, symbols == self.symbols else { return }
             quotes = values
+            quotesReceived = received
             error = nil
         } catch { if generation == quoteRevision { self.error = error.localizedDescription } }
     }

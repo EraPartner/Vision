@@ -27,6 +27,7 @@ struct TaxYearSwitcherView: View {
     let availableYears: [Int]
     let actions: TaxActionsModel
     let shell: NativeShellModel
+    var yearOnly = false
     @Environment(\.visionTheme) private var theme
     private var strings: any Localizing { shell.strings }
     private var years: [Int] {
@@ -58,7 +59,8 @@ struct TaxYearSwitcherView: View {
         } label: {
             // `Button variant="outline" className="tabular-nums"` with a trailing `ChevronDown`.
             HStack(spacing: 8) {
-                Text(strings.t(.taxYearSwitcherLabel, ["year": String(overview.year)])).monospacedDigit()
+                Text(yearOnly ? String(overview.year) : strings.t(.taxYearSwitcherLabel, ["year": String(overview.year)]))
+                    .monospacedDigit()
                 Image(systemName: "chevron.down")
                     .font(.system(size: 11, weight: .semibold))
                     .foregroundStyle(theme.secondaryLabel)
@@ -77,8 +79,13 @@ struct TaxYearSwitcherView: View {
         let active = year == overview.year
         return HStack(spacing: 12) {
             HStack(spacing: 6) {
+                Image(systemName: "checkmark")
+                    .font(.visionCaption.weight(.semibold))
+                    .foregroundStyle(theme.primary)
+                    .opacity(active ? 1 : 0)
+                    .accessibilityHidden(true)
                 Text(String(year)).monospacedDigit()
-                    .fontWeight(active ? .medium : .regular)
+                    .fontWeight(active ? .semibold : .regular)
                     .foregroundStyle(active ? theme.foreground : theme.foreground.opacity(0.85))
                 // `TaxYearStatusIcon`: a lock when filed, a snowflake when frozen.
                 if filed {
@@ -114,6 +121,7 @@ struct TaxMastheadView: View {
     let overview: OpenAPI.BelgianTaxOverview
     let actions: TaxActionsModel
     let shell: NativeShellModel
+    var availableYears: [Int]? = nil
     @Environment(\.visionTheme) private var theme
     private var strings: any Localizing { shell.strings }
     private var status: String { TaxYearPresentation.status(overview) }
@@ -139,7 +147,7 @@ struct TaxMastheadView: View {
                 Text(strings.t("tax.historical.banner." + status + "Desc", ["year": String(overview.year)]))
                     .foregroundStyle(theme.secondaryLabel)
                 if let reference = TaxYearPresentation.metadata(overview)["filing"]?["reference"]?.stringValue {
-                    Text(strings.t(.taxHistoricalBannerFiledReferencePrefix) + " " + reference).font(.caption)
+                    Text(strings.t(.taxHistoricalBannerFiledReferencePrefix) + " " + reference).font(.visionCaption)
                 }
                 HStack {
                     if !overview.hasSnapshot && overview.calculationSource != .frozen {
@@ -161,19 +169,24 @@ struct TaxMastheadView: View {
     /// Sparkles, snowflake and lock mark live, frozen and filed years.
     private static let statusSymbols = ["live": "sparkles", "frozen": "snowflake", "filed": "lock"]
     private var identity: some View {
-        HStack(spacing: 12) {
-            Text(String(overview.year)).font(.visionLargeTitle).monospacedDigit()
-                .accessibilityAddTraits(.isHeader)
+        FlowLayout(spacing: 12) {
+            if let availableYears {
+                TaxYearSwitcherView(
+                    overview: overview, availableYears: availableYears, actions: actions, shell: shell,
+                    yearOnly: true)
+                    .accessibilityValue(String(overview.year))
+            } else {
+                Text(String(overview.year)).font(.visionLargeTitle).monospacedDigit()
+                    .accessibilityAddTraits(.isHeader)
+            }
             VisionBadge(
                 text: strings.t("tax.masthead.status." + status),
                 tone: status == "filed" ? .warning : status == "live" ? .primary : .secondary,
                 symbol: Self.statusSymbol(status))
         }
     }
-    /// The web masthead meta: Region and Marginal rate as small labelled figures, then a
-    /// hairline and the Effective burden in large primary type.
     private var rates: some View {
-        HStack(alignment: .bottom, spacing: 24) {
+        FlowLayout(spacing: 20) {
             meta(
                 strings.t(.taxMastheadMetaRegion),
                 value: strings.t("tax.profile.region." + overview.household.region.rawValue + ".label"))
@@ -182,21 +195,16 @@ struct TaxMastheadView: View {
                 value: overview.calculation.marginalRate.map {
                     VisionFormat.percent($0, digits: 0, locale: shell.settings.numberFormat.locale)
                 } ?? "—")
-            Rectangle().fill(theme.border).frame(width: 1, height: 40).accessibilityHidden(true)
-            VStack(alignment: .trailing, spacing: 2) {
-                Text(strings.t(.taxMastheadMetaEffectiveBurden)).font(.caption).foregroundStyle(theme.tertiaryLabel)
-                Text(
-                    overview.calculation.effectiveRate.map {
-                        VisionFormat.percent($0, digits: 1, locale: shell.settings.numberFormat.locale)
-                    } ?? "—"
-                ).font(.visionLargeTitle).monospacedDigit().foregroundStyle(theme.primary)
-            }
-            .accessibilityElement(children: .combine)
+            meta(
+                strings.t(.taxMastheadMetaEffectiveBurden),
+                value: overview.calculation.effectiveRate.map {
+                    VisionFormat.percent($0, digits: 1, locale: shell.settings.numberFormat.locale)
+                } ?? "—")
         }
     }
     private func meta(_ title: String, value: String) -> some View {
         VStack(alignment: .leading, spacing: 2) {
-            Text(title).font(.caption).foregroundStyle(theme.tertiaryLabel)
+            Text(title).visionFigureLabel()
             Text(value).font(.visionDisplayHeadline).monospacedDigit()
         }
         .accessibilityElement(children: .combine)
@@ -224,7 +232,7 @@ struct TaxMarkFiledSheet: View {
                 description: shell.strings.t(.taxMarkFiledDescription),
                 closeLabel: shell.strings.t(.commonClose), onClose: { close() })
             if !TaxYearMutation.canFile(overview) {
-                Text(shell.strings.t(.taxMarkFiledPrerequisite)).font(.footnote)
+                Text(shell.strings.t(.taxMarkFiledPrerequisite)).font(.visionFootnote)
                     .foregroundStyle(theme.secondaryLabel)
             }
             VStack(alignment: .leading, spacing: 6) {
@@ -236,7 +244,7 @@ struct TaxMarkFiledSheet: View {
                 )
                 .labelsHidden().textFieldStyle(.vision)
                 .focused($referenceFocused).onSubmit { confirm() }
-                Text(shell.strings.t(.taxMarkFiledReferenceHelp)).font(.footnote).foregroundStyle(
+                Text(shell.strings.t(.taxMarkFiledReferenceHelp)).font(.visionFootnote).foregroundStyle(
                     theme.secondaryLabel)
             }
             if let error = actions.error { Text(error).foregroundStyle(theme.destructive) }
@@ -291,15 +299,15 @@ struct TaxHistorySheet: View {
                                 HStack(spacing: 8) {
                                     VisionBadge(
                                         text: historyKind(entry["kind"]?.stringValue ?? "patched"), small: true)
-                                    Text(timestamp(entry["at"]?.stringValue ?? "")).font(.footnote).monospacedDigit()
+                                    Text(timestamp(entry["at"]?.stringValue ?? "")).font(.visionFootnote).monospacedDigit()
                                         .foregroundStyle(theme.secondaryLabel)
                                     if let reference = entry["reference"]?.stringValue {
-                                        Text("(" + reference + ")").font(.footnote.weight(.medium))
+                                        Text("(" + reference + ")").font(.visionFootnote.weight(.medium))
                                             .foregroundStyle(theme.warning)
                                     }
                                 }
                                 ForEach(summary(entry), id: \.self) { line in
-                                    Text(line).font(.footnote).foregroundStyle(theme.secondaryLabel)
+                                    Text(line).font(.visionFootnote).foregroundStyle(theme.secondaryLabel)
                                         .fixedSize(horizontal: false, vertical: true)
                                 }
                             }

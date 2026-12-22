@@ -12,10 +12,26 @@ public final class StatisticsModel {
     public private(set) var window: StatisticsWindow = .all
     public private(set) var tab: StatisticsTab = .overview
     public var printLocalState = NativeStatisticsPrintLocalState()
+    /// The picker belongs to the filtered page. Ignoring exclusions for a graph
+    /// must not silently change its comparison period.
+    public var comparisonThroughMonth: Int? {
+        guard printLocalState.yearToDate, let month = filtered?.yearToDateMonth, (1...11).contains(month) else { return nil }
+        return month
+    }
+
+    public var yearlySummary: [StatisticsYear] {
+        filtered?.years(throughMonth: comparisonThroughMonth) ?? []
+    }
+
+    public var yearlyComparison: [StatisticsYear] {
+        data(for: "yearlyComparison")?.years(throughMonth: comparisonThroughMonth) ?? []
+    }
     public var graphExclusions: [String: Bool] = [:]
     public var recipientQuery = LocalTableQuery()
     public var categoryMetric: StatisticsMetric = .absolute
     public var categoryYear: Int?
+    /// Root hues last displayed in this window. These survive snapshot eviction.
+    public var categoryListPalette: [CategoryID: Int] = [:]
     /// Changing the year returns the pivot to its latest period window, as the web `selectYear` does.
     public var pivotYear: Int? { didSet { if pivotYear != oldValue { pivotPage = 0 } } }
     public var recipientYear: Int?
@@ -238,6 +254,7 @@ public final class StatisticsModel {
     }
 
     public func invalidate() {
+        categoryListPalette = [:]
         fetchedAt = nil
         revision = UUID()
         task?.cancel()

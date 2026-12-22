@@ -2,8 +2,8 @@
 title: "Native parity inventory: Planned payments"
 type: reference
 status: active
-date: 2026-10-25
-updated: 2026-10-25
+date: 2026-12-21
+updated: 2026-12-21
 tags: [reference, swift-rewrite, native-parity, planned, recurring, bills]
 description: "Every region, control, menu, sheet and dialog on the /planned route: the next-7-days strip, match suggestions, recurring detection, the payments table, the planned-payment sheet (recurrence and loan fields), the Mark as paid link dialog and the payment history dialog."
 aliases: [native parity planned payments]
@@ -18,11 +18,21 @@ aliases: [native parity planned payments]
 > monthly, the payments table with its row menu, Pause and Resume with Undo, Delete and Payment
 > history. Part B brought the planned-payment sheet with the unsaved-changes guard, Mark as paid,
 > the match suggestions banner and recurring detection. Every action row is `native`.
+>
+> The native editor explains invalid fields and disables Save until the draft is valid. For
+> recurring payments it previews up to four dates, including the next due date. It respects
+> the end date and remaining occurrence count. Loans keep their separate payment preview.
+> The transaction inspector looks up linked plans by recorded execution. The account inspector
+> uses the assigned account. Both include paused plans.
 
 > [!abstract] Scope
 > Routes: `/planned`. Source: `apps/frontend/src/pages/PlannedPaymentsPage.tsx`, `apps/frontend/src/features/planned/`, plus the shared `VirtualDataTable`, `ColumnFilter`, `RowMenu`, `DatePicker`, combobox and `TagInput` components as they are used here. Part of [[docs/reference/native-parity/index|the native parity inventory]] for [[docs/adr/204-vision-native-swift-app-target|ADR-204]].
 
 ## Screens
+
+The transaction selected for linking uses the system selection foreground. The amount retains its sign and the currency remains visible.
+
+The native inspector shows the backend contributions to the eight-day total and monthly equivalent. It separates unavailable conversions from records outside the calculation. Each payment links to its account and any recorded execution. The in-process service captures the amounts before rounding during the totals read. The HTTP response is unchanged.
 
 ### `/planned` — Planned
 
@@ -57,7 +67,7 @@ There is no calendar or month view on this route. The only date-laid-out view is
   - Unlabelled actions column: row ••• menu (`:294`).
 - Empty states inside the table: no payments at all → `plannedPage.empty` "Nothing planned yet" / `plannedPage.emptyDesc` with an Add payment action; payments exist but the active-only view hides them all → `plannedPage.emptyFiltered` "No active payments" / `plannedPage.emptyFilteredDesc` with an Include paused action (`apps/frontend/src/pages/PlannedPaymentsPage.tsx:282`).
 
-**URL state:** `show_all` (boolean). Absent or anything other than `true` means active only; `true` includes paused payments. Written with replace, preserving other parameters, and deleted when false (`apps/frontend/src/pages/PlannedPaymentsPage.tsx:62`, `apps/frontend/src/hooks/useSearchParamState.ts:14`, `:41`). It drives both the server query (`active: !show_all`, `limit: 1000`, `apps/frontend/src/hooks/usePlannedPayments.ts:42`) and a client-side `is_active` filter on the table (`apps/frontend/src/pages/PlannedPaymentsPage.tsx:119`). No other route state: sheet, dialog, sort, search and column filters are component state only.
+**URL state:** `show_all` (boolean). Absent or anything other than `true` means active only; `true` includes paused payments. Written with replace, preserving other parameters, and deleted when false (`apps/frontend/src/pages/PlannedPaymentsPage.tsx:62`, `apps/frontend/src/hooks/useSearchParamState.ts:14`, `:41`). It drives both the server query (`active: !show_all`, `limit: 1000`, `apps/frontend/src/hooks/usePlannedPayments.ts:42`) and a client-side `is_active` filter on the table (`apps/frontend/src/pages/PlannedPaymentsPage.tsx:119`). No other route state: sheet, dialog, sort, search and column filters are component state only. The native app adds `direction` (`incoming` or `outgoing`), `from` and `through` (`YYYY-MM-DD`), which Home's planned totals set to focus the list (see [[docs/architecture/native-app|native app architecture]]); the web route has no equivalent.
 
 | #   | Where                                                            | Element                                                                              | Trigger                                 | What it does                                                                                                                                                                                                                                                                                                                                                   | Source                                                                                                                   | Status |
 | --- | ---------------------------------------------------------------- | ------------------------------------------------------------------------------------ | --------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------ | ------ |
@@ -143,6 +153,7 @@ Fields:
   - Annual interest (%) — decimal text `pp-loan-rate`, label `plannedForm.loanRate`; required (`:715`).
   - Term (months) — number `pp-loan-term`, label `plannedForm.loanTermMonths`; required, integer 1–600 (`plannedForm.loanTermInvalid`) (`:741`, `:269`).
   - Payment day (1-31) — number `pp-loan-payment-day`, min 1 max 31, placeholder the due date's day; optional, defaults to the due date's day (`:767`, `:340`).
+  - Native only: once every loan field is valid, `plannedForm.preview` "Repayment preview" shows `plannedForm.previewSummary` (monthly payment, first due date, total interest), `plannedForm.previewNote` and a `plannedForm.previewSchedule` "All {n} installments" disclosure, from the same `LoanRepaymentSchedule` calculator the save path uses (UI audit #162). The web form has no preview.
   - Loan submit: `is_recurring` forced true, `loan_start_date` = due date, recurrence fields removed; the server derives the amount from the schedule (`:316`, `:367`).
 - Recurring — switch `pp-recurring`, label `plannedForm.recurring`, help `plannedForm.recurringDesc`; forced on and disabled when Loan is on (`:804`). When on and not a loan, reveals:
   - Frequency — select `pp-frequency`, label `plannedForm.frequency`: `plannedForm.freq.daily` "Daily", `plannedForm.freq.weekly` "Weekly", `plannedForm.freq.biweekly` "Every 2 weeks", `plannedForm.freq.monthly` "Monthly" (default), `plannedForm.freq.quarterly` "Quarterly", `plannedForm.freq.yearly` "Yearly", `plannedForm.freq.custom` "Custom interval" (`:819`).

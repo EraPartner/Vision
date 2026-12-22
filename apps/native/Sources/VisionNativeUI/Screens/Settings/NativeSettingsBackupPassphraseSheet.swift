@@ -24,11 +24,11 @@ struct NativeSettingsBackupPassphraseSheet: View {
                 }
                 .foregroundStyle(theme.foreground)
                 .accessibilityElement(children: .combine).accessibilityAddTraits(.isHeader)
-                Text(strings.t(.settingsRestorePassphraseDesc)).font(.body).foregroundStyle(theme.secondaryLabel)
+                Text(strings.t(.settingsRestorePassphraseDesc)).font(.visionBody).foregroundStyle(theme.secondaryLabel)
                     .fixedSize(horizontal: false, vertical: true)
             }
             VStack(alignment: .leading, spacing: 8) {
-                Text(strings.t(.settingsRestorePassphraseLabel)).font(.callout.weight(.medium))
+                Text(strings.t(.settingsRestorePassphraseLabel)).font(.visionCallout.weight(.medium))
                     .foregroundStyle(theme.foreground)
                 HStack(spacing: 6) {
                     Group {
@@ -57,7 +57,7 @@ struct NativeSettingsBackupPassphraseSheet: View {
                 }
                 if let file = model.pendingRestoreFile {
                     Text(verbatim: URL(fileURLWithPath: file).lastPathComponent)
-                        .font(.system(.footnote, design: .monospaced)).foregroundStyle(theme.secondaryLabel)
+                        .font(.system(size: 12, design: .monospaced)).foregroundStyle(theme.secondaryLabel)
                         .textSelection(.enabled)
                 }
             }

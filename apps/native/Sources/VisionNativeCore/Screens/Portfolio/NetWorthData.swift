@@ -132,6 +132,28 @@ public struct NetWorthAccountRow: Identifiable, Equatable, Sendable {
         return (rows, total)
     }
 
+    /// A small difference may be rounding. This controls warning emphasis only, never equality.
+    /// The server rounds
+    /// each row's cash and holdings to the cent before summing the rows, while net worth
+    /// rounds its sums once, so each row may move the total by up to a cent and net worth by
+    /// half a cent. A larger gap (a missing account, a stale price) still counts as a mismatch.
+    public static func withinRounding(difference: Decimal, rowCount: Int) -> Bool {
+        abs(difference) < Decimal.literal("0.005") + Decimal.literal("0.01") * Decimal(max(rowCount, 0))
+    }
+
+    /// Screen and print must retain the discrepancy even when the user hides decimals.
+    @MainActor public static func comparison(
+        difference: Decimal, currency: CurrencyCode, settings: NativeAppSettings, strings: any Localizing
+    ) -> String {
+        let delta = cents(difference)
+        guard delta != 0 else { return strings.t(.networthByAccountMatches) }
+        let direction: NativeTextKey = delta > 0 ? .networthByAccountAbove : .networthByAccountBelow
+        let amount = VisionFormat.currency(
+            abs(delta), code: currency, locale: settings.numberFormat.locale,
+            fractionDigits: max(2, settings.showDecimalPlaces))
+        return strings.t(direction) + " " + amount
+    }
+
     public static func cents(_ value: Decimal) -> Decimal {
         var input = value
         var result = Decimal()

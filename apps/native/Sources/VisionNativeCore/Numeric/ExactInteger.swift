@@ -3,18 +3,18 @@
 /// decimal text, digit counts and powers of ten stay cheap. Division truncates toward zero
 /// and the remainder takes the dividend's sign, as `BigInt` `/` and `%` do.
 public struct ExactInteger: Sendable, Hashable, Comparable, CustomStringConvertible {
-    static let base: UInt64 = 1_000_000_000
-    static let baseDigits = 9
+    package static let base: UInt64 = 1_000_000_000
+    package static let baseDigits = 9
 
     /// Little-endian limbs below `base`, without high zero limbs; zero has none.
-    private(set) var limbs: [UInt32]
+    package private(set) var limbs: [UInt32]
     /// Never set for zero.
-    private(set) var isNegative: Bool
+    package private(set) var isNegative: Bool
 
     public static let zero = ExactInteger(limbs: [], isNegative: false)
     public static let one = ExactInteger(1)
 
-    init(limbs: [UInt32], isNegative: Bool) {
+    package init(limbs: [UInt32], isNegative: Bool) {
         var trimmed = limbs
         while let last = trimmed.last, last == 0 { trimmed.removeLast() }
         self.limbs = trimmed
@@ -99,7 +99,7 @@ public struct ExactInteger: Sendable, Hashable, Comparable, CustomStringConverti
     }
 
     /// The remainder of the magnitude by a small positive divisor.
-    func magnitudeRemainder(dividingBy divisor: UInt32) -> UInt32 {
+    package func magnitudeRemainder(dividingBy divisor: UInt32) -> UInt32 {
         Self.divideMagnitude(limbs, by: divisor).remainder
     }
 
@@ -202,7 +202,7 @@ public struct ExactInteger: Sendable, Hashable, Comparable, CustomStringConverti
 
     // MARK: Magnitudes
 
-    static func compareMagnitudes(_ a: [UInt32], _ b: [UInt32]) -> Int {
+    package static func compareMagnitudes(_ a: [UInt32], _ b: [UInt32]) -> Int {
         if a.count != b.count { return a.count < b.count ? -1 : 1 }
         var index = a.count - 1
         while index >= 0 {

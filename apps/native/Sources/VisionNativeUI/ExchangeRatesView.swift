@@ -38,7 +38,7 @@ public struct ExchangeRatesView: View {
                     .font(.visionLargeTitle)
                     .accessibilityAddTraits(.isHeader)
                 Text(strings.t(.exchangeRatesSubtitle))
-                    .font(.body)
+                    .font(.visionBody)
                     .foregroundStyle(theme.secondaryLabel)
             }
             Spacer(minLength: 0)
@@ -151,7 +151,7 @@ public struct ExchangeRatesView: View {
             VStack(alignment: .leading, spacing: 6) {
                 HStack {
                     Text(summary.title)
-                        .font(.body.weight(.medium))
+                        .font(.visionBody.weight(.medium))
                         .foregroundStyle(theme.secondaryLabel)
                     Spacer(minLength: 8)
                     Image(systemName: summary.symbol)
@@ -162,7 +162,7 @@ public struct ExchangeRatesView: View {
                     .font(Font.visionTitle1)
                     .monospacedDigit()
                 Text(summary.subtext)
-                    .font(.footnote)
+                    .font(.visionFootnote)
                     .foregroundStyle(theme.secondaryLabel)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -201,17 +201,17 @@ public struct ExchangeRatesView: View {
                 VisionTable(columns: [.leading] + Array(repeating: .trailing, count: max(0, columns.count - 1))) {
                     ForEach(Array(columns.enumerated()), id: \.offset) { _, column in
                         Text(column)
-                            .font(.caption.weight(.medium))
+                            .font(.visionCaption.weight(.medium))
                             .foregroundStyle(theme.secondaryLabel)
                             .padding(.vertical, 8)
                             .accessibilityAddTraits(.isHeader)
                     }
                     ForEach(table.rows) { row in
                         VisionTableDivider()
-                        cell(row.currency.rawValue, font: .body.monospaced().weight(.medium))
-                        cell(row.rate, font: .body.monospaced())
-                        cell(row.inverse, font: .body.monospaced())
-                        cell(row.hundredInEuro, font: .body)
+                        cell(row.currency.rawValue, font: .visionBody.monospaced().weight(.medium))
+                        cell(row.rate, font: .visionBody.monospaced())
+                        cell(row.inverse, font: .visionBody.monospaced())
+                        cell(row.hundredInEuro, font: .visionBody)
                     }
                 }
                 .padding(.horizontal, 16)

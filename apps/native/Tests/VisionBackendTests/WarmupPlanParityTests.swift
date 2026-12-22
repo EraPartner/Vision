@@ -2,6 +2,7 @@ import Foundation
 import Testing
 
 @testable import VisionBackend
+import VisionNativeCore
 
 /// Replays `parity/plans/warmup.jsonl`: the warmup scheduler's decision core
 /// (`startup/warmupGates.ts`, extracted from `startup/warmup.ts`) — the per-investment

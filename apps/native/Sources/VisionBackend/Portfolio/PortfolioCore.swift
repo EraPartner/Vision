@@ -1,4 +1,5 @@
 import Foundation
+import VisionNativeCore
 
 /// The portfolio math shared by the Vision backend and frontend
 /// (`packages/shared-utils/src/portfolio.ts`): cost-basis accounting

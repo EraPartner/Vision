@@ -15,7 +15,7 @@ struct PortfolioImportStatementView: View {
             HStack(alignment: .top) {
                 VStack(alignment: .leading, spacing: 4) {
                     Text(verbatim: statement.name).font(.headline).lineLimit(2)
-                    Text(strings.t(sourceKey)).font(.caption).foregroundStyle(theme.secondaryLabel)
+                    Text(strings.t(sourceKey)).font(.visionCaption).foregroundStyle(theme.secondaryLabel)
                 }
                 Spacer()
                 Button(strings.t(.portfolioImportSessionRemove), systemImage: "xmark") {
@@ -32,7 +32,7 @@ struct PortfolioImportStatementView: View {
                 // Funding rows carry no asset to scope.
                 if statement.detected?.presetKey == nil {
                     VStack(alignment: .leading, spacing: 6) {
-                        Text(strings.t(.portfolioImportSessionAssetScope)).font(.callout.weight(.medium))
+                        Text(strings.t(.portfolioImportSessionAssetScope)).font(.visionCallout.weight(.medium))
                         TextField(
                             strings.t(.portfolioImportSessionAssetScope),
                             text: Binding(
@@ -41,13 +41,13 @@ struct PortfolioImportStatementView: View {
                             prompt: Text(strings.t(.portfolioImportSessionAllAssets))
                         )
                         .disabled(readOnly)
-                        Text(strings.t(.portfolioImportSessionAssetScopeHelp)).font(.caption).foregroundStyle(
+                        Text(strings.t(.portfolioImportSessionAssetScopeHelp)).font(.visionCaption).foregroundStyle(
                             theme.secondaryLabel)
                     }
                 }
             }
             VStack(alignment: .leading, spacing: 6) {
-                Text(strings.t(.portfolioImportSessionStatementPolicy)).font(.callout.weight(.medium))
+                Text(strings.t(.portfolioImportSessionStatementPolicy)).font(.visionCallout.weight(.medium))
                 VisionSelect(
                     selection: Binding(
                         get: { statement.adoptPolicy },
@@ -63,7 +63,7 @@ struct PortfolioImportStatementView: View {
                         source == .nexo
                             ? "portfolioImport.session.otherCustodyAccount"
                             : "portfolioImport.session.transferDestination")
-                    Text(label).font(.callout.weight(.medium))
+                    Text(label).font(.visionCallout.weight(.medium))
                     VisionSelect(
                         selection: Binding(
                             get: {
@@ -84,7 +84,7 @@ struct PortfolioImportStatementView: View {
                             source == .nexo
                                 ? "portfolioImport.session.otherCustodyHint" : "portfolioImport.session.transferHint")
                     )
-                    .font(.caption).foregroundStyle(theme.secondaryLabel)
+                    .font(.visionCaption).foregroundStyle(theme.secondaryLabel)
                 }
             }
             if statement.status == .staging {
@@ -107,13 +107,13 @@ struct PortfolioImportStatementView: View {
                                     "n": String(rows), "skipped": String(statement.skipped ?? 0),
                                     "errors": String(statement.sourceErrors ?? 0),
                                 ])
-                        ).font(.caption).foregroundStyle(theme.secondaryLabel)
+                        ).font(.visionCaption).foregroundStyle(theme.secondaryLabel)
                     }
                 }
             }
             ForEach(statement.previousBatchIds, id: \.self) { batchId in
                 HStack {
-                    Text(strings.t(.portfolioImportSessionPreviousPending)).font(.caption).foregroundStyle(
+                    Text(strings.t(.portfolioImportSessionPreviousPending)).font(.visionCaption).foregroundStyle(
                         theme.secondaryLabel)
                     batchLink(batchId)
                 }
@@ -138,14 +138,14 @@ struct PortfolioImportStatementView: View {
     @ViewBuilder private var broker: some View {
         if !changingBroker, let selected = model.brokerAccounts.first(where: { $0.id == statement.accountId }) {
             HStack {
-                Text(strings.t(.addPortTxnBroker)).font(.callout.weight(.medium))
+                Text(strings.t(.addPortTxnBroker)).font(.visionCallout.weight(.medium))
                 Text(verbatim: selected.name)
                 Button(strings.t(.addPortTxnBrokerChange)) { changingBroker = true }
                     .buttonStyle(.visionLink).disabled(readOnly)
             }
         } else {
             VStack(alignment: .leading, spacing: 6) {
-                Text(strings.t(.addPortTxnBroker)).font(.callout.weight(.medium))
+                Text(strings.t(.addPortTxnBroker)).font(.visionCallout.weight(.medium))
                 VisionSelect(
                     selection: Binding(
                         get: { statement.accountId }, set: { model.setAccount(id: statement.id, accountId: $0) }),

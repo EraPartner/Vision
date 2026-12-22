@@ -63,6 +63,30 @@ struct ResearchMarketLookupTests {
         #expect(!(await transport.requests).contains { $0.url.path.hasPrefix("/api/research/scorecard") })
         model.didDisappear()
     }
+    @Test func successfulRefreshClearsProviderHistoryAndDetailFailures() async throws {
+        let transport = LookupTransport()
+        let model = ResearchMarketLookupModel(service: lookupClient(transport))
+        defer { model.didDisappear() }
+        let provider = try #require(DestinationURL.Link(raw: "/research/market?symbol=SYNTH&investmentId=2"))
+        await model.load(route: provider)
+        let price = try #require(model.quote?.price)
+        await transport.failNextRead("/api/investments/2/price-history")
+        await model.load(route: provider, force: true)
+        #expect(model.errors["chart"] != nil)
+        #expect(model.quote?.price == price)
+        await model.retryFailedReads()
+        #expect(model.errors["chart"] == nil)
+        #expect(model.chart?.points.isEmpty == false)
+
+        let ticker = try #require(DestinationURL.Link(raw: "/research/market?symbol=SYNTH"))
+        await transport.failNextRead("/api/research/scorecard")
+        await model.load(route: ticker, force: true)
+        #expect(model.errors["fundamentals"] != nil)
+        await model.retryFailedReads()
+        #expect(model.errors["fundamentals"] == nil)
+        #expect(model.fundamentals != nil)
+    }
+
     @Test func currencyChangeRetiresLateProviderBridge() async throws {
         let transport = LookupTransport()
         await transport.pause("research-presentation")
@@ -307,6 +331,8 @@ private actor LookupTransport: APITransport {
     private var began = false, createFails = false
     private var presentationTarget = 0, presentationWaiter: CheckedContinuation<Void, Never>?
     func failCreate() { createFails = true }
+    private var failingRead: String?
+    func failNextRead(_ path: String) { failingRead = path }
     func waitForPresentations(_ count: Int) async {
         if presentations.count < count {
             presentationTarget = count
@@ -376,6 +402,10 @@ private actor LookupTransport: APITransport {
         if path.contains("/transactions"), request.method == .post { tradeWrites.append(input) }
         if path == "/api/research/mappings", request.method == .post { mappingWrites.append(input) }
         await pauseIfRequested(path)
+        if path == failingRead {
+            failingRead = nil
+            throw APIError.network("Synthetic read failure")
+        }
         if path == "/api/investments", request.method == .post, createFails {
             throw APIError.network("Lost acknowledgement")
         }

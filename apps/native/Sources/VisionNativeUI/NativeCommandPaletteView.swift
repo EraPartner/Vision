@@ -30,7 +30,7 @@ public struct NativeCommandPaletteView: View {
                 TextField(
                     shell.strings.t(.commandPalettePlaceholder),
                     text: Binding(get: { model.query }, set: { model.query = $0 })
-                ).textFieldStyle(.plain).font(.body).focused($searchFocused)
+                ).textFieldStyle(.plain).font(.visionBody).focused($searchFocused)
                     .accessibilityLabel(shell.strings.t(.commandPalettePlaceholder))
                     .onKeyPress { press in
                         switch press.key {
@@ -69,20 +69,33 @@ public struct NativeCommandPaletteView: View {
                     VStack(alignment: .leading, spacing: 12) {
                         if entries.isEmpty {
                             Text(shell.strings.t(.commandPaletteNoResults))
-                                .font(.callout).foregroundStyle(theme.secondaryLabel)
+                                .font(.visionCallout).foregroundStyle(theme.secondaryLabel)
                                 .frame(maxWidth: .infinity).padding(32)
                         }
                         ForEach(groups) { group in
                             VStack(alignment: .leading, spacing: 2) {
-                                Text(group.title).font(.caption2.weight(.medium)).tracking(1.4).textCase(.uppercase)
-                                    .foregroundStyle(theme.secondaryLabel.opacity(0.8))
-                                    .padding(.horizontal, 12).padding(.bottom, 4).accessibilityAddTraits(.isHeader)
+                                HStack(spacing: 8) {
+                                    Text(group.title).font(.caption2.weight(.medium)).tracking(1.4)
+                                        .textCase(.uppercase)
+                                        .foregroundStyle(theme.secondaryLabel.opacity(0.8))
+                                        .accessibilityAddTraits(.isHeader)
+                                    Spacer(minLength: 0)
+                                    // The recent pages stay on this device; one click forgets them (#303).
+                                    if group.id == "recent" {
+                                        Button(shell.strings.t(.commandPaletteClearRecent)) { model.clearRecents() }
+                                            .buttonStyle(.borderless).font(.visionFootnote)
+                                            .foregroundStyle(theme.secondaryLabel)
+                                            .focusable(false)
+                                    }
+                                }
+                                .padding(.horizontal, 12).padding(.bottom, 4)
                                 ForEach(group.entries) { entry in
                                     entryRow(entry).id(entry.id)
                                 }
                             }
                         }
                     }.padding(8)
+                        .padding(.bottom, 6)
                         .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { listContentHeight = $0 }
                 }.frame(height: listContentHeight > 0 ? min(listContentHeight, 320) : 320)
                     .onChange(of: selectedID) { _, id in
@@ -130,12 +143,19 @@ public struct NativeCommandPaletteView: View {
                     .accessibilityHidden(true)
                 Text(entry.title).lineLimit(1)
                 if let quote = entry.quote, let name = quote.name, !name.isEmpty {
-                    Text(name).font(.caption).foregroundStyle(theme.secondaryLabel).lineLimit(1)
+                    Text(name).font(.visionCaption).foregroundStyle(theme.secondaryLabel).lineLimit(1)
                 }
                 Spacer(minLength: 8)
                 if let quote = entry.quote { quoteReadout(quote) }
                 if let hint = entry.hint {
-                    Text(hint).font(.caption).foregroundStyle(theme.secondaryLabel)
+                    switch entry.action {
+                    case .settings, .shortcuts, .newTransaction:
+                        ShortcutKeycaps(keys: hint.map { String($0) })
+                    case .navigate where entry.quote == nil && hint.hasPrefix("G "):
+                        ShortcutKeycaps(keys: hint.split(separator: " ").map(String.init))
+                    case .navigate, .theme, .copy:
+                        Text(hint).font(.visionCaption).foregroundStyle(theme.secondaryLabel)
+                    }
                 }
             }.padding(.horizontal, 12).padding(.vertical, 10).frame(maxWidth: .infinity, alignment: .leading)
                 .background(
@@ -158,27 +178,17 @@ public struct NativeCommandPaletteView: View {
             if let price = quote.price {
                 Text(quotePrice(price, currency: quote.currency))
             }
-            if let change = quote.changePercent {
+            if let rawChange = quote.changePercent {
+                let change = VisionFormat.displayValue(rawChange, fractionDigits: 2)
                 Text(
                     (change > 0 ? "+" : "")
                         + VisionFormat.percent(change, digits: 2, locale: shell.settings.numberFormat.locale)
-                ).font(.caption).foregroundStyle(change >= 0 ? theme.gain : theme.loss)
+                ).font(.visionCaption).foregroundStyle(change == 0 ? theme.secondaryLabel : (change > 0 ? theme.gain : theme.loss))
             }
         }.monospacedDigit()
     }
     private func quotePrice(_ price: Decimal, currency: String) -> String {
-        guard currency.range(of: "^[A-Za-z]{3}$", options: .regularExpression) != nil,
-            let code = CurrencyCode(rawValue: currency.uppercased())
-        else {
-            // CommandPalette's fmtSafeCurrency keeps a code-bearing, ungrouped
-            // toFixed(2) fallback when the shared Intl currency guard rejects it.
-            let fixed = price.formatted(
-                Decimal.FormatStyle(locale: Locale(identifier: "en_US"))
-                    .grouping(.never).precision(.fractionLength(2)).rounded(rule: .toNearestOrAwayFromZero))
-            return "\(fixed) \(currency)"
-        }
-        return VisionFormat.currency(
-            price, code: code, locale: shell.settings.numberFormat.locale, fractionDigits: 2)
+        ResearchMoney.text(price, currency: currency, locale: shell.settings.numberFormat.locale, fractionDigits: 2)
     }
     private func move(_ delta: Int, modifiers: EventModifiers = []) -> KeyPress.Result {
         let ids = entries.map(\.id)

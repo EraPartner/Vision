@@ -29,7 +29,7 @@ extension RebalanceView {
                 .monospacedDigit().foregroundStyle(totalIsHundred ? theme.secondaryLabel : theme.warning)
             }
             if !totalIsHundred && model.weightTotal > 0 {
-                Text(strings.t(.rebalanceEditorNormalizeNote)).font(.footnote).foregroundStyle(theme.secondaryLabel)
+                Text(strings.t(.rebalanceEditorNormalizeNote)).font(.visionFootnote).foregroundStyle(theme.secondaryLabel)
             }
             Divider()
             Toggle(
@@ -49,7 +49,7 @@ extension RebalanceView {
                 .textFieldStyle(.vision).frame(width: 160).accessibilityLabel(
                     strings.t(.rebalanceEditorCapCash))
                 Text(strings.t(.rebalanceEditorCapHint, ["amount": money(model.availableCash)]))
-                    .font(.footnote).foregroundStyle(theme.secondaryLabel)
+                    .font(.visionFootnote).foregroundStyle(theme.secondaryLabel)
                 if let held = model.heldCap {
                     Text(
                         strings.t(
@@ -60,7 +60,7 @@ extension RebalanceView {
                                     fractionDigits: 2)
                             ])
                     )
-                    .font(.footnote).foregroundStyle(theme.destructive)
+                    .font(.visionFootnote).foregroundStyle(theme.destructive)
                 }
             }
             Divider()

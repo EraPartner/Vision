@@ -9,7 +9,14 @@ struct TransactionSplitSheet: View {
     let model: TransactionsModel
     let form: SplitDialogModel
     let shell: NativeShellModel
+    /// The panel takes the content's height (`.fitContent`, which scrolls the whole panel when
+    /// needed); otherwise it has a fixed height and only the people list scrolls between the
+    /// pinned header and footer.
+    var fitsContent = false
     @Environment(\.visionTheme) private var theme
+
+    /// The people should fit without scrolling: up to this many rows the panel sizes to them.
+    static let fittingEntryLimit = 3
 
     private var strings: any Localizing { shell.strings }
     private var settings: NativeAppSettings { shell.settings }
@@ -19,27 +26,58 @@ struct TransactionSplitSheet: View {
         VStack(spacing: 0) {
             VisionDialogHeader(
                 title: strings.t(.splitDialogButtonTitle),
-                description: strings.t(.splitDialogTotal, ["amount": money(form.absoluteAmount)]),
                 closeLabel: strings.t(.commonClose), onClose: { model.dismissSplit() })
             .padding(.horizontal, 24)
             .padding(.top, 24)
             .padding(.bottom, 4)
-            ScrollView {
+            Text(verbatim: [
+                form.row.recipient(model.labels), form.row.accountLabel(model.accountNames),
+                VisionFormat.appDate(form.row.date, format: settings.dateFormat),
+            ].filter { !$0.isEmpty }.joined(separator: " · "))
+                .font(.visionCallout)
+                .foregroundStyle(theme.secondaryLabel)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.horizontal, 24)
+                .padding(.bottom, 4)
+            Text(strings.t(.splitDialogTotal, ["amount": money(form.absoluteAmount)]))
+                .font(.visionTitle3.monospacedDigit())
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.horizontal, 24)
+                .padding(.bottom, 8)
+            Divider()
+            if fitsContent {
                 content
                     .padding(.horizontal, 24)
                     .padding(.vertical, 16)
+            } else {
+                ScrollView {
+                    content
+                        .padding(.horizontal, 24)
+                        .padding(.vertical, 16)
+                }
             }
             Divider()
+            if form.validEntries.isEmpty || form.hasNonPositiveShare(format: format) {
+                Text(strings.t(form.validEntries.isEmpty ? .splitDialogSelectPerson : .splitDialogPositiveShares))
+                    .font(.visionFootnote)
+                    .foregroundStyle(theme.secondaryLabel)
+                    .padding(.horizontal, 24)
+                    .padding(.top, 10)
+                    .accessibilityAddTraits(.updatesFrequently)
+            }
             footer
         }
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .frame(maxWidth: .infinity, maxHeight: fitsContent ? nil : .infinity)
         .foregroundStyle(theme.foreground)
         .task { await form.load() }
         .task { await model.pickers.load() }
     }
 
     private func money(_ amount: Decimal) -> String {
-        MoneyText.text(amount, currency: form.currency, settings: settings, signed: false)
+        // A whole-number display preference must not hide a remainder cent before saving.
+        MoneyTextCache.shared.text(
+            amount, currency: form.currency, locale: settings.numberFormat.locale,
+            fractionDigits: max(2, settings.showDecimalPlaces), signed: false)
     }
 
     // MARK: Content
@@ -72,13 +110,18 @@ struct TransactionSplitSheet: View {
             }
             .buttonStyle(.vision(.outline, size: .sm))
             if form.splitType == .custom && !form.validEntries.isEmpty {
+                let allocated = form.customTotal(format: format)
                 Text(
                     strings.t(
                         "splitDialog.othersOwe",
-                        ["x": money(form.customTotal(format: format)), "total": money(form.absoluteAmount)])
+                        ["x": money(allocated), "total": money(form.absoluteAmount)])
                 )
-                .font(.callout)
+                .font(.visionCallout)
                 .foregroundStyle(theme.secondaryLabel)
+                if !form.isLoadingExisting && !form.hasNonPositiveShare(format: format) && !form.exceedsTotal(format: format) {
+                    Text(strings.t(.splitDialogRemainingAfter, ["amount": money(form.remainingCapacity - allocated)]))
+                        .font(.headline.monospacedDigit())
+                }
             }
         }
     }
@@ -106,7 +149,7 @@ struct TransactionSplitSheet: View {
                 .foregroundStyle(theme.secondaryLabel)
             }
         }
-        .font(.callout)
+        .font(.visionCallout)
         .padding(10)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(RoundedRectangle(cornerRadius: DesignTokens.Radius.control).fill(theme.muted))
@@ -120,7 +163,7 @@ struct TransactionSplitSheet: View {
             Text(text)
                 .fixedSize(horizontal: false, vertical: true)
         }
-        .font(.callout)
+        .font(.visionCallout)
         .padding(10)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(RoundedRectangle(cornerRadius: DesignTokens.Radius.control).fill(tint.opacity(0.08)))
@@ -129,10 +172,16 @@ struct TransactionSplitSheet: View {
     @ViewBuilder
     private var summary: some View {
         if form.splitType == .equal && !form.validEntries.isEmpty {
-            Text(
-                strings.t(.splitDialogEachPays, ["amount": money(form.equalShare), "n": String(form.totalPeople)])
-            )
-            .font(.callout)
+            Group {
+                if let share = form.uniformEqualShare {
+                    Text(strings.t(.splitDialogEachPays, ["amount": money(share), "n": String(form.totalPeople)]))
+                } else {
+                    Text(strings.t(
+                        .splitDialogOthersOwe,
+                        ["x": money(form.newSplitTotal(format: format)), "total": money(form.absoluteAmount)]))
+                }
+            }
+            .font(.visionCallout)
             .foregroundStyle(theme.secondaryLabel)
         }
         if form.splitType == .full && !form.validEntries.isEmpty {
@@ -140,21 +189,27 @@ struct TransactionSplitSheet: View {
                 strings.tc(
                     "splitDialog.othersPayAllSummary", form.validEntries.count, ["amount": money(form.absoluteAmount)])
             )
-            .font(.callout)
+            .font(.visionCallout)
             .foregroundStyle(theme.secondaryLabel)
         }
     }
 
     private func card(_ entry: SplitEntry, number: Int) -> some View {
         HStack(alignment: .top, spacing: 8) {
+            Text(number, format: .number)
+                .font(.visionFootnote.weight(.semibold).monospacedDigit())
+                .foregroundStyle(theme.secondaryLabel)
+                .frame(width: 26, height: 26)
+                .background(theme.foreground.opacity(0.06), in: Circle())
+                .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 8) {
                 RecipientPicker(pickers: model.pickers, value: entry.recipientId, strings: strings) { id in
                     form.setRecipient(entry.id, to: id)
                 }
                 .accessibilityLabel("\(strings.t(.recipientsPageColRecipient)) \(number)")
-                if let share = form.fullShare(for: entry.id) {
+                if let share = form.automaticShare(for: entry.id) {
                     Text(strings.t(.splitDialogOwes, ["amount": money(share)]))
-                        .font(.footnote)
+                        .font(.visionFootnote)
                         .foregroundStyle(theme.secondaryLabel)
                 }
                 if form.splitType == .custom {
@@ -163,6 +218,8 @@ struct TransactionSplitSheet: View {
                         text: Binding(get: { entry.amount }, set: { form.setAmount(entry.id, to: $0) })
                     )
                     .textFieldStyle(.vision)
+                    .monospacedDigit()
+                    .multilineTextAlignment(.trailing)
                     .onSubmit(submit)
                     .accessibilityLabel("\(strings.t(.splitDialogAmountOwed)) \(number)")
                 }
@@ -183,7 +240,11 @@ struct TransactionSplitSheet: View {
                 .buttonStyle(.vision(.ghost, size: .iconSm))
                 .foregroundStyle(theme.secondaryLabel)
                 .visionTooltip(strings.t(.ariaRemoveEntry))
-                .accessibilityLabel(strings.t(.ariaRemoveEntry))
+                .accessibilityLabel("\(strings.t(.ariaRemoveEntry)) \(number)")
+            } else {
+                Image(systemName: "trash")
+                    .frame(width: 28)
+                    .hidden()
             }
         }
         .padding(12)

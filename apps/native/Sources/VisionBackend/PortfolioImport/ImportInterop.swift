@@ -1,4 +1,5 @@
 import Foundation
+import VisionNativeCore
 
 /// JavaScript behaviours the import services depend on, spelled out so the Swift port
 /// answers the same for the same stored values (ADR-270).

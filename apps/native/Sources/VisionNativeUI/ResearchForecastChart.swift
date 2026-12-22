@@ -31,11 +31,11 @@ struct ResearchForecastChart: View {
     }
     private var series: [Series] {
         [
-            .init(id: "p90", value: \.p90, color: Color(token: theme.palette.accent), width: 1, dashed: true),
-            .init(id: "p75", value: \.p75, color: Color(token: theme.palette.accent), width: 1),
+            .init(id: "p90", value: \.p90, color: theme.primary.opacity(0.55), width: 1, dashed: true),
+            .init(id: "p75", value: \.p75, color: theme.primary.opacity(0.75), width: 1),
             .init(id: "p50", value: \.p50, color: theme.primary, width: 2.5),
-            .init(id: "p25", value: \.p25, color: theme.destructive, width: 1),
-            .init(id: "p10", value: \.p10, color: theme.destructive, width: 1, dashed: true),
+            .init(id: "p25", value: \.p25, color: theme.primary.opacity(0.75), width: 1),
+            .init(id: "p10", value: \.p10, color: theme.primary.opacity(0.55), width: 1, dashed: true),
             .init(id: "netInvested", value: \.netInvested, color: theme.secondaryLabel, width: 1.5, dashed: true),
         ]
     }
@@ -57,11 +57,14 @@ struct ResearchForecastChart: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
-            ChartLegendRow(
-                items: series.map {
-                    ChartLegendItem(id: $0.id, label: label($0), color: $0.color, dashed: $0.dashed)
-                })
-            Text(shell.strings.t(.researchForecastIntervalHint)).font(.caption).foregroundStyle(theme.secondaryLabel)
+            ChartLegendRow(items: [
+                ChartLegendItem(id: "p50", label: shell.strings.t(.researchForecastP50), color: theme.primary),
+                ChartLegendItem(id: "netInvested", label: shell.strings.t(.researchForecastNetInvested),
+                                color: theme.secondaryLabel, dashed: true),
+                ChartLegendItem(id: "inner", label: shell.strings.t(.researchForecastMiddle), color: theme.primary.opacity(0.75)),
+                ChartLegendItem(id: "outer", label: shell.strings.t(.researchForecastOuter), color: theme.primary.opacity(0.55), dashed: true),
+            ])
+            Text(shell.strings.t(.researchForecastIntervalHint)).font(.visionCaption).foregroundStyle(theme.secondaryLabel)
             if isLoading {
                 RoundedRectangle(cornerRadius: DesignTokens.Radius.control).fill(theme.muted).frame(height: 360)
                     .accessibilityLabel(shell.strings.t(.commonLoading))
@@ -72,6 +75,28 @@ struct ResearchForecastChart: View {
                 .frame(height: 360)
             } else {
                 Chart {
+                    ForEach(points, id: \.monthIndex) { point in
+                        if let date = date(point.date) {
+                            AreaMark(
+                                x: .value("date", date),
+                                yStart: .value("p10", coordinate(point.p10)),
+                                yEnd: .value("p90", coordinate(point.p90)),
+                                series: .value("interval", "p10-p90")
+                            )
+                            .foregroundStyle(theme.primary.opacity(0.06))
+                            .interpolationMethod(.monotone)
+                            .accessibilityHidden(true)
+                            AreaMark(
+                                x: .value("date", date),
+                                yStart: .value("p25", coordinate(point.p25)),
+                                yEnd: .value("p75", coordinate(point.p75)),
+                                series: .value("interval", "p25-p75")
+                            )
+                            .foregroundStyle(theme.primary.opacity(0.10))
+                            .interpolationMethod(.monotone)
+                            .accessibilityHidden(true)
+                        }
+                    }
                     ForEach(series) { line in
                         ForEach(points, id: \.monthIndex) { point in
                             if let date = date(point.date) {

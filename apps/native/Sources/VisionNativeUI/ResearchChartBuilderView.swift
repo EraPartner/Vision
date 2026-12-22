@@ -18,15 +18,10 @@ public struct ResearchChartBuilderView: View {
                 header
                 layoutControls
                 if model.state.series.isEmpty {
-                    ResearchCard {
-                        VisionEmptyState(
-                            symbol: "chart.xyaxis.line", title: strings.t(.researchBuilderEmptyTitle),
-                            description: strings.t(.researchBuilderEmptyHint)
-                        ) {}.padding(.vertical, 46)
-                    }
+                    ResearchChartBuilderSeriesView(model: model, shell: shell, shortcutsEnabled: controlsEnabled)
                 } else {
                     ResearchCard {
-                        Text(strings.t(.researchBuilderChartHelp)).font(.callout).foregroundStyle(
+                        Text(strings.t(.researchBuilderChartHelp)).font(.visionCallout).foregroundStyle(
                             theme.secondaryLabel)
                         if model.isLoading || model.isPreparing && model.presentation == nil {
                             ProgressView().frame(maxWidth: .infinity).frame(height: 400)
@@ -39,9 +34,11 @@ public struct ResearchChartBuilderView: View {
                         }
                     }
                 }
-                ResearchChartBuilderSeriesView(model: model, shell: shell)
-                if !model.state.series.isEmpty { oscillator }
-            }.padding(VisionPageLayout.padding).frame(maxWidth: .infinity, alignment: .leading)
+                if !model.state.series.isEmpty {
+                    ResearchChartBuilderSeriesView(model: model, shell: shell)
+                    oscillator
+                }
+            }.visionPageContent()
         }
         .overlay(alignment: .bottom) { ResearchChartBuilderNoticeView(model: model, shell: shell) }
         .visionDialog(
@@ -90,11 +87,12 @@ public struct ResearchChartBuilderView: View {
     }
     private var layoutControls: some View {
         ResearchCard {
-            HStack(alignment: .bottom, spacing: 20) {
+            VisionResponsiveColumns(weights: [1, 1], spacing: 16, loneChildSpans: false) {
                 layoutPicker
                 rangePicker
-                Spacer()
-                Text(strings.t(storageKey)).font(.caption).foregroundStyle(
+            }.disabled(!controlsEnabled)
+            Group {
+                Text(strings.t(storageKey)).font(.visionCaption).foregroundStyle(
                     model.storageStatus == .failed ? theme.destructive : theme.secondaryLabel)
             }.disabled(!controlsEnabled)
             if !model.isStorageLoaded && model.storageStatus == .failed {
@@ -103,9 +101,16 @@ public struct ResearchChartBuilderView: View {
             }
             DisclosureGroup(isExpanded: $showsOptions) {
                 VStack(alignment: .leading, spacing: 16) {
+                    Text(strings.t(.researchBuilderDisplay)).font(.visionCallout.weight(.medium))
                     Toggle(strings.t(.researchBuilderLogScale), isOn: state(\.logLeft)).toggleStyle(.visionSwitch)
                     Toggle(strings.t(.researchBuilderRebase), isOn: state(\.rebase)).toggleStyle(.visionSwitch)
-                    Text(strings.t(.researchBuilderPresets)).font(.caption).foregroundStyle(theme.secondaryLabel)
+                    Divider()
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text(strings.t(.researchBuilderPresets)).font(.visionCallout.weight(.medium))
+                        Text(strings.t(model.presetRequirement(.priceVolume) ?? .researchBuilderPresetHelp))
+                            .font(.visionFootnote).foregroundStyle(theme.secondaryLabel)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
                     ViewThatFits(in: .horizontal) {
                         HStack { presets }
                         LazyVGrid(columns: [GridItem(.adaptive(minimum: 125))], alignment: .leading, spacing: 8) {
@@ -122,7 +127,7 @@ public struct ResearchChartBuilderView: View {
                                 model.state.logLeft ? strings.t(.researchBuilderLogScale) : nil,
                                 model.state.rebase ? strings.t(.researchBuilderRebase) : nil,
                             ].compactMap { $0 }.joined(separator: " · ")
-                        ).font(.caption).foregroundStyle(theme.secondaryLabel)
+                        ).font(.visionCaption).foregroundStyle(theme.secondaryLabel)
                     }
                 }
             }
@@ -132,7 +137,7 @@ public struct ResearchChartBuilderView: View {
         var options = [VisionSelectOption(value: "", title: strings.t(.researchBuilderUnnamedDraft))]
         options += model.library.layouts.map { VisionSelectOption(value: $0.id, title: $0.name) }
         return VStack(alignment: .leading, spacing: 6) {
-            Text(strings.t(.researchBuilderLayout)).font(.callout.weight(.medium)).foregroundStyle(theme.foreground)
+            Text(strings.t(.researchBuilderLayout)).font(.visionCallout.weight(.medium)).foregroundStyle(theme.foreground)
             VisionSelect(
                 selection: Binding(
                     get: { model.library.activeLayoutId ?? "" },
@@ -142,7 +147,7 @@ public struct ResearchChartBuilderView: View {
     }
     private var rangePicker: some View {
         VStack(alignment: .leading, spacing: 5) {
-            Text(strings.t(.researchBuilderRange)).font(.callout.weight(.medium)).foregroundStyle(theme.foreground)
+            Text(strings.t(.researchBuilderRange)).font(.visionCallout.weight(.medium)).foregroundStyle(theme.foreground)
             VisionSegmentedControl(
                 selection: Binding(
                     get: { model.state.range },

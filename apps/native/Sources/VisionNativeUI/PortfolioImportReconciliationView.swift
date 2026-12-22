@@ -30,12 +30,27 @@ public struct PortfolioImportReconciliationView: View {
     private func review(_ plan: PortfolioImportReconciliationPlan) -> some View {
         VStack(alignment: .leading, spacing: 16) {
             Text(strings.t(.portfolioImportSessionReview)).font(.headline)
+            let accounts = Set(model.statements.compactMap(\.accountId))
+            let destinations = model.accounts.filter { accounts.contains($0.id) }
+            ImportReviewFacts(
+                shell: shell,
+                dates: plan.actions.map { action in
+                    action.source?["date"]?.stringValue ?? action.transfer?["date"]?.stringValue
+                        ?? action.adjustment?["date"]?.stringValue
+                },
+                institutions: destinations.compactMap(\.institution),
+                duplicates: (plan.summary["duplicate"] ?? 0) + (plan.summary["duplicate_source"] ?? 0),
+                needsReview: plan.blockers.count)
+            if !destinations.isEmpty {
+                Text(destinations.map { $0.displayName ?? $0.name }.joined(separator: " · "))
+                    .font(.visionCallout)
+            }
             LazyVGrid(
                 columns: [GridItem(.flexible()), GridItem(.flexible()), GridItem(.flexible())], alignment: .leading
             ) {
                 ForEach(Self.actions.filter { (plan.summary[$0] ?? 0) > 0 }, id: \.self) { action in
                     VStack(alignment: .leading, spacing: 4) {
-                        Text(strings.t("portfolioImport.session.actions.\(action)")).font(.caption).foregroundStyle(
+                        Text(strings.t("portfolioImport.session.actions.\(action)")).font(.visionCaption).foregroundStyle(
                             theme.secondaryLabel)
                         Text(verbatim: String(plan.summary[action] ?? 0)).font(.title3).monospacedDigit()
                     }
@@ -43,7 +58,7 @@ public struct PortfolioImportReconciliationView: View {
             }
             if !plan.blockers.isEmpty {
                 VStack(alignment: .leading, spacing: 10) {
-                    Text(strings.t(.portfolioImportSessionBlocked)).font(.callout.weight(.medium))
+                    Text(strings.t(.portfolioImportSessionBlocked)).font(.visionCallout.weight(.medium))
                         .foregroundStyle(theme.destructive)
                     ForEach(Array(plan.blockers.enumerated()), id: \.offset) { _, blocker in
                         blockerRow(blocker)
@@ -61,7 +76,7 @@ public struct PortfolioImportReconciliationView: View {
                     }
                 }.padding(.top, 12)
             }
-            Text(strings.t(.portfolioImportSessionAtomic)).font(.caption).foregroundStyle(theme.secondaryLabel)
+            Text(strings.t(.portfolioImportSessionAtomic)).font(.visionCaption).foregroundStyle(theme.secondaryLabel)
             Button(strings.t(.portfolioImportSessionCommit)) { Task { await model.commit() } }
                 .buttonStyle(.visionPrimary).disabled(!model.canCommit || model.operation != .idle)
         }.padding(16).background(
@@ -73,7 +88,7 @@ public struct PortfolioImportReconciliationView: View {
     /// with "Same transaction" when it names a single counterpart; the answer re-runs the review.
     private func blockerRow(_ blocker: PortfolioImportReconciliationBlocker) -> some View {
         VStack(alignment: .leading, spacing: 6) {
-            Text(blockerText(blocker)).font(.caption).foregroundStyle(theme.destructive)
+            Text(blockerText(blocker)).font(.visionCaption).foregroundStyle(theme.destructive)
             if let rowId = blocker.rowId, PortfolioImportSessionModel.choosableBlockers.contains(blocker.reason) {
                 HStack(spacing: 8) {
                     choiceButton("portfolioImport.session.choice.keepBoth", blocker.batchId, rowId, .keepBoth)
@@ -145,7 +160,7 @@ private struct PortfolioImportEvidenceView: View {
             Text(
                 "\(model.statements.first { $0.batchId == action.batchId }?.name ?? String(action.batchId.rawValue)) · \(strings.t(.portfolioImportSessionRow, ["n": String(action.rowOrdinal)])) · \(strings.t("portfolioImport.session.actions.\(PortfolioImportReconciliationView.actions.contains(action.action) ? action.action : "other")"))"
             )
-            .font(.callout.weight(.medium))
+            .font(.visionCallout.weight(.medium))
             if let id = action.existingTransactionId { note("existingId", ["id": String(id.rawValue)]) }
             if let policy = action.policy {
                 note("appliedPolicy", ["policy": strings.t("portfolioImport.session.policyName.\(policy)")])
@@ -160,7 +175,7 @@ private struct PortfolioImportEvidenceView: View {
             .textSelection(.enabled)
     }
     private func note(_ key: String, _ variables: [String: String] = [:]) -> some View {
-        Text(strings.t("portfolioImport.session.\(key)", variables)).font(.caption).foregroundStyle(
+        Text(strings.t("portfolioImport.session.\(key)", variables)).font(.visionCaption).foregroundStyle(
             theme.secondaryLabel)
     }
     private func account(_ value: TaxValue?) -> String {
@@ -173,7 +188,7 @@ private struct PortfolioImportEvidenceView: View {
             Text(strings.t("portfolioImport.session.\(key)")).foregroundStyle(theme.secondaryLabel)
             Spacer()
             Text(verbatim: value).monospacedDigit()
-        }.font(.caption)
+        }.font(.visionCaption)
     }
     private func transferValues(_ values: TaxValue) -> some View {
         VStack(alignment: .leading, spacing: 4) {
@@ -214,7 +229,7 @@ private struct PortfolioImportEvidenceView: View {
                     }.padding(.vertical, 3).background(
                         (action.corrections?.contains(field) ?? false) ? theme.foreground.opacity(0.06) : .clear)
                 }
-            }.font(.caption).monospacedDigit()
+            }.font(.visionCaption).monospacedDigit()
         }
     }
     private func nonnull(_ value: TaxValue?) -> Bool { value != nil && value != .null }

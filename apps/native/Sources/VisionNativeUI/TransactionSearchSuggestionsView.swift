@@ -42,7 +42,7 @@ struct TransactionSearchSuggestionsView: View {
     private var list: some View {
         VStack(alignment: .leading, spacing: 0) {
             Text(strings.t(.searchSuggestHeader))
-                .font(.caption.weight(.medium))
+                .font(.visionCaption.weight(.medium))
                 .foregroundStyle(theme.secondaryLabel)
                 .padding(.horizontal, 12)
                 .padding(.top, 10)
@@ -111,7 +111,7 @@ struct TransactionSearchSuggestionsView: View {
             .visionTooltip(strings.t(.commonBack))
             .accessibilityLabel(strings.t(.commonBack))
             Text(title)
-                .font(.callout.weight(.medium))
+                .font(.visionCallout.weight(.medium))
                 .lineLimit(1)
             Spacer(minLength: 0)
         }
@@ -151,11 +151,11 @@ struct TransactionSearchSuggestionsView: View {
             }
             if state.amountInvalid(format: format) {
                 Text(strings.t(.searchSuggestAmountInvalid))
-                    .font(.footnote)
+                    .font(.visionFootnote)
                     .foregroundStyle(theme.destructive)
             }
             Text(strings.t(.searchSuggestAmountHint))
-                .font(.footnote)
+                .font(.visionFootnote)
                 .foregroundStyle(theme.secondaryLabel)
         }
         .padding(12)
@@ -202,7 +202,7 @@ struct TransactionSearchSuggestionsView: View {
             }
             if state.datesReversed {
                 Text(strings.t(.searchSuggestDateInvalidOrder))
-                    .font(.footnote)
+                    .font(.visionFootnote)
                     .foregroundStyle(theme.destructive)
             }
             HStack {

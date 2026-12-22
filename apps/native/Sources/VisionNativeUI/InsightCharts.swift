@@ -56,6 +56,9 @@ struct InsightTimelineChart: View {
     /// the series change (a hover re-renders this view with the same series, and every pointer
     /// move asks for the keys).
     @State private var plotCache = ChartSeriesPlotCache()
+    /// The chart's width, so the date ticks thin out on narrow cards instead of truncating each
+    /// other to "Oc…" and "Dec…" (#17).
+    @State private var chartWidth: CGFloat = 0
     /// Month names follow the app language (web `appLanguageToLocale`), never the environment
     /// locale, which several hosts set to the number-format locale for digits.
     private var locale: Locale {
@@ -192,13 +195,20 @@ struct InsightTimelineChart: View {
     /// Where the x axis draws its labels: day numbers every other day for a month's forecast,
     /// otherwise evenly spread (every month of a short bar chart, six to eight on a long line).
     private var xTickPositions: [Double] {
+        // Thinned only when the labels would collide: about 64 pt per "Mar 25" label and 32 pt
+        // per day number, never fewer than three ticks. Wide cards keep the web counts.
+        func fitting(_ labelWidth: CGFloat) -> Int {
+            chartWidth > 0 ? max(3, Int(chartWidth / labelWidth)) : Int.max
+        }
         if xLabels == .dayOfMonth {
             let days = keys.compactMap { $0.split(separator: "-").last.flatMap { Int($0) } }
-            if days.count == keys.count, let positions = ChartAxisTicks.dayOfMonthPositions(days, count: 10) {
+            if days.count == keys.count,
+                let positions = ChartAxisTicks.dayOfMonthPositions(days, count: min(10, fitting(32)))
+            {
                 return positions.map(Double.init)
             }
         }
-        return ChartAxisTicks.evenlySpaced(Array(keys.indices), count: bars ? 12 : 8).map(Double.init)
+        return ChartAxisTicks.evenlySpaced(Array(keys.indices), count: min(bars ? 12 : 8, fitting(64))).map(Double.init)
     }
 
     var body: some View {
@@ -284,6 +294,7 @@ struct InsightTimelineChart: View {
                 }
             }
             .visionChartYAxis(domain: domain, hidden: sparkline, label: yLabel)
+            .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { chartWidth = $0 }
             .chartEntrance(sparkline ? nil : bars || stackedBars ? .grow : .sweep)
             .chartOverlay { proxy in
                 GeometryReader { geometry in
@@ -612,7 +623,7 @@ struct HomeCategoryChart: View {
                     // The hollow stays empty until a slice is hovered, as the web `DonutChart` does.
                     if let selected {
                         VStack(spacing: 4) {
-                            Text(selected.name).font(.caption).multilineTextAlignment(.center)
+                            Text(selected.name).font(.visionCaption).multilineTextAlignment(.center)
                             Text(String(selected.count)).font(.title2.monospacedDigit())
                         }.frame(maxWidth: 120)
                             .id(selected.id)

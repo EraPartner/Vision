@@ -17,7 +17,7 @@ struct ResearchWatchlistChartSheet: View {
                 Text(item.name).font(.visionCardTitle).foregroundStyle(theme.foreground)
                     .accessibilityAddTraits(.isHeader)
                 if let symbol = item.symbol {
-                    Text(symbol).font(.caption.monospaced()).foregroundStyle(theme.secondaryLabel)
+                    Text(symbol).font(.visionCaption.monospaced()).foregroundStyle(theme.secondaryLabel)
                 }
                 Spacer()
                 VisionDialogCloseButton(label: strings.t(.commonClose)) { model.closeChart() }
@@ -30,7 +30,7 @@ struct ResearchWatchlistChartSheet: View {
                         current(item).frame(maxWidth: .infinity, alignment: .leading)
                     }
                     if model.chartMetrics?.isAtOrBelowTarget == true {
-                        Text(strings.t(.watchlistChartAtTarget)).font(.callout.weight(.medium)).foregroundStyle(
+                        Text(strings.t(.watchlistChartAtTarget)).font(.visionCallout.weight(.medium)).foregroundStyle(
                             theme.gain
                         )
                         .padding(12).frame(maxWidth: .infinity)
@@ -56,7 +56,7 @@ struct ResearchWatchlistChartSheet: View {
                     }
                     if let notes = item.notes, !notes.isEmpty {
                         ResearchCard(title: strings.t(.watchlistChartNotes)) {
-                            Text(notes).font(.callout).fixedSize(horizontal: false, vertical: true)
+                            Text(notes).font(.visionCallout).fixedSize(horizontal: false, vertical: true)
                         }
                     }
                 }
@@ -67,16 +67,16 @@ struct ResearchWatchlistChartSheet: View {
     }
     private func target(_ item: ResearchWatchlistItem) -> some View {
         ResearchCard {
-            Label(strings.t(.watchlistChartTargetPrice), systemImage: "scope").font(.caption).foregroundStyle(
+            Label(strings.t(.watchlistChartTargetPrice), systemImage: "scope").font(.visionCaption).foregroundStyle(
                 theme.secondaryLabel)
             if model.isEditingTarget {
                 targetEditor(item)
                 if model.targetValidationFailed {
-                    Text(strings.t(.watchlistChartInvalidTarget)).font(.caption).foregroundStyle(theme.destructive)
+                    Text(strings.t(.watchlistChartInvalidTarget)).font(.visionCaption).foregroundStyle(theme.destructive)
                 }
                 if let error = model.actionError {
-                    Text(strings.t(.watchlistUpdateFailed)).font(.caption).foregroundStyle(theme.destructive)
-                    Text(error).font(.caption).foregroundStyle(theme.secondaryLabel)
+                    Text(strings.t(.watchlistUpdateFailed)).font(.visionCaption).foregroundStyle(theme.destructive)
+                    Text(error).font(.visionCaption).foregroundStyle(theme.secondaryLabel)
                 }
             } else {
                 Button(ResearchWatchlistUI.money(item.targetPrice, currency: item.currency, shell: shell)) {
@@ -114,7 +114,7 @@ struct ResearchWatchlistChartSheet: View {
     }
     private func current(_ item: ResearchWatchlistItem) -> some View {
         ResearchCard {
-            Text(strings.t(.watchlistChartCurrentPrice)).font(.caption).foregroundStyle(theme.secondaryLabel)
+            Text(strings.t(.watchlistChartCurrentPrice)).visionFigureLabel()
             if let price = model.chartQuote?.price {
                 Text(ResearchWatchlistUI.money(price, currency: item.currency, shell: shell)).font(
                     .title2.weight(.semibold)
@@ -127,7 +127,7 @@ struct ResearchWatchlistChartSheet: View {
                             + strings.t(signed > 0 ? "watchlistChart.aboveTarget" : "watchlistChart.belowTarget"),
                         systemImage: signed > 0 ? "arrow.up.right" : "arrow.down.right"
                     )
-                    .font(.caption).foregroundStyle(signed > 0 ? theme.loss : theme.gain)
+                    .font(.visionCaption).foregroundStyle(signed > 0 ? theme.loss : theme.gain)
                 }
             } else {
                 ProgressView().frame(height: 30)

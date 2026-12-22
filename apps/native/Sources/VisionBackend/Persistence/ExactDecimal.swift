@@ -1,4 +1,6 @@
 import Foundation
+// `ExactInteger` moved to Core and appears in this file's public API.
+public import VisionNativeCore
 
 /// A failure that carries PostgreSQL's SQLSTATE for the same failure (ADR-263): `NumericError`,
 /// `TimeError` and the other errors of the SQL functions. Inside SQLite it travels as a

@@ -1,4 +1,5 @@
 import Foundation
+import VisionNativeCore
 
 /// IBKR Client Portal "Transaction Status & History" funding workbook
 /// (`ibkrFundingHistoryAdapter.ts`): each completed deposit or withdrawal becomes one cash row

@@ -21,12 +21,36 @@ public struct BackendPlannedService: Sendable, PlannedPaymentsService, PlannedEd
 
     // MARK: - PlannedPaymentsService
 
+    public func associatedPayments(_ association: PlannedAssociation) async throws -> [OpenAPI.PlannedTransaction] {
+        try await call { session in
+            var filters = PlannedArea.Filters()
+            filters.active = false
+            switch association {
+            case .account(let id): filters.accountId = id
+            case .transaction(let id): filters.executionTransactionId = id
+            }
+            // Apply the relationship before pagination, even if the linked payment is archived.
+            let page = try PlannedArea.getAll(session, filters, limit: -1, offset: 0)
+            return try JSONValue.array(page.0.map(\.json)).decode([OpenAPI.PlannedTransaction].self)
+        }
+    }
+
     public func plannedPayments(includePaused: Bool) async throws -> [OpenAPI.PlannedTransaction] {
         try await call { session in
             var filters = PlannedArea.Filters()
             filters.active = !includePaused
             let page = try PlannedArea.getAll(session, filters, limit: 1000, offset: 0)
             return try JSONValue.array(page.0.map(\.json)).decode([OpenAPI.PlannedTransaction].self)
+        }
+    }
+
+    public func plannedCalculation(currency: CurrencyCode) async throws -> PlannedCalculation? {
+        try await call { session in
+            var lines: PlannedArea.Contributions? = .init()
+            let result = try PlannedArea.totals(session, currency: currency.rawValue, contributions: &lines)
+            return PlannedCalculation(
+                totals: try result.data.decode(OpenAPI.PlannedTotals.self), window: lines?.window,
+                monthly: lines?.monthly, restOfMonth: lines?.restOfMonth, records: lines?.records ?? [])
         }
     }
 

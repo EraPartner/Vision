@@ -47,7 +47,7 @@ struct PortfolioImportAdvancedView: View {
                         Text(strings.t(.portfolioImportDetectionFailed)).foregroundStyle(theme.destructive)
                     }
                     if let key = model.config.specializedHintKey {
-                        Text(strings.t(key)).font(.callout).foregroundStyle(theme.secondaryLabel)
+                        Text(strings.t(key)).font(.visionCallout).foregroundStyle(theme.secondaryLabel)
                     } else {
                         if model.file == nil {
                             Text(strings.t(.portfolioImportChooseFileFirst)).foregroundStyle(theme.secondaryLabel)
@@ -63,7 +63,7 @@ struct PortfolioImportAdvancedView: View {
                     DisclosureGroup(strings.t(.portfolioImportSaveParserOptions)) {
                         HStack(alignment: .bottom, spacing: 12) {
                             VStack(alignment: .leading, spacing: 6) {
-                                Text(strings.t(.importPageCustomParserName)).font(.callout.weight(.medium))
+                                Text(strings.t(.importPageCustomParserName)).font(.visionCallout.weight(.medium))
                                 TextField(
                                     strings.t(.importPageCustomParserName),
                                     text: Binding(get: { model.parserName }, set: { model.parserName = $0 }),
@@ -156,7 +156,7 @@ struct PortfolioImportAdvancedView: View {
         let pairs: [(String, String)] =
             sources.map { ($0.0, strings.t($0.1)) } + model.savedParsers.map { ("saved:\($0.id.rawValue)", $0.name) }
         return VStack(alignment: .leading, spacing: 6) {
-            Text(strings.t(.portfolioImportParserSource)).font(.callout.weight(.medium))
+            Text(strings.t(.portfolioImportParserSource)).font(.visionCallout.weight(.medium))
             VisionSelect(
                 selection: Binding(
                     get: { model.source },
@@ -170,7 +170,7 @@ struct PortfolioImportAdvancedView: View {
     }
     private var broker: some View {
         VStack(alignment: .leading, spacing: 6) {
-            Text(strings.t(.addPortTxnBroker)).font(.callout.weight(.medium))
+            Text(strings.t(.addPortTxnBroker)).font(.visionCallout.weight(.medium))
             VisionSelect(
                 selection: Binding(get: { model.config.accountId }, set: { model.setAccount($0) }),
                 options: [VisionSelectOption<AccountID?>(value: nil, title: strings.t(.addPortTxnBrokerUnassigned))]

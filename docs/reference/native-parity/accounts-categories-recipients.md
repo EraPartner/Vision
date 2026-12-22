@@ -2,8 +2,8 @@
 title: "Native parity inventory: Accounts, categories, payees and tags"
 type: reference
 status: active
-date: 2026-10-25
-updated: 2026-12-14
+date: 2026-12-21
+updated: 2026-12-21
 tags:
   [
     reference,
@@ -27,6 +27,16 @@ aliases: [native parity accounts categories recipients tags]
 > The code and routes say "recipient". The English UI says "payee". Both words name the same entity in this page.
 
 ## Screens
+
+The reconciliation hint describes how to interpret the difference without assuming the result appears below the input.
+
+Native Add payee and Add or Edit category show a required-name hint and disable submission while the trimmed name is empty. Pressing Return in an empty name field keeps focus there and emphasizes the hint.
+
+Native reconciliation includes up to twenty previous readings for the selected currency in replacement order. See [[docs/adr/281-account-statement-history]]. The account inspector exposes statement dates, cash exclusions and related screens.
+
+After viewing the category breakdown in Insights, Categories uses the same primary hue for each root category. Before the breakdown is available, the list uses the category identifier to choose a stable color.
+
+Native account rows omit the balance origin for unanchored zero balances and flag incomplete amounts before the value. The payee list adjusts its height to the available window space.
 
 ### `/accounts` — Accounts
 
@@ -591,6 +601,8 @@ Source: `apps/frontend/src/components/shared/TagFilterCombobox.tsx`. A read-only
 | Escape                 | Any Radix dialog, sheet, menu or popover                                                                           | Close it. The Merge payees dialog keeps its selection                                       | `apps/frontend/src/features/recipients/MergeRecipientsDialog.tsx:97`                            |
 
 ## Cross-cutting notes
+
+The account inspector loads planned payments related to the selected account on demand. The Payees list measures its available height outside the scrolling content. At narrow widths the View menu can reveal account, category and notes columns. Editing also reveals them. Search matches names, notes, category paths and account numbers.
 
 - **Electron:** no `window.electronAPI` or bridge calls exist in this scope.
 - **Row menus:** every ••• menu uses the shared `RowMenu` (`apps/frontend/src/components/shared/RowMenu.tsx:61`). Its trigger's accessible name is the localized `label`.

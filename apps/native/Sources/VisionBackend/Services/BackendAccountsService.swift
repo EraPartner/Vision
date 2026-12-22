@@ -107,6 +107,26 @@ public struct BackendAccountsService: AccountsService, Sendable {
         return result.data["warning"]?.stringValue.flatMap { $0.isEmpty ? nil : $0 }
     }
 
+    public func statementHistory(
+        id: AccountID, currency: CurrencyCode
+    ) async throws -> [OpenAPI.Account.StatementBalancesItem]? {
+        try await database.run { session in
+            try session.rows(
+                """
+                SELECT balance, balance_date FROM account_statement_history
+                WHERE account_id = ? AND currency = ? ORDER BY id DESC LIMIT 20
+                """, [.integer(Int64(id.rawValue)), .text(currency.rawValue)]
+            ).map { row in
+                guard let date = CalendarDay(try row.text("balance_date")),
+                    let balance = Decimal(string: try row.text("balance"), locale: Locale(identifier: "en_US_POSIX"))
+                else {
+                    throw SQLRowDecodingError(column: "account_statement_history", problem: "invalid reading")
+                }
+                return OpenAPI.Account.StatementBalancesItem(currency: currency, balance: balance, balanceDate: date)
+            }
+        }
+    }
+
     public func setStatementBalance(
         id: AccountID, currency: CurrencyCode, balance: Decimal, date: String
     ) async throws {

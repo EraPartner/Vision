@@ -68,6 +68,24 @@ struct NativeSettingsBackupTests {
         await model.selectRestoreFile()
         #expect(model.restoreFile == "/synthetic/kept.visionbak")
     }
+    @Test func manualBackupHistoryTracksFailuresOnlyForTheCurrentFolder() async throws {
+        let host = BackupDesktopFixture()
+        let model = NativeSettingsBackupModel(service: host)
+        await model.load()
+        host.backupReceipt = .object(["success": .bool(true)])
+        await model.runBackup()
+        let completed = try #require(model.lastManualSuccess)
+        host.backupReceipt = .object(["success": .bool(false)])
+        await model.runBackup()
+        #expect(model.lastManualSuccess == completed)
+        #expect(model.lastManualFailure != nil)
+        host.directoryPick = "/synthetic/other"
+        await model.browseDirectory()
+        await model.flushSettings()
+        #expect(model.lastManualSuccess == nil)
+        #expect(model.lastManualFailure == nil)
+    }
+
     @Test func backupForwardsExactFrontendSnapshotAndPublishesSourceSuccessWarningCleanup() async throws {
         let host = BackupDesktopFixture()
         host.backupReceipt = .object([

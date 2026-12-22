@@ -228,6 +228,25 @@ public struct InsightWidgetVisibility: Equatable, Sendable {
 public enum InsightsRoutes {
     public static let home = "/"
     public static let statistics = "/statistics"
+
+    /// Spending pace covers only elapsed days. A cached response can still describe
+    /// the previous month just after midnight.
+    public static func paceDrill(
+        _ pace: HomeSpendingPace, today: CalendarDay, type: TransactionTypeFilter, label: String
+    ) -> Destination? {
+        let current = pace.current_month
+        let date = current.daily_data.compactMap { CalendarDay($0.date) }.max() ?? today
+        guard let start = CalendarDay(year: date.year, month: date.month, day: 1),
+            let end = CalendarDay(year: date.year, month: date.month, day: current.days_elapsed)
+        else { return nil }
+        var filters = TransactionFilters()
+        filters.transactionType = type
+        filters.startDate = start
+        filters.endDate = end
+        filters.filterLabel = label
+        return .transactions(.init(filters: filters))
+    }
+
     public static func drill(
         month: InsightMonth? = nil, type: String? = nil,
         categoryIds: [CategoryID] = [], uncategorised: Bool = false, recipientId: RecipientID? = nil,

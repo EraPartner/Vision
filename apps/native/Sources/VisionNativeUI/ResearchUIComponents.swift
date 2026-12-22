@@ -42,9 +42,9 @@ struct ResearchUnavailableView: View {
         HStack(alignment: .top, spacing: 10) {
             Image(systemName: "icloud.slash").accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 5) {
-                Text(shell.strings.t(.researchUnavailable)).font(.callout.weight(.medium))
+                Text(shell.strings.t(.researchUnavailable)).font(.visionCallout.weight(.medium))
                 if let provider {
-                    Text(shell.strings.t(.researchUnavailableProvider, ["provider": provider])).font(.caption)
+                    Text(shell.strings.t(.researchUnavailableProvider, ["provider": provider])).font(.visionCaption)
                 }
             }
         }.foregroundStyle(theme.warning).padding(12).frame(maxWidth: .infinity, alignment: .leading)
@@ -144,7 +144,7 @@ struct ResearchSymbolSearchView: View {
                     } else if items.isEmpty {
                         if !isFetching {
                             Text(shell.strings.t(isError ? "research.searchFailed" : "research.noResults")).font(
-                                .callout
+                                .visionCallout
                             ).foregroundStyle(
                                 theme.secondaryLabel
                             ).padding(12)
@@ -238,7 +238,7 @@ struct ResearchNewsCard: View {
                 Text(shell.strings.t(.newsFeedTitle)).font(.researchCardTitle).accessibilityAddTraits(.isHeader)
                 Spacer()
                 if !articles.isEmpty {
-                    Text(shell.strings.t(.newsFeedArticles, ["n": String(min(6, articles.count))])).font(.caption)
+                    Text(shell.strings.t(.newsFeedArticles, ["n": String(min(6, articles.count))])).font(.visionCaption)
                         .foregroundStyle(theme.secondaryLabel)
                 }
             }
@@ -305,9 +305,9 @@ private struct ResearchNewsRow: View {
             }
             VStack(alignment: .leading, spacing: 6) {
                 HStack(alignment: .top, spacing: 4) {
-                    Text(article.title ?? "—").font(.callout.weight(.medium)).lineLimit(2)
+                    Text(article.title ?? "—").font(.visionCallout.weight(.medium)).lineLimit(2)
                     if interactive {
-                        Image(systemName: "arrow.up.right.square").font(.caption).opacity(hovered ? 0.6 : 0)
+                        Image(systemName: "arrow.up.right.square").font(.visionCaption).opacity(hovered ? 0.6 : 0)
                             .accessibilityHidden(true)
                     }
                 }
@@ -317,9 +317,9 @@ private struct ResearchNewsRow: View {
                         Image(systemName: "clock").accessibilityHidden(true)
                         Text(relative(milliseconds))
                     }
-                }.font(.caption).foregroundStyle(theme.secondaryLabel)
+                }.font(.visionCaption).foregroundStyle(theme.secondaryLabel)
                 if !article.relatedSymbols.isEmpty {
-                    Text(article.relatedSymbols.joined(separator: " · ")).font(.caption.monospaced())
+                    Text(article.relatedSymbols.joined(separator: " · ")).font(.visionCaption.monospaced())
                         .foregroundStyle(theme.secondaryLabel)
                 }
             }
@@ -378,7 +378,7 @@ struct ResearchProvenanceBadge: View {
                     .accessibilityHidden(true)
                 Text(shell.strings.t(meta.source == "cache" ? "research.source.cache" : "research.source.live"))
                 if let provider = meta.provider { Text("· " + provider) }
-            }.font(.caption).foregroundStyle(theme.secondaryLabel).padding(.horizontal, 7).padding(.vertical, 4)
+            }.font(.visionCaption).foregroundStyle(theme.secondaryLabel).padding(.horizontal, 7).padding(.vertical, 4)
                 .overlay(RoundedRectangle(cornerRadius: DesignTokens.Radius.chip).stroke(theme.border))
         }
     }

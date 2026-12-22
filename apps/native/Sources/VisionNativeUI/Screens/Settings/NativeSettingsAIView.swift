@@ -6,6 +6,7 @@ struct NativeSettingsAIView: View {
     let settings: NativeSettingsModel
     let shell: NativeShellModel
     @FocusState private var benchmarkFocused: Bool
+    @State private var retrying = false
     @Environment(\.visionTheme) private var theme
     private var strings: any Localizing { shell.strings }
     var body: some View {
@@ -13,21 +14,25 @@ struct NativeSettingsAIView: View {
             NativeSettingsGroup(title: strings.t(.settingsAiChatSection)) {
                 NativeSettingsRow(title: strings.t(.settingsAiChatStatus), stacked: true) {
                     VStack(alignment: .leading, spacing: 5) {
-                        Label(
-                            strings.t(model.statusLabelKey),
-                            systemImage: model.ollamaStatus?.ok == true ? "checkmark.circle.fill" : "circle.fill"
-                        )
-                        .foregroundStyle(model.ollamaStatus?.ok == true ? theme.success : theme.secondaryLabel)
-                        if let status = model.ollamaStatus {
-                            if !(status.displayUrl ?? status.baseUrl).isEmpty {
-                                Text(status.displayUrl ?? status.baseUrl).font(.caption.monospaced()).textSelection(
-                                    .enabled)
+                        let status = model.statusFailed ? nil : model.ollamaStatus
+                        OllamaStatusLine(status: status, checking: model.isLoadingStatus || retrying, strings: strings, showsTitle: false)
+                        if !model.isLoadingStatus {
+                            if status?.ok != true && status?.enabled != false {
+                                if status.flatMap({ OllamaStatusLine.endpoint($0) }) != .settingsAiChatOtherHost {
+                                    Text(strings.t(.aiChatBannerHint)).font(.visionCallout).foregroundStyle(theme.secondaryLabel)
+                                }
+                                Button(strings.t(.aiChatBannerRetry), systemImage: "arrow.clockwise") {
+                                    retrying = true
+                                }.buttonStyle(.visionOutline)
+                                    .disabled(retrying || !model.isOnline || model.statusPollInterval == nil)
                             }
-                            if !status.ok {
-                                if let error = status.error { Text(error).foregroundStyle(theme.destructive) }
-                                if let hint = status.hint { Text(hint).foregroundStyle(theme.secondaryLabel) }
-                            }
+                            OllamaConnectionDetails(status: status, strings: strings)
                         }
+                    }
+                    .task(id: retrying) {
+                        guard retrying else { return }
+                        await model.pollStatus()
+                        retrying = false
                     }
                 }
                 Divider()
@@ -44,7 +49,7 @@ struct NativeSettingsAIView: View {
                         Text(strings.t(.settingsAiChatModelFit, fit))
                         Text(strings.t(.settingsAiChatModelFitTip))
                     }
-                    .font(.footnote).foregroundStyle(theme.secondaryLabel)
+                    .font(.visionFootnote).foregroundStyle(theme.secondaryLabel)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .padding(.horizontal, 16).padding(.bottom, 12)
                 }
@@ -109,7 +114,7 @@ struct NativeSettingsAIView: View {
                     if model.benchmarkError {
                         Text(strings.t(.settingsAnalysisPreferencesInvalidBenchmark)).foregroundStyle(
                             theme.destructive
-                        ).font(.caption)
+                        ).font(.visionCaption)
                     }
                 }
             }
@@ -129,7 +134,7 @@ struct NativeSettingsAIView: View {
                         Image(systemName: "checkmark.circle.fill").foregroundStyle(theme.success).accessibilityHidden(
                             true)
                     }
-                    Text(strings.t(sourceKey) + (status.masked.map { " · " + $0 } ?? "")).font(.caption)
+                    Text(strings.t(sourceKey) + (status.masked.map { " · " + $0 } ?? "")).font(.visionCaption)
                         .foregroundStyle(status.configured ? theme.success : theme.secondaryLabel)
                 }
                 HStack {
@@ -138,7 +143,7 @@ struct NativeSettingsAIView: View {
                         text: Binding(
                             get: { model.keyInput(status.provider) }, set: { model.setKeyInput(status.provider, $0) })
                     )
-                    .textFieldStyle(.vision).font(.body.monospaced()).accessibilityLabel(status.label)
+                    .textFieldStyle(.vision).font(.visionBody.monospaced()).accessibilityLabel(status.label)
                     Button(strings.t(.settingsResearchSave)) {
                         Task { await model.saveProviderKey(status.provider) }
                     }.buttonStyle(.visionOutline).disabled(!model.canSaveKey(status.provider))
@@ -148,7 +153,7 @@ struct NativeSettingsAIView: View {
                         }.buttonStyle(NativeSettingsGhostButtonStyle()).disabled(!model.canClearKey(status.provider))
                     }
                 }
-                Text(status.envVar).font(.caption.monospaced()).foregroundStyle(theme.tertiaryLabel)
+                Text(status.envVar).font(.visionCaption.monospaced()).foregroundStyle(theme.tertiaryLabel)
             }
         }
     }

@@ -52,7 +52,7 @@ import VisionNativeCore
         let databaseFile: Record
     }
 
-    static let migrations = MigrationRunnerTests.migrationsDirectory
+    static var migrations: String { get throws { try MigrationRunnerTests.migrationsDirectory } }
     static let tool = DatabaseFile.Operations()
 
     static func fixture() throws -> Fixture {
@@ -78,7 +78,7 @@ import VisionNativeCore
     }
 
     /// The recorded head file, `ts-v<head>`.
-    static var head: String { "ts-v\(VisionBackend.MigrationLedger.expected.count)" }
+    static var head: String { get throws { "ts-v\(try MigrationRunnerTests.record().migrations.count)" } }
 
     /// The tool's message for a command it refuses, with the scratch directory as `<scratch>`.
     static func refusal(_ command: DatabaseTool, scratch: URL) -> String? {
@@ -142,7 +142,7 @@ import VisionNativeCore
         let fixture = try Self.fixture()
         let scratch = try Self.scratch(fixture)
         let record = fixture.databaseFile
-        let source = scratch.appendingPathComponent("\(Self.head).sqlite3").path
+        let source = try scratch.appendingPathComponent("\(Self.head).sqlite3").path
         let destination = scratch.appendingPathComponent("snapshot.sqlite3").path
         let report = try Self.tool.run(.snapshot(source: source, destination: destination), migrationsDirectory: Self.migrations)
         Self.expectSameReport(report, record.snapshot, scratch: scratch)

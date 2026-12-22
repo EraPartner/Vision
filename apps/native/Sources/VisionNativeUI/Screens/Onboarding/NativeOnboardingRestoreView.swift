@@ -26,7 +26,7 @@ struct NativeOnboardingRestoreView: View {
                     .accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: 4) {
                     Text(strings.t(.onboardingRestoreTitle)).font(.headline)
-                    Text(strings.t(.onboardingRestoreDesc)).font(.footnote).foregroundStyle(theme.secondaryLabel)
+                    Text(strings.t(.onboardingRestoreDesc)).font(.visionFootnote).foregroundStyle(theme.secondaryLabel)
                     Button {
                         Task {
                             if let file = await onboarding.selectRestoreFile() {

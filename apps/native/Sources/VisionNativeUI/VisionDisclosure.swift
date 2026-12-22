@@ -15,7 +15,7 @@ struct VisionDisclosure<Content: View>: View {
             VStack(alignment: .leading, spacing: 0) {
                 HStack(spacing: 6) {
                     Image(systemName: isExpanded ? "chevron.down" : "chevron.right")
-                        .font(.caption.weight(.semibold)).foregroundStyle(theme.secondaryLabel)
+                        .font(.visionCaption.weight(.semibold)).foregroundStyle(theme.secondaryLabel)
                     Text(title)
                 }
                 if isExpanded { content() }
@@ -51,7 +51,7 @@ private struct VisionDisclosureGroupBody: View {
             } label: {
                 HStack(spacing: 6) {
                     Image(systemName: "chevron.right")
-                        .font(.caption.weight(.semibold))
+                        .font(.visionCaption.weight(.semibold))
                         .foregroundStyle(theme.tertiaryLabel)
                         .rotationEffect(.degrees(configuration.isExpanded ? 90 : 0))
                         .accessibilityHidden(true)

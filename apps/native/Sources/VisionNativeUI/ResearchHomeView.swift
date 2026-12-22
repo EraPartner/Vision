@@ -40,7 +40,7 @@ public struct ResearchHomeView: View {
                             articles: model.news, isLoading: model.isNewsLoading, error: model.errors["news"],
                             isOnline: model.isOnline, shell: shell)
                     }
-                }.padding(VisionPageLayout.padding).frame(maxWidth: .infinity, alignment: .leading)
+                }.visionPageContent(maxWidth: VisionPageLayout.dashboardWidth)
             }
         }
         .onAppear { visible = true }
@@ -64,42 +64,56 @@ public struct ResearchHomeView: View {
         VStack(alignment: .leading, spacing: 12) {
             Text(shell.strings.t(.researchMarketSnapshot)).font(.headline).foregroundStyle(theme.secondaryLabel)
                 .accessibilityAddTraits(.isHeader)
-            LazyVGrid(
-                columns: Array(
-                    repeating: GridItem(.flexible(), spacing: 12), count: width >= 1024 ? 5 : width >= 640 ? 3 : 2),
-                spacing: 12
-            ) {
-                ForEach(ResearchHomeModel.benchmarks, id: \.symbol) { benchmark in
-                    let quote = model.benchmarkQuotes.first { $0.symbol == benchmark.symbol }
-                    Button {
-                        shell.navigate(to: ResearchURLs.market(benchmark.symbol))
-                    } label: {
-                        ResearchCard(padding: 16) {
-                            HStack(alignment: .top, spacing: 6) {
-                                Text(benchmark.label).font(.caption).foregroundStyle(theme.secondaryLabel).lineLimit(1)
-                                Spacer(minLength: 0)
-                                if let percent = quote?.changePercent { delta(percent) }
-                            }
-                            Text(
-                                quote?.price.map { VisionFormat.decimal($0, fractionDigits: 2, locale: locale) } ?? "—"
-                            )
-                            .font(.researchCardTitle.monospacedDigit())
-                            .foregroundStyle(quote?.price == nil ? theme.tertiaryLabel : theme.foreground)
-                            if let change = quote?.change {
-                                Text(
-                                    (change > 0 ? "+" : "")
-                                        + VisionFormat.decimal(change, fractionDigits: 2, locale: locale)
-                                )
-                                .font(.footnote).monospacedDigit().foregroundStyle(theme.secondaryLabel)
-                            }
-                        }
-                    }.buttonStyle(.plain).accessibilityLabel(benchmark.label)
-                        // Each figure named, the percentage with its sign and percent mark, so a
-                        // missing value cannot shift the others' meaning.
-                        .accessibilityValue(spokenQuote(quote?.price, change: quote?.change, percent: quote?.changePercent))
+            ResearchQuoteStatus(
+                received: model.benchmarkQuotes.allSatisfy { $0.price == nil } ? nil : model.benchmarkQuotesReceived,
+                online: model.isOnline, loading: model.isBenchmarksLoading, failed: model.errors["benchmarks"] != nil,
+                missing: ResearchHomeModel.benchmarks.contains { benchmark in
+                    !model.benchmarkQuotes.contains { $0.symbol == benchmark.symbol && $0.price != nil }
+                }, strings: shell.strings)
+            let columns = width >= 1060 ? 5 : width >= 660 ? 3 : width >= 440 ? 2 : 1
+            let benchmarks = ResearchHomeModel.benchmarks
+            ForEach(Array(stride(from: 0, to: benchmarks.count, by: columns)), id: \.self) { start in
+                HStack(alignment: .top, spacing: 12) {
+                    ForEach(benchmarks.dropFirst(start).prefix(columns), id: \.symbol) { benchmark in
+                        snapshotTile(benchmark).frame(maxWidth: .infinity)
+                    }
                 }
             }
         }
+    }
+
+    private func snapshotTile(_ benchmark: ResearchBenchmark) -> some View {
+        let quote = model.benchmarkQuotes.first { $0.symbol == benchmark.symbol }
+        let context = ResearchQuoteContext(
+            quote: quote, shell: shell, showSession: model.isOnline && model.errors["benchmarks"] == nil)
+        return Button {
+            shell.navigate(to: ResearchURLs.market(benchmark.symbol))
+        } label: {
+            ResearchCard(padding: 16) {
+                FlowLayout(spacing: 6) {
+                    Text(benchmark.label).font(.visionCaption).foregroundStyle(theme.secondaryLabel)
+                    if let percent = quote?.changePercent { delta(percent) }
+                }
+                Text(
+                    quote?.price.map { VisionFormat.decimal($0, fractionDigits: 2, locale: locale) } ?? "—"
+                )
+                .font(.researchCardTitle.monospacedDigit())
+                .foregroundStyle(quote?.price == nil ? theme.tertiaryLabel : theme.foreground)
+                if let rawChange = quote?.change {
+                    let change = VisionFormat.displayValue(rawChange, fractionDigits: 2)
+                    Text(
+                        (change > 0 ? "+" : "")
+                            + VisionFormat.decimal(change, fractionDigits: 2, locale: locale)
+                    )
+                    .font(.visionFootnote).monospacedDigit().foregroundStyle(theme.secondaryLabel)
+                }
+                context
+            }
+        }.buttonStyle(.plain).accessibilityLabel(benchmark.label)
+            .accessibilityHint(context.description)
+            // Each figure named, the percentage with its sign and percent mark, so a
+            // missing value cannot shift the others' meaning.
+            .accessibilityValue(spokenQuote(quote?.price, change: quote?.change, percent: quote?.changePercent))
     }
     private var watchlist: some View {
         ResearchCard {
@@ -118,13 +132,26 @@ public struct ResearchHomeView: View {
                     }.buttonStyle(.vision(.ghost, size: .sm))
                 }
             }
-            if model.watchlist.isEmpty {
+            if model.isWatchlistLoading && model.watchlist.isEmpty {
+                ProgressView(shell.strings.t(.commonLoading)).controlSize(.small)
+            } else if model.errors["watchlist"] != nil && model.watchlist.isEmpty {
+                Text(shell.strings.t(.commonLoadFailedRetry)).foregroundStyle(theme.secondaryLabel)
+                Button(shell.strings.t(.commonRetry)) { Task { await model.load(force: true) } }
+                    .buttonStyle(.vision(.outline, size: .sm))
+            } else if model.watchlist.isEmpty {
                 VisionEmptyState(symbol: "star", title: shell.strings.t(.researchWatchlistEmpty)) {
                     Button(shell.strings.t(.researchWatchlistEmptyCta), systemImage: "plus") {
                         shell.navigate(to: .researchWatchlist)
                     }.buttonStyle(.visionOutline)
                 }.padding(.vertical, 28)
             } else {
+                ResearchQuoteStatus(
+                    received: model.watchlistQuotes.allSatisfy { $0.price == nil } ? nil : model.watchlistQuotesReceived,
+                    online: model.isOnline, loading: model.isWatchlistQuotesLoading,
+                    failed: model.errors["quotes"] != nil || model.errors["watchlist"] != nil,
+                    missing: model.watchlistPreview.compactMap(\.symbol).contains { symbol in
+                        !model.watchlistQuotes.contains { $0.symbol == symbol && $0.price != nil }
+                    }, strings: shell.strings)
                 // The web inset list: one bordered surface, hairlines between rows.
                 VStack(spacing: 0) {
                     ForEach(Array(model.watchlist.prefix(9).enumerated()), id: \.element.id) { index, item in
@@ -141,12 +168,10 @@ public struct ResearchHomeView: View {
                         }
                     }
                 }
+                // Tint only, like the shared inset lists: no outline inside the card (#13, #15).
                 .background(
                     RoundedRectangle(cornerRadius: DesignTokens.Radius.control, style: .continuous)
-                        .fill(theme.foreground.opacity(0.02)))
-                .overlay(
-                    RoundedRectangle(cornerRadius: DesignTokens.Radius.control, style: .continuous)
-                        .strokeBorder(theme.border.opacity(0.6), lineWidth: 1))
+                        .fill(theme.foreground.opacity(0.025)))
             }
         }
     }
@@ -154,21 +179,21 @@ public struct ResearchHomeView: View {
         let quote = item.symbol.flatMap { symbol in model.watchlistQuotes.first { $0.symbol == symbol } }
         return HStack(spacing: 12) {
             VStack(alignment: .leading, spacing: 4) {
-                Text(item.symbol ?? item.name).font(.callout.weight(.semibold))
-                if item.symbol != nil { Text(item.name).font(.caption).foregroundStyle(theme.secondaryLabel) }
+                Text(item.symbol ?? item.name).font(.visionCallout.weight(.semibold))
+                if item.symbol != nil { Text(item.name).font(.visionCaption).foregroundStyle(theme.secondaryLabel) }
+                ResearchQuoteContext(
+                    quote: quote, shell: shell, showSession: model.isOnline && model.errors["quotes"] == nil)
             }
             Spacer()
-            if let price = quote?.price {
-                MoneyText(
-                    amount: price, currency: item.currency, settings: shell.settings, signed: false, colored: false
-                )
-                .font(.callout)
+            if let quote, let price = quote.price {
+                Text(ResearchMarketDisplay.money(price, currency: quote.currency, shell: shell))
+                    .font(.visionCallout)
             } else {
                 Text("—").foregroundStyle(theme.tertiaryLabel)
             }
             if let percent = quote?.changePercent { delta(percent) }
             if item.symbol != nil {
-                Image(systemName: "chevron.right").font(.caption).foregroundStyle(theme.tertiaryLabel)
+                Image(systemName: "chevron.right").font(.visionCaption).foregroundStyle(theme.tertiaryLabel)
                     .accessibilityHidden(true)
             }
         }.padding(.vertical, 9).padding(.horizontal, 12).frame(maxWidth: .infinity, alignment: .leading)
@@ -182,16 +207,22 @@ public struct ResearchHomeView: View {
                 strings.t(.researchBenchmarkSpokenPrice, ["value": VisionFormat.decimal(price, fractionDigits: 2, locale: locale)]))
         }
         if let change {
-            let text = (change > 0 ? "+" : "") + VisionFormat.decimal(change, fractionDigits: 2, locale: locale)
+            let shown = VisionFormat.displayValue(change, fractionDigits: 2)
+            let text = (shown > 0 ? "+" : "") + VisionFormat.decimal(shown, fractionDigits: 2, locale: locale)
             parts.append(strings.t(.researchBenchmarkSpokenChange, ["value": text]))
         }
         if let percent {
-            parts.append((percent > 0 ? "+" : "") + VisionFormat.percent(percent, digits: 2, locale: locale))
+            parts.append(deltaLabel(percent))
         }
-        return parts.joined(separator: ", ")
+        return parts.isEmpty ? strings.t(.researchMappingStatusUnavailable) : parts.joined(separator: ", ")
+    }
+
+    private func deltaLabel(_ value: Decimal) -> String {
+        let shown = VisionFormat.displayValue(value, fractionDigits: 2)
+        return (shown > 0 ? "+" : "") + VisionFormat.percent(shown, digits: 2, locale: locale)
     }
 
     private func delta(_ value: Decimal) -> some View {
-        DeltaPill(value, label: (value > 0 ? "+" : "") + VisionFormat.percent(value, digits: 2, locale: locale))
+        DeltaPill(VisionFormat.displayValue(value, fractionDigits: 2), label: deltaLabel(value))
     }
 }

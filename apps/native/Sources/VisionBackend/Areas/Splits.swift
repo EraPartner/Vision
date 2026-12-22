@@ -501,8 +501,10 @@ enum SplitsArea {
     }
 
     static func payments(_ session: BackendSession, request: InProcessRequest) throws -> HandlerResult {
-        let split = SplitID(rawValue: try pathId(request))
-        let page = page(request)
+        try payments(session, split: SplitID(rawValue: try pathId(request)), page: page(request))
+    }
+
+    static func payments(_ session: BackendSession, split: SplitID, page: PageParams?) throws -> HandlerResult {
         var pageClause = ""
         var arguments: [SQLValue] = [.integer(Int64(split.rawValue))]
         if let page {

@@ -212,6 +212,21 @@ public final class AddTransactionModel {
         }
     }
 
+    /// Whether the transfer's From and To accounts can trade places: both chosen and different.
+    public var canSwapTransferAccounts: Bool {
+        guard let from = draft.accountId, let to = draft.toAccountId else { return false }
+        return from != to
+    }
+
+    /// Swaps a transfer's From and To accounts. The currency follows the new From account, as a
+    /// pick of it would set.
+    public func swapTransferAccounts() {
+        guard canSwapTransferAccounts, let from = draft.accountId, let to = draft.toAccountId else { return }
+        let fromName = draft.accountName
+        pickAccount(name: draft.toAccountName, id: to)
+        pickToAccount(name: fromName, id: from)
+    }
+
     /// The Date control: Today and Yesterday set the date; Other date… shows the picker.
     public func setDateChoice(_ choice: AddTransactionDateChoice) {
         switch choice {
@@ -258,11 +273,13 @@ public final class AddTransactionModel {
         return pickers.accounts.first { $0.name.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() == wanted }
     }
 
-    /// The chosen account's statement anchor, when the date is on or before it
+    public var currentDay: String { today().ymd }
+
+    /// The chosen account's statement anchor, when the date is strictly before it
     /// (`addTxn.backdatedBeforeAnchor`).
     public var backdatedAnchorDate: String? {
         guard let anchor = account(named: draft.accountName)?.anchorDate, !draft.date.isEmpty,
-            draft.date <= anchor.description
+            draft.date < anchor.description
         else { return nil }
         return anchor.description
     }

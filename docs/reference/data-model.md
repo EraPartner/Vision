@@ -2,8 +2,8 @@
 title: Data Model Reference
 type: reference
 status: active
-date: 2026-12-09
-updated: 2026-12-09
+date: 2026-12-20
+updated: 2026-12-20
 last_modified: 2026-11-05
 tags:
   [
@@ -218,6 +218,10 @@ is no active UI control or business-rule consumer. Flag enum types: `account_typ
 | `balance_date` | DATE          | NOT NULL                            | Effective date of the reading |
 
 ---
+
+### Account statement history
+
+Migration 0005 creates `account_statement_history`. Each row stores the previous balance and statement date for one account and currency. The composite foreign key follows the current statement on delete. The descending identifier index supports replacement order. See [[docs/adr/281-account-statement-history]] for retention and rollback.
 
 ### Recipient
 

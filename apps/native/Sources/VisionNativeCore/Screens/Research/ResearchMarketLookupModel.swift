@@ -50,6 +50,7 @@ public struct ResearchMarketLookupState: Equatable, Sendable {
     public private(set) var holdings: [PortfolioHolding] = []
     public private(set) var holdingsLoaded = false
     public private(set) var quote: ResearchQuote?
+    public private(set) var quoteReceived: Date?
     public private(set) var chart: ResearchChartData?
     public private(set) var fundamentals: ResearchSnapshot<ResearchScorecardData?>?
     public private(set) var analyst: ResearchSnapshot<ResearchAnalystData?>?
@@ -181,6 +182,7 @@ public struct ResearchMarketLookupState: Equatable, Sendable {
             guard stamp == holdingsRevision else { return }
             holdings = data.summaries
             holdingsLoaded = true
+            errors["holdings"] = nil
             bindActions()
         } catch {
             if stamp == holdingsRevision {
@@ -238,6 +240,7 @@ public struct ResearchMarketLookupState: Equatable, Sendable {
                 guard stamp == revision else { return }
                 self.chart = chart
                 quote = synthesized
+                errors["chart"] = nil
                 bindActions()
             } catch { if stamp == revision { errors["chart"] = error.localizedDescription } }
         } else {
@@ -252,11 +255,12 @@ public struct ResearchMarketLookupState: Equatable, Sendable {
         defer { if stamp == revision { isQuoteFetching = false } }
         do {
             let service = service
-            let quotes: [ResearchQuote] = try await cache.request(
+            let (quotes, received): ([ResearchQuote], Date) = try await cache.datedRequest(
                 key: ResearchReadKey.quotes(symbols: [symbol]), freshFor: 30, force: force
             ) { try await service.marketQuotes(symbols: [symbol], detail: "basic") }
             guard stamp == revision else { return }
             quote = quotes.first
+            quoteReceived = received
             errors["quote"] = nil
             bindActions()
         } catch { if stamp == revision { errors["quote"] = error.localizedDescription } }
@@ -311,6 +315,7 @@ public struct ResearchMarketLookupState: Equatable, Sendable {
                 guard stamp == detailRevision else { return }
                 fundamentals = data
             }
+            errors[tab.rawValue] = nil
         } catch { if stamp == detailRevision { errors[tab.rawValue] = error.localizedDescription } }
     }
     private static func validateAnalyst(_ result: TaxValue) throws {
@@ -331,6 +336,22 @@ public struct ResearchMarketLookupState: Equatable, Sendable {
     public func refreshQuotes() async {
         guard isActive, isOnline, !isProviderAsset, let symbol = state.symbol else { return }
         await loadQuote(symbol: symbol, stamp: revision, force: true)
+    }
+    public func retryFailedReads() async {
+        guard isActive, isOnline, !isResolvingProvider, let symbol = state.symbol else { return }
+        let current = state
+        let stamp = revision
+        if errors["chart"] != nil && !isChartFetching {
+            if isProviderAsset {
+                await loadPrimary(force: true)
+            } else {
+                await loadChart(symbol: symbol, range: current.range, stamp: stamp, force: true)
+            }
+        }
+        guard isActive, isOnline, stamp == revision, current == state, !isProviderAsset else { return }
+        if errors["quote"] != nil { await refreshQuotes() }
+        guard isActive, isOnline, stamp == revision, current == state else { return }
+        if errors[current.tab.rawValue] != nil { await loadDetail(force: true) }
     }
     public func portfolioDataDidChange() {
         cache.invalidate(key: "lookup-summary:" + settings.defaultCurrency.description)

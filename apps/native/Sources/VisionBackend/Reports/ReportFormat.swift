@@ -1,4 +1,5 @@
 import Foundation
+import VisionNativeCore
 
 /// How the report renderers read their data. The TypeScript renderers take the fetched data
 /// as plain objects and lean on JavaScript's conversions; the data fetchers are not ported

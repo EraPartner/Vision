@@ -57,7 +57,7 @@ public struct PortfolioTaxView: View {
                     Text(error).foregroundStyle(theme.destructive)
                     Button(strings.t(.commonRetry)) { Task { await reload(force: true) } }
                 }
-            }.padding(VisionPageLayout.padding).frame(maxWidth: .infinity, alignment: .leading)
+            }.visionPageContent()
         }
         .task(id: DestinationURL.encode(shell.destination) + currency.rawValue + String(shell.settingsRevision) + "|" + String(dataRevision)) {
             await reload()
@@ -198,7 +198,7 @@ public struct PortfolioTaxView: View {
         }
         if !data.unconvertedCurrencies.isEmpty {
             Text(strings.t(.taxFxUnavailable, ["currencies": data.unconvertedCurrencies.map(\.rawValue).joined(separator: ", ")]))
-                .font(.footnote).foregroundStyle(theme.warning)
+                .font(.visionFootnote).foregroundStyle(theme.warning)
         }
         if data.isEmpty {
             TaxCard {
@@ -212,7 +212,7 @@ public struct PortfolioTaxView: View {
             sectionHeading("tax.costsSection", description: "tax.costsHelp")
             if model.widgets.isVisible("summaryCards") { PortfolioTaxSummaryView(data: data, shell: shell) }
             // `grid-cols-1 gap-6 lg:grid-cols-2`: tax by asset class beside the tax and fee types.
-            VisionResponsiveGrid {
+            VisionResponsiveColumns(weights: [1, 1], loneChildSpans: false, alignRowHeights: true) {
                 if model.widgets.isVisible("taxByAssetClass"), !data.taxByAssetClass.isEmpty {
                     PortfolioTaxAssetClassChart(data: data, shell: shell)
                 }
@@ -245,7 +245,7 @@ public struct PortfolioTaxView: View {
                 }
             }
             if data.hasInKindIncomeUnclassified {
-                Text(strings.t(.taxInKindIncomeUnclassified)).font(.footnote).foregroundStyle(theme.secondaryLabel)
+                Text(strings.t(.taxInKindIncomeUnclassified)).font(.visionFootnote).foregroundStyle(theme.secondaryLabel)
             }
             if model.widgets.isVisible("belgianRules") { PortfolioTaxRulesView(data: data, shell: shell) }
         }
@@ -257,7 +257,7 @@ public struct PortfolioTaxView: View {
             Text(strings.t("tax.historical.banner." + status + "Desc", ["year": String(overview.year)]))
                 .foregroundStyle(theme.secondaryLabel)
             if let reference = TaxYearPresentation.metadata(overview)["filing"]?["reference"]?.stringValue {
-                Text(strings.t(.taxHistoricalBannerFiledReferencePrefix) + " " + reference).font(.caption)
+                Text(strings.t(.taxHistoricalBannerFiledReferencePrefix) + " " + reference).font(.visionCaption)
             }
             HStack {
                 if status == "estimate" {

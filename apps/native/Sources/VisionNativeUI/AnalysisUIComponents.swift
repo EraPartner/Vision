@@ -10,7 +10,7 @@ struct AnalysisPanel<Content: View>: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
             if let title { Text(title).font(.visionCardTitle).accessibilityAddTraits(.isHeader) }
-            if let description { Text(description).font(.callout).foregroundStyle(theme.secondaryLabel) }
+            if let description { Text(description).font(.visionCallout).foregroundStyle(theme.secondaryLabel) }
             content()
         }.padding(24).frame(maxWidth: .infinity, alignment: .leading)
             .visionCardBackground()
@@ -58,7 +58,7 @@ struct AnalysisCodeText: View {
     @Environment(\.visionTheme) private var theme
     var body: some View {
         ScrollView([.horizontal, .vertical]) {
-            Text(text).font(.caption.monospaced()).textSelection(.enabled)
+            Text(text).font(.visionCaption.monospaced()).textSelection(.enabled)
                 .frame(maxWidth: .infinity, alignment: .leading).padding(12)
         }.frame(maxHeight: 260)
             .background(theme.foreground.opacity(0.035), in: RoundedRectangle(cornerRadius: DesignTokens.Radius.control))

@@ -30,7 +30,7 @@ struct ResearchMarketActionSheet: View {
                         transaction
                     }
                     if let key = model.errorKey {
-                        Text(strings.t(key)).font(.callout).foregroundStyle(theme.destructive)
+                        Text(strings.t(key)).font(.visionCallout).foregroundStyle(theme.destructive)
                     }
                     if model.hasUncertainWrite {
                         HStack(spacing: 8) {
@@ -41,7 +41,7 @@ struct ResearchMarketActionSheet: View {
                         }
                     }
                     if let error = model.error {
-                        Text(error).font(.callout).foregroundStyle(theme.destructive).textSelection(.enabled)
+                        Text(error).font(.visionCallout).foregroundStyle(theme.destructive).textSelection(.enabled)
                     }
                 }.padding(.horizontal, 1)
             }
@@ -81,14 +81,14 @@ struct ResearchMarketActionSheet: View {
     private var choices: some View {
         VStack(alignment: .leading, spacing: 14) {
             Text(strings.t(.addInvFromMarketPrompt, ["symbol": model.quote?.symbol ?? ""]))
-                .font(.footnote).foregroundStyle(theme.secondaryLabel)
+                .font(.visionFootnote).foregroundStyle(theme.secondaryLabel)
             if let holding = model.holding {
                 Button {
                     model.step = .transaction
                 } label: {
                     VStack(alignment: .leading, spacing: 5) {
-                        Text(strings.t(.formAddTransactionTitle)).font(.body.weight(.medium))
-                        Text(strings.t(.addInvFromMarketOptionAddTxnDesc, ["name": holding.name])).font(.caption)
+                        Text(strings.t(.formAddTransactionTitle)).font(.visionBody.weight(.medium))
+                        Text(strings.t(.addInvFromMarketOptionAddTxnDesc, ["name": holding.name])).font(.visionCaption)
                             .foregroundStyle(theme.secondaryLabel)
                     }.lineLimit(nil).fixedSize(horizontal: false, vertical: true).padding(.vertical, 14)
                         .frame(maxWidth: .infinity, alignment: .leading)
@@ -98,13 +98,13 @@ struct ResearchMarketActionSheet: View {
                 model.step = .new
             } label: {
                 VStack(alignment: .leading, spacing: 5) {
-                    Text(strings.t(.addInvFromMarketOptionCreateNew)).font(.body.weight(.medium))
+                    Text(strings.t(.addInvFromMarketOptionCreateNew)).font(.visionBody.weight(.medium))
                     Text(
                         strings.t(
                             model.holding == nil
                                 ? "addInvFromMarket.option.createDescNew" : "addInvFromMarket.option.createDescExisting"
                         )
-                    ).font(.caption).foregroundStyle(theme.secondaryLabel)
+                    ).font(.visionCaption).foregroundStyle(theme.secondaryLabel)
                 }.lineLimit(nil).fixedSize(horizontal: false, vertical: true).padding(.vertical, 14)
                     .frame(maxWidth: .infinity, alignment: .leading)
             }.buttonStyle(.visionOutline)
@@ -147,11 +147,11 @@ struct ResearchMarketActionSheet: View {
             }
             tradeField("addPortTxn.totalAmount", \.amount, variables: ["currency": model.holding?.currency.rawValue ?? ReportingFallbackCurrency.euro.rawValue])
             if model.deriveUnits, model.unitMath?["isConsistent"] == .bool(false) {
-                Text(strings.t(.addPortTxnErrorTwoOfThreeRequired)).font(.caption).foregroundStyle(theme.destructive)
+                Text(strings.t(.addPortTxnErrorTwoOfThreeRequired)).font(.visionCaption).foregroundStyle(theme.destructive)
             }
             if let amount = model.unitMath?["derivedAmount"]?.decimalValue {
                 Text(ResearchMarketDisplay.money(amount, currency: model.holding?.currency.rawValue ?? ReportingFallbackCurrency.euro.rawValue, shell: shell))
-                    .font(.caption).foregroundStyle(theme.secondaryLabel)
+                    .font(.visionCaption).foregroundStyle(theme.secondaryLabel)
             }
             if ["buy", "sell", "dividend"].contains(model.trade.type) {
                 HStack(alignment: .top, spacing: 12) {
@@ -166,7 +166,7 @@ struct ResearchMarketActionSheet: View {
                             options: ["unknown", "gross", "net"].map {
                                 VisionSelectOption(value: $0, title: strings.t("addPortTxn.dividendConvention." + $0))
                             }, accessibilityLabel: strings.t(.addPortTxnDividendAmountConvention), expands: true)
-                        Text(strings.t(.addPortTxnDividendConventionHelp)).font(.footnote).foregroundStyle(
+                        Text(strings.t(.addPortTxnDividendConventionHelp)).font(.visionFootnote).foregroundStyle(
                             theme.secondaryLabel)
                     }
                 }
@@ -267,6 +267,6 @@ struct ResearchMarketActionSheet: View {
     }
     /// The web `Label`: `type-body font-medium text-label-primary` above its input.
     private func fieldLabel(_ text: String) -> some View {
-        Text(text).font(.body.weight(.medium)).foregroundStyle(theme.foreground)
+        Text(text).font(.visionBody.weight(.medium)).foregroundStyle(theme.foreground)
     }
 }

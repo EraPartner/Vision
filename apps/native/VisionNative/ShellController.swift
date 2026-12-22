@@ -220,7 +220,7 @@ final class ShellController: NSObject, NSWindowDelegate {
         let nativeSettings = NativeSettingsModel(service: Self.settingsService())
         let settingsAI = NativeSettingsAIModel(service: client)
         let desktopSettings = makeNativeSettingsDesktopCallbacks(generation: settingsGeneration)
-        let settingsBackup = NativeSettingsBackupModel(service: desktopSettings)
+        let settingsBackup = NativeSettingsBackupModel(service: desktopSettings, historyService: backupService)
         let paletteRates = NativePaletteRates(load: { try await Self.exchangeRatesService().exchangeRates() })
         let commandPalette = NativeCommandPaletteModel(
             service: client,
@@ -1370,6 +1370,9 @@ final class ShellController: NSObject, NSWindowDelegate {
         window.minSize = WindowFrame.minimumSize
         window.collectionBehavior.insert(.fullScreenPrimary)
         window.tabbingMode = .disallowed
+        // The SwiftUI shell sits inside a plain container view, outside the window's key view
+        // loop; without a recalculated loop Tab never leaves a text field (UI audit #61).
+        window.autorecalculatesKeyViewLoop = true
         window.isReleasedWhenClosed = false
         window.backgroundColor = .hsl(palette.base)
         window.delegate = self
@@ -1454,6 +1457,7 @@ final class ShellController: NSObject, NSWindowDelegate {
         host.isHidden = hidden
         container?.addSubview(host, positioned: .below, relativeTo: launchView)
         shellHost = host
+        window?.recalculateKeyViewLoop()
     }
 
     /// The previous document, if any, no longer holds authority: its startup task and its

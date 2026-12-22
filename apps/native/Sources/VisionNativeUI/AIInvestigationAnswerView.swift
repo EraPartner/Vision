@@ -18,8 +18,8 @@ struct AIInvestigationAnswerView: View {
                 Text(
                     answer.language.rawValue.uppercased() + " · "
                         + translated("aiResearch." + answer.depth.rawValue, fallback: answer.depth.rawValue))
-            }.font(.footnote).foregroundStyle(theme.secondaryLabel)
-            Text(answer.summary).font(.body).textSelection(.enabled)
+            }.font(.visionFootnote).foregroundStyle(theme.secondaryLabel)
+            Text(answer.summary).font(.visionBody).textSelection(.enabled)
             statementSection("aiResearch.facts", statements: answer.facts)
             statementSection("aiResearch.calculations", statements: answer.calculations)
             statementSection("aiResearch.interpretations", statements: answer.interpretations)
@@ -50,7 +50,7 @@ struct AIInvestigationAnswerView: View {
                     HStack(alignment: .top, spacing: 8) {
                         Text("•").accessibilityHidden(true)
                         VStack(alignment: .leading, spacing: 5) {
-                            Text(statement.text).font(.body).textSelection(.enabled)
+                            Text(statement.text).font(.visionBody).textSelection(.enabled)
                             if !statement.evidenceIds.isEmpty {
                                 ViewThatFits(in: .horizontal) {
                                     HStack(alignment: .top, spacing: 8) { evidenceButtons(statement.evidenceIds) }
@@ -67,24 +67,24 @@ struct AIInvestigationAnswerView: View {
         ForEach(Array(ids.enumerated()), id: \.offset) { _, id in
             let evidence = answer.evidence.last { $0.id == id }
             Button(evidence?.label ?? id) { selectedEvidenceID = id }
-                .buttonStyle(.visionLink).font(.caption).multilineTextAlignment(.leading)
+                .buttonStyle(.visionLink).font(.visionCaption).multilineTextAlignment(.leading)
                 .visionTooltip(evidence?.excerpt ?? "")
         }
     }
     private func annotation(_ key: String, lines: [String], warning: Bool) -> some View {
         Text("\(Text(strings.t(key) + ": ").fontWeight(.medium).foregroundStyle(warning ? theme.warning : theme.foreground))\(lines.joined(separator: "; "))")
-            .font(.footnote).foregroundStyle(warning ? theme.warning : theme.secondaryLabel).textSelection(.enabled)
+            .font(.visionFootnote).foregroundStyle(warning ? theme.warning : theme.secondaryLabel).textSelection(.enabled)
     }
     private func evidenceDetail(_ evidence: AIEvidence) -> some View {
         ResearchCard(padding: 16) {
             Text(evidence.label).font(.headline)
             if let excerpt = evidence.excerpt {
-                Text(excerpt).font(.footnote).foregroundStyle(theme.secondaryLabel).textSelection(.enabled)
+                Text(excerpt).font(.visionFootnote).foregroundStyle(theme.secondaryLabel).textSelection(.enabled)
             }
             if evidence.kind == .web, evidence.locator.hasPrefix("https://"), let url = URL(string: evidence.locator) {
-                Link(evidence.locator, destination: url).font(.caption).textSelection(.enabled)
+                Link(evidence.locator, destination: url).font(.visionCaption).textSelection(.enabled)
             } else {
-                Text(evidence.locator).font(.caption.monospaced()).foregroundStyle(theme.secondaryLabel).textSelection(
+                Text(evidence.locator).font(.visionCaption.monospaced()).foregroundStyle(theme.secondaryLabel).textSelection(
                     .enabled)
             }
         }

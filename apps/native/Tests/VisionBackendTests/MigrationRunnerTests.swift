@@ -63,7 +63,44 @@ import Testing
     }
 
     static let fixtures = ParityTests.corpusDirectory.appendingPathComponent("migrations")
-    static let migrationsDirectory = PersistenceTests.migrations.path
+    // ADR-280 froze the TypeScript oracle. Replay exactly the migrations it recorded.
+    // The full shipped chain is tested separately against those same database bytes.
+    private static let recordedDirectory = Result<String, any Error> {
+        let directory = try scratchDirectory()
+        for migration in try record().migrations {
+            let suffixes = migration.hasDown ? [".sql", ".down.sql"] : [".sql"]
+            for suffix in suffixes {
+                let name = migration.name + suffix
+                try FileManager.default.copyItem(
+                    at: PersistenceTests.migrations.appendingPathComponent(name),
+                    to: directory.appendingPathComponent(name))
+            }
+        }
+        return directory.path
+    }
+    static var migrationsDirectory: String { get throws { try recordedDirectory.get() } }
+
+    @Test func upgradesTheFrozenHeadAndRestoresItsSchemaAfterRollback() throws {
+        let record = try Self.record()
+        let head = try #require(record.files[String(record.migrations.count)])
+        let file = try Self.typeScriptFile(head)
+        defer { try? FileManager.default.removeItem(at: file.deletingLastPathComponent()) }
+        let directory = PersistenceTests.migrations.path
+        let result = try MigrationRunner.run(
+            databaseFile: file.path, migrationsDirectory: directory, options: Self.options(at: Self.recordedAtMs))
+        #expect(result.backupFile != nil)
+        #expect(try Self.state(file).userVersion == MigrationLedger.expected.count)
+        #expect(try Self.ledgerRows(file).map(\.sha256) == MigrationLedger.expected.map(\.sha256))
+        let verified = try MigrationRunner.run(
+            databaseFile: file.path, migrationsDirectory: directory, options: Self.options(at: Self.recordedAtMs))
+        #expect(verified.backupFile == nil)
+        _ = try VisionDatabase.open(path: file.path)
+        for _ in record.migrations.count..<MigrationLedger.expected.count {
+            _ = try MigrationRunner.revertLatest(databaseFile: file.path, migrationsDirectory: directory)
+        }
+        #expect(try Self.state(file).fingerprint == head.fingerprint)
+        #expect(try Self.ledgerRows(file) == head.ledger)
+    }
     /// `RECORDED_AT` of the recorder: 2026-01-01T09:00:00.000Z.
     static let recordedAtMs: Int64 = 1_767_258_000_000
 
@@ -145,8 +182,10 @@ import Testing
         #expect(state.userVersion == head.userVersion)
         #expect(state.fingerprint == head.fingerprint)
         #expect(state.tableCount == head.tableCount)
-        // The backend's opener accepts it as this build's schema.
-        _ = try VisionDatabase.open(path: file.path)
+        // The frozen head must still pass its own ledger, but needs upgrading before native use.
+        let reader = try MigrationRunner.open(file.path, role: .reader)
+        try MigrationLedger.check(reader, expected: Array(MigrationLedger.expected.prefix(record.migrations.count)))
+        #expect(throws: MigrationLedger.Mismatch.self) { _ = try VisionDatabase.open(path: file.path) }
     }
 
     /// A file TypeScript left at version 1: Swift writes the verified pre-migration copy,

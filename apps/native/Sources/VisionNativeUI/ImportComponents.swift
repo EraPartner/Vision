@@ -5,6 +5,28 @@ import VisionNativeCore
 /// `CsvDropzone`: click, Return or Space opens the Open panel (CSV files), a dragged file
 /// highlights it and a dropped one is taken; with a file it shows the name, the size in KB
 /// and Remove.
+struct ImportDropSurface: ViewModifier {
+    let targeted: Bool
+    var compact = false
+    @State private var hovering = false
+    @Environment(\.visionTheme) private var theme
+
+    func body(content: Content) -> some View {
+        let shape = RoundedRectangle(cornerRadius: DesignTokens.Radius.control, style: .continuous)
+        content
+            .frame(maxWidth: .infinity)
+            .padding(compact ? VisionPageLayout.compactInset : VisionPageLayout.padding)
+            .multilineTextAlignment(.center)
+            .background(shape.fill(targeted ? theme.primary.opacity(0.08) : theme.foreground.opacity(hovering ? 0.04 : 0.015)))
+            .overlay(shape.strokeBorder(
+                targeted ? theme.primary : theme.controlBoundary,
+                style: StrokeStyle(lineWidth: targeted ? 2 : 1, dash: [6, 4])))
+            .contentShape(shape)
+            .onHover { hovering = $0 }
+            .pointerStyle(.link)
+    }
+}
+
 struct CSVDropzone: View {
     let file: ImportFile?
     var label: String?
@@ -15,15 +37,13 @@ struct CSVDropzone: View {
     let unreadable: @MainActor @Sendable () -> Void
     let remove: () -> Void
     @State private var isTargeted = false
-    /// The pointer is over the zone (not a file drag): the faint rollover the web shows.
-    @State private var pointerOver = false
     @State private var isPickerPresented = false
     @Environment(\.visionTheme) var theme
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
             if let label {
-                Text(label).font(.body.weight(.medium))
+                Text(label).font(.visionBody.weight(.medium))
             }
             zone
         }
@@ -33,16 +53,16 @@ struct CSVDropzone: View {
         VStack(spacing: 10) {
             if let file {
                 Image(systemName: "doc")
-                    .font(.system(size: compact ? 28 : 34))
+                    .font(.system(size: compact ? 22 : 28))
                     .foregroundStyle(theme.primary)
                     .accessibilityHidden(true)
                 VStack(spacing: 2) {
                     Text(verbatim: file.name)
-                        .font(.body.weight(.medium))
+                        .font(.visionBody.weight(.medium))
                         .lineLimit(1)
                         .truncationMode(.middle)
                     Text(verbatim: "\(file.sizeInKilobytes) \(strings.t(.commonKb))")
-                        .font(.footnote)
+                        .font(.visionFootnote)
                         .foregroundStyle(theme.secondaryLabel)
                 }
                 Button(role: .destructive, action: remove) {
@@ -50,41 +70,26 @@ struct CSVDropzone: View {
                 }
                 .buttonStyle(.vision(.ghost, size: .sm))
             } else {
-                Image(systemName: "icloud.and.arrow.up")
-                    .font(.system(size: compact ? 28 : 34))
-                    .foregroundStyle(theme.tertiaryLabel)
+                Image(systemName: "doc.badge.plus")
+                    .font(.system(size: compact ? 22 : 28))
+                    .foregroundStyle(theme.secondaryLabel)
                     .accessibilityHidden(true)
                 if compact {
                     Text(strings.t(.importPageDropzoneSmall))
-                        .font(.callout)
+                        .font(.visionCallout)
                         .foregroundStyle(theme.secondaryLabel)
                 } else {
                     VStack(spacing: 2) {
-                        Text(strings.t(.importPageDropzone)).font(.body.weight(.medium))
+                        Text(strings.t(.importPageDropzone)).font(.visionBody.weight(.medium))
                         Text(strings.t(.importPageDropzoneOr))
-                            .font(.callout)
+                            .font(.visionCallout)
                             .foregroundStyle(theme.secondaryLabel)
                     }
                     .multilineTextAlignment(.center)
                 }
             }
         }
-        .frame(maxWidth: .infinity)
-        .padding(compact ? 28 : 36)
-        .background(
-            RoundedRectangle(cornerRadius: DesignTokens.Radius.card)
-                .fill(
-                    isTargeted
-                        ? theme.primary.opacity(0.05) : pointerOver ? theme.foreground.opacity(0.03) : Color.clear))
-        .overlay(
-            RoundedRectangle(cornerRadius: DesignTokens.Radius.card)
-                .strokeBorder(
-                    // `hover:border-primary/50 hover:bg-foreground/[0.03]`; a file drag keeps the stronger tint.
-                    isTargeted ? theme.primary : pointerOver ? theme.primary.opacity(0.5) : theme.border,
-                    style: StrokeStyle(lineWidth: 2, dash: [6, 4])))
-        .contentShape(RoundedRectangle(cornerRadius: DesignTokens.Radius.card))
-        .onHover { inside in if pointerOver != inside { pointerOver = inside } }
-        .pointerStyle(.link)
+        .modifier(ImportDropSurface(targeted: isTargeted, compact: compact))
         .onTapGesture { isPickerPresented = true }
         .focusable()
         .onKeyPress(keys: [.return, .space]) { _ in
@@ -131,7 +136,7 @@ struct ImportField<Content: View>: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
             Text(verbatim: required ? "\(label) *" : label)
-                .font(.callout.weight(.medium))
+                .font(.visionCallout.weight(.medium))
             content()
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -188,7 +193,7 @@ struct ImportCustomSetup: View {
                         .lineLimit(1)
                         .truncationMode(.tail)
                 }
-                .font(.footnote)
+                .font(.visionFootnote)
             }
         }
         .accessibilityElement(children: .contain)
@@ -230,7 +235,7 @@ struct ImportCustomSetup: View {
                         },
                         accessibilityLabel: strings.t(.importPageNumberFormatLabel), expands: true)
                     Text(strings.t(.importPageNumberFormatHint))
-                        .font(.footnote)
+                        .font(.visionFootnote)
                         .foregroundStyle(theme.secondaryLabel)
                         .fixedSize(horizontal: false, vertical: true)
                 }
@@ -266,7 +271,7 @@ struct ImportCustomSetup: View {
             }
             columnMapper
             Text(strings.t(.importPageRequiredNote))
-                .font(.footnote)
+                .font(.visionFootnote)
                 .foregroundStyle(theme.secondaryLabel)
             HStack(spacing: 8) {
                 Button(strings.t(model.isSaved ? "importPage.customParser.saveChanges" : "importPage.customParser.save")) {
@@ -339,7 +344,7 @@ struct ImportHeadersPanel: View {
             EmptyView()
         case .unreadable:
             Label(strings.t(.csvHeadersUnreadable), systemImage: "exclamationmark.circle")
-                .font(.footnote)
+                .font(.visionFootnote)
                 .foregroundStyle(theme.secondaryLabel)
                 .padding(12)
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -356,13 +361,13 @@ struct ImportHeadersPanel: View {
         return VStack(alignment: .leading, spacing: 10) {
             HStack(spacing: 12) {
                 Label(strings.t(.csvHeadersTitle), systemImage: "tablecells")
-                    .font(.footnote.weight(.medium))
+                    .font(.visionFootnote.weight(.medium))
                 Text(strings.t(.csvHeadersColumns, ["n": String(preview.headers.count)]))
-                    .font(.footnote)
+                    .font(.visionFootnote)
                     .foregroundStyle(theme.secondaryLabel)
                 if let detected {
                     Text(strings.t(.csvHeadersDelimiterDetected, ["sep": CSVSeparator.symbol(detected)]))
-                        .font(.footnote)
+                        .font(.visionFootnote)
                         .foregroundStyle(theme.secondaryLabel)
                 }
                 Spacer(minLength: 0)
@@ -380,7 +385,7 @@ struct ImportHeadersPanel: View {
                         .padding(.top, 6)
                 } label: {
                     Text(strings.t(.csvHeadersSampleRows))
-                        .font(.footnote.weight(.medium))
+                        .font(.visionFootnote.weight(.medium))
                         .foregroundStyle(theme.secondaryLabel)
                 }
             }
@@ -417,7 +422,7 @@ struct ImportHeadersPanel: View {
                     }
                 }
             }
-            .font(.footnote)
+            .font(.visionFootnote)
             .padding(10)
         }
         .overlay(
@@ -430,6 +435,8 @@ struct FlowLayout: Layout {
     var spacing: CGFloat = 6
     /// Pins the last subview to the trailing edge of its row (the web's `ml-auto`).
     var lastTrailing = false
+    /// Aligns every row to the trailing edge (`justify-end`), as header actions do.
+    var trailingRows = false
 
     func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
         let width = proposal.width ?? .infinity
@@ -452,6 +459,10 @@ struct FlowLayout: Layout {
     }
 
     func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        if trailingRows {
+            placeTrailingRows(in: bounds, subviews: subviews)
+            return
+        }
         var x = bounds.minX
         var y = bounds.minY
         var rowHeight: CGFloat = 0
@@ -468,6 +479,33 @@ struct FlowLayout: Layout {
             rowHeight = max(rowHeight, size.height)
         }
     }
+
+    /// The same rows as above, each shifted so it ends at the trailing edge, items centred
+    /// vertically within their row.
+    private func placeTrailingRows(in bounds: CGRect, subviews: Subviews) {
+        var rows: [[(LayoutSubview, CGSize)]] = [[]]
+        var rowWidth: CGFloat = 0
+        for subview in subviews {
+            let size = subview.sizeThatFits(.unspecified)
+            if !rows[rows.count - 1].isEmpty, rowWidth + spacing + size.width > bounds.width {
+                rows.append([])
+                rowWidth = 0
+            }
+            rowWidth += (rows[rows.count - 1].isEmpty ? 0 : spacing) + size.width
+            rows[rows.count - 1].append((subview, size))
+        }
+        var y = bounds.minY
+        for row in rows where !row.isEmpty {
+            let width = row.map(\.1.width).reduce(0, +) + spacing * CGFloat(row.count - 1)
+            let height = row.map(\.1.height).max() ?? 0
+            var x = bounds.maxX - width
+            for (subview, size) in row {
+                subview.place(at: CGPoint(x: x, y: y + (height - size.height) / 2), proposal: ProposedViewSize(size))
+                x += size.width + spacing
+            }
+            y += height + spacing
+        }
+    }
 }
 
 /// `ImportHistoryCard`: Refresh, the batches of the screen with their status, counts, Resume
@@ -476,20 +514,16 @@ struct ImportHistoryCard: View {
     let model: ImportsModel
     let strings: any Localizing
     let resumeReview: (ImportBatchNumericID) -> Void
+    @State private var expanded = false
     @Environment(\.visionTheme) var theme
 
     var body: some View {
         AdminCard(padding: 24) {
-            VStack(alignment: .leading, spacing: 16) {
+            DisclosureGroup(strings.t(.importHistoryTitle), isExpanded: $expanded) {
                 HStack(alignment: .top) {
-                    VStack(alignment: .leading, spacing: 6) {
-                        Text(strings.t(.importHistoryTitle))
-                            .font(.visionCardTitle)
-                            .accessibilityAddTraits(.isHeader)
-                        Text(strings.t(.importHistoryDesc))
-                            .font(.body)
-                            .foregroundStyle(theme.secondaryLabel)
-                    }
+                    Text(strings.t(.importHistoryDesc))
+                        .font(.visionBody)
+                        .foregroundStyle(theme.secondaryLabel)
                     Spacer()
                     Button {
                         Task { await model.refreshHistory(strings: strings) }
@@ -531,7 +565,7 @@ struct ImportHistoryCard: View {
                             "importHistory.page",
                             ["page": String(model.historyCurrentPage), "total": String(model.historyTotalPages)])
                     )
-                    .font(.footnote)
+                    .font(.visionFootnote)
                     .foregroundStyle(theme.secondaryLabel)
                     Spacer()
                     Button(strings.t(.commonPrevious)) {
@@ -555,7 +589,7 @@ struct ImportHistoryCard: View {
             VStack(alignment: .leading, spacing: 4) {
                 HStack(spacing: 8) {
                     Text(verbatim: batch.title(strings))
-                        .font(.body.weight(.medium))
+                        .font(.visionBody.weight(.medium))
                         .lineLimit(1)
                         .truncationMode(.middle)
                     VisionBadge(text: strings.t(ImportBatchStatus.labelKey(batch.status)), tone: tone(batch.status), small: true)
@@ -577,11 +611,11 @@ struct ImportHistoryCard: View {
                         Text(strings.t(.importHistoryRemaining, ["n": String(batch.transactionsRemaining)]))
                     }
                 }
-                .font(.footnote)
+                .font(.visionFootnote)
                 .foregroundStyle(theme.secondaryLabel)
                 if let summary = batch.errorSummary, !summary.isEmpty {
                     Text(verbatim: summary)
-                        .font(.footnote)
+                        .font(.visionFootnote)
                         .foregroundStyle(theme.destructive)
                         // Up to three lines, then the pointer shows the rest.
                         .lineLimit(3)

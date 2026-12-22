@@ -25,12 +25,12 @@ struct NativeSettingsConfirmSheet: View {
                     .fixedSize(horizontal: false, vertical: true)
                     .accessibilityAddTraits(.isHeader)
                 Text(message)
-                    .font(.body)
+                    .font(.visionBody)
                     .foregroundStyle(theme.secondaryLabel)
                     .fixedSize(horizontal: false, vertical: true)
                 if let detail, !detail.isEmpty {
                     Text(verbatim: detail)
-                        .font(.system(.footnote, design: .monospaced))
+                        .font(.system(size: 12, design: .monospaced))
                         .foregroundStyle(theme.secondaryLabel)
                         .textSelection(.enabled)
                         .fixedSize(horizontal: false, vertical: true)
@@ -73,7 +73,7 @@ struct NativeSettingsGhostButtonStyle: ButtonStyle {
         var body: some View {
             let shape = RoundedRectangle(cornerRadius: DesignTokens.Radius.control, style: .continuous)
             configuration.label
-                .font(small ? .footnote.weight(.medium) : .callout.weight(.medium))
+                .font(small ? .visionFootnote.weight(.medium) : .visionCallout.weight(.medium))
                 .lineLimit(1)
                 .foregroundStyle(configuration.role == .destructive ? theme.destructive : theme.foreground)
                 .padding(.horizontal, small ? 10 : 14)

@@ -368,6 +368,11 @@ public final class OwesModel {
 
     // MARK: Record payment
 
+    /// Dated repayments on this split.
+    public func repayments(splitId: SplitID) async throws -> [OpenAPI.SplitPayment] {
+        try await service.repayments(splitId: splitId)
+    }
+
     /// Record payment: prefilled with the remaining amount.
     public func openPayment(_ split: OpenAPI.SplitOwedDetail) {
         payment = OwesPaymentDraft(
@@ -444,7 +449,7 @@ public final class OwesModel {
             let description = strings.t(
                 "owesPage.settleAll.confirmDescription", ["count": String(count), "amount": money(amount)])
             return (
-                strings.t(.owesPageSettleAllConfirmTitle),
+                [strings.t(.owesPageSettleAllConfirmTitle), person?.name].compactMap { $0 }.joined(separator: " · "),
                 unconvertedCount > 0
                     ? "\(description) \(strings.tc("owesPage.fxUnavailable", unconvertedCount))" : description,
                 strings.t(.owesPageSettleAllConfirmAction)

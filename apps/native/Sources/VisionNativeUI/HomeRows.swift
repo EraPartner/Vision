@@ -32,7 +32,7 @@ struct HomeInsetRow<Leading: View>: View {
             VStack(alignment: .leading, spacing: 0) {
                 Text(title).lineLimit(1).foregroundStyle(theme.foreground)
                 if let subtitle {
-                    Text(subtitle).font(.footnote).lineLimit(1).foregroundStyle(theme.secondaryLabel)
+                    Text(subtitle).font(.visionFootnote).lineLimit(1).foregroundStyle(theme.secondaryLabel)
                 }
             }
             Spacer(minLength: 8)
@@ -113,7 +113,7 @@ struct HomeTotalTile: View {
         HStack(spacing: 12) {
             Circle().fill(tint).frame(width: 10, height: 10).accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 0) {
-                Text(label).font(.footnote).foregroundStyle(theme.secondaryLabel)
+                Text(label).visionFigureLabel()
                 MoneyText.styled(
                     MoneyText.text(amount, currency: currency, settings: settings, signed: false),
                     decimalSeparator: settings.numberFormat.locale.decimalSeparator?.first, color: tint

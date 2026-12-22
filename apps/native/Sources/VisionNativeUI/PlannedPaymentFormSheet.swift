@@ -11,6 +11,8 @@ struct PlannedPaymentFormSheet: View {
     let shell: NativeShellModel
     @FocusState private var focused: PlannedFormField?
     @Environment(\.visionTheme) var theme
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @ScaledMetric(relativeTo: .callout) private var pairWidth: CGFloat = 390
 
     init(model: PlannedPaymentsModel, form: PlannedPaymentFormModel, shell: NativeShellModel) {
         self.model = model
@@ -29,16 +31,37 @@ struct PlannedPaymentFormSheet: View {
                 title: strings.t(form.titleKey), closeLabel: strings.t(.commonClose),
                 onClose: { model.dismissEditor() })
             .padding(.horizontal, 24)
-            .padding(.top, 24)
+            .padding(.vertical, 16)
+            .background(theme.card)
+            Divider()
             ScrollViewReader { proxy in
                 ScrollView {
                     fields
                         .padding(.horizontal, 24)
                         .padding(.vertical, 20)
                 }
+                .clipped()
+                .onChange(of: focused) { _, field in
+                    if let field { proxy.scrollTo(field.rawValue) }
+                }
+                .onChange(of: form.isLoan) {
+                    if let focused, focused != .maxOccurrences && focused != .customDays {
+                        proxy.scrollTo(focused.rawValue, anchor: .center)
+                    } else { proxy.scrollTo(NativeTextKey.plannedFormLoan, anchor: .top) }
+                }
+                .onChange(of: form.isRecurring) {
+                    if let focused, focused != .maxOccurrences && focused != .customDays {
+                        proxy.scrollTo(focused.rawValue, anchor: .center)
+                    } else if !form.isLoan { proxy.scrollTo(NativeTextKey.plannedFormRecurring, anchor: .top) }
+                }
+                .onChange(of: form.showsCustomDays) {
+                    if let focused, focused != .customDays {
+                        proxy.scrollTo(focused.rawValue, anchor: .center)
+                    } else if form.showsCustomDays { proxy.scrollTo(PlannedFormField.customDays.rawValue) }
+                }
                 .onChange(of: form.focusToken) {
                     guard let field = form.focusField else { return }
-                    withAnimation { proxy.scrollTo(Optional(field), anchor: .center) }
+                    withAnimation(reduceMotion ? nil : .default) { proxy.scrollTo(field.rawValue, anchor: .center) }
                     focused = field
                 }
             }
@@ -60,7 +83,7 @@ struct PlannedPaymentFormSheet: View {
                     .focused($focused, equals: .name)
                     .onSubmit(save)
             }
-            HStack(alignment: .top, spacing: 12) {
+            VisionResponsiveColumns(weights: [3, 2], minimumPageWidth: pairWidth, spacing: 12) {
                 field("plannedForm.amountRequired2", error: .amount) {
                     TextField(form.amountPlaceholder, text: $form.amount)
                         .textFieldStyle(.vision)
@@ -74,7 +97,7 @@ struct PlannedPaymentFormSheet: View {
                         options: currencyOptions.map { code in VisionSelectOption(value: code, title: code.rawValue) },
                         accessibilityLabel: strings.t(.plannedFormCurrency), expands: true)
                 }
-                .frame(width: 140)
+                .frame(width: 110, alignment: .leading)
             }
             directionField
             field("plannedForm.dueDate", error: .dueDate) {
@@ -109,15 +132,23 @@ struct PlannedPaymentFormSheet: View {
                 ) { name, id in form.pickAccount(name: name, id: id) }
                 .focused($focused, equals: .bank)
             }
-            switchGroup(
-                "plannedForm.loan", help: "plannedForm.loanDesc", isOn: $form.isLoan, disabled: false)
-            if form.isLoan { loanFields }
-            switchGroup(
-                "plannedForm.recurring", help: "plannedForm.recurringDesc",
-                isOn: Binding(get: { form.effectiveRecurring }, set: { form.isRecurring = $0 }), disabled: form.isLoan)
-            if form.showsRecurrenceFields { recurrenceFields }
-            field("plannedForm.notes") {
+            VStack(alignment: .leading, spacing: 0) {
+                switchGroup(
+                    "plannedForm.loan", help: "plannedForm.loanDesc", isOn: $form.isLoan, disabled: false)
+                    .id(NativeTextKey.plannedFormLoan)
+                if form.isLoan { loanFields }
+                VisionListDivider()
+                switchGroup(
+                    "plannedForm.recurring",
+                    help: form.isLoan ? "plannedForm.loanRequiresRecurring" : "plannedForm.recurringDesc",
+                    isOn: Binding(get: { form.effectiveRecurring }, set: { form.isRecurring = $0 }), disabled: form.isLoan)
+                    .id(NativeTextKey.plannedFormRecurring)
+                if form.showsRecurrenceFields { recurrenceFields }
+            }
+            .background(groupBackground)
+            field("plannedForm.notes", error: .notes) {
                 TextEditor(text: $form.notes)
+                    .focused($focused, equals: .notes)
                     .visionTextEditor()
                     .overlay(alignment: .topLeading) {
                         if form.notes.isEmpty {
@@ -132,8 +163,9 @@ struct PlannedPaymentFormSheet: View {
                     }
                     .accessibilityLabel(strings.t(.plannedFormNotes))
             }
-            field("plannedForm.link") {
+            field("plannedForm.link", error: .link) {
                 TextField(strings.t(.plannedFormLinkPlaceholder), text: $form.url)
+                    .focused($focused, equals: .link)
                     .textFieldStyle(.vision)
                     .onSubmit(save)
                 helpText("plannedForm.linkDesc")
@@ -169,6 +201,29 @@ struct PlannedPaymentFormSheet: View {
 
     private var loanFields: some View {
         VStack(alignment: .leading, spacing: 12) {
+            if let original = form.initial, let schedule = original.wire.loanSchedule, !schedule.isEmpty {
+                DisclosureGroup(strings.t(.plannedFormSavedSchedule)) {
+                    LazyVStack(alignment: .leading, spacing: 10) {
+                        ForEach(schedule, id: \.installmentNumber) { entry in
+                            VStack(alignment: .leading, spacing: 4) {
+                                HStack {
+                                    Text(VisionFormat.appDate(entry.dueDate.description, format: settings.dateFormat))
+                                    Spacer()
+                                    MoneyText(amount: entry.paymentAmount, currency: original.currency,
+                                        settings: settings, signed: false, colored: false)
+                                }
+                                Text(strings.t(.plannedFormScheduleDetail, [
+                                    "principal": scheduleAmount(entry.principalAmount, original.currency),
+                                    "interest": scheduleAmount(entry.interestAmount, original.currency),
+                                    "balance": scheduleAmount(entry.remainingPrincipal, original.currency),
+                                ]))
+                                .font(.visionFootnote).foregroundStyle(theme.secondaryLabel)
+                            }
+                            VisionListDivider()
+                        }
+                    }.padding(.top, 8)
+                }
+            }
             field("plannedForm.loanType") {
                 VisionSelect(
                     selection: $form.loanType,
@@ -185,11 +240,11 @@ struct PlannedPaymentFormSheet: View {
                     ],
                     accessibilityLabel: strings.t(.plannedFormLoanType), expands: true)
             }
-            HStack(alignment: .top, spacing: 12) {
+            VisionResponsiveColumns(weights: [1, 1], minimumPageWidth: pairWidth, spacing: 12) {
                 field("plannedForm.loanPrincipal", error: .loanPrincipal) {
-                    TextField("", text: $form.loanPrincipal)
+                    TextField(form.currency.rawValue, text: $form.loanPrincipal)
                         .textFieldStyle(.vision)
-                        .accessibilityLabel(strings.t(.plannedFormLoanPrincipal))
+                        .accessibilityLabel("\(strings.t(.plannedFormLoanPrincipal)) (\(form.currency.rawValue))")
                         .focused($focused, equals: .loanPrincipal)
                         .onSubmit(save)
                 }
@@ -201,7 +256,7 @@ struct PlannedPaymentFormSheet: View {
                         .onSubmit(save)
                 }
             }
-            HStack(alignment: .top, spacing: 12) {
+            VisionResponsiveColumns(weights: [1, 1], minimumPageWidth: pairWidth, spacing: 12) {
                 field("plannedForm.loanTermMonths", error: .loanTerm) {
                     TextField("", text: $form.loanTermMonths)
                         .textFieldStyle(.vision)
@@ -215,9 +270,63 @@ struct PlannedPaymentFormSheet: View {
                         .onSubmit(save)
                 }
             }
+            if let plan = form.loanPreview { loanPreview(plan) }
         }
         .padding(12)
-        .background(groupBackground)
+    }
+
+    /// The schedule the fields describe, before saving (UI audit #162).
+    private func loanPreview(_ plan: LoanRepaymentSchedule.Plan) -> some View {
+        let currency = form.currency
+        return VStack(alignment: .leading, spacing: 6) {
+            Text(strings.t(.plannedFormPreview)).font(.visionCallout.weight(.medium))
+            // Only an annuity pays the same each month; the other kinds' regular amount is the
+            // principal or interest part alone, so they show the first real payment instead.
+            let level = form.loanType == .amortizing
+            Text(strings.t(level ? .plannedFormPreviewSummary : .plannedFormPreviewSummaryFirst, [
+                "payment": previewAmount(
+                    level ? plan.regularPaymentAmount : plan.schedule.first?.paymentAmount ?? 0, currency),
+                "date": plan.firstDueDate.map { VisionFormat.appDate($0, format: settings.dateFormat) } ?? "—",
+                "interest": previewAmount(plan.totalInterest, currency),
+            ]))
+            .monospacedDigit()
+            Text(strings.t(.plannedFormPreviewNote)).font(.visionFootnote).foregroundStyle(theme.secondaryLabel)
+            DisclosureGroup(strings.t(.plannedFormPreviewSchedule, ["n": String(plan.schedule.count)])) {
+                LazyVStack(alignment: .leading, spacing: 10) {
+                    ForEach(plan.schedule, id: \.number) { entry in
+                        VStack(alignment: .leading, spacing: 4) {
+                            HStack {
+                                Text(VisionFormat.appDate(entry.dueDate, format: settings.dateFormat))
+                                Spacer()
+                                Text(previewAmount(entry.paymentAmount, currency)).monospacedDigit()
+                            }
+                            Text(strings.t(.plannedFormScheduleDetail, [
+                                "principal": previewAmount(entry.principalAmount, currency),
+                                "interest": previewAmount(entry.interestAmount, currency),
+                                "balance": previewAmount(entry.remainingPrincipal, currency),
+                            ]))
+                            .font(.visionFootnote).foregroundStyle(theme.secondaryLabel)
+                        }
+                        VisionListDivider()
+                    }
+                }.padding(.top, 8)
+            }
+        }
+        .padding(12)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(
+            RoundedRectangle(cornerRadius: VisionControlMetrics.radius, style: .continuous)
+                .fill(theme.foreground.opacity(0.04)))
+        .accessibilityElement(children: .contain)
+    }
+
+    private func previewAmount(_ amount: Double, _ currency: CurrencyCode) -> String {
+        // The calculator's figures are already rounded to cents; the text form keeps them exact.
+        scheduleAmount(Decimal(string: JavaScriptNumberText.string(amount)) ?? 0, currency)
+    }
+
+    private func scheduleAmount(_ amount: Decimal, _ currency: CurrencyCode) -> String {
+        MoneyText.text(amount, currency: currency, settings: settings, signed: false)
     }
 
     private var recurrenceFields: some View {
@@ -239,23 +348,39 @@ struct PlannedPaymentFormSheet: View {
                         .onSubmit(save)
                 }
             }
-            HStack(alignment: .top, spacing: 12) {
+            VisionResponsiveColumns(weights: [1, 1], minimumPageWidth: pairWidth, spacing: 12) {
                 field("plannedForm.endDate") {
                     VisionDateField(
                         day: form.endDate, placeholder: strings.t(.plannedFormFreqNone), allowClear: true,
-                        clearLabel: strings.t(.commonClear), settings: settings, strings: strings,
+                        clearLabel: strings.t(.commonClear), accessibilityName: strings.t(.plannedFormEndDate),
+                        settings: settings, strings: strings,
                         calendar: model.calendar
                     ) { day in form.endDate = day }
                 }
-                field("plannedForm.maxOccurrences") {
-                    TextField(String("∞"), text: $form.maxOccurrences)
+                field("plannedForm.maxOccurrences", error: .maxOccurrences) {
+                    TextField(strings.t(.plannedFormNoLimit), text: $form.maxOccurrences)
+                        .focused($focused, equals: .maxOccurrences)
                         .textFieldStyle(.vision)
+                        .accessibilityLabel(strings.t(.plannedFormMaxOccurrences))
                         .onSubmit(save)
                 }
             }
+            Text(strings.t(.plannedFormLimitsHint))
+                .font(.visionFootnote)
+                .foregroundStyle(theme.secondaryLabel)
+                .fixedSize(horizontal: false, vertical: true)
+            if let dates = form.upcomingDates {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(strings.t(.plannedFormUpcomingDates)).font(.visionCallout.weight(.medium))
+                    Text(dates.isEmpty ? strings.t(.plannedFormNoDates)
+                        : dates.map { $0.text(format: settings.dateFormat) }.joined(separator: " · "))
+                        .font(.visionFootnote.monospacedDigit())
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                .accessibilityElement(children: .combine)
+            }
         }
         .padding(12)
-        .background(groupBackground)
     }
 
     // MARK: Footer
@@ -263,17 +388,16 @@ struct PlannedPaymentFormSheet: View {
     private var footer: some View {
         HStack(spacing: 12) {
             Text(strings.t(form.hintKey))
-                .font(.footnote)
+                .font(.visionFootnote)
                 .foregroundStyle(theme.secondaryLabel)
-                .lineLimit(1)
-                .truncationMode(.tail)
+                .fixedSize(horizontal: false, vertical: true)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .accessibilityAddTraits(.updatesFrequently)
             Button(strings.t(.commonCancel)) {
                 form.resetErrors()
                 model.dismissEditor()
             }
-            .buttonStyle(.vision(.ghost))
+            .buttonStyle(.visionOutline)
             .keyboardShortcut(.cancelAction)
             Button(action: save) {
                 HStack(spacing: 6) {
@@ -285,7 +409,7 @@ struct PlannedPaymentFormSheet: View {
             }
             .buttonStyle(.visionPrimary)
             .keyboardShortcut(.defaultAction)
-            .disabled(saving)
+            .disabled(saving || form.firstInvalidField != nil)
         }
         .padding(.horizontal, 24)
         .padding(.vertical, 16)
@@ -306,22 +430,24 @@ struct PlannedPaymentFormSheet: View {
         _ labelKey: String, error: PlannedFormField? = nil, @ViewBuilder content: () -> Content
     ) -> some View {
         VStack(alignment: .leading, spacing: 6) {
-            Text(strings.t(labelKey))
-                .font(.callout.weight(.medium))
+            Text(labelKey == NativeTextKey.plannedFormLoanPrincipal.rawValue
+                ? "\(strings.t(labelKey)) (\(form.currency.rawValue))" : strings.t(labelKey))
+                .font(.visionCallout.weight(.medium))
                 .foregroundStyle(theme.foreground)
             content()
-            if let error, let key = form.visibleErrorKey(error) {
+            if let error, let key = form.visibleErrorKey(error)
+                ?? (form.isDirty && form.firstInvalidField == error ? form.errorKey(error) : nil) {
                 Text(strings.t(key))
-                    .font(.footnote)
+                    .font(.visionFootnote)
                     .foregroundStyle(theme.destructive)
             }
         }
-        .id(error)
+        .id(error?.rawValue ?? labelKey)
     }
 
     private func helpText(_ key: String) -> some View {
         Text(strings.t(key))
-            .font(.footnote)
+            .font(.visionFootnote)
             .foregroundStyle(theme.secondaryLabel)
             .fixedSize(horizontal: false, vertical: true)
     }
@@ -330,16 +456,16 @@ struct PlannedPaymentFormSheet: View {
         HStack(alignment: .center, spacing: 12) {
             VStack(alignment: .leading, spacing: 2) {
                 Text(strings.t(labelKey))
-                    .font(.body.weight(.medium))
+                    .font(.visionBody.weight(.medium))
                 helpText(help)
             }
             Spacer(minLength: 0)
             Toggle(strings.t(labelKey), isOn: isOn)
                 .labelsHidden()
                 .toggleStyle(.visionSwitchLabelless)
+                .accessibilityHint(strings.t(help))
                 .disabled(disabled)
         }
         .padding(12)
-        .background(groupBackground)
     }
 }

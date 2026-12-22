@@ -5,13 +5,13 @@ extension TaxProfileSheet {
     var sourcesStep: some View {
         VStack(alignment: .leading, spacing: 18) {
             intro("incomeSources")
-            Text(strings.t(.taxProfileSectionIncomeSourcesNote)).font(.footnote).foregroundStyle(
+            Text(strings.t(.taxProfileSectionIncomeSourcesNote)).font(.visionFootnote).foregroundStyle(
                 theme.secondaryLabel)
             HStack {
                 Text(strings.t(.taxProfileSectionIncomeSourcesCategoriesLabel)).font(.headline)
                 Spacer()
                 Text("\(selectedCategoryIds.count) \(strings.t(.taxProfileSectionIncomeSourcesSelected))").font(
-                    .footnote)
+                    .visionFootnote)
                 if !selectedCategoryIds.isEmpty {
                     Button(strings.t(.commonClear)) { model.edit { $0.set(["taxIncomeCategoryIds"], .array([])) } }
                         .buttonStyle(.vision(.ghost, size: .xs))
@@ -59,48 +59,60 @@ extension TaxProfileSheet {
             $0.decimalValue.map { CategoryID(NSDecimalNumber(decimal: $0).intValue) }
         }
     }
+    // Split into small groups: one ViewBuilder block with about twenty children crashed the
+    // debug build (SIGSEGV copying a Toggle in the parameter-pack buildBlock).
     var exemptionsStep: some View {
         VStack(alignment: .leading, spacing: 18) {
-            intro("exemptions")
-            dependentCount("tax.profile.field.children", key: "children", maximum: 5)
-            if dependent("children") > 0 {
-                dependentCount(
-                    "tax.profile.field.childrenDisabled", key: "childrenDisabled", maximum: dependent("children"),
-                    optionalBadge: true)
-            }
-            dependentCount("tax.profile.field.others", key: "otherPersons", maximum: 3, optionalBadge: true)
-            if dependent("otherPersons") > 0 {
-                dependentCount(
-                    "tax.profile.field.othersDisabled", key: "otherPersonsDisabled", maximum: dependent("otherPersons"),
-                    optionalBadge: true)
-            }
+            Group { dependentsGroup }
             Divider()
-            Text(strings.t(.taxProfileSectionOtherDeductionsTitle)).font(.headline)
-            partnerPicker
-            deduction("personalPensionContributions", eligibility: "pensionEligible")
-            choice(
-                "tax.profile.field.personalPensionContributions", path: partnerPath + ["reductions", "pensionScheme"],
-                values: ["1050", "1350"], prefix: "tax.profile.pensionScheme.",
-                labels: ["1050": "tax.profile.pensionScheme.standard", "1350": "tax.profile.pensionScheme.alternative"])
-            deduction("employeeGroupInsuranceContributions", eligibility: "employeeGroupInsuranceEligible")
-            deduction("lifeInsurancePremiums", eligibility: "lifeInsuranceEligible")
-            deduction("charitableDonations", eligibility: "charitableDonationsEligible")
-            deduction("childcareCosts", eligibility: "childcareEligible")
-            number(
-                "tax.profile.field.childcareEligibleDays", path: partnerPath + ["reductions", "childcareEligibleDays"],
-                integer: true)
-            deduction("domesticHelpCosts", eligibility: "domesticHelpEligible")
-            number(
-                "tax.profile.field.serviceVoucherSpend", path: partnerPath + ["reductions", "serviceVoucherSpend"],
-                optional: true, clampMinimum: 0)
-            Text(strings.t(.taxProfileFieldServiceVoucherSpendDesc)).font(.footnote).foregroundStyle(
-                theme.secondaryLabel)
-            toggle(
-                "tax.profile.flag.serviceVoucherEligible", path: partnerPath + ["reductions", "serviceVoucherEligible"])
-            toggle("tax.profile.field.isolatedParent.label", path: partnerPath + ["isIsolatedParent"])
-            Text(strings.t(.taxProfileFieldIsolatedParentDesc)).font(.footnote).foregroundStyle(
-                theme.secondaryLabel)
+            Group { otherDeductionsHeader }
+            Group { savingsDeductions }
+            Group { householdDeductions }
         }
+    }
+    @ViewBuilder private var dependentsGroup: some View {
+        intro("exemptions")
+        dependentCount("tax.profile.field.children", key: "children", maximum: 5)
+        if dependent("children") > 0 {
+            dependentCount(
+                "tax.profile.field.childrenDisabled", key: "childrenDisabled", maximum: dependent("children"),
+                optionalBadge: true)
+        }
+        dependentCount("tax.profile.field.others", key: "otherPersons", maximum: 3, optionalBadge: true)
+        if dependent("otherPersons") > 0 {
+            dependentCount(
+                "tax.profile.field.othersDisabled", key: "otherPersonsDisabled", maximum: dependent("otherPersons"),
+                optionalBadge: true)
+        }
+    }
+    @ViewBuilder private var otherDeductionsHeader: some View {
+        Text(strings.t(.taxProfileSectionOtherDeductionsTitle)).font(.headline)
+        partnerPicker
+    }
+    @ViewBuilder private var savingsDeductions: some View {
+        deduction("personalPensionContributions", eligibility: "pensionEligible")
+        choice(
+            "tax.profile.pensionScheme.title", path: partnerPath + ["reductions", "pensionScheme"],
+            values: ["1050", "1350"], prefix: "tax.profile.pensionScheme.",
+            labels: ["1050": "tax.profile.pensionScheme.standard", "1350": "tax.profile.pensionScheme.alternative"])
+        deduction("employeeGroupInsuranceContributions", eligibility: "employeeGroupInsuranceEligible")
+        deduction("lifeInsurancePremiums", eligibility: "lifeInsuranceEligible")
+        deduction("charitableDonations", eligibility: "charitableDonationsEligible")
+    }
+    @ViewBuilder private var householdDeductions: some View {
+        deduction("childcareCosts", eligibility: "childcareEligible")
+        number(
+            "tax.profile.field.childcareEligibleDays", path: partnerPath + ["reductions", "childcareEligibleDays"],
+            integer: true)
+        deduction("domesticHelpCosts", eligibility: "domesticHelpEligible")
+        number(
+            "tax.profile.field.serviceVoucherSpend", path: partnerPath + ["reductions", "serviceVoucherSpend"],
+            optional: true, clampMinimum: 0)
+        toggle(
+            "tax.profile.flag.serviceVoucherEligible", path: partnerPath + ["reductions", "serviceVoucherEligible"])
+        toggle("tax.profile.field.isolatedParent.label", path: partnerPath + ["isIsolatedParent"])
+        Text(strings.t(.taxProfileFieldIsolatedParentDesc)).font(.visionFootnote).foregroundStyle(
+            theme.secondaryLabel)
     }
     func deduction(_ fieldName: String, eligibility: String) -> some View {
         VStack(alignment: .leading, spacing: 8) {

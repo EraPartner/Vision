@@ -52,6 +52,14 @@ export interface AccountStatementBalances {
   currency: CurrencyCode;
 }
 
+export interface AccountStatementHistory {
+  account_id: AccountId;
+  balance: MoneyColumn;
+  balance_date: Timestamp;
+  currency: CurrencyCode;
+  id: Generated<number>;
+}
+
 export interface Accounts {
   closed_at: Timestamp | null;
   created_at: Generated<Timestamp>;
@@ -1225,6 +1233,7 @@ export interface Watchlist {
 
 export interface DB {
   account_statement_balances: AccountStatementBalances;
+  account_statement_history: AccountStatementHistory;
   accounts: Accounts;
   adr109_legacy_cleanup_marker: Adr109LegacyCleanupMarker;
   agg_split_outstanding: AggSplitOutstanding;

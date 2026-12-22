@@ -28,6 +28,21 @@ import VisionNativeCore
         return (BackendAccountsService(dependencies: dependencies), file)
     }
 
+    @Test func statementReplacementsKeepDistinctReadingsInWriteOrder() async throws {
+        let (service, file) = try Self.service()
+        defer { try? FileManager.default.removeItem(at: file.deletingLastPathComponent()) }
+        let id = AccountID(rawValue: 1)
+        for (day, value) in [("2025-03-03", 12), ("2025-03-03", 12), ("2025-03-03", 14), ("2025-03-01", 15)] {
+            try await service.setStatementBalance(id: id, currency: .eur, balance: Decimal(value), date: day)
+        }
+        let readings = try await service.statementHistory(id: id, currency: .eur)
+        #expect(readings?.map(\.balance) == [14, 12])
+        let usd = try CurrencyCode(validating: "USD")
+        #expect(try await service.statementHistory(id: id, currency: usd) == [])
+        let current = try await service.accounts(active: "all").first { $0.id == id }
+        #expect(current?.statementBalances?.first?.balance == 15)
+    }
+
     @Test func listsTheAccounts() async throws {
         let (service, file) = try Self.service()
         defer { try? FileManager.default.removeItem(at: file.deletingLastPathComponent()) }

@@ -126,6 +126,30 @@ public final class TransactionsModel {
     public private(set) var needsCategoryCount: Int?
     /// `useAccounts({ active: "all" })`: the Account filter's list.
     public private(set) var allAccounts: [OpenAPI.Account] = []
+
+    /// Pickers may outlive a posting. Read both sides together when the selection changes.
+    public func transferAccounts() async throws -> [OpenAPI.Account] {
+        try await service.allAccounts()
+    }
+
+    public static func transferBalance(_ account: OpenAPI.Account, currency: CurrencyCode) -> Decimal? {
+        guard account.isActive, account.currency == currency, !account.multiCurrencyCash,
+            !AccountKinds.isHoldingsOnly(account), account.balanceIncomplete != true else { return nil }
+        return account.computedBalance
+    }
+    /// An anchor tied on date also depends on bank chronology and the eventual row ID.
+    public static func projectedBalance(
+        _ account: OpenAPI.Account, currency: CurrencyCode, change: Decimal, postingDate: String, today: String
+    ) -> Decimal? {
+        guard !postingDate.isEmpty, postingDate <= today,
+            let balance = transferBalance(account, currency: currency) else { return nil }
+        if let anchor = account.anchorDate {
+            if postingDate == anchor.description { return nil }
+            if postingDate < anchor.description { return balance }
+        }
+        return balance + change
+    }
+
     /// The banner's payee lookup for `recipient_id`.
     public private(set) var bannerRecipient: BannerRecipient = .loading
     /// The Export CSV / Export JSON running.
@@ -135,6 +159,12 @@ public final class TransactionsModel {
 
     /// The row the inspector shows.
     public private(set) var selectedId: TransactionID?
+    /// The row at the top of the scrolled list, kept with the rows so the list reopens where it
+    /// was. Not observed: scrolling must not redraw the screen.
+    @ObservationIgnored public var scrollAnchor: TransactionID?
+    /// The selected row and top row when the screen was left, copied before its view tears
+    /// down (which clears both), and restored when it is shown again with the same rows (#64).
+    @ObservationIgnored public private(set) var returnPlace: (selected: TransactionID?, top: TransactionID?)?
     /// The inspector of the selected row.
     public private(set) var inspector: TransactionInspectorModel?
     /// The row focus returns to after the inspector or Quick Look closes; a row gaining focus
@@ -286,6 +316,9 @@ public final class TransactionsModel {
         if let id = next.selection {
             select(id)
             next.selection = nil
+            returnPlace = nil
+        } else if let place = returnPlace, let id = place.selected, selectedId == nil, row(id) != nil {
+            select(id)
         }
         if consumesIntent { shell.replace(with: .transactions(next)) }
         await load(currentQuery())
@@ -349,6 +382,10 @@ public final class TransactionsModel {
 
     /// The banner's clear: every filter goes, the sort stays.
     public func clearFilters() {
+        columnFilters.removeAll()
+        searchText = ""
+        search = ""
+        lastSearchParam = nil
         shell?.navigate(to: .transactions((state ?? Destination.Transactions()).clearingFilters))
     }
 
@@ -421,7 +458,7 @@ public final class TransactionsModel {
         await load(currentQuery())
     }
 
-    /// Clear all: the search, the column filters and the sort; URL filters stay.
+    /// Reset table: the search, the column filters and the sort go. URL filters stay.
     public func clearAll() async {
         columnFilters.removeAll()
         searchText = ""
@@ -436,7 +473,7 @@ public final class TransactionsModel {
         }
     }
 
-    /// Clear all shows with a search, a column filter or a sort.
+    /// Reset table shows with a search, a column filter or a sort.
     public var canClearAll: Bool { !searchText.isEmpty || !columnFilters.isEmpty || sort != nil }
 
     /// View › Show excluded.
@@ -525,6 +562,7 @@ public final class TransactionsModel {
     /// The screen was left: the rows go after `releaseDelay` unless it is shown again first.
     /// Coming back later shows the loading state, as the rows would refetch anyway once stale.
     public func didLeavePage() {
+        returnPlace = (selectedId, scrollAnchor)
         releaseTask?.cancel()
         let delay = releaseDelay
         releaseTask = Task { [weak self] in
@@ -544,6 +582,7 @@ public final class TransactionsModel {
         loadedOffset = 0
         fetchedAt = nil
         visibleCache = nil
+        returnPlace = nil
         MemoryRelief.shared.request(force: true)
     }
 
@@ -875,7 +914,19 @@ public final class TransactionsModel {
             toggleQuickLook(id)
             return nil
         case .close:
-            guard selectedId != nil else { return nil }
+            if splitForm != nil {
+                dismissSplit()
+                return nil
+            }
+            guard let inspector, !inspector.isSaving, !inspector.savingRule else { return nil }
+            if inspector.editingField != nil {
+                inspector.cancelEdit()
+                return nil
+            }
+            if inspector.rulePayee != nil {
+                inspector.rulePayee = nil
+                return nil
+            }
             closeInspector()
             return nil
         }
@@ -1437,6 +1488,8 @@ public final class TransactionsModel {
         bulkConfirmation = nil
         bulkDrafts = TransactionBulkDrafts()
         selectedId = nil
+        // `returnPlace`, copied when the page was left, survives the view going away (#64).
+        scrollAnchor = nil
         inspector = nil
         focusRequest = nil
         selection.clear()

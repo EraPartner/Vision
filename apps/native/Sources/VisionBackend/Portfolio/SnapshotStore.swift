@@ -1,4 +1,5 @@
 import Foundation
+import VisionNativeCore
 
 extension SnapshotBuilder {
     /// `BATCH_SIZE`: rows per upsert statement.

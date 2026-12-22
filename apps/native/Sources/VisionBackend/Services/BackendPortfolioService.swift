@@ -65,6 +65,36 @@ public struct BackendPortfolioService: Sendable, PortfolioService, PortfolioEdit
         }
     }
 
+    public func portfolioOpenLots(id: InvestmentID) async throws -> [PortfolioOpenLot]? {
+        try await call { session -> [PortfolioOpenLot]? in
+            let today = session.today()
+            var events = try PortfolioSummaryService.mathRows(session, activeOnly: false, investment: id)
+                .filter { $0.date <= today }.map(PortfolioSummaryService.txn)
+            // The portfolio summary pools partially assigned positions. Do not assign their
+            // remaining units to a broker or invent an allocation for unresolved transfers.
+            if !PortfolioCore.areLotsFullyAssigned(events) {
+                guard !events.contains(where: { PortfolioCustody.custodyEventTypes.contains($0.type) }) else { return nil }
+                for index in events.indices { events[index].accountId = nil }
+            }
+            let replay = try PortfolioCustody.projectAssetTransferPartitions(
+                events, method: PortfolioSummaryService.costBasisMethod(session), includeOpenLots: true)
+            var remaining: [PortfolioOpenLot] = []
+            for entry in replay.openLots {
+                guard let units = Decimal(string: entry.lot.units.description, locale: Locale(identifier: "en_US_POSIX"))
+                else { return nil }
+                let account: AccountID?
+                if let key = entry.account {
+                    guard let number = Int(exactly: key) else { return nil }
+                    account = AccountID(number)
+                } else {
+                    account = nil
+                }
+                remaining.append(PortfolioOpenLot(accountId: account, acquiredDate: entry.lot.acquiredDate, units: units))
+            }
+            return remaining
+        }
+    }
+
     public func portfolioAccounts() async throws -> [OpenAPI.Account] {
         try await call { session in
             let page = try AccountsArea.list(session, active: QueryInput.activeOrAll("all"), page: nil)

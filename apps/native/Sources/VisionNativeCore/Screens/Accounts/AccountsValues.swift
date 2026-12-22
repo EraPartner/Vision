@@ -313,6 +313,7 @@ public struct BrokerAccountMetrics: Equatable, Sendable {
 public struct AccountDrift: Equatable, Sendable {
     /// "{amount} off your statement", with " · statement of {date}" when a date exists.
     public let label: String
+    public let amountLabel: String
     /// The statement is older than `staleDays`: warning tone instead of destructive.
     public let stale: Bool
     /// `accounts.driftTooltip` or `accounts.driftStaleTooltip`.
@@ -322,8 +323,9 @@ public struct AccountDrift: Equatable, Sendable {
     /// `STALE_STATEMENT_DAYS`.
     public static let staleDays = 45
 
-    public init(label: String, stale: Bool, tooltipKey: String, statementDate: String?) {
+    public init(label: String, stale: Bool, tooltipKey: String, statementDate: String?, amountLabel: String? = nil) {
         self.label = label
+        self.amountLabel = amountLabel ?? label
         self.stale = stale
         self.tooltipKey = tooltipKey
         self.statementDate = statementDate
@@ -357,7 +359,7 @@ public struct AccountDrift: Equatable, Sendable {
         } ?? base
         return AccountDrift(
             label: label, stale: stale, tooltipKey: stale ? "accounts.driftStaleTooltip" : "accounts.driftTooltip",
-            statementDate: date)
+            statementDate: date, amountLabel: base)
     }
 }
 
@@ -370,10 +372,15 @@ public enum AccountProvenance {
     {
         guard let count = account.postAnchorCount else { return nil }
         if let anchor = account.anchorDate {
+            if count == 0 {
+                let date = VisionFormat.appDate(anchor, format: settings.dateFormat)
+                return strings.t(.accountsProvenanceStatement, ["date": date])
+            }
             return strings.tc(
                 "accounts.provenance.anchored", count,
                 ["date": VisionFormat.appDate(anchor, format: settings.dateFormat)])
         }
+        guard count > 0 else { return nil }
         return strings.tc("accounts.provenance.sum", count)
     }
 }

@@ -58,6 +58,7 @@ public protocol HomeService: Sendable {
     /// `usePlannedTotals(currency)`: rest-of-month incoming and outgoing, converted on the
     /// server (ADR-216). `nil` when a service has no totals.
     func homePlannedTotals(currency: CurrencyCode) async throws -> OpenAPI.PlannedTotals?
+    func homeCalculation(currency: CurrencyCode) async throws -> PlannedCalculation?
     /// `useAccountTotals(currency)`: per-account converted balances (the Accounts list order).
     /// `nil` when a service has no totals.
     func homeAccountTotals(currency: CurrencyCode) async throws -> OpenAPI.AccountTotals?
@@ -70,6 +71,9 @@ public protocol HomeService: Sendable {
 }
 
 extension HomeService {
+    public func homeCalculation(currency: CurrencyCode) async throws -> PlannedCalculation? {
+        try await homePlannedTotals(currency: currency).map { PlannedCalculation(totals: $0) }
+    }
     public func homeMatches() async throws -> HomeMatches {
         HomeMatches(count: try await homeMatchCount(), payees: [])
     }

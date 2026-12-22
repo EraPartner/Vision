@@ -4,6 +4,7 @@ import VisionNativeCore
 /// The Import & export notices (one notice stack for `/import` and its review page): up to
 /// three stacked, newest at the bottom; a notice with an action opens its route.
 struct ImportNoticeStack: View {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     let center: ImportNoticeCenter
     let strings: any Localizing
     let open: (String) -> Void
@@ -24,7 +25,7 @@ struct ImportNoticeStack: View {
             }
         }
         .padding(.bottom, 20)
-        .animation(.snappy, value: center.notices)
+        .animation(reduceMotion ? nil : .snappy, value: center.notices)
     }
 }
 
@@ -67,6 +68,7 @@ struct MultiSelectPicker: View {
 /// categories, the note) and Export CSV / Export JSON, which fetch the file and then ask
 /// where to save it.
 struct ImportExportCard: View {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     let model: TransactionExportModel
     let settings: NativeAppSettings
     let strings: any Localizing
@@ -89,7 +91,7 @@ struct ImportExportCard: View {
                     .font(.visionCardTitle)
                     .accessibilityAddTraits(.isHeader)
                     Text(strings.t(.importPageCsvExportDesc))
-                        .font(.body)
+                        .font(.visionBody)
                         .foregroundStyle(theme.secondaryLabel)
                         .fixedSize(horizontal: false, vertical: true)
                 }
@@ -143,7 +145,7 @@ struct ImportExportCard: View {
                     }
                 }
             }
-            .animation(.snappy, value: model.showsFilters)
+            .animation(reduceMotion ? nil : .snappy, value: model.showsFilters)
         }
     }
 
@@ -178,7 +180,7 @@ struct ImportExportCard: View {
                 }
             }
             Text(strings.t(.importPageExportNote))
-                .font(.footnote)
+                .font(.visionFootnote)
                 .foregroundStyle(theme.secondaryLabel)
         }
         .padding(16)
@@ -214,6 +216,7 @@ struct ImportExportCard: View {
 /// The collapsible Setup and reference card: Payees from CSV, Categories from CSV and
 /// Supported banks behind the chevron.
 struct ImportSetupReferenceCard: View {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     let model: ImportsModel
     let strings: any Localizing
     @Environment(\.visionTheme) var theme
@@ -227,13 +230,13 @@ struct ImportSetupReferenceCard: View {
                             .font(Font.visionTitle3)
                             .accessibilityAddTraits(.isHeader)
                         Text(strings.t(.importPageSetupReferenceDesc))
-                            .font(.body)
+                            .font(.visionBody)
                             .foregroundStyle(theme.secondaryLabel)
                             .fixedSize(horizontal: false, vertical: true)
                     }
                     Spacer(minLength: 0)
                     Button {
-                        withAnimation(.snappy) { model.toggleSetupReference() }
+                        withAnimation(reduceMotion ? nil : .snappy) { model.toggleSetupReference() }
                     } label: {
                         Image(systemName: "chevron.down")
                             .rotationEffect(.degrees(model.isSetupReferenceExpanded ? 180 : 0))
@@ -266,7 +269,7 @@ struct SimpleCSVImportCard: View {
         GridItem(.flexible(), spacing: 12, alignment: .top), GridItem(.flexible(), spacing: 12, alignment: .top),
     ]
 
-    private var symbol: String {
+    fileprivate var symbol: String {
         switch model.kind {
         case .recipients: return "person.2"
         case .categories: return "tag"
@@ -285,7 +288,7 @@ struct SimpleCSVImportCard: View {
                     .font(.visionCardTitle)
                     .accessibilityAddTraits(.isHeader)
                     Text(strings.t(model.kind.descriptionKey))
-                        .font(.body)
+                        .font(.visionBody)
                         .foregroundStyle(theme.secondaryLabel)
                         .fixedSize(horizontal: false, vertical: true)
                 }
@@ -327,7 +330,7 @@ struct SimpleCSVImportCard: View {
                                     "errors": String(result.errors),
                                 ]))
                     }
-                    .font(.callout)
+                    .font(.visionCallout)
                     .foregroundStyle(theme.success)
                     .padding(12)
                     .frame(maxWidth: .infinity, alignment: .leading)
@@ -341,30 +344,54 @@ struct SimpleCSVImportCard: View {
                             strings.t(.importPageBankAccountErrors, ["n": String(result.bankAccountErrors)]),
                             systemImage: "exclamationmark.triangle.fill"
                         )
-                        .font(.callout)
+                        .font(.visionCallout)
                         .foregroundStyle(theme.warning)
                     }
                 }
-                Button {
-                    Task { await model.startImport(strings: strings) }
-                } label: {
-                    Group {
-                        if model.isImporting {
-                            HStack(spacing: 6) {
-                                ProgressView().controlSize(.small)
-                                Text(strings.t(model.kind.importingKey))
-                            }
-                        } else {
-                            Label(strings.t(model.kind.importKey), systemImage: symbol)
-                        }
+                // The transaction import's footer pattern: the hint on the left and a trailing
+                // button of the default size, not a full-width one (#56). In the narrow side
+                // column the hint moves above the button, which keeps its whole label.
+                ViewThatFits(in: .horizontal) {
+                    HStack(spacing: 12) {
+                        importHint.frame(maxWidth: .infinity, alignment: .leading)
+                        importButton
                     }
-                    .frame(maxWidth: .infinity)
+                    VStack(alignment: .trailing, spacing: 8) {
+                        importHint.frame(maxWidth: .infinity, alignment: .leading)
+                        importButton
+                    }
                 }
-                .buttonStyle(.visionPrimary)
-                .controlSize(.large)
-                .disabled(!model.canImport)
             }
         }
+    }
+}
+
+extension SimpleCSVImportCard {
+    @ViewBuilder fileprivate var importHint: some View {
+        if !model.canImport && !model.isImporting {
+            Text(strings.t(.importPageHintFile))
+                .font(.visionFootnote)
+                .foregroundStyle(theme.secondaryLabel)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+    }
+
+    fileprivate var importButton: some View {
+        Button {
+            Task { await model.startImport(strings: strings) }
+        } label: {
+            if model.isImporting {
+                HStack(spacing: 6) {
+                    ProgressView().controlSize(.small)
+                    Text(strings.t(model.kind.importingKey))
+                }
+            } else {
+                Label(strings.t(model.kind.importKey), systemImage: symbol)
+            }
+        }
+        .buttonStyle(.visionPrimary)
+        .fixedSize()
+        .disabled(!model.canImport)
     }
 }
 
@@ -386,7 +413,7 @@ struct SupportedBanksCard: View {
                         ProgressView().controlSize(.mini)
                         Text(strings.t(.importPageSupportedLoading))
                     }
-                    .font(.caption.weight(.medium))
+                    .font(.visionCaption.weight(.medium))
                     .padding(.horizontal, 8)
                     .padding(.vertical, 2)
                     .background(Capsule().fill(theme.foreground.opacity(0.06)))
@@ -399,11 +426,11 @@ struct SupportedBanksCard: View {
                     }
                 } else {
                     Text(strings.t(.importPageNoSupportedParsers))
-                        .font(.footnote)
+                        .font(.visionFootnote)
                         .foregroundStyle(theme.secondaryLabel)
                 }
                 Text(strings.t(.importPageNoSupportedBank))
-                    .font(.footnote)
+                    .font(.visionFootnote)
                     .foregroundStyle(theme.secondaryLabel)
             }
         }

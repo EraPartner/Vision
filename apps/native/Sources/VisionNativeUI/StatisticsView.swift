@@ -102,7 +102,7 @@ public struct StatisticsView: View {
                             VisionSegmentOption(
                                 value: StatisticsWindow.all, title: strings.t(.statsPageWindowAllTime)),
                         ]
-                    ).accessibilityLabel(strings.t(.statsPageWindowLabel)).fixedSize()
+                    ).accessibilityLabel(strings.t(.statsPageWindowLabel))
                     Menu {
                         if model.hasData {
                             Button(strings.t(.statsPageMenuExportPdf)) { shell.openStatisticsReport() }
@@ -128,7 +128,7 @@ public struct StatisticsView: View {
                     // The monthly summary covers every transaction of the window (ADR-216).
                     if let unconverted = model.unfiltered?.monthly.unconvertedCount, unconverted > 0 {
                         Text(strings.tc("common.fxUnavailableTransactions", unconverted))
-                            .font(.footnote).foregroundStyle(theme.warning)
+                            .font(.visionFootnote).foregroundStyle(theme.warning)
                     }
                     // `<Tabs className="space-y-4">`: the tab bar sits 16 pt above its content.
                     LazyVStack(alignment: .leading, spacing: 16) {
@@ -139,12 +139,13 @@ public struct StatisticsView: View {
                                     model.selectTab(value)
                                     shell.replace(with: .statistics(tab: value, window: model.window))
                                 }),
-                            values: StatisticsTab.allCases, title: { strings.t($0.labelKey) }
-                        ).accessibilityLabel(strings.t(.statsPageTitle)).fixedSize()
+                            values: StatisticsTab.allCases, title: { strings.t($0.labelKey) }, compact: windowWidth < 1000
+                        ).accessibilityLabel(strings.t(.statsPageTitle))
+                        VisionListDivider()
                         content
                     }
                 }
-            }.padding(VisionPageLayout.padding).frame(maxWidth: .infinity, alignment: .leading)
+            }.visionPageContent()
         }
         .insightsWindowWidth($windowWidth)
         .task(id: DestinationURL.encode(shell.destination) + currency.rawValue + String(shell.settingsRevision)) {
@@ -201,17 +202,29 @@ public struct StatisticsView: View {
     private func money(_ value: Decimal) -> String {
         MoneyText.text(value, currency: currency, settings: settings, signed: false)
     }
+    /// Overview charts use a month identifier rather than an index because exclusions
+    /// can remove different months from each series.
+    private func selection(for key: String) -> Binding<String?> {
+        let selectionKey = key == "netTrend" || key == "rhythm" ? "monthly" : key
+        if isPrinting { return .constant(model.printLocalState.selection[selectionKey]) }
+        return Binding(
+            get: { model.printLocalState.selection[selectionKey] },
+            set: { model.printLocalState.selection[selectionKey] = $0 })
+    }
+
     private func chart(
         _ series: [InsightChartSeries], key: String, bars: Bool = false, areas: Bool = false,
-        rangeComparison: Bool = false, legend: ChartLegendPlacement? = nil
+        rangeComparison: Bool = false, legend: ChartLegendPlacement? = nil, colors: [String: Color] = [:],
+        periodLabels: [String: String] = [:]
     ) -> some View {
         InsightTimelineChart(
             series: series, currency: currency, settings: settings, title: strings.t(.statsPageTitle),
-            bars: bars, areas: areas, stackedAreas: false, rangeComparison: rangeComparison, legend: legend,
-            selection: isPrinting
-                ? .constant(model.printLocalState.selection[key])
-                : Binding(
-                    get: { model.printLocalState.selection[key] }, set: { model.printLocalState.selection[key] = $0 }),
+            bars: bars, areas: areas, stackedAreas: false, rangeComparison: rangeComparison,
+            customColors: colors,
+            formatPeriod: periodLabels.isEmpty ? nil : { periodLabels[$0] ?? $0 },
+            formatTick: periodLabels.isEmpty ? nil : { periodLabels[$0] == nil ? $0 : $0 + "*" },
+            legend: legend,
+            selection: selection(for: key),
             rangeStart: isPrinting
                 ? .constant(model.printLocalState.rangeStart[key])
                 : Binding(
@@ -279,12 +292,10 @@ public struct StatisticsView: View {
         StatisticsRhythmCard(
             snapshot: snapshot, currentPeriod: model.currentPeriod, currency: currency, settings: settings,
             strings: strings, isPrinting: isPrinting,
-            selection: isPrinting
-                ? .constant(model.printLocalState.selection["rhythm"])
-                : Binding(
-                    get: { model.printLocalState.selection["rhythm"] },
-                    set: { model.printLocalState.selection["rhythm"] = $0 }),
-            periodLabel: periodLabel)
+            selection: selection(for: "rhythm"), periodLabel: periodLabel,
+            openMonth: { month in
+                shell.navigate(to: InsightsRoutes.drill(month: month, label: periodLabel(month.id)))
+            })
     }
     private func monthlySeries(_ snapshot: StatisticsSnapshot?, average: Bool) -> [InsightChartSeries] {
         let months = snapshot?.monthly.orderedMonths ?? []
@@ -315,20 +326,35 @@ public struct StatisticsView: View {
 
     /// CategoriesTab: the donut and the trend chart side by side from `lg`, the pivot below.
     private var categories: some View {
-        VStack(alignment: .leading, spacing: VisionPageLayout.spacing) {
+        let ring = categoryPieRows
+        let trends = categoryTrendRows
+        let slots = CategoryColorSlots.chartSlots(ring: ring, trends: trends)
+        let palette = CategoryColorSlots.listPalette(
+            ring: model.isVisible("categoryPie") ? ring : [],
+            trends: model.isVisible("categoryTrend") ? trends : [], slots: slots)
+        return VStack(alignment: .leading, spacing: VisionPageLayout.spacing) {
             if isLarge {
-                InsightsColumns(weights: [1, 1], stretch: true) { categoryCards }
+                InsightsColumns(weights: [1, 1], stretch: true) {
+                    categoryCards(ring: ring, trends: trends, slots: slots)
+                }
             } else {
-                VStack(alignment: .leading, spacing: VisionPageLayout.spacing) { categoryCards }
+                VStack(alignment: .leading, spacing: VisionPageLayout.spacing) {
+                    categoryCards(ring: ring, trends: trends, slots: slots)
+                }
             }
             if includesPivot, model.isVisible("pivotTable") { pivot }
         }
+        .onChange(of: palette, initial: true) { _, value in
+            if !isPrinting { model.categoryListPalette = value }
+        }
     }
-    @ViewBuilder private var categoryCards: some View {
-        if includes(.categoryPie), model.isVisible("categoryPie") { categoryPieCard }
-        if includes(.categoryTrend), model.isVisible("categoryTrend") { categoryTrendCard }
+    @ViewBuilder private func categoryCards(
+        ring: [StatisticsCategory], trends: [StatisticsCategory], slots: [String: CategoryColorSlots.Slot]
+    ) -> some View {
+        if includes(.categoryPie), model.isVisible("categoryPie") { categoryPieCard(rows: ring, slots: slots) }
+        if includes(.categoryTrend), model.isVisible("categoryTrend") { categoryTrendCard(rows: trends, slots: slots) }
     }
-    private var categoryPieCard: some View {
+    private func categoryPieCard(rows: [StatisticsCategory], slots: [String: CategoryColorSlots.Slot]) -> some View {
         cardWithControls(
             "statsPage.chart.categoryPieTitle", subtitle: strings.t(.statsPageChartCategoryPieDesc),
             graph: "categoryPie", fillsHeight: true
@@ -343,36 +369,44 @@ public struct StatisticsView: View {
                     yearPicker(Binding(get: { model.categoryYear }, set: { model.categoryYear = $0 }))
                 }
             }
-            let snapshot = model.data(for: "categoryPie")
-            let periods = snapshot?.periods.filter { period in
-                model.categoryYear.map { year in period.hasPrefix(String(year) + "-") } ?? true
-            }
             StatisticsCategoryDonut(
-                rows: Array(
-                    (snapshot?.categories(metric: .expense, periods: periods.map(Set.init)) ?? []).filter {
-                        $0.total > 0
-                    }.prefix(10)),
+                rows: rows, slots: slots,
                 settings: settings, currency: currency, strings: strings,
                 initialSelection: model.printLocalState.selection["categoryPie"],
                 onSelectionChange: { if !isPrinting { model.printLocalState.selection["categoryPie"] = $0 } })
         }
     }
-    private var categoryTrendCard: some View {
+    private func categoryTrendCard(rows: [StatisticsCategory], slots: [String: CategoryColorSlots.Slot]) -> some View {
         card(
             "statsPage.chart.categoryTrendTitle", subtitle: strings.t(.statsPageChartCategoryTrendDesc),
             graph: "categoryTrend", fillsHeight: true
         ) {
             let snapshot = model.data(for: "categoryTrend")
-            let rows = Array((snapshot?.categories(metric: .expense) ?? []).filter { $0.total > 0 }.prefix(5))
             chart(
                 rows.map { row in
                     InsightChartSeries(
-                        id: row.id, label: row.name,
+                        id: row.id, label: CategoryPathText.display(row.name),
                         points: (snapshot?.periods ?? []).map {
                             InsightChartPoint(key: $0, value: row.values[$0] ?? 0)
                         })
-                }, key: "categoryTrend", legend: .hidden)
+                }, key: "categoryTrend", legend: .bottomLeading,
+                colors: slots.mapValues { StatisticsCategoryDonut.color($0, theme: theme) })
         }
+    }
+    /// The donut's slices: the ten largest expense categories of the chosen year.
+    private var categoryPieRows: [StatisticsCategory] {
+        let snapshot = model.data(for: "categoryPie")
+        let periods = snapshot?.periods.filter { period in
+            model.categoryYear.map { year in period.hasPrefix(String(year) + "-") } ?? true
+        }
+        return Array(
+            (snapshot?.categories(metric: .expense, periods: periods.map(Set.init)) ?? []).filter {
+                $0.total > 0
+            }.prefix(10))
+    }
+    private var categoryTrendRows: [StatisticsCategory] {
+        let snapshot = model.data(for: "categoryTrend")
+        return Array((snapshot?.categories(metric: .expense) ?? []).filter { $0.total > 0 }.prefix(5))
     }
 
     /// CategoryPivotTable: the metric and year selects, Collapse all and the exclusion toggle in
@@ -381,8 +415,13 @@ public struct StatisticsView: View {
         cardWithControls(
             "statsPage.pivotTitle", subtitle: strings.t(.statsPagePivotDesc), graph: "pivotTable"
         ) {
-            if !isPrinting { pivotControls }
         } content: {
+            if !isPrinting {
+                ViewThatFits(in: .horizontal) {
+                    HStack(spacing: 8) { pivotControls }.fixedSize(horizontal: true, vertical: false)
+                    VStack(alignment: .leading, spacing: 8) { pivotControls }
+                }
+            }
             pivotBody
         }
     }
@@ -392,8 +431,8 @@ public struct StatisticsView: View {
             options: StatisticsMetric.allCases.map {
                 VisionSelectOption(value: $0, title: strings.t("statsPage.pivot.metric.\($0.rawValue)"))
             }, accessibilityLabel: strings.t(.statsPagePivotMetric)
-        ).frame(width: 150)
-        yearPicker(Binding(get: { model.pivotYear }, set: { model.pivotYear = $0 }), width: 120)
+        ).fixedSize(horizontal: true, vertical: false).frame(minWidth: 170, alignment: .leading)
+        yearPicker(Binding(get: { model.pivotYear }, set: { model.pivotYear = $0 }), width: 140)
         if !model.pivotExpandableGroupIds.isEmpty {
             Button(
                 strings.t(model.pivotAllCollapsed ? "statsPage.pivot.expandAll" : "statsPage.pivot.collapseAll")
@@ -411,7 +450,7 @@ public struct StatisticsView: View {
             Text(
                 strings.t("statsPage.pivot.metric.\(model.categoryMetric.rawValue)") + " \u{00B7} "
                     + (model.pivotYear.map(String.init) ?? strings.t(.statsPageAllYears)))
-            Text(pivotRangeText).font(.caption)
+            Text(pivotRangeText).font(.visionCaption)
             printPivotGrid
         } else {
             if model.pivotPageCount > 1 { pivotPager }
@@ -420,29 +459,38 @@ public struct StatisticsView: View {
     }
     /// `‹ Previous · range · Next ›`, right-aligned above the table.
     private var pivotPager: some View {
+        ViewThatFits(in: .horizontal) {
+            pivotNavigation(compact: false).fixedSize(horizontal: true, vertical: false)
+            pivotNavigation(compact: true)
+        }
+        .frame(maxWidth: .infinity, alignment: .trailing)
+    }
+
+    private func pivotNavigation(compact: Bool) -> some View {
         HStack(spacing: 8) {
-            Spacer(minLength: 0)
             Button {
                 model.pivotPage += 1
             } label: {
                 HStack(spacing: 4) {
                     Image(systemName: "chevron.left").font(.system(size: 11, weight: .semibold))
                         .accessibilityHidden(true)
-                    Text(strings.t(.commonPrevious))
+                    if !compact { Text(strings.t(.commonPrevious)) }
                 }
             }
+            .accessibilityLabel(strings.t(.commonPrevious))
             .buttonStyle(.vision(.outline, size: .sm)).disabled(!model.pivotHasPrevious)
-            Text(pivotRangeText).font(.footnote).monospacedDigit().foregroundStyle(theme.secondaryLabel)
-                .frame(minWidth: 128)
+            Text(pivotRangeText).font(.visionFootnote).monospacedDigit().foregroundStyle(theme.secondaryLabel)
+                .multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true)
             Button {
                 model.pivotPage = max(0, model.pivotPage - 1)
             } label: {
                 HStack(spacing: 4) {
-                    Text(strings.t(.commonNext))
+                    if !compact { Text(strings.t(.commonNext)) }
                     Image(systemName: "chevron.right").font(.system(size: 11, weight: .semibold))
                         .accessibilityHidden(true)
                 }
             }
+            .accessibilityLabel(strings.t(.commonNext))
             .buttonStyle(.vision(.outline, size: .sm)).disabled(model.pivotPage == 0)
         }
     }
@@ -476,7 +524,7 @@ public struct StatisticsView: View {
     private var pivotLabelColumn: some View {
         VStack(alignment: .leading, spacing: 0) {
             pivotRowChrome(.header) {
-                Text(strings.t(.statsPageCategory)).font(.footnote.weight(.medium))
+                Text(strings.t(.statsPageCategory)).font(.visionFootnote.weight(.medium))
                     .foregroundStyle(theme.secondaryLabel)
                     .padding(.horizontal, 12).frame(width: pivotLabelWidth, alignment: .leading)
             }
@@ -488,7 +536,7 @@ public struct StatisticsView: View {
                 if group.isExpandable, model.isGroupExpanded(group.id) {
                     ForEach(group.children) { child in
                         pivotRowChrome(.child) {
-                            Text(child.name).lineLimit(1)
+                            Text(CategoryPathText.display(child.name)).lineLimit(1)
                                 .foregroundStyle(Color(token: theme.palette.mutedForeground))
                                 .padding(.leading, CGFloat(child.path.count) * 20 + 8)
                                 .frame(width: pivotLabelWidth, alignment: .leading)
@@ -511,7 +559,7 @@ public struct StatisticsView: View {
                     Image(systemName: model.isGroupExpanded(group.id) ? "chevron.down" : "chevron.right")
                         .font(.system(size: 11, weight: .semibold)).frame(width: 16)
                         .accessibilityHidden(true)
-                    Text(group.name).lineLimit(1)
+                    Text(CategoryPathText.display(group.name)).lineLimit(1)
                 }
                 .contentShape(Rectangle())
             }
@@ -519,9 +567,9 @@ public struct StatisticsView: View {
             .accessibilityLabel(
                 strings.t(
                     model.isGroupExpanded(group.id) ? "statsPage.pivot.collapseGroup" : "statsPage.pivot.expandGroup",
-                    ["name": group.name]))
+                    ["name": CategoryPathText.display(group.name)]))
         } else {
-            Text(group.name).lineLimit(1).padding(.leading, 20)
+            Text(CategoryPathText.display(group.name)).lineLimit(1).padding(.leading, 20)
         }
     }
     private var pivotValueColumns: some View {
@@ -535,19 +583,19 @@ public struct StatisticsView: View {
                     }
                     Text(strings.t(.statsPageTotal)).padding(.horizontal, 12)
                         .frame(width: pivotColumnWidth, alignment: .trailing)
-                }.font(.footnote.weight(.medium))
+                }.font(.visionFootnote.weight(.medium))
             }
             ForEach(model.pivotGroups) { group in
                 pivotRowChrome(.group) {
                     pivotRow(
-                        values: group.values, ids: group.categoryIds, name: group.name,
+                        values: group.values, ids: group.categoryIds, name: CategoryPathText.display(group.name),
                         uncategorised: group.categoryIds.isEmpty
                     ).font(.headline)
                 }
                 if group.isExpandable, model.isGroupExpanded(group.id) {
                     ForEach(group.children) { child in
                         pivotRowChrome(.child) {
-                            pivotRow(values: child.values, ids: child.categoryIds, name: child.name)
+                            pivotRow(values: child.values, ids: child.categoryIds, name: CategoryPathText.display(child.name))
                         }
                     }
                 }
@@ -575,13 +623,13 @@ public struct StatisticsView: View {
                 }
                 Text(strings.t(.statsPageTotal)).frame(width: pivotColumnWidth)
                     .fixedSize(horizontal: false, vertical: true)
-            }.font(.caption.weight(.semibold))
+            }.font(.visionCaption.weight(.semibold))
             ForEach(model.pivotGroups) { group in
-                printPivotRow(name: group.name, values: group.values).fontWeight(.semibold)
+                printPivotRow(name: CategoryPathText.display(group.name), values: group.values).fontWeight(.semibold)
                 if group.isExpandable, model.isGroupExpanded(group.id) {
                     ForEach(group.children) { child in
                         printPivotRow(
-                            name: child.name, values: child.values,
+                            name: CategoryPathText.display(child.name), values: child.values,
                             indentation: CGFloat(max(1, child.path.count - 1)) * 10)
                     }
                 }
@@ -734,54 +782,72 @@ public struct StatisticsView: View {
                 let top10 = Array(data.topMerchants.prefix(10))
                 let total = top10.reduce(Decimal(0)) { $0 + $1.totalSpend }
                 let transactions = top10.reduce(0) { $0 + $1.transactionCount }
-                HStack(alignment: .top, spacing: 16) {
-                    StatisticsStatCard(title: strings.t(.insightsTopRecipient), symbol: "storefront") {
-                        Text(top10.first?.name ?? "\u{2014}").lineLimit(1).truncationMode(.tail)
-                    } subtitle: {
-                        if let first = top10.first {
-                            MoneyText(
-                                amount: first.totalSpend, currency: currency, settings: settings, signed: false,
-                                colored: false)
-                        } else {
-                            Text(strings.t(.insightsNoDataFallback))
-                        }
+                // Three across while each keeps 180 pt; narrower, they stack instead of cutting
+                // the payee and the totals to "KBC W…" and "67.622,…" (#17).
+                ViewThatFits(in: .horizontal) {
+                    HStack(alignment: .top, spacing: 16) {
+                        recipientStats(top10: top10, total: total, transactions: transactions, minWidth: 180)
                     }
-                    StatisticsStatCard(title: strings.t(.insightsTop10Total), symbol: "banknote") {
-                        MoneyText(amount: total, currency: currency, settings: settings, signed: false, colored: false)
-                    } subtitle: {
-                        Text("\(transactions) " + strings.t(.insightsTransactionCount).lowercased())
-                    }
-                    StatisticsStatCard(title: strings.t(.insightsAvgTransaction), symbol: "number") {
-                        MoneyText(
-                            amount: transactions > 0 ? total / Decimal(transactions) : 0, currency: currency,
-                            settings: settings, signed: false, colored: false)
-                    } subtitle: {
-                        Text(strings.t(.insightsAcrossTop10))
+                    VStack(alignment: .leading, spacing: 12) {
+                        recipientStats(top10: top10, total: total, transactions: transactions, minWidth: nil)
                     }
                 }
             }
-            if model.isVisible("topRecipients") {
-                cardWithControls(
-                    "statsPage.chart.topRecipientsTitle", subtitle: strings.t(.statsPageChartTopRecipientsDesc),
-                    graph: "topRecipients"
-                ) {
-                    if !isPrinting {
+            recipientCharts
+        }
+    }
+    @ViewBuilder private func recipientStats(
+        top10: [StatisticsRecipientInsights.Merchant], total: Decimal, transactions: Int, minWidth: CGFloat?
+    ) -> some View {
+        StatisticsStatCard(title: strings.t(.insightsTopRecipient), symbol: "storefront") {
+            Text(top10.first?.name ?? "\u{2014}").lineLimit(1).truncationMode(.tail)
+        } subtitle: {
+            if let first = top10.first {
+                MoneyText(
+                    amount: first.totalSpend, currency: currency, settings: settings, signed: false,
+                    colored: false)
+            } else {
+                Text(strings.t(.insightsNoDataFallback))
+            }
+        }
+        .frame(minWidth: minWidth)
+        StatisticsStatCard(title: strings.t(.insightsTop10Total, ["count": String(top10.count)]), symbol: "banknote") {
+            MoneyText(amount: total, currency: currency, settings: settings, signed: false, colored: false)
+        } subtitle: {
+            Text("\(transactions) " + strings.t(.insightsTransactionCount).lowercased())
+        }
+        .frame(minWidth: minWidth)
+        StatisticsStatCard(title: strings.t(.insightsAvgTransaction), symbol: "number") {
+            MoneyText(
+                amount: transactions > 0 ? total / Decimal(transactions) : 0, currency: currency,
+                settings: settings, signed: false, colored: false)
+        } subtitle: {
+            Text(strings.t(.insightsAcrossTop10, ["count": String(top10.count)]))
+        }
+        .frame(minWidth: minWidth)
+    }
+    @ViewBuilder private var recipientCharts: some View {
+        if model.isVisible("topRecipients") {
+            cardWithControls(
+                "statsPage.chart.topRecipientsTitle", subtitle: strings.t(.statsPageChartTopRecipientsDesc),
+                graph: "topRecipients"
+            ) {
+                if !isPrinting {
+                    yearPicker(Binding(get: { model.recipientYear }, set: { model.recipientYear = $0 }))
+                }
+            } content: {
+                if isPrinting {
+                    HStack {
+                        Spacer()
                         yearPicker(Binding(get: { model.recipientYear }, set: { model.recipientYear = $0 }))
                     }
-                } content: {
-                    if isPrinting {
-                        HStack {
-                            Spacer()
-                            yearPicker(Binding(get: { model.recipientYear }, set: { model.recipientYear = $0 }))
-                        }
-                    }
-                    let snapshot = model.data(for: "topRecipients")
-                    let rows = recipientBars(snapshot)
-                    InsightRankedChart(
-                        rows: rows, settings: settings, currency: currency, strings: strings,
-                        initialSelection: model.printLocalState.selection["topRecipients"],
-                        onSelectionChange: { if !isPrinting { model.printLocalState.selection["topRecipients"] = $0 } })
                 }
+                let snapshot = model.data(for: "topRecipients")
+                let rows = recipientBars(snapshot)
+                InsightRankedChart(
+                    rows: rows, settings: settings, currency: currency, strings: strings,
+                    initialSelection: model.printLocalState.selection["topRecipients"],
+                    onSelectionChange: { if !isPrinting { model.printLocalState.selection["topRecipients"] = $0 } })
             }
         }
     }
@@ -820,14 +886,14 @@ public struct StatisticsView: View {
                                     "name": change.name,
                                 ])
                         )
-                        .font(.body)
+                        .font(.visionBody)
                         HStack(spacing: 4) {
                             Text(money(change.previousSpend))
                             Image(systemName: "arrow.right").font(.system(size: 9, weight: .semibold))
                                 .accessibilityHidden(true)
                             Text(money(change.currentSpend))
                         }
-                        .font(.footnote).monospacedDigit().foregroundStyle(theme.secondaryLabel)
+                        .font(.visionFootnote).monospacedDigit().foregroundStyle(theme.secondaryLabel)
                     }
                     Spacer(minLength: 0)
                 }
@@ -835,12 +901,10 @@ public struct StatisticsView: View {
                 .accessibilityElement(children: .combine)
             }
         }
+        // Tint only, like the shared inset lists: no outline inside the card (#13, #15).
         .background(
             RoundedRectangle(cornerRadius: DesignTokens.Radius.control, style: .continuous)
-                .fill(theme.foreground.opacity(0.03)))
-        .overlay(
-            RoundedRectangle(cornerRadius: DesignTokens.Radius.control, style: .continuous)
-                .strokeBorder(theme.border.opacity(0.6), lineWidth: 1))
+                .fill(theme.foreground.opacity(0.025)))
     }
     private func recipientBars(_ snapshot: StatisticsSnapshot?) -> [CustomChartEntity] {
         if let year = model.recipientYear {
@@ -879,6 +943,11 @@ public struct StatisticsView: View {
     }
     private var yearly: some View {
         VStack(alignment: .leading, spacing: VisionPageLayout.spacing) {
+            if isPrinting, let month = model.comparisonThroughMonth {
+                Text(yearToDateLabel(month: month)).font(.visionCallout)
+            } else if !isPrinting, let month = model.filtered?.yearToDateMonth, (1...11).contains(month) {
+                yearToDatePicker(month: month)
+            }
             if includes(.yearlyComparison), model.isVisible("yearlyComparison") {
                 card(
                     "statsPage.chart.yearlyTitle", subtitle: strings.t(.statsPageChartYearlyDesc),
@@ -886,8 +955,14 @@ public struct StatisticsView: View {
                 ) {
                     VStack(alignment: .leading, spacing: 12) {
                         Text(strings.t(.statisticsAvailablePeriodsHint))
-                            .font(.footnote).foregroundStyle(theme.secondaryLabel)
-                        let years = model.data(for: "yearlyComparison")?.years ?? []
+                            .font(.visionFootnote).foregroundStyle(theme.secondaryLabel)
+                        let years = model.yearlyComparison
+                        let labels = partialYearLabels(years)
+                        if !labels.isEmpty {
+                            Text("* " + labels.sorted { $0.key < $1.key }.map(\.value).joined(separator: " · "))
+                                .font(.visionFootnote.weight(.medium))
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
                         chart(
                             [
                                 InsightChartSeries(
@@ -896,19 +971,29 @@ public struct StatisticsView: View {
                                 InsightChartSeries(
                                     id: "spending", label: strings.t(.statsPageSpending),
                                     points: years.map { InsightChartPoint(key: String($0.year), value: $0.spending) }),
-                            ], key: "yearlyComparison", bars: true)
+                            ], key: "yearlyComparison", bars: true, periodLabels: labels)
                     }
                 }
             }
             if includes(.yearlySummary), model.isVisible("yearlySummary") {
-                card("statsPage.yearly.title") { yearlySummaryTable }
+                card("statsPage.yearly.title") {
+                    yearlySummaryTable
+                    if !isPrinting, model.yearlySummary.contains(where: { $0.count > 0 }) {
+                        Text(strings.t(.statsPageYearlyDrillHint))
+                            .font(.visionCaption).foregroundStyle(theme.secondaryLabel)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                }
             }
         }
     }
     /// YearlySummaryTable: a full-width table with a header rule and a divider under each year.
     private var yearlySummaryTable: some View {
-        let years = model.filtered?.years ?? []
-        return VStack(spacing: 0) {
+        let years = model.yearlySummary
+        // A grid, not five equal columns: amounts keep one line at their own width and the year
+        // column takes what is left, so a narrow card wraps "2026 · in progress" instead of
+        // breaking "10.778,17 €" before its symbol (#17).
+        return Grid(alignment: .trailing, horizontalSpacing: 12, verticalSpacing: 0) {
             yearlyRow(
                 year: Text(strings.t(.statsPageYearlyYear)), income: Text(strings.t(.statsPageYearlyIncome)),
                 spending: Text(strings.t(.statsPageYearlySpending)), net: Text(strings.t(.statsPageYearlyNet)),
@@ -916,30 +1001,103 @@ public struct StatisticsView: View {
             Divider()
             ForEach(years) { year in
                 yearlyRow(
-                    year: Text(String(year.year)).fontWeight(.medium),
+                    year: Text(yearLabel(year, isFirst: year.id == years.first?.id)).fontWeight(.medium),
                     income: Text(money(year.income)).foregroundStyle(theme.gain),
                     spending: Text(money(year.spending)).foregroundStyle(theme.loss),
                     net: Text(money(year.net)).fontWeight(.medium)
-                        .foregroundStyle(year.net >= 0 ? theme.gain : theme.loss),
-                    count: Text(String(year.count)), header: false)
+                        .foregroundStyle(MoneyTone(year.net).color(theme, neutral: theme.foreground)),
+                    count: yearlyCount(year), header: false)
+                .background(
+                    !isPrinting && model.printLocalState.selection["yearlyComparison"] == String(year.year)
+                        ? theme.primary.opacity(0.10) : Color.clear)
                 Divider().opacity(0.5)
             }
         }
         .monospacedDigit().textSelection(.enabled)
     }
-    private func yearlyRow(year: Text, income: Text, spending: Text, net: Text, count: Text, header: Bool)
+    /// Full years, or every year cut at the latest month with records so a year in progress
+    /// compares with the same months of earlier years (#249).
+    private func partialYearLabels(_ years: [StatisticsYear]) -> [String: String] {
+        var labels: [String: String] = [:]
+        for year in years {
+            let label = yearLabel(year, isFirst: year.id == years.first?.id)
+            let key = String(year.year)
+            if label != key { labels[key] = label }
+        }
+        return labels
+    }
+
+    private func yearToDateLabel(month: Int) -> String {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.locale = LanguageLocale.locale(strings.language)
+        let through = calendar.standaloneMonthSymbols[month - 1]
+        return strings.t(.statisticsYearToDate, ["month": through])
+    }
+    private func yearToDatePicker(month: Int) -> some View {
+        Picker(
+            strings.t(.statisticsYearPeriod),
+            selection: Binding(
+                get: { model.printLocalState.yearToDate },
+                set: { model.printLocalState.yearToDate = $0 })
+        ) {
+            Text(strings.t(.statisticsFullYears)).tag(false)
+            Text(yearToDateLabel(month: month)).tag(true)
+        }
+        .pickerStyle(.segmented)
+        .labelsHidden()
+        .fixedSize()
+        .accessibilityLabel(strings.t(.statisticsYearPeriod))
+    }
+    /// The current year is in progress; the first year with data is partial when its records
+    /// start after January, so its totals do not compare with a full year (#245).
+    private func yearLabel(_ year: StatisticsYear, isFirst: Bool) -> String {
+        if String(year.year) == String(model.currentPeriod.prefix(4)) {
+            return strings.t(.statisticsCurrentYear, ["year": String(year.year)])
+        }
+        if isFirst, let first = year.firstMonth, (2...12).contains(first) {
+            var calendar = Calendar(identifier: .gregorian)
+            calendar.locale = LanguageLocale.locale(strings.language)
+            let month = calendar.standaloneMonthSymbols[first - 1]
+            return strings.t(.statisticsPartialYear, ["year": String(year.year), "month": month])
+        }
+        return String(year.year)
+    }
+    @ViewBuilder private func yearlyCount(_ year: StatisticsYear) -> some View {
+        let count = Text(String(year.count))
+        if !isPrinting, year.count > 0,
+            let destination = model.filtered?.yearlyDrill(year: year.year, throughMonth: model.comparisonThroughMonth)
+        {
+            Button {
+                shell.navigate(to: destination)
+            } label: {
+                count.foregroundStyle(theme.primary).contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .help(strings.t(.accountsOpenTransactions))
+            .accessibilityLabel("\(strings.t(.accountsOpenTransactions)) · \(String(year.year))")
+            .accessibilityValue(count)
+            .accessibilityHint(strings.t(.statsPageYearlyDrillHint))
+        } else {
+            count
+        }
+    }
+    private func yearlyRow(year: Text, income: Text, spending: Text, net: Text, count: some View, header: Bool)
         -> some View
     {
-        HStack(spacing: 12) {
-            year.frame(maxWidth: .infinity, alignment: .leading)
-            income.frame(maxWidth: .infinity, alignment: .trailing)
-            spending.frame(maxWidth: .infinity, alignment: .trailing)
-            net.frame(maxWidth: .infinity, alignment: .trailing)
-            count.frame(maxWidth: .infinity, alignment: .trailing)
+        // The 12 pt insets sit on the outer cells so the dividers keep the full width. The year
+        // keeps room for "2024" (a 96 pt amount minimum broke it to "202 / 4" at about 560 pt);
+        // a longer "2026 · in progress" wraps between words.
+        GridRow {
+            year.padding(.leading, 12).frame(minWidth: 72, maxWidth: .infinity, alignment: .leading)
+                .gridColumnAlignment(.leading)
+            income.lineLimit(1).fixedSize()
+            spending.lineLimit(1).fixedSize()
+            net.lineLimit(1).fixedSize()
+            count.lineLimit(1).fixedSize().padding(.trailing, 12)
         }
-        .font(header ? .footnote.weight(.medium) : .body)
+        .font(header ? .visionFootnote.weight(.medium) : .visionBody)
         .foregroundStyle(header ? theme.secondaryLabel : theme.foreground)
-        .padding(.horizontal, 12).padding(.vertical, 8)
+        .padding(.vertical, 8)
     }
     private var flow: some View {
         cardWithControls(
@@ -972,7 +1130,7 @@ public struct StatisticsView: View {
         } else if let flow = model.flow {
             if flow.unconvertedCount > 0 {
                 Text(strings.tc("common.fxUnavailableTransactions", flow.unconvertedCount))
-                    .font(.footnote).foregroundStyle(theme.warning)
+                    .font(.visionFootnote).foregroundStyle(theme.warning)
             }
             if flow.nodes.isEmpty {
                 Text(strings.t(.statsPageSankeyNoData)).foregroundStyle(theme.secondaryLabel)
@@ -987,13 +1145,23 @@ public struct StatisticsView: View {
                     } else {
                         ViewThatFits(in: .horizontal) {
                             flowChart(flow).frame(minWidth: StatisticsView.flowMinimumWidth)
+                            // With overlay scrollbars hidden, the cut-off category side read as
+                            // missing data. The system preference can hide even a `.visible` bar,
+                            // so a fade on the trailing edge also says the chart continues.
                             ScrollView(.horizontal) {
                                 flowChart(flow).frame(width: StatisticsView.flowMinimumWidth)
+                            }
+                            .scrollIndicators(.visible)
+                            .scrollIndicatorsFlash(onAppear: true)
+                            .overlay(alignment: .trailing) {
+                                LinearGradient(colors: [theme.card.opacity(0), theme.card], startPoint: .leading, endPoint: .trailing)
+                                    .frame(width: 40).allowsHitTesting(false).accessibilityHidden(true)
                             }
                         }
                     }
                     // `SankeyChart height = 420`.
                 }.frame(height: 420)
+                StatisticsFlowTable(flow: flow, settings: settings, currency: currency, strings: strings)
             }
         } else if let error = model.flowError {
             Text(error).foregroundStyle(theme.destructive)
@@ -1053,14 +1221,14 @@ public struct StatisticsView: View {
     private var recipientPrintTable: some View {
         VStack(alignment: .leading, spacing: 10) {
             Text(strings.t(.insightsDetailsTitle)).font(.headline)
-            Text(strings.t(.insightsDetailsSubtitle)).font(.caption)
+            Text(strings.t(.insightsDetailsSubtitle)).font(.visionCaption)
             if !model.recipientQuery.search.isEmpty { Text(model.recipientQuery.search) }
             ForEach(model.recipientQuery.filters) { filter in Text(filter.key + ": " + filter.value) }
             Grid(alignment: .leading, horizontalSpacing: 12, verticalSpacing: 8) {
-                GridRow { ForEach(recipientColumns) { column in Text(column.title).font(.caption.weight(.semibold)) } }
+                GridRow { ForEach(recipientColumns) { column in Text(column.title).font(.visionCaption.weight(.semibold)) } }
                 ForEach(Array(model.recipientRows.prefix(model.recipientVisibleCount))) { row in
                     GridRow {
-                        ForEach(recipientColumns) { column in column.cell(row).font(.caption).minimumScaleFactor(0.5) }
+                        ForEach(recipientColumns) { column in column.cell(row).font(.visionCaption).minimumScaleFactor(0.5) }
                     }
                 }
             }
@@ -1074,7 +1242,7 @@ public struct StatisticsView: View {
                     : strings.t(
                         "table.loadedOf", ["loaded": String(totalCount), "total": String(model.recipientRows.count)])
             )
-            .font(.footnote)
+            .font(.visionFootnote)
             if model.recipientRows.isEmpty {
                 Text(strings.t(model.recipientQuery.isNarrowed ? "table.noFilterResults" : "insights.detailsEmpty"))
             }
@@ -1095,13 +1263,13 @@ public struct StatisticsView: View {
                 rows.append(
                     .init(
                         id: group.id,
-                        values: [group.name] + periods.map { money(group.values[$0] ?? 0) } + [money(group.total)],
+                        values: [CategoryPathText.display(group.name)] + periods.map { money(group.values[$0] ?? 0) } + [money(group.total)],
                         emphasized: true))
                 if group.isExpandable, model.isGroupExpanded(group.id) {
                     rows += group.children.map { child in
                         .init(
                             id: group.id + "." + child.id,
-                            values: [child.name] + periods.map { money(child.values[$0] ?? 0) } + [money(child.total)],
+                            values: [CategoryPathText.display(child.name)] + periods.map { money(child.values[$0] ?? 0) } + [money(child.total)],
                             indentation: CGFloat(max(1, child.path.count - 1)) * 10)
                     }
                 }
@@ -1132,9 +1300,11 @@ public struct StatisticsView: View {
             ]
         case .yearlySummary:
             guard model.isVisible("yearlySummary") else { return [] }
-            let years = model.filtered?.years ?? []
+            let years = model.yearlySummary
+            var headings = [strings.t(.statsPageYearlyTitle)]
+            if let month = model.comparisonThroughMonth { headings.append(yearToDateLabel(month: month)) }
             let table = NativeStatisticsPrintTable(
-                id: "statistics.yearlySummary", headings: [strings.t(.statsPageYearlyTitle)],
+                id: "statistics.yearlySummary", headings: headings,
                 columns: ["year", "income", "spending", "net", "transactions"].map {
                     strings.t("statsPage.yearly.\($0)")
                 },
@@ -1142,7 +1312,8 @@ public struct StatisticsView: View {
                     .init(
                         id: String(year.year),
                         values: [
-                            String(year.year), money(year.income), money(year.spending), money(year.net),
+                            yearLabel(year, isFirst: year.id == years.first?.id),
+                            money(year.income), money(year.spending), money(year.net),
                             String(year.count),
                         ])
                 })
@@ -1273,7 +1444,7 @@ public struct StatisticsView: View {
                             strings.t(
                                 model.graphExclusions[graph] != false
                                     ? "exclusion.filtersActive" : "exclusion.filtersIgnored")
-                        ).font(.caption)
+                        ).font(.visionCaption)
                     }
                 }
                 content()
@@ -1319,7 +1490,7 @@ private struct StatisticsStatCard<Value: View, Subtitle: View>: View {
                 .foregroundStyle(theme.foreground)
                 .padding(.top, 10)
             subtitle()
-                .font(.footnote)
+                .font(.visionFootnote)
                 .foregroundStyle(theme.secondaryLabel)
                 .padding(.top, 8)
         }

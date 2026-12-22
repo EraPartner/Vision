@@ -37,32 +37,46 @@ public struct NativeShortcutsHelpView: View {
                     shortcut("shortcuts.importCsv", ["⇧", "⌘", "I"])
                     shortcut("aria.toggleSidebar", ["⌃", "⌘", "S"])
                     shortcut("shortcuts.goToSection", ["⌘", "1", "–", "9"])
-                    Text(shell.strings.t(.shortcutsChartScrub)).font(.footnote).foregroundStyle(theme.secondaryLabel)
-                    Text(shell.strings.t(.shortcutsRowMenu)).font(.footnote).foregroundStyle(theme.secondaryLabel)
+                    Text(shell.strings.t(.shortcutsChartScrub)).font(.visionFootnote).foregroundStyle(theme.secondaryLabel)
+                    Text(shell.strings.t(.shortcutsRowMenu)).font(.visionFootnote).foregroundStyle(theme.secondaryLabel)
                 }.padding(.trailing, 8)
             }
         }.visionDialogPadding().visionDialogFrame(width: 448, height: 660).foregroundStyle(theme.foreground)
     }
     private func heading(_ key: String) -> some View {
-        Text(shell.strings.t(key)).font(.footnote.weight(.semibold)).foregroundStyle(theme.secondaryLabel)
+        Text(shell.strings.t(key)).font(.visionFootnote.weight(.semibold)).foregroundStyle(theme.secondaryLabel)
             .padding(.top, 8).accessibilityAddTraits(.isHeader)
     }
     private func shortcut(_ key: String, _ keys: [String]) -> some View {
         HStack(spacing: 12) {
-            Text(shell.strings.t(key)).font(.callout).foregroundStyle(theme.foreground)
+            Text(shell.strings.t(key)).font(.visionCallout).foregroundStyle(theme.foreground)
             Spacer()
-            HStack(spacing: 4) {
-                ForEach(Array(keys.enumerated()), id: \.offset) { _, text in
-                    Text(text).font(.caption.weight(.medium)).frame(minWidth: 20, minHeight: 20).padding(.horizontal, 6)
-                        .background(
-                            theme.foreground.opacity(0.05),
-                            in: RoundedRectangle(cornerRadius: DesignTokens.Radius.chip, style: .continuous)
-                        )
-                        .overlay(
-                            RoundedRectangle(cornerRadius: DesignTokens.Radius.chip, style: .continuous)
-                                .strokeBorder(theme.border.opacity(0.6)))
-                }
-            }.foregroundStyle(theme.secondaryLabel)
+            ShortcutKeycaps(keys: keys)
         }.accessibilityElement(children: .combine)
+    }
+}
+
+struct ShortcutKeycaps: View {
+    let keys: [String]
+    @Environment(\.visionTheme) private var theme
+
+    var body: some View {
+        HStack(spacing: 4) {
+            ForEach(Array(keys.enumerated()), id: \.offset) { _, key in
+                Text(verbatim: key)
+                    .font(.visionCaption.weight(.medium).monospaced())
+                    .padding(.horizontal, 5)
+                    .frame(minWidth: 24, minHeight: 22)
+                    .background(theme.foreground.opacity(0.05), in: shape)
+                    .overlay(shape.strokeBorder(theme.border.opacity(0.6)))
+            }
+        }
+        .fixedSize()
+        .foregroundStyle(theme.secondaryLabel)
+        .accessibilityElement(children: .combine)
+    }
+
+    private var shape: RoundedRectangle {
+        RoundedRectangle(cornerRadius: DesignTokens.Radius.chip, style: .continuous)
     }
 }

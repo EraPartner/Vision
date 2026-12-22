@@ -57,7 +57,7 @@ struct PortfolioTickerView: View {
                 Group {
                     if quoted.isEmpty {
                         Text(placeholder ?? "")
-                            .font(.footnote).foregroundStyle(theme.secondaryLabel).padding(.horizontal, 20)
+                            .font(.visionFootnote).foregroundStyle(theme.secondaryLabel).padding(.horizontal, 20)
                             .frame(maxWidth: .infinity, alignment: .leading)
                     } else if reducedMotion {
                         ScrollView(.horizontal) { tape }.scrollIndicators(.hidden)
@@ -165,7 +165,7 @@ struct PortfolioTickerView: View {
             ForEach(quoted, id: \.0.id) { investment, quote in
                 HStack(spacing: 8) {
                     PortfolioInlineDisclosure(label: investment.symbol ?? quote.symbol, explanation: investment.name)
-                        .font(.body.monospaced().weight(.medium))
+                        .font(.visionBody.monospaced().weight(.medium))
                     if let price = quote.price {
                         Text(
                             ResearchMoney.text(
@@ -173,16 +173,19 @@ struct PortfolioTickerView: View {
                                 fractionDigits: shell.settings.showDecimalPlaces))
                             .monospacedDigit().foregroundStyle(theme.secondaryLabel)
                     }
-                    // A quote without a change counts as flat and up, as on the web.
-                    let change = quote.changePercent ?? 0
-                    HStack(spacing: 2) {
-                        Image(systemName: change >= 0 ? "arrow.up.right" : "arrow.down.right")
-                            .font(.system(size: 11, weight: .medium)).accessibilityHidden(true)
-                        Text(signedPercent(change)).fontWeight(.medium).monospacedDigit()
+                    if let rawChange = quote.changePercent {
+                        let change = VisionFormat.displayValue(rawChange, fractionDigits: 2)
+                        HStack(spacing: 2) {
+                            if change != 0 {
+                                Image(systemName: change > 0 ? "arrow.up.right" : "arrow.down.right")
+                                    .font(.system(size: 11, weight: .medium)).accessibilityHidden(true)
+                            }
+                            Text(signedPercent(change)).fontWeight(.medium).monospacedDigit()
+                        }
+                        .foregroundStyle(change == 0 ? theme.secondaryLabel : (change > 0 ? theme.gain : theme.loss))
                     }
-                    .foregroundStyle(change >= 0 ? theme.gain : theme.loss)
                 }
-                .font(.body)
+                .font(.visionBody)
                 .lineLimit(1)
                 .fixedSize()
                 .padding(.horizontal, 20).padding(.vertical, 10)
@@ -195,13 +198,13 @@ struct PortfolioTickerView: View {
     private var management: some View {
         VStack(alignment: .leading, spacing: 0) {
             VStack(alignment: .leading, spacing: 2) {
-                Text(shell.strings.t(.portfolioTickerManageTitle)).font(.body.weight(.medium))
+                Text(shell.strings.t(.portfolioTickerManageTitle)).font(.visionBody.weight(.medium))
                 Text(
                     shell.strings.t(
                         "portfolio.ticker.manageCount",
                         ["shown": String(included.count), "total": String(quotable.count)])
                 )
-                .font(.caption).foregroundStyle(theme.secondaryLabel)
+                .font(.visionCaption).foregroundStyle(theme.secondaryLabel)
             }
             .padding(.horizontal, 12).padding(.vertical, 10)
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -221,9 +224,9 @@ struct PortfolioTickerView: View {
                 HStack(spacing: 12) {
                     HStack(spacing: 8) {
                         if let symbol = investment.symbol, !symbol.isEmpty {
-                            Text(symbol).font(.caption.monospaced().weight(.medium))
+                            Text(symbol).font(.visionCaption.monospaced().weight(.medium))
                         }
-                        Text(investment.name).font(.footnote).foregroundStyle(theme.secondaryLabel)
+                        Text(investment.name).font(.visionFootnote).foregroundStyle(theme.secondaryLabel)
                             .lineLimit(1).truncationMode(.tail)
                     }
                     Spacer(minLength: 0)

@@ -10,7 +10,8 @@ public enum Destination: Equatable, Sendable {
     case accounts
     /// One account's ledger; `since` is a `YYYY-MM-DD` start the hub's links can set.
     case accountDetail(AccountID, since: String?)
-    case plannedPayments(showAll: Bool)
+    /// `focus` narrows the list to one direction and due window, as a Home total opens it.
+    case plannedPayments(showAll: Bool, focus: PlannedFocus? = nil)
     case categories(Categories)
     case recipients(Recipients)
     case statistics(tab: StatisticsTab, window: StatisticsWindow)
@@ -56,6 +57,43 @@ public enum Destination: Equatable, Sendable {
         public init(mode: InsightForecastOptions.Mode = .month, rollingDays: Int = 90) {
             self.mode = mode
             self.rollingDays = Self.rollingWindows.contains(rollingDays) ? rollingDays : 90
+        }
+    }
+
+    /// The Planned list narrowed to the payments behind one summary figure (#75): money in or
+    /// out, due from `from` through `through`. It lists payments, not occurrences: a recurring
+    /// payment shows once, and one whose stored date is before `from` stays listed because it
+    /// may recur inside the window. Paid one-off payments and one-offs due before `from` are
+    /// left out, as the planned totals leave them out.
+    public struct PlannedFocus: Equatable, Sendable {
+        public enum Direction: String, Sendable, CaseIterable {
+            case incoming, outgoing
+        }
+        public var direction: Direction?
+        public var from: CalendarDay?
+        public var through: CalendarDay?
+
+        /// `nil` when no part is set, so an empty focus never reaches the URL.
+        public init?(direction: Direction?, from: CalendarDay? = nil, through: CalendarDay?) {
+            guard direction != nil || from != nil || through != nil else { return nil }
+            self.direction = direction
+            self.from = from
+            self.through = through
+        }
+
+        /// Whether a payment belongs to the focus. `amount` is signed: money out is negative.
+        func includes(amount: Decimal, dueDate: String, isRecurring: Bool, isExecuted: Bool) -> Bool {
+            switch direction {
+            case .incoming?: if amount <= 0 { return false }
+            case .outgoing?: if amount >= 0 { return false }
+            case nil: break
+            }
+            if !isRecurring && isExecuted { return false }
+            guard from != nil || through != nil else { return true }
+            guard let due = CalendarDay(String(dueDate.prefix(10))) else { return false }
+            if let through, due > through { return false }
+            if let from, due < from, !isRecurring { return false }
+            return true
         }
     }
 

@@ -1006,3 +1006,50 @@ enum PlannedFixture {
         #expect(VisionFormat.currency(12, code: "EUR", locale: locale, fractionDigits: 2) == "€12.00")
     }
 }
+
+// MARK: Summary focus (#75)
+
+@MainActor
+@Suite struct PlannedFocusTests {
+    @Test func theFocusRoundTripsThroughTheURLAndAnEmptyFocusStaysOut() throws {
+        let focus = try #require(Destination.PlannedFocus(direction: .outgoing, from: "2026-10-12", through: "2026-10-31"))
+        let path = DestinationURL.encode(.plannedPayments(showAll: false, focus: focus))
+        #expect(path == "/planned?direction=outgoing&from=2026-10-12&through=2026-10-31")
+        #expect(DestinationURL.decode(path)?.destination == .plannedPayments(showAll: false, focus: focus))
+        #expect(DestinationURL.encode(.plannedPayments(showAll: true)) == "/planned?show_all=true")
+        #expect(Destination.PlannedFocus(direction: nil, through: nil) == nil)
+        #expect(DestinationURL.decode("/planned?direction=sideways&through=never")?.destination
+            == .plannedPayments(showAll: false))
+    }
+
+    /// Money out due in the totals' window: one-offs before the window and paid one-offs
+    /// are left out, while a recurring payment with an older stored date stays listed.
+    @Test func aFocusedListKeepsTheDirectionAndWindowOfTheTotals() async throws {
+        let rows = [
+            PlannedFixture.row(id: 1, name: "Rent", date: "2026-10-01", amount: -1000, recurring: true, pattern: "monthly"),
+            PlannedFixture.row(id: 2, name: "Salary", date: "2026-10-25", amount: 2500, recurring: true, pattern: "monthly"),
+            PlannedFixture.row(id: 3, name: "Late bill", date: "2026-10-05", amount: -30),
+            PlannedFixture.row(id: 4, name: "Insurance", date: "2026-10-20", amount: -120),
+            PlannedFixture.row(id: 5, name: "Paid gift", date: "2026-10-18", amount: -60, isExecuted: true),
+            PlannedFixture.row(id: 6, name: "Holiday", date: "2026-11-03", amount: -800),
+            PlannedFixture.row(id: 7, name: "Paused", date: "2026-10-22", amount: -10, isActive: false),
+        ]
+        let model = PlannedFixture.model(FakePlannedService(rows: rows))
+        let outgoing = try #require(Destination.PlannedFocus(direction: .outgoing, from: "2026-10-12", through: "2026-10-31"))
+        await model.appear(showAll: false, focus: outgoing, defaultCurrency: "EUR")
+        #expect(model.tablePayments.map(\.id) == [1, 4])
+        let incoming = try #require(Destination.PlannedFocus(direction: .incoming, from: "2026-10-12", through: "2026-10-31"))
+        await model.appear(showAll: false, focus: incoming, defaultCurrency: "EUR")
+        #expect(model.tablePayments.map(\.id) == [2])
+        await model.appear(showAll: false, defaultCurrency: "EUR")
+        #expect(model.tablePayments.map(\.id) == [1, 2, 3, 4, 5, 6])
+    }
+
+    @Test func aFocusThatMatchesNothingSaysNoResultsRatherThanAllPaused() async throws {
+        let model = PlannedFixture.model(FakePlannedService(rows: [PlannedFixture.row(id: 1, amount: -40)]))
+        let incoming = try #require(Destination.PlannedFocus(direction: .incoming, through: "2026-10-31"))
+        await model.appear(showAll: false, focus: incoming, defaultCurrency: "EUR")
+        #expect(model.tablePayments.isEmpty)
+        #expect(model.emptyState == .noFilterResults)
+    }
+}

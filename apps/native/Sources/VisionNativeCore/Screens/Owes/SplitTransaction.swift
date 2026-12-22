@@ -158,9 +158,10 @@ public final class SplitDialogModel {
     /// Everyone you included.
     public var totalPeople: Int { validEntries.count + 1 }
 
-    /// The equal share: the amount over everyone, rounded to cents.
-    public var equalShare: Decimal {
-        totalPeople > 1 ? MoneyMath.round(absoluteAmount / Decimal(totalPeople)) : 0
+    /// Only promise a single amount when the payer and every recipient owe the same cents.
+    public var uniformEqualShare: Decimal? {
+        guard let share = equalShares.first, share * Decimal(totalPeople) == MoneyMath.round(absoluteAmount) else { return nil }
+        return share
     }
 
     /// Equal split: the cent-exact shares of the chosen people, so the payer's own share is at
@@ -175,11 +176,11 @@ public final class SplitDialogModel {
         splitType == .full ? MoneyMath.allocateEvenly(absoluteAmount, parts: validEntries.count) : []
     }
 
-    /// The share Others pay all gives a card, while it has a person.
-    public func fullShare(for entryId: Int) -> Decimal? {  // lint:allow raw-id local key of an unsaved split entry, not a stored entity
-        guard splitType == .full, let index = validEntries.firstIndex(where: { $0.id == entryId }) else { return nil }
-        let shares = fullShares
-        return index < shares.count ? shares[index] : 0
+    /// Chosen cards must preview the same remainder distribution as the submitted batch.
+    public func automaticShare(for entryId: Int) -> Decimal? {  // lint:allow raw-id local key of an unsaved split entry, not a stored entity
+        guard let index = validEntries.firstIndex(where: { $0.id == entryId }) else { return nil }
+        let shares = splitType == .equal ? equalShares : fullShares
+        return index < shares.count ? shares[index] : nil
     }
 
     /// The typed amounts of the chosen people.

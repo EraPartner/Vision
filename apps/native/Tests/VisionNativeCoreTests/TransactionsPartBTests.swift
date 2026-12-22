@@ -294,6 +294,15 @@ enum SplitFixture {
         form.pickToAccount(name: "BE99 0000", id: 9)
         #expect(form.errors(format: .eu).isEmpty)
         #expect(form.hintKey == "addTxn.hint.ready")
+        // Swap trades the accounts; the currency follows the new From account.
+        #expect(form.canSwapTransferAccounts)
+        form.swapTransferAccounts()
+        #expect(form.draft.accountId == 9 && form.draft.accountName == "BE99 0000")
+        #expect(form.draft.toAccountId == 7 && form.draft.toAccountName == "BE00 1234")
+        #expect(form.draft.currencyText == "EUR")
+        form.swapTransferAccounts()
+        #expect(form.draft.accountId == 7 && form.draft.toAccountId == 9)
+        #expect(form.draft.currencyText == "USD")
         // Currency is upper-cased and at most 10 characters; memo and comment are capped.
         form.setCurrency("usdollarsxyz")
         #expect(form.draft.currencyText == "USDOLLARSX")

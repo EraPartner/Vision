@@ -108,6 +108,10 @@ extension AccountsModel {
         reconcile = ReconcileDraft(account: account, today: today, numberFormat: settings.numberFormat)
     }
 
+    public func previousReadings(for draft: ReconcileDraft) async -> [OpenAPI.Account.StatementBalancesItem]? {
+        try? await service.statementHistory(id: draft.account.id, currency: draft.selectedCurrency)
+    }
+
     public func closeReconcile() {
         reconcile = nil
     }

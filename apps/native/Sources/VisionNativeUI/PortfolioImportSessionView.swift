@@ -4,7 +4,7 @@ import VisionNativeCore
 struct PortfolioImportSessionView: View {
     let model: PortfolioImportSessionModel
     let shell: NativeShellModel
-    /// The web card holds the history disclosure under its title (`PortfolioImportHistory`).
+    /// The card ends with the history disclosure (`PortfolioImportHistory`), below the form.
     let history: PortfolioImportHistoryModel
     @Binding var historyExpanded: Bool
     var isLocked = false
@@ -17,14 +17,7 @@ struct PortfolioImportSessionView: View {
     var body: some View {
         AdminCard {
             VStack(alignment: .leading, spacing: 20) {
-                VStack(alignment: .leading, spacing: 4) {
-                    Text(strings.t(.portfolioImportSessionTitle)).font(.visionCardTitle)
-                        .accessibilityAddTraits(.isHeader)
-                    Text(strings.t(.portfolioImportSessionDescription)).foregroundStyle(theme.secondaryLabel)
-                }
-                PortfolioImportHistoryView(
-                    model: history, shell: shell, expanded: $historyExpanded,
-                    isLocked: model.locked || isLocked)
+                Text(strings.t(.portfolioImportSessionDescription)).foregroundStyle(theme.secondaryLabel)
                 PortfolioImportFileDropzone(
                     multiple: true, strings: strings, isDisabled: locked,
                     maximumFiles: max(0, 100 - model.statements.count),
@@ -38,7 +31,7 @@ struct PortfolioImportSessionView: View {
                     PortfolioImportStatementView(statement: statement, model: model, shell: shell, isLocked: isLocked)
                 }
                 policySettings
-                HStack(spacing: 12) {
+                FlowLayout(spacing: 12) {
                     Button(strings.t(.portfolioImportSessionStage)) { Task { await model.stage() } }
                         .buttonStyle(.visionPrimary).disabled(
                             !model.canStage || model.operation != .idle || isLocked)
@@ -51,6 +44,10 @@ struct PortfolioImportSessionView: View {
                     if !model.statements.isEmpty {
                         Button(strings.t(.portfolioImportSessionClear)) { model.clear() }
                             .buttonStyle(.visionOutline).disabled(locked)
+                    } else if !locked {
+                        // Why Prepare for review is unavailable, beside it, as on the bank import (#178).
+                        Text(strings.t(.importPageHintFile))
+                            .font(.visionFootnote).foregroundStyle(theme.secondaryLabel)
                     }
                 }
                 if model.stopped {
@@ -75,12 +72,17 @@ struct PortfolioImportSessionView: View {
                     }
                 }
                 PortfolioImportReconciliationView(model: model, shell: shell)
+                // Import history follows the form, as on the bank import (#175).
+                Divider()
+                PortfolioImportHistoryView(
+                    model: history, shell: shell, expanded: $historyExpanded,
+                    isLocked: model.locked || isLocked)
             }
         }
     }
     private var policySettings: some View {
         VStack(alignment: .leading, spacing: 8) {
-            Text(strings.t(.portfolioImportSessionPolicy)).font(.callout.weight(.medium))
+            Text(strings.t(.portfolioImportSessionPolicy)).font(.visionCallout.weight(.medium))
             VisionSelect(
                 selection: Binding(get: { model.policy }, set: { model.setPolicy($0) }),
                 options: [
@@ -94,7 +96,7 @@ struct PortfolioImportSessionView: View {
                         title: strings.t(.portfolioImportSessionSource)),
                 ], accessibilityLabel: strings.t(.portfolioImportSessionPolicy), expands: true
             ).disabled(locked)
-            Text(strings.t("portfolioImport.session.policyHint." + model.policy.rawValue)).font(.caption).foregroundStyle(
+            Text(strings.t("portfolioImport.session.policyHint." + model.policy.rawValue)).font(.visionCaption).foregroundStyle(
                 theme.secondaryLabel)
         }
     }

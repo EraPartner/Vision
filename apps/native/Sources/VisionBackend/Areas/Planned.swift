@@ -327,6 +327,7 @@ enum PlannedArea {
         var endDate: String?
         var bankAccount: String?
         var accountId: AccountID?
+        var executionTransactionId: TransactionID?
         var categoryId: CategoryID?
         var recipientId: RecipientID?
         var isRecurring: Bool?
@@ -353,6 +354,11 @@ enum PlannedArea {
             } else if let bankAccount, !bankAccount.isEmpty {
                 clauses.append("pt.account_id IN (SELECT fa.id FROM accounts as fa WHERE ilike(fa.name, ?))")
                 arguments.append(.text("%\(bankAccount)%"))
+            }
+            if let executionTransactionId {
+                clauses.append(
+                    "pt.id IN (SELECT planned_transaction_id FROM planned_transaction_executions WHERE executed_transaction_id = ?)")
+                arguments.append(.integer(Int64(executionTransactionId.rawValue)))
             }
             if let categoryId {
                 clauses.append(
@@ -548,6 +554,7 @@ enum PlannedArea {
 
     /// What `getForCommitmentProjection` reads off a row.
     struct Commitment: Sendable {
+        var label: String?
         let id: Int
         let plannedDate: String
         let amount: String
@@ -590,6 +597,7 @@ enum PlannedArea {
         try session.rows(
             """
             SELECT pt.id, pt.planned_date, pt.amount, pt.currency, pt.is_recurring, \
+                   COALESCE(NULLIF(pt.memo, ''), (SELECT name FROM recipients WHERE id = pt.recipient_id)) AS display_label, \
                    pt.recurrence_pattern, pt.recurrence_end_date, pt.max_occurrences, \
                    (SELECT COUNT(*) FROM planned_transaction_executions AS "pte" \
                     WHERE "pte"."planned_transaction_id" = "pt"."id") AS "execution_count", \
@@ -597,7 +605,11 @@ enum PlannedArea {
             FROM planned_transactions pt \
             WHERE pt.is_active = 1 AND pt.is_executed = 0 AND pt.planned_date <= ts_date(?) \
             ORDER BY pt.planned_date ASC, pt.id ASC
-            """, [.text(horizonEnd)]).map(Commitment.init)
+            """, [.text(horizonEnd)]).map { row in
+                var commitment = try Commitment(row)
+                commitment.label = try row.optionalText("display_label")
+                return commitment
+            }
     }
 
     /// `remainingOccurrences`: the row's occurrence budget, capped at 500. A loan with a
@@ -695,8 +707,45 @@ enum PlannedArea {
     /// GET /totals: `computePlannedTotals({ currency })`: the rest of the month, the
     /// monthly equivalent, and the next-eight-days strip, every recurring occurrence
     /// counted on its own day, converted at the latest stored rates.
+    struct Contributions {
+        var monthly: [PlannedCalculation.Line] = []
+        var window: [PlannedCalculation.Line] = []
+
+        var restOfMonth: [PlannedCalculation.Line] = []
+        var records: [PlannedCalculation.Record] = []
+
+        static func line(_ row: Commitment, dates: [String], amount: PrecisionDecimal?) -> PlannedCalculation.Line {
+            PlannedCalculation.Line(
+                id: PlannedTransactionID(rawValue: row.id), label: row.label, dates: dates,
+                amount: amount.flatMap { Decimal(string: $0.description, locale: Locale(identifier: "en_US_POSIX")) })
+
+        }
+    }
+
     static func totals(_ session: BackendSession, currency: String) throws -> HandlerResult {
+        var omitted: Contributions?
+        return try totals(session, currency: currency, contributions: &omitted)
+    }
+
+    static func totals(_ session: BackendSession, currency: String, contributions: inout Contributions?) throws -> HandlerResult {
         let rows = try commitments(session, horizonEnd: "9999-12-31")
+        if contributions != nil {
+            contributions?.records = rows.map {
+                .init(id: PlannedTransactionID(rawValue: $0.id), label: $0.label, isActive: true, isExecuted: false)
+            }
+            let omitted = try session.rows(
+                """
+                SELECT pt.id, pt.is_active, pt.is_executed, COALESCE(NULLIF(pt.memo, ''), r.name) AS label
+                FROM planned_transactions pt LEFT JOIN recipients r ON r.id = pt.recipient_id
+                WHERE pt.is_active = 0 OR pt.is_executed = 1
+                ORDER BY pt.planned_date DESC, pt.id DESC
+                """, [])
+            for row in omitted {
+                contributions?.records.append(try .init(
+                    id: PlannedTransactionID(rawValue: row.integerId("id")), label: row.optionalText("label"),
+                    isActive: row.bool("is_active"), isExecuted: row.bool("is_executed")))
+            }
+        }
         let rates = try AccountsArea.latestRatesToEur(session)
         let today = session.today()
 
@@ -706,13 +755,16 @@ enum PlannedArea {
         var restOutgoing: [PrecisionDecimal] = []
         var restUnconverted = 0
         for row in rows {
-            let count = try occurrencesBetween(row, today, monthEnd).count
+            let dates = try occurrencesBetween(row, today, monthEnd)
+            let count = dates.count
             if count == 0 { continue }
             guard let converted = try convert(try plannedAmount(row), to: currency, rates: rates) else {
+                contributions?.restOfMonth.append(Contributions.line(row, dates: dates, amount: nil))
                 restUnconverted += 1
                 continue
             }
             let total = times(converted, try PrecisionDecimal.from(String(count))).amount
+            contributions?.restOfMonth.append(Contributions.line(row, dates: dates, amount: total))
             if converted.amount.lt(.zero) { restOutgoing.append(total) } else { restIncoming.append(total) }
         }
 
@@ -726,10 +778,13 @@ enum PlannedArea {
             // A schedule that ended before today no longer recurs (Astra audit-102 #21).
             if let end = row.recurrenceEndDate, end < today { continue }
             guard let converted = try convert(try plannedAmount(row), to: currency, rates: rates) else {
+                contributions?.monthly.append(Contributions.line(row, dates: [], amount: nil))
                 equivalentsUnconverted += 1
                 continue
             }
-            equivalents.append(times(converted, factor).amount)
+            let equivalent = times(converted, factor).amount
+            contributions?.monthly.append(Contributions.line(row, dates: [], amount: equivalent))
+            equivalents.append(equivalent)
         }
 
         // nextDaysTotals
@@ -747,6 +802,11 @@ enum PlannedArea {
             let occurrences = try occurrencesBetween(row, today, lastDate)
             if occurrences.isEmpty { continue }
             let converted = try convert(try plannedAmount(row), to: currency, rates: rates)
+            if contributions != nil {
+                let factor = try PrecisionDecimal.from(String(occurrences.count))
+                contributions?.window.append(Contributions.line(
+                    row, dates: occurrences, amount: converted.map { times($0, factor).amount }))
+            }
             if converted == nil { unconvertedRows.insert(row.id) }
             for date in occurrences {
                 guard days[date] != nil else { continue }

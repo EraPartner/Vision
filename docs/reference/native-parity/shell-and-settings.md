@@ -2,8 +2,8 @@
 title: "Native parity inventory: App shell, navigation, settings and onboarding"
 type: reference
 status: active
-date: 2026-10-25
-updated: 2026-11-14
+date: 2026-12-21
+updated: 2026-12-21
 tags:
   [
     reference,
@@ -26,6 +26,16 @@ aliases: [native parity shell and settings]
 Individual page routes are inventoried by the other area files; this file covers only how the shell reaches them (sidebar entries, palette, go-to keys, Electron Go menu). Intent docs: [[docs/features/settings|Settings]], [[docs/features/appearance|Appearance]], [[docs/features/onboarding|Onboarding]], [[docs/features/application-updates|Application updates]], [[docs/architecture/electron|Electron architecture]], [[docs/adr/180-sidebar-sections-replace-workspaces|ADR-180]].
 
 ## Screens
+
+Long page titles wrap. Horizontal segmented controls with four or more choices try two rows before stacking vertically. Content-sized dialogs shrink within the space left by the sidebar.
+
+Exclusion settings display readable category paths in both the picker and its summary. The scope explanation has one heading.
+
+Backup settings show the last successful file, size, encryption state and later failures for the selected folder. Verify file compares the current bytes to the locally recorded SHA-256 checksum. A match does not establish that the database can be restored. Cloud files may download during verification.
+
+Reduce Motion suppresses symbol effects in the shell, upcoming payment disclosure motion, import filter and reference animations, import notice transitions, portfolio news hover animation and the service log panel transition.
+
+The native sidebar emphasizes uncategorized transactions and due payments in both widths. The command palette opens transaction searches with the query intact. Recent pages retain only recognized page paths and exclude search text.
 
 ### App shell (all routes) — `AppLayout`
 
@@ -209,6 +219,8 @@ Fields:
 | 16  | Actions                                                    | `layout.settings` "Settings" (hint `⌘,`)                                                                                      | select               | Opens Settings on General                                                                | `apps/frontend/src/components/shared/CommandPalette.tsx:424`                                            | native |
 | 17  | Actions                                                    | `shortcuts.title` "Keyboard shortcuts" (hint `?`)                                                                             | select               | Opens the shortcuts overlay                                                              | `apps/frontend/src/components/shared/CommandPalette.tsx:434`                                            | native |
 | 18  | Dialog                                                     | Escape / outside click                                                                                                        | key / click          | Closes palette                                                                           | `apps/frontend/src/components/shared/CommandPalette.tsx:196`                                            | native |
+
+Native only: the Recent group header has a `commandPalette.clearRecent` "Clear recent" button, and Settings › Privacy has a `settings.privacy.paletteRecents` "Recent pages in the command palette" row with the same action (`NativeCommandPaletteModel.clearRecents`, UI audit #303). The list stays on the Mac. The web palette has no clear action.
 
 #### Dialog: Keyboard shortcuts (`ShortcutsOverlay`)
 
@@ -564,6 +576,8 @@ Native mapping: native text fields and editors are AppKit-backed (`NSTextField` 
 Table-level shortcuts listed in the overlay (`↑ ↓`, `↵`, `Space`, `Shift+F10`, chart `←/→`) belong to the page inventories that implement them.
 
 ## Cross-cutting notes
+
+Solarized Light uses a darker secondary text tone for readability on elevated surfaces. Settings presents a single Ollama status heading. The selectable connection summary describes the endpoint class and service state without displaying provider error text.
 
 ### Persistence and backend endpoints used by the shell
 

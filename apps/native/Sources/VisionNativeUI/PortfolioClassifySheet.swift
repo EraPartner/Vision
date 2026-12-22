@@ -18,14 +18,14 @@ struct PortfolioClassifySheet: View {
                 title: title, description: strings.t(.portfolioClassifyDescription),
                 closeLabel: strings.t(.commonClose), onClose: { model.close() })
             if model.isLoading && model.data == nil {
-                Text(strings.t(.commonLoading)).font(.footnote).foregroundStyle(theme.secondaryLabel)
+                Text(strings.t(.commonLoading)).font(.visionFootnote).foregroundStyle(theme.secondaryLabel)
                     .accessibilityAddTraits(.updatesFrequently)
             }
             if let error = model.loadError { errorText(error) }
             if let error = model.saveError { errorText(error) }
             if model.data != nil, !model.single { toolbar }
             if model.data != nil { table }
-            Text(strings.t(.portfolioClassifyManualWins)).font(.caption).foregroundStyle(theme.secondaryLabel)
+            Text(strings.t(.portfolioClassifyManualWins)).font(.visionCaption).foregroundStyle(theme.secondaryLabel)
             VisionDialogFooter {
                 Button(strings.t(.commonCancel)) { model.close() }.buttonStyle(.visionOutline)
                 Button {
@@ -55,7 +55,7 @@ struct PortfolioClassifySheet: View {
     }
 
     private func errorText(_ message: String) -> some View {
-        Text(message).font(.footnote).foregroundStyle(theme.destructive)
+        Text(message).font(.visionFootnote).foregroundStyle(theme.destructive)
     }
 
     // MARK: Search and bulk edit
@@ -70,7 +70,7 @@ struct PortfolioClassifySheet: View {
             if !model.selected.isEmpty {
                 HStack(spacing: 8) {
                     Text(strings.tc("portfolio.classify.selected", model.selected.count))
-                        .font(.footnote.weight(.medium)).monospacedDigit()
+                        .font(.visionFootnote.weight(.medium)).monospacedDigit()
                     sectorField(text: $model.bulkSector, placeholder: strings.t(.portfolioExposureSector))
                         .accessibilityLabel(strings.t(.portfolioClassifyBulkSector))
                         .frame(width: 192)
@@ -125,7 +125,7 @@ struct PortfolioClassifySheet: View {
                 }
                 if visible.isEmpty {
                     Divider().gridCellUnsizedAxes(.horizontal)
-                    Text(strings.t(.portfolioClassifyEmpty)).font(.footnote).foregroundStyle(theme.secondaryLabel)
+                    Text(strings.t(.portfolioClassifyEmpty)).font(.visionFootnote).foregroundStyle(theme.secondaryLabel)
                         .padding(16).gridCellColumns(model.single ? 5 : 6)
                 }
             }
@@ -137,7 +137,7 @@ struct PortfolioClassifySheet: View {
     }
 
     private func header(_ key: String) -> some View {
-        Text(strings.t(key)).font(.caption.weight(.medium)).foregroundStyle(theme.secondaryLabel)
+        Text(strings.t(key)).font(.visionCaption.weight(.medium)).foregroundStyle(theme.secondaryLabel)
     }
 
     private func row(_ holding: ClassifiableHolding) -> some View {
@@ -169,7 +169,7 @@ struct PortfolioClassifySheet: View {
                         VisionBadge(text: strings.t(.portfolioClassifyLookThrough), tone: .outline, small: true)
                     }
                 }
-                .font(.caption).foregroundStyle(theme.secondaryLabel)
+                .font(.visionCaption).foregroundStyle(theme.secondaryLabel)
             }
             .frame(minWidth: 160, alignment: .leading)
             .accessibilityAddTraits(.isHeader)

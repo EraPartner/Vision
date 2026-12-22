@@ -7,6 +7,19 @@ import VisionNativeCore
 @Suite struct MoneyTextCacheTests {
     private let euro = ReportingFallbackCurrency.euro
 
+    @Test func roundedZeroHasNoSignInEitherLocale() {
+        for locale in [Locale(identifier: "nl_BE"), Locale(identifier: "en_US")] {
+            for signed in [true, false] {
+                func amount(_ value: Decimal) -> String {
+                    VisionFormat.currency(value, code: euro, locale: locale, fractionDigits: 2, signed: signed)
+                }
+                #expect(amount(-4 / Decimal(1000)) == amount(0))
+                #expect(amount(4 / Decimal(1000)) == amount(0))
+                #expect(amount(-5 / Decimal(1000)) == amount(-1 / Decimal(100)))
+            }
+        }
+    }
+
     @Test func aRepeatedAmountIsFormattedOnce() {
         let cache = MoneyTextCache()
         let locale = Locale(identifier: "en_US")

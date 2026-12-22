@@ -2,8 +2,8 @@
 title: "Native parity inventory: Budgeting CSV import and import review"
 type: reference
 status: active
-date: 2026-10-25
-updated: 2026-10-25
+date: 2026-12-21
+updated: 2026-12-21
 tags: [reference, swift-rewrite, native-parity, import, csv, review]
 description: "Every action, region and dialog on the budgeting import page (/import) and the import review page (/import/:batchId/review), plus the frontend side of the Electron CSV handoff."
 aliases: [native parity imports]
@@ -15,6 +15,13 @@ aliases: [native parity imports]
 > Routes: `/import`, `/import/:batchId/review`. Source: `apps/frontend/src/pages/ImportPage.tsx`, `apps/frontend/src/pages/ImportReviewPage.tsx`, `apps/frontend/src/features/imports/`, `apps/frontend/src/lib/importHandoff.ts`, and the CSV handlers in `apps/frontend/src/components/layout/ElectronBridge.tsx`. Part of [[docs/reference/native-parity/index|the native parity inventory]] for [[docs/adr/204-vision-native-swift-app-target|ADR-204]].
 >
 > The brokerage import (`/portfolio/import`) has its own section below. The navigation entry points into `/import` from other screens (Transactions, Insights, Dashboard, Not found, onboarding) belong to those screens' inventories.
+
+> [!note] Native import review
+> Bank and broker import history starts collapsed. Review shows available dates, the
+> destination account or institution, duplicate counts and unresolved issues. The date range
+> covers the dated entries in the review. Missing dates are reported separately.
+> Broker reconciliation uses the current plan. A legacy broker batch that checks duplicates
+> only at commit marks that count as pending.
 
 ## Screens
 

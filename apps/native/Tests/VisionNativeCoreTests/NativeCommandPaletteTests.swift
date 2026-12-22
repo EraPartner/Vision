@@ -290,6 +290,41 @@ struct NativeCommandPaletteModelTests {
         model.close()
     }
 
+    @Test func transactionSearchRetainsOnlyThePageInRecents() async throws {
+        let service = PaletteTestService()
+        var raw: String? = #"["/transactions?search=old","/accounts"]"#
+        let model = NativeCommandPaletteModel(
+            service: service, answers: service, readRecents: { raw }, writeRecents: { raw = $0 }, sleep: { _ in })
+        model.open()
+        model.query = "synthetic purchase"
+        let action = try #require(model.groups(strings: strings).flatMap(\.entries).first { $0.id == "transaction-search" })
+        var dispatched: NativeCommandPaletteAction?
+        model.onAction = { dispatched = $0 }
+        model.activate(action)
+        await model.flushRecents()
+        #expect(dispatched == .navigate(.transactions(.init(search: "synthetic purchase"))))
+        #expect(NativeCommandPaletteQueries.recents(raw) == ["/transactions", "/accounts"])
+    }
+
+    @Test func clearingRecentsEmptiesTheStoredListAfterPendingWrites() async throws {
+        let service = PaletteTestService()
+        var raw: String? = #"["/tax","/accounts"]"#
+        let model = NativeCommandPaletteModel(
+            service: service, answers: service, readRecents: { raw }, writeRecents: { raw = $0 }, sleep: { _ in })
+        model.open()
+        try await eventually { model.recents == ["/tax", "/accounts"] }
+        let home = try #require(
+            model.groups(strings: strings).flatMap(\.entries).first { $0.action == .navigate(.home(.init())) })
+        model.activate(home)
+        model.clearRecents()
+        await model.flushRecents()
+        #expect(NativeCommandPaletteQueries.recents(raw).isEmpty)
+        model.open()
+        try await eventually { model.groups(strings: strings).allSatisfy { $0.id != "recent" } }
+        #expect(model.recents.isEmpty)
+        model.close()
+    }
+
     @Test func retiredFactoryGraphCannotReopenSearchOrDispatchCapturedActions() async throws {
         let service = PaletteTestService()
         let model = make(service)

@@ -7,31 +7,52 @@ struct AIInvestigationView: View {
     @State private var settingsExpanded = false
     @FocusState private var questionFocused: Bool
     @Environment(\.visionTheme) private var theme
-    init(model: AIInvestigationModel, shell: NativeShellModel) {
+    let status: AIChatOllamaStatus?
+    let checking: Bool
+    init(model: AIInvestigationModel, shell: NativeShellModel, status: AIChatOllamaStatus? = nil, checking: Bool = false) {
+        self.status = status
+        self.checking = checking
         self.model = model
         self.shell = shell
     }
     private var strings: any Localizing { shell.strings }
     private var settingsSummary: String {
-        model.settingsSummary.map { strings.t($0) }.joined(separator: " · ")
+        strings.t(model.depth == .quick ? .aiResearchQuick : .aiResearchDetailed)
     }
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
-            Text(strings.t(.aiResearchTitle)).font(.researchCardTitle).accessibilityAddTraits(.isHeader)
+            VStack(alignment: .leading, spacing: 5) {
+                Text(strings.t(.aiResearchTitle)).font(.researchCardTitle).accessibilityAddTraits(.isHeader)
+                OllamaStatusLine(status: status, checking: checking, strings: strings)
+                if let name = model.job?.raw["model"]?.stringValue, !name.isEmpty {
+                    LabeledContent(strings.t(.aiChatModel), value: name).font(.visionFootnote)
+                } else if let status, status.ok, !status.defaultModel.isEmpty, model.job == nil || model.canCancel {
+                    LabeledContent(strings.t(.settingsAiChatDefaultModel), value: status.defaultModel).font(.visionFootnote)
+                }
+                if case .unknown = model.researchMode {
+                    Label(strings.t(.researchMappingStatusUnavailable), systemImage: "questionmark.circle")
+                        .font(.visionFootnote).foregroundStyle(theme.secondaryLabel)
+                } else {
+                    Label(strings.t(Self.researchModeKey(model.researchMode)), systemImage: "magnifyingglass")
+                        .font(.visionFootnote).foregroundStyle(theme.secondaryLabel)
+                }
+            }
             question
             Divider()
             settings
             publicInputs
             Divider()
             AIInvestigationDocumentsView(model: model, shell: shell)
-            AIInvestigationPrivacyView(researchMode: model.researchMode, depth: model.depth, shell: shell)
+            AIInvestigationPrivacyView(
+                researchMode: model.researchMode, depth: model.depth, shell: shell,
+                localEndpoint: status.flatMap { OllamaStatusLine.endpoint($0) } == .settingsAiChatLoopback)
             Divider()
             lifecycle
             if let error = model.error {
                 HStack(alignment: .top, spacing: 10) {
                     Image(systemName: "exclamationmark.triangle").accessibilityHidden(true)
                     Text(error == "aiResearch.failed" ? strings.t(error) : error).textSelection(.enabled)
-                }.font(.callout).foregroundStyle(theme.destructive)
+                }.font(.visionCallout).foregroundStyle(theme.destructive)
             }
             if model.job?.state == .waiting { clarification }
             if let answer = model.job?.result { AIInvestigationAnswerView(answer: answer, shell: shell) }
@@ -98,23 +119,23 @@ struct AIInvestigationView: View {
         }
     }
     private var configureTitle: some View {
-        Text(strings.t(.aiResearchConfigure)).font(.callout.weight(.medium))
+        Text(strings.t(.aiResearchConfigure)).font(.visionCallout.weight(.medium))
     }
     private var configureSummary: some View {
-        Text(settingsSummary).font(.footnote).foregroundStyle(theme.secondaryLabel)
+        Text(settingsSummary).font(.visionFootnote).foregroundStyle(theme.secondaryLabel)
     }
     @ViewBuilder private var publicInputs: some View {
         if model.researchMode == .publicWeb {
             input(
                 "aiResearch.publicWebQuery", placeholder: "aiResearch.publicWebQueryPlaceholder",
                 text: field(\.publicWebQuery))
-            Text(strings.t(.aiResearchPublicWebQueryHelp)).font(.caption).foregroundStyle(theme.secondaryLabel)
+            Text(strings.t(.aiResearchPublicWebQueryHelp)).font(.visionCaption).foregroundStyle(theme.secondaryLabel)
         }
         if model.researchMode == .publicProviders {
             input(
                 "aiResearch.publicSymbols", placeholder: "aiResearch.publicSymbolsPlaceholder",
                 text: field(\.publicSymbols))
-            Text(strings.t(.aiResearchPublicSymbolsHelp)).font(.caption).foregroundStyle(theme.secondaryLabel)
+            Text(strings.t(.aiResearchPublicSymbolsHelp)).font(.visionCaption).foregroundStyle(theme.secondaryLabel)
         }
     }
     /// The lifecycle row (`flex flex-wrap items-center gap-2`): the buttons, then the state note
@@ -136,7 +157,7 @@ struct AIInvestigationView: View {
             model.job.map { strings.t(.aiResearchJobState, ["state": $0.state.rawValue]) }
                 ?? strings.t(.aiResearchLocalDefault)
         )
-        .font(.footnote).foregroundStyle(theme.secondaryLabel)
+        .font(.visionFootnote).foregroundStyle(theme.secondaryLabel)
     }
     @ViewBuilder private var lifecycleActions: some View {
         Button {
@@ -163,7 +184,7 @@ struct AIInvestigationView: View {
     private var clarification: some View {
         ResearchCard {
             Text(model.job?.plan?["ambiguity"]?["question"]?.stringValue ?? strings.t(.aiResearchClarificationNeeded))
-                .font(.callout).foregroundStyle(theme.warning)
+                .font(.visionCallout).foregroundStyle(theme.warning)
             HStack(spacing: 10) {
                 TextField(strings.t(.aiResearchClarificationPlaceholder), text: field(\.clarification))
                     .textFieldStyle(.vision).accessibilityLabel(strings.t(.aiResearchClarificationNeeded))
@@ -180,7 +201,7 @@ struct AIInvestigationView: View {
     }
     private func input(_ label: String, placeholder: String, text: Binding<String>) -> some View {
         VStack(alignment: .leading, spacing: 6) {
-            Text(strings.t(label)).font(.caption)
+            Text(strings.t(label)).font(.visionCaption)
             TextField(strings.t(placeholder), text: text).textFieldStyle(.vision).accessibilityLabel(
                 strings.t(label))
         }

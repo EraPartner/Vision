@@ -95,7 +95,7 @@ struct AnalysisMonitorsRetry: View {
     @Environment(\.visionTheme) private var theme
     var body: some View {
         HStack(alignment: .top) {
-            Text(message).font(.callout).foregroundStyle(theme.destructive)
+            Text(message).font(.visionCallout).foregroundStyle(theme.destructive)
             Spacer(minLength: 8)
             Button(strings.t(.commonRetry)) { Task { await retry() } }.disabled(loading)
         }
@@ -122,7 +122,7 @@ struct AnalysisMonitorsPager: View {
                             "total": String(total),
                         ])
                 )
-                .font(.caption).monospacedDigit()
+                .font(.visionCaption).monospacedDigit()
             }
             Button(strings.t(.monitorsNext)) { Task { await change(offset + pageSize) } }.disabled(
                 offset + pageSize >= total)

@@ -2,8 +2,8 @@
 title: "Native parity inventory: Home, Statistics and reports"
 type: reference
 status: active
-date: 2026-10-25
-updated: 2026-10-25
+date: 2026-12-21
+updated: 2026-12-21
 tags:
   [
     reference,
@@ -28,6 +28,14 @@ Labels are the English strings from `i18n/source/en.json` for the key the code u
 once under [[#Cross-cutting notes]] ("Chart primitives") and referenced from the rows.
 
 ## Screens
+
+Statistics uses the same readable category paths in chart labels, accessible descriptions, trends and pivot results. Narrow windows use compact section controls. The custom chart editor drops decorative icons when the full picker label needs the space.
+
+Home’s planned total inspector lists the active unexecuted commitments used in the remaining month. A recurring payment shows each projected date and its converted contribution. The transaction and payment lists can have different membership from the projection.
+
+The annual chart highlights the corresponding summary row. A nonempty transaction count opens Transactions for the dates covered by that year, including the selected year-to-date cutoff. This link applies dates only. Exclusion rules used in Insights can make its totals differ from the transaction list.
+
+Native annual printing freezes the year-to-date cutoff for the report. The seasonal baseline uses the available history. Monthly charts share the selected month. Double-click, Return or the accessibility action opens the detail. Category charts and the donut share color assignments.
 
 ### `/` — Home
 
@@ -167,7 +175,9 @@ chart exclusions, monthly rhythm, rolling averages, category hierarchy/metric/ye
 filtered payee table, yearly totals, Sankey hover, saved-chart actions, all seven chart variants,
 and live builder preview have native controls. Amounts decode as `Decimal`; plot coordinates
 alone use floating point. The native UI uses the app language for month labels and reserved
-Sankey labels, and preserves category color identity.
+Sankey labels, and preserves category color identity. Sankey nodes show category paths as
+"Parent › Child" (`CategoryPathText`), and a "Flow · n" disclosure under the diagram lists every
+link with its amount for keyboard and VoiceOver use (`StatisticsFlowTable`, UI audit #34 and #249).
 
 **Phase 3p continuation.** `export=pdf` opens `NativeReportSheet` through the shared shell overlay.
 `NativeReportModel` retains a same-page draft, preserves the source period/sections/currency and
@@ -406,6 +416,8 @@ focusable charts, forms and Radix primitives.
 | Escape        | Dialogs, sheet, menus, popovers                                                                                          | Close                                                                                             | Radix primitives (`apps/frontend/src/components/ui/`)                                                                                                                                |
 
 ## Cross-cutting notes
+
+Home’s month menu keeps spending, income and net links on the selected month. The spending pace link ends at the elapsed date. Dashboard exclusions and missing rates can make the transaction list differ from the displayed figure. The remaining-month inspector lists eligible occurrences and identifies omitted plans. A missing conversion leaves the difference unverified. Annual charts identify partial years in their labels and ticks. Money flow keeps narrow bands visible and separates the category labels.
 
 - **Chart primitives** (`apps/frontend/src/components/charts/`): `BarChart`, `StackedBarChart`, `LineChart`, `AreaChart`, `DonutChart`, `Sparkline`, `ChartLegend`. All cartesian charts show a tooltip on hover and are focusable with the keyboard map above (`CartesianChartFrame.tsx:131-132`, `BarChart.tsx:420-457`, `StackedBarChart.tsx:311-312`). `LineChart` and `AreaChart` with `scrubbable` support pointer-drag range compare with a Δ readout (`scrub.tsx:14-59`, `LineChart.tsx:288-294,579-636`, `AreaChart.tsx:376-382,669-726`). `syncId` charts share the hovered x through `ChartSyncProvider`, which wraps the whole Home page (`ChartSyncContext.tsx:18-40`, `DashboardPage.tsx:558`); on Home that is the balance history and the forecast (`"dashboard-timeline"`). `ChartLegend` is display-only (no legend toggles). `DonutChart` slices become links when the datum has `to` (Home only). `ChartPeriodSelector`, `ResearchRangeSelector` and `CandlestickChart` are not used on these two screens.
 - **Exclusion toggle** (`apps/frontend/src/components/shared/ExclusionToggle.tsx:18-61`): outline button `exclusion.filtersActive` "Exclusions on" / `exclusion.filtersIgnored` "Exclusions off", `aria-pressed`, tooltip `exclusion.tooltipActive` / `exclusion.tooltipInactive`. Hidden entirely when Settings has no exclusions for the page scope. State is per graph key and per page visit (React state, not persisted, not in the URL). Home keys: `monthlyTrends`, `categoryPie`, `recentTransactions`. Insights keys: `monthly`, `netTrend`, `categoryPie`, `categoryTrend`, `pivotTable`, `topRecipients`, `yearlyComparison`, `sankey`. The Home hero and forecast card ignore the toggle (the forecast always receives the resolved exclusions; the hero endpoint takes none). The Payees KPI cards, month-over-month list and details table always apply exclusions (no toggle).

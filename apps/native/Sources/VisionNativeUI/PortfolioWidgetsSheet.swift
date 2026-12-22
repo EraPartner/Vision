@@ -52,7 +52,7 @@ struct PortfolioWidgetsSheet: View {
                             VStack(alignment: .leading, spacing: 2) {
                                 Text(strings.t(widget.labelKey)).foregroundStyle(theme.foreground)
                                 if let key = widget.descriptionKey {
-                                    Text(strings.t(key)).font(.footnote).foregroundStyle(theme.secondaryLabel)
+                                    Text(strings.t(key)).font(.visionFootnote).foregroundStyle(theme.secondaryLabel)
                                 }
                             }
                             Spacer(minLength: 8)

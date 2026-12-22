@@ -3,6 +3,7 @@ public import VisionNativeCore
 
 /// The Home-only presentation; the shared model also maintains the app-wide dock count.
 public struct ShellUpcomingPaymentsBanner: View {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     let model: ShellUpcomingPaymentsModel
     let shell: NativeShellModel
     @Environment(\.visionTheme) private var theme
@@ -26,18 +27,18 @@ public struct ShellUpcomingPaymentsBanner: View {
                     .accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: 8) {
                     Button {
-                        withAnimation(.easeOut(duration: DesignTokens.Duration.fast)) { model.expanded.toggle() }
+                        withAnimation(reduceMotion ? nil : .easeOut(duration: DesignTokens.Duration.fast)) { model.expanded.toggle() }
                     } label: {
                         HStack(spacing: 8) {
                             Text(shell.strings.tc("upcoming.count", model.visibleUpcoming.count))
-                                .font(.headline)
+                                .font(.visionCallout.weight(.medium))
                             Image(systemName: "chevron.down")
                                 .font(.system(size: 11, weight: .semibold))
                                 .rotationEffect(.degrees(model.expanded ? 180 : 0))
                                 .accessibilityHidden(true)
                         }
                         .foregroundStyle(theme.primary)
-                        .frame(height: 28)
+                        .frame(minHeight: 28)
                         .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
@@ -46,10 +47,10 @@ public struct ShellUpcomingPaymentsBanner: View {
                             ForEach(model.displayedUpcoming, id: \.id) { row in payment(row) }
                             if model.visibleUpcoming.count > 5 {
                                 Text(shell.strings.t(.upcomingMore, ["n": String(model.visibleUpcoming.count - 5)]))
-                                    .font(.footnote).foregroundStyle(theme.secondaryLabel)
+                                    .font(.visionFootnote).foregroundStyle(theme.secondaryLabel)
                             }
                             Button(shell.strings.t(.upcomingViewAllLink)) { shell.navigate(to: .plannedPayments(showAll: false)) }
-                                .buttonStyle(.visionLink).font(.footnote.weight(.medium)).padding(.top, 6)
+                                .buttonStyle(.visionLink).font(.visionFootnote.weight(.medium)).padding(.top, 6)
                         }
                     }
                 }
@@ -58,7 +59,7 @@ public struct ShellUpcomingPaymentsBanner: View {
             }
             .padding(.leading, 16)
             .padding(.trailing, 10)
-            .padding(.vertical, 10)
+            .padding(.vertical, 6)
             .background(shape.fill(theme.primary.opacity(0.05)))
             .overlay(shape.strokeBorder(theme.primary.opacity(0.3), lineWidth: 1))
             .accessibilityElement(children: .contain)

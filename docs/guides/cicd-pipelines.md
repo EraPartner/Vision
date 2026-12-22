@@ -3,7 +3,7 @@ title: CI/CD Pipelines
 type: guide
 status: active
 date: 2026-11-03
-updated: 2026-12-07
+updated: 2026-12-22
 tags:
   [
     guide,
@@ -65,11 +65,10 @@ A change that lowers coverage below a threshold therefore fails on `main` after 
 pull request. Run `bun run test:coverage` locally when a change may affect coverage. The backend
 job still reports backend coverage on the pull request.
 
-The frontend build is followed by `size:check`. Its reviewed gzip limits are 460 KB for the
-initial preload graph and 1374 KB for all route assets
-(`apps/frontend/scripts/check-bundle-size.ts`). The last recorded measurement, after the
-type-aware lint rules of [[docs/adr/225-static-checks-for-agents|ADR-225]], is 459.52 KB and
-1372.93 KB respectively. The preload limit was lowered when the Belgian tax engine and its tax
+The frontend build is followed by `size:check`. Its reviewed gzip limits are 461 KB for the
+initial preload graph and 1382 KB for all route assets
+(`apps/frontend/scripts/check-bundle-size.ts`). The last recorded preload measurement, after
+the Vite 8.3.7 security update, is 460.00 KB; all route assets measured 1285.90 KB. The preload limit was lowered when the Belgian tax engine and its tax
 tables left the browser ([[docs/adr/217-belgian-tax-figures-on-the-server|ADR-217]]); the
 remaining household schema and migration helpers stay lazy as required by
 [[docs/adr/200-belgian-tax-household-model|ADR-200]].
@@ -114,7 +113,7 @@ publishes to npm). It admits only the two reviewed project install hooks. The pu
 critical severity vulnerabilities in ecosystems GitHub supports. GitHub does not currently list `bun.lock` as a supported dependency graph
 format, so this check must not be treated as review of transitive Bun lockfile changes. The shared
 `scripts/audit-js.sh` audits both the root and Electron Bun lockfiles for known high or critical
-advisories. The package boundary check verifies their sources and integrity fields.
+advisories; accepted-risk ignores and their justification live in that script. The package boundary check verifies the lockfiles' sources and integrity fields.
 `scripts/check-workflow-supply-chain.ts` requires full commit SHA pins for external Actions,
 full commit SHA refs for external repository checkouts, `persist-credentials: false` on every
 checkout, and the frozen script-disabled shared install. Agent tooling checks use only the

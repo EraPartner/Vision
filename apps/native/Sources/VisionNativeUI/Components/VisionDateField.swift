@@ -19,6 +19,7 @@ struct VisionDateField: View {
     let calendar: Calendar
     let onChange: (PlannedDay?) -> Void
     @State var isOpen = false
+    @FocusState private var triggerFocused: Bool
     /// The last typed draft could not be read and was dropped when the popover closed; the
     /// field keeps its previous day and says so until the next change.
     @State var rejectedDraft = false
@@ -43,8 +44,8 @@ struct VisionDateField: View {
                 Image(systemName: "calendar")
                     .foregroundStyle(theme.secondaryLabel)
                     .accessibilityHidden(true)
-                Text(day.map { $0.text(format: settings.dateFormat) } ?? placeholder)
-                    .foregroundStyle(day == nil ? theme.tertiaryLabel : theme.foreground)
+                (shown.map { Text(verbatim: $0).foregroundStyle(theme.foreground) }
+                    ?? Text(verbatim: placeholder).visionPlaceholder(theme: theme))
                     .lineLimit(1)
                 Spacer(minLength: 0)
             }
@@ -53,9 +54,15 @@ struct VisionDateField: View {
         }
         .buttonStyle(.visionOutline)
         .disabled(disabled)
+        // Only the wrapper below is a Tab stop; the button was a second one (UI audit #61).
+        .focusable(false)
         // A tab stop like `PickerButton`, so a form's validation can move focus here; Space,
         // Return or Down opens the calendar.
         .focusable(!disabled)
+        .focused($triggerFocused)
+        .onChange(of: isOpen) { _, open in
+            if !open && !disabled { triggerFocused = true }
+        }
         .onKeyPress(keys: [.space, .return, .downArrow]) { _ in
             isOpen = true
             return .handled
@@ -130,7 +137,7 @@ struct VisionDatePopover: View {
         VStack(alignment: .leading, spacing: 0) {
             VStack(alignment: .leading, spacing: 6) {
                 Text(strings.t(.datePickerInputLabel, ["format": format.rawValue]))
-                    .font(.footnote)
+                    .font(.visionFootnote)
                     .foregroundStyle(theme.secondaryLabel)
                 TextField(format.rawValue, text: $draft)
                     .textFieldStyle(.vision)
@@ -146,7 +153,7 @@ struct VisionDatePopover: View {
                     .accessibilityHint(Text(verbatim: inputError ? invalidMessage : ""))
                 if inputError {
                     Text(invalidMessage)
-                        .font(.footnote)
+                        .font(.visionFootnote)
                         .foregroundStyle(theme.destructive)
                         .accessibilityAddTraits(.isStaticText)
                         // The message is not where VoiceOver's cursor is (the field keeps focus).
@@ -166,6 +173,15 @@ struct VisionDatePopover: View {
                 onSelect: select
             )
             .padding(12)
+            Divider()
+            Button {
+                select(PlannedDay(Date(), calendar: calendar))
+            } label: {
+                Label(strings.t(.addTxnDateToday), systemImage: "calendar.circle")
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            }
+            .buttonStyle(.borderless)
+            .padding(10)
             if allowClear && day != nil {
                 Divider()
                 Button {
@@ -183,6 +199,10 @@ struct VisionDatePopover: View {
             }
         }
         .frame(width: 280)
+        .onExitCommand {
+            draft = formatted
+            close()
+        }
         .onDisappear {
             // Closing the popover leaves the typed field like a blur.
             if draft != formatted && !draft.isEmpty {
@@ -270,7 +290,7 @@ struct VisionCalendarGrid: View {
             .padding(.bottom, 4)
             HStack(spacing: 0) {
                 ForEach(Array(weekdaySymbols.enumerated()), id: \.offset) { _, symbol in
-                    Text(symbol).font(.caption.weight(.medium)).foregroundStyle(theme.tertiaryLabel)
+                    Text(symbol).font(.visionCaption.weight(.medium)).foregroundStyle(theme.tertiaryLabel)
                         .frame(width: Self.cell, height: 22)
                 }
             }
@@ -295,7 +315,7 @@ struct VisionCalendarGrid: View {
             onSelect(day)
         } label: {
             Text(String(day.day))
-                .font(.callout.weight(isSelected || isToday ? .semibold : .regular))
+                .font(.visionCallout.weight(isSelected || isToday ? .semibold : .regular))
                 .monospacedDigit()
                 .foregroundStyle(
                     isSelected ? theme.primaryForeground : inMonth ? theme.foreground : theme.tertiaryLabel
@@ -363,7 +383,7 @@ struct VisionCalendarGrid: View {
         .pickerStyle(.menu)
         .labelsHidden()
         .fixedSize()
-        .font(.body.weight(.semibold))
+        .font(.visionBody.weight(.semibold))
     }
 
     private func show(year: Int, month number: Int) {

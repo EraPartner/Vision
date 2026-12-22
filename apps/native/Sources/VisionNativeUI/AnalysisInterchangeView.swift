@@ -53,8 +53,8 @@ public struct AnalysisInterchangeView: View {
                 }
                 if model.isInterchangeBusy { ProgressView().controlSize(.small) }
             }.buttonStyle(.visionOutline).controlSize(.small).disabled(model.isInterchangeBusy)
-            Text(strings.t(.analysisExtWorkbookScope)).font(.caption).foregroundStyle(theme.secondaryLabel)
-            Text(strings.t(.analysisCsvSafety)).font(.caption).foregroundStyle(theme.secondaryLabel)
+            Text(strings.t(.analysisExtWorkbookScope)).font(.visionCaption).foregroundStyle(theme.secondaryLabel)
+            Text(strings.t(.analysisCsvSafety)).font(.visionCaption).foregroundStyle(theme.secondaryLabel)
             if let error = localError ?? model.interchangeError {
                 Text(verbatim: error).foregroundStyle(theme.destructive).textSelection(.enabled)
             }
@@ -122,7 +122,7 @@ public struct AnalysisInterchangeView: View {
                                 ForEach(attachment.columns) { Text(verbatim: AnalysisPresentation.rawText(row[$0.id])) }
                             }
                         }
-                    }.font(.caption).monospacedDigit().textSelection(.enabled).padding(.top, 8)
+                    }.font(.visionCaption).monospacedDigit().textSelection(.enabled).padding(.top, 8)
                 }
             }
             HStack(alignment: .top, spacing: 12) {
@@ -134,7 +134,7 @@ public struct AnalysisInterchangeView: View {
                     options: attachment.columns.map { VisionSelectOption(value: $0.id, title: $0.label) },
                     set: { joinColumns[attachment.id + ":input"] = $0 })
             }
-            Text(strings.t(.analysisInterchangeMatchHint)).font(.caption).foregroundStyle(theme.secondaryLabel)
+            Text(strings.t(.analysisInterchangeMatchHint)).font(.visionCaption).foregroundStyle(theme.secondaryLabel)
             Button(strings.t(joined != nil ? "analysis.updateScenarioJoin" : "analysis.addScenarioJoin")) {
                 var joins = model.scenarioModel["joins"]?.arrayValue ?? []
                 joins.removeAll { $0["inputId"] == .string(attachment.id) }
@@ -157,7 +157,7 @@ public struct AnalysisInterchangeView: View {
         _ key: String, selection: String, options: [VisionSelectOption<String>], set: @escaping (String) -> Void
     ) -> some View {
         VStack(alignment: .leading, spacing: 4) {
-            Text(strings.t(key)).font(.callout)
+            Text(strings.t(key)).font(.visionCallout)
             nonisolated(unsafe) let apply = set  // lint:allow nonisolated-unsafe the select answers on the main actor; only the @Sendable Binding setter reads it
             VisionSelect(
                 selection: Binding(get: { selection }, set: { apply($0) }), options: options,

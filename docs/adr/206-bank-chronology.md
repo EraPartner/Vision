@@ -40,7 +40,7 @@ Downgrade drops the index and sequence columns, reverting to insertion-order beh
 ordering metadata but preserves financial rows and archived source records. Upgrade and downgrade
 have been reviewed, not executed in this session: disposable PostgreSQL startup is blocked by
 shared-memory permissions. Neither has been applied to user data. Parser checks passed; database
-chronology and migration fidelity checks remain open in [[TODO]].
+chronology and migration fidelity checks remain open in [[projects/TODO]].
 
 ## Related
 

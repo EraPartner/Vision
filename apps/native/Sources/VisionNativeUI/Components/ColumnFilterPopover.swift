@@ -35,7 +35,7 @@ struct ColumnFilterPopover: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             Text(strings.t(.tableFilterLabel, ["header": header]))
-                .font(.footnote.weight(.medium))
+                .font(.visionFootnote.weight(.medium))
                 .foregroundStyle(theme.secondaryLabel)
             TextField(strings.t(.tableFilterInputPlaceholder, ["header": header.lowercased()]), text: $value)
                 .textFieldStyle(.vision)
@@ -50,7 +50,7 @@ struct ColumnFilterPopover: View {
                 if uniqueValues.count > Self.searchThreshold {
                     TextField(strings.t(.tableSearchValues), text: $valueSearch)
                         .textFieldStyle(.vision)
-                        .font(.footnote)
+                        .font(.visionFootnote)
                 }
                 valueList(LocalTableQuery.matchingValues(uniqueValues, search: valueSearch))
             }
@@ -60,7 +60,7 @@ struct ColumnFilterPopover: View {
                     close()
                 }
                 .buttonStyle(.borderless)
-                .font(.footnote)
+                .font(.visionFootnote)
                 .foregroundStyle(theme.secondaryLabel)
                 .frame(maxWidth: .infinity)
             }
@@ -81,7 +81,7 @@ struct ColumnFilterPopover: View {
                         close()
                     } label: {
                         Text(candidate)
-                            .font(.footnote.weight(selected ? .medium : .regular))
+                            .font(.visionFootnote.weight(selected ? .medium : .regular))
                             .lineLimit(1)
                             .truncationMode(.tail)
                             .frame(maxWidth: .infinity, alignment: .leading)
@@ -102,7 +102,7 @@ struct ColumnFilterPopover: View {
         .fixedSize(horizontal: false, vertical: true)
         if matching.count > Self.shownValues {
             Text(strings.t(.tableMoreValues, ["count": String(matching.count - Self.shownValues)]))
-                .font(.caption)
+                .font(.visionCaption)
                 .foregroundStyle(theme.secondaryLabel)
                 .padding(.horizontal, 8)
         }

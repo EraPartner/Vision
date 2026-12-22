@@ -3,6 +3,7 @@ import Synchronization
 import Testing
 
 @testable import VisionBackend
+import VisionNativeCore
 
 /// Replays `parity/plans/startup.jsonl`: the background-startup helpers of
 /// `startup/dailyJobs.ts` and `startup/prepareViews.ts`, with the event trace the TypeScript

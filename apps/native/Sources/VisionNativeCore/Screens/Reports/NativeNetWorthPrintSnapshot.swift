@@ -37,6 +37,10 @@ public struct NativeNetWorthPrintSnapshot: Sendable {
     public let accounts: [NativeNetWorthPrintAccount]?
     public let accountTotal: Decimal?
     public let accountDifference: Decimal?
+    public var withinRounding: Bool {
+        guard let accountDifference else { return false }
+        return NetWorthAccountRow.withinRounding(difference: accountDifference, rowCount: accounts?.count ?? 0)
+    }
     public let accountsError: String?
     public let tableRows: [NetWorthTableRow]
     public let tableColumns: [NetWorthColumn]

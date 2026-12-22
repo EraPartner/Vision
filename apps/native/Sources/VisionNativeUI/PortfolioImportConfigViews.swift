@@ -67,7 +67,7 @@ struct PortfolioImportConfigFields: View {
                                 ["auto", "decimal_dot", "decimal_comma"].map {
                                     ($0, strings.t("importPage.numberFormat." + $0))
                                 }), accessibilityLabel: strings.t(.importPageNumberFormatLabel), expands: true)
-                        Text(strings.t(.importPageNumberFormatHint)).font(.caption).foregroundStyle(
+                        Text(strings.t(.importPageNumberFormatHint)).font(.visionCaption).foregroundStyle(
                             theme.secondaryLabel)
                     }
                     field("importPage.skipRows") {
@@ -116,7 +116,7 @@ struct PortfolioImportConfigFields: View {
                         ) {
                             ForEach(typeValues, id: \.self) { raw in
                                 VStack(alignment: .leading, spacing: 6) {
-                                    Text(verbatim: raw).font(.callout.weight(.medium))
+                                    Text(verbatim: raw).font(.visionCallout.weight(.medium))
                                     VisionSelect(
                                         selection: Binding(
                                             get: { config.typeMapping[raw] ?? "" },
@@ -141,9 +141,9 @@ struct PortfolioImportConfigFields: View {
                         strings.t(
                             "portfolioImport.duplicateColumnsWarning", ["columns": duplicates.joined(separator: ", ")])
                     )
-                    .font(.callout).foregroundStyle(theme.warning)
+                    .font(.visionCallout).foregroundStyle(theme.warning)
                 }
-                Text(strings.t(.portfolioImportRequiredNote)).font(.caption).foregroundStyle(theme.secondaryLabel)
+                Text(strings.t(.portfolioImportRequiredNote)).font(.visionCaption).foregroundStyle(theme.secondaryLabel)
             }
         }
     }
@@ -179,7 +179,7 @@ struct PortfolioImportConfigFields: View {
         -> some View
     {
         VStack(alignment: .leading, spacing: 6) {
-            Text(strings.t(key) + (required ? " *" : "")).font(.callout.weight(.medium))
+            Text(strings.t(key) + (required ? " *" : "")).font(.visionCallout.weight(.medium))
             content()
         }.frame(maxWidth: .infinity, alignment: .leading)
     }

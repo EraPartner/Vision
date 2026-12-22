@@ -4,23 +4,29 @@ import VisionNativeCore
 struct ResearchChartBuilderSeriesView: View {
     @Bindable var model: ResearchChartBuilderModel
     let shell: NativeShellModel
+    /// Whether the recent and portfolio symbol shortcuts can add a series (storage loaded).
+    var shortcutsEnabled = true
     @State private var showsEconomicHelp = false
     @Environment(\.visionTheme) private var theme
     private var strings: any Localizing { shell.strings }
     private let providers = ["", "yahoo", "twelve_data", "finnhub", "fmp", "alpha_vantage"]
     var body: some View {
         ResearchCard(title: strings.t(.researchBuilderSeries)) {
-            Text(strings.t(.researchBuilderStartHelp)).font(.callout).foregroundStyle(theme.secondaryLabel)
+            // One instruction at a time: the start help and the empty hint both said to add
+            // symbols, one under the other (#257).
+            if !model.state.series.isEmpty {
+                Text(strings.t(.researchBuilderStartHelp)).font(.visionCallout).foregroundStyle(theme.secondaryLabel)
+            }
             ForEach(Array(model.state.series.enumerated()), id: \.element.id) { index, series in
                 VStack(alignment: .leading, spacing: 10) {
                     HStack {
                         Circle().fill(ResearchCompareStyle.color(index, palette: theme.palette)).frame(
                             width: 10, height: 10
                         ).accessibilityHidden(true)
-                        Text(series.macro?.title ?? series.symbol).font(.callout.weight(.medium)).lineLimit(2).visionTooltip(
+                        Text(series.macro?.title ?? series.symbol).font(.visionCallout.weight(.medium)).lineLimit(2).visionTooltip(
                             series.macro?.title ?? series.symbol)
                         if series.field == .volume {
-                            Text(strings.t(.researchBuilderVolume)).font(.caption).foregroundStyle(
+                            Text(strings.t(.researchBuilderVolume)).font(.visionCaption).foregroundStyle(
                                 theme.secondaryLabel)
                         }
                         Spacer()
@@ -39,12 +45,20 @@ struct ResearchChartBuilderSeriesView: View {
                     }
                 }.padding(.vertical, 8)
             }
+            if model.state.series.isEmpty {
+                Text(strings.t(.researchBuilderEmptyHint)).font(.visionCallout).foregroundStyle(theme.secondaryLabel)
+            }
             if model.state.series.count < 5 { ResearchChartBuilderSearchView(model: model, shell: shell) }
+            // Inside the card, under the search it shortcuts, not loose below it (#258).
+            if model.state.series.isEmpty {
+                ResearchInstrumentShortcuts(shell: shell) { model.addSeries(symbol: $0) }
+                    .disabled(!shortcutsEnabled)
+            }
             DisclosureGroup(isExpanded: $showsEconomicHelp) {
-                Text(strings.t(.researchBuilderEconomicHint)).font(.callout).foregroundStyle(theme.secondaryLabel)
+                Text(strings.t(.researchBuilderEconomicHint)).font(.visionCallout).foregroundStyle(theme.secondaryLabel)
                     .padding(.top, 8)
             } label: {
-                Text(strings.t(.researchBuilderSourceHelp)).font(.callout)
+                Text(strings.t(.researchBuilderSourceHelp)).font(.visionCallout)
             }
             if model.state.series.contains(where: { $0.field == .price }) {
                 ResearchChartBuilderIndicatorsView(model: model, shell: shell)
@@ -108,6 +122,14 @@ struct ResearchChartBuilderSeriesView: View {
 }
 
 struct ResearchChartBuilderIndicatorsView: View {
+    private func indicatorHelp(_ kind: ResearchChartIndicatorKind) -> String {
+        switch kind {
+        case .sma: return strings.t(.researchBuilderSmaHelp)
+        case .ema: return strings.t(.researchBuilderEmaHelp)
+        case .bollinger: return strings.t(.researchBuilderBandsHelp)
+        }
+    }
+
     @Bindable var model: ResearchChartBuilderModel
     let shell: NativeShellModel
     @Environment(\.visionTheme) private var theme
@@ -116,21 +138,24 @@ struct ResearchChartBuilderIndicatorsView: View {
         VStack(alignment: .leading, spacing: 12) {
             Divider()
             Text(strings.t(.researchBuilderIndicators)).font(.headline)
-            Text(strings.t(.researchBuilderIndicatorHelp)).font(.caption).foregroundStyle(theme.secondaryLabel)
-            HStack {
+            Text(strings.t(.researchBuilderIndicatorHelp)).font(.visionCaption).foregroundStyle(theme.secondaryLabel)
+            FlowLayout(spacing: 8) {
                 ForEach(ResearchChartIndicatorKind.allCases, id: \.self) { type in
                     Button {
                         model.addIndicator(type: type)
                     } label: {
                         Label(type.rawValue.uppercased(), systemImage: "plus")
                     }.buttonStyle(.vision(.outline, size: .sm)).disabled(model.state.indicators.count >= 20)
+                        .visionTooltip(indicatorHelp(type))
+                        .accessibilityHint(indicatorHelp(type))
                 }
             }
             ForEach(model.state.indicators) { indicator in
                 HStack {
                     let name = indicator.type.label
-                    Text(name).font(.callout.monospaced().weight(.medium)).frame(width: 55, alignment: .leading)
-                    Text(strings.t(.researchBuilderPeriod)).font(.caption).foregroundStyle(theme.secondaryLabel)
+                    Text(name).font(.visionCallout.monospaced().weight(.medium)).frame(width: 55, alignment: .leading)
+                        .visionTooltip(indicatorHelp(indicator.type))
+                    Text(strings.t(.researchBuilderPeriod)).font(.visionCaption).foregroundStyle(theme.secondaryLabel)
                     TextField(
                         "",
                         text: Binding(

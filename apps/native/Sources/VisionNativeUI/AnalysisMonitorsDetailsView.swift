@@ -12,7 +12,7 @@ struct AnalysisMonitorsDetailsView: View {
                 VStack(alignment: .leading, spacing: 16) {
                     VStack(alignment: .leading, spacing: 8) {
                         Text(strings.t(.monitorsRuleDetails)).font(Font.visionTitle3).accessibilityAddTraits(.isHeader)
-                        Text(strings.t(rule.kind.labelKey) + " · " + rule.targetLabel).font(.caption).foregroundStyle(
+                        Text(strings.t(rule.kind.labelKey) + " · " + rule.targetLabel).font(.visionCaption).foregroundStyle(
                             theme.secondaryLabel)
                         HStack {
                             Button(strings.t(.monitorsCheckNow), systemImage: "checklist") {
@@ -24,7 +24,7 @@ struct AnalysisMonitorsDetailsView: View {
                     }
                     VStack(alignment: .leading, spacing: 12) {
                         VStack(alignment: .leading, spacing: 4) {
-                            Text(strings.t(.monitorsRuleTitle)).font(.caption)
+                            Text(strings.t(.monitorsRuleTitle)).font(.visionCaption)
                             TextField(strings.t(.monitorsRuleTitle), text: text(draft, \.title)).textFieldStyle(
                                 .vision
                             ).focused($focus, equals: .title)
@@ -35,7 +35,7 @@ struct AnalysisMonitorsDetailsView: View {
                                 get: { draft.enabled }, set: { value in model.updateEdit { $0.enabled = value } })
                         ).toggleStyle(.visionSwitch)
                         if rule.kind == .threshold {
-                            Text(strings.t(.monitorsField)).font(.caption)
+                            Text(strings.t(.monitorsField)).font(.visionCaption)
                             VisionSelect(
                                 selection: text(draft, \.fieldId), options: fieldOptions,
                                 accessibilityLabel: strings.t(.monitorsField), expands: true)
@@ -45,7 +45,7 @@ struct AnalysisMonitorsDetailsView: View {
                                 values: AnalysisMonitorOperator.allCases, title: { strings.t("monitors." + $0.rawValue) },
                                 label: strings.t(.monitorsOperator))
                             VStack(alignment: .leading, spacing: 4) {
-                                Text(strings.t(.monitorsThreshold)).font(.caption)
+                                Text(strings.t(.monitorsThreshold)).font(.visionCaption)
                                 TextField(strings.t(.monitorsThreshold), text: text(draft, \.threshold))
                                     .textFieldStyle(.vision).focused($focus, equals: .threshold)
                             }
@@ -70,7 +70,7 @@ struct AnalysisMonitorsDetailsView: View {
                             Text(strings.t(.monitorsLastStatus)).foregroundStyle(theme.secondaryLabel)
                             AnalysisMonitorsStatus(status: rule.lastStatus, strings: strings)
                         }
-                    }.font(.callout)
+                    }.font(.visionCallout)
                     if let observation = rule.lastObservation {
                         AnalysisMonitorsObservationView(item: observation, strings: strings)
                     }

@@ -34,7 +34,8 @@ public struct NativeNavigationIdentifier: Sendable {
             guard !digits.isEmpty, digits.utf8.allSatisfy({ byte in
                 (0x30...0x39).contains(byte) || (0x41...0x46).contains(byte) || (0x61...0x66).contains(byte)
             }) else { return .nan }
-            return Double(text) ?? .nan
+            // Some Swift runtimes reject an uppercase "0X" prefix in Double(String).
+            return Double("0x" + digits) ?? .nan
         }
         if text.hasPrefix("0b") || text.hasPrefix("0B") { return radixNumber(text.dropFirst(2), bitsPerDigit: 1) }
         if text.hasPrefix("0o") || text.hasPrefix("0O") { return radixNumber(text.dropFirst(2), bitsPerDigit: 3) }

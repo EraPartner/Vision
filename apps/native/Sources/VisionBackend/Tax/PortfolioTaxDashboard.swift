@@ -1,4 +1,5 @@
 import Foundation
+import VisionNativeCore
 
 /// `portfolioTax.ts`, `costBreakdown.ts` and `portfolioDashboard.ts`: the taxes and fees a
 /// portfolio recorded in a year and the estimates the tax dashboard shows beside them. Sums go

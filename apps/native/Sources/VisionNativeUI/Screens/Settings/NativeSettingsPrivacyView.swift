@@ -15,15 +15,66 @@ public struct NativeSettingsPrivacyView: View {
     private var strings: any Localizing { shell.strings }
     private var offline: Bool { model.appBool("offlineMode", fallback: false) }
 
+    private var policy: NetworkPolicy {
+        NetworkPolicy.read(
+            bool: { key in
+                model.appBool(key, fallback: NetworkPolicy.Source.allCases.contains { $0.settingsField == key })
+            },
+            string: { model.appString($0, fallback: "") })
+    }
+
+    private func allowedSources(_ policy: NetworkPolicy) -> [String] {
+        return NetworkPolicy.Source.allCases.filter { policy.allows($0) }.map { source in
+            switch source {
+            case .marketData: return strings.t(.settingsPrivacyMarketData)
+            case .exchangeRates: return strings.t(.settingsPrivacyExchangeRates)
+            case .inflation: return strings.t(.settingsPrivacyInflation)
+            }
+        }
+    }
+
+    private func overview(_ policy: NetworkPolicy) -> String {
+        var summary: [String] = []
+        if policy.allows(.marketData) {
+            let frequency: NativeTextKey
+            switch policy.priceRefresh {
+            case .hourly: frequency = .settingsPrivacyPriceRefreshHourly
+            case .daily: frequency = .settingsPrivacyPriceRefreshDaily
+            case .manual: frequency = .settingsPrivacyPriceRefreshManual
+            }
+            summary.append(strings.t(.settingsPrivacyPriceRefresh) + " – " + strings.t(frequency))
+        }
+        if !policy.offlineMode {
+            let manual = model.appString("updateCheck", fallback: UpdateCheck.daily.rawValue) == UpdateCheck.manual.rawValue
+            summary.append(strings.t(.settingsPrivacyUpdates) + " – "
+                + strings.t(manual ? .settingsPrivacyUpdateCheckManual : .settingsPrivacyUpdateCheckDaily))
+        }
+        summary.append(strings.t(policy.offlineMode || policy.aiLocalOnly
+            ? .settingsPrivacyLocalOnly : .settingsPrivacyRemoteAllowed))
+        return summary.joined(separator: " · ")
+    }
+
     public var body: some View {
+        let current = policy
+        let allowedSources = self.allowedSources(current)
         NativeSettingsSection(title: strings.t(.settingsSectionPrivacy)) {
             NativeSettingsGroup {
+                Label(
+                    strings.t(.settingsPrivacySources) + " · " + String(allowedSources.count)
+                        + " / " + String(NetworkPolicy.Source.allCases.count),
+                    systemImage: offline ? "network.slash" : "network"
+                ).font(.headline)
+                if !allowedSources.isEmpty {
+                    Text(allowedSources.joined(separator: " · ")).font(.visionCallout)
+                }
+                Text(overview(current)).font(.visionFootnote).foregroundStyle(.secondary)
+                Divider()
                 toggleRow(
                     "offlineMode", fallback: false, title: strings.t(.settingsPrivacyOfflineMode),
                     description: strings.t(.settingsPrivacyOfflineModeHint))
             }
             NativeSettingsGroup(
-                title: strings.t(.settingsPrivacySources), description: strings.t(.settingsPrivacySourcesHint)
+                title: strings.t(.settingsPrivacyMarketData), description: strings.t(.settingsPrivacySourcesHint)
             ) {
                 toggleRow(
                     NetworkPolicy.Source.marketData.settingsField, fallback: true,
@@ -48,7 +99,8 @@ public struct NativeSettingsPrivacyView: View {
                             label: strings.t(.settingsPrivacyPriceRefreshManual)),
                     ]
                 ).disabled(offline || !model.appBool(NetworkPolicy.Source.marketData.settingsField, fallback: true))
-                Divider()
+            }.disabled(offline)
+            NativeSettingsGroup(title: strings.t(.settingsPrivacyFinancialSources)) {
                 toggleRow(
                     NetworkPolicy.Source.exchangeRates.settingsField, fallback: true,
                     title: strings.t(.settingsPrivacyExchangeRates),
@@ -74,6 +126,17 @@ public struct NativeSettingsPrivacyView: View {
                             label: strings.t(.settingsPrivacyUpdateCheckManual)),
                     ])
             }.disabled(offline)
+            if let palette = shell.commandPalette {
+                NativeSettingsGroup {
+                    NativeSettingsRow(
+                        title: strings.t(.settingsPrivacyPaletteRecents),
+                        description: strings.t(.settingsPrivacyPaletteRecentsHint)
+                    ) {
+                        Button(strings.t(.commandPaletteClearRecent)) { palette.clearRecents() }
+                            .buttonStyle(.visionOutline)
+                    }
+                }
+            }
             NativeSettingsGroup(title: strings.t(.settingsSectionAi)) {
                 toggleRow(
                     "aiLocalOnly", fallback: false, title: strings.t(.settingsPrivacyAiLocalOnly),

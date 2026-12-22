@@ -76,6 +76,39 @@ public struct ResearchSearchData: Codable, Equatable, Sendable {
     public func encode(to encoder: any Encoder) throws { try raw.encode(to: encoder) }
 }
 
+/// Provider regular-price time and the session reported when the quote was retrieved.
+/// A closing price may predate the reported session. Neither value is a refresh timer.
+public struct ResearchMarketObservation: Equatable, Sendable {
+    public enum Session: String, Sendable {
+        case regular = "REGULAR"
+        case pre = "PRE"
+        case post = "POST"
+        case closed = "CLOSED"
+    }
+    public let time: Date
+    public let session: Session?
+    public let from: Date?
+    public let prices: [Decimal]
+
+    init?(raw: TaxValue?, price: Decimal?) {
+        guard let raw, let price, let seconds = raw["time"]?.decimalValue,
+            seconds >= 946_684_800, seconds < 4_102_444_800
+        else { return nil }
+        time = Date(timeIntervalSince1970: NSDecimalNumber(decimal: seconds).doubleValue)
+        session = raw["state"]?.stringValue.flatMap(Session.init(rawValue:))
+        if let start = raw["from"]?.decimalValue, start < seconds, seconds - start <= 86_400,
+            let points = raw["prices"]?.arrayValue, (3...24).contains(points.count),
+            points.allSatisfy({ $0.decimalValue != nil }), points.last?.decimalValue == price
+        {
+            from = Date(timeIntervalSince1970: NSDecimalNumber(decimal: start).doubleValue)
+            prices = points.compactMap(\.decimalValue)
+        } else {
+            from = nil
+            prices = []
+        }
+    }
+}
+
 public struct ResearchQuote: Codable, Equatable, Sendable, Identifiable {
     public let raw: TaxValue
     public let symbol: String
@@ -101,6 +134,9 @@ public struct ResearchQuote: Codable, Equatable, Sendable, Identifiable {
     public let eps: Decimal?
     public let beta: Decimal?
     public let priceToBook: Decimal?
+    public var observation: ResearchMarketObservation? {
+        ResearchMarketObservation(raw: raw["marketObservation"], price: price)
+    }
     public var id: String { symbol }
 
     public init(raw: TaxValue) throws {

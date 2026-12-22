@@ -1,41 +1,82 @@
 import SwiftUI
 import VisionNativeCore
 
-/// `MatchSuggestionsBanner` (apps/frontend/src/features/planned/MatchSuggestionsBanner.tsx):
-/// planned payments with a likely matching transaction that was not auto-cleared. Hidden
-/// without suggestions; Review opens Mark as paid for the first one.
+/// Only offer review for a payment that can be opened in the current list.
 struct PlannedMatchSuggestionsBanner: View {
     let model: PlannedPaymentsModel
     let strings: any Localizing
     @Environment(\.visionTheme) var theme
+    @State private var expanded = false
 
     var body: some View {
-        if !model.suggestions.isEmpty {
-            AdminCard(padding: 14) {
-                HStack(spacing: 16) {
-                    VStack(alignment: .leading, spacing: 2) {
-                        HStack(spacing: 8) {
-                            Image(systemName: "sparkles")
-                                .foregroundStyle(theme.primary)
-                                .accessibilityHidden(true)
-                            Text(strings.tc("plannedPage.suggestions.title", model.suggestions.count))
-                                .fontWeight(.medium)
+        let suggested = Set(model.suggestions.compactMap { $0.planned?.id })
+        let payments = model.payments.filter { suggested.contains($0.id) && $0.isActive && !$0.isExecuted }
+        if !payments.isEmpty {
+            // The same card padding and trailing Review / Hide toggle as the amount-change and
+            // pattern cards below it (#150).
+            AdminCard(padding: 20) {
+                VStack(alignment: .leading, spacing: 12) {
+                    header(count: payments.count)
+                    if expanded {
+                        VStack(alignment: .leading, spacing: 10) {
+                            Text(strings.t(.plannedPageSuggestionsSubtitle))
+                                .font(.visionFootnote).foregroundStyle(theme.secondaryLabel)
+                                .fixedSize(horizontal: false, vertical: true)
+                            ForEach(payments) { payment in
+                                VisionListDivider()
+                                HStack(spacing: 12) {
+                                    VStack(alignment: .leading, spacing: 3) {
+                                        Text(payment.name).fontWeight(.medium)
+                                        if !payment.dueDate.isEmpty {
+                                            Text(VisionFormat.appDate(payment.dueDate, format: settings.dateFormat))
+                                                .font(.visionFootnote).foregroundStyle(theme.secondaryLabel)
+                                        }
+                                    }.frame(maxWidth: .infinity, alignment: .leading)
+                                    MoneyText(amount: payment.amount, currency: payment.currency, settings: settings)
+                                    Button(strings.t(.plannedPageSuggestionsReview)) {
+                                        model.openLinkDialog(for: payment)
+                                    }
+                                    .buttonStyle(.vision(.outline, size: .sm))
+                                    .disabled(!model.canMarkAsPaid(payment))
+                                    .accessibilityLabel(strings.t(.plannedPageSuggestionsReview) + " · " + payment.name)
+                                }
+                            }
                         }
-                        Text(strings.t(.plannedPageSuggestionsSubtitle))
-                            .font(.footnote)
-                            .foregroundStyle(theme.secondaryLabel)
-                            .fixedSize(horizontal: false, vertical: true)
                     }
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    Button(strings.t(.plannedPageSuggestionsReview)) {
-                        model.reviewSuggestion()
-                    }
-                    .buttonStyle(.visionOutline)
-                    .controlSize(.small)
                 }
             }
         }
     }
+
+    private func header(count: Int) -> some View {
+        let title = strings.tc("plannedPage.suggestions.title", count)
+        let action = strings.t(expanded ? "recurring.hide" : "recurring.review")
+        return HStack(alignment: .center, spacing: 12) {
+            HStack(spacing: 8) {
+                Image(systemName: "sparkles")
+                    .foregroundStyle(theme.primary)
+                    .accessibilityHidden(true)
+                Text(title)
+                    .font(.visionCallout.weight(.medium))
+                    .accessibilityAddTraits(.isHeader)
+            }
+            Spacer(minLength: 0)
+            Button {
+                expanded.toggle()
+            } label: {
+                HStack(spacing: 4) {
+                    Text(action)
+                    Image(systemName: expanded ? "chevron.up" : "chevron.down")
+                        .imageScale(.small)
+                        .accessibilityHidden(true)
+                }
+            }
+            .buttonStyle(.vision(.ghost, size: .sm))
+            .accessibilityLabel("\(action): \(title)")
+        }
+    }
+
+    let settings: NativeAppSettings
 }
 
 /// `RecurringDetectionPanel` (apps/frontend/src/features/planned/RecurringDetectionPanel.tsx):
@@ -47,6 +88,8 @@ struct PlannedRecurringPanel: View {
     let settings: NativeAppSettings
     @Environment(\.visionTheme) var theme
 
+    @Environment(\.adminCardIsSection) private var isSection
+
     private var recurring: PlannedRecurringModel { model.recurring }
 
     var body: some View {
@@ -54,11 +97,11 @@ struct PlannedRecurringPanel: View {
         case .hidden:
             EmptyView()
         case .loading:
-            AdminCard {
+            AdminCard(padding: 20) {
                 VStack(alignment: .leading, spacing: 12) {
                     Label {
                         Text(strings.t(.recurringLoading))
-                            .font(.callout.weight(.semibold))
+                            .font(.visionCallout.weight(.semibold))
                     } icon: {
                         Image(systemName: "sparkles")
                             .foregroundStyle(theme.primary)
@@ -74,19 +117,19 @@ struct PlannedRecurringPanel: View {
                     .accessibilityHidden(true)
                 Text(strings.t(.recurringAllCaughtUp))
                 Text(strings.t(.recurringNoPatterns))
-                    .font(.footnote)
+                    .font(.visionFootnote)
                 Spacer(minLength: 0)
             }
             .foregroundStyle(theme.secondaryLabel)
-            .padding(.horizontal, 4)
+            .padding(.horizontal, 20)
+            .padding(.vertical, isSection ? 16 : 0)
             .accessibilityElement(children: .combine)
         case .cards:
-            VStack(alignment: .leading, spacing: 16) {
-                let alerts = recurring.amountAlerts
-                if !alerts.isEmpty { alertsCard(alerts) }
-                let patterns = recurring.visiblePatterns
-                if !patterns.isEmpty { patternsCard(patterns) }
-            }
+            // Each card is its own section of the shared review card.
+            let alerts = recurring.amountAlerts
+            if !alerts.isEmpty { alertsCard(alerts) }
+            let patterns = recurring.visiblePatterns
+            if !patterns.isEmpty { patternsCard(patterns) }
         }
     }
 
@@ -124,29 +167,15 @@ struct PlannedRecurringPanel: View {
                         .font(.headline)
                         .lineLimit(1)
                         .truncationMode(.tail)
-                    HStack(spacing: 8) {
-                        Text(money(change.previousAmount, pattern.currency))
-                            .strikethrough()
-                            .foregroundStyle(theme.secondaryLabel)
-                        Text(verbatim: "→")
-                            .foregroundStyle(theme.tertiaryLabel)
-                            .accessibilityHidden(true)
-                        Text(money(change.newAmount, pattern.currency))
-                            .fontWeight(.medium)
-                            .foregroundStyle(tint)
-                        Label(
-                            PlannedRecurringPanel.signedPercent(change.percentChange, settings: settings),
-                            systemImage: increased ? "chart.line.uptrend.xyaxis" : "chart.line.downtrend.xyaxis"
-                        )
-                        .font(.caption2.weight(.medium))
-                        .foregroundStyle(tint)
-                        .padding(.horizontal, 6)
-                        .padding(.vertical, 1)
-                        .overlay(Capsule().strokeBorder(tint.opacity(0.3), lineWidth: 1))
+                    VisionResponsiveColumns(weights: [1, 1, 1], minimumPageWidth: 440, spacing: 12) {
+                        changeValue(strings.t(.recurringBeforeAmount), money(change.previousAmount, pattern.currency),
+                            theme.secondaryLabel)
+                        changeValue(strings.t(.recurringAfterAmount), money(change.newAmount, pattern.currency), tint)
+                        changeValue(strings.t(.recurringPercentDelta),
+                            PlannedRecurringPanel.signedPercent(change.percentChange, settings: settings), tint)
                     }
-                    .font(.footnote)
                     Text(strings.t(.recurringChangedOn, ["date": dateLabel(change.date)]))
-                        .font(.footnote)
+                        .font(.visionFootnote)
                         .foregroundStyle(theme.secondaryLabel)
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -162,6 +191,15 @@ struct PlannedRecurringPanel: View {
                 .visionTooltip(strings.t(.ariaDismiss))
             }
         }
+    }
+
+    private func changeValue(_ label: String, _ value: String, _ color: Color) -> some View {
+        VStack(alignment: .trailing, spacing: 2) {
+            Text(label).font(.visionCaption).foregroundStyle(theme.secondaryLabel)
+            Text(value).font(.visionCallout.monospacedDigit().weight(.medium)).foregroundStyle(color)
+        }
+        .frame(maxWidth: .infinity, alignment: .trailing)
+        .accessibilityElement(children: .combine)
     }
 
     // MARK: Patterns
@@ -196,9 +234,10 @@ struct PlannedRecurringPanel: View {
                         .font(.headline)
                         .lineLimit(1)
                         .truncationMode(.tail)
-                    VisionBadge(
-                        text: "\(VisionFormat.plain(pattern.confidence))% \(strings.t(pattern.confidenceLevel.labelKey))",
-                        tone: confidenceTone(pattern.confidenceLevel), small: true)
+                    let confidence = VisionFormat.percent(pattern.confidence, digits: 1, locale: settings.numberFormat.locale)
+                    VisionBadge(text: confidence, tone: confidenceTone(pattern.confidenceLevel), small: true)
+                        .visionTooltip(strings.t(pattern.confidenceLevel.labelKey))
+                        .accessibilityLabel(strings.t(pattern.confidenceLevel.labelKey) + " " + confidence)
                 }
                 HStack(spacing: 8) {
                     VisionBadge(text: pattern.patternLabel(strings), tone: .outline, small: true)
@@ -207,13 +246,13 @@ struct PlannedRecurringPanel: View {
                     }
                     Text(verbatim: "· \(pattern.occurrences) \(strings.t(.recurringSeen))")
                 }
-                .font(.footnote)
+                .font(.visionFootnote)
                 .foregroundStyle(theme.secondaryLabel)
                 Label(
                     strings.t(.recurringNextExpected, ["date": dateLabel(pattern.predictedNext)]),
                     systemImage: "calendar"
                 )
-                .font(.footnote)
+                .font(.visionFootnote)
                 .foregroundStyle(theme.secondaryLabel)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -221,7 +260,15 @@ struct PlannedRecurringPanel: View {
                 Text(money(pattern.latestAmount, pattern.currency))
                     .font(.headline)
                     .monospacedDigit()
-                HStack(spacing: 4) {
+                ViewThatFits(in: .horizontal) {
+                    HStack(spacing: 6) { patternActions(pattern) }
+                    VStack(alignment: .trailing, spacing: 6) { patternActions(pattern) }
+                }
+            }
+        }
+    }
+
+    @ViewBuilder private func patternActions(_ pattern: PlannedRecurringPattern) -> some View {
                     Button {
                         Task { await model.track(pattern, strings: strings) }
                     } label: {
@@ -233,9 +280,6 @@ struct PlannedRecurringPanel: View {
                     }
                     .buttonStyle(.vision(.ghost, size: .sm))
                     .foregroundStyle(theme.secondaryLabel)
-                }
-            }
-        }
     }
 
     // MARK: Pieces
@@ -254,7 +298,7 @@ struct PlannedRecurringPanel: View {
                     .foregroundStyle(tint)
                     .accessibilityHidden(true)
                 Text(title)
-                    .font(.callout.weight(.medium))
+                    .font(.visionCallout.weight(.medium))
                     .foregroundStyle(titleColor)
                     .accessibilityAddTraits(.isHeader)
                 VisionBadge(text: String(count), tone: countTone)

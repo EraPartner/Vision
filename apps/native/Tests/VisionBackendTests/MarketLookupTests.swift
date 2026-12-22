@@ -40,6 +40,22 @@ import VisionNativeCore
     }
 
     /// `mapQuoteCore`: every price field of a full quote answer, with the dropped keys.
+    @Test func observationsRequireOrderedDistinctSamplesWithinOneCurrency() throws {
+        var history = MarketQuoteHistory()
+        let start = 1_800_000_000.0
+        func quote(_ offset: Double, _ currency: String = "EUR") -> WireObject {
+            WireObject([("symbol", .string("SYN")), ("currency", .string(currency)),
+                ("regularMarketTime", .number(start + offset)), ("regularMarketPrice", .number(10 + offset))])
+        }
+        let now = (start + 100) * 1000
+        #expect(history.record(quote(101), nowMs: now) == nil)
+        for value in [quote(0), quote(1), quote(1), quote(2, "USD"), quote(0)] {
+            #expect(history.record(value, nowMs: now)?["prices"] == nil)
+        }
+        let result = history.record(quote(2), nowMs: now)
+        #expect(result?["prices"]?.arrayValue?.compactMap(\.numberCoercion) == [10, 11, 12])
+    }
+
     @Test func quoteCore() throws {
         let quote = try #require(Self.object(
             #"""

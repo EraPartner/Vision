@@ -1,4 +1,5 @@
 import Foundation
+import VisionNativeCore
 
 /// Fixed-decimal and significant-digit text of a double, and the half-up integer rounding the
 /// wire contract records. Each rounds the double's exact binary value, not its shortest

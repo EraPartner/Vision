@@ -1,4 +1,5 @@
 import Foundation
+import VisionNativeCore
 
 /// A `Decimal` that is not a finite number. The formula engine can produce one (a payment
 /// over a zero annuity factor) and then reports it instead of computing with it.

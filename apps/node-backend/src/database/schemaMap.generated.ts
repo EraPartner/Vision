@@ -22,6 +22,12 @@ export const TABLE_WRITE_INFO: Readonly<Record<string, TableWriteInfo>> = {
     },
     dates: ["balance_date"],
   },
+  account_statement_history: {
+    decimals: {
+      balance: [18, 4],
+    },
+    dates: ["balance_date"],
+  },
   accounts: {
     booleans: ["has_cash_sleeve", "in_net_worth", "is_active", "multi_currency_cash", "spendable"],
     timestamps: ["closed_at", "created_at", "updated_at"],

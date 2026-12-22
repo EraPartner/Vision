@@ -29,7 +29,8 @@ public struct NetWorthView: View {
                     symbol: VisionPageSymbol.of("/portfolio/net-worth", fallback: "wallet.pass"))
                 {}
                 if model.isLoading || model.currency != currency {
-                    ProgressView().frame(maxWidth: .infinity).padding(60)
+                    // The pages' shared cold-load skeleton, not a lone spinner (UI audit #305).
+                    PageCardsSkeleton(loadingLabel: strings.t(.commonLoading))
                 } else if let error = model.error {
                     AdminCard {
                         Text(strings.t(.networthUnableToLoad)).font(.headline)
@@ -65,8 +66,8 @@ public struct NetWorthView: View {
                         table
                     }
                 }
-                if let error = model.pricesError { Text(error).font(.callout).foregroundStyle(theme.destructive) }
-            }.padding(VisionPageLayout.padding).frame(maxWidth: .infinity, alignment: .leading)
+                if let error = model.pricesError { Text(error).font(.visionCallout).foregroundStyle(theme.destructive) }
+            }.visionPageContent(maxWidth: VisionPageLayout.dashboardWidth)
         }
         .task(
             id: currency.rawValue + String(settings.defaultPageSize) + DestinationURL.encode(shell.destination)
@@ -118,31 +119,61 @@ public struct NetWorthView: View {
         AdminCard(padding: VisionPageLayout.padding) {
             // `grid gap-6 lg:grid-cols-5`: the value on three fifths, the asset bars on two.
             VisionResponsiveColumns(weights: [3, 2]) {
-                identity(data)
+                VStack(alignment: .leading, spacing: 12) {
+                    identity(data)
+                    if model.displaySnapshots.count > 1 {
+                        ViewThatFits(in: .horizontal) {
+                            summaryTrend.frame(minWidth: 420)
+                            EmptyView()
+                        }
+                    }
+                }
                 assetBars(data)
             }
         }
     }
+    private var summaryTrend: some View {
+        let snapshots = model.displaySnapshots
+        let label = strings.t(.networthOverTime)
+        return VStack(alignment: .leading, spacing: 4) {
+            InsightTimelineChart(
+                series: [InsightChartSeries(id: "netWorth", label: label, points: snapshots.map {
+                    InsightChartPoint(key: $0.date.description, value: $0.netWorth)
+                })],
+                currency: currency, settings: settings, title: label,
+                areas: true, stackedAreas: false, height: 72,
+                customColors: ["netWorth": theme.primary],
+                formatPeriod: { VisionFormat.appDate($0, format: settings.dateFormat) }, sparkline: true,
+                // A sparkline shows no tooltip. Sharing the history chart's selection made hovering
+                // here open that chart's tooltip further down the page.
+                selection: .constant(nil), rangeStart: .constant(nil))
+            if let first = snapshots.first, let last = snapshots.last {
+                HStack {
+                    Text(VisionFormat.appDate(first.date.description, format: settings.dateFormat))
+                    Spacer()
+                    Text(VisionFormat.appDate(last.date.description, format: settings.dateFormat))
+                }.font(.visionCaption).foregroundStyle(theme.secondaryLabel)
+            }
+        }
+    }
+
     private func identity(_ data: OpenAPI.NetWorthResponse) -> some View {
         VStack(alignment: .leading, spacing: 10) {
-            Text(strings.t(.networthTitle).uppercased())
-                .font(.caption2.weight(.medium)).tracking(1.3)
-                .foregroundStyle(Color(token: theme.palette.mutedForeground).opacity(0.8))
+            HStack(spacing: 4) {
+                Text(strings.t(.networthTitle))
+                    .font(.visionCallout.weight(.medium))
+                    .foregroundStyle(theme.secondaryLabel)
+                FinancialInspector(shell: shell, source: .worth(model))
+            }
             // The same hero figure as Home: `<RollingNumber parts={fmtParts(...)}>` with the small
             // currency symbol and decimals.
             MoneyText(
                 amount: data.current.netWorth, currency: currency, settings: settings, signed: false,
                 colored: false, rolling: true, display: .largeTitle)
-            HStack {
-                MoneyText.styled(
-                    MoneyText.text(data.monthlyChange, currency: currency, settings: settings),
-                    decimalSeparator: settings.numberFormat.locale.decimalSeparator?.first, color: tone(data.monthlyChange)
-                ).monospacedDigit()
-                    .foregroundStyle(tone(data.monthlyChange))
-                Text("(" + signedPercent(data.monthlyChangePercent) + ")")
-                    .foregroundStyle(tone(data.monthlyChange))
-                Text(strings.t(.networthThisMonth)).foregroundStyle(theme.secondaryLabel)
-            }.font(.callout)
+            performance(strings.t(.networthThisMonth), change: data.monthlyChange, percent: data.monthlyChangePercent)
+            if let change = model.allTimeChange {
+                performance(strings.t(.networthSinceStart), change: change, percent: model.allTimePercent)
+            }
             if let stamp = model.priceFreshness {
                 Text(
                     stamp.isEmpty
@@ -154,28 +185,29 @@ public struct NetWorthView: View {
                                     stamp, format: settings.dateFormat, locale: settings.numberFormat.locale)
                             ])
                 )
-                .font(.footnote).foregroundStyle(theme.tertiaryLabel)
+                .font(.visionFootnote).foregroundStyle(theme.tertiaryLabel)
             }
             if !data.unconvertedCurrencies.isEmpty {
                 // Balances in a currency without a stored rate are left out (ADR-216).
-                Text(strings.t(.accountsTotalIncomplete)).font(.footnote).foregroundStyle(theme.warning)
-            }
-            Text(strings.t(.networthSinceStart)).font(.caption.weight(.medium)).foregroundStyle(theme.tertiaryLabel)
-                .padding(.top, 8)
-            if let change = model.allTimeChange {
-                HStack {
-                    Image(systemName: change >= 0 ? "arrow.up.right" : "arrow.down.right")
-                    MoneyText.styled(
-                        MoneyText.text(change, currency: currency, settings: settings),
-                        decimalSeparator: settings.numberFormat.locale.decimalSeparator?.first, color: tone(change)
-                    ).monospacedDigit()
-                        .foregroundStyle(tone(change))
-                    if let percent = model.allTimePercent {
-                        Text("(" + signedPercent(percent) + ")").font(.footnote)
-                    }
-                }.font(.headline).foregroundStyle(tone(change))
+                Text(strings.t(.accountsTotalIncomplete)).font(.visionFootnote).foregroundStyle(theme.warning)
             }
         }
+    }
+
+    private func performance(_ title: String, change: Decimal, percent: Decimal?) -> some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text(title).font(.visionCallout.weight(.medium)).foregroundStyle(theme.secondaryLabel)
+            FlowLayout(spacing: 6) {
+                MoneyText.styled(
+                    MoneyText.text(change, currency: currency, settings: settings),
+                    decimalSeparator: settings.numberFormat.locale.decimalSeparator?.first, color: tone(change)
+                ).monospacedDigit()
+                if let percent {
+                    Text("(" + signedPercent(percent) + ")").monospacedDigit()
+                }
+            }.font(.visionCallout).foregroundStyle(tone(change))
+        }
+        .accessibilityElement(children: .combine)
     }
     private func assetBars(_ data: OpenAPI.NetWorthResponse) -> some View {
         let assets = model.assets ?? 0
@@ -188,7 +220,7 @@ public struct NetWorthView: View {
                     strings.t(.networthLiquid) + " " + money(data.current.liquid) + " · "
                         + strings.t(.networthInvestments) + " " + money(data.current.investments)
                 )
-                .font(.caption).foregroundStyle(theme.tertiaryLabel)
+                .font(.visionFootnote).monospacedDigit().foregroundStyle(theme.secondaryLabel)
             }
             valueBar("networth.debt", value: debt, scale: scale, color: theme.loss)
         }
@@ -204,7 +236,7 @@ public struct NetWorthView: View {
                     MoneyText(amount: value, currency: currency, settings: settings, signed: false, colored: false)
                 }
             }
-            .font(.footnote)
+            .font(.visionFootnote)
             if value > Decimal.literal("0.005") {
                 GeometryReader { geometry in
                     Capsule().fill(theme.foreground.opacity(0.06))
@@ -235,7 +267,7 @@ public struct NetWorthView: View {
                 .lineLimit(1)
             if !details.isEmpty {
                 Text(details.joined(separator: " · "))
-                    .font(.footnote)
+                    .font(.visionFootnote)
                     .foregroundStyle(theme.secondaryLabel)
                     .lineLimit(1)
             }
@@ -243,15 +275,16 @@ public struct NetWorthView: View {
             if row.accountId == nil {
                 Button(strings.t(.networthByAccountAssign)) { shell.navigate(to: .portfolio(period: .all, fxNeutral: false)) }
                     .buttonStyle(.visionLink)
-                    .font(.footnote)
+                    .font(.visionFootnote).padding(.trailing, 12)
             }
             MoneyText(amount: row.total, currency: currency, settings: settings, signed: false, colored: false)
                 .foregroundStyle(theme.foreground)
         }
     }
 
-    /// `ListRow` (list.tsx): `min-h-11 px-4 py-2.5 gap-3`, a body title over a footnote
-    /// subtitle, the trailing slot in body type with tabular digits.
+    /// `ListRow` (list.tsx): `min-h-11 py-2.5 gap-3`, a body title over a footnote subtitle, the
+    /// trailing slot in body type with tabular digits. Flush with the card's content edge, so the
+    /// amounts end where the figures above end (#220).
     private func insetRow<Title: View, Trailing: View>(
         @ViewBuilder title: () -> Title, @ViewBuilder trailing: () -> Trailing
     ) -> some View {
@@ -262,8 +295,7 @@ public struct NetWorthView: View {
                 .monospacedDigit()
                 .foregroundStyle(theme.secondaryLabel)
         }
-        .font(.body)
-        .padding(.horizontal, 16)
+        .font(.visionBody)
         .padding(.vertical, 10)
         .frame(minHeight: 44)
     }
@@ -273,10 +305,11 @@ public struct NetWorthView: View {
             Text(strings.t(.networthByAccountDescription)).foregroundStyle(theme.secondaryLabel)
             if let rows = model.accountRows, let total = model.accountsTotal {
                 let difference = NetWorthAccountRow.cents(total - data.current.netWorth)
-                let matches = abs(difference) < Decimal.literal("0.005")
-                // `<List>`: one `rounded-card` surface (`bg-card/70`, `border-border/60`) with
-                // `divide-border/50` hairlines; the displayed total is its last row.
+                let withinRounding = NetWorthAccountRow.withinRounding(difference: difference, rowCount: rows.count)
+                // `divide-border/50` hairlines inside the card, the displayed total last. No nested
+                // surface: its inset pushed the amounts in from the card's edge (#220).
                 VStack(spacing: 0) {
+                    Rectangle().fill(theme.border.opacity(0.5)).frame(height: 1)
                     if rows.isEmpty {
                         insetRow { Text(strings.t(.networthByAccountNone)) } trailing: { EmptyView() }
                         Rectangle().fill(theme.border.opacity(0.5)).frame(height: 1)
@@ -287,28 +320,18 @@ public struct NetWorthView: View {
                     }
                     insetRow {
                         Text(strings.t(.networthByAccountDisplayedTotal)).fontWeight(.medium)
-                        Text(
-                            matches
-                                ? strings.t(.networthByAccountMatches)
-                                : strings.t(difference > 0 ? "networth.byAccount.above" : "networth.byAccount.below")
-                                    + " " + money(abs(difference))
-                        )
-                        .font(.footnote.weight(matches ? .regular : .medium))
-                        .foregroundStyle(matches ? theme.secondaryLabel : theme.warning)
+                        Text(NetWorthAccountRow.comparison(
+                            difference: difference, currency: currency, settings: settings, strings: strings))
+                        .font(.visionFootnote.weight(withinRounding ? .regular : .medium))
+                        .foregroundStyle(withinRounding ? theme.secondaryLabel : theme.warning)
                     } trailing: {
                         MoneyText(amount: total, currency: currency, settings: settings, signed: false, colored: false)
                             .fontWeight(.medium)
                             .foregroundStyle(theme.foreground)
                     }
-                    .background(theme.foreground.opacity(0.02))
                 }
-                .background(theme.card.opacity(0.7))
-                .clipShape(RoundedRectangle(cornerRadius: DesignTokens.Radius.card, style: .continuous))
-                .overlay(
-                    RoundedRectangle(cornerRadius: DesignTokens.Radius.card, style: .continuous)
-                        .strokeBorder(theme.border.opacity(0.6), lineWidth: 1))
-                if abs(difference) >= Decimal.literal("0.005") {
-                    Text(strings.t(.networthByAccountDifferenceHint)).font(.footnote).foregroundStyle(
+                if !withinRounding {
+                    Text(strings.t(.networthByAccountDifferenceHint)).font(.visionFootnote).foregroundStyle(
                         theme.secondaryLabel)
                 }
             } else if model.accountsError != nil {
@@ -318,28 +341,43 @@ public struct NetWorthView: View {
             }
         }
     }
+    private var chartHeading: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text(strings.t(.networthOverTime)).font(Font.visionTitle3)
+            Text(strings.t(.networthChartDesc)).font(.visionCallout).foregroundStyle(theme.secondaryLabel)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+    }
+    private var periodControl: some View {
+        VisionSegmentedControl(
+            selection: Binding(
+                get: { model.period },
+                set: { value in
+                    model.period = value
+                    model.selection = nil
+                    model.rangeStart = nil
+                    shell.replace(with: .netWorth(period: value))
+                }),
+            values: NetWorthPeriod.allCases, title: { strings.t("performance.period." + $0.rawValue) },
+            size: .sm, compact: true
+        )
+        .fixedSize()
+        .accessibilityLabel(strings.t(.networthOverTime))
+    }
     private var chart: some View {
         AdminCard(padding: VisionPageLayout.padding) {
-            HStack {
-                VStack(alignment: .leading, spacing: 4) {
-                    Text(strings.t(.networthOverTime)).font(Font.visionTitle3)
-                    Text(strings.t(.networthChartDesc)).font(.callout).foregroundStyle(theme.secondaryLabel)
+            // Side by side while the title keeps 240 pt; narrower, the range control moves under
+            // it instead of squeezing the title to a word per line (#17).
+            ViewThatFits(in: .horizontal) {
+                HStack(alignment: .top) {
+                    chartHeading.frame(minWidth: 240, alignment: .leading)
+                    Spacer()
+                    periodControl
                 }
-                Spacer()
-                VisionSegmentedControl(
-                    selection: Binding(
-                        get: { model.period },
-                        set: { value in
-                            model.period = value
-                            model.selection = nil
-                            model.rangeStart = nil
-                            shell.replace(with: .netWorth(period: value))
-                        }),
-                    values: NetWorthPeriod.allCases, title: { strings.t("performance.period." + $0.rawValue) },
-                    size: .sm, compact: true
-                )
-                .fixedSize()
-                .accessibilityLabel(strings.t(.networthOverTime))
+                VStack(alignment: .leading, spacing: 12) {
+                    chartHeading
+                    periodControl
+                }
             }
             InsightTimelineChart(
                 series: series, currency: currency, settings: settings, title: strings.t(.networthOverTime),
@@ -436,7 +474,8 @@ public struct NetWorthView: View {
         }
     }
     private func signedPercent(_ value: Decimal) -> String {
-        (value > 0 ? "+" : "") + VisionFormat.percent(value, locale: settings.numberFormat.locale)
+        (VisionFormat.displayValue(value, fractionDigits: 1) > 0 ? "+" : "")
+            + VisionFormat.percent(value, locale: settings.numberFormat.locale)
     }
     private func tick(_ day: String) -> String {
         let parser = FormatterCache.shared("netWorth.day") {
@@ -463,7 +502,8 @@ public struct NetWorthView: View {
         MoneyText.text(amount, currency: currency, settings: settings, signed: false)
     }
     private func tone(_ value: Decimal) -> Color {
-        abs(value) <= Decimal.literal("0.005") ? theme.secondaryLabel : value > 0 ? theme.gain : theme.loss
+        let displayed = VisionFormat.displayValue(value, fractionDigits: settings.showDecimalPlaces)
+        return displayed == 0 ? theme.secondaryLabel : displayed > 0 ? theme.gain : theme.loss
     }
     /// The period the destination carries.
     private var requestedPeriod: NetWorthPeriod {

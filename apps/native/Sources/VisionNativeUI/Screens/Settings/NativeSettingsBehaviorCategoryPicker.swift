@@ -24,14 +24,16 @@ struct NativeSettingsBehaviorCategoryPicker: View {
             items.append(.init(id: "none", categoryID: nil, title: strings.t(.comboboxCategoryNone)))
         }
         items += NativeSettingsBehaviorCategoryQuery.matching(categories, search: search).map {
-            .init(id: String($0.id.rawValue), categoryID: $0.id, title: $0.path.joined(separator: " / "))
+            .init(id: String($0.id.rawValue), categoryID: $0.id, title: CategoryPathText.display($0.path.joined(separator: ":")))
         }
         return items
     }
     var body: some View {
         PickerButton(
-            label: NativeSettingsBehaviorCategoryQuery.label(value, categories: categories),
-            placeholder: strings.t(.comboboxCategoryPlaceholder), disabled: disabled, isOpen: $isOpen
+            label: NativeSettingsBehaviorCategoryQuery.label(value, categories: categories).map {
+                CategoryPathText.display($0.replacingOccurrences(of: " / ", with: ":"))
+            },
+            placeholder: strings.t(.comboboxCategoryPlaceholder), disabled: disabled, accessibilityName: label, isOpen: $isOpen
         ) {
             VStack(alignment: .leading, spacing: 6) {
                 TextField(strings.t(.comboboxCategorySearch), text: $search).textFieldStyle(.vision)
@@ -41,7 +43,7 @@ struct NativeSettingsBehaviorCategoryPicker: View {
                     .onKeyPress(.downArrow) { move(1) }.onKeyPress(.upArrow) { move(-1) }
                     .onExitCommand { isOpen = false }
                 if choices.isEmpty {
-                    Text(strings.t(.comboboxCategoryEmpty)).font(.callout).foregroundStyle(theme.secondaryLabel)
+                    Text(strings.t(.comboboxCategoryEmpty)).font(.visionCallout).foregroundStyle(theme.secondaryLabel)
                         .frame(maxWidth: .infinity).padding(12)
                 } else {
                     ScrollViewReader { proxy in
@@ -56,7 +58,7 @@ struct NativeSettingsBehaviorCategoryPicker: View {
                                                 .accessibilityHidden(true)
                                             Text(verbatim: choice.title).italic(choice.categoryID == nil)
                                                 .frame(maxWidth: .infinity, alignment: .leading)
-                                        }.font(.callout).padding(.horizontal, 8).padding(.vertical, 7)
+                                        }.font(.visionCallout).padding(.horizontal, 8).padding(.vertical, 7)
                                             .contentShape(Rectangle()).background(
                                                 index == activeIndex ? theme.primary.opacity(0.12) : .clear,
                                                 in: RoundedRectangle(cornerRadius: 6))
@@ -69,7 +71,7 @@ struct NativeSettingsBehaviorCategoryPicker: View {
                             }
                     }
                 }
-            }.padding(8).frame(width: 280).onAppear { searchFocused = true }
+            }.padding(8).frame(width: 336).onAppear { searchFocused = true }
         }.accessibilityLabel(label)
             .onChange(of: search) { _, _ in activeIndex = 0 }
             .onChange(of: isOpen) { _, open in

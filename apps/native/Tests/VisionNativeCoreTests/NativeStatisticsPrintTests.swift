@@ -7,10 +7,10 @@ import Testing
 @MainActor struct NativeStatisticsPrintTests {
     private let strings = DictionaryStrings(language: .nl, table: ["statsPage.title": "Inzichten"])
     private let settings = NativeAppSettings(defaultCurrency: "CHF", numberFormat: .ch, showDecimalPlaces: 3)
-    private func page(_ tab: String = "overview", visibility: JSONValue = .object([:])) async throws
+    private func page(_ tab: String = "overview", visibility: JSONValue = .object([:]), filteredMonths: Int = 12) async throws
         -> (StatisticsScreens, StatisticsPrintFixtureService, DestinationURL.Link)
     {
-        let service = StatisticsPrintFixtureService(visibility: visibility)
+        let service = StatisticsPrintFixtureService(visibility: visibility, filteredMonths: filteredMonths)
         let model = StatisticsModel(service: service, now: { Date(timeIntervalSince1970: 1_791_936_000) })
         let screens = StatisticsScreens(
             model: model, saved: SavedChartsModel(service: service), digest: StatisticsDigestModel(service: service))
@@ -58,6 +58,20 @@ import Testing
         #expect(presentation.screens.model !== screens.model)
         #expect(presentation.screens.digest !== screens.digest)
     }
+    @Test func printKeepsOneYearlyCutoffEvenWhenTheGraphIgnoresExclusions() async throws {
+        let (screens, _, route) = try await page("yearly", filteredMonths: 8)
+        screens.model.graphExclusions["yearlyComparison"] = false
+        screens.model.printLocalState.yearToDate = true
+        let snapshot = try capture(screens, route)
+        screens.model.printLocalState.yearToDate = false
+        let printed = NativeStatisticsPrintPresentation.prepare(snapshot).screens.model
+        #expect(printed.comparisonThroughMonth == 8)
+        #expect(printed.yearlySummary.first?.count == 32)
+        #expect(printed.yearlyComparison.first?.count == 32)
+        #expect(printed.yearlySummary.first?.income != printed.yearlyComparison.first?.income)
+        #expect(screens.model.yearlyComparison.first?.count == 48)
+    }
+
     @Test func printsOnlyCurrentWidgetsAndSelectedPivotWindow() async throws {
         let visibility: JSONValue = .object([
             "statistics": .object(["categoryPie": .bool(false), "categoryTrend": .bool(false)])
@@ -160,7 +174,11 @@ private actor StatisticsPrintFixtureService: StatisticsService, StatisticsDigest
     private var monthlyFails = false
     func failMonthly() { monthlyFails = true }
     let visibility: JSONValue
-    init(visibility: JSONValue = .object([:])) { self.visibility = visibility }
+    let filteredMonths: Int
+    init(visibility: JSONValue = .object([:]), filteredMonths: Int = 12) {
+        self.visibility = visibility
+        self.filteredMonths = filteredMonths
+    }
     func homeExclusions(scope: String) async throws -> InsightExclusions {
         readCount += 1
         return .init(categoryIds: [9], recipientIds: [4])
@@ -175,7 +193,7 @@ private actor StatisticsPrintFixtureService: StatisticsService, StatisticsDigest
         readCount += 1
         if monthlyFails { throw APIError.network("Synthetic refresh failure") }
         let amount = query.exclusions.isEmpty ? "2000.9876543210987654321" : "1000.1234567890123456789"
-        let months = (1...12).map { month in
+        let months = (1...(query.exclusions.isEmpty ? 12 : filteredMonths)).map { month in
             "{\"month\":\(month),\"year\":2026,\"period_start\":\"2026-\(String(format: "%02d", month))-01\",\"period_end\":\"2026-\(String(format: "%02d", month))-28\",\"total_spending\":-250.12,\"total_income\":\(amount),\"net_amount\":750,\"transaction_count\":4}"
         }
         return try statisticsPrintDecode(

@@ -1,4 +1,5 @@
 import Foundation
+import VisionNativeCore
 
 /// The settings of a custom statement parser (`CustomTransactionParserConfig` of
 /// `importPipeline/adapters/generic.ts`).

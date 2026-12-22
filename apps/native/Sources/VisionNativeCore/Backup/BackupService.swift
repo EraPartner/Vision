@@ -1,3 +1,4 @@
+import Darwin
 public import Foundation
 
 /// `settings.json` access for the backup device id (`RuntimeSupervisor` conforms).
@@ -87,6 +88,49 @@ func runBlocking<T: Sendable>(_ work: @escaping @Sendable () throws -> T) async 
 /// The quit-time backup's result, for the system notification.
 public enum QuitBackupOutcome: Equatable, Sendable { case saved, failed }
 
+/// Local evidence for the latest user backup. No passphrase, archive contents or raw errors.
+public struct BackupHistory: Codable, Equatable, Sendable {
+    public enum Verification: Codable, Equatable, Sendable {
+        case matched(Date), changed, unavailable
+    }
+    public struct File: Codable, Equatable, Sendable {
+        public let name: String
+        public let completed: Date
+        public let encrypted: Bool
+        public let bytes: UInt64?
+        fileprivate let checksum: String?
+    }
+    fileprivate let directory: String
+    public fileprivate(set) var file: File?
+    public fileprivate(set) var failure: Date?
+    public fileprivate(set) var verification: Verification?
+    public fileprivate(set) var unsaved = false
+
+    /// Only read a file created by our writer. A replacement link or pipe must never be followed.
+    fileprivate static func fingerprint(directory: String, name: String) throws -> (bytes: UInt64, hex: String) {
+        guard name.hasPrefix("vision_backup_"), !name.contains("/"), !name.utf8.contains(0),
+            name.hasSuffix(".visionbak") || name.hasSuffix(".visionbak.enc")
+        else { throw BackupFailure("Unknown backup filename") }
+        let path = PathUtilities.join(directory, name)
+        let descriptor = Darwin.open(path, O_RDONLY | O_NONBLOCK | O_CLOEXEC | O_NOFOLLOW)
+        guard descriptor >= 0 else { throw BackupFailure("Cannot read backup") }
+        let handle = FileHandle(fileDescriptor: descriptor, closeOnDealloc: true)
+        defer { try? handle.close() }
+        var info = stat()
+        guard fstat(descriptor, &info) == 0, info.st_mode & S_IFMT == S_IFREG, info.st_size > 0 else {
+            throw BackupFailure("Invalid backup file")
+        }
+        let digest = try DirectorySwitch.sha256(handle)
+        var current = stat()
+        guard lstat(path, &current) == 0, current.st_ino == info.st_ino, current.st_dev == info.st_dev,
+            current.st_size == info.st_size, digest.bytes == UInt64(info.st_size),
+            current.st_mtimespec.tv_sec == info.st_mtimespec.tv_sec,
+            current.st_mtimespec.tv_nsec == info.st_mtimespec.tv_nsec
+        else { throw BackupFailure("Backup changed during verification") }
+        return digest
+    }
+}
+
 public actor BackupService {
     private let context: BackupContext
     private let settings: any BackupSettingsStore
@@ -101,6 +145,7 @@ public actor BackupService {
     /// Quit-time callers waiting for a running backup or restore (`nativeMaintenanceDone`).
     private var maintenanceWaiters: [CheckedContinuation<Void, Never>] = []
     private let maintenance: BackupMaintenanceHooks
+    private var recentHistory: [BackupHistory]?
 
     public init(
         context: BackupContext,
@@ -245,11 +290,73 @@ public actor BackupService {
     }
 
     private func backupResult(destination: String, frontendStateJson: String?) async -> JSONValue {
+        let result: JSONValue
         do {
-            return try await runBundleBackup(destination: destination, frontendStateJson: frontendStateJson)
+            result = try await runBundleBackup(destination: destination, frontendStateJson: frontendStateJson)
         } catch {
-            return .object(["success": .bool(false), "error": .string(backupErrorString(error))])
+            result = .object(["success": .bool(false), "error": .string(backupErrorString(error))])
         }
+        // A receipt write failure must not turn a successfully created backup into a failed one.
+        if !destination.isEmpty {
+            var history = await backupHistory(directory: destination)
+            if let path = result["file"]?.stringValue, let encrypted = result["encrypted"]?.boolValue {
+                let name = PathUtilities.basename(path)
+                let completed = now()
+                let digest = try? await runBlocking {
+                    try BackupHistory.fingerprint(directory: destination, name: name)
+                }
+                history.file = .init(
+                    name: name, completed: completed, encrypted: encrypted, bytes: digest?.bytes, checksum: digest?.hex)
+                history.verification = digest == nil ? .unavailable : nil
+                history.failure = nil
+            } else {
+                history.failure = now()
+            }
+            await persistHistory(history)
+        }
+        return result
+    }
+
+    public func backupHistory(directory: String) async -> BackupHistory {
+        if recentHistory == nil {
+            let stored = await settings.currentSettings()["nativeBackupHistory"]
+            if recentHistory == nil { recentHistory = (try? stored?.decode([BackupHistory].self)) ?? [] }
+        }
+        return recentHistory?.first { $0.directory == directory } ?? BackupHistory(directory: directory)
+    }
+
+    private func persistHistory(_ entry: BackupHistory) async {
+        var entries = recentHistory ?? []
+        entries.removeAll { $0.directory == entry.directory }
+        entries.insert(entry, at: 0)
+        entries = Array(entries.prefix(8))
+        for index in entries.indices { entries[index].unsaved = false }
+        recentHistory = entries
+        do {
+            let raw = try JSONValue.parse(JSONEncoder().encode(entries))
+            try await settings.updateSettings { $0["nativeBackupHistory"] = raw }
+        } catch {
+            if recentHistory == entries { recentHistory?[0].unsaved = true }
+            logger.log("warn", "[backup] Could not save backup history")
+        }
+    }
+
+    /// A byte comparison is not a restore drill. Reading a cloud file is an explicit user action.
+    public func verifyLastBackup(directory: String) async -> BackupHistory {
+        let history = await backupHistory(directory: directory)
+        guard let file = history.file, let expected = file.checksum else { return history }
+        let actual = try? await runBlocking {
+            try BackupHistory.fingerprint(directory: directory, name: file.name)
+        }
+        var current = await backupHistory(directory: directory)
+        guard current.file == file else { return current }
+        if let actual {
+            current.verification = actual.hex == expected && actual.bytes == file.bytes ? .matched(now()) : .changed
+        } else {
+            current.verification = .unavailable
+        }
+        await persistHistory(current)
+        return await backupHistory(directory: directory)
     }
 
     /// `runBundleBackup`: a verified database snapshot and the attachments into a private

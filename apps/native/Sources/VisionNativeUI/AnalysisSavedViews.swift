@@ -20,15 +20,15 @@ struct AnalysisReusableView: View {
     var body: some View {
         AnalysisPanel(title: strings.t(.analysisSaveTitle), description: strings.t(.analysisSaveHelp)) {
             VStack(alignment: .leading, spacing: 6) {
-                Text(strings.t(.analysisNamePlaceholder)).font(.callout)
+                Text(strings.t(.analysisNamePlaceholder)).font(.visionCallout)
                 TextField(strings.t(.analysisNamePlaceholder), text: text(\.name)).textFieldStyle(.vision)
                 if nameMissing {
-                    Text(strings.t(.analysisNameRequired)).font(.footnote).foregroundStyle(theme.destructive)
+                    Text(strings.t(.analysisNameRequired)).font(.visionFootnote).foregroundStyle(theme.destructive)
                 }
             }
             DisclosureGroup(strings.t(.analysisSourcesLabel), isExpanded: $sourcesOpen) {
                 VStack(alignment: .leading, spacing: 6) {
-                    Text(strings.t(.analysisSourcesPlaceholder)).font(.footnote).foregroundStyle(theme.secondaryLabel)
+                    Text(strings.t(.analysisSourcesPlaceholder)).font(.visionFootnote).foregroundStyle(theme.secondaryLabel)
                     TextEditor(text: text(\.sourceReferences)).visionTextEditor(minHeight: 100)
                         .accessibilityLabel(strings.t(.analysisSourcesLabel))
                 }.padding(.top, 8)
@@ -41,7 +41,7 @@ struct AnalysisReusableView: View {
                     if model.displayedResult != nil
                         && (!model.exportInputsKnown || model.queryOutdated || model.transformationsOutdated)
                     {
-                        Text(strings.t(.analysisExportNeedsRun)).font(.footnote).foregroundStyle(theme.warning)
+                        Text(strings.t(.analysisExportNeedsRun)).font(.visionFootnote).foregroundStyle(theme.warning)
                     }
                     AnalysisInterchangeView(model: model, shell: shell)
                 }.padding(.top, 12)
@@ -71,12 +71,12 @@ struct AnalysisReusableView: View {
     private var preferences: some View {
         VStack(alignment: .leading, spacing: 12) {
             VStack(alignment: .leading, spacing: 5) {
-                Text(strings.t(.analysisReportingCurrency)).font(.callout)
+                Text(strings.t(.analysisReportingCurrency)).font(.visionCallout)
                 TextField(model.effectivePreferences.currency.rawValue, text: normalized(\.runCurrency, limit: 3))
                     .textFieldStyle(.vision).accessibilityLabel(strings.t(.analysisReportingCurrency))
             }
             VStack(alignment: .leading, spacing: 5) {
-                Text(strings.t(.analysisBenchmark)).font(.callout)
+                Text(strings.t(.analysisBenchmark)).font(.visionCallout)
                 TextField(
                     model.effectivePreferences.benchmark ?? strings.t(.analysisNone),
                     text: normalized(\.runBenchmark, limit: 32)
@@ -103,13 +103,13 @@ struct AnalysisReusableView: View {
                     VisionSegmentOption(value: "en", title: strings.t(.settingsGeneralLangEn)),
                     VisionSegmentOption(value: "nl", title: strings.t(.settingsGeneralLangNl)),
                 ], label: strings.t(.analysisLanguage))
-            Text(strings.t(.analysisPreferencePrecedence)).font(.footnote).foregroundStyle(theme.secondaryLabel)
+            Text(strings.t(.analysisPreferencePrecedence)).font(.visionFootnote).foregroundStyle(theme.secondaryLabel)
         }
     }
 
     private func versions(_ saved: AnalysisSaved) -> some View {
         VStack(alignment: .leading, spacing: 10) {
-            Text(strings.t(.analysisVersion, ["version": String(saved.version)])).font(.footnote).foregroundStyle(
+            Text(strings.t(.analysisVersion, ["version": String(saved.version)])).font(.visionFootnote).foregroundStyle(
                 theme.secondaryLabel)
             Button(strings.t(model.versionsLoading ? "common.loading" : "analysis.versionHistory")) {
                 Task { await model.loadVersions() }
@@ -117,7 +117,7 @@ struct AnalysisReusableView: View {
             if let versions = model.versions {
                 let earlier = versions.map(\.version).filter { $0 != saved.version }
                 if earlier.isEmpty {
-                    Text(strings.t(.analysisNoEarlierVersions)).font(.callout).foregroundStyle(theme.secondaryLabel)
+                    Text(strings.t(.analysisNoEarlierVersions)).font(.visionCallout).foregroundStyle(theme.secondaryLabel)
                 }
                 ForEach(earlier, id: \.self) { version in
                     Button(strings.t(.analysisRestoreVersion, ["version": String(version)])) {
@@ -130,8 +130,8 @@ struct AnalysisReusableView: View {
 
     private var proposal: some View {
         VStack(alignment: .leading, spacing: 10) {
-            Text(strings.t(.analysisAiEditProposalPlaceholder)).font(.footnote).foregroundStyle(theme.secondaryLabel)
-            TextEditor(text: text(\.proposalJson)).font(.caption.monospaced()).visionTextEditor(minHeight: 150)
+            Text(strings.t(.analysisAiEditProposalPlaceholder)).font(.visionFootnote).foregroundStyle(theme.secondaryLabel)
+            TextEditor(text: text(\.proposalJson)).font(.visionCaption.monospaced()).visionTextEditor(minHeight: 150)
                 .accessibilityLabel(strings.t(.analysisAiEditProposalPlaceholder))
             ViewThatFits(in: .horizontal) {
                 HStack { proposalButtons }
@@ -191,7 +191,7 @@ struct AnalysisSavedLibraryView: View {
             if model.isSavedLoading && model.saved.isEmpty {
                 ProgressView().frame(maxWidth: .infinity).padding(20)
             } else if model.saved.isEmpty {
-                Text(strings.t(.analysisNoneSaved)).font(.callout).foregroundStyle(theme.secondaryLabel).padding(
+                Text(strings.t(.analysisNoneSaved)).font(.visionCallout).foregroundStyle(theme.secondaryLabel).padding(
                     .vertical, 18)
             } else {
                 ForEach(model.saved) { saved in
@@ -202,10 +202,10 @@ struct AnalysisSavedLibraryView: View {
                         } label: {
                             VStack(alignment: .leading, spacing: 5) {
                                 Text(saved.name).fontWeight(.medium).foregroundStyle(theme.foreground)
-                                Text("v\(saved.version) · \(refreshStatusLabel(saved.refreshStatus.rawValue))").font(.footnote).foregroundStyle(
+                                Text("v\(saved.version) · \(refreshStatusLabel(saved.refreshStatus.rawValue))").font(.visionFootnote).foregroundStyle(
                                     theme.secondaryLabel)
                                 if let error = saved.lastError?["message"]?.stringValue {
-                                    Text(error).font(.footnote).foregroundStyle(theme.destructive)
+                                    Text(error).font(.visionFootnote).foregroundStyle(theme.destructive)
                                 }
                             }.frame(maxWidth: .infinity, alignment: .leading).contentShape(Rectangle())
                         }.buttonStyle(.plain).accessibilityLabel(saved.name)

@@ -23,7 +23,7 @@ struct ResearchDossierConfirmationView: View {
             VStack(alignment: .leading, spacing: 8) {
                 Text(strings.t(review.titleKey)).font(.visionCardTitle).foregroundStyle(theme.foreground)
                     .fixedSize(horizontal: false, vertical: true).accessibilityAddTraits(.isHeader)
-                Text(strings.t(review.descriptionKey)).font(.body).foregroundStyle(theme.secondaryLabel)
+                Text(strings.t(review.descriptionKey)).font(.visionBody).foregroundStyle(theme.secondaryLabel)
                     .fixedSize(horizontal: false, vertical: true)
             }
             VisionDialogFooter {

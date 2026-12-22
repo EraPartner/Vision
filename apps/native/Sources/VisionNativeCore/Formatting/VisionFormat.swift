@@ -4,12 +4,21 @@ public import Foundation
 /// lib/dateUtils.ts) for native screens. JavaScript's `Intl` and Foundation both use ICU
 /// data, so the separators, symbols and grouping match for the four number formats.
 public enum VisionFormat {
+    /// Normalize only amounts whose displayed magnitude rounds to zero.
+    public static func displayValue(_ value: Decimal, fractionDigits: Int) -> Decimal {
+        guard value != 0, value > -1, value < 1, (0...20).contains(fractionDigits) else { return value }
+        var input = value
+        var rounded = Decimal.zero
+        NSDecimalRound(&rounded, &input, fractionDigits, .plain)
+        return rounded == 0 ? 0 : value
+    }
+
     /// `value.toLocaleString(locale, { minimumFractionDigits: n, maximumFractionDigits: n })`:
     /// grouping on, half away from zero.
     public static func decimal(_ value: Decimal, fractionDigits: Int, locale: Locale) -> String {
         if value.isNaN { return "NaN" }
         let digits = max(0, min(20, fractionDigits))
-        return value.formatted(
+        return displayValue(value, fractionDigits: digits).formatted(
             Decimal.FormatStyle(locale: locale)
                 .precision(.fractionLength(digits))
                 .rounded(rule: .toNearestOrAwayFromZero))
@@ -43,7 +52,7 @@ public enum VisionFormat {
     ) -> String {
         guard (0...20).contains(fractionDigits), !value.isNaN else { return "\(value)" }
         let style = currencyStyles.style(code: code, locale: locale, fractionDigits: fractionDigits, signed: signed)
-        return value.formatted(style)
+        return displayValue(value, fractionDigits: fractionDigits).formatted(style)
     }
 
     /// The currency styles built so far. A chart formats the amount of every drawn point, and

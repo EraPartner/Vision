@@ -74,15 +74,36 @@ struct MoneyText: View {
     /// The display face the amount is drawn in, when it is one of the ramp's titles; the small
     /// fraction and symbol need it (see `MoneyDisplaySize`). Nil keeps the surrounding `.font`.
     var display: MoneyDisplaySize?
+    /// Spending pace is a positive magnitude. Keep its displayed value unsigned but its tone consistent with ledger debits.
+    var isExpenseMagnitude = false
+    /// Reserve a separate suffix column only in tabular layouts with enough space.
+    var alignedCurrency = false
     @Environment(\.visionTheme) var theme
 
     var body: some View {
         let text = Self.text(amount, currency: currency, settings: settings, signed: signed)
         let separator = settings.numberFormat.locale.decimalSeparator?.first
-        let color = colored ? MoneyTone(amount).color(theme, neutral: theme.foreground) : theme.foreground
+        let visible = VisionFormat.displayValue(amount, fractionDigits: settings.showDecimalPlaces)
+        let color = colored ? MoneyTone(isExpenseMagnitude ? -abs(visible) : visible).color(theme, neutral: theme.foreground) : theme.foreground
         Group {
             if rolling {
                 RollingNumber(value: text, decimalSeparator: separator, display: display)
+            } else if alignedCurrency, let lastDigit = text.lastIndex(where: { $0.isNumber }),
+                text.index(after: lastDigit) != text.endIndex {
+                let suffix = String(text[text.index(after: lastDigit)...]).trimmingCharacters(in: .whitespaces)
+                ViewThatFits(in: .horizontal) {
+                    HStack(alignment: .firstTextBaseline, spacing: 4) {
+                        Self.styled(String(text[...lastDigit]), decimalSeparator: separator, color: color)
+                            .monospacedDigit()
+                        Text(verbatim: suffix).fontWeight(.medium).textScale(.secondary)
+                            .frame(minWidth: 24, alignment: .trailing)
+                    }
+                    .fixedSize()
+                    Self.styled(text, decimalSeparator: separator, color: color)
+                        .monospacedDigit().lineLimit(1)
+                }
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel(Text(verbatim: text))
             } else {
                 Self.styled(text, decimalSeparator: separator, color: color, display: display)
                     .monospacedDigit().lineLimit(1)

@@ -26,7 +26,9 @@ struct StatisticsFlowView: View {
         _hoveredLink = State(initialValue: initialLink)
         self.onHoverChange = onHoverChange
     }
-    var body: some View {
+    var body: some View { diagram }
+
+    private var diagram: some View {
         GeometryReader { geometry in
             let size = geometry.size
             // Same layout as the web chart (ADR-245): d3-sankey positions inside 16 pt margins.
@@ -40,12 +42,12 @@ struct StatisticsFlowView: View {
                 ForEach(layout.links) { link in
                     let isHovered =
                         hoveredLink == link.id || hoveredNode == link.link.source || hoveredNode == link.link.target
-                    // Stroked with the target node's colour, 25% opaque, 60% when highlighted.
+                    // Boost thin paths without overstating their share of the total.
                     let target = prepared.nodes[link.link.target]
                     // The band as its stroked outline: the same path the hover test below uses.
                     (prepared.bands[link.id] ?? Path())
                         .fill(target.map { color($0.node) } ?? theme.mutedForeground)
-                        .opacity(isHovered ? 0.6 : 0.25)
+                        .opacity(isHovered ? 0.75 : link.width < 3 ? 0.5 : 0.25)
                         .animation(fade, value: isHovered)
                         .allowsHitTesting(false)
                 }
@@ -53,10 +55,10 @@ struct StatisticsFlowView: View {
                 ForEach(layout.nodes) { node in
                     let bounds = Self.rect(node, margin: margin)
                     let isHovered = hoveredNode == node.id
-                    // Labels 6 pt off the node edge at its vertical middle, like the web chart: nodes in
+                    // Labels sit off the node edge at its vertical middle. Nodes in
                     // the right half carry theirs on the left (end-anchored), all others on the right.
                     let leading = node.labelsLeading
-                    let anchorX = leading ? bounds.minX - 6 : bounds.maxX + 6
+                    let anchorX = leading ? bounds.minX - 10 : bounds.maxX + 10
                     RoundedRectangle(cornerRadius: 3).fill(color(node.node))
                         .opacity(isHovered ? 1 : 0.85)
                         .animation(fade, value: isHovered)
@@ -71,11 +73,12 @@ struct StatisticsFlowView: View {
                                 amount: { MoneyText.text($0, currency: currency, settings: settings, signed: false) },
                                 flowsTo: { amount, name in strings.t(.statsPageSankeyFlowsTo, ["amount": amount, "name": name]) })
                         )
-                    // A zero-width frame anchors the text at the node's edge whatever its length;
-                    // the web label is never truncated.
-                    Text(label(node.node)).font(.system(size: 11))
+                    // A quiet backing keeps labels readable where they cross a band.
+                    Text(label(node.node)).font(.visionCaption.weight(.medium))
                         .foregroundStyle(theme.foreground)
                         .lineLimit(1).fixedSize()
+                        .padding(.horizontal, 4)
+                        .background(theme.card.opacity(0.90), in: RoundedRectangle(cornerRadius: 4))
                         .frame(width: 0, height: 0, alignment: leading ? .trailing : .leading)
                         .position(x: anchorX, y: bounds.midY)
                         .allowsHitTesting(false)
@@ -85,7 +88,9 @@ struct StatisticsFlowView: View {
                         MoneyText(
                             amount: node.value, currency: currency, settings: settings, signed: false, colored: false
                         )
-                        .font(.system(size: 11)).foregroundStyle(theme.mutedForeground)
+                        .font(.visionCaption).foregroundStyle(theme.foreground)
+                        .padding(.horizontal, 4)
+                        .background(theme.card, in: RoundedRectangle(cornerRadius: 4))
                         .lineLimit(1).fixedSize()
                         .frame(width: 0, height: 0, alignment: leading ? .trailing : .leading)
                         .position(x: anchorX, y: bounds.midY + 14)
@@ -207,11 +212,17 @@ struct StatisticsFlowView: View {
     }
 
     private func label(_ node: StatisticsFlow.Node) -> String {
+        Self.label(node, strings: strings)
+    }
+
+    /// A node's name: the localized income, spending and remainder nodes, and categories as
+    /// "Housing › Mortgage" like the other pages (UI audit #34).
+    static func label(_ node: StatisticsFlow.Node, strings: any Localizing) -> String {
         let keys = [
             "__income__": "income", "__spending__": "spending", "__funding_gap__": "fundingGap",
             "__uncategorised__": "uncategorised", "__other__": "other", "__savings__": "savings",
         ]
-        return keys[node.id].map { strings.t("statsPage.sankey.\($0)") } ?? node.label
+        return keys[node.id].map { strings.t("statsPage.sankey.\($0)") } ?? CategoryPathText.display(node.label)
     }
     private func color(_ node: StatisticsFlow.Node) -> Color {
         let key = node.id.hasPrefix("cat:") ? node.label : node.id
@@ -224,5 +235,40 @@ struct StatisticsFlowView: View {
         return Color(
             token: [p.chart1, p.chart2, p.chart3, p.chart4, p.chart5, p.chart6, p.chart7, p.chart8][
                 Int(abs(Int64(hash)) % 8)])
+    }
+}
+
+/// The flow as a list of links under the chart: the accessible, readable form of the diagram
+/// (UI audit #249). Separate from the chart so the chart's fixed height does not clip it.
+struct StatisticsFlowTable: View {
+    let flow: StatisticsFlow
+    let settings: NativeAppSettings
+    let currency: CurrencyCode
+    let strings: any Localizing
+    @Environment(\.visionTheme) private var theme
+
+    var body: some View {
+        if !theme.isPrintReport && !flow.links.isEmpty {
+            DisclosureGroup(strings.t(.statsPageTabFlow) + " · " + String(flow.links.count)) {
+                let names = Dictionary(flow.nodes.map { ($0.id, StatisticsFlowView.label($0, strings: strings)) }, uniquingKeysWith: { first, _ in first })
+                VStack(spacing: 8) {
+                    ForEach(Array(flow.links.enumerated()), id: \.offset) { _, link in
+                        HStack(alignment: .firstTextBaseline, spacing: 10) {
+                            Text(names[link.source] ?? link.source)
+                            Image(systemName: "arrow.right").foregroundStyle(theme.secondaryLabel)
+                            Text(names[link.target] ?? link.target)
+                            Spacer()
+                            MoneyText(amount: link.value, currency: currency, settings: settings, signed: false, colored: false)
+                        }
+                        .accessibilityElement(children: .ignore)
+                        .accessibilityLabel(names[link.source] ?? link.source)
+                        .accessibilityValue(strings.t(.statsPageSankeyFlowsTo, [
+                            "amount": MoneyText.text(link.value, currency: currency, settings: settings, signed: false),
+                            "name": names[link.target] ?? link.target
+                        ]))
+                    }
+                }.font(.visionCallout).padding(.top, 10)
+            }
+        }
     }
 }

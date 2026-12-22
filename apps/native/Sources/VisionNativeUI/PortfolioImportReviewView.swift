@@ -24,7 +24,7 @@ public struct PortfolioImportReviewView: View {
                             text: strings.t(.portfolioImportReviewMatched, ["n": String(model.matchedCount)]))
                         if model.unresolvedCount > 0 {
                             Text(strings.t(.portfolioImportReviewUnresolved, ["n": String(model.unresolvedCount)]))
-                                .font(.caption).foregroundStyle(theme.warning)
+                                .font(.visionCaption).foregroundStyle(theme.warning)
                         }
                     }
                 }
@@ -44,9 +44,14 @@ public struct PortfolioImportReviewView: View {
                             }
                         }.buttonStyle(.visionOutline)
                     }
-                } else if model.preview != nil {
+                } else if let preview = model.preview {
+                    let accountID = model.selectedRepairBrokerId ?? preview.accountId
+                    let institutions = model.accounts.filter { $0.id == accountID }.compactMap(\.institution)
                     AdminCard {
                         Text(routing).foregroundStyle(routingUnavailable ? theme.warning : theme.secondaryLabel)
+                        ImportReviewFacts(
+                            shell: shell, dates: model.groups.flatMap(\.rows).map(\.txDate),
+                            institutions: institutions, duplicates: nil, needsReview: model.unresolvedCount)
                     }
                     ForEach(model.groups) { group in
                         PortfolioImportPreviewGroupView(group: group, model: model, shell: shell)
@@ -56,7 +61,7 @@ public struct PortfolioImportReviewView: View {
                 if let notice = model.notice, notice != "portfolioImport.toast.importSuccess" {
                     Text(strings.t(notice)).foregroundStyle(theme.success).accessibilityAddTraits(.updatesFrequently)
                 }
-            }.padding(24).frame(maxWidth: 1000).frame(maxWidth: .infinity)
+            }.visionPageContent(maxWidth: 1000)
         }.task(id: DestinationURL.path(of: shell.destination)) { await load() }
     }
     private func load() async {
@@ -88,7 +93,7 @@ public struct PortfolioImportReviewView: View {
             HStack(alignment: .bottom) {
                 if model.requiresAccountRepair {
                     VStack(alignment: .leading, spacing: 6) {
-                        Text(strings.t(.portfolioImportReviewCashAccount)).font(.callout.weight(.medium))
+                        Text(strings.t(.portfolioImportReviewCashAccount)).font(.visionCallout.weight(.medium))
                         VisionSelect(
                             selection: Binding(
                                 get: { model.selectedRepairBrokerId }, set: { model.selectedRepairBrokerId = $0 }),
@@ -143,7 +148,7 @@ private struct PortfolioImportPreviewGroupView: View {
                 if unresolved { Image(systemName: "exclamationmark.triangle").foregroundStyle(theme.warning) }
                 Text(verbatim: title).font(.headline)
                 Spacer()
-                Text(verbatim: String(group.rowCount)).font(.caption).monospacedDigit()
+                Text(verbatim: String(group.rowCount)).font(.visionCaption).monospacedDigit()
             }
             if !group.resolvableRowIds.isEmpty {
                 HStack {
@@ -203,7 +208,7 @@ private struct PortfolioImportPreviewGroupView: View {
                         if row.status == "error", let error = row.errorMessage {
                             Text(verbatim: error).foregroundStyle(theme.destructive)
                         }
-                    }.font(.caption).monospacedDigit().padding(.vertical, 8).textSelection(.enabled)
+                    }.font(.visionCaption).monospacedDigit().padding(.vertical, 8).textSelection(.enabled)
                     Divider()
                 }
             }

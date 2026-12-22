@@ -7,7 +7,7 @@ struct ResearchCompareStatisticsView: View {
     @Environment(\.visionTheme) private var theme
     var body: some View {
         ResearchCard(title: shell.strings.t(.researchCompareMetrics)) {
-            Text(shell.strings.t(.researchCompareHistoryHint)).font(.callout).foregroundStyle(theme.secondaryLabel)
+            Text(shell.strings.t(.researchCompareHistoryHint)).font(.visionCallout).foregroundStyle(theme.secondaryLabel)
             TaxTableViewport(isPrinting: false) {
                 Grid(alignment: .leading, horizontalSpacing: 28, verticalSpacing: 14) {
                     GridRow {
@@ -17,7 +17,7 @@ struct ResearchCompareStatisticsView: View {
                         Text(shell.strings.t(.researchCompareReturn)).gridColumnAlignment(.trailing)
                         Text(shell.strings.t(.researchCompareVolatility)).gridColumnAlignment(.trailing)
                         Text(shell.strings.t(.researchCompareMaxDrawdown)).gridColumnAlignment(.trailing)
-                    }.font(.caption.weight(.medium)).foregroundStyle(theme.secondaryLabel)
+                    }.font(.visionCaption.weight(.medium)).foregroundStyle(theme.secondaryLabel)
                     ForEach(Array(model.state.symbols.enumerated()), id: \.element) { index, symbol in
                         let stats = model.presentation?.stats.first { $0.symbol == symbol }
                         GridRow {
@@ -31,7 +31,7 @@ struct ResearchCompareStatisticsView: View {
                                                 "from": ResearchCompareStyle.dateLabel(from, settings: shell.settings),
                                                 "to": ResearchCompareStyle.dateLabel(to, settings: shell.settings),
                                             ])
-                                    ).font(.caption).foregroundStyle(theme.secondaryLabel)
+                                    ).font(.visionCaption).foregroundStyle(theme.secondaryLabel)
                                 }
                             }
                             if let totalReturn = stats?.totalReturn {
@@ -61,7 +61,7 @@ struct ResearchCompareCorrelationView: View {
     @Environment(\.visionTheme) private var theme
     var body: some View {
         ResearchCard(title: shell.strings.t(.researchCompareCorrelation)) {
-            Text(shell.strings.t(.researchCompareCorrelationHint)).font(.callout).foregroundStyle(
+            Text(shell.strings.t(.researchCompareCorrelationHint)).font(.visionCallout).foregroundStyle(
                 theme.secondaryLabel)
             if model.isLoading || model.isPreparing && model.presentation == nil {
                 ProgressView().frame(maxWidth: .infinity).frame(height: 160)
@@ -79,7 +79,7 @@ struct ResearchCompareCorrelationView: View {
                                 ResearchCompareSymbolLabel(symbol: symbol, index: index).gridColumnAlignment(.leading)
                                 ForEach(data.symbols.indices, id: \.self) { column in
                                     let value = data.correlation[index][column]
-                                    Text(ResearchCompareStyle.fixed(value, locale: shell.settings.numberFormat.locale)).monospacedDigit().font(.callout)
+                                    Text(ResearchCompareStyle.fixed(value, locale: shell.settings.numberFormat.locale)).monospacedDigit().font(.visionCallout)
                                         .frame(minWidth: 64).padding(10)
                                         .background(heat(value), in: RoundedRectangle(cornerRadius: 7))
                                         .accessibilityLabel(
@@ -107,7 +107,7 @@ struct ResearchCompareFundamentalsView: View {
     @Environment(\.visionTheme) private var theme
     var body: some View {
         ResearchCard(title: shell.strings.t(.researchCompareTabFundamentals)) {
-            Text(shell.strings.t(.researchCompareFundamentalsHint)).font(.callout).foregroundStyle(
+            Text(shell.strings.t(.researchCompareFundamentalsHint)).font(.visionCallout).foregroundStyle(
                 theme.secondaryLabel)
             if model.fundamentalsLoading {
                 ProgressView().frame(maxWidth: .infinity).frame(height: 190)
@@ -128,7 +128,7 @@ struct ResearchCompareFundamentalsView: View {
                                         }
                                     }
                                 }.buttonStyle(.plain).font(
-                                    .caption.weight(model.state.sort == metric.id ? .semibold : .regular)
+                                    .visionCaption.weight(model.state.sort == metric.id ? .semibold : .regular)
                                 )
                                 .accessibilityLabel(
                                     shell.strings.t(
@@ -137,7 +137,7 @@ struct ResearchCompareFundamentalsView: View {
                                 .accessibilityAddTraits(model.state.sort == metric.id ? .isSelected : [])
                                 .gridColumnAlignment(.trailing)
                             }
-                        }.font(.caption).foregroundStyle(theme.secondaryLabel)
+                        }.font(.visionCaption).foregroundStyle(theme.secondaryLabel)
                         ForEach(model.sortedFundamentalsSymbols, id: \.self) { symbol in
                             let index = model.state.symbols.firstIndex(of: symbol) ?? 0
                             let snapshot = model.fundamentals[symbol]
@@ -146,7 +146,7 @@ struct ResearchCompareFundamentalsView: View {
                                 VStack(alignment: .leading, spacing: 5) {
                                     ResearchCompareSymbolLabel(symbol: symbol, index: index)
                                     if unavailable {
-                                        Text(shell.strings.t(.researchUnavailable)).font(.caption).foregroundStyle(
+                                        Text(shell.strings.t(.researchUnavailable)).font(.visionCaption).foregroundStyle(
                                             theme.warning)
                                     } else {
                                         ResearchProvenanceBadge(meta: snapshot?.meta, shell: shell)
@@ -184,7 +184,7 @@ struct ResearchCompareFundamentalsView: View {
         HStack(spacing: 5) {
             if let score = scorecard.score { Text(VisionFormat.plain(score)).monospacedDigit() }
             Text(shell.strings.t("research.scorecard.grade." + scorecard.grade))
-        }.font(.caption).foregroundStyle(gradeTone(scorecard.grade)).padding(.horizontal, 8).padding(.vertical, 5)
+        }.font(.visionCaption).foregroundStyle(gradeTone(scorecard.grade)).padding(.horizontal, 8).padding(.vertical, 5)
             .background(gradeTone(scorecard.grade).opacity(0.1), in: Capsule())
     }
     private func gradeTone(_ grade: String) -> Color {
@@ -223,7 +223,7 @@ struct ResearchCompareSymbolLabel: View {
         HStack(spacing: 7) {
             Circle().fill(ResearchCompareStyle.color(index, palette: theme.palette)).frame(width: 8, height: 8)
                 .accessibilityHidden(true)
-            Text(symbol).font(.callout.monospaced()).fixedSize()
+            Text(symbol).font(.visionCallout.monospaced()).fixedSize()
         }
     }
 }

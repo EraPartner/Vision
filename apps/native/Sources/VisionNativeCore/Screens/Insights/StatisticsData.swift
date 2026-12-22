@@ -179,8 +179,17 @@ public struct StatisticsYear: Equatable, Sendable, Identifiable {
     public let income: Decimal
     public let spending: Decimal
     public let count: Int
+    /// The first month (1...12) with any record in this year, or nil when the year has none.
+    public let firstMonth: Int?
     public var net: Decimal { income - spending }
     public var id: Int { year }
+    public init(year: Int, income: Decimal, spending: Decimal, count: Int, firstMonth: Int? = nil) {
+        self.year = year
+        self.income = income
+        self.spending = spending
+        self.count = count
+        self.firstMonth = firstMonth
+    }
 }
 
 /// One category or ancestor row of the pivot, including amounts directly assigned to an
@@ -221,14 +230,43 @@ public struct StatisticsSnapshot: Equatable, Sendable {
         self.recipientYears = recipientYears
     }
     public var periods: [String] { monthly.orderedMonths.map(\.id) }
-    public var years: [StatisticsYear] {
-        Dictionary(grouping: monthly.months, by: \.year).map { year, months in
+    public var years: [StatisticsYear] { years(throughMonth: nil) }
+    /// The last month with records in the latest year that has any, the cut-off for a
+    /// year-to-date comparison; nil when there are no records.
+    public var yearToDateMonth: Int? {
+        let recorded = monthly.months.filter { $0.transaction_count > 0 }
+        guard let year = recorded.map(\.year).max() else { return nil }
+        return recorded.filter { $0.year == year }.map(\.month).max()
+    }
+    /// Yearly totals; with `throughMonth`, each year counts only January through that month, so
+    /// a year in progress compares with the same period of earlier years (#249).
+    public func years(throughMonth: Int?) -> [StatisticsYear] {
+        let months = throughMonth.map { last in monthly.months.filter { $0.month <= last } } ?? monthly.months
+        return Dictionary(grouping: months, by: \.year).map { year, months in
             StatisticsYear(
                 year: year, income: months.reduce(0) { $0 + $1.total_income },
                 spending: months.reduce(0) { $0 + abs($1.total_spending) },
-                count: months.reduce(0) { $0 + $1.transaction_count })
+                count: months.reduce(0) { $0 + $1.transaction_count },
+                firstMonth: months.filter { $0.transaction_count > 0 }.map(\.month).min())
         }.sorted { $0.year < $1.year }
     }
+    /// Keep a drill inside the months loaded by the current window, including a partial first year.
+    /// Never fall back to an unbounded transaction list if the period is missing or malformed.
+    public func yearlyDrill(year: Int, throughMonth: Int?) -> Destination? {
+        let periods = monthly.months.filter { $0.year == year && $0.month <= (throughMonth ?? 12) }
+        guard let first = periods.min(by: { $0.month < $1.month }),
+            let last = periods.max(by: { $0.month < $1.month }),
+            let start = CalendarDay(String(first.period_start.prefix(10))),
+            let end = CalendarDay(String(last.period_end.prefix(10))),
+            start.year == year, start.month == first.month, end.year == year, end.month == last.month,
+            start <= end
+        else { return nil }
+        var filters = TransactionFilters()
+        filters.startDate = start
+        filters.endDate = end
+        return .transactions(.init(filters: filters))
+    }
+
     public var totalIncome: Decimal { monthly.months.reduce(0) { $0 + $1.total_income } }
     public var totalSpending: Decimal { monthly.months.reduce(0) { $0 + abs($1.total_spending) } }
     public var averageSpending: Decimal { totalSpending / Decimal(max(1, monthly.months.count)) }

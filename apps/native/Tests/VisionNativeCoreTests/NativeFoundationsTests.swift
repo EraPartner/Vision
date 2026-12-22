@@ -96,6 +96,17 @@ import Testing
         }
     }
 
+    @Test(arguments: ThemeVariant.allCases)
+    func secondaryTextRemainsReadableAcrossSurfaces(_ variant: ThemeVariant) {
+        for appearance in ThemeAppearance.allCases {
+            let palette = DesignTokens.palette(variant, appearance)
+            for surface in [palette.background, palette.card, palette.popover, palette.muted] {
+                let required = ThemeContrast.minimumAlpha(palette.foreground, over: surface, target: 4.5)
+                #expect(palette.labelSecondaryAlpha >= required, "\(variant) \(appearance) \(surface)")
+            }
+        }
+    }
+
     @Test func defaultLightControlEdgeIsHalfTheLabelColour() {
         // sRGB blend of the label colour over the white card: 0.46 is the first hundredth at 3:1.
         #expect(DesignTokens.palette(.default, .light).controlBoundaryAlpha == 0.46)

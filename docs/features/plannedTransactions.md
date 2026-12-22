@@ -3,7 +3,7 @@ title: Planned Transactions
 type: feature
 status: active
 date: 2026-11-03
-updated: 2026-11-03
+updated: 2026-12-18
 tags: [feature, planned, recurring, bills, loans, phase-3, phase-12, calculations, immutability, error-handling, toast, atomic-patch, virtual-data-table, i18n-toasts, upcoming-payments-hook, occurrence-key-dismissal, june-2026, auto-link, planned-match, exchange-rates, fx]
 aliases: [planned-payments, scheduled-payments, recurring-payments, bills, subscriptions, loan-amortization]
 description: "Scheduled and recurring payment tracking - manage bills, subscriptions, and future expenses. June 2026: auto-link & auto-clear planned payments on match — ingested transactions are automatically linked to matching planned payments (same recipient cluster, same sign, ±5% amount, ±5 days); ambiguous matches surface as confirmable suggestions. PlannedPaymentsPage migrated from DataTable to VirtualDataTable; native alert() replaced with toast.error (new i18n keys plannedPage.toggleFailed/deleteFailed). V11: useUpcomingPlannedPayments shared hook (single fetch + shared dismissed-ID store); UpcomingPaymentsNotification renders its dashboard reminder without duplicating the planned-payments page, while native badge synchronization remains active throughout AppLayout. June 2026 (B1 fix): dismissals now keyed per occurrence (id:YYYY-MM-DD) so recurring reminders re-surface each cycle; past-dated keys pruned on load; legacy id-only entries silently dropped on next load. August 2026: Planned aggregates omit payments whose exchange rate is unavailable and visibly report the omission instead of blending currencies."
@@ -96,6 +96,12 @@ interest even when the loan starts mid-month (e.g. start on the 5th, payment
 day on the 20th). There is no day-count proration; this is the standard
 simplification used by `loanSchedule.ts` and matches how most consumer loan
 tables are quoted.
+
+**Repayment preview (native app, December 2026):** while the loan fields are valid,
+the planned-payment form shows the monthly payment, the first due date, the total
+interest and the full installment list before saving. It uses the same calculator
+as the save path (`LoanRepaymentSchedule` in `VisionNativeCore`), so the preview and
+the stored schedule agree. The form keeps an existing loan's original start date.
 
 ---
 
@@ -338,7 +344,7 @@ See [[docs/adr/012-planned-execution-idempotency|ADR-012]] for design rationale.
 
 [[apps/node-backend/tests/plannedExecutionConcurrency.db.test.ts]] covers concurrent distinct
 payments, duplicate replay, the final bounded occurrence, and end-date completion on its own copy
-of the migrated SQLite template. Live verification of these new cases is pending in [[TODO]].
+of the migrated SQLite template. Live verification of these new cases is pending in [[projects/TODO]].
 
 ## Supporting Services
 

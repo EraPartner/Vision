@@ -19,7 +19,7 @@ struct AIChatToolResultCard: View {
         VStack(alignment: .leading, spacing: 10) {
             if result["ok"]?.boolValue != true {
                 Label(strings.t(errorKey), systemImage: "exclamationmark.triangle")
-                    .font(.callout).foregroundStyle(theme.destructive)
+                    .font(.visionCallout).foregroundStyle(theme.destructive)
             } else {
                 if let parsed {
                     switch parsed.renderAs {
@@ -38,7 +38,7 @@ struct AIChatToolResultCard: View {
     }
     @ViewBuilder private func table(_ data: AIChatToolPresentation) -> some View {
         if data.columns.isEmpty || data.rows.isEmpty {
-            Text(strings.t(.aiChatNoRows)).font(.caption).foregroundStyle(theme.secondaryLabel)
+            Text(strings.t(.aiChatNoRows)).font(.visionCaption).foregroundStyle(theme.secondaryLabel)
         } else {
             ScrollView([.horizontal, .vertical]) {
                 LazyVStack(alignment: .leading, spacing: 0, pinnedViews: [.sectionHeaders]) {
@@ -51,7 +51,7 @@ struct AIChatToolResultCard: View {
                                         verbatim: AIChatToolDisplay.cell(
                                             value, locale: shell.settings.numberFormat.locale)
                                     )
-                                    .textSelection(.enabled).font(.caption).monospacedDigit()
+                                    .textSelection(.enabled).font(.visionCaption).monospacedDigit()
                                     .frame(width: 150, alignment: value?.decimalValue != nil ? .trailing : .leading)
                                     .padding(.horizontal, 8).padding(.vertical, 7)
                                 }
@@ -61,7 +61,7 @@ struct AIChatToolResultCard: View {
                     } header: {
                         HStack(spacing: 0) {
                             ForEach(Array(data.columns.enumerated()), id: \.offset) { _, key in
-                                Text(verbatim: key).font(.caption.weight(.medium)).frame(
+                                Text(verbatim: key).font(.visionCaption.weight(.medium)).frame(
                                     width: 150, alignment: .leading
                                 )
                                 .padding(.horizontal, 8).padding(.vertical, 9)
@@ -82,7 +82,7 @@ struct AIChatToolResultCard: View {
     }
     private func json(_ value: TaxValue) -> some View {
         ScrollView([.horizontal, .vertical]) {
-            Text(verbatim: AIChatToolDisplay.json(value, pretty: true)).font(.footnote.monospaced()).textSelection(
+            Text(verbatim: AIChatToolDisplay.json(value, pretty: true)).font(.visionFootnote.monospaced()).textSelection(
                 .enabled
             )
             .foregroundStyle(theme.foreground.opacity(0.8))
@@ -101,7 +101,7 @@ struct AIChatToolResultCard: View {
                         : nil
                 } ?? strings.tc("aiChat.rowCount", count)
             )
-            .font(.caption).foregroundStyle(theme.tertiaryLabel)
+            .font(.visionCaption).foregroundStyle(theme.tertiaryLabel)
         }
     }
 }

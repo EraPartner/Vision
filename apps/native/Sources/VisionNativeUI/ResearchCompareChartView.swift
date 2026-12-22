@@ -34,7 +34,7 @@ struct ResearchCompareChartView: View {
                 RuleMark(y: .value("100", 100.0)).lineStyle(StrokeStyle(lineWidth: 1, dash: [5, 4])).foregroundStyle(
                     theme.secondaryLabel.opacity(0.5)
                 )
-                .annotation(position: .leading) { Text("100").font(.caption) }
+                .annotation(position: .leading) { Text("100").font(.visionCaption) }
                 if scrub.range == nil, let selected, plot.times.indices.contains(selected) {
                     RuleMark(x: .value(dateTitle, plot.times[selected])).foregroundStyle(
                         theme.secondaryLabel.opacity(0.5))

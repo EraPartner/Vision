@@ -32,7 +32,7 @@ public enum ResearchReadKey {
     }
     private struct Pending {
         let id: UUID
-        let task: Task<any Sendable, any Error>
+        let task: Task<(any Sendable, Date), any Error>
     }
     /// The most answers kept at once. Search results, quotes and chart series are keyed by what
     /// was asked, so without a bound every query typed would stay in memory for the session.
@@ -69,29 +69,36 @@ public enum ResearchReadKey {
     public func request<Value: Sendable>(
         key: String, freshFor: TimeInterval, force: Bool = false, fetch: @escaping @Sendable () async throws -> Value
     ) async throws -> Value {
+        try await datedRequest(key: key, freshFor: freshFor, force: force, fetch: fetch).value
+    }
+
+    /// The timestamp belongs to the response, even across coalesced requests and cache hits.
+    func datedRequest<Value: Sendable>(
+        key: String, freshFor: TimeInterval, force: Bool = false, fetch: @escaping @Sendable () async throws -> Value
+    ) async throws -> (value: Value, received: Date) {
         if !force, let entry = entries[key], now().timeIntervalSince(entry.date) < freshFor,
             let value = entry.value as? Value
         {
             touch(key)
-            return value
+            return (value, entry.date)
         }
         let current: Pending
         if let existing = pending[key] {
             current = existing
         } else {
-            current = Pending(id: UUID(), task: Task { try await fetch() as any Sendable })
+            current = Pending(id: UUID(), task: Task { [now] in (try await fetch() as any Sendable, now()) })
             pending[key] = current
         }
         do {
-            let raw = try await current.task.value
+            let (raw, received) = try await current.task.value
             guard let value = raw as? Value else { throw ResearchDecode.failure("Research cache type mismatch") }
             if pending[key]?.id == current.id {
                 useCounter += 1
-                entries[key] = Entry(value: value, date: now(), used: useCounter)
+                entries[key] = Entry(value: value, date: received, used: useCounter)
                 evictOverflow(keeping: key)
                 pending[key] = nil
             }
-            return value
+            return (value, received)
         } catch {
             if pending[key]?.id == current.id { pending[key] = nil }
             throw error

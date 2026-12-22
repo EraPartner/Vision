@@ -32,6 +32,23 @@ public enum TransactionDetailField: String, CaseIterable, Sendable {
 public final class TransactionInspectorModel: Identifiable {
     public let id: TransactionID
     public private(set) var editingField: TransactionDetailField?
+    /// Escape can arrive through the still-focused table row while a rule is being edited.
+    public var rulePayee: RecipientID?
+    public var ruleCategory: CategoryID?
+    public var ruleFailed = false
+    private var ruleWrite: Task<Void, Never>?
+    public var savingRule: Bool { ruleWrite != nil }
+
+    /// Keep a submitted edit alive when the same inspector moves between a drawer and a dock.
+    public func submitRule(_ write: @escaping @MainActor (CategoryID?) async -> Void) {
+        guard ruleWrite == nil, rulePayee != nil else { return }
+        ruleFailed = false
+        ruleWrite = Task { [ruleCategory] in
+            defer { ruleWrite = nil }
+            await write(ruleCategory)
+        }
+    }
+
     /// The text of the field being edited (description, amount, currency, comment, account).
     public var editingValue = ""
     /// The date being edited.
@@ -47,6 +64,13 @@ public final class TransactionInspectorModel: Identifiable {
     public private(set) var recipient: OpenAPI.Recipient?
     /// `useUncategorisedCountForRecipient(recipientId)`.
     public private(set) var uncategorisedCount: Int?
+    /// The payee's most recent other transactions, newest first, and how many it has in all:
+    /// context for the amount being looked at (#112). Nil while loading or without a payee.
+    public private(set) var payeeHistory: PayeeHistory?
+    public struct PayeeHistory: Equatable, Sendable {
+        public let rows: [TransactionRow]
+        public let total: Int
+    }
     public let attachments: TransactionAttachmentsModel
 
     @ObservationIgnored private let service: any TransactionsService
@@ -63,6 +87,8 @@ public final class TransactionInspectorModel: Identifiable {
         self.attachments = TransactionAttachmentsModel(transactionId: row.id, service: attachments, save: save)
     }
 
+    static let payeeHistoryLimit = 5
+
     // MARK: Payee tips
 
     /// The payee and its uncategorised count for the row's payee; one request per payee at a
@@ -78,16 +104,29 @@ public final class TransactionInspectorModel: Identifiable {
             guard let recipientId else {
                 self?.recipient = nil
                 self?.uncategorisedCount = nil
+                self?.payeeHistory = nil
                 self?.loadedRecipientId = nil
                 return
             }
             async let found = service.recipient(id: recipientId)
             async let count = service.uncategorisedCount(recipientId: recipientId)
+            var filters = TransactionFilters()
+            filters.recipientId = recipientId
+            // The server lists newest first; one extra row covers the transaction shown.
+            async let recent = service.transactionPage(
+                TransactionListQuery(filters: filters, pageSize: Self.payeeHistoryLimit + 1), offset: 0)
             let recipient = try? await found
             let total = try? await count
+            let page = try? await recent
             guard let self else { return }
             self.recipient = recipient
             self.uncategorisedCount = total
+            self.payeeHistory = page.map { page in
+                PayeeHistory(
+                    rows: Array(page.items.lazy.map(TransactionRow.init).filter { $0.id != self.id }
+                        .prefix(Self.payeeHistoryLimit)),
+                    total: page.total)
+            }
             self.loadedRecipientId = recipientId
         }
         inFlight = (recipientId, task)

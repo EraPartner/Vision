@@ -95,7 +95,7 @@ public struct NativeTaxPrintSectionView: View {
                         Text(
                             "• " + strings.t("tax.household.issue.severity." + issue.severity.rawValue) + ": "
                                 + strings.t("tax.household.issue." + issue.code.rawValue)
-                        ).font(.callout)
+                        ).font(.visionCallout)
                     }
                 }
             }
@@ -202,9 +202,9 @@ enum NativeTaxPrintTone {
             host(
                 VStack(alignment: .leading, spacing: 8) {
                     Text(title).font(.headline)
-                    Text(description).font(.callout).foregroundStyle(.secondary)
+                    Text(description).font(.visionCallout).foregroundStyle(.secondary)
                     ForEach(Array(notes.enumerated()), id: \.offset) { _, note in
-                        Text(note).font(.caption).foregroundStyle(.secondary)
+                        Text(note).font(.visionCaption).foregroundStyle(.secondary)
                     }
                     NativeTaxPrintCells(cells: columns, widths: widths, header: true)
                 }.padding(.horizontal, inset).padding(.vertical, 12),
@@ -271,7 +271,7 @@ private struct NativeTaxPrintCells: View {
                 VStack(alignment: index == 0 ? .leading : .trailing, spacing: 3) {
                     HStack(alignment: .firstTextBaseline, spacing: 4) {
                         Text(cell.text)
-                            .font(header || cell.pill ? .caption : .body)
+                            .font(header || cell.pill ? .visionCaption : .visionBody)
                             .fontWeight(header || cell.strong ? .semibold : .regular)
                             .monospacedDigit()
                             .foregroundStyle(cell.tone.color(theme))

@@ -113,6 +113,29 @@ struct NetWorthTests {
         #expect(model.accountsTotal == 10)
         #expect(await service.byAccountCurrencies == ["EUR"])
     }
+    @Test func breakdownWarningsAllowForPerRowRounding() {
+        #expect(NetWorthAccountRow.withinRounding(difference: Decimal.literal("-0.02"), rowCount: 7))
+        #expect(NetWorthAccountRow.withinRounding(difference: Decimal.literal("0.07"), rowCount: 7))
+        #expect(!NetWorthAccountRow.withinRounding(difference: Decimal.literal("0.08"), rowCount: 7))
+        #expect(!NetWorthAccountRow.withinRounding(difference: Decimal.literal("-25"), rowCount: 7))
+        #expect(!NetWorthAccountRow.withinRounding(difference: Decimal.literal("0.01"), rowCount: 0))
+        #expect(NetWorthAccountRow.withinRounding(difference: 0, rowCount: 0))
+    }
+
+    @Test func comparisonRetainsCentsWhenTotalsHideDecimals() {
+        let strings = DictionaryStrings(language: .en, table: [
+            "networth.byAccount.matches": "Matches", "networth.byAccount.above": "Above",
+            "networth.byAccount.below": "Below"
+        ])
+        var settings = NativeAppSettings.defaults
+        settings.showDecimalPlaces = 0
+        func label(_ delta: Decimal) -> String {
+            NetWorthAccountRow.comparison(difference: delta, currency: "EUR", settings: settings, strings: strings)
+        }
+        #expect(label(0) == "Matches")
+        #expect(label(Decimal.literal("-0.01")).hasPrefix("Below 0,01"))
+        #expect(label(Decimal.literal("0.07")).hasPrefix("Above 0,07"))
+    }
     @Test func unavailableBreakdownDoesNotSuppressTheHeadline() async throws {
         let service = NetWorthFake()
         await service.failBreakdown()

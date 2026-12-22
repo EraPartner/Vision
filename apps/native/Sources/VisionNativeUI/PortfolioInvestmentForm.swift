@@ -6,7 +6,7 @@ struct PortfolioInvestmentForm: View {
     private static let notesField = "notes"
     /// `AddInvestmentDialog`'s panel: the form lays out its own header, scroll area and footer.
     static let metrics = VisionDialogMetrics(
-        maxWidth: 512, height: .fraction(DesignTokens.Overlay.dialogMaxHeightFraction), padding: 0, spacing: 0)
+        maxWidth: 512, height: .selfScrolling, padding: 0, spacing: 0)
     /// The asset-type step is `DialogContent className="sm:max-w-lg"` around a two-column grid: the
     /// default padded panel sized to its content, with no footer.
     static let typeStepMetrics = VisionDialogMetrics(maxWidth: 512)
@@ -18,6 +18,7 @@ struct PortfolioInvestmentForm: View {
     let shell: NativeShellModel
     @FocusState private var focused: String?
     @Environment(\.visionTheme) private var theme
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     private var strings: any Localizing { shell.strings }
     private var draft: PortfolioInvestmentDraft? { model.investmentDraft }
     private var isEditing: Bool { draft?.isEditing ?? false }
@@ -72,7 +73,7 @@ struct PortfolioInvestmentForm: View {
         .keyboardShortcut(.cancelAction)
     }
     /// `AssetTypeSelector`: `grid grid-cols-2 gap-3` of outline tiles with an icon chip, the label
-    /// and a two-line description.
+    /// and a wrapping description.
     private var typeStep: some View {
         VStack(alignment: .leading, spacing: CGFloat(DesignTokens.Overlay.dialogGap)) {
             header
@@ -99,7 +100,7 @@ struct PortfolioInvestmentForm: View {
             header
             .padding(.horizontal, 24).padding(.top, 24).padding(.bottom, 20)
             ScrollViewReader { proxy in
-                ScrollView {
+                VisionDialogScrollArea {
                     VStack(alignment: .leading, spacing: 16) {
                         fields
                         if let error = model.error {
@@ -109,7 +110,7 @@ struct PortfolioInvestmentForm: View {
                 }
                 .onChange(of: model.issue) {
                     if let issue = model.issue {
-                        withAnimation { proxy.scrollTo(issue.field, anchor: .center) }
+                        withAnimation(reduceMotion ? nil : .default) { proxy.scrollTo(issue.field, anchor: .center) }
                         focused = issue.field
                     }
                 }
@@ -135,7 +136,9 @@ struct PortfolioInvestmentForm: View {
     /// `InvestmentFormFields` order: identity, class fields, initial purchase, price source, notes.
     @ViewBuilder private var fields: some View {
         field("addInv.label.name", \.name, "name")
-        if unitBased { field("addInv.label.ticker", \.symbol, "symbol", monospaced: true) }
+        if unitBased {
+            field("addInv.label.ticker", \.symbol, "symbol", monospaced: true, placeholder: tickerExample)
+        }
         VStack(alignment: .leading, spacing: 6) {
             fieldLabel("addInv.label.currency")
             VisionSelect(
@@ -195,10 +198,18 @@ struct PortfolioInvestmentForm: View {
                             ? "addInv.initial.purchaseWord"
                             : (fixedIncome ? "addInv.initial.depositWord" : "addInv.initial.transactionWord"))
                 ])
-        ).font(.footnote).foregroundStyle(theme.secondaryLabel)
+        ).font(.visionFootnote).foregroundStyle(theme.secondaryLabel)
         if draft?.addInitialPurchase == true {
+            PortfolioBrokerField(
+                model: model, shell: shell, selected: draft?.initialAccountId,
+                wasChosen: draft?.brokerWasChosen ?? false,
+                onChoose: {
+                    model.investmentDraft?.initialAccountId = $0
+                    model.investmentDraft?.brokerWasChosen = true
+                }, initialPurchase: true)
+                .visionInsetPanel(padding: 12)
             if unitBased {
-                Text(strings.t(.addInvInitialUnitHelp)).font(.footnote).foregroundStyle(theme.secondaryLabel)
+                Text(strings.t(.addInvInitialUnitHelp)).font(.visionFootnote).foregroundStyle(theme.secondaryLabel)
             }
             dateField("addInv.label.date", \.initialDate, "initialDate", allowClear: false)
             field(
@@ -207,11 +218,18 @@ struct PortfolioInvestmentForm: View {
                     : (fixedIncome ? "addInv.label.depositAmount" : "addInv.label.totalCost"), \.initialAmount,
                 "initialAmount")
             if unitBased {
-                field("addInv.label.units", \.initialUnits, "initialUnits")
+                field(unitLabel.rawValue, \.initialUnits, "initialUnits")
+                if draft?.assetClass == .metals {
+                    Text(strings.t(.addInvMetalUnitsHint)).font(.visionFootnote).foregroundStyle(theme.secondaryLabel)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
                 VStack(alignment: .leading, spacing: 5) {
-                    fieldLabel("addInv.label.pricePerUnit")
+                    HStack(spacing: 6) {
+                        Image(systemName: "function").foregroundStyle(theme.secondaryLabel).accessibilityHidden(true)
+                        fieldLabel("addInv.label.pricePerUnit")
+                    }
                     Text(computedPricePerUnit ?? "—")
-                        .font(.body.monospaced()).monospacedDigit().foregroundStyle(theme.secondaryLabel)
+                        .font(.visionBody.monospaced()).monospacedDigit().foregroundStyle(theme.secondaryLabel)
                         .frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 10)
                         .frame(minHeight: 30)
                         .background(
@@ -223,13 +241,6 @@ struct PortfolioInvestmentForm: View {
                 }
             }
             field("addInv.label.fees", \.initialFees, "initialFees")
-            PortfolioBrokerField(
-                model: model, shell: shell, selected: draft?.initialAccountId,
-                wasChosen: draft?.brokerWasChosen ?? false,
-                onChoose: {
-                    model.investmentDraft?.initialAccountId = $0
-                    model.investmentDraft?.brokerWasChosen = true
-                }, compact: true)
         }
     }
     private var computedPricePerUnit: String? {
@@ -239,17 +250,38 @@ struct PortfolioInvestmentForm: View {
         else { return nil }
         return LocaleNumber.editable(amount / units, format: format)
     }
+    private var unitLabel: NativeTextKey {
+        switch draft?.assetClass {
+        case .stock: .addInvShares
+        case .etf: .addInvFundUnits
+        case .crypto: .addInvTokens
+        case .metals: .addInvMetalUnits
+        case .savings, .realEstate, .bond, .unknown, nil: .addInvLabelUnits
+        }
+    }
+
+    private var tickerExample: String {
+        switch draft?.assetClass {
+        case .stock: "AAPL"
+        case .etf: "VWCE.DE"
+        case .crypto: "BTC"
+        case .metals: "XAU"
+        case .bond, .realEstate, .savings, .unknown, nil: ""
+        }
+    }
+
     private func field(
-        _ key: String, _ path: WritableKeyPath<PortfolioInvestmentDraft, String>, _ id: String, monospaced: Bool = false
+        _ key: String, _ path: WritableKeyPath<PortfolioInvestmentDraft, String>, _ id: String,
+        monospaced: Bool = false, placeholder: String = ""
     ) -> some View {
         VStack(alignment: .leading, spacing: 6) {
             fieldLabel(key)
-            TextField("", text: text(path, field: id)).textFieldStyle(.vision)
-                .font(monospaced ? .body.monospaced() : .body)
+            TextField(placeholder, text: text(path, field: id)).textFieldStyle(.vision)
+                .font(monospaced ? .visionBody.monospaced() : .visionBody)
                 .focused($focused, equals: id).onSubmit(save)
                 .accessibilityLabel(strings.t(key))
             if let issue = model.issue, issue.field == id {
-                Text(strings.t(issue.key)).font(.footnote).foregroundStyle(theme.destructive)
+                Text(strings.t(issue.key)).font(.visionFootnote).foregroundStyle(theme.destructive)
             }
         }.id(id)
     }
@@ -267,7 +299,7 @@ struct PortfolioInvestmentForm: View {
                     model.clearIssue()
                 })
             if let issue = model.issue, issue.field == id {
-                Text(strings.t(issue.key)).font(.footnote).foregroundStyle(theme.destructive)
+                Text(strings.t(issue.key)).font(.visionFootnote).foregroundStyle(theme.destructive)
             }
         }.id(id)
     }
@@ -300,8 +332,8 @@ private struct PortfolioAssetTypeTile: View {
                         RoundedRectangle(cornerRadius: VisionControlMetrics.radius, style: .continuous)
                             .fill(theme.primary.opacity(0.12)))
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(title).font(.body.weight(.medium)).foregroundStyle(theme.foreground)
-                    Text(detail).font(.caption).foregroundStyle(theme.secondaryLabel).lineLimit(2)
+                    Text(title).font(.visionBody.weight(.medium)).foregroundStyle(theme.foreground)
+                    Text(detail).font(.visionCaption).foregroundStyle(theme.secondaryLabel)
                         .multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true)
                 }
             }

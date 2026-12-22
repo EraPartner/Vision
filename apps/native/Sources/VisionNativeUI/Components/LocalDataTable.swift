@@ -18,11 +18,13 @@ struct LocalDataColumn<Row>: Identifiable {
     /// A titled column that only labels its cells, as the "#" rank column: a plain header
     /// without the sort and filter buttons or the resize handle.
     var sortable = true
+    /// Inset to align a label with the text after a leading monogram in the row.
+    var headerInset: CGFloat = 0
     let cell: (Row) -> AnyView
 
     init<Cell: View>(
         key: String, title: String, width: CGFloat, minWidth: CGFloat, flexible: Bool = false,
-        alignment: Alignment = .leading, plainHeader: String? = nil, sortable: Bool = true,
+        alignment: Alignment = .leading, plainHeader: String? = nil, sortable: Bool = true, headerInset: CGFloat = 0,
         @ViewBuilder cell: @escaping (Row) -> Cell
     ) {
         self.key = key
@@ -33,6 +35,7 @@ struct LocalDataColumn<Row>: Identifiable {
         self.alignment = alignment
         self.plainHeader = plainHeader
         self.sortable = sortable
+        self.headerInset = headerInset
         self.cell = { row in AnyView(cell(row)) } // lint:allow any-view the table's single type-erasure point
     }
 
@@ -78,6 +81,8 @@ struct LocalDataTable<Row: Identifiable, Empty: View>: View {
     /// The filter button keyboard focus is on: it shows like a hovered one (Transactions does
     /// the same), so a Tab onto it never lands on an invisible control.
     @FocusState private var focusedFilter: String?
+    @FocusState private var focusedSort: String?
+    @FocusState private var searchFocused: Bool
     @Environment(\.visionTheme) private var theme
 
     init(
@@ -159,7 +164,7 @@ struct LocalDataTable<Row: Identifiable, Empty: View>: View {
                 }
             }
             .scrollBounceBehavior(.basedOnSize, axes: .horizontal)
-            if showsChrome {
+            if showsChrome && (hasMore || rows.count != totalCount || (serverTotal ?? totalCount) != totalCount) {
                 Divider()
                 footer
             }
@@ -176,7 +181,7 @@ struct LocalDataTable<Row: Identifiable, Empty: View>: View {
                 ForEach(rows) { row in
                     rowView(row)
                         .onAppear { onRowAppear?(row.id) }
-                    Divider()
+                    Divider().padding(.horizontal, 16).opacity(0.65)
                 }
             }
             // The end of the loaded rows. A row's `onAppear` fires once, so a page that was not
@@ -193,7 +198,7 @@ struct LocalDataTable<Row: Identifiable, Empty: View>: View {
                 HStack(spacing: 8) {
                     ProgressView().controlSize(.small)
                     Text(strings.t(.tableLoadingMore))
-                        .font(.footnote)
+                        .font(.visionFootnote)
                         .foregroundStyle(theme.secondaryLabel)
                 }
                 .frame(maxWidth: .infinity)
@@ -210,7 +215,7 @@ struct LocalDataTable<Row: Identifiable, Empty: View>: View {
                 .font(.visionTitle3)
                 .accessibilityAddTraits(.isHeader)
             Text(subtitle)
-                .font(.callout)
+                .font(.visionCallout)
                 .foregroundStyle(theme.secondaryLabel)
         }
         .padding(.horizontal, 20)
@@ -222,11 +227,14 @@ struct LocalDataTable<Row: Identifiable, Empty: View>: View {
         HStack(spacing: 8) {
             HStack(spacing: 6) {
                 Image(systemName: "magnifyingglass")
+                    .frame(width: 14)
                     .foregroundStyle(theme.tertiaryLabel)
                     .accessibilityHidden(true)
-                TextField(searchPrompt ?? strings.t(.tableSearchAllColumns), text: $query.search)
+                let prompt = searchPrompt ?? strings.t(.tableSearchAllColumns)
+                TextField(prompt, text: $query.search, prompt: Text(prompt).visionPlaceholder(theme: theme))
                     .textFieldStyle(.plain)
-                    .accessibilityLabel(searchPrompt ?? strings.t(.tableSearchAllColumns))
+                    .focused($searchFocused)
+                    .accessibilityLabel(prompt)
                 if !query.search.isEmpty {
                     Button {
                         query.search = ""
@@ -239,15 +247,15 @@ struct LocalDataTable<Row: Identifiable, Empty: View>: View {
                     .accessibilityLabel(strings.t(.ariaClearSearch))
                 }
             }
-            .font(.callout)
-            .padding(.horizontal, 12)
-            .frame(maxWidth: .infinity, minHeight: 32)
-            .background(
-                RoundedRectangle(cornerRadius: DesignTokens.Radius.control, style: .continuous)
-                    .fill(Color(token: theme.palette.background, opacity: 0.8)))
-            .overlay(
-                RoundedRectangle(cornerRadius: DesignTokens.Radius.control, style: .continuous)
-                    .strokeBorder(Color(token: theme.palette.input, opacity: 0.7), lineWidth: 1))
+            .font(.visionCallout)
+            .frame(maxWidth: .infinity)
+            .modifier(VisionFieldChromeModifier(isFocused: searchFocused))
+            if !hasMore && rows.count == totalCount && (serverTotal ?? totalCount) == totalCount {
+                Text(totalCount, format: .number)
+                    .font(.visionFootnote.monospacedDigit())
+                    .foregroundStyle(theme.secondaryLabel)
+                    .accessibilityLabel(strings.t(.tableLoadedOf, ["loaded": String(totalCount), "total": String(totalCount)]))
+            }
             if query.showsClearAll {
                 Button {
                     query.clearAll()
@@ -263,13 +271,13 @@ struct LocalDataTable<Row: Identifiable, Empty: View>: View {
             }
             Spacer(minLength: 0)
         }
-        .padding(.horizontal, 20)
-        .padding(.top, title.isEmpty && subtitle.isEmpty ? 20 : 0)
+        .padding(.horizontal, 16)
+        .padding(.top, title.isEmpty && subtitle.isEmpty ? 16 : 0)
         .padding(.bottom, 12)
     }
 
     private var chips: some View {
-        HStack(spacing: 6) {
+        FlowLayout(spacing: 6) {
             ForEach(query.filters) { filter in
                 let name = columns.first(where: { $0.key == filter.key })?.title ?? filter.key
                 HStack(spacing: 4) {
@@ -288,7 +296,7 @@ struct LocalDataTable<Row: Identifiable, Empty: View>: View {
                     .help(strings.t(.ariaClearNamedFilter, ["name": name]))
                     .accessibilityLabel(strings.t(.ariaClearNamedFilter, ["name": name]))
                 }
-                .font(.footnote.weight(.medium))
+                .font(.visionFootnote.weight(.medium))
                 .foregroundStyle(theme.primary)
                 .padding(.horizontal, 8)
                 .padding(.vertical, 4)
@@ -296,8 +304,8 @@ struct LocalDataTable<Row: Identifiable, Empty: View>: View {
                     RoundedRectangle(cornerRadius: DesignTokens.Radius.chip)
                         .fill(theme.primary.opacity(0.1)))
             }
-            Spacer(minLength: 0)
         }
+        .frame(maxWidth: .infinity, alignment: .leading)
         .padding(.horizontal, 16)
         .padding(.bottom, 10)
     }
@@ -322,6 +330,7 @@ struct LocalDataTable<Row: Identifiable, Empty: View>: View {
         HStack(spacing: 0) {
             ForEach(columns) { column in
                 headerCell(column)
+                    .padding(.leading, column.headerInset)
                     .frame(width: column.flexible ? nil : width(of: column), alignment: column.alignment)
                     .frame(
                         minWidth: column.flexible ? width(of: column) : nil,
@@ -336,10 +345,11 @@ struct LocalDataTable<Row: Identifiable, Empty: View>: View {
     private func headerCell(_ column: LocalDataColumn<Row>) -> some View {
         if column.isTitled, !column.sortable {
             Text(column.title)
-                .font(.callout.weight(.medium))
+                .font(.visionCallout.weight(.medium))
                 .foregroundStyle(theme.secondaryLabel)
                 .lineLimit(1)
                 .frame(maxWidth: .infinity, alignment: column.alignment)
+                .padding(.trailing, 8)
                 .padding(.vertical, 11)
                 .accessibilityAddTraits(.isHeader)
         } else if column.isTitled {
@@ -359,14 +369,16 @@ struct LocalDataTable<Row: Identifiable, Empty: View>: View {
                         Spacer(minLength: 0)
                     }
                     ColumnResizeHandle(label: column.title, width: widthBinding(column))
+                        .padding(.leading, column.alignment.horizontal == .trailing ? -4 : 0)
                 }
             }
         } else if let label = column.plainHeader {
             Text(label)
-                .font(.footnote.weight(.medium))
+                .font(.visionFootnote.weight(.medium))
                 .foregroundStyle(theme.secondaryLabel)
                 .lineLimit(1)
                 .padding(.vertical, 11)
+                .padding(.trailing, 8)
         } else {
             Color.clear.frame(height: 1)
         }
@@ -374,24 +386,30 @@ struct LocalDataTable<Row: Identifiable, Empty: View>: View {
 
     private func sortButton(_ column: LocalDataColumn<Row>, hovered: Bool) -> some View {
         let active = query.sort?.key == column.key ? query.sort : nil
+        // In a trailing column the arrow leads, so the heading ends where its figures end (#26).
+        let iconLeading = column.alignment.horizontal == .trailing
+        let icon = Image(systemName: active.map { $0.ascending ? "arrow.up" : "arrow.down" } ?? "arrow.up.arrow.down")
+            .imageScale(.small)
+            .foregroundStyle(active == nil ? theme.tertiaryLabel : theme.primary)
+            .opacity(active == nil && !hovered && focusedSort != column.key ? 0 : 1)
+            .accessibilityHidden(true)
         return Button {
             query.toggleSort(column.key)
         } label: {
             HStack(spacing: 4) {
+                if iconLeading { icon }
                 Text(column.title)
-                    .font(.callout.weight(.medium))
+                    .font(.visionCallout.weight(.medium))
                     .lineLimit(1)
-                Image(systemName: active.map { $0.ascending ? "arrow.up" : "arrow.down" } ?? "arrow.up.arrow.down")
-                    .imageScale(.small)
-                    .foregroundStyle(active == nil ? theme.tertiaryLabel : theme.primary)
-                    .opacity(active == nil && !hovered ? 0.5 : 1)
-                    .accessibilityHidden(true)
+                if !iconLeading { icon }
             }
             .foregroundStyle(theme.secondaryLabel)
             .padding(.vertical, 11)
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+        .focused($focusedSort, equals: column.key)
+        .visionFocusRing(focusedSort == column.key, cornerRadius: 4)
         .accessibilityAddTraits(.isHeader)
         .accessibilityValue(Text(verbatim: TableAccessibility.sortValue(ascending: active?.ascending, strings: strings)))
     }
@@ -479,7 +497,7 @@ struct LocalDataTable<Row: Identifiable, Empty: View>: View {
             : strings.t(.tableLoadedOf, ["loaded": String(totalCount), "total": String(total)])
         if serverTotal != nil && hasMore { text += " · " + strings.t(.tableScrollForMore) }
         return Text(text)
-            .font(.footnote)
+            .font(.visionFootnote)
             .foregroundStyle(theme.secondaryLabel)
             .padding(.horizontal, 16)
             .padding(.vertical, 10)

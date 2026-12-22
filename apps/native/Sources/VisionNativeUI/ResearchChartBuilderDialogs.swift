@@ -14,7 +14,7 @@ struct ResearchChartBuilderSaveSheet: View {
                 description: strings.t(.researchBuilderSaveAsDescription), closeLabel: strings.t(.commonClose),
                 onClose: { model.isSaveDialogPresented = false })
             VStack(alignment: .leading, spacing: 8) {
-                Text(strings.t(.researchBuilderLayoutName)).font(.body.weight(.medium))
+                Text(strings.t(.researchBuilderLayoutName)).font(.visionBody.weight(.medium))
                     .foregroundStyle(theme.foreground)
                 TextField("", text: Binding(get: { model.layoutName }, set: { model.layoutName = Self.limit($0) }))
                     .textFieldStyle(.vision).focused($focused).disabled(model.isStorageAction)

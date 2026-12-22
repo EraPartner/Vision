@@ -37,6 +37,9 @@ struct ChartRangeCompareLayer: View {
 
     @State private var pressing = false
     @State private var ignoringPress = false
+    /// The last hovered plot x. AppKit re-reports a still pointer on other events (key presses,
+    /// redraws); only a moved pointer may take the highlight from the keyboard.
+    @State private var hoverX: CGFloat?
     @Environment(\.visionTheme) private var theme
     @Environment(\.visionFullEffects) private var fullEffects
 
@@ -52,12 +55,15 @@ struct ChartRangeCompareLayer: View {
                 .onContinuousHover { phase in
                     switch phase {
                     case .active(let location):
-                        // Scrolling re-reports a parked pointer every frame: write on change only.
+                        // Scrolling and key presses re-report a parked pointer: write on change only.
+                        guard location.x != hoverX else { return }
+                        hoverX = location.x
                         guard let index = indexAt(location.x) else { return }
                         onHover(index)
                         if scrub.tracking { scrub.hover(index, x: location.x) }
                     case .ended:
                         // Leaving keeps a range or anchor: a drag may end outside the plot.
+                        hoverX = nil
                         onHover(nil)
                     }
                 }
@@ -161,13 +167,13 @@ struct ChartRangeCompareLayer: View {
                                     .foregroundStyle(theme.tertiaryLabel)
                             }
                         }
-                        .font(.footnote.weight(.medium))
+                        .font(.visionFootnote.weight(.medium))
                     }
                     if view.rows.count > shown.count {
                         Text(verbatim: "+\(view.rows.count - shown.count)").foregroundStyle(theme.secondaryLabel)
                     }
                 }
-                .font(.footnote)
+                .font(.visionFootnote)
                 .monospacedDigit()
                 .padding(.horizontal, 10)
                 .padding(.vertical, 6)

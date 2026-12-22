@@ -54,13 +54,13 @@ struct AnalysisResultCharts: View {
                 values: AnalysisChartKind.allCases,
                 title: { strings.t("analysis.ext.chart.\($0.rawValue)") }, label: strings.t(.analysisExtChartType))
             VStack(alignment: .leading, spacing: 8) {
-                Text(strings.t(.analysisExtChartX)).font(.callout.weight(.medium))
+                Text(strings.t(.analysisExtChartX)).font(.visionCallout.weight(.medium))
                 VisionSelect(
                     selection: Binding(get: { xID }, set: { spec["x"] = .string($0) }), options: xOptions,
                     accessibilityLabel: strings.t(.analysisExtChartX), expands: true)
             }
             VStack(alignment: .leading, spacing: 8) {
-                Text(strings.t(.analysisExtChartSeries)).font(.callout.weight(.medium))
+                Text(strings.t(.analysisExtChartSeries)).font(.visionCallout.weight(.medium))
                 LazyVGrid(columns: [GridItem(.adaptive(minimum: 150))], alignment: .leading) {
                     ForEach(columns.filter { AnalysisPresentation.isNumeric($0.type) }) { column in
                         Toggle(
@@ -77,16 +77,16 @@ struct AnalysisResultCharts: View {
                 }
             }
             if let unavailable {
-                Text(strings.t(unavailable)).font(.callout).foregroundStyle(theme.secondaryLabel)
+                Text(strings.t(unavailable)).font(.visionCallout).foregroundStyle(theme.secondaryLabel)
             } else {
                 Text(
                     strings.t(
                         "analysis.ext.chart.coverage", ["rows": String(points.count), "missing": String(omitted)])
                 )
-                .font(.caption).foregroundStyle(theme.secondaryLabel)
+                .font(.visionCaption).foregroundStyle(theme.secondaryLabel)
                 canvas
                 if let selected, points.indices.contains(selected) {
-                    Text(readout(points[selected], series: selectedSeries)).font(.caption).monospacedDigit()
+                    Text(readout(points[selected], series: selectedSeries)).font(.visionCaption).monospacedDigit()
                         .textSelection(.enabled)
                         .accessibilityAddTraits(.updatesFrequently)
                 }
@@ -110,7 +110,7 @@ struct AnalysisResultCharts: View {
                                     ForEach(yIDs, id: \.self) { Text(verbatim: formatted(point.raw[$0], id: $0)) }
                                 }
                             }
-                        }.font(.caption).monospacedDigit().textSelection(.enabled).padding(.top, 10)
+                        }.font(.visionCaption).monospacedDigit().textSelection(.enabled).padding(.top, 10)
                     }
                 }
             }

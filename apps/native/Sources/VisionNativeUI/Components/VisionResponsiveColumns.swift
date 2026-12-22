@@ -31,6 +31,7 @@ struct VisionResponsiveColumns: Layout {
     /// `lg:[&>*:only-child]:col-span-N`. A plain `grid lg:grid-cols-2` (the asset card grids)
     /// keeps a lone child in its first column.
     var loneChildSpans = true
+    var alignRowHeights = false
 
     private func isWide(_ width: CGFloat, count: Int) -> Bool {
         (count > 1 || !loneChildSpans) && weights.count > 1 && width + 2 * VisionPageLayout.padding >= minimumPageWidth
@@ -76,6 +77,9 @@ struct VisionResponsiveColumns: Layout {
                 frames.append(CGRect(x: x, y: y, width: itemWidth, height: height))
                 rowHeight = max(rowHeight, height)
                 x += itemWidth + spacing
+            }
+            if alignRowHeights {
+                for item in row { frames[item].size.height = rowHeight }
             }
             y += rowHeight
             index += columns

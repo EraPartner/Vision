@@ -33,7 +33,7 @@ struct AnalysisMonitorsRulesView: View {
                                                 + strings.t("monitors.status." + (rule.lastStatus ?? "never")) + " · "
                                                 + strings.t(rule.enabled ? "monitors.enabled" : "monitors.disabled")
                                         )
-                                        .font(.caption).foregroundStyle(theme.secondaryLabel).multilineTextAlignment(.leading)
+                                        .font(.visionCaption).foregroundStyle(theme.secondaryLabel).multilineTextAlignment(.leading)
                                     }.frame(maxWidth: .infinity, alignment: .leading).contentShape(Rectangle())
                                 }.buttonStyle(.plain).foregroundStyle(
                                     rule.id == model.selectedId ? theme.primary : theme.foreground)
@@ -153,18 +153,18 @@ struct AnalysisMonitorsNotificationsView: View {
                 }
                 Text(item.title).fontWeight(item.readAt == nil ? .semibold : .regular)
                 Spacer(minLength: 8)
-                Text(AnalysisMonitorPresentation.dateTime(item.createdAt)).font(.caption).foregroundStyle(theme.secondaryLabel)
+                Text(AnalysisMonitorPresentation.dateTime(item.createdAt)).font(.visionCaption).foregroundStyle(theme.secondaryLabel)
                     .monospacedDigit()
             }
             let reason = AnalysisMonitorPresentation.reason(item.reasonCode, fallback: item.reason, strings: strings)
-            Text(reason.isEmpty ? strings.t(.monitorsNotificationReasonUnknown) : reason).font(.callout)
+            Text(reason.isEmpty ? strings.t(.monitorsNotificationReasonUnknown) : reason).font(.visionCallout)
             if item.previousValue != nil || item.currentValue != nil {
                 Text(
                     strings.t(
                         "monitors.valueChange",
                         ["previous": item.previousValue ?? "—", "current": item.currentValue ?? "—"])
                 )
-                .font(.caption).foregroundStyle(theme.secondaryLabel).monospacedDigit().textSelection(.enabled)
+                .font(.visionCaption).foregroundStyle(theme.secondaryLabel).monospacedDigit().textSelection(.enabled)
             }
             if item.readAt == nil {
                 Button(strings.t(.monitorsMarkRead)) { Task { await model.markRead(item) } }.buttonStyle(.visionOutline)

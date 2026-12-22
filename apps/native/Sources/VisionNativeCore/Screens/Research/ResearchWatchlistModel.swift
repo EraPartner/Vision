@@ -165,6 +165,7 @@ public final class ResearchWatchlistModel {
             quoteSymbols = symbols
             quotesError = nil
             if let stored = try? await service.researchRatesToEur(), quotesRevision == revision { rates = stored }
+            guard quotesRevision == revision, isVisible else { return }
             await updateMetrics()
         } catch {
             guard quotesRevision == revision, !(error is CancellationError) else { return }
@@ -208,7 +209,9 @@ public final class ResearchWatchlistModel {
                 let entries: [Entry]
             }
             guard let decoded = try raw["result"]?.decode(Batch.self) else { return }
-            guard metricsRevision == revision, !Task.isCancelled else { return }
+            // A restarted visit can still own the delivered quotes. A new read or
+            // departure invalidates this revision even if the old task keeps running.
+            guard metricsRevision == revision, isVisible else { return }
             metrics = Dictionary(decoded.entries.map { ($0.id, $0.list) }, uniquingKeysWith: { _, latest in latest })
         } catch { if metricsRevision == revision { metrics = [:] } }
     }

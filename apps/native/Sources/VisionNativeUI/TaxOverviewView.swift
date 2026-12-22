@@ -38,7 +38,8 @@ public struct TaxOverviewView: View {
                     Button(strings.t(.commonRetry)) { Task { await reload(force: true) } }
                         .buttonStyle(.visionOutline)
                 } else if screens.overview.isLoading || screens.dashboard.isLoading || overview == nil {
-                    ProgressView().frame(maxWidth: .infinity).padding(60)
+                    // The pages' shared cold-load skeleton, not a lone spinner (UI audit #305).
+                    PageCardsSkeleton(loadingLabel: strings.t(.commonLoading))
                 } else if let overview {
                     content(overview)
                 }
@@ -46,7 +47,7 @@ public struct TaxOverviewView: View {
                     // YearActionsMenu's notice: the title, then the server's reason.
                     VStack(alignment: .leading, spacing: 2) {
                         Text(strings.t(.taxYearActionsComputeFailed, ["year": String(failure.year)]))
-                        Text(failure.detail).font(.footnote)
+                        Text(failure.detail).font(.visionFootnote)
                     }
                     .foregroundStyle(theme.destructive)
                 } else if let error = screens.actions.error ?? screens.exportError ?? screens.profileOpenError
@@ -54,7 +55,7 @@ public struct TaxOverviewView: View {
                 {
                     Text(error).foregroundStyle(theme.destructive)
                 }
-            }.padding(VisionPageLayout.padding).frame(maxWidth: .infinity, alignment: .leading)
+            }.visionPageContent(maxWidth: VisionPageLayout.dashboardWidth)
         }
         .task(id: DestinationURL.encode(shell.destination) + shell.settings.defaultCurrency.rawValue + String(shell.settingsRevision)) {
             await reload()
@@ -97,18 +98,10 @@ public struct TaxOverviewView: View {
     private var header: some View {
         VisionPageHeader(
             title: strings.t(.taxPageTitle),
-            subtitle: strings.t(
-                "tax.page.subtitle",
-                ["year": String(overview?.year ?? requestedYear ?? Calendar.current.component(.year, from: Date()))]),
+            subtitle: "",
             symbol: Self.symbol
         ) {
             if let overview, screens.overview.error == nil, screens.dashboard.error == nil {
-                TaxYearSwitcherView(
-                    overview: overview, availableYears: data?.yearCalculations.map(\.year) ?? [],
-                    actions: screens.actions, shell: shell)
-                // YearActionsMenu: Mark as filed and Export year as CSV are visible outline buttons
-                // before the more menu, as on the web.
-                yearActionButtons(overview)
                 actionsMenu(overview)
                 Button(
                     strings.t(overview.hasProfile ? "tax.profile.edit" : "tax.profile.setup"),
@@ -138,6 +131,7 @@ public struct TaxOverviewView: View {
         let filed = meta["filing"]?.objectValue != nil
         let frozen = overview.calculationSource == .frozen
         return Menu {
+            yearActionButtons(overview)
             Button(strings.t(.taxMenuExportPdf), systemImage: "arrow.down.document") { shell.openTaxReport() }
             Button(strings.t(.taxMenuCustomize), systemImage: "square.grid.2x2") { customize = true }
             Divider()
@@ -156,9 +150,6 @@ public struct TaxOverviewView: View {
             Divider()
             Button(strings.t(.taxYearActionsViewHistory), systemImage: "clock.arrow.circlepath") { history = true }
                 .disabled(!overview.hasSnapshot && !filed && !frozen)
-            Button(strings.t(.taxYearActionsExportCsv), systemImage: "arrow.down.document") {
-                Task { await screens.exportYearCsv() }
-            }
         } label: {
             Image(systemName: "ellipsis")
         }
@@ -166,7 +157,9 @@ public struct TaxOverviewView: View {
         .accessibilityLabel(strings.t(.taxMenuLabel)).disabled(screens.actions.isSaving)
     }
     @ViewBuilder private func content(_ overview: OpenAPI.BelgianTaxOverview) -> some View {
-        TaxMastheadView(overview: overview, actions: screens.actions, shell: shell)
+        TaxMastheadView(
+            overview: overview, actions: screens.actions, shell: shell,
+            availableYears: data?.yearCalculations.map(\.year) ?? [])
         if screens.widgets.isVisible("trendStrip") {
             TaxTrendStripView(model: screens.dashboard, overview: overview, shell: shell)
         }
@@ -174,7 +167,7 @@ public struct TaxOverviewView: View {
         // `tax.fxUnavailable`: amounts without a stored rate are left out, not converted 1:1 (#308).
         if let currencies = data?.unconvertedCurrencies, !currencies.isEmpty {
             Text(strings.t(.taxFxUnavailable, ["currencies": currencies.map(\.rawValue).joined(separator: ", ")]))
-                .font(.footnote)
+                .font(.visionFootnote)
                 .foregroundStyle(theme.warning)
                 .fixedSize(horizontal: false, vertical: true)
         }
@@ -242,14 +235,25 @@ public struct TaxOverviewView: View {
         }
     }
     private func disclaimer(_ overview: OpenAPI.BelgianTaxOverview) -> some View {
-        // TaxDisclaimerBanner: an info `Alert`, with the household engine notes as bullets.
-        VisionCallout(title: strings.t(.taxBelgianRulesDesc)) {
-            VStack(alignment: .leading, spacing: 8) {
-                Text(strings.t(.taxDisclaimerTitle) + ": " + strings.t(.taxDisclaimerText))
-                    .fixedSize(horizontal: false, vertical: true)
-                let notes = householdNotes(overview)
-                if !notes.isEmpty { VisionBulletList(items: notes) }
+        let notes = householdNotes(overview)
+        return VStack(alignment: .leading, spacing: 12) {
+            if !notes.isEmpty {
+                VisionCallout(title: strings.t(.taxReviewInputs)) {
+                    VStack(alignment: .leading, spacing: 8) {
+                        VisionBulletList(items: notes)
+                        if !overview.isHistorical {
+                            Button(strings.t(.taxProfileEdit)) { openProfile(overview) }
+                                .buttonStyle(.vision(.outline, size: .sm))
+                        }
+                    }
+                }
             }
+            VStack(alignment: .leading, spacing: 4) {
+                Text(strings.t(.taxDisclaimerTitle)).fontWeight(.medium)
+                Text(strings.t(.taxDisclaimerText)).fixedSize(horizontal: false, vertical: true)
+            }
+            .font(.visionFootnote)
+            .foregroundStyle(theme.secondaryLabel)
         }
     }
     /// `householdNotes`: the unreadable-household line, then one line per issue code.

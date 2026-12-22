@@ -186,10 +186,10 @@ struct PortfolioBreakdownView: View {
                 VStack(alignment: .leading, spacing: 4) {
                     HStack(spacing: 8) {
                         Text(shell.strings.t("performance." + group.rawValue))
-                            .font(.caption).foregroundStyle(theme.tertiaryLabel)
+                            .font(.visionCaption).foregroundStyle(theme.tertiaryLabel)
                         Spacer(minLength: 8)
                         Text(shell.strings.tc("performance.holdings", rows.count))
-                            .font(.caption).foregroundStyle(theme.secondaryLabel)
+                            .font(.visionCaption).foregroundStyle(theme.secondaryLabel)
                     }
                     .padding(.bottom, 4)
                     MoneyText(
@@ -199,11 +199,15 @@ struct PortfolioBreakdownView: View {
                     .monospacedDigit().foregroundStyle(theme.foreground)
                     HStack(spacing: 4) {
                         MoneyText(amount: gain, currency: data.currency, settings: shell.settings)
-                        Text("(" + signedPercent(invested > 0 ? gain / invested * 100 : 0) + ")").monospacedDigit()
+                        if invested > 0 {
+                            let percent = VisionFormat.displayValue(gain / invested * 100, fractionDigits: 1)
+                            Text("(" + signedPercent(percent) + ")").monospacedDigit()
+                                .foregroundStyle(MoneyTone(percent).color(theme, neutral: theme.foreground))
+                        }
                     }
-                    .font(.footnote).foregroundStyle(gain >= 0 ? theme.gain : theme.loss)
+                    .font(.visionFootnote)
                     Text(shell.strings.t(.portfolioInvested, ["amount": money(invested)]))
-                        .font(.caption).monospacedDigit().foregroundStyle(theme.secondaryLabel)
+                        .font(.visionCaption).monospacedDigit().foregroundStyle(theme.secondaryLabel)
                 }
                 .visionCard(padding: 16)
             }
@@ -226,10 +230,10 @@ struct PortfolioBreakdownView: View {
                             ForEach(1...12, id: \.self) { month in Text(monthNames[month - 1]).frame(minWidth: 48) }
                             Text(shell.strings.t(.performanceYtd)).frame(minWidth: 56)
                         }
-                        .font(.caption.weight(.medium)).foregroundStyle(theme.secondaryLabel).padding(.vertical, 8)
+                        .font(.visionCaption.weight(.medium)).foregroundStyle(theme.secondaryLabel).padding(.vertical, 8)
                         ForEach(data.heatmap.years, id: \.self) { year in
                             if let months = data.heatmap.data[String(year)] {
-                                Text(String(year)).font(.caption.weight(.medium)).monospacedDigit()
+                                Text(String(year)).font(.visionCaption.weight(.medium)).monospacedDigit()
                                     .padding(.vertical, 4)
                                 ForEach(0..<12, id: \.self) { index in
                                     let cell: Decimal? = index < months.count ? months[index] : nil
@@ -256,7 +260,7 @@ struct PortfolioBreakdownView: View {
                         .frame(width: 25, height: 16).clipShape(RoundedRectangle(cornerRadius: 3))
                     }
                     Text(shell.strings.t(.performanceGain))
-                }.font(.caption).foregroundStyle(theme.secondaryLabel).frame(maxWidth: .infinity)
+                }.font(.visionCaption).foregroundStyle(theme.secondaryLabel).frame(maxWidth: .infinity)
             }
         }
         ViewThatFits(in: .horizontal) {
@@ -279,22 +283,23 @@ struct PortfolioBreakdownView: View {
             ) { row in
                 HStack {
                     VStack(alignment: .leading, spacing: 4) {
-                        Text(row.name).font(.callout.weight(.medium))
-                        Text(row.symbol ?? shell.strings.t("portfolio.assetClass." + row.assetClass.rawValue)).font(.caption)
+                        Text(row.name).font(.visionCallout.weight(.medium))
+                        Text(row.symbol ?? shell.strings.t("portfolio.assetClass." + row.assetClass.rawValue)).font(.visionCaption)
                             .foregroundStyle(theme.secondaryLabel)
                     }
                     Spacer()
                     VStack(alignment: .trailing, spacing: 4) {
-                        Text(signedPercent(row.gainLossPercent)).monospacedDigit().foregroundStyle(
-                            row.gainLossPercent >= 0 ? theme.gain : theme.loss)
+                        let percentage = VisionFormat.displayValue(row.gainLossPercent, fractionDigits: 1)
+                        Text(signedPercent(percentage)).monospacedDigit().foregroundStyle(
+                            percentage == 0 ? theme.secondaryLabel : (percentage > 0 ? theme.gain : theme.loss))
                         MoneyText(amount: row.gainLoss, currency: data.currency, settings: shell.settings).font(
-                            .caption)
+                            .visionCaption)
                         if let fx = row.fxGain, row.currency != data.currency {
                             PortfolioInlineDisclosure(
                                 label: shell.strings.t(.portfolioFxShort) + " " + money(fx, signed: true),
                                 explanation: shell.strings.t(.portfolioFxEffect)
                             )
-                            .font(.caption).foregroundStyle(theme.secondaryLabel)
+                            .font(.visionCaption).foregroundStyle(theme.secondaryLabel)
                         }
                     }
                 }.padding(.vertical, 6)
@@ -314,9 +319,9 @@ struct PortfolioBreakdownView: View {
             ? theme.foreground.opacity(0.04)
             : (amount >= 0 ? theme.gain : theme.loss).opacity(opacity)
         // `rounded-control px-1 py-1.5 … font-mono` with a native `title` tooltip; an empty month
-        // shows an en dash.
-        return Text(text ?? "–")
-            .font(.caption.monospaced()).frame(minWidth: 48, maxWidth: .infinity).padding(.vertical, 6)
+        // shows the shared missing-value dash (#34).
+        return Text(text ?? "—")
+            .font(.visionCaption.monospaced()).frame(minWidth: 48, maxWidth: .infinity).padding(.vertical, 6)
             .padding(.horizontal, 4)
             .background(color, in: RoundedRectangle(cornerRadius: DesignTokens.Radius.control, style: .continuous))
             .padding(.vertical, 4)
@@ -332,7 +337,8 @@ struct PortfolioBreakdownView: View {
             Date.FormatStyle(locale: LanguageLocale.locale(shell.strings.language)).month(.abbreviated))
     }
     private func signedPercent(_ value: Decimal, digits: Int = 1) -> String {
-        (value > 0 ? "+" : "") + VisionFormat.percent(value, digits: digits, locale: shell.settings.numberFormat.locale)
+        let shown = VisionFormat.displayValue(value, fractionDigits: digits)
+        return (shown > 0 ? "+" : "") + VisionFormat.percent(shown, digits: digits, locale: shell.settings.numberFormat.locale)
     }
     private func money(_ value: Decimal, signed: Bool = false) -> String {
         MoneyText.text(value, currency: data.currency, settings: shell.settings, signed: signed)

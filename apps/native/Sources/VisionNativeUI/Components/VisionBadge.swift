@@ -5,6 +5,7 @@ import VisionNativeCore
 enum BadgeTone: Sendable {
     case primary
     case secondary
+    case upcoming
     case muted
     case outline
     case accent
@@ -65,6 +66,7 @@ struct VisionBadge: View {
         switch tone {
         case .primary: return theme.primary
         case .secondary, .outline: return theme.foreground.opacity(0.8)
+        case .upcoming: return theme.foreground
         case .muted: return Color(token: theme.palette.mutedForeground)
         case .accent: return Color(token: theme.palette.accentForeground)
         case .success: return theme.success
@@ -76,7 +78,7 @@ struct VisionBadge: View {
     private var fill: Color {
         switch tone {
         case .primary: return theme.primary.opacity(hovering ? 0.2 : 0.15)
-        case .secondary: return theme.foreground.opacity(hovering ? 0.1 : 0.06)
+        case .secondary, .upcoming: return theme.foreground.opacity(hovering ? 0.1 : 0.06)
         case .muted: return theme.muted
         case .outline: return theme.foreground.opacity(hovering ? 0.04 : 0)
         case .accent: return Color(token: theme.palette.accent, opacity: hovering ? 0.25 : 0.2)
@@ -90,6 +92,7 @@ struct VisionBadge: View {
         switch tone {
         case .primary: return theme.primary.opacity(0.25)
         case .secondary, .muted: return Color.clear
+        case .upcoming: return theme.border
         case .outline: return theme.border.opacity(0.7)
         case .accent: return Color(token: theme.palette.accent, opacity: 0.35)
         case .success: return theme.success.opacity(0.3)
@@ -114,7 +117,7 @@ struct PlannedDueBadge: View {
         case .noDate, .invalid, .date: return .secondary
         case .today: return .warning
         case .overdue: return .destructive
-        case .tomorrow, .inDays: return .accent
+        case .tomorrow, .inDays: return .upcoming
         }
     }
 }

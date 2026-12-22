@@ -80,7 +80,7 @@
   },
   "trustedDependencies": [],
   "overrides": {
-    "vite": "8.3.4",
+    "vite": "8.3.7",
     "picomatch": "4.0.4",
     "path-to-regexp": "^8.2.0",
     "minimatch": "^9.0.0",
@@ -102,7 +102,7 @@
     "cross-spawn": "^7.1.0"
   },
   "resolutions": {
-    "vite": "8.3.4",
+    "vite": "8.3.7",
     "picomatch": "4.0.4",
     "path-to-regexp": "^8.2.0",
     "minimatch": "^9.0.0",

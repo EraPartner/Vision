@@ -2,6 +2,7 @@ import Foundation
 import Testing
 
 @testable import VisionBackend
+import VisionNativeCore
 
 /// Replays `parity/plans/exchange-rates-history.jsonl`: the rate fetcher's historical half
 /// (`services/currency/rateFetcher.ts`) — the ECB history-document splitter, the date-input

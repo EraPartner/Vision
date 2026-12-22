@@ -27,7 +27,7 @@ struct ResearchChartBuilderSearchView: View {
                 return .handled
             }
             .overlay(alignment: .topLeading) { if model.isSearchOpen && focused { popup.offset(y: 34) } }
-            .frame(maxWidth: 680).zIndex(model.isSearchOpen ? 20 : 0)
+            .frame(maxWidth: 760, alignment: .leading).zIndex(model.isSearchOpen ? 20 : 0)
             .onChange(of: model.searchText) { _, _ in selected = -1 }
             .onChange(of: count) { _, value in if selected >= value { selected = -1 } }
     }
@@ -40,7 +40,7 @@ struct ResearchChartBuilderSearchView: View {
                             strings.t(
                                 model.searchError != nil || model.searchMeta?.source == "unavailable"
                                     ? "research.searchFailed" : "research.noResults")
-                        ).font(.callout).foregroundStyle(theme.secondaryLabel).padding(12)
+                        ).font(.visionCallout).foregroundStyle(theme.secondaryLabel).padding(12)
                     }
                     if !model.tickerResults.isEmpty && !model.macroResults.isEmpty {
                         group("research.builder.groupMarkets")
@@ -53,17 +53,17 @@ struct ResearchChartBuilderSearchView: View {
                                 Image(systemName: "plus").foregroundStyle(theme.secondaryLabel).accessibilityHidden(
                                     true)
                                 VStack(alignment: .leading, spacing: 3) {
-                                    Text(item.symbol ?? "").font(.callout.monospaced())
+                                    Text(item.symbol ?? "").font(.visionCallout.monospaced())
                                     if let name = item.name {
-                                        Text(name).font(.caption).foregroundStyle(theme.secondaryLabel)
+                                        Text(name).font(.visionCaption).foregroundStyle(theme.secondaryLabel)
                                     }
                                 }
                                 Spacer()
                                 if let type = item.type {
-                                    Text(type).font(.caption).foregroundStyle(theme.secondaryLabel)
+                                    Text(type).font(.visionCaption).foregroundStyle(theme.secondaryLabel)
                                 }
                                 if let exchange = item.exchange {
-                                    Text(exchange).font(.caption).foregroundStyle(theme.secondaryLabel)
+                                    Text(exchange).font(.visionCaption).foregroundStyle(theme.secondaryLabel)
                                 }
                             }.padding(10).background(selected == index ? theme.primary.opacity(0.08) : .clear)
                         }.buttonStyle(.plain).id(index).onHover { if $0 { point(at: index) } }.accessibilityAddTraits(
@@ -79,15 +79,15 @@ struct ResearchChartBuilderSearchView: View {
                                 Image(systemName: "plus").foregroundStyle(theme.secondaryLabel).accessibilityHidden(
                                     true)
                                 VStack(alignment: .leading, spacing: 3) {
-                                    Text(item.title).font(.callout)
+                                    Text(item.title).font(.visionCallout)
                                     HStack {
                                         if let region = item.region { Text(region) }
                                         if let units = item.units { Text(units) }
-                                    }.font(.caption).foregroundStyle(theme.secondaryLabel)
+                                    }.font(.visionCaption).foregroundStyle(theme.secondaryLabel)
                                 }
                                 Spacer()
                                 if let source = item.source {
-                                    Text(source).font(.caption).foregroundStyle(theme.secondaryLabel)
+                                    Text(source).font(.visionCaption).foregroundStyle(theme.secondaryLabel)
                                 }
                             }.padding(10).background(selected == row ? theme.primary.opacity(0.08) : .clear)
                         }.buttonStyle(.plain).id(row).onHover { if $0 { point(at: row) } }.accessibilityAddTraits(
@@ -111,7 +111,7 @@ struct ResearchChartBuilderSearchView: View {
         ).visionElevation(DesignTokens.Elevation.level3)
     }
     private func group(_ key: String) -> some View {
-        Text(strings.t(key)).font(.caption).foregroundStyle(theme.tertiaryLabel).padding(.horizontal, 12).padding(
+        Text(strings.t(key)).font(.visionCaption).foregroundStyle(theme.tertiaryLabel).padding(.horizontal, 12).padding(
             .top, 9
         ).padding(.bottom, 4)
     }
