@@ -35,6 +35,7 @@ struct AIChatTests {
         try await service.push("a", event: "user_message", raw: .object(["message": chatMessage("u", role: "user", content: "caf\u{E9} \"q\"")]))
         try await service.push("a", event: "complete", raw: chatComplete("a", assistant: "answer"))
         await waitUntil { !store.snapshot(id: "a").isStreaming }
+        await service.finish("a")
         await sending.value
         let detail = try #require(store.details["a"])
         #expect(!detail.messages.isEmpty)
