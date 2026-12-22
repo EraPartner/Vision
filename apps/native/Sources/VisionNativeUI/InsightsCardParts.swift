@@ -2,13 +2,13 @@ import SwiftUI
 import VisionNativeCore
 
 extension View {
-    /// Writes whether the window is at least `lg` (1024 px) wide, the breakpoint the Home and
-    /// Insights grids switch on. It reads the trailing edge of this view in window coordinates, so
+    /// Writes whether the window is at least `breakpoint` wide; the Home and Insights grids switch
+    /// on `lg` (1024 px). It reads the trailing edge of this view in window coordinates, so
     /// the sidebar counts, as the viewport does on the web. An unmeasured view writes nothing.
-    func insightsWindowIsLarge(_ isLarge: Binding<Bool>) -> some View {
+    func insightsWindowIsLarge(_ isLarge: Binding<Bool>, from breakpoint: CGFloat = VisionBreakpoint.lg) -> some View {
         onGeometryChange(for: Bool?.self) { proxy in
             let width = proxy.frame(in: .global).maxX
-            return width > 0 ? width >= VisionBreakpoint.lg : nil
+            return width > 0 ? width >= breakpoint : nil
         } action: { measured in
             if let measured { isLarge.wrappedValue = measured }
         }

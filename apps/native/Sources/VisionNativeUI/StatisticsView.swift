@@ -8,6 +8,8 @@ public struct StatisticsView: View {
     @State private var customize = false
     /// Whether the window reaches `lg`. Assumed until measured.
     @State private var windowIsLarge = true
+    /// Whether the window has room for the full tab bar.
+    @State private var fitsFullTabs = true
     @State private var pivotWidth: CGFloat = 0
     private let printSection: NativeStatisticsPrintSection?
     @Environment(\.visionTheme) private var theme
@@ -140,7 +142,7 @@ public struct StatisticsView: View {
                                     model.selectTab(value)
                                     shell.replace(with: .statistics(tab: value, window: model.window))
                                 }),
-                            values: StatisticsTab.allCases, title: { strings.t($0.labelKey) }, compact: windowWidth < 1000
+                            values: StatisticsTab.allCases, title: { strings.t($0.labelKey) }, compact: !fitsFullTabs
                         ).accessibilityLabel(strings.t(.statsPageTitle))
                         VisionListDivider()
                         content
@@ -149,6 +151,7 @@ public struct StatisticsView: View {
             }.visionPageContent()
         }
         .insightsWindowIsLarge($windowIsLarge)
+        .insightsWindowIsLarge($fitsFullTabs, from: 1000)
         .task(id: DestinationURL.encode(shell.destination) + currency.rawValue + String(shell.settingsRevision)) {
             await reload()
         }
