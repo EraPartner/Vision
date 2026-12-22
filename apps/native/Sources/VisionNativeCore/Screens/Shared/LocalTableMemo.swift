@@ -8,6 +8,8 @@ public final class LocalTableMemo<Source: Equatable, Context: Equatable, Row> {
     private var source: Source?
     private var context: Context?
     private var query: LocalTableQuery?
+    /// The rows may hold money text, which "Hide balances" changes (ADR-285).
+    private var hidden = false
     private var result: [Row] = []
     /// How often the rows were rebuilt, for tests.
     public private(set) var builds = 0
@@ -15,12 +17,14 @@ public final class LocalTableMemo<Source: Equatable, Context: Equatable, Row> {
     public init() {}
 
     public func rows(source: Source, context: Context, query: LocalTableQuery, make: () -> [Row]) -> [Row] {
-        if let cachedSource = self.source, let cachedContext = self.context, let cachedQuery = self.query,
+        let hidden = BalancePrivacy.isHidden
+        if self.hidden == hidden, let cachedSource = self.source, let cachedContext = self.context, let cachedQuery = self.query,
             cachedQuery == query, cachedContext == context, cachedSource == source
         {
             return result
         }
         let made = make()
+        self.hidden = hidden
         self.source = source
         self.context = context
         self.query = query

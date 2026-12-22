@@ -339,9 +339,12 @@ struct AnalysisResultPivot: View {
                 let value = raw.decimalValue
                     ?? raw.stringValue.flatMap({ Decimal(string: $0, locale: Locale(identifier: "en_US_POSIX")) })
             else { return "—" }
-            return AnalysisPresentation.format(
-                value: .number(value * 100), type: "decimal", id: id,
-                numberFormat: shell.settings.numberFormat.rawValue, mode: .formatted, decimalPlaces: 2) + "%"
+            // A share of a total, not an amount: it stays readable while balances are hidden.
+            return BalancePrivacy.revealed {
+                AnalysisPresentation.format(
+                    value: .number(value * 100), type: "decimal", id: id,
+                    numberFormat: shell.settings.numberFormat.rawValue, mode: .formatted, decimalPlaces: 2)
+            } + "%"
         }
         return AnalysisPresentation.format(
             value: row?[id], type: dataset.measures.first { $0.id == id }?.type ?? "decimal",

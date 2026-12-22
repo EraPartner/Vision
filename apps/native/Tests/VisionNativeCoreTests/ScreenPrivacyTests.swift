@@ -20,6 +20,24 @@ import Testing
         #expect(BalancePrivacy.amount("12") == "12")
     }
 
+    /// A kept text would otherwise show the amount again, or the dots for good.
+    @Test func keptTextsFollowTheSwitch() {
+        let memo = ChartDerivedMemo<Int, String>()
+        let labels = ChartLabelMemo()
+        func texts() -> [String] {
+            [
+                memo.output(for: 1) { BalancePrivacy.amount("12") },
+                labels.label("a", context: "eu") { BalancePrivacy.amount("12") },
+            ]
+        }
+        #expect(texts() == ["12", "12"])
+        BalancePrivacy.$override.withValue(true) {
+            #expect(texts() == [BalancePrivacy.mask, BalancePrivacy.mask])
+        }
+        #expect(texts() == ["12", "12"])
+        #expect(texts() == ["12", "12"] && memo.builds == 3 && labels.misses == 3)
+    }
+
     @Test func settingsReadAndKeepTheScreenPrivacyChoices() {
         #expect(!NativeAppSettings.defaults.hideBalances && NativeAppSettings.defaults.appLock == .off)
         let fields: [String: JSONValue] = ["hideBalances": .bool(true), "appLock": .string("idle5")]
