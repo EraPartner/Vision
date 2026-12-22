@@ -5,6 +5,11 @@
 // "stream" is true), so the existing Ollama client parses it unchanged.
 // A tool call ends the turn: the backend runs the tool and calls again with
 // the result in the messages. `--check` prints whether the model is usable.
+//
+// `--serve` keeps the process for more turns: one request per line on stdin, and after each
+// reply a line {"end":0} or {"end":1} with the exit code a single turn would have had. Every
+// request still gets its own model session, so no turn sees another one's text. It ends with
+// stdin, so it never outlives the app.
 
 import Foundation
 import FoundationModels
@@ -104,17 +109,17 @@ func prompt(_ messages: [[String: Any]]) -> (instructions: String, prompt: Strin
   return (instructions.joined(separator: "\n\n"), lines.joined(separator: "\n\n"))
 }
 
-func run() async throws -> Int32 {
+func check() {
   let model = SystemLanguageModel.default
-  if CommandLine.arguments.contains("--check") {
-    if case .unavailable(let reason) = model.availability {
-      emit(["available": false, "reason": "\(reason)"])
-    } else {
-      emit(["available": true])
-    }
-    return 0
+  if case .unavailable(let reason) = model.availability {
+    emit(["available": false, "reason": "\(reason)"])
+  } else {
+    emit(["available": true])
   }
-  let input = FileHandle.standardInput.readDataToEndOfFile()
+}
+
+func turn(_ input: Data) async throws -> Int32 {
+  let model = SystemLanguageModel.default
   guard let body = try JSONSerialization.jsonObject(with: input) as? [String: Any] else {
     emit(["error": "Request body must be a JSON object"])
     return 1
@@ -157,14 +162,27 @@ func run() async throws -> Int32 {
   return 0
 }
 
+/// One turn and its exit code; a failure is an error line and code 1.
+func answer(_ input: Data) async -> Int32 {
+  do {
+    return try await turn(input)
+  } catch {
+    emit(["error": "Apple Foundation Models: \(error)"])
+    return 1
+  }
+}
+
 @main
 struct VisionAppleAI {
   static func main() async {
-    do {
-      exit(try await run())
-    } catch {
-      emit(["error": "Apple Foundation Models: \(error)"])
-      exit(1)
+    if CommandLine.arguments.contains("--check") {
+      check()
+    } else if CommandLine.arguments.contains("--serve") {
+      while let line = readLine() {
+        emit(["end": Int(await answer(Data(line.utf8)))])
+      }
+    } else {
+      exit(await answer(FileHandle.standardInput.readDataToEndOfFile()))
     }
   }
 }

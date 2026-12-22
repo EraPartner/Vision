@@ -2,8 +2,8 @@
 title: Ollama Integration
 type: integration
 status: active
-date: 2026-10-28
-updated: 2026-10-28
+date: 2026-12-22
+updated: 2026-12-22
 tags: [integration, ollama, llm, local-ai, streaming, tool-calling, idle-timeout, tool-call-accumulation]
 description: HTTP client wrapper around local Ollama for AI chat — health, model discovery, chat/stream, abort support. June 2026: per-chunk idle timeout replaces single total budget; tool calls accumulated and deduped across NDJSON chunks; request/response logs downgraded to debug.
 aliases: [ollama, ollama-client, local-llm]
@@ -157,6 +157,12 @@ Ollama, and `/api/tags` lists that model when macOS reports it available, also w
 running. The request is trimmed to the Apple model's 4,096-token window (system prompt, newest
 messages up to 4,000 characters, at most three matching tools). Error bodies `{"error": ...}` are
 kept in the error message; an error line in a stream fails with `PROVIDER_ERROR`.
+
+The Swift app keeps one helper running between turns (`AppleHelperPool`, helper option `--serve`)
+and ends it after two minutes without a turn. Every request still gets a new model session with
+the whole trimmed conversation as its prompt, so chats stay separate and the model reads the same
+text as with a helper per turn. A second turn at the same time gets its own helper. A cancelled
+chat lets the helper finish its answer.
 
 ## No External Calls
 
