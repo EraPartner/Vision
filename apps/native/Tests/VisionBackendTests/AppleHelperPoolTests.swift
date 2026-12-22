@@ -12,7 +12,14 @@ import Testing
             [ "$1" = "--serve" ] || exit 9
             while IFS= read -r line; do
               case "$line" in
-                *slow*) sleep 1 ;;
+                *together*)
+                  # Answers once two helpers are at it at the same time.
+                  : > "$0.started.$$"
+                  tries=0
+                  while [ "$(ls "$0".started.* | wc -l)" -lt 2 ] && [ $tries -lt 3000 ]; do
+                    sleep 0.1; tries=$((tries + 1))
+                  done
+                  ;;
                 *crash*) echo '{"error":"gone"}'; exit 3 ;;
                 *fail*) echo '{"error":"busy"}'; echo '{"end":1}'; continue ;;
               esac
@@ -65,17 +72,15 @@ import Testing
     @Test func twoTurnsAtOnceDoNotWaitForEachOther() async throws {
         try await withHelper { path in
             let pool = AppleHelperPool(idleFor: 60)
-            let start = ContinuousClock.now
             let pids = try await withThrowingTaskGroup(of: String.self) { group in
                 for _ in 0..<2 {
-                    group.addTask { try pool.answer(path: path, request: #"{"a":"slow"}"#).body }
+                    group.addTask { try pool.answer(path: path, request: #"{"a":"together"}"#).body }
                 }
                 var pids: Set<String> = []
                 for try await body in group { pids.insert(pid(body)) }
                 return pids
             }
             #expect(pids.count == 2)
-            #expect(ContinuousClock.now - start < .milliseconds(1900))
             #expect(pool.hasIdleHelper)
         }
     }
@@ -85,7 +90,7 @@ import Testing
             let pool = AppleHelperPool(idleFor: 0.2)
             _ = try pool.answer(path: path, request: "{}")
             #expect(pool.hasIdleHelper)
-            for _ in 0..<100 where pool.hasIdleHelper { try await Task.sleep(for: .milliseconds(50)) }
+            for _ in 0..<6000 where pool.hasIdleHelper { try await Task.sleep(for: .milliseconds(50)) }
             #expect(!pool.hasIdleHelper)
         }
     }

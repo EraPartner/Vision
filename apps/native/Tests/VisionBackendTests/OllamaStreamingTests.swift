@@ -116,7 +116,9 @@ import VisionNativeCore
     #if canImport(Network)
         /// Over a real loopback connection: the second line is sent only after the first token
         /// was read, so a reader that waited for the whole answer would never finish.
-        @Test(.timeLimit(.minutes(1))) func theTransportReadsAnUnfinishedAnswer() async throws {
+        /// The limit only ends a hang: under the Thread Sanitizer the test shares the machine with
+        /// the whole suite for minutes.
+        @Test(.timeLimit(.minutes(15))) func theTransportReadsAnUnfinishedAnswer() async throws {
             let (connections, accepted) = AsyncStream.makeStream(of: NWConnection.self)
             let (ports, ready) = AsyncStream.makeStream(of: UInt16.self)
             let listener = try NWListener(using: .tcp, on: .any)

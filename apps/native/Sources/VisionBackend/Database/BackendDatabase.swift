@@ -12,7 +12,7 @@ public import VisionNativeCore
 /// fsync, up to ten seconds of waiting for a lock), and on Swift's shared pool that thread would
 /// be missing for everything else in the app.
 public actor BackendDatabase: InProcessDatabaseHolder {
-    private nonisolated let queue = DispatchSerialQueue(label: "vision.database", autoreleaseFrequency: .workItem)
+    private nonisolated let queue = DatabaseQueue()
     public nonisolated var unownedExecutor: UnownedSerialExecutor { queue.asUnownedSerialExecutor() }
 
     private var path: String?
@@ -119,6 +119,21 @@ public actor BackendDatabase: InProcessDatabaseHolder {
         session = opened
         return opened
     }
+}
+
+/// The serial queue of the database actor. Each job is a plain block on the queue. That is what
+/// `DispatchSerialQueue` does as an executor, but the Thread Sanitizer sees the order of blocks
+/// and not that of the jobs the Swift runtime hands over itself: it called two bodies that ran
+/// one after the other a data race.
+private final class DatabaseQueue: SerialExecutor {
+    private let queue = DispatchQueue(label: "vision.database", autoreleaseFrequency: .workItem)
+
+    func enqueue(_ job: consuming ExecutorJob) {
+        let job = UnownedJob(job)
+        queue.async { job.runSynchronously(on: self.asUnownedSerialExecutor()) }
+    }
+
+    func checkIsolated() { dispatchPrecondition(condition: .onQueue(queue)) }
 }
 
 /// One open connection and its SQL clock, as `connection.ts` keeps them: each statement
