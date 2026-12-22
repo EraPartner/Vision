@@ -511,6 +511,22 @@ final class AuroraMTKView: MTKView {
     var noiseAlpha: Float = 0.6
     var onLive: @MainActor (Bool) -> Void = { _ in }
     private var hasDrawn = false
+    /// What a frame is drawn from, apart from the clock of a running loop.
+    private struct FrameInputs: Equatable {
+        let colors: [SIMD4<Float>]
+        let blobs: AuroraShaderBlobs
+        let noiseAlpha: Float
+        let animated: Bool
+        let live: Bool
+        let size: CGSize
+        let drawableSize: CGSize
+    }
+    private var drawnInputs: FrameInputs?
+    private func inputs(_ view: MTKView) -> FrameInputs {
+        FrameInputs(
+            colors: [colors.0, colors.1, blobColors.0, blobColors.1], blobs: blobs, noiseAlpha: noiseAlpha,
+            animated: animated, live: live, size: view.bounds.size, drawableSize: view.drawableSize)
+    }
     private var queue: (any MTLCommandQueue)?
     private var pipeline: (any MTLRenderPipelineState)?
     private weak var view: AuroraMTKView?
@@ -640,8 +656,12 @@ final class AuroraMTKView: MTKView {
         if !loop { clock.stop() }
         view.enableSetNeedsDisplay = !loop
         view.isPaused = !loop
-        // A held frame is drawn once; a paused loop keeps its last frame (or draws its first).
-        if mode == .held || (mode == .paused && !hasDrawn) { view.needsDisplay = true }
+        // A held frame is drawn once, and again when what it shows changed: an update of the
+        // surrounding view alone leaves it (consolidated-95 #20). A paused loop keeps its last
+        // frame (or draws its first).
+        if (mode == .held && drawnInputs != inputs(view)) || (mode == .paused && !hasDrawn) {
+            view.needsDisplay = true
+        }
     }
 
     nonisolated func mtkView(_ view: MTKView, drawableSizeWillChange size: CGSize) {}
@@ -683,6 +703,7 @@ final class AuroraMTKView: MTKView {
         encoder.endEncoding()
         if !hasDrawn { NativePerformance.event("AuroraFirstFrameEncoded") }
         hasDrawn = true
+        drawnInputs = inputs(view)
         buffer.present(drawable)
         buffer.commit()
     }

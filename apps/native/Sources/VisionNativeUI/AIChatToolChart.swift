@@ -39,11 +39,27 @@ struct AIChatToolChart: View {
             // result never changes the transcript's height.
         }.onChange(of: presentation) { _, _ in selected = nil }
     }
+    /// One plotted value; `segment` counts the gaps before it, so a line breaks at each.
+    private struct PlottedPoint {
+        let index: Int
+        let value: Double
+        let segment: Int
+    }
+    private func plottedPoints(_ key: String) -> [PlottedPoint] {
+        var gaps = 0
+        return presentation.rows.enumerated().compactMap { index, row in
+            guard let value = coordinate(AIChatToolPresentation.value(row, key: key)) else {
+                gaps += 1
+                return nil
+            }
+            return PlottedPoint(index: index, value: value, segment: gaps)
+        }
+    }
     private var cartesian: some View {
         Chart {
             ForEach(Array(presentation.yKeys.enumerated()), id: \.offset) { series, key in
-                ForEach(presentation.rows.indices, id: \.self) { index in
-                    cartesianMark(index: index, key: key, series: series)
+                ForEach(plottedPoints(key), id: \.index) { point in
+                    cartesianMark(point, key: key, series: series)
                 }
             }
             if let selected, presentation.rows.indices.contains(selected) {
@@ -102,13 +118,11 @@ struct AIChatToolChart: View {
                     categoryCount: presentation.rows.count, seriesLabels: presentation.yKeys)
             }
     }
-    @ChartContentBuilder private func cartesianMark(index: Int, key: String, series: Int) -> some ChartContent {
-        if let value = coordinate(AIChatToolPresentation.value(presentation.rows[index], key: key)) {
-            if presentation.renderAs == .bar {
-                barMark(index: index, key: key, series: series, value: value)
-            } else {
-                lineMark(index: index, key: key, series: series, value: value)
-            }
+    @ChartContentBuilder private func cartesianMark(_ point: PlottedPoint, key: String, series: Int) -> some ChartContent {
+        if presentation.renderAs == .bar {
+            barMark(index: point.index, key: key, series: series, value: point.value)
+        } else {
+            lineMark(point, key: key, series: series)
         }
     }
     private func barMark(index: Int, key: String, series: Int, value: Double) -> some ChartContent {
@@ -117,14 +131,14 @@ struct AIChatToolChart: View {
             .cornerRadius(4)
             .accessibilityLabel(axisLabel(index)).accessibilityValue(key + ": " + rawValue(index, key: key))
     }
-    private func lineMark(index: Int, key: String, series: Int, value: Double) -> some ChartContent {
-        let segmentKey = String(series) + ":" + String(segment(index, key: key))
+    private func lineMark(_ point: PlottedPoint, key: String, series: Int) -> some ChartContent {
+        let segmentKey = String(series) + ":" + String(point.segment)
         return LineMark(
-            x: .value(presentation.xKey, Double(index)), y: .value(key, value),
+            x: .value(presentation.xKey, Double(point.index)), y: .value(key, point.value),
             series: .value("series", segmentKey)
         )
         .foregroundStyle(color(series)).lineStyle(StrokeStyle(lineWidth: 2)).interpolationMethod(.monotone)
-        .accessibilityLabel(axisLabel(index)).accessibilityValue(key + ": " + rawValue(index, key: key))
+        .accessibilityLabel(axisLabel(point.index)).accessibilityValue(key + ": " + rawValue(point.index, key: key))
     }
     private var pie: some View {
         GeometryReader { geometry in
@@ -199,9 +213,6 @@ struct AIChatToolChart: View {
     private func rawValue(_ index: Int, key: String) -> String {
         let value = AIChatToolPresentation.value(presentation.rows[index], key: key)
         return value.map(AIChatText.javascriptString) ?? ""
-    }
-    private func segment(_ index: Int, key: String) -> Int {
-        presentation.rows.prefix(index).filter { coordinate(AIChatToolPresentation.value($0, key: key)) == nil }.count
     }
     private func coordinate(_ value: TaxValue?) -> Double? {
         if let decimal = value?.decimalValue { return NSDecimalNumber(decimal: decimal).doubleValue }

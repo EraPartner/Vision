@@ -240,9 +240,13 @@ struct TaxYearComparisonView: View {
     private var available: [TaxDashboardYearCalculation] {
         data?.yearCalculations.filter { $0.year != overview.year }.sorted { $0.year > $1.year } ?? []
     }
-    private var defaultYear: Int? { available.first(where: { $0.year < overview.year })?.year ?? available.first?.year }
-    private var selected: TaxDashboardYearCalculation? {
-        available.first(where: { $0.year == compareYear }) ?? available.first(where: { $0.year == defaultYear })
+    /// The nearest earlier year, or the latest one: the year `defaultYear` compares with.
+    private func fallback(_ available: [TaxDashboardYearCalculation]) -> TaxDashboardYearCalculation? {
+        available.first(where: { $0.year < overview.year }) ?? available.first
+    }
+    private var defaultYear: Int? { fallback(available)?.year }
+    private func selected(among available: [TaxDashboardYearCalculation]) -> TaxDashboardYearCalculation? {
+        available.first(where: { $0.year == compareYear }) ?? fallback(available)
     }
 
     /// The year, with its filed or frozen status in words where the system picker showed an icon.
@@ -253,7 +257,11 @@ struct TaxYearComparisonView: View {
     }
 
     var body: some View {
-        if let data, data.yearCalculations.count > 1, let selected {
+        // Filtered and sorted once per update (consolidated-95 #76).
+        let available = available
+        if let data, data.yearCalculations.count > 1,
+            let selected = selected(among: available)
+        {
             TaxChartCard(
                 title: shell.strings.t(.taxComparisonTitle, ["year": String(overview.year)]),
                 description: shell.strings.t(.taxComparisonDescription), small: true
@@ -432,7 +440,7 @@ private struct TaxChartLoadView: View {
 
 extension TaxYearComparisonView {
     @MainActor func printTable(width: CGFloat) -> NSView? {
-        guard let data, data.yearCalculations.count > 1, let selected else { return nil }
+        guard let data, data.yearCalculations.count > 1, let selected = selected(among: available) else { return nil }
         let selectedColumn = NativeTaxPrintCell(
             text: String(selected.year),
             symbol: selected.isFiled ? "lock.fill" : selected.hasFrozenCalculation ? "snowflake" : nil,

@@ -1,6 +1,7 @@
 import AppKit
 import ImageIO
 import SwiftUI
+import UniformTypeIdentifiers
 import VisionNativeCore
 
 /// Disposable, decoded thumbnails (list item 2.5): ImageIO decodes at display size off the main
@@ -24,6 +25,20 @@ final class PreparedImageStore {
     private var clock = 0
     private var cost = 0
     private let budget = 8 * 1024 * 1024
+    private let pressure = DispatchSource.makeMemoryPressureSource(eventMask: [.warning, .critical], queue: .main)
+
+    private init() {
+        // Screens keep the image they show; only the spare copies go.
+        pressure.setEventHandler { [weak self] in
+            MainActor.assumeIsolated { self?.releaseAll() }  // lint:allow assume-isolated the source delivers on the main queue
+        }
+        pressure.activate()
+    }
+
+    private func releaseAll() {
+        entries = [:]
+        cost = 0
+    }
 
     /// A decoded thumbnail already in the cache.
     func cached(key: String, pixels: Int) -> NSImage? {
@@ -78,6 +93,21 @@ final class PreparedImageStore {
             cost += imageCost
         }
         return image
+    }
+
+    /// `data` as a PNG of at most `pixels` on its longer side, for a model that keeps the small
+    /// copy instead of the original.
+    nonisolated static func thumbnailData(_ data: Data, pixels: Int) async -> Data? {
+        await Task.detached(priority: .utility) {
+            guard let image = decode(data, pixels: pixels) else { return nil }
+            let output = NSMutableData()
+            guard
+                let destination = CGImageDestinationCreateWithData(
+                    output, UTType.png.identifier as CFString, 1, nil)
+            else { return nil }
+            CGImageDestinationAddImage(destination, image, nil)
+            return CGImageDestinationFinalize(destination) ? output as Data : nil
+        }.value
     }
 
     private static func clamp(_ pixels: Int) -> Int { max(1, min(pixels, 1024)) }

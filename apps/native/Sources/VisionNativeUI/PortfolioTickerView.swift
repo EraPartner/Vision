@@ -35,8 +35,9 @@ struct PortfolioTickerView: View {
             windowIsLive: windowLive, modalIsOpen: VisionModalRegistry.shared.isOpen)
     }
     private var quoted: [(PortfolioInvestment, PortfolioQuote)] {
-        included.compactMap { investment in
-            guard let quote = model.quotes.first(where: { $0.symbol.uppercased() == symbol(investment) }),
+        let quotes = Dictionary(model.quotes.map { ($0.symbol.uppercased(), $0) }, uniquingKeysWith: { first, _ in first })
+        return included.compactMap { investment in
+            guard let quote = quotes[symbol(investment)],
                 quote.price != nil
             else { return nil }
             return (investment, quote)

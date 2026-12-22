@@ -133,7 +133,11 @@ func run() async throws -> Int32 {
       var sent = ""
       for try await snapshot in session.streamResponse(to: transcript, options: options) {
         let content = snapshot.content
-        let delta = content.hasPrefix(sent) ? String(content.dropFirst(sent.count)) : content
+        // Compared as bytes: a new combining mark can join the last character already sent, and
+        // counting characters walks the whole answer again for every piece.
+        let delta =
+          content.utf8.starts(with: sent.utf8)
+          ? String(decoding: content.utf8.dropFirst(sent.utf8.count), as: UTF8.self) : content
         sent = content
         if !delta.isEmpty {
           emit(reply.merging(["message": ["role": "assistant", "content": delta], "done": false]) { $1 })

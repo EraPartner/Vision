@@ -16,8 +16,8 @@ struct AIChatTranscript: View {
     private var signature: String {
         [
             model.selectedID?.rawValue ?? "", String(model.messages.count), model.messages.last?.id.rawValue ?? "",
-            String(snapshot.assistantDraft.utf16.count),
-            String(snapshot.toolMessages.reduce(0) { $0 + ($1.content?.utf16.count ?? 0) }), snapshot.status.rawValue,
+            String(snapshot.assistantDraft.utf8.count),
+            String(snapshot.toolMessages.reduce(0) { $0 + ($1.content?.utf8.count ?? 0) }), snapshot.status.rawValue,
         ].joined(separator: "|")
     }
     var body: some View {

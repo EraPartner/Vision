@@ -224,8 +224,9 @@ struct ResearchMarketScorecardView: View {
         }
         return ResearchMarketDisplay.number(flag.value, shell: shell)
     }
+    private static let benchmarkNumber = try? NSRegularExpression(pattern: "-?[0-9]+(?:\\.[0-9]+)?")
     private func localizedBenchmark(_ text: String) -> String {
-        guard let expression = try? NSRegularExpression(pattern: "-?[0-9]+(?:\\.[0-9]+)?") else { return text }
+        guard let expression = Self.benchmarkNumber else { return text }
         var result = text
         for match in expression.matches(in: text, range: NSRange(text.startIndex..., in: text)).reversed() {
             guard let range = Range(match.range, in: result),

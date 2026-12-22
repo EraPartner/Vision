@@ -23,14 +23,21 @@ struct AnalysisResultCharts: View {
         let values = spec["y"]?.arrayValue?.compactMap(\.stringValue) ?? spec["y"]?.stringValue.map { [$0] } ?? []
         return values.reduce(into: []) { if !$0.contains($1) { $0.append($1) } }
     }
-    private var points: [Point] {
-        result.rows.enumerated().map { index, row in
-            Point(
-                index: index, label: AnalysisPresentation.rawText(row[xID]), x: coordinate(row[xID]),
-                values: yIDs.map { coordinate(row[$0]) }, raw: row)
+    @State private var preparation = Preparation()
+    private var points: [Point] { prepared.points }
+    private var omitted: Int { prepared.omitted }
+    /// The points of the shown result and axes, read from the rows once and not on every pointer
+    /// move.
+    private var prepared: Preparation {
+        preparation.update(Preparation.Key(result: result, kind: kind, x: xID, y: yIDs)) { key in
+            key.result.rows.enumerated().map { index, row in
+                Point(
+                    index: index, label: AnalysisPresentation.rawText(row[key.x]), x: coordinate(row[key.x]),
+                    values: key.y.map { coordinate(row[$0]) }, raw: row)
+            }
         }
+        return preparation
     }
-    private var omitted: Int { points.filter { $0.values.contains(nil) || (kind == .scatter && $0.x == nil) }.count }
     private var unavailable: String? {
         if !AnalysisPresentation.isComplete(result.raw) { return "analysis.ext.chart.complete" }
         if !AnalysisPresentation.compatibleChartUnits(result: result.raw, series: yIDs) {
@@ -118,8 +125,13 @@ struct AnalysisResultCharts: View {
     }
     private var canvas: some View {
         GeometryReader { geometry in
-            let model = Drawing(points: points, kind: kind, seriesCount: yIDs.count, size: geometry.size)
-            Canvas { context, _ in
+            let points = points
+            let model = preparation.drawing(size: geometry.size)
+            AnalysisChartCanvas(
+                key: .init(
+                    revision: preparation.revision, size: geometry.size, theme: theme,
+                    dateFormat: shell.settings.dateFormat, numberFormat: shell.settings.numberFormat)
+            ) { context in
                 for step in 0...4 {
                     let value = model.minimum + model.span * Double(step) / 4
                     let y = model.y(value)
@@ -195,7 +207,7 @@ struct AnalysisResultCharts: View {
                             at: CGPoint(x: model.x(point), y: model.bottom + 20), anchor: .top)
                     }
                 }
-            }.onContinuousHover { phase in
+            }.equatable().onContinuousHover { phase in
                 switch phase {
                 case .active(let position):
                     if kind == .scatter {
@@ -321,6 +333,35 @@ struct AnalysisResultCharts: View {
         else { return nil }
         return value
     }
+    /// The last prepared chart; `revision` counts the preparations.
+    private final class Preparation {
+        struct Key: Equatable {
+            let result: AnalysisResult
+            let kind: AnalysisChartKind
+            let x: String
+            let y: [String]
+        }
+        private(set) var points: [Point] = []
+        private(set) var omitted = 0
+        private(set) var revision = 0
+        private var key: Key?
+        private var drawn: Drawing?
+
+        func update(_ key: Key, points make: (Key) -> [Point]) {
+            guard self.key != key else { return }
+            self.key = key
+            points = make(key)
+            omitted = points.filter { $0.values.contains(nil) || (key.kind == .scatter && $0.x == nil) }.count
+            revision += 1
+            drawn = nil
+        }
+        func drawing(size: CGSize) -> Drawing {
+            if let drawn, drawn.size == size { return drawn }
+            let made = Drawing(points: points, kind: key?.kind ?? .bar, size: size)
+            drawn = made
+            return made
+        }
+    }
     private struct Point: Identifiable {
         let index: Int
         let label: String
@@ -343,7 +384,7 @@ struct AnalysisResultCharts: View {
         var right: Double { max(76, size.width - 20) }
         var bottom: Double { max(21, size.height - 60) }
         var step: Double { (right - left) / Double(max(1, points.count)) }
-        init(points: [Point], kind: AnalysisChartKind, seriesCount: Int, size: CGSize) {
+        init(points: [Point], kind: AnalysisChartKind, size: CGSize) {
             self.points = points
             self.kind = kind
             self.size = size
@@ -386,6 +427,24 @@ struct AnalysisResultCharts: View {
                 ? left + ((point.x ?? xmin) - xmin) / xspan * (right - left) : left + step * (Double(point.index) + 0.5)
         }
     }
+}
+
+/// The drawn chart. It is drawn again only when something it shows changes, so the pointer
+/// moving over it redraws nothing.
+private struct AnalysisChartCanvas: View, Equatable {
+    struct Key: Equatable {
+        let revision: Int
+        let size: CGSize
+        let theme: VisionTheme
+        let dateFormat: AppDateFormat
+        let numberFormat: NumberFormat
+    }
+    let key: Key
+    let draw: (GraphicsContext) -> Void
+
+    nonisolated static func == (lhs: Self, rhs: Self) -> Bool { lhs.key == rhs.key }
+
+    var body: some View { Canvas { context, _ in draw(context) } }
 }
 
 /// Scatter pointer targeting: the mark nearest the pointer in both coordinates, within a radius

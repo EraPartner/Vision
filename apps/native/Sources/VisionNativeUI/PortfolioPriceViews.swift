@@ -42,7 +42,8 @@ struct PortfolioStalePricesBanner: View {
     let shell: NativeShellModel
     @Environment(\.visionTheme) private var theme
     var body: some View {
-        let count = holdings.filter { PortfolioPricePresentation.isStale($0) }.count
+        let now = Date()
+        let count = holdings.filter { PortfolioPricePresentation.isStale($0, now: now) }.count
         if count > 0 {
             AdminCard {
                 HStack(alignment: .top, spacing: 16) {

@@ -536,13 +536,14 @@ public struct HomeView: View {
     }
     private var upcoming: some View {
         card("home.upcoming.title", action: ("home.upcoming.all", .plannedPayments(showAll: false))) {
+            let rows = model.upcomingRows
             InsightsInsetList {
-                if model.upcomingRows.isEmpty {
+                if rows.isEmpty {
                     HomeInsetRow(title: strings.t(.homeUpcomingNone), settings: settings) {
                         HomeInsetGlyph(symbol: "calendar.badge.clock")
                     }
                 }
-                ForEach(Array(model.upcomingRows.enumerated()), id: \.element.id) { index, payment in
+                ForEach(Array(rows.enumerated()), id: \.element.id) { index, payment in
                     if index > 0 { InsightsInsetDivider() }
                     HomeInsetRow(
                         title: payment.recipientName ?? payment.bankAccount ?? "",

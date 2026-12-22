@@ -73,10 +73,24 @@ private struct ChartLegendLayout: Layout {
     var verticalSpacing: CGFloat
     var centered: Bool
 
-    private struct Row {
+    struct Row {
         var members: [Int] = []
         var width: CGFloat = 0
         var height: CGFloat = 0
+    }
+
+    /// The rows of the last width, shared by sizing and placement. SwiftUI makes a new cache when
+    /// the entries or their environment change (the default `updateCache`).
+    struct Cache {
+        var width: CGFloat?
+        var rows: [Row] = []
+    }
+
+    func makeCache(subviews: Subviews) -> Cache { Cache() }
+
+    private func rows(_ subviews: Subviews, width: CGFloat, cache: inout Cache) -> [Row] {
+        if cache.width != width { cache = Cache(width: width, rows: rows(subviews, width: width)) }
+        return cache.rows
     }
 
     private func rows(_ subviews: Subviews, width: CGFloat) -> [Row] {
@@ -105,16 +119,16 @@ private struct ChartLegendLayout: Layout {
         return subview.sizeThatFits(ProposedViewSize(width: width, height: nil))
     }
 
-    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
-        let laidOut = rows(subviews, width: proposal.width ?? .infinity)
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout Cache) -> CGSize {
+        let laidOut = rows(subviews, width: proposal.width ?? .infinity, cache: &cache)
         let height = laidOut.reduce(CGFloat(0)) { $0 + $1.height } + verticalSpacing * CGFloat(max(0, laidOut.count - 1))
         let widest = laidOut.map(\.width).max() ?? 0
         return CGSize(width: proposal.width ?? widest, height: height)
     }
 
-    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout Cache) {
         var y = bounds.minY
-        for row in rows(subviews, width: bounds.width) {
+        for row in rows(subviews, width: bounds.width, cache: &cache) {
             var x = centered ? bounds.minX + max(0, (bounds.width - row.width) / 2) : bounds.minX
             for index in row.members {
                 let size = Self.entrySize(subviews[index], width: bounds.width)

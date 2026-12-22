@@ -49,6 +49,8 @@ final class AssetLogoStore {
     private let images = NSCache<NSURL, NSImage>()
     private var failed: Set<URL> = []
     private var pending: [URL: Task<Data?, Never>] = [:]
+    /// The largest logo is 32 pt, on a 2x display.
+    private static let pixels = 64
 
     private init() {
         images.totalCostLimit = 8 * 1024 * 1024
@@ -75,8 +77,10 @@ final class AssetLogoStore {
         let data = await task.value
         pending[url] = nil
         if let image = cached(url) { return image }
-        if let data, let image = await PreparedImageStore.shared.image(key: url.absoluteString, data: data) {
-            images.setObject(image, forKey: url as NSURL, cost: 128 * 128 * 4)
+        if let data, let image = await PreparedImageStore.shared.image(
+            key: url.absoluteString, data: data, pixels: Self.pixels)
+        {
+            images.setObject(image, forKey: url as NSURL, cost: Int(image.size.width * image.size.height) * 4)
             return image
         }
         if failed.count >= 256 { failed.removeAll(keepingCapacity: true) }
