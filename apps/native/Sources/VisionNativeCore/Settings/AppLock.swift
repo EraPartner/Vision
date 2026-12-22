@@ -24,7 +24,7 @@ public enum AppLockMode: String, CaseIterable, Sendable {
 @MainActor @Observable public final class AppLock: Sendable {
     public static let shared = AppLock()
     /// The copy in `settings.json`, read before the database opens so that a launch starts locked.
-    public static let settingsKey = "appLock"
+    public nonisolated static let settingsKey = "appLock"
 
     public private(set) var isLocked = false
     public private(set) var mode = AppLockMode.off

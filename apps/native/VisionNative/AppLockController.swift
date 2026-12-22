@@ -110,7 +110,9 @@ final class AppLockController {
         authentication = context
         hasPrompted = true
         let reason = model.strings.t("app.lockReason", fallback: "show your finances")
-        context.evaluatePolicy(.deviceOwnerAuthentication, localizedReason: reason) { [weak self] success, error in
+        // The reply runs on a private queue, so the closure must not inherit the main actor.
+        context.evaluatePolicy(.deviceOwnerAuthentication, localizedReason: reason) {
+            @Sendable [weak self] success, error in
             // A Mac without a password has nothing to ask for, so the lock cannot hold.
             let opens = success || (error as? LAError)?.code == .passcodeNotSet
             Task { @MainActor in
