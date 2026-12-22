@@ -1,0 +1,5040 @@
+{
+  "generatedBy": "bun run native:parity",
+  "seed": [
+    "INSERT INTO accounts (id, name, institution, currency, type, liquidity_class, spendable,\n         in_net_worth, tax_wrapper, owner, multi_currency_cash, has_cash_sleeve, funding_account_id, is_active,\n         closed_at, created_at, updated_at, import_identity) VALUES\n        (1, 'Bank One', 'KBC', 'EUR', 'checking', 'liquid', 1, 1, 'none', 'me', 0, 1, NULL, 1, NULL,\n         '2025-03-01T09:00:00.000000Z', '2025-03-01T09:00:00.000000Z', '00000000-0000-4000-8000-000000000a01'),\n        (2, 'Bank Two', 'ING', 'USD', 'checking', 'liquid', 1, 1, 'none', 'partner', 1, 1, NULL, 1, NULL,\n         '2025-03-01T09:00:00.000000Z', '2025-03-01T09:00:00.000000Z', '00000000-0000-4000-8000-000000000a02')",
+    "INSERT INTO exchange_rates (currency_code, rate_to_eur, rate_date, is_latest, fetched_at, updated_at) VALUES\n        ('USD', vision_numeric('0.47', 20, 10), '2025-11-01', 0, '2025-03-01T09:00:00.000000Z', '2025-03-01T09:00:00.000000Z'),\n        ('USD', vision_numeric('0.9', 20, 10), '2026-06-12', 1, '2025-03-01T09:00:00.000000Z', '2025-03-01T09:00:00.000000Z'),\n        ('GBP', vision_numeric('1.2', 20, 10), '2026-05-01', 1, '2025-03-01T09:00:00.000000Z', '2025-03-01T09:00:00.000000Z')",
+    "INSERT INTO categories (id, general, detail, name, path_name, hierarchy_only, legacy_compatible, is_active, created_at, updated_at) VALUES\n        (1, 'Income', '', 'Income', 'Income', 1, 0, 1, '2025-03-01T09:00:00.000000Z', '2025-03-01T09:00:00.000000Z'),\n        (2, 'Food', '', 'Food', 'Food', 1, 0, 1, '2025-03-01T09:00:00.000000Z', '2025-03-01T09:00:00.000000Z'),\n        (3, 'Home', '', 'Home', 'Home', 1, 0, 1, '2025-03-01T09:00:00.000000Z', '2025-03-01T09:00:00.000000Z')",
+    "INSERT INTO recipients (id, name, normalized_name, default_category_id, primary_recipient_id, created_at, updated_at) VALUES\n        (1, 'Grocer', 'grocer', 2, NULL, '2025-03-01T09:00:00.000000Z', '2025-03-01T09:00:00.000000Z'),\n        (2, 'Power Co', 'power co', 3, NULL, '2025-03-01T09:00:00.000000Z', '2025-03-01T09:00:00.000000Z'),\n        (3, 'Grocer Alias', 'grocer alias', NULL, 1, '2025-03-01T09:00:00.000000Z', '2025-03-01T09:00:00.000000Z')",
+    "INSERT INTO tags (id, slug, color, is_active, created_at, updated_at) VALUES\n        (1, 'holiday', '#00aaff', 1, '2025-03-01T09:00:00.000000Z', '2025-03-01T09:00:00.000000Z'),\n        (2, 'business', NULL, 1, '2025-03-01T09:00:00.000000Z', '2025-03-01T09:00:00.000000Z')",
+    "INSERT INTO transactions (id, date, amount, currency, recipient_id, account_id, category_id,\n         is_active, is_transfer, bank_sequence, created_at, updated_at) VALUES\n        (1, '2026-01-05', vision_numeric('2000', 18, 4), 'EUR', 2, 1, 1, 1, 0, NULL, '2025-03-01T09:00:00.000000Z', '2025-03-01T09:00:00.000000Z'),\n        (2, '2025-11-24', vision_numeric('-13.01', 18, 4), 'EUR', 1, 1, 2, 1, 0, NULL, '2025-03-01T09:00:00.000000Z', '2025-03-01T09:00:00.000000Z'),\n        (3, '2026-02-03', vision_numeric('-55', 18, 4), 'EUR', 1, 1, 2, 1, 0, NULL, '2025-03-01T09:00:00.000000Z', '2025-03-01T09:00:00.000000Z'),\n        (4, '2026-02-20', vision_numeric('-90', 18, 4), 'USD', 2, 2, 3, 1, 0, NULL, '2025-03-01T09:00:00.000000Z', '2025-03-01T09:00:00.000000Z'),\n        (5, '2026-02-11', vision_numeric('-70.10', 18, 4), 'EUR', 3, 1, 2, 1, 0, NULL, '2025-03-01T09:00:00.000000Z', '2025-03-01T09:00:00.000000Z'),\n        (6, '2026-04-02', vision_numeric('-45', 18, 4), 'GBP', 1, 2, NULL, 1, 0, NULL, '2025-03-01T09:00:00.000000Z', '2025-03-01T09:00:00.000000Z'),\n        (7, '2026-04-25', vision_numeric('-80', 18, 4), 'CHF', 2, 2, NULL, 1, 0, NULL, '2025-03-01T09:00:00.000000Z', '2025-03-01T09:00:00.000000Z'),\n        (8, '2026-05-14', vision_numeric('-65', 18, 4), 'EUR', 1, 1, 2, 1, 0, NULL, '2025-03-01T09:00:00.000000Z', '2025-03-01T09:00:00.000000Z'),\n        (9, '2026-05-28', vision_numeric('-120', 18, 4), 'EUR', 2, 1, 3, 1, 0, NULL, '2025-03-01T09:00:00.000000Z', '2025-03-01T09:00:00.000000Z'),\n        (10, '2026-06-20', vision_numeric('-40', 18, 4), 'EUR', 1, 1, 2, 1, 0, NULL, '2025-03-01T09:00:00.000000Z', '2025-03-01T09:00:00.000000Z'),\n        (11, '2026-06-14', vision_numeric('500', 18, 4), 'EUR', 2, 1, 1, 1, 0, NULL, '2025-03-01T09:00:00.000000Z', '2025-03-01T09:00:00.000000Z'),\n        (12, '2026-06-14', vision_numeric('-500', 18, 4), 'EUR', 1, 2, NULL, 1, 1, NULL, '2025-03-01T09:00:00.000000Z', '2025-03-01T09:00:00.000000Z'),\n        (13, '2025-12-05', vision_numeric('-100', 18, 4), 'EUR', 2, 1, 3, 1, 0, NULL, '2025-03-01T09:00:00.000000Z', '2025-03-01T09:00:00.000000Z')",
+    "INSERT INTO transaction_tags (transaction_id, tag_id) VALUES\n        (2, 1), (3, 1), (5, 2), (8, 1), (10, 2)",
+    "INSERT INTO planned_transactions (id, planned_date, amount, currency, recipient_id, account_id,\n         is_active, is_executed, created_at, updated_at) VALUES\n        (1, '2026-07-03', vision_numeric('-30', 18, 4), 'EUR', 1, 1, 1, 0, '2025-03-01T09:00:00.000000Z', '2025-03-01T09:00:00.000000Z'),\n        (2, '2026-07-05', vision_numeric('-25', 18, 4), 'USD', 2, 2, 1, 0, '2025-03-01T09:00:00.000000Z', '2025-03-01T09:00:00.000000Z')",
+    "INSERT INTO mv_monthly_summary (month_start, month, year, currency, transaction_count,\n         total_income, total_spending, net_amount, category_id, category_id_key, category_name)\n        SELECT date_trunc('month', t.date), date_part('month', t.date), date_part('year', t.date), t.currency,\n               count(*),\n               dec_sum(CASE WHEN dec_sign(t.amount) >= 0 THEN t.amount ELSE 0 END),\n               dec_sum(CASE WHEN dec_sign(t.amount) < 0 THEN t.amount ELSE 0 END),\n               dec_sum(t.amount),\n               c.id, COALESCE(c.id, -1), COALESCE(c.path_name, 'UNCATEGORISED')\n        FROM transactions t\n        LEFT JOIN recipients r ON t.recipient_id = r.id\n        LEFT JOIN recipients pr ON r.primary_recipient_id = pr.id\n        LEFT JOIN categories c ON COALESCE(t.category_id, r.default_category_id, pr.default_category_id) = c.id\n        WHERE t.is_active = 1 AND t.is_transfer = 0\n        GROUP BY date_trunc('month', t.date), date_part('month', t.date), date_part('year', t.date),\n                 t.currency, c.id, COALESCE(c.path_name, 'UNCATEGORISED')"
+  ],
+  "fetch": {},
+  "now": "2026-06-15T09:00:00.000Z",
+  "steps": [
+    {
+      "operationId": "getSankey",
+      "method": "GET",
+      "path": "/api/aggregations/sankey",
+      "status": 200,
+      "response": {
+        "ok": true,
+        "data": {
+          "data": {
+            "nodes": [
+              {
+                "id": "__income__",
+                "label": "__income__",
+                "value": 2500
+              },
+              {
+                "id": "__spending__",
+                "label": "__spending__",
+                "value": 485.1
+              },
+              {
+                "id": "cat:2",
+                "label": "Food",
+                "value": 284.1
+              },
+              {
+                "id": "cat:3",
+                "label": "Home",
+                "value": 201
+              },
+              {
+                "id": "__savings__",
+                "label": "__savings__",
+                "value": 2014.9
+              }
+            ],
+            "links": [
+              {
+                "source": "__income__",
+                "target": "__spending__",
+                "value": 485.1
+              },
+              {
+                "source": "__spending__",
+                "target": "cat:2",
+                "value": 284.1
+              },
+              {
+                "source": "__spending__",
+                "target": "cat:3",
+                "value": 201
+              },
+              {
+                "source": "__income__",
+                "target": "__savings__",
+                "value": 2014.9
+              }
+            ],
+            "year": 2026,
+            "unconverted_count": 1,
+            "unconverted_currencies": [
+              "CHF"
+            ]
+          },
+          "meta": {
+            "computedAt": "2026-06-15T09:00:00.000Z",
+            "source": "live"
+          }
+        }
+      }
+    },
+    {
+      "operationId": "getCategoryPivot",
+      "method": "GET",
+      "path": "/api/aggregations/category-pivot",
+      "status": 200,
+      "response": {
+        "ok": true,
+        "data": {
+          "data": {
+            "categoryPivot": {
+              "2025-11": [
+                {
+                  "categoryId": 2,
+                  "categoryName": "Food",
+                  "categoryPathIds": [
+                    2
+                  ],
+                  "categoryPathSegments": [
+                    "Food"
+                  ],
+                  "total": -13.01,
+                  "income": 0,
+                  "expense": -13.01,
+                  "transactionCount": 1
+                }
+              ],
+              "2025-12": [
+                {
+                  "categoryId": 3,
+                  "categoryName": "Home",
+                  "categoryPathIds": [
+                    3
+                  ],
+                  "categoryPathSegments": [
+                    "Home"
+                  ],
+                  "total": -100,
+                  "income": 0,
+                  "expense": -100,
+                  "transactionCount": 1
+                }
+              ],
+              "2026-01": [
+                {
+                  "categoryId": 1,
+                  "categoryName": "Income",
+                  "categoryPathIds": [
+                    1
+                  ],
+                  "categoryPathSegments": [
+                    "Income"
+                  ],
+                  "total": 2000,
+                  "income": 2000,
+                  "expense": 0,
+                  "transactionCount": 1
+                }
+              ],
+              "2026-02": [
+                {
+                  "categoryId": 2,
+                  "categoryName": "Food",
+                  "categoryPathIds": [
+                    2
+                  ],
+                  "categoryPathSegments": [
+                    "Food"
+                  ],
+                  "total": -125.1,
+                  "income": 0,
+                  "expense": -125.1,
+                  "transactionCount": 2
+                },
+                {
+                  "categoryId": 3,
+                  "categoryName": "Home",
+                  "categoryPathIds": [
+                    3
+                  ],
+                  "categoryPathSegments": [
+                    "Home"
+                  ],
+                  "total": -42.3,
+                  "income": 0,
+                  "expense": -42.3,
+                  "transactionCount": 1
+                }
+              ],
+              "2026-04": [
+                {
+                  "categoryId": 2,
+                  "categoryName": "Food",
+                  "categoryPathIds": [
+                    2
+                  ],
+                  "categoryPathSegments": [
+                    "Food"
+                  ],
+                  "total": -54,
+                  "income": 0,
+                  "expense": -54,
+                  "transactionCount": 1
+                }
+              ],
+              "2026-05": [
+                {
+                  "categoryId": 3,
+                  "categoryName": "Home",
+                  "categoryPathIds": [
+                    3
+                  ],
+                  "categoryPathSegments": [
+                    "Home"
+                  ],
+                  "total": -120,
+                  "income": 0,
+                  "expense": -120,
+                  "transactionCount": 1
+                },
+                {
+                  "categoryId": 2,
+                  "categoryName": "Food",
+                  "categoryPathIds": [
+                    2
+                  ],
+                  "categoryPathSegments": [
+                    "Food"
+                  ],
+                  "total": -65,
+                  "income": 0,
+                  "expense": -65,
+                  "transactionCount": 1
+                }
+              ],
+              "2026-06": [
+                {
+                  "categoryId": 2,
+                  "categoryName": "Food",
+                  "categoryPathIds": [
+                    2
+                  ],
+                  "categoryPathSegments": [
+                    "Food"
+                  ],
+                  "total": -40,
+                  "income": 0,
+                  "expense": -40,
+                  "transactionCount": 1
+                },
+                {
+                  "categoryId": 1,
+                  "categoryName": "Income",
+                  "categoryPathIds": [
+                    1
+                  ],
+                  "categoryPathSegments": [
+                    "Income"
+                  ],
+                  "total": 500,
+                  "income": 500,
+                  "expense": 0,
+                  "transactionCount": 1
+                }
+              ]
+            },
+            "unconverted_count": 1,
+            "unconverted_currencies": [
+              "CHF"
+            ]
+          },
+          "meta": {
+            "computedAt": "2026-06-15T09:00:00.000Z",
+            "source": "live"
+          }
+        }
+      }
+    },
+    {
+      "operationId": "getTagPivot",
+      "method": "GET",
+      "path": "/api/aggregations/tag-pivot",
+      "status": 200,
+      "response": {
+        "ok": true,
+        "data": {
+          "data": {
+            "tagPivot": {},
+            "conversion": {
+              "usedHistoricalFallback": false,
+              "affectedCurrencies": [],
+              "unconvertedCount": 0,
+              "unconvertedCurrencies": []
+            }
+          },
+          "meta": {
+            "computedAt": "2026-06-15T09:00:00.000Z",
+            "source": "live"
+          }
+        }
+      }
+    },
+    {
+      "operationId": "getSankey",
+      "method": "GET",
+      "path": "/api/aggregations/sankey?year=2026&excluded_category_ids=2",
+      "status": 200,
+      "response": {
+        "ok": true,
+        "data": {
+          "data": {
+            "nodes": [
+              {
+                "id": "__income__",
+                "label": "__income__",
+                "value": 2500
+              },
+              {
+                "id": "__spending__",
+                "label": "__spending__",
+                "value": 201
+              },
+              {
+                "id": "cat:3",
+                "label": "Home",
+                "value": 201
+              },
+              {
+                "id": "__savings__",
+                "label": "__savings__",
+                "value": 2299
+              }
+            ],
+            "links": [
+              {
+                "source": "__income__",
+                "target": "__spending__",
+                "value": 201
+              },
+              {
+                "source": "__spending__",
+                "target": "cat:3",
+                "value": 201
+              },
+              {
+                "source": "__income__",
+                "target": "__savings__",
+                "value": 2299
+              }
+            ],
+            "year": 2026,
+            "unconverted_count": 1,
+            "unconverted_currencies": [
+              "CHF"
+            ]
+          },
+          "meta": {
+            "computedAt": "2026-06-15T09:00:00.000Z",
+            "source": "live"
+          }
+        }
+      }
+    },
+    {
+      "operationId": "getMonthlySummary",
+      "method": "GET",
+      "path": "/api/aggregations/monthly-summary?currency=USD",
+      "status": 200,
+      "response": {
+        "ok": true,
+        "data": {
+          "data": {
+            "months": [
+              {
+                "month": 1,
+                "year": 2026,
+                "period_start": "2026-01-01",
+                "period_end": "2026-01-31",
+                "total_spending": 0,
+                "total_income": 4255.32,
+                "net_amount": 4255.32,
+                "transaction_count": 1
+              },
+              {
+                "month": 2,
+                "year": 2026,
+                "period_start": "2026-02-01",
+                "period_end": "2026-02-28",
+                "total_spending": -356.17,
+                "total_income": 0,
+                "net_amount": -356.17,
+                "transaction_count": 3
+              },
+              {
+                "month": 3,
+                "year": 2026,
+                "period_start": "2026-03-01",
+                "period_end": "2026-03-31",
+                "total_spending": 0,
+                "total_income": 0,
+                "net_amount": 0,
+                "transaction_count": 0
+              },
+              {
+                "month": 4,
+                "year": 2026,
+                "period_start": "2026-04-01",
+                "period_end": "2026-04-30",
+                "total_spending": -114.89,
+                "total_income": 0,
+                "net_amount": -114.89,
+                "transaction_count": 1
+              },
+              {
+                "month": 5,
+                "year": 2026,
+                "period_start": "2026-05-01",
+                "period_end": "2026-05-31",
+                "total_spending": -393.62,
+                "total_income": 0,
+                "net_amount": -393.62,
+                "transaction_count": 2
+              },
+              {
+                "month": 6,
+                "year": 2026,
+                "period_start": "2026-06-01",
+                "period_end": "2026-06-30",
+                "total_spending": -44.44,
+                "total_income": 555.56,
+                "net_amount": 511.12,
+                "transaction_count": 2
+              }
+            ],
+            "summary": {
+              "total_spending": -909.12,
+              "total_income": 4810.88,
+              "net_amount": 3901.76,
+              "transaction_count": 9,
+              "period_start": "2026-01-01",
+              "period_end": "2026-06-30"
+            },
+            "unconverted_count": 1,
+            "unconverted_currencies": [
+              "CHF"
+            ]
+          },
+          "meta": {
+            "computedAt": "2026-06-15T09:00:00.000Z",
+            "source": "mv"
+          }
+        }
+      }
+    },
+    {
+      "operationId": "getCategoryPivot",
+      "method": "GET",
+      "path": "/api/aggregations/category-pivot?currency= 3&currency=%20",
+      "status": 200,
+      "response": {
+        "ok": true,
+        "data": {
+          "data": {
+            "categoryPivot": {
+              "2025-11": [
+                {
+                  "categoryId": 2,
+                  "categoryName": "Food",
+                  "categoryPathIds": [
+                    2
+                  ],
+                  "categoryPathSegments": [
+                    "Food"
+                  ],
+                  "total": -13.01,
+                  "income": 0,
+                  "expense": -13.01,
+                  "transactionCount": 1
+                }
+              ],
+              "2025-12": [
+                {
+                  "categoryId": 3,
+                  "categoryName": "Home",
+                  "categoryPathIds": [
+                    3
+                  ],
+                  "categoryPathSegments": [
+                    "Home"
+                  ],
+                  "total": -100,
+                  "income": 0,
+                  "expense": -100,
+                  "transactionCount": 1
+                }
+              ],
+              "2026-01": [
+                {
+                  "categoryId": 1,
+                  "categoryName": "Income",
+                  "categoryPathIds": [
+                    1
+                  ],
+                  "categoryPathSegments": [
+                    "Income"
+                  ],
+                  "total": 2000,
+                  "income": 2000,
+                  "expense": 0,
+                  "transactionCount": 1
+                }
+              ],
+              "2026-02": [
+                {
+                  "categoryId": 2,
+                  "categoryName": "Food",
+                  "categoryPathIds": [
+                    2
+                  ],
+                  "categoryPathSegments": [
+                    "Food"
+                  ],
+                  "total": -125.1,
+                  "income": 0,
+                  "expense": -125.1,
+                  "transactionCount": 2
+                },
+                {
+                  "categoryId": 3,
+                  "categoryName": "Home",
+                  "categoryPathIds": [
+                    3
+                  ],
+                  "categoryPathSegments": [
+                    "Home"
+                  ],
+                  "total": -42.3,
+                  "income": 0,
+                  "expense": -42.3,
+                  "transactionCount": 1
+                }
+              ],
+              "2026-04": [
+                {
+                  "categoryId": 2,
+                  "categoryName": "Food",
+                  "categoryPathIds": [
+                    2
+                  ],
+                  "categoryPathSegments": [
+                    "Food"
+                  ],
+                  "total": -54,
+                  "income": 0,
+                  "expense": -54,
+                  "transactionCount": 1
+                }
+              ],
+              "2026-05": [
+                {
+                  "categoryId": 3,
+                  "categoryName": "Home",
+                  "categoryPathIds": [
+                    3
+                  ],
+                  "categoryPathSegments": [
+                    "Home"
+                  ],
+                  "total": -120,
+                  "income": 0,
+                  "expense": -120,
+                  "transactionCount": 1
+                },
+                {
+                  "categoryId": 2,
+                  "categoryName": "Food",
+                  "categoryPathIds": [
+                    2
+                  ],
+                  "categoryPathSegments": [
+                    "Food"
+                  ],
+                  "total": -65,
+                  "income": 0,
+                  "expense": -65,
+                  "transactionCount": 1
+                }
+              ],
+              "2026-06": [
+                {
+                  "categoryId": 2,
+                  "categoryName": "Food",
+                  "categoryPathIds": [
+                    2
+                  ],
+                  "categoryPathSegments": [
+                    "Food"
+                  ],
+                  "total": -40,
+                  "income": 0,
+                  "expense": -40,
+                  "transactionCount": 1
+                },
+                {
+                  "categoryId": 1,
+                  "categoryName": "Income",
+                  "categoryPathIds": [
+                    1
+                  ],
+                  "categoryPathSegments": [
+                    "Income"
+                  ],
+                  "total": 500,
+                  "income": 500,
+                  "expense": 0,
+                  "transactionCount": 1
+                }
+              ]
+            },
+            "unconverted_count": 1,
+            "unconverted_currencies": [
+              "CHF"
+            ]
+          },
+          "meta": {
+            "computedAt": "2026-06-15T09:00:00.000Z",
+            "source": "live"
+          }
+        }
+      }
+    },
+    {
+      "operationId": "getSankey",
+      "method": "GET",
+      "path": "/api/aggregations/sankey?year=2026&excluded_category_ids=2",
+      "status": 200,
+      "response": {
+        "ok": true,
+        "data": {
+          "data": {
+            "nodes": [
+              {
+                "id": "__income__",
+                "label": "__income__",
+                "value": 2500
+              },
+              {
+                "id": "__spending__",
+                "label": "__spending__",
+                "value": 201
+              },
+              {
+                "id": "cat:3",
+                "label": "Home",
+                "value": 201
+              },
+              {
+                "id": "__savings__",
+                "label": "__savings__",
+                "value": 2299
+              }
+            ],
+            "links": [
+              {
+                "source": "__income__",
+                "target": "__spending__",
+                "value": 201
+              },
+              {
+                "source": "__spending__",
+                "target": "cat:3",
+                "value": 201
+              },
+              {
+                "source": "__income__",
+                "target": "__savings__",
+                "value": 2299
+              }
+            ],
+            "year": 2026,
+            "unconverted_count": 1,
+            "unconverted_currencies": [
+              "CHF"
+            ]
+          },
+          "meta": {
+            "computedAt": "2026-06-15T09:00:00.000Z",
+            "source": "live"
+          }
+        }
+      }
+    },
+    {
+      "operationId": "getRecipientInsights",
+      "method": "GET",
+      "path": "/api/aggregations/recipient-insights?start_date=2026-03-01&end_date=2026-06-30",
+      "status": 200,
+      "response": {
+        "ok": true,
+        "data": {
+          "data": {
+            "topMerchants": [
+              {
+                "recipientId": 1,
+                "name": "Grocer",
+                "totalSpend": 159,
+                "transactionCount": 3,
+                "firstSeen": "2026-04-02",
+                "lastSeen": "2026-06-20",
+                "avgAmount": 53
+              },
+              {
+                "recipientId": 2,
+                "name": "Power Co",
+                "totalSpend": 120,
+                "transactionCount": 1,
+                "firstSeen": "2026-05-28",
+                "lastSeen": "2026-05-28",
+                "avgAmount": 120
+              }
+            ],
+            "monthOverMonth": [
+              {
+                "recipientId": 1,
+                "name": "Grocer",
+                "currentSpend": 40,
+                "previousSpend": 65,
+                "changePercent": -38.5
+              }
+            ],
+            "unconverted_count": 1,
+            "unconverted_currencies": [
+              "CHF"
+            ]
+          },
+          "meta": {
+            "computedAt": "2026-06-15T09:00:00.000Z",
+            "source": "live"
+          }
+        }
+      }
+    },
+    {
+      "operationId": "getMonthlySummary",
+      "method": "GET",
+      "path": "/api/aggregations/monthly-summary?all_time=true&currency=USD&currency=USD",
+      "status": 200,
+      "response": {
+        "ok": true,
+        "data": {
+          "data": {
+            "months": [
+              {
+                "month": 11,
+                "year": 2025,
+                "period_start": "2025-11-01",
+                "period_end": "2025-11-30",
+                "total_spending": -13.01,
+                "total_income": 0,
+                "net_amount": -13.01,
+                "transaction_count": 1
+              },
+              {
+                "month": 12,
+                "year": 2025,
+                "period_start": "2025-12-01",
+                "period_end": "2025-12-31",
+                "total_spending": -100,
+                "total_income": 0,
+                "net_amount": -100,
+                "transaction_count": 1
+              },
+              {
+                "month": 1,
+                "year": 2026,
+                "period_start": "2026-01-01",
+                "period_end": "2026-01-31",
+                "total_spending": 0,
+                "total_income": 2000,
+                "net_amount": 2000,
+                "transaction_count": 1
+              },
+              {
+                "month": 2,
+                "year": 2026,
+                "period_start": "2026-02-01",
+                "period_end": "2026-02-28",
+                "total_spending": -167.4,
+                "total_income": 0,
+                "net_amount": -167.4,
+                "transaction_count": 3
+              },
+              {
+                "month": 3,
+                "year": 2026,
+                "period_start": "2026-03-01",
+                "period_end": "2026-03-31",
+                "total_spending": 0,
+                "total_income": 0,
+                "net_amount": 0,
+                "transaction_count": 0
+              },
+              {
+                "month": 4,
+                "year": 2026,
+                "period_start": "2026-04-01",
+                "period_end": "2026-04-30",
+                "total_spending": -54,
+                "total_income": 0,
+                "net_amount": -54,
+                "transaction_count": 1
+              },
+              {
+                "month": 5,
+                "year": 2026,
+                "period_start": "2026-05-01",
+                "period_end": "2026-05-31",
+                "total_spending": -185,
+                "total_income": 0,
+                "net_amount": -185,
+                "transaction_count": 2
+              },
+              {
+                "month": 6,
+                "year": 2026,
+                "period_start": "2026-06-01",
+                "period_end": "2026-06-30",
+                "total_spending": -40,
+                "total_income": 500,
+                "net_amount": 460,
+                "transaction_count": 2
+              }
+            ],
+            "summary": {
+              "total_spending": -559.41,
+              "total_income": 2500,
+              "net_amount": 1940.59,
+              "transaction_count": 11,
+              "period_start": "2025-11-01",
+              "period_end": "2026-06-30"
+            },
+            "unconverted_count": 1,
+            "unconverted_currencies": [
+              "CHF"
+            ]
+          },
+          "meta": {
+            "computedAt": "2026-06-15T09:00:00.000Z",
+            "source": "live"
+          }
+        }
+      }
+    },
+    {
+      "operationId": "getRecipientPivot",
+      "method": "GET",
+      "path": "/api/aggregations/recipient-pivot?recipient_ids=abc",
+      "status": 400,
+      "response": {
+        "ok": false,
+        "error": {
+          "code": "VALIDATION_ERROR",
+          "message": "recipient_ids contains invalid value: abc"
+        }
+      }
+    },
+    {
+      "operationId": "getTagPivot",
+      "method": "GET",
+      "path": "/api/aggregations/tag-pivot",
+      "status": 200,
+      "response": {
+        "ok": true,
+        "data": {
+          "data": {
+            "tagPivot": {},
+            "conversion": {
+              "usedHistoricalFallback": false,
+              "affectedCurrencies": [],
+              "unconvertedCount": 0,
+              "unconvertedCurrencies": []
+            }
+          },
+          "meta": {
+            "computedAt": "2026-06-15T09:00:00.000Z",
+            "source": "live"
+          }
+        }
+      }
+    },
+    {
+      "operationId": "getTagPivot",
+      "method": "GET",
+      "path": "/api/aggregations/tag-pivot?tag_ids=1&tag_ids=12&all_tags=1",
+      "status": 400,
+      "response": {
+        "ok": false,
+        "error": {
+          "code": "VALIDATION_ERROR",
+          "message": "Use \"all\"; the \"all_tags\" query parameter is no longer supported"
+        }
+      }
+    },
+    {
+      "operationId": "getRecipientPivot",
+      "method": "GET",
+      "path": "/api/aggregations/recipient-pivot?bucket=yearly&bucket=yearly&recipient_ids=1,3",
+      "status": 400,
+      "response": {
+        "ok": false,
+        "error": {
+          "code": "VALIDATION_ERROR",
+          "message": "recipient_ids contains invalid value: 1,3"
+        }
+      }
+    },
+    {
+      "operationId": "getRecipientInsights",
+      "method": "GET",
+      "path": "/api/aggregations/recipient-insights?start_date=2026-03-01&end_date=2026-06-30",
+      "status": 200,
+      "response": {
+        "ok": true,
+        "data": {
+          "data": {
+            "topMerchants": [
+              {
+                "recipientId": 1,
+                "name": "Grocer",
+                "totalSpend": 159,
+                "transactionCount": 3,
+                "firstSeen": "2026-04-02",
+                "lastSeen": "2026-06-20",
+                "avgAmount": 53
+              },
+              {
+                "recipientId": 2,
+                "name": "Power Co",
+                "totalSpend": 120,
+                "transactionCount": 1,
+                "firstSeen": "2026-05-28",
+                "lastSeen": "2026-05-28",
+                "avgAmount": 120
+              }
+            ],
+            "monthOverMonth": [
+              {
+                "recipientId": 1,
+                "name": "Grocer",
+                "currentSpend": 40,
+                "previousSpend": 65,
+                "changePercent": -38.5
+              }
+            ],
+            "unconverted_count": 1,
+            "unconverted_currencies": [
+              "CHF"
+            ]
+          },
+          "meta": {
+            "computedAt": "2026-06-15T09:00:00.000Z",
+            "source": "live"
+          }
+        }
+      }
+    },
+    {
+      "operationId": "getMonthlySummary",
+      "method": "GET",
+      "path": "/api/aggregations/monthly-summary?start=2026-01-01",
+      "status": 400,
+      "response": {
+        "ok": false,
+        "error": {
+          "code": "VALIDATION_ERROR",
+          "message": "Use \"start_date\" and \"end_date\"; \"start\" and \"end\" are no longer supported"
+        }
+      }
+    },
+    {
+      "operationId": "getCategoryPivot",
+      "method": "GET",
+      "path": "/api/aggregations/category-pivot?currency=USD&excluded_recipient_ids=1",
+      "status": 200,
+      "response": {
+        "ok": true,
+        "data": {
+          "data": {
+            "categoryPivot": {
+              "2025-12": [
+                {
+                  "categoryId": 3,
+                  "categoryName": "Home",
+                  "categoryPathIds": [
+                    3
+                  ],
+                  "categoryPathSegments": [
+                    "Home"
+                  ],
+                  "total": -212.77,
+                  "income": 0,
+                  "expense": -212.77,
+                  "transactionCount": 1
+                }
+              ],
+              "2026-01": [
+                {
+                  "categoryId": 1,
+                  "categoryName": "Income",
+                  "categoryPathIds": [
+                    1
+                  ],
+                  "categoryPathSegments": [
+                    "Income"
+                  ],
+                  "total": 4255.32,
+                  "income": 4255.32,
+                  "expense": 0,
+                  "transactionCount": 1
+                }
+              ],
+              "2026-02": [
+                {
+                  "categoryId": 3,
+                  "categoryName": "Home",
+                  "categoryPathIds": [
+                    3
+                  ],
+                  "categoryPathSegments": [
+                    "Home"
+                  ],
+                  "total": -90,
+                  "income": 0,
+                  "expense": -90,
+                  "transactionCount": 1
+                }
+              ],
+              "2026-05": [
+                {
+                  "categoryId": 3,
+                  "categoryName": "Home",
+                  "categoryPathIds": [
+                    3
+                  ],
+                  "categoryPathSegments": [
+                    "Home"
+                  ],
+                  "total": -255.32,
+                  "income": 0,
+                  "expense": -255.32,
+                  "transactionCount": 1
+                }
+              ],
+              "2026-06": [
+                {
+                  "categoryId": 1,
+                  "categoryName": "Income",
+                  "categoryPathIds": [
+                    1
+                  ],
+                  "categoryPathSegments": [
+                    "Income"
+                  ],
+                  "total": 555.56,
+                  "income": 555.56,
+                  "expense": 0,
+                  "transactionCount": 1
+                }
+              ]
+            },
+            "unconverted_count": 1,
+            "unconverted_currencies": [
+              "CHF"
+            ]
+          },
+          "meta": {
+            "computedAt": "2026-06-15T09:00:00.000Z",
+            "source": "live"
+          }
+        }
+      }
+    },
+    {
+      "operationId": "getRecipientInsights",
+      "method": "GET",
+      "path": "/api/aggregations/recipient-insights?currency=USD&excluded_category_ids=3",
+      "status": 200,
+      "response": {
+        "ok": true,
+        "data": {
+          "data": {
+            "topMerchants": [
+              {
+                "recipientId": 1,
+                "name": "Grocer",
+                "totalSpend": 591.49,
+                "transactionCount": 6,
+                "firstSeen": "2025-11-24",
+                "lastSeen": "2026-06-20",
+                "avgAmount": 98.58
+              }
+            ],
+            "monthOverMonth": [
+              {
+                "recipientId": 1,
+                "name": "Grocer",
+                "currentSpend": 44.44,
+                "previousSpend": 138.3,
+                "changePercent": -67.9
+              }
+            ],
+            "unconverted_count": 0,
+            "unconverted_currencies": []
+          },
+          "meta": {
+            "computedAt": "2026-06-15T09:00:00.000Z",
+            "source": "live"
+          }
+        }
+      }
+    },
+    {
+      "operationId": "getRecipientInsights",
+      "method": "GET",
+      "path": "/api/aggregations/recipient-insights?start_date=2026-03-01&end_date=2026-06-30",
+      "status": 200,
+      "response": {
+        "ok": true,
+        "data": {
+          "data": {
+            "topMerchants": [
+              {
+                "recipientId": 1,
+                "name": "Grocer",
+                "totalSpend": 159,
+                "transactionCount": 3,
+                "firstSeen": "2026-04-02",
+                "lastSeen": "2026-06-20",
+                "avgAmount": 53
+              },
+              {
+                "recipientId": 2,
+                "name": "Power Co",
+                "totalSpend": 120,
+                "transactionCount": 1,
+                "firstSeen": "2026-05-28",
+                "lastSeen": "2026-05-28",
+                "avgAmount": 120
+              }
+            ],
+            "monthOverMonth": [
+              {
+                "recipientId": 1,
+                "name": "Grocer",
+                "currentSpend": 40,
+                "previousSpend": 65,
+                "changePercent": -38.5
+              }
+            ],
+            "unconverted_count": 1,
+            "unconverted_currencies": [
+              "CHF"
+            ]
+          },
+          "meta": {
+            "computedAt": "2026-06-15T09:00:00.000Z",
+            "source": "live"
+          }
+        }
+      }
+    },
+    {
+      "operationId": "getAverageVsCurrent",
+      "method": "GET",
+      "path": "/api/aggregations/average-vs-current?currency=null&other=1",
+      "status": 200,
+      "response": {
+        "ok": true,
+        "data": {
+          "data": {
+            "past_6_months": {
+              "avg_daily_spending": 2.78,
+              "avg_monthly_spending": 84.4,
+              "months_counted": 6
+            },
+            "current_month": {
+              "daily_data": [
+                {
+                  "date": "2026-06-14",
+                  "spending": 0,
+                  "income": 500
+                }
+              ],
+              "total_spending": 0,
+              "days_elapsed": 15,
+              "days_in_month": 30
+            },
+            "comparison": {
+              "projected_monthly_total": 0,
+              "avg_monthly_spending": 84.4,
+              "variance": -84.4,
+              "pace": 0
+            },
+            "unconverted_count": 1,
+            "unconverted_currencies": [
+              "CHF"
+            ]
+          },
+          "meta": {
+            "computedAt": "2026-06-15T09:00:00.000Z",
+            "source": "live"
+          }
+        }
+      }
+    },
+    {
+      "operationId": "getMonthlySummary",
+      "method": "GET",
+      "path": "/api/aggregations/monthly-summary?all_time=null",
+      "status": 200,
+      "response": {
+        "ok": true,
+        "data": {
+          "data": {
+            "months": [
+              {
+                "month": 1,
+                "year": 2026,
+                "period_start": "2026-01-01",
+                "period_end": "2026-01-31",
+                "total_spending": 0,
+                "total_income": 2000,
+                "net_amount": 2000,
+                "transaction_count": 1
+              },
+              {
+                "month": 2,
+                "year": 2026,
+                "period_start": "2026-02-01",
+                "period_end": "2026-02-28",
+                "total_spending": -167.4,
+                "total_income": 0,
+                "net_amount": -167.4,
+                "transaction_count": 3
+              },
+              {
+                "month": 3,
+                "year": 2026,
+                "period_start": "2026-03-01",
+                "period_end": "2026-03-31",
+                "total_spending": 0,
+                "total_income": 0,
+                "net_amount": 0,
+                "transaction_count": 0
+              },
+              {
+                "month": 4,
+                "year": 2026,
+                "period_start": "2026-04-01",
+                "period_end": "2026-04-30",
+                "total_spending": -54,
+                "total_income": 0,
+                "net_amount": -54,
+                "transaction_count": 1
+              },
+              {
+                "month": 5,
+                "year": 2026,
+                "period_start": "2026-05-01",
+                "period_end": "2026-05-31",
+                "total_spending": -185,
+                "total_income": 0,
+                "net_amount": -185,
+                "transaction_count": 2
+              },
+              {
+                "month": 6,
+                "year": 2026,
+                "period_start": "2026-06-01",
+                "period_end": "2026-06-30",
+                "total_spending": -40,
+                "total_income": 500,
+                "net_amount": 460,
+                "transaction_count": 2
+              }
+            ],
+            "summary": {
+              "total_spending": -446.4,
+              "total_income": 2500,
+              "net_amount": 2053.6,
+              "transaction_count": 9,
+              "period_start": "2026-01-01",
+              "period_end": "2026-06-30"
+            },
+            "unconverted_count": 1,
+            "unconverted_currencies": [
+              "CHF"
+            ]
+          },
+          "meta": {
+            "computedAt": "2026-06-15T09:00:00.000Z",
+            "source": "mv"
+          }
+        }
+      }
+    },
+    {
+      "operationId": "getSankey",
+      "method": "GET",
+      "path": "/api/aggregations/sankey?excluded_category_ids=35&excluded_category_ids=2",
+      "status": 200,
+      "response": {
+        "ok": true,
+        "data": {
+          "data": {
+            "nodes": [
+              {
+                "id": "__income__",
+                "label": "__income__",
+                "value": 2500
+              },
+              {
+                "id": "__spending__",
+                "label": "__spending__",
+                "value": 201
+              },
+              {
+                "id": "cat:3",
+                "label": "Home",
+                "value": 201
+              },
+              {
+                "id": "__savings__",
+                "label": "__savings__",
+                "value": 2299
+              }
+            ],
+            "links": [
+              {
+                "source": "__income__",
+                "target": "__spending__",
+                "value": 201
+              },
+              {
+                "source": "__spending__",
+                "target": "cat:3",
+                "value": 201
+              },
+              {
+                "source": "__income__",
+                "target": "__savings__",
+                "value": 2299
+              }
+            ],
+            "year": 2026,
+            "unconverted_count": 1,
+            "unconverted_currencies": [
+              "CHF"
+            ]
+          },
+          "meta": {
+            "computedAt": "2026-06-15T09:00:00.000Z",
+            "source": "live"
+          }
+        }
+      }
+    },
+    {
+      "operationId": "getMonthlySummary",
+      "method": "GET",
+      "path": "/api/aggregations/monthly-summary",
+      "status": 200,
+      "response": {
+        "ok": true,
+        "data": {
+          "data": {
+            "months": [
+              {
+                "month": 1,
+                "year": 2026,
+                "period_start": "2026-01-01",
+                "period_end": "2026-01-31",
+                "total_spending": 0,
+                "total_income": 2000,
+                "net_amount": 2000,
+                "transaction_count": 1
+              },
+              {
+                "month": 2,
+                "year": 2026,
+                "period_start": "2026-02-01",
+                "period_end": "2026-02-28",
+                "total_spending": -167.4,
+                "total_income": 0,
+                "net_amount": -167.4,
+                "transaction_count": 3
+              },
+              {
+                "month": 3,
+                "year": 2026,
+                "period_start": "2026-03-01",
+                "period_end": "2026-03-31",
+                "total_spending": 0,
+                "total_income": 0,
+                "net_amount": 0,
+                "transaction_count": 0
+              },
+              {
+                "month": 4,
+                "year": 2026,
+                "period_start": "2026-04-01",
+                "period_end": "2026-04-30",
+                "total_spending": -54,
+                "total_income": 0,
+                "net_amount": -54,
+                "transaction_count": 1
+              },
+              {
+                "month": 5,
+                "year": 2026,
+                "period_start": "2026-05-01",
+                "period_end": "2026-05-31",
+                "total_spending": -185,
+                "total_income": 0,
+                "net_amount": -185,
+                "transaction_count": 2
+              },
+              {
+                "month": 6,
+                "year": 2026,
+                "period_start": "2026-06-01",
+                "period_end": "2026-06-30",
+                "total_spending": -40,
+                "total_income": 500,
+                "net_amount": 460,
+                "transaction_count": 2
+              }
+            ],
+            "summary": {
+              "total_spending": -446.4,
+              "total_income": 2500,
+              "net_amount": 2053.6,
+              "transaction_count": 9,
+              "period_start": "2026-01-01",
+              "period_end": "2026-06-30"
+            },
+            "unconverted_count": 1,
+            "unconverted_currencies": [
+              "CHF"
+            ]
+          },
+          "meta": {
+            "computedAt": "2026-06-15T09:00:00.000Z",
+            "source": "mv"
+          }
+        }
+      }
+    },
+    {
+      "operationId": "getCategoryPivot",
+      "method": "GET",
+      "path": "/api/aggregations/category-pivot",
+      "status": 200,
+      "response": {
+        "ok": true,
+        "data": {
+          "data": {
+            "categoryPivot": {
+              "2025-11": [
+                {
+                  "categoryId": 2,
+                  "categoryName": "Food",
+                  "categoryPathIds": [
+                    2
+                  ],
+                  "categoryPathSegments": [
+                    "Food"
+                  ],
+                  "total": -13.01,
+                  "income": 0,
+                  "expense": -13.01,
+                  "transactionCount": 1
+                }
+              ],
+              "2025-12": [
+                {
+                  "categoryId": 3,
+                  "categoryName": "Home",
+                  "categoryPathIds": [
+                    3
+                  ],
+                  "categoryPathSegments": [
+                    "Home"
+                  ],
+                  "total": -100,
+                  "income": 0,
+                  "expense": -100,
+                  "transactionCount": 1
+                }
+              ],
+              "2026-01": [
+                {
+                  "categoryId": 1,
+                  "categoryName": "Income",
+                  "categoryPathIds": [
+                    1
+                  ],
+                  "categoryPathSegments": [
+                    "Income"
+                  ],
+                  "total": 2000,
+                  "income": 2000,
+                  "expense": 0,
+                  "transactionCount": 1
+                }
+              ],
+              "2026-02": [
+                {
+                  "categoryId": 2,
+                  "categoryName": "Food",
+                  "categoryPathIds": [
+                    2
+                  ],
+                  "categoryPathSegments": [
+                    "Food"
+                  ],
+                  "total": -125.1,
+                  "income": 0,
+                  "expense": -125.1,
+                  "transactionCount": 2
+                },
+                {
+                  "categoryId": 3,
+                  "categoryName": "Home",
+                  "categoryPathIds": [
+                    3
+                  ],
+                  "categoryPathSegments": [
+                    "Home"
+                  ],
+                  "total": -42.3,
+                  "income": 0,
+                  "expense": -42.3,
+                  "transactionCount": 1
+                }
+              ],
+              "2026-04": [
+                {
+                  "categoryId": 2,
+                  "categoryName": "Food",
+                  "categoryPathIds": [
+                    2
+                  ],
+                  "categoryPathSegments": [
+                    "Food"
+                  ],
+                  "total": -54,
+                  "income": 0,
+                  "expense": -54,
+                  "transactionCount": 1
+                }
+              ],
+              "2026-05": [
+                {
+                  "categoryId": 3,
+                  "categoryName": "Home",
+                  "categoryPathIds": [
+                    3
+                  ],
+                  "categoryPathSegments": [
+                    "Home"
+                  ],
+                  "total": -120,
+                  "income": 0,
+                  "expense": -120,
+                  "transactionCount": 1
+                },
+                {
+                  "categoryId": 2,
+                  "categoryName": "Food",
+                  "categoryPathIds": [
+                    2
+                  ],
+                  "categoryPathSegments": [
+                    "Food"
+                  ],
+                  "total": -65,
+                  "income": 0,
+                  "expense": -65,
+                  "transactionCount": 1
+                }
+              ],
+              "2026-06": [
+                {
+                  "categoryId": 2,
+                  "categoryName": "Food",
+                  "categoryPathIds": [
+                    2
+                  ],
+                  "categoryPathSegments": [
+                    "Food"
+                  ],
+                  "total": -40,
+                  "income": 0,
+                  "expense": -40,
+                  "transactionCount": 1
+                },
+                {
+                  "categoryId": 1,
+                  "categoryName": "Income",
+                  "categoryPathIds": [
+                    1
+                  ],
+                  "categoryPathSegments": [
+                    "Income"
+                  ],
+                  "total": 500,
+                  "income": 500,
+                  "expense": 0,
+                  "transactionCount": 1
+                }
+              ]
+            },
+            "unconverted_count": 1,
+            "unconverted_currencies": [
+              "CHF"
+            ]
+          },
+          "meta": {
+            "computedAt": "2026-06-15T09:00:00.000Z",
+            "source": "live"
+          }
+        }
+      }
+    },
+    {
+      "operationId": "getTagPivot",
+      "method": "GET",
+      "path": "/api/aggregations/tag-pivot",
+      "status": 200,
+      "response": {
+        "ok": true,
+        "data": {
+          "data": {
+            "tagPivot": {},
+            "conversion": {
+              "usedHistoricalFallback": false,
+              "affectedCurrencies": [],
+              "unconvertedCount": 0,
+              "unconvertedCurrencies": []
+            }
+          },
+          "meta": {
+            "computedAt": "2026-06-15T09:00:00.000Z",
+            "source": "live"
+          }
+        }
+      }
+    },
+    {
+      "operationId": "getRecipientPivot",
+      "method": "GET",
+      "path": "/api/aggregations/recipient-pivot",
+      "status": 200,
+      "response": {
+        "ok": true,
+        "data": {
+          "data": {
+            "recipientPivot": {
+              "2025-11": [
+                {
+                  "recipientId": 1,
+                  "name": "Grocer",
+                  "total": 13.01,
+                  "transactionCount": 1
+                }
+              ],
+              "2026-02": [
+                {
+                  "recipientId": 2,
+                  "name": "Power Co",
+                  "total": 42.3,
+                  "transactionCount": 1
+                },
+                {
+                  "recipientId": 1,
+                  "name": "Grocer",
+                  "total": 125.1,
+                  "transactionCount": 2
+                }
+              ],
+              "2026-04": [
+                {
+                  "recipientId": 1,
+                  "name": "Grocer",
+                  "total": 54,
+                  "transactionCount": 1
+                }
+              ],
+              "2026-05": [
+                {
+                  "recipientId": 1,
+                  "name": "Grocer",
+                  "total": 65,
+                  "transactionCount": 1
+                },
+                {
+                  "recipientId": 2,
+                  "name": "Power Co",
+                  "total": 120,
+                  "transactionCount": 1
+                }
+              ],
+              "2026-06": [
+                {
+                  "recipientId": 1,
+                  "name": "Grocer",
+                  "total": 40,
+                  "transactionCount": 1
+                }
+              ],
+              "2025-12": [
+                {
+                  "recipientId": 2,
+                  "name": "Power Co",
+                  "total": 100,
+                  "transactionCount": 1
+                }
+              ]
+            },
+            "conversion": {
+              "usedHistoricalFallback": true,
+              "affectedCurrencies": [
+                "GBP"
+              ],
+              "unconvertedCount": 1,
+              "unconvertedCurrencies": [
+                "CHF"
+              ]
+            }
+          },
+          "meta": {
+            "computedAt": "2026-06-15T09:00:00.000Z",
+            "source": "live"
+          }
+        }
+      }
+    },
+    {
+      "operationId": "getRecipientPivot",
+      "method": "GET",
+      "path": "/api/aggregations/recipient-pivot?start_date=2026-04-01&bucket=yearly",
+      "status": 200,
+      "response": {
+        "ok": true,
+        "data": {
+          "data": {
+            "recipientPivot": {
+              "2026": [
+                {
+                  "recipientId": 2,
+                  "name": "Power Co",
+                  "total": 120,
+                  "transactionCount": 1
+                },
+                {
+                  "recipientId": 1,
+                  "name": "Grocer",
+                  "total": 159,
+                  "transactionCount": 3
+                }
+              ]
+            },
+            "conversion": {
+              "usedHistoricalFallback": true,
+              "affectedCurrencies": [
+                "GBP"
+              ],
+              "unconvertedCount": 1,
+              "unconvertedCurrencies": [
+                "CHF"
+              ]
+            }
+          },
+          "meta": {
+            "computedAt": "2026-06-15T09:00:00.000Z",
+            "source": "live"
+          }
+        }
+      }
+    },
+    {
+      "operationId": "getMonthlySummary",
+      "method": "GET",
+      "path": "/api/aggregations/monthly-summary",
+      "status": 200,
+      "response": {
+        "ok": true,
+        "data": {
+          "data": {
+            "months": [
+              {
+                "month": 1,
+                "year": 2026,
+                "period_start": "2026-01-01",
+                "period_end": "2026-01-31",
+                "total_spending": 0,
+                "total_income": 2000,
+                "net_amount": 2000,
+                "transaction_count": 1
+              },
+              {
+                "month": 2,
+                "year": 2026,
+                "period_start": "2026-02-01",
+                "period_end": "2026-02-28",
+                "total_spending": -167.4,
+                "total_income": 0,
+                "net_amount": -167.4,
+                "transaction_count": 3
+              },
+              {
+                "month": 3,
+                "year": 2026,
+                "period_start": "2026-03-01",
+                "period_end": "2026-03-31",
+                "total_spending": 0,
+                "total_income": 0,
+                "net_amount": 0,
+                "transaction_count": 0
+              },
+              {
+                "month": 4,
+                "year": 2026,
+                "period_start": "2026-04-01",
+                "period_end": "2026-04-30",
+                "total_spending": -54,
+                "total_income": 0,
+                "net_amount": -54,
+                "transaction_count": 1
+              },
+              {
+                "month": 5,
+                "year": 2026,
+                "period_start": "2026-05-01",
+                "period_end": "2026-05-31",
+                "total_spending": -185,
+                "total_income": 0,
+                "net_amount": -185,
+                "transaction_count": 2
+              },
+              {
+                "month": 6,
+                "year": 2026,
+                "period_start": "2026-06-01",
+                "period_end": "2026-06-30",
+                "total_spending": -40,
+                "total_income": 500,
+                "net_amount": 460,
+                "transaction_count": 2
+              }
+            ],
+            "summary": {
+              "total_spending": -446.4,
+              "total_income": 2500,
+              "net_amount": 2053.6,
+              "transaction_count": 9,
+              "period_start": "2026-01-01",
+              "period_end": "2026-06-30"
+            },
+            "unconverted_count": 1,
+            "unconverted_currencies": [
+              "CHF"
+            ]
+          },
+          "meta": {
+            "computedAt": "2026-06-15T09:00:00.000Z",
+            "source": "mv"
+          }
+        }
+      }
+    },
+    {
+      "operationId": "getSankey",
+      "method": "GET",
+      "path": "/api/aggregations/sankey?year=abc",
+      "status": 200,
+      "response": {
+        "ok": true,
+        "data": {
+          "data": {
+            "nodes": [
+              {
+                "id": "__income__",
+                "label": "__income__",
+                "value": 2500
+              },
+              {
+                "id": "__spending__",
+                "label": "__spending__",
+                "value": 485.1
+              },
+              {
+                "id": "cat:2",
+                "label": "Food",
+                "value": 284.1
+              },
+              {
+                "id": "cat:3",
+                "label": "Home",
+                "value": 201
+              },
+              {
+                "id": "__savings__",
+                "label": "__savings__",
+                "value": 2014.9
+              }
+            ],
+            "links": [
+              {
+                "source": "__income__",
+                "target": "__spending__",
+                "value": 485.1
+              },
+              {
+                "source": "__spending__",
+                "target": "cat:2",
+                "value": 284.1
+              },
+              {
+                "source": "__spending__",
+                "target": "cat:3",
+                "value": 201
+              },
+              {
+                "source": "__income__",
+                "target": "__savings__",
+                "value": 2014.9
+              }
+            ],
+            "year": 2026,
+            "unconverted_count": 1,
+            "unconverted_currencies": [
+              "CHF"
+            ]
+          },
+          "meta": {
+            "computedAt": "2026-06-15T09:00:00.000Z",
+            "source": "live"
+          }
+        }
+      }
+    },
+    {
+      "operationId": "getMonthlySummary",
+      "method": "GET",
+      "path": "/api/aggregations/monthly-summary?start=2026-01-01",
+      "status": 400,
+      "response": {
+        "ok": false,
+        "error": {
+          "code": "VALIDATION_ERROR",
+          "message": "Use \"start_date\" and \"end_date\"; \"start\" and \"end\" are no longer supported"
+        }
+      }
+    },
+    {
+      "operationId": "getMonthlySummary",
+      "method": "GET",
+      "path": "/api/aggregations/monthly-summary?start_date=2026-13-01&start_date=2026-13-01",
+      "status": 400,
+      "response": {
+        "ok": false,
+        "error": {
+          "code": "VALIDATION_ERROR",
+          "message": "start_date must be in YYYY-MM-DD format"
+        }
+      }
+    },
+    {
+      "operationId": "getTagPivot",
+      "method": "GET",
+      "path": "/api/aggregations/tag-pivot",
+      "status": 200,
+      "response": {
+        "ok": true,
+        "data": {
+          "data": {
+            "tagPivot": {},
+            "conversion": {
+              "usedHistoricalFallback": false,
+              "affectedCurrencies": [],
+              "unconvertedCount": 0,
+              "unconvertedCurrencies": []
+            }
+          },
+          "meta": {
+            "computedAt": "2026-06-15T09:00:00.000Z",
+            "source": "live"
+          }
+        }
+      }
+    },
+    {
+      "operationId": "getSankey",
+      "method": "GET",
+      "path": "/api/aggregations/sankey?currency=USD&excluded_category_ids=4&currency=USD",
+      "status": 200,
+      "response": {
+        "ok": true,
+        "data": {
+          "data": {
+            "nodes": [
+              {
+                "id": "__income__",
+                "label": "__income__",
+                "value": 2500
+              },
+              {
+                "id": "__spending__",
+                "label": "__spending__",
+                "value": 485.1
+              },
+              {
+                "id": "cat:2",
+                "label": "Food",
+                "value": 284.1
+              },
+              {
+                "id": "cat:3",
+                "label": "Home",
+                "value": 201
+              },
+              {
+                "id": "__savings__",
+                "label": "__savings__",
+                "value": 2014.9
+              }
+            ],
+            "links": [
+              {
+                "source": "__income__",
+                "target": "__spending__",
+                "value": 485.1
+              },
+              {
+                "source": "__spending__",
+                "target": "cat:2",
+                "value": 284.1
+              },
+              {
+                "source": "__spending__",
+                "target": "cat:3",
+                "value": 201
+              },
+              {
+                "source": "__income__",
+                "target": "__savings__",
+                "value": 2014.9
+              }
+            ],
+            "year": 2026,
+            "unconverted_count": 1,
+            "unconverted_currencies": [
+              "CHF"
+            ]
+          },
+          "meta": {
+            "computedAt": "2026-06-15T09:00:00.000Z",
+            "source": "live"
+          }
+        }
+      }
+    },
+    {
+      "operationId": "getRecipientInsights",
+      "method": "GET",
+      "path": "/api/aggregations/recipient-insights?excluded_category_ids=3&currency=USD",
+      "status": 200,
+      "response": {
+        "ok": true,
+        "data": {
+          "data": {
+            "topMerchants": [
+              {
+                "recipientId": 1,
+                "name": "Grocer",
+                "totalSpend": 591.49,
+                "transactionCount": 6,
+                "firstSeen": "2025-11-24",
+                "lastSeen": "2026-06-20",
+                "avgAmount": 98.58
+              }
+            ],
+            "monthOverMonth": [
+              {
+                "recipientId": 1,
+                "name": "Grocer",
+                "currentSpend": 44.44,
+                "previousSpend": 138.3,
+                "changePercent": -67.9
+              }
+            ],
+            "unconverted_count": 0,
+            "unconverted_currencies": []
+          },
+          "meta": {
+            "computedAt": "2026-06-15T09:00:00.000Z",
+            "source": "live"
+          }
+        }
+      }
+    },
+    {
+      "operationId": "getMonthlySummary",
+      "method": "GET",
+      "path": "/api/aggregations/monthly-summary?all_time=true",
+      "status": 200,
+      "response": {
+        "ok": true,
+        "data": {
+          "data": {
+            "months": [
+              {
+                "month": 11,
+                "year": 2025,
+                "period_start": "2025-11-01",
+                "period_end": "2025-11-30",
+                "total_spending": -13.01,
+                "total_income": 0,
+                "net_amount": -13.01,
+                "transaction_count": 1
+              },
+              {
+                "month": 12,
+                "year": 2025,
+                "period_start": "2025-12-01",
+                "period_end": "2025-12-31",
+                "total_spending": -100,
+                "total_income": 0,
+                "net_amount": -100,
+                "transaction_count": 1
+              },
+              {
+                "month": 1,
+                "year": 2026,
+                "period_start": "2026-01-01",
+                "period_end": "2026-01-31",
+                "total_spending": 0,
+                "total_income": 2000,
+                "net_amount": 2000,
+                "transaction_count": 1
+              },
+              {
+                "month": 2,
+                "year": 2026,
+                "period_start": "2026-02-01",
+                "period_end": "2026-02-28",
+                "total_spending": -167.4,
+                "total_income": 0,
+                "net_amount": -167.4,
+                "transaction_count": 3
+              },
+              {
+                "month": 3,
+                "year": 2026,
+                "period_start": "2026-03-01",
+                "period_end": "2026-03-31",
+                "total_spending": 0,
+                "total_income": 0,
+                "net_amount": 0,
+                "transaction_count": 0
+              },
+              {
+                "month": 4,
+                "year": 2026,
+                "period_start": "2026-04-01",
+                "period_end": "2026-04-30",
+                "total_spending": -54,
+                "total_income": 0,
+                "net_amount": -54,
+                "transaction_count": 1
+              },
+              {
+                "month": 5,
+                "year": 2026,
+                "period_start": "2026-05-01",
+                "period_end": "2026-05-31",
+                "total_spending": -185,
+                "total_income": 0,
+                "net_amount": -185,
+                "transaction_count": 2
+              },
+              {
+                "month": 6,
+                "year": 2026,
+                "period_start": "2026-06-01",
+                "period_end": "2026-06-30",
+                "total_spending": -40,
+                "total_income": 500,
+                "net_amount": 460,
+                "transaction_count": 2
+              }
+            ],
+            "summary": {
+              "total_spending": -559.41,
+              "total_income": 2500,
+              "net_amount": 1940.59,
+              "transaction_count": 11,
+              "period_start": "2025-11-01",
+              "period_end": "2026-06-30"
+            },
+            "unconverted_count": 1,
+            "unconverted_currencies": [
+              "CHF"
+            ]
+          },
+          "meta": {
+            "computedAt": "2026-06-15T09:00:00.000Z",
+            "source": "live"
+          }
+        }
+      }
+    },
+    {
+      "operationId": "getMonthlySummary",
+      "method": "GET",
+      "path": "/api/aggregations/monthly-summary?start_date=2026-05-01&end_date=2026-02-01",
+      "status": 400,
+      "response": {
+        "ok": false,
+        "error": {
+          "code": "VALIDATION_ERROR",
+          "message": "start_date must not be after end_date"
+        }
+      }
+    },
+    {
+      "operationId": "getTagPivot",
+      "method": "GET",
+      "path": "/api/aggregations/tag-pivot?all_tags=0",
+      "status": 400,
+      "response": {
+        "ok": false,
+        "error": {
+          "code": "VALIDATION_ERROR",
+          "message": "Use \"all\"; the \"all_tags\" query parameter is no longer supported"
+        }
+      }
+    },
+    {
+      "operationId": "getMonthlySummary",
+      "method": "GET",
+      "path": "/api/aggregations/monthly-summary?start=2026-01-01",
+      "status": 400,
+      "response": {
+        "ok": false,
+        "error": {
+          "code": "VALIDATION_ERROR",
+          "message": "Use \"start_date\" and \"end_date\"; \"start\" and \"end\" are no longer supported"
+        }
+      }
+    },
+    {
+      "operationId": "getCategoryPivot",
+      "method": "GET",
+      "path": "/api/aggregations/category-pivot?currency=USD&start_date=2026-02-01",
+      "status": 200,
+      "response": {
+        "ok": true,
+        "data": {
+          "data": {
+            "categoryPivot": {
+              "2026-02": [
+                {
+                  "categoryId": 2,
+                  "categoryName": "Food",
+                  "categoryPathIds": [
+                    2
+                  ],
+                  "categoryPathSegments": [
+                    "Food"
+                  ],
+                  "total": -266.17,
+                  "income": 0,
+                  "expense": -266.17,
+                  "transactionCount": 2
+                },
+                {
+                  "categoryId": 3,
+                  "categoryName": "Home",
+                  "categoryPathIds": [
+                    3
+                  ],
+                  "categoryPathSegments": [
+                    "Home"
+                  ],
+                  "total": -90,
+                  "income": 0,
+                  "expense": -90,
+                  "transactionCount": 1
+                }
+              ],
+              "2026-04": [
+                {
+                  "categoryId": 2,
+                  "categoryName": "Food",
+                  "categoryPathIds": [
+                    2
+                  ],
+                  "categoryPathSegments": [
+                    "Food"
+                  ],
+                  "total": -114.89,
+                  "income": 0,
+                  "expense": -114.89,
+                  "transactionCount": 1
+                }
+              ],
+              "2026-05": [
+                {
+                  "categoryId": 3,
+                  "categoryName": "Home",
+                  "categoryPathIds": [
+                    3
+                  ],
+                  "categoryPathSegments": [
+                    "Home"
+                  ],
+                  "total": -255.32,
+                  "income": 0,
+                  "expense": -255.32,
+                  "transactionCount": 1
+                },
+                {
+                  "categoryId": 2,
+                  "categoryName": "Food",
+                  "categoryPathIds": [
+                    2
+                  ],
+                  "categoryPathSegments": [
+                    "Food"
+                  ],
+                  "total": -138.3,
+                  "income": 0,
+                  "expense": -138.3,
+                  "transactionCount": 1
+                }
+              ],
+              "2026-06": [
+                {
+                  "categoryId": 2,
+                  "categoryName": "Food",
+                  "categoryPathIds": [
+                    2
+                  ],
+                  "categoryPathSegments": [
+                    "Food"
+                  ],
+                  "total": -44.44,
+                  "income": 0,
+                  "expense": -44.44,
+                  "transactionCount": 1
+                },
+                {
+                  "categoryId": 1,
+                  "categoryName": "Income",
+                  "categoryPathIds": [
+                    1
+                  ],
+                  "categoryPathSegments": [
+                    "Income"
+                  ],
+                  "total": 555.56,
+                  "income": 555.56,
+                  "expense": 0,
+                  "transactionCount": 1
+                }
+              ]
+            },
+            "unconverted_count": 1,
+            "unconverted_currencies": [
+              "CHF"
+            ]
+          },
+          "meta": {
+            "computedAt": "2026-06-15T09:00:00.000Z",
+            "source": "live"
+          }
+        }
+      }
+    },
+    {
+      "operationId": "getTagPivot",
+      "method": "GET",
+      "path": "/api/aggregations/tag-pivot?all=1",
+      "status": 200,
+      "response": {
+        "ok": true,
+        "data": {
+          "data": {
+            "tagPivot": {
+              "2025-11": [
+                {
+                  "tagId": 1,
+                  "slug": "holiday",
+                  "total": 13.01,
+                  "transactionCount": 1
+                }
+              ],
+              "2026-02": [
+                {
+                  "tagId": 1,
+                  "slug": "holiday",
+                  "total": 55,
+                  "transactionCount": 1
+                },
+                {
+                  "tagId": 2,
+                  "slug": "business",
+                  "total": 70.1,
+                  "transactionCount": 1
+                }
+              ],
+              "2026-05": [
+                {
+                  "tagId": 1,
+                  "slug": "holiday",
+                  "total": 65,
+                  "transactionCount": 1
+                }
+              ],
+              "2026-06": [
+                {
+                  "tagId": 2,
+                  "slug": "business",
+                  "total": 40,
+                  "transactionCount": 1
+                }
+              ]
+            },
+            "conversion": {
+              "usedHistoricalFallback": false,
+              "affectedCurrencies": [],
+              "unconvertedCount": 0,
+              "unconvertedCurrencies": []
+            }
+          },
+          "meta": {
+            "computedAt": "2026-06-15T09:00:00.000Z",
+            "source": "live"
+          }
+        }
+      }
+    },
+    {
+      "operationId": "getMonthlySummary",
+      "method": "GET",
+      "path": "/api/aggregations/monthly-summary?excluded_recipient_ids=1&excluded_category_ids=2,3",
+      "status": 400,
+      "response": {
+        "ok": false,
+        "error": {
+          "code": "VALIDATION_ERROR",
+          "message": "excluded_category_ids contains invalid value: 2,3"
+        }
+      }
+    },
+    {
+      "operationId": "getMonthlySummary",
+      "method": "GET",
+      "path": "/api/aggregations/monthly-summary?start=yes",
+      "status": 400,
+      "response": {
+        "ok": false,
+        "error": {
+          "code": "VALIDATION_ERROR",
+          "message": "Use \"start_date\" and \"end_date\"; \"start\" and \"end\" are no longer supported"
+        }
+      }
+    },
+    {
+      "operationId": "getSankey",
+      "method": "GET",
+      "path": "/api/aggregations/sankey?other=%20&excluded_category_ids=%zz",
+      "status": 400,
+      "response": {
+        "ok": false,
+        "error": {
+          "code": "VALIDATION_ERROR",
+          "message": "excluded_category_ids contains invalid value: %zz"
+        }
+      }
+    },
+    {
+      "operationId": "getSankey",
+      "method": "GET",
+      "path": "/api/aggregations/sankey",
+      "status": 200,
+      "response": {
+        "ok": true,
+        "data": {
+          "data": {
+            "nodes": [
+              {
+                "id": "__income__",
+                "label": "__income__",
+                "value": 2500
+              },
+              {
+                "id": "__spending__",
+                "label": "__spending__",
+                "value": 485.1
+              },
+              {
+                "id": "cat:2",
+                "label": "Food",
+                "value": 284.1
+              },
+              {
+                "id": "cat:3",
+                "label": "Home",
+                "value": 201
+              },
+              {
+                "id": "__savings__",
+                "label": "__savings__",
+                "value": 2014.9
+              }
+            ],
+            "links": [
+              {
+                "source": "__income__",
+                "target": "__spending__",
+                "value": 485.1
+              },
+              {
+                "source": "__spending__",
+                "target": "cat:2",
+                "value": 284.1
+              },
+              {
+                "source": "__spending__",
+                "target": "cat:3",
+                "value": 201
+              },
+              {
+                "source": "__income__",
+                "target": "__savings__",
+                "value": 2014.9
+              }
+            ],
+            "year": 2026,
+            "unconverted_count": 1,
+            "unconverted_currencies": [
+              "CHF"
+            ]
+          },
+          "meta": {
+            "computedAt": "2026-06-15T09:00:00.000Z",
+            "source": "live"
+          }
+        }
+      }
+    },
+    {
+      "operationId": "getRecipientPivot",
+      "method": "GET",
+      "path": "/api/aggregations/recipient-pivot?bucket=yearly",
+      "status": 200,
+      "response": {
+        "ok": true,
+        "data": {
+          "data": {
+            "recipientPivot": {
+              "2025": [
+                {
+                  "recipientId": 1,
+                  "name": "Grocer",
+                  "total": 13.01,
+                  "transactionCount": 1
+                },
+                {
+                  "recipientId": 2,
+                  "name": "Power Co",
+                  "total": 100,
+                  "transactionCount": 1
+                }
+              ],
+              "2026": [
+                {
+                  "recipientId": 2,
+                  "name": "Power Co",
+                  "total": 162.3,
+                  "transactionCount": 2
+                },
+                {
+                  "recipientId": 1,
+                  "name": "Grocer",
+                  "total": 284.1,
+                  "transactionCount": 5
+                }
+              ]
+            },
+            "conversion": {
+              "usedHistoricalFallback": true,
+              "affectedCurrencies": [
+                "GBP"
+              ],
+              "unconvertedCount": 1,
+              "unconvertedCurrencies": [
+                "CHF"
+              ]
+            }
+          },
+          "meta": {
+            "computedAt": "2026-06-15T09:00:00.000Z",
+            "source": "live"
+          }
+        }
+      }
+    },
+    {
+      "operationId": "getMonthlySummary",
+      "method": "GET",
+      "path": "/api/aggregations/monthly-summary?start_date=2026-02-01&end_date=2026-04-30",
+      "status": 200,
+      "response": {
+        "ok": true,
+        "data": {
+          "data": {
+            "months": [
+              {
+                "month": 2,
+                "year": 2026,
+                "period_start": "2026-02-01",
+                "period_end": "2026-02-28",
+                "total_spending": -167.4,
+                "total_income": 0,
+                "net_amount": -167.4,
+                "transaction_count": 3
+              },
+              {
+                "month": 3,
+                "year": 2026,
+                "period_start": "2026-03-01",
+                "period_end": "2026-03-31",
+                "total_spending": 0,
+                "total_income": 0,
+                "net_amount": 0,
+                "transaction_count": 0
+              },
+              {
+                "month": 4,
+                "year": 2026,
+                "period_start": "2026-04-01",
+                "period_end": "2026-04-30",
+                "total_spending": -54,
+                "total_income": 0,
+                "net_amount": -54,
+                "transaction_count": 1
+              }
+            ],
+            "summary": {
+              "total_spending": -221.4,
+              "total_income": 0,
+              "net_amount": -221.4,
+              "transaction_count": 4,
+              "period_start": "2026-02-01",
+              "period_end": "2026-04-30"
+            },
+            "unconverted_count": 1,
+            "unconverted_currencies": [
+              "CHF"
+            ]
+          },
+          "meta": {
+            "computedAt": "2026-06-15T09:00:00.000Z",
+            "source": "live"
+          }
+        }
+      }
+    },
+    {
+      "operationId": "getTagPivot",
+      "method": "GET",
+      "path": "/api/aggregations/tag-pivot?tag_ids=1&currency=USD",
+      "status": 200,
+      "response": {
+        "ok": true,
+        "data": {
+          "data": {
+            "tagPivot": {
+              "2025-11": [
+                {
+                  "tagId": 1,
+                  "slug": "holiday",
+                  "total": 27.68,
+                  "transactionCount": 1
+                }
+              ],
+              "2026-02": [
+                {
+                  "tagId": 1,
+                  "slug": "holiday",
+                  "total": 117.02,
+                  "transactionCount": 1
+                }
+              ],
+              "2026-05": [
+                {
+                  "tagId": 1,
+                  "slug": "holiday",
+                  "total": 138.3,
+                  "transactionCount": 1
+                }
+              ]
+            },
+            "conversion": {
+              "usedHistoricalFallback": false,
+              "affectedCurrencies": [],
+              "unconvertedCount": 0,
+              "unconvertedCurrencies": []
+            }
+          },
+          "meta": {
+            "computedAt": "2026-06-15T09:00:00.000Z",
+            "source": "live"
+          }
+        }
+      }
+    },
+    {
+      "operationId": "getSankey",
+      "method": "GET",
+      "path": "/api/aggregations/sankey?excluded_category_ids=2.7",
+      "status": 400,
+      "response": {
+        "ok": false,
+        "error": {
+          "code": "VALIDATION_ERROR",
+          "message": "excluded_category_ids contains invalid value: 2.7"
+        }
+      }
+    },
+    {
+      "operationId": "getSankey",
+      "method": "GET",
+      "path": "/api/aggregations/sankey",
+      "status": 200,
+      "response": {
+        "ok": true,
+        "data": {
+          "data": {
+            "nodes": [
+              {
+                "id": "__income__",
+                "label": "__income__",
+                "value": 2500
+              },
+              {
+                "id": "__spending__",
+                "label": "__spending__",
+                "value": 485.1
+              },
+              {
+                "id": "cat:2",
+                "label": "Food",
+                "value": 284.1
+              },
+              {
+                "id": "cat:3",
+                "label": "Home",
+                "value": 201
+              },
+              {
+                "id": "__savings__",
+                "label": "__savings__",
+                "value": 2014.9
+              }
+            ],
+            "links": [
+              {
+                "source": "__income__",
+                "target": "__spending__",
+                "value": 485.1
+              },
+              {
+                "source": "__spending__",
+                "target": "cat:2",
+                "value": 284.1
+              },
+              {
+                "source": "__spending__",
+                "target": "cat:3",
+                "value": 201
+              },
+              {
+                "source": "__income__",
+                "target": "__savings__",
+                "value": 2014.9
+              }
+            ],
+            "year": 2026,
+            "unconverted_count": 1,
+            "unconverted_currencies": [
+              "CHF"
+            ]
+          },
+          "meta": {
+            "computedAt": "2026-06-15T09:00:00.000Z",
+            "source": "live"
+          }
+        }
+      }
+    },
+    {
+      "operationId": "getSankey",
+      "method": "GET",
+      "path": "/api/aggregations/sankey",
+      "status": 200,
+      "response": {
+        "ok": true,
+        "data": {
+          "data": {
+            "nodes": [
+              {
+                "id": "__income__",
+                "label": "__income__",
+                "value": 2500
+              },
+              {
+                "id": "__spending__",
+                "label": "__spending__",
+                "value": 485.1
+              },
+              {
+                "id": "cat:2",
+                "label": "Food",
+                "value": 284.1
+              },
+              {
+                "id": "cat:3",
+                "label": "Home",
+                "value": 201
+              },
+              {
+                "id": "__savings__",
+                "label": "__savings__",
+                "value": 2014.9
+              }
+            ],
+            "links": [
+              {
+                "source": "__income__",
+                "target": "__spending__",
+                "value": 485.1
+              },
+              {
+                "source": "__spending__",
+                "target": "cat:2",
+                "value": 284.1
+              },
+              {
+                "source": "__spending__",
+                "target": "cat:3",
+                "value": 201
+              },
+              {
+                "source": "__income__",
+                "target": "__savings__",
+                "value": 2014.9
+              }
+            ],
+            "year": 2026,
+            "unconverted_count": 1,
+            "unconverted_currencies": [
+              "CHF"
+            ]
+          },
+          "meta": {
+            "computedAt": "2026-06-15T09:00:00.000Z",
+            "source": "live"
+          }
+        }
+      }
+    },
+    {
+      "operationId": "getRecipientInsights",
+      "method": "GET",
+      "path": "/api/aggregations/recipient-insights?currency=USD&excluded_category_ids=3",
+      "status": 200,
+      "response": {
+        "ok": true,
+        "data": {
+          "data": {
+            "topMerchants": [
+              {
+                "recipientId": 1,
+                "name": "Grocer",
+                "totalSpend": 591.49,
+                "transactionCount": 6,
+                "firstSeen": "2025-11-24",
+                "lastSeen": "2026-06-20",
+                "avgAmount": 98.58
+              }
+            ],
+            "monthOverMonth": [
+              {
+                "recipientId": 1,
+                "name": "Grocer",
+                "currentSpend": 44.44,
+                "previousSpend": 138.3,
+                "changePercent": -67.9
+              }
+            ],
+            "unconverted_count": 0,
+            "unconverted_currencies": []
+          },
+          "meta": {
+            "computedAt": "2026-06-15T09:00:00.000Z",
+            "source": "live"
+          }
+        }
+      }
+    },
+    {
+      "operationId": "getAverageVsCurrent",
+      "method": "GET",
+      "path": "/api/aggregations/average-vs-current?currency=usd",
+      "status": 200,
+      "response": {
+        "ok": true,
+        "data": {
+          "data": {
+            "past_6_months": {
+              "avg_daily_spending": 5.92,
+              "avg_monthly_spending": 179.57,
+              "months_counted": 6
+            },
+            "current_month": {
+              "daily_data": [
+                {
+                  "date": "2026-06-14",
+                  "spending": 0,
+                  "income": 555.56
+                }
+              ],
+              "total_spending": 0,
+              "days_elapsed": 15,
+              "days_in_month": 30
+            },
+            "comparison": {
+              "projected_monthly_total": 0,
+              "avg_monthly_spending": 179.57,
+              "variance": -179.57,
+              "pace": 0
+            },
+            "unconverted_count": 1,
+            "unconverted_currencies": [
+              "CHF"
+            ]
+          },
+          "meta": {
+            "computedAt": "2026-06-15T09:00:00.000Z",
+            "source": "live"
+          }
+        }
+      }
+    },
+    {
+      "operationId": "getAverageVsCurrent",
+      "method": "GET",
+      "path": "/api/aggregations/average-vs-current?currency=usd",
+      "status": 200,
+      "response": {
+        "ok": true,
+        "data": {
+          "data": {
+            "past_6_months": {
+              "avg_daily_spending": 5.92,
+              "avg_monthly_spending": 179.57,
+              "months_counted": 6
+            },
+            "current_month": {
+              "daily_data": [
+                {
+                  "date": "2026-06-14",
+                  "spending": 0,
+                  "income": 555.56
+                }
+              ],
+              "total_spending": 0,
+              "days_elapsed": 15,
+              "days_in_month": 30
+            },
+            "comparison": {
+              "projected_monthly_total": 0,
+              "avg_monthly_spending": 179.57,
+              "variance": -179.57,
+              "pace": 0
+            },
+            "unconverted_count": 1,
+            "unconverted_currencies": [
+              "CHF"
+            ]
+          },
+          "meta": {
+            "computedAt": "2026-06-15T09:00:00.000Z",
+            "source": "live"
+          }
+        }
+      }
+    },
+    {
+      "operationId": "getRecipientPivot",
+      "method": "GET",
+      "path": "/api/aggregations/recipient-pivot",
+      "status": 200,
+      "response": {
+        "ok": true,
+        "data": {
+          "data": {
+            "recipientPivot": {
+              "2025-11": [
+                {
+                  "recipientId": 1,
+                  "name": "Grocer",
+                  "total": 13.01,
+                  "transactionCount": 1
+                }
+              ],
+              "2026-02": [
+                {
+                  "recipientId": 2,
+                  "name": "Power Co",
+                  "total": 42.3,
+                  "transactionCount": 1
+                },
+                {
+                  "recipientId": 1,
+                  "name": "Grocer",
+                  "total": 125.1,
+                  "transactionCount": 2
+                }
+              ],
+              "2026-04": [
+                {
+                  "recipientId": 1,
+                  "name": "Grocer",
+                  "total": 54,
+                  "transactionCount": 1
+                }
+              ],
+              "2026-05": [
+                {
+                  "recipientId": 1,
+                  "name": "Grocer",
+                  "total": 65,
+                  "transactionCount": 1
+                },
+                {
+                  "recipientId": 2,
+                  "name": "Power Co",
+                  "total": 120,
+                  "transactionCount": 1
+                }
+              ],
+              "2026-06": [
+                {
+                  "recipientId": 1,
+                  "name": "Grocer",
+                  "total": 40,
+                  "transactionCount": 1
+                }
+              ],
+              "2025-12": [
+                {
+                  "recipientId": 2,
+                  "name": "Power Co",
+                  "total": 100,
+                  "transactionCount": 1
+                }
+              ]
+            },
+            "conversion": {
+              "usedHistoricalFallback": true,
+              "affectedCurrencies": [
+                "GBP"
+              ],
+              "unconvertedCount": 1,
+              "unconvertedCurrencies": [
+                "CHF"
+              ]
+            }
+          },
+          "meta": {
+            "computedAt": "2026-06-15T09:00:00.000Z",
+            "source": "live"
+          }
+        }
+      }
+    },
+    {
+      "operationId": "getTagPivot",
+      "method": "GET",
+      "path": "/api/aggregations/tag-pivot?all_tags=1",
+      "status": 400,
+      "response": {
+        "ok": false,
+        "error": {
+          "code": "VALIDATION_ERROR",
+          "message": "Use \"all\"; the \"all_tags\" query parameter is no longer supported"
+        }
+      }
+    },
+    {
+      "operationId": "getMonthlySummary",
+      "method": "GET",
+      "path": "/api/aggregations/monthly-summary?excluded_recipient_ids=1&excluded_category_ids=2,3",
+      "status": 400,
+      "response": {
+        "ok": false,
+        "error": {
+          "code": "VALIDATION_ERROR",
+          "message": "excluded_category_ids contains invalid value: 2,3"
+        }
+      }
+    },
+    {
+      "operationId": "getRecipientInsights",
+      "method": "GET",
+      "path": "/api/aggregations/recipient-insights?currency=USD&excluded_category_ids=3",
+      "status": 200,
+      "response": {
+        "ok": true,
+        "data": {
+          "data": {
+            "topMerchants": [
+              {
+                "recipientId": 1,
+                "name": "Grocer",
+                "totalSpend": 591.49,
+                "transactionCount": 6,
+                "firstSeen": "2025-11-24",
+                "lastSeen": "2026-06-20",
+                "avgAmount": 98.58
+              }
+            ],
+            "monthOverMonth": [
+              {
+                "recipientId": 1,
+                "name": "Grocer",
+                "currentSpend": 44.44,
+                "previousSpend": 138.3,
+                "changePercent": -67.9
+              }
+            ],
+            "unconverted_count": 0,
+            "unconverted_currencies": []
+          },
+          "meta": {
+            "computedAt": "2026-06-15T09:00:00.000Z",
+            "source": "live"
+          }
+        }
+      }
+    },
+    {
+      "operationId": "getSankey",
+      "method": "GET",
+      "path": "/api/aggregations/sankey?currency=USD&currency=USD",
+      "status": 200,
+      "response": {
+        "ok": true,
+        "data": {
+          "data": {
+            "nodes": [
+              {
+                "id": "__income__",
+                "label": "__income__",
+                "value": 2500
+              },
+              {
+                "id": "__spending__",
+                "label": "__spending__",
+                "value": 485.1
+              },
+              {
+                "id": "cat:2",
+                "label": "Food",
+                "value": 284.1
+              },
+              {
+                "id": "cat:3",
+                "label": "Home",
+                "value": 201
+              },
+              {
+                "id": "__savings__",
+                "label": "__savings__",
+                "value": 2014.9
+              }
+            ],
+            "links": [
+              {
+                "source": "__income__",
+                "target": "__spending__",
+                "value": 485.1
+              },
+              {
+                "source": "__spending__",
+                "target": "cat:2",
+                "value": 284.1
+              },
+              {
+                "source": "__spending__",
+                "target": "cat:3",
+                "value": 201
+              },
+              {
+                "source": "__income__",
+                "target": "__savings__",
+                "value": 2014.9
+              }
+            ],
+            "year": 2026,
+            "unconverted_count": 1,
+            "unconverted_currencies": [
+              "CHF"
+            ]
+          },
+          "meta": {
+            "computedAt": "2026-06-15T09:00:00.000Z",
+            "source": "live"
+          }
+        }
+      }
+    },
+    {
+      "operationId": "getCategoryPivot",
+      "method": "GET",
+      "path": "/api/aggregations/category-pivot?excluded_recipient_ids=1&excluded_category_ids=2",
+      "status": 200,
+      "response": {
+        "ok": true,
+        "data": {
+          "data": {
+            "categoryPivot": {
+              "2025-12": [
+                {
+                  "categoryId": 3,
+                  "categoryName": "Home",
+                  "categoryPathIds": [
+                    3
+                  ],
+                  "categoryPathSegments": [
+                    "Home"
+                  ],
+                  "total": -100,
+                  "income": 0,
+                  "expense": -100,
+                  "transactionCount": 1
+                }
+              ],
+              "2026-01": [
+                {
+                  "categoryId": 1,
+                  "categoryName": "Income",
+                  "categoryPathIds": [
+                    1
+                  ],
+                  "categoryPathSegments": [
+                    "Income"
+                  ],
+                  "total": 2000,
+                  "income": 2000,
+                  "expense": 0,
+                  "transactionCount": 1
+                }
+              ],
+              "2026-02": [
+                {
+                  "categoryId": 3,
+                  "categoryName": "Home",
+                  "categoryPathIds": [
+                    3
+                  ],
+                  "categoryPathSegments": [
+                    "Home"
+                  ],
+                  "total": -42.3,
+                  "income": 0,
+                  "expense": -42.3,
+                  "transactionCount": 1
+                }
+              ],
+              "2026-05": [
+                {
+                  "categoryId": 3,
+                  "categoryName": "Home",
+                  "categoryPathIds": [
+                    3
+                  ],
+                  "categoryPathSegments": [
+                    "Home"
+                  ],
+                  "total": -120,
+                  "income": 0,
+                  "expense": -120,
+                  "transactionCount": 1
+                }
+              ],
+              "2026-06": [
+                {
+                  "categoryId": 1,
+                  "categoryName": "Income",
+                  "categoryPathIds": [
+                    1
+                  ],
+                  "categoryPathSegments": [
+                    "Income"
+                  ],
+                  "total": 500,
+                  "income": 500,
+                  "expense": 0,
+                  "transactionCount": 1
+                }
+              ]
+            },
+            "unconverted_count": 1,
+            "unconverted_currencies": [
+              "CHF"
+            ]
+          },
+          "meta": {
+            "computedAt": "2026-06-15T09:00:00.000Z",
+            "source": "live"
+          }
+        }
+      }
+    },
+    {
+      "operationId": "getMonthlySummary",
+      "method": "GET",
+      "path": "/api/aggregations/monthly-summary?currency=USD&start_date=2025-03-09&excluded_recipient_ids=17",
+      "status": 200,
+      "response": {
+        "ok": true,
+        "data": {
+          "data": {
+            "months": [
+              {
+                "month": 3,
+                "year": 2025,
+                "period_start": "2025-03-01",
+                "period_end": "2025-03-31",
+                "total_spending": 0,
+                "total_income": 0,
+                "net_amount": 0,
+                "transaction_count": 0
+              },
+              {
+                "month": 4,
+                "year": 2025,
+                "period_start": "2025-04-01",
+                "period_end": "2025-04-30",
+                "total_spending": 0,
+                "total_income": 0,
+                "net_amount": 0,
+                "transaction_count": 0
+              },
+              {
+                "month": 5,
+                "year": 2025,
+                "period_start": "2025-05-01",
+                "period_end": "2025-05-31",
+                "total_spending": 0,
+                "total_income": 0,
+                "net_amount": 0,
+                "transaction_count": 0
+              },
+              {
+                "month": 6,
+                "year": 2025,
+                "period_start": "2025-06-01",
+                "period_end": "2025-06-30",
+                "total_spending": 0,
+                "total_income": 0,
+                "net_amount": 0,
+                "transaction_count": 0
+              },
+              {
+                "month": 7,
+                "year": 2025,
+                "period_start": "2025-07-01",
+                "period_end": "2025-07-31",
+                "total_spending": 0,
+                "total_income": 0,
+                "net_amount": 0,
+                "transaction_count": 0
+              },
+              {
+                "month": 8,
+                "year": 2025,
+                "period_start": "2025-08-01",
+                "period_end": "2025-08-31",
+                "total_spending": 0,
+                "total_income": 0,
+                "net_amount": 0,
+                "transaction_count": 0
+              },
+              {
+                "month": 9,
+                "year": 2025,
+                "period_start": "2025-09-01",
+                "period_end": "2025-09-30",
+                "total_spending": 0,
+                "total_income": 0,
+                "net_amount": 0,
+                "transaction_count": 0
+              },
+              {
+                "month": 10,
+                "year": 2025,
+                "period_start": "2025-10-01",
+                "period_end": "2025-10-31",
+                "total_spending": 0,
+                "total_income": 0,
+                "net_amount": 0,
+                "transaction_count": 0
+              },
+              {
+                "month": 11,
+                "year": 2025,
+                "period_start": "2025-11-01",
+                "period_end": "2025-11-30",
+                "total_spending": -27.68,
+                "total_income": 0,
+                "net_amount": -27.68,
+                "transaction_count": 1
+              },
+              {
+                "month": 12,
+                "year": 2025,
+                "period_start": "2025-12-01",
+                "period_end": "2025-12-31",
+                "total_spending": -212.77,
+                "total_income": 0,
+                "net_amount": -212.77,
+                "transaction_count": 1
+              },
+              {
+                "month": 1,
+                "year": 2026,
+                "period_start": "2026-01-01",
+                "period_end": "2026-01-31",
+                "total_spending": 0,
+                "total_income": 4255.32,
+                "net_amount": 4255.32,
+                "transaction_count": 1
+              },
+              {
+                "month": 2,
+                "year": 2026,
+                "period_start": "2026-02-01",
+                "period_end": "2026-02-28",
+                "total_spending": -356.17,
+                "total_income": 0,
+                "net_amount": -356.17,
+                "transaction_count": 3
+              },
+              {
+                "month": 3,
+                "year": 2026,
+                "period_start": "2026-03-01",
+                "period_end": "2026-03-31",
+                "total_spending": 0,
+                "total_income": 0,
+                "net_amount": 0,
+                "transaction_count": 0
+              },
+              {
+                "month": 4,
+                "year": 2026,
+                "period_start": "2026-04-01",
+                "period_end": "2026-04-30",
+                "total_spending": -114.89,
+                "total_income": 0,
+                "net_amount": -114.89,
+                "transaction_count": 1
+              },
+              {
+                "month": 5,
+                "year": 2026,
+                "period_start": "2026-05-01",
+                "period_end": "2026-05-31",
+                "total_spending": -393.62,
+                "total_income": 0,
+                "net_amount": -393.62,
+                "transaction_count": 2
+              },
+              {
+                "month": 6,
+                "year": 2026,
+                "period_start": "2026-06-01",
+                "period_end": "2026-06-30",
+                "total_spending": -44.44,
+                "total_income": 555.56,
+                "net_amount": 511.12,
+                "transaction_count": 2
+              }
+            ],
+            "summary": {
+              "total_spending": -1149.57,
+              "total_income": 4810.88,
+              "net_amount": 3661.31,
+              "transaction_count": 11,
+              "period_start": "2025-03-01",
+              "period_end": "2026-06-30"
+            },
+            "unconverted_count": 1,
+            "unconverted_currencies": [
+              "CHF"
+            ]
+          },
+          "meta": {
+            "computedAt": "2026-06-15T09:00:00.000Z",
+            "source": "live"
+          }
+        }
+      }
+    },
+    {
+      "operationId": "getSankey",
+      "method": "GET",
+      "path": "/api/aggregations/sankey",
+      "status": 200,
+      "response": {
+        "ok": true,
+        "data": {
+          "data": {
+            "nodes": [
+              {
+                "id": "__income__",
+                "label": "__income__",
+                "value": 2500
+              },
+              {
+                "id": "__spending__",
+                "label": "__spending__",
+                "value": 485.1
+              },
+              {
+                "id": "cat:2",
+                "label": "Food",
+                "value": 284.1
+              },
+              {
+                "id": "cat:3",
+                "label": "Home",
+                "value": 201
+              },
+              {
+                "id": "__savings__",
+                "label": "__savings__",
+                "value": 2014.9
+              }
+            ],
+            "links": [
+              {
+                "source": "__income__",
+                "target": "__spending__",
+                "value": 485.1
+              },
+              {
+                "source": "__spending__",
+                "target": "cat:2",
+                "value": 284.1
+              },
+              {
+                "source": "__spending__",
+                "target": "cat:3",
+                "value": 201
+              },
+              {
+                "source": "__income__",
+                "target": "__savings__",
+                "value": 2014.9
+              }
+            ],
+            "year": 2026,
+            "unconverted_count": 1,
+            "unconverted_currencies": [
+              "CHF"
+            ]
+          },
+          "meta": {
+            "computedAt": "2026-06-15T09:00:00.000Z",
+            "source": "live"
+          }
+        }
+      }
+    },
+    {
+      "operationId": "getTagPivot",
+      "method": "GET",
+      "path": "/api/aggregations/tag-pivot?tag_ids=6",
+      "status": 200,
+      "response": {
+        "ok": true,
+        "data": {
+          "data": {
+            "tagPivot": {},
+            "conversion": {
+              "usedHistoricalFallback": false,
+              "affectedCurrencies": [],
+              "unconvertedCount": 0,
+              "unconvertedCurrencies": []
+            }
+          },
+          "meta": {
+            "computedAt": "2026-06-15T09:00:00.000Z",
+            "source": "live"
+          }
+        }
+      }
+    },
+    {
+      "operationId": "getAverageVsCurrent",
+      "method": "GET",
+      "path": "/api/aggregations/average-vs-current",
+      "status": 200,
+      "response": {
+        "ok": true,
+        "data": {
+          "data": {
+            "past_6_months": {
+              "avg_daily_spending": 2.78,
+              "avg_monthly_spending": 84.4,
+              "months_counted": 6
+            },
+            "current_month": {
+              "daily_data": [
+                {
+                  "date": "2026-06-14",
+                  "spending": 0,
+                  "income": 500
+                }
+              ],
+              "total_spending": 0,
+              "days_elapsed": 15,
+              "days_in_month": 30
+            },
+            "comparison": {
+              "projected_monthly_total": 0,
+              "avg_monthly_spending": 84.4,
+              "variance": -84.4,
+              "pace": 0
+            },
+            "unconverted_count": 1,
+            "unconverted_currencies": [
+              "CHF"
+            ]
+          },
+          "meta": {
+            "computedAt": "2026-06-15T09:00:00.000Z",
+            "source": "live"
+          }
+        }
+      }
+    },
+    {
+      "operationId": "getTagPivot",
+      "method": "GET",
+      "path": "/api/aggregations/tag-pivot?tag_ids=-1&all=null&tag_ids=%74rue",
+      "status": 400,
+      "response": {
+        "ok": false,
+        "error": {
+          "code": "VALIDATION_ERROR",
+          "message": "tag_ids contains invalid value: -1"
+        }
+      }
+    },
+    {
+      "operationId": "getRecipientInsights",
+      "method": "GET",
+      "path": "/api/aggregations/recipient-insights",
+      "status": 200,
+      "response": {
+        "ok": true,
+        "data": {
+          "data": {
+            "topMerchants": [
+              {
+                "recipientId": 1,
+                "name": "Grocer",
+                "totalSpend": 297.11,
+                "transactionCount": 6,
+                "firstSeen": "2025-11-24",
+                "lastSeen": "2026-06-20",
+                "avgAmount": 49.52
+              },
+              {
+                "recipientId": 2,
+                "name": "Power Co",
+                "totalSpend": 262.3,
+                "transactionCount": 3,
+                "firstSeen": "2025-12-05",
+                "lastSeen": "2026-05-28",
+                "avgAmount": 87.43
+              }
+            ],
+            "monthOverMonth": [
+              {
+                "recipientId": 1,
+                "name": "Grocer",
+                "currentSpend": 40,
+                "previousSpend": 65,
+                "changePercent": -38.5
+              }
+            ],
+            "unconverted_count": 1,
+            "unconverted_currencies": [
+              "CHF"
+            ]
+          },
+          "meta": {
+            "computedAt": "2026-06-15T09:00:00.000Z",
+            "source": "live"
+          }
+        }
+      }
+    },
+    {
+      "operationId": "getRecipientPivot",
+      "method": "GET",
+      "path": "/api/aggregations/recipient-pivot",
+      "status": 200,
+      "response": {
+        "ok": true,
+        "data": {
+          "data": {
+            "recipientPivot": {
+              "2025-11": [
+                {
+                  "recipientId": 1,
+                  "name": "Grocer",
+                  "total": 13.01,
+                  "transactionCount": 1
+                }
+              ],
+              "2026-02": [
+                {
+                  "recipientId": 2,
+                  "name": "Power Co",
+                  "total": 42.3,
+                  "transactionCount": 1
+                },
+                {
+                  "recipientId": 1,
+                  "name": "Grocer",
+                  "total": 125.1,
+                  "transactionCount": 2
+                }
+              ],
+              "2026-04": [
+                {
+                  "recipientId": 1,
+                  "name": "Grocer",
+                  "total": 54,
+                  "transactionCount": 1
+                }
+              ],
+              "2026-05": [
+                {
+                  "recipientId": 1,
+                  "name": "Grocer",
+                  "total": 65,
+                  "transactionCount": 1
+                },
+                {
+                  "recipientId": 2,
+                  "name": "Power Co",
+                  "total": 120,
+                  "transactionCount": 1
+                }
+              ],
+              "2026-06": [
+                {
+                  "recipientId": 1,
+                  "name": "Grocer",
+                  "total": 40,
+                  "transactionCount": 1
+                }
+              ],
+              "2025-12": [
+                {
+                  "recipientId": 2,
+                  "name": "Power Co",
+                  "total": 100,
+                  "transactionCount": 1
+                }
+              ]
+            },
+            "conversion": {
+              "usedHistoricalFallback": true,
+              "affectedCurrencies": [
+                "GBP"
+              ],
+              "unconvertedCount": 1,
+              "unconvertedCurrencies": [
+                "CHF"
+              ]
+            }
+          },
+          "meta": {
+            "computedAt": "2026-06-15T09:00:00.000Z",
+            "source": "live"
+          }
+        }
+      }
+    },
+    {
+      "operationId": "getRecipientPivot",
+      "method": "GET",
+      "path": "/api/aggregations/recipient-pivot?bucket=yearly",
+      "status": 200,
+      "response": {
+        "ok": true,
+        "data": {
+          "data": {
+            "recipientPivot": {
+              "2025": [
+                {
+                  "recipientId": 1,
+                  "name": "Grocer",
+                  "total": 13.01,
+                  "transactionCount": 1
+                },
+                {
+                  "recipientId": 2,
+                  "name": "Power Co",
+                  "total": 100,
+                  "transactionCount": 1
+                }
+              ],
+              "2026": [
+                {
+                  "recipientId": 2,
+                  "name": "Power Co",
+                  "total": 162.3,
+                  "transactionCount": 2
+                },
+                {
+                  "recipientId": 1,
+                  "name": "Grocer",
+                  "total": 284.1,
+                  "transactionCount": 5
+                }
+              ]
+            },
+            "conversion": {
+              "usedHistoricalFallback": true,
+              "affectedCurrencies": [
+                "GBP"
+              ],
+              "unconvertedCount": 1,
+              "unconvertedCurrencies": [
+                "CHF"
+              ]
+            }
+          },
+          "meta": {
+            "computedAt": "2026-06-15T09:00:00.000Z",
+            "source": "live"
+          }
+        }
+      }
+    },
+    {
+      "operationId": "getMonthlySummary",
+      "method": "GET",
+      "path": "/api/aggregations/monthly-summary",
+      "status": 200,
+      "response": {
+        "ok": true,
+        "data": {
+          "data": {
+            "months": [
+              {
+                "month": 1,
+                "year": 2026,
+                "period_start": "2026-01-01",
+                "period_end": "2026-01-31",
+                "total_spending": 0,
+                "total_income": 2000,
+                "net_amount": 2000,
+                "transaction_count": 1
+              },
+              {
+                "month": 2,
+                "year": 2026,
+                "period_start": "2026-02-01",
+                "period_end": "2026-02-28",
+                "total_spending": -167.4,
+                "total_income": 0,
+                "net_amount": -167.4,
+                "transaction_count": 3
+              },
+              {
+                "month": 3,
+                "year": 2026,
+                "period_start": "2026-03-01",
+                "period_end": "2026-03-31",
+                "total_spending": 0,
+                "total_income": 0,
+                "net_amount": 0,
+                "transaction_count": 0
+              },
+              {
+                "month": 4,
+                "year": 2026,
+                "period_start": "2026-04-01",
+                "period_end": "2026-04-30",
+                "total_spending": -54,
+                "total_income": 0,
+                "net_amount": -54,
+                "transaction_count": 1
+              },
+              {
+                "month": 5,
+                "year": 2026,
+                "period_start": "2026-05-01",
+                "period_end": "2026-05-31",
+                "total_spending": -185,
+                "total_income": 0,
+                "net_amount": -185,
+                "transaction_count": 2
+              },
+              {
+                "month": 6,
+                "year": 2026,
+                "period_start": "2026-06-01",
+                "period_end": "2026-06-30",
+                "total_spending": -40,
+                "total_income": 500,
+                "net_amount": 460,
+                "transaction_count": 2
+              }
+            ],
+            "summary": {
+              "total_spending": -446.4,
+              "total_income": 2500,
+              "net_amount": 2053.6,
+              "transaction_count": 9,
+              "period_start": "2026-01-01",
+              "period_end": "2026-06-30"
+            },
+            "unconverted_count": 1,
+            "unconverted_currencies": [
+              "CHF"
+            ]
+          },
+          "meta": {
+            "computedAt": "2026-06-15T09:00:00.000Z",
+            "source": "mv"
+          }
+        }
+      }
+    },
+    {
+      "operationId": "getMonthlySummary",
+      "method": "GET",
+      "path": "/api/aggregations/monthly-summary?start_date=2026-05-01&end_date=2026-02-01",
+      "status": 400,
+      "response": {
+        "ok": false,
+        "error": {
+          "code": "VALIDATION_ERROR",
+          "message": "start_date must not be after end_date"
+        }
+      }
+    },
+    {
+      "operationId": "getRecipientInsights",
+      "method": "GET",
+      "path": "/api/aggregations/recipient-insights?currency=USD&excluded_category_ids=3",
+      "status": 200,
+      "response": {
+        "ok": true,
+        "data": {
+          "data": {
+            "topMerchants": [
+              {
+                "recipientId": 1,
+                "name": "Grocer",
+                "totalSpend": 591.49,
+                "transactionCount": 6,
+                "firstSeen": "2025-11-24",
+                "lastSeen": "2026-06-20",
+                "avgAmount": 98.58
+              }
+            ],
+            "monthOverMonth": [
+              {
+                "recipientId": 1,
+                "name": "Grocer",
+                "currentSpend": 44.44,
+                "previousSpend": 138.3,
+                "changePercent": -67.9
+              }
+            ],
+            "unconverted_count": 0,
+            "unconverted_currencies": []
+          },
+          "meta": {
+            "computedAt": "2026-06-15T09:00:00.000Z",
+            "source": "live"
+          }
+        }
+      }
+    },
+    {
+      "operationId": "getMonthlySummary",
+      "method": "GET",
+      "path": "/api/aggregations/monthly-summary?start_date=2026-13-01",
+      "status": 400,
+      "response": {
+        "ok": false,
+        "error": {
+          "code": "VALIDATION_ERROR",
+          "message": "start_date is not a valid date"
+        }
+      }
+    },
+    {
+      "operationId": "getMonthlySummary",
+      "method": "GET",
+      "path": "/api/aggregations/monthly-summary?start_date=2026-02-01&end_date=2026-04-30",
+      "status": 200,
+      "response": {
+        "ok": true,
+        "data": {
+          "data": {
+            "months": [
+              {
+                "month": 2,
+                "year": 2026,
+                "period_start": "2026-02-01",
+                "period_end": "2026-02-28",
+                "total_spending": -167.4,
+                "total_income": 0,
+                "net_amount": -167.4,
+                "transaction_count": 3
+              },
+              {
+                "month": 3,
+                "year": 2026,
+                "period_start": "2026-03-01",
+                "period_end": "2026-03-31",
+                "total_spending": 0,
+                "total_income": 0,
+                "net_amount": 0,
+                "transaction_count": 0
+              },
+              {
+                "month": 4,
+                "year": 2026,
+                "period_start": "2026-04-01",
+                "period_end": "2026-04-30",
+                "total_spending": -54,
+                "total_income": 0,
+                "net_amount": -54,
+                "transaction_count": 1
+              }
+            ],
+            "summary": {
+              "total_spending": -221.4,
+              "total_income": 0,
+              "net_amount": -221.4,
+              "transaction_count": 4,
+              "period_start": "2026-02-01",
+              "period_end": "2026-04-30"
+            },
+            "unconverted_count": 1,
+            "unconverted_currencies": [
+              "CHF"
+            ]
+          },
+          "meta": {
+            "computedAt": "2026-06-15T09:00:00.000Z",
+            "source": "live"
+          }
+        }
+      }
+    },
+    {
+      "operationId": "getTagPivot",
+      "method": "GET",
+      "path": "/api/aggregations/tag-pivot?all=true&bucket=yearly",
+      "status": 200,
+      "response": {
+        "ok": true,
+        "data": {
+          "data": {
+            "tagPivot": {
+              "2025": [
+                {
+                  "tagId": 1,
+                  "slug": "holiday",
+                  "total": 13.01,
+                  "transactionCount": 1
+                }
+              ],
+              "2026": [
+                {
+                  "tagId": 2,
+                  "slug": "business",
+                  "total": 110.1,
+                  "transactionCount": 2
+                },
+                {
+                  "tagId": 1,
+                  "slug": "holiday",
+                  "total": 120,
+                  "transactionCount": 2
+                }
+              ]
+            },
+            "conversion": {
+              "usedHistoricalFallback": false,
+              "affectedCurrencies": [],
+              "unconvertedCount": 0,
+              "unconvertedCurrencies": []
+            }
+          },
+          "meta": {
+            "computedAt": "2026-06-15T09:00:00.000Z",
+            "source": "live"
+          }
+        }
+      }
+    },
+    {
+      "operationId": "getMonthlySummary",
+      "method": "GET",
+      "path": "/api/aggregations/monthly-summary",
+      "status": 200,
+      "response": {
+        "ok": true,
+        "data": {
+          "data": {
+            "months": [
+              {
+                "month": 1,
+                "year": 2026,
+                "period_start": "2026-01-01",
+                "period_end": "2026-01-31",
+                "total_spending": 0,
+                "total_income": 2000,
+                "net_amount": 2000,
+                "transaction_count": 1
+              },
+              {
+                "month": 2,
+                "year": 2026,
+                "period_start": "2026-02-01",
+                "period_end": "2026-02-28",
+                "total_spending": -167.4,
+                "total_income": 0,
+                "net_amount": -167.4,
+                "transaction_count": 3
+              },
+              {
+                "month": 3,
+                "year": 2026,
+                "period_start": "2026-03-01",
+                "period_end": "2026-03-31",
+                "total_spending": 0,
+                "total_income": 0,
+                "net_amount": 0,
+                "transaction_count": 0
+              },
+              {
+                "month": 4,
+                "year": 2026,
+                "period_start": "2026-04-01",
+                "period_end": "2026-04-30",
+                "total_spending": -54,
+                "total_income": 0,
+                "net_amount": -54,
+                "transaction_count": 1
+              },
+              {
+                "month": 5,
+                "year": 2026,
+                "period_start": "2026-05-01",
+                "period_end": "2026-05-31",
+                "total_spending": -185,
+                "total_income": 0,
+                "net_amount": -185,
+                "transaction_count": 2
+              },
+              {
+                "month": 6,
+                "year": 2026,
+                "period_start": "2026-06-01",
+                "period_end": "2026-06-30",
+                "total_spending": -40,
+                "total_income": 500,
+                "net_amount": 460,
+                "transaction_count": 2
+              }
+            ],
+            "summary": {
+              "total_spending": -446.4,
+              "total_income": 2500,
+              "net_amount": 2053.6,
+              "transaction_count": 9,
+              "period_start": "2026-01-01",
+              "period_end": "2026-06-30"
+            },
+            "unconverted_count": 1,
+            "unconverted_currencies": [
+              "CHF"
+            ]
+          },
+          "meta": {
+            "computedAt": "2026-06-15T09:00:00.000Z",
+            "source": "mv"
+          }
+        }
+      }
+    },
+    {
+      "operationId": "getMonthlySummary",
+      "method": "GET",
+      "path": "/api/aggregations/monthly-summary?all_time=true",
+      "status": 200,
+      "response": {
+        "ok": true,
+        "data": {
+          "data": {
+            "months": [
+              {
+                "month": 11,
+                "year": 2025,
+                "period_start": "2025-11-01",
+                "period_end": "2025-11-30",
+                "total_spending": -13.01,
+                "total_income": 0,
+                "net_amount": -13.01,
+                "transaction_count": 1
+              },
+              {
+                "month": 12,
+                "year": 2025,
+                "period_start": "2025-12-01",
+                "period_end": "2025-12-31",
+                "total_spending": -100,
+                "total_income": 0,
+                "net_amount": -100,
+                "transaction_count": 1
+              },
+              {
+                "month": 1,
+                "year": 2026,
+                "period_start": "2026-01-01",
+                "period_end": "2026-01-31",
+                "total_spending": 0,
+                "total_income": 2000,
+                "net_amount": 2000,
+                "transaction_count": 1
+              },
+              {
+                "month": 2,
+                "year": 2026,
+                "period_start": "2026-02-01",
+                "period_end": "2026-02-28",
+                "total_spending": -167.4,
+                "total_income": 0,
+                "net_amount": -167.4,
+                "transaction_count": 3
+              },
+              {
+                "month": 3,
+                "year": 2026,
+                "period_start": "2026-03-01",
+                "period_end": "2026-03-31",
+                "total_spending": 0,
+                "total_income": 0,
+                "net_amount": 0,
+                "transaction_count": 0
+              },
+              {
+                "month": 4,
+                "year": 2026,
+                "period_start": "2026-04-01",
+                "period_end": "2026-04-30",
+                "total_spending": -54,
+                "total_income": 0,
+                "net_amount": -54,
+                "transaction_count": 1
+              },
+              {
+                "month": 5,
+                "year": 2026,
+                "period_start": "2026-05-01",
+                "period_end": "2026-05-31",
+                "total_spending": -185,
+                "total_income": 0,
+                "net_amount": -185,
+                "transaction_count": 2
+              },
+              {
+                "month": 6,
+                "year": 2026,
+                "period_start": "2026-06-01",
+                "period_end": "2026-06-30",
+                "total_spending": -40,
+                "total_income": 500,
+                "net_amount": 460,
+                "transaction_count": 2
+              }
+            ],
+            "summary": {
+              "total_spending": -559.41,
+              "total_income": 2500,
+              "net_amount": 1940.59,
+              "transaction_count": 11,
+              "period_start": "2025-11-01",
+              "period_end": "2026-06-30"
+            },
+            "unconverted_count": 1,
+            "unconverted_currencies": [
+              "CHF"
+            ]
+          },
+          "meta": {
+            "computedAt": "2026-06-15T09:00:00.000Z",
+            "source": "live"
+          }
+        }
+      }
+    },
+    {
+      "operationId": "getMonthlySummary",
+      "method": "GET",
+      "path": "/api/aggregations/monthly-summary?excluded_category_ids&excluded_recipient_ids=2&excluded_recipient_ids=2.7",
+      "status": 400,
+      "response": {
+        "ok": false,
+        "error": {
+          "code": "VALIDATION_ERROR",
+          "message": "excluded_recipient_ids contains invalid value: 2.7"
+        }
+      }
+    },
+    {
+      "operationId": "getCategoryPivot",
+      "method": "GET",
+      "path": "/api/aggregations/category-pivot?currency=USD&start_date=2026-02-01",
+      "status": 200,
+      "response": {
+        "ok": true,
+        "data": {
+          "data": {
+            "categoryPivot": {
+              "2026-02": [
+                {
+                  "categoryId": 2,
+                  "categoryName": "Food",
+                  "categoryPathIds": [
+                    2
+                  ],
+                  "categoryPathSegments": [
+                    "Food"
+                  ],
+                  "total": -266.17,
+                  "income": 0,
+                  "expense": -266.17,
+                  "transactionCount": 2
+                },
+                {
+                  "categoryId": 3,
+                  "categoryName": "Home",
+                  "categoryPathIds": [
+                    3
+                  ],
+                  "categoryPathSegments": [
+                    "Home"
+                  ],
+                  "total": -90,
+                  "income": 0,
+                  "expense": -90,
+                  "transactionCount": 1
+                }
+              ],
+              "2026-04": [
+                {
+                  "categoryId": 2,
+                  "categoryName": "Food",
+                  "categoryPathIds": [
+                    2
+                  ],
+                  "categoryPathSegments": [
+                    "Food"
+                  ],
+                  "total": -114.89,
+                  "income": 0,
+                  "expense": -114.89,
+                  "transactionCount": 1
+                }
+              ],
+              "2026-05": [
+                {
+                  "categoryId": 3,
+                  "categoryName": "Home",
+                  "categoryPathIds": [
+                    3
+                  ],
+                  "categoryPathSegments": [
+                    "Home"
+                  ],
+                  "total": -255.32,
+                  "income": 0,
+                  "expense": -255.32,
+                  "transactionCount": 1
+                },
+                {
+                  "categoryId": 2,
+                  "categoryName": "Food",
+                  "categoryPathIds": [
+                    2
+                  ],
+                  "categoryPathSegments": [
+                    "Food"
+                  ],
+                  "total": -138.3,
+                  "income": 0,
+                  "expense": -138.3,
+                  "transactionCount": 1
+                }
+              ],
+              "2026-06": [
+                {
+                  "categoryId": 2,
+                  "categoryName": "Food",
+                  "categoryPathIds": [
+                    2
+                  ],
+                  "categoryPathSegments": [
+                    "Food"
+                  ],
+                  "total": -44.44,
+                  "income": 0,
+                  "expense": -44.44,
+                  "transactionCount": 1
+                },
+                {
+                  "categoryId": 1,
+                  "categoryName": "Income",
+                  "categoryPathIds": [
+                    1
+                  ],
+                  "categoryPathSegments": [
+                    "Income"
+                  ],
+                  "total": 555.56,
+                  "income": 555.56,
+                  "expense": 0,
+                  "transactionCount": 1
+                }
+              ]
+            },
+            "unconverted_count": 1,
+            "unconverted_currencies": [
+              "CHF"
+            ]
+          },
+          "meta": {
+            "computedAt": "2026-06-15T09:00:00.000Z",
+            "source": "live"
+          }
+        }
+      }
+    },
+    {
+      "operationId": "getCategoryPivot",
+      "method": "GET",
+      "path": "/api/aggregations/category-pivot",
+      "status": 200,
+      "response": {
+        "ok": true,
+        "data": {
+          "data": {
+            "categoryPivot": {
+              "2025-11": [
+                {
+                  "categoryId": 2,
+                  "categoryName": "Food",
+                  "categoryPathIds": [
+                    2
+                  ],
+                  "categoryPathSegments": [
+                    "Food"
+                  ],
+                  "total": -13.01,
+                  "income": 0,
+                  "expense": -13.01,
+                  "transactionCount": 1
+                }
+              ],
+              "2025-12": [
+                {
+                  "categoryId": 3,
+                  "categoryName": "Home",
+                  "categoryPathIds": [
+                    3
+                  ],
+                  "categoryPathSegments": [
+                    "Home"
+                  ],
+                  "total": -100,
+                  "income": 0,
+                  "expense": -100,
+                  "transactionCount": 1
+                }
+              ],
+              "2026-01": [
+                {
+                  "categoryId": 1,
+                  "categoryName": "Income",
+                  "categoryPathIds": [
+                    1
+                  ],
+                  "categoryPathSegments": [
+                    "Income"
+                  ],
+                  "total": 2000,
+                  "income": 2000,
+                  "expense": 0,
+                  "transactionCount": 1
+                }
+              ],
+              "2026-02": [
+                {
+                  "categoryId": 2,
+                  "categoryName": "Food",
+                  "categoryPathIds": [
+                    2
+                  ],
+                  "categoryPathSegments": [
+                    "Food"
+                  ],
+                  "total": -125.1,
+                  "income": 0,
+                  "expense": -125.1,
+                  "transactionCount": 2
+                },
+                {
+                  "categoryId": 3,
+                  "categoryName": "Home",
+                  "categoryPathIds": [
+                    3
+                  ],
+                  "categoryPathSegments": [
+                    "Home"
+                  ],
+                  "total": -42.3,
+                  "income": 0,
+                  "expense": -42.3,
+                  "transactionCount": 1
+                }
+              ],
+              "2026-04": [
+                {
+                  "categoryId": 2,
+                  "categoryName": "Food",
+                  "categoryPathIds": [
+                    2
+                  ],
+                  "categoryPathSegments": [
+                    "Food"
+                  ],
+                  "total": -54,
+                  "income": 0,
+                  "expense": -54,
+                  "transactionCount": 1
+                }
+              ],
+              "2026-05": [
+                {
+                  "categoryId": 3,
+                  "categoryName": "Home",
+                  "categoryPathIds": [
+                    3
+                  ],
+                  "categoryPathSegments": [
+                    "Home"
+                  ],
+                  "total": -120,
+                  "income": 0,
+                  "expense": -120,
+                  "transactionCount": 1
+                },
+                {
+                  "categoryId": 2,
+                  "categoryName": "Food",
+                  "categoryPathIds": [
+                    2
+                  ],
+                  "categoryPathSegments": [
+                    "Food"
+                  ],
+                  "total": -65,
+                  "income": 0,
+                  "expense": -65,
+                  "transactionCount": 1
+                }
+              ],
+              "2026-06": [
+                {
+                  "categoryId": 2,
+                  "categoryName": "Food",
+                  "categoryPathIds": [
+                    2
+                  ],
+                  "categoryPathSegments": [
+                    "Food"
+                  ],
+                  "total": -40,
+                  "income": 0,
+                  "expense": -40,
+                  "transactionCount": 1
+                },
+                {
+                  "categoryId": 1,
+                  "categoryName": "Income",
+                  "categoryPathIds": [
+                    1
+                  ],
+                  "categoryPathSegments": [
+                    "Income"
+                  ],
+                  "total": 500,
+                  "income": 500,
+                  "expense": 0,
+                  "transactionCount": 1
+                }
+              ]
+            },
+            "unconverted_count": 1,
+            "unconverted_currencies": [
+              "CHF"
+            ]
+          },
+          "meta": {
+            "computedAt": "2026-06-15T09:00:00.000Z",
+            "source": "live"
+          }
+        }
+      }
+    },
+    {
+      "operationId": "getMonthlySummary",
+      "method": "GET",
+      "path": "/api/aggregations/monthly-summary?excluded_category_ids=abc",
+      "status": 400,
+      "response": {
+        "ok": false,
+        "error": {
+          "code": "VALIDATION_ERROR",
+          "message": "excluded_category_ids contains invalid value: abc"
+        }
+      }
+    },
+    {
+      "operationId": "getSankey",
+      "method": "GET",
+      "path": "/api/aggregations/sankey?year=2030",
+      "status": 200,
+      "response": {
+        "ok": true,
+        "data": {
+          "data": {
+            "nodes": [],
+            "links": [],
+            "year": 2030,
+            "unconverted_count": 0,
+            "unconverted_currencies": []
+          },
+          "meta": {
+            "computedAt": "2026-06-15T09:00:00.000Z",
+            "source": "live"
+          }
+        }
+      }
+    },
+    {
+      "operationId": "getRecipientPivot",
+      "method": "GET",
+      "path": "/api/aggregations/recipient-pivot?recipient_ids=99&excluded_recipient_ids=2",
+      "status": 200,
+      "response": {
+        "ok": true,
+        "data": {
+          "data": {
+            "recipientPivot": {},
+            "conversion": {
+              "usedHistoricalFallback": false,
+              "affectedCurrencies": [],
+              "unconvertedCount": 0,
+              "unconvertedCurrencies": []
+            }
+          },
+          "meta": {
+            "computedAt": "2026-06-15T09:00:00.000Z",
+            "source": "live"
+          }
+        }
+      }
+    },
+    {
+      "operationId": "getRecipientInsights",
+      "method": "GET",
+      "path": "/api/aggregations/recipient-insights",
+      "status": 200,
+      "response": {
+        "ok": true,
+        "data": {
+          "data": {
+            "topMerchants": [
+              {
+                "recipientId": 1,
+                "name": "Grocer",
+                "totalSpend": 297.11,
+                "transactionCount": 6,
+                "firstSeen": "2025-11-24",
+                "lastSeen": "2026-06-20",
+                "avgAmount": 49.52
+              },
+              {
+                "recipientId": 2,
+                "name": "Power Co",
+                "totalSpend": 262.3,
+                "transactionCount": 3,
+                "firstSeen": "2025-12-05",
+                "lastSeen": "2026-05-28",
+                "avgAmount": 87.43
+              }
+            ],
+            "monthOverMonth": [
+              {
+                "recipientId": 1,
+                "name": "Grocer",
+                "currentSpend": 40,
+                "previousSpend": 65,
+                "changePercent": -38.5
+              }
+            ],
+            "unconverted_count": 1,
+            "unconverted_currencies": [
+              "CHF"
+            ]
+          },
+          "meta": {
+            "computedAt": "2026-06-15T09:00:00.000Z",
+            "source": "live"
+          }
+        }
+      }
+    },
+    {
+      "operationId": "getRecipientPivot",
+      "method": "GET",
+      "path": "/api/aggregations/recipient-pivot?recipient_ids=abc",
+      "status": 400,
+      "response": {
+        "ok": false,
+        "error": {
+          "code": "VALIDATION_ERROR",
+          "message": "recipient_ids contains invalid value: abc"
+        }
+      }
+    },
+    {
+      "operationId": "getRecipientInsights",
+      "method": "GET",
+      "path": "/api/aggregations/recipient-insights?currency=USD",
+      "status": 200,
+      "response": {
+        "ok": true,
+        "data": {
+          "data": {
+            "topMerchants": [
+              {
+                "recipientId": 1,
+                "name": "Grocer",
+                "totalSpend": 591.49,
+                "transactionCount": 6,
+                "firstSeen": "2025-11-24",
+                "lastSeen": "2026-06-20",
+                "avgAmount": 98.58
+              },
+              {
+                "recipientId": 2,
+                "name": "Power Co",
+                "totalSpend": 558.09,
+                "transactionCount": 3,
+                "firstSeen": "2025-12-05",
+                "lastSeen": "2026-05-28",
+                "avgAmount": 186.03
+              }
+            ],
+            "monthOverMonth": [
+              {
+                "recipientId": 1,
+                "name": "Grocer",
+                "currentSpend": 44.44,
+                "previousSpend": 138.3,
+                "changePercent": -67.9
+              }
+            ],
+            "unconverted_count": 1,
+            "unconverted_currencies": [
+              "CHF"
+            ]
+          },
+          "meta": {
+            "computedAt": "2026-06-15T09:00:00.000Z",
+            "source": "live"
+          }
+        }
+      }
+    },
+    {
+      "operationId": "getCategoryPivot",
+      "method": "GET",
+      "path": "/api/aggregations/category-pivot?currency=true&start_date=%2B1",
+      "status": 400,
+      "response": {
+        "ok": false,
+        "error": {
+          "code": "VALIDATION_ERROR",
+          "message": "start_date must be in YYYY-MM-DD format"
+        }
+      }
+    },
+    {
+      "operationId": "getRecipientByYear",
+      "method": "GET",
+      "path": "/api/aggregations/recipient-by-year?end_date=2028-04-08&end_date=2025-03-07",
+      "status": 400,
+      "response": {
+        "ok": false,
+        "error": {
+          "code": "VALIDATION_ERROR",
+          "message": "end_date must be in YYYY-MM-DD format"
+        }
+      }
+    },
+    {
+      "operationId": "getMonthlySummary",
+      "method": "GET",
+      "path": "/api/aggregations/monthly-summary",
+      "status": 200,
+      "response": {
+        "ok": true,
+        "data": {
+          "data": {
+            "months": [
+              {
+                "month": 1,
+                "year": 2026,
+                "period_start": "2026-01-01",
+                "period_end": "2026-01-31",
+                "total_spending": 0,
+                "total_income": 2000,
+                "net_amount": 2000,
+                "transaction_count": 1
+              },
+              {
+                "month": 2,
+                "year": 2026,
+                "period_start": "2026-02-01",
+                "period_end": "2026-02-28",
+                "total_spending": -167.4,
+                "total_income": 0,
+                "net_amount": -167.4,
+                "transaction_count": 3
+              },
+              {
+                "month": 3,
+                "year": 2026,
+                "period_start": "2026-03-01",
+                "period_end": "2026-03-31",
+                "total_spending": 0,
+                "total_income": 0,
+                "net_amount": 0,
+                "transaction_count": 0
+              },
+              {
+                "month": 4,
+                "year": 2026,
+                "period_start": "2026-04-01",
+                "period_end": "2026-04-30",
+                "total_spending": -54,
+                "total_income": 0,
+                "net_amount": -54,
+                "transaction_count": 1
+              },
+              {
+                "month": 5,
+                "year": 2026,
+                "period_start": "2026-05-01",
+                "period_end": "2026-05-31",
+                "total_spending": -185,
+                "total_income": 0,
+                "net_amount": -185,
+                "transaction_count": 2
+              },
+              {
+                "month": 6,
+                "year": 2026,
+                "period_start": "2026-06-01",
+                "period_end": "2026-06-30",
+                "total_spending": -40,
+                "total_income": 500,
+                "net_amount": 460,
+                "transaction_count": 2
+              }
+            ],
+            "summary": {
+              "total_spending": -446.4,
+              "total_income": 2500,
+              "net_amount": 2053.6,
+              "transaction_count": 9,
+              "period_start": "2026-01-01",
+              "period_end": "2026-06-30"
+            },
+            "unconverted_count": 1,
+            "unconverted_currencies": [
+              "CHF"
+            ]
+          },
+          "meta": {
+            "computedAt": "2026-06-15T09:00:00.000Z",
+            "source": "mv"
+          }
+        }
+      }
+    },
+    {
+      "operationId": "getSankey",
+      "method": "GET",
+      "path": "/api/aggregations/sankey?year=33&currency=USD",
+      "status": 200,
+      "response": {
+        "ok": true,
+        "data": {
+          "data": {
+            "nodes": [
+              {
+                "id": "__income__",
+                "label": "__income__",
+                "value": 2777.78
+              },
+              {
+                "id": "__spending__",
+                "label": "__spending__",
+                "value": 539
+              },
+              {
+                "id": "cat:2",
+                "label": "Food",
+                "value": 315.67
+              },
+              {
+                "id": "cat:3",
+                "label": "Home",
+                "value": 223.33
+              },
+              {
+                "id": "__savings__",
+                "label": "__savings__",
+                "value": 2238.78
+              }
+            ],
+            "links": [
+              {
+                "source": "__income__",
+                "target": "__spending__",
+                "value": 539
+              },
+              {
+                "source": "__spending__",
+                "target": "cat:2",
+                "value": 315.67
+              },
+              {
+                "source": "__spending__",
+                "target": "cat:3",
+                "value": 223.33
+              },
+              {
+                "source": "__income__",
+                "target": "__savings__",
+                "value": 2238.78
+              }
+            ],
+            "year": 2026,
+            "unconverted_count": 1,
+            "unconverted_currencies": [
+              "CHF"
+            ]
+          },
+          "meta": {
+            "computedAt": "2026-06-15T09:00:00.000Z",
+            "source": "live"
+          }
+        }
+      }
+    },
+    {
+      "operationId": "getMonthlySummary",
+      "method": "GET",
+      "path": "/api/aggregations/monthly-summary?start=2027-12-16",
+      "status": 400,
+      "response": {
+        "ok": false,
+        "error": {
+          "code": "VALIDATION_ERROR",
+          "message": "Use \"start_date\" and \"end_date\"; \"start\" and \"end\" are no longer supported"
+        }
+      }
+    },
+    {
+      "operationId": "getMonthlySummary",
+      "method": "GET",
+      "path": "/api/aggregations/monthly-summary?excluded_category_ids=2,3&end_date=2027-03-10",
+      "status": 400,
+      "response": {
+        "ok": false,
+        "error": {
+          "code": "VALIDATION_ERROR",
+          "message": "excluded_category_ids contains invalid value: 2,3"
+        }
+      }
+    }
+  ]
+}

@@ -1,0 +1,7082 @@
+{
+  "generatedBy": "bun run native:parity",
+  "seed": [
+    "INSERT INTO categories (id, general, detail, name, path_name, legacy_compatible, created_at, updated_at) VALUES\n        (31, 'PENSION', 'PENSION SAVINGS', 'PENSION SAVINGS', 'PENSION SAVINGS', 0, '2025-03-01T09:00:00.000000Z', '2025-03-01T09:00:00.000000Z'),\n        (32, 'GROUP', 'GROUP LIFE INSURANCE', 'GROUP LIFE INSURANCE', 'GROUP LIFE INSURANCE', 0, '2025-03-01T09:00:00.000000Z', '2025-03-01T09:00:00.000000Z'),\n        (33, 'CHARITY', 'CHARITY DONATIONS', 'CHARITY DONATIONS', 'CHARITY DONATIONS', 0, '2025-03-01T09:00:00.000000Z', '2025-03-01T09:00:00.000000Z'),\n        (34, 'DAYCARE', 'DAYCARE', 'DAYCARE', 'DAYCARE', 0, '2025-03-01T09:00:00.000000Z', '2025-03-01T09:00:00.000000Z'),\n        (35, 'ALIMONY', 'ALIMONY', 'ALIMONY', 'ALIMONY', 0, '2025-03-01T09:00:00.000000Z', '2025-03-01T09:00:00.000000Z'),\n        (36, 'VAKBOND', 'VAKBOND', 'VAKBOND', 'VAKBOND', 0, '2025-03-01T09:00:00.000000Z', '2025-03-01T09:00:00.000000Z'),\n        (37, 'MORTGAGE', 'MORTGAGE INTEREST', 'MORTGAGE INTEREST', 'MORTGAGE INTEREST', 0, '2025-03-01T09:00:00.000000Z', '2025-03-01T09:00:00.000000Z'),\n        (38, 'INSURANCE', 'CAR INSURANCE', 'CAR INSURANCE', 'CAR INSURANCE', 0, '2025-03-01T09:00:00.000000Z', '2025-03-01T09:00:00.000000Z'),\n        (39, 'GIFT', 'GIFT', 'GIFT', 'GIFT', 0, '2025-03-01T09:00:00.000000Z', '2025-03-01T09:00:00.000000Z')",
+    "INSERT INTO recipients (id, name, normalized_name, default_category_id, is_active, created_at, updated_at) VALUES\n        (1, 'SHOP', 'shop', NULL, 1, '2025-03-01T09:00:00.000000Z', '2025-03-01T09:00:00.000000Z'),\n        (9, 'INSURANCE CO', 'CO INSURANCE', 32, 1, '2025-03-01T09:00:00.000000Z', '2025-03-01T09:00:00.000000Z')",
+    "INSERT INTO accounts (id, name, currency, type, owner, spendable, is_active, created_at, updated_at, import_identity) VALUES\n        (1, 'Mine', 'EUR', 'checking', 'me', 1, 1, '2025-03-01T09:00:00.000000Z', '2025-03-01T09:00:00.000000Z', '00000000-0000-4000-8000-00000000de01'),\n        (2, 'Theirs', 'EUR', 'checking', 'partner', 1, 1, '2025-03-01T09:00:00.000000Z', '2025-03-01T09:00:00.000000Z', '00000000-0000-4000-8000-00000000de02'),\n        (3, 'Ours', 'EUR', 'savings', 'joint', 1, 1, '2025-03-01T09:00:00.000000Z', '2025-03-01T09:00:00.000000Z', '00000000-0000-4000-8000-00000000de03')",
+    "INSERT INTO transactions (id, date, amount, currency, memo, recipient_id, account_id, category_id, is_active, created_at, updated_at) VALUES\n        (201, '2026-02-05', vision_numeric('-506.84', 18, 4), 'EUR', 'PILLAR 2', 9, 2, 32, 1, '2025-03-01T09:00:00.000000Z', '2025-03-01T09:00:00.000000Z'),\n        (202, '2026-03-05', vision_numeric('-1000.25', 18, 4), 'EUR', 'PILLAR 2 AGAIN', 9, 3, NULL, 1, '2025-03-01T09:00:00.000000Z', '2025-03-01T09:00:00.000000Z'),\n        (203, '2026-01-18', vision_numeric('-300', 18, 4), 'EUR', 'PENSION', 1, 1, 31, 1, '2025-03-01T09:00:00.000000Z', '2025-03-01T09:00:00.000000Z'),\n        (204, '2026-02-15', vision_numeric('-300.75', 18, 4), 'EUR', 'PENSION', 1, 1, 31, 1, '2025-03-01T09:00:00.000000Z', '2025-03-01T09:00:00.000000Z'),\n        (205, '2026-04-01', vision_numeric('-120', 18, 4), 'EUR', 'DONATION', 1, 3, 33, 1, '2025-03-01T09:00:00.000000Z', '2025-03-01T09:00:00.000000Z'),\n        (206, '2026-04-06', vision_numeric('-750', 18, 4), 'EUR', 'DAYCARE', 1, 2, 34, 1, '2025-03-01T09:00:00.000000Z', '2025-03-01T09:00:00.000000Z'),\n        (207, '2026-06-01', vision_numeric('-900', 18, 4), 'EUR', 'ALIMONY', 1, NULL, 35, 1, '2025-03-01T09:00:00.000000Z', '2025-03-01T09:00:00.000000Z'),\n        (208, '2026-06-16', vision_numeric('-25', 18, 4), 'EUR', 'UNION', 1, NULL, 36, 1, '2025-03-01T09:00:00.000000Z', '2025-03-01T09:00:00.000000Z'),\n        (209, '2026-06-27', vision_numeric('-882.66', 18, 4), 'EUR', 'MORTGAGE INTEREST', 1, 1, 37, 1, '2025-03-01T09:00:00.000000Z', '2025-03-01T09:00:00.000000Z'),\n        (210, '2026-04-28', vision_numeric('-45', 18, 4), 'EUR', 'CAR INSURANCE', 1, 1, 38, 1, '2025-03-01T09:00:00.000000Z', '2025-03-01T09:00:00.000000Z'),\n        (211, '2026-05-03', vision_numeric('-60', 18, 4), 'EUR', 'BIRTHDAY GIFT', 1, 1, 39, 1, '2025-03-01T09:00:00.000000Z', '2025-03-01T09:00:00.000000Z'),\n        (212, '2026-06-06', vision_numeric('500', 18, 4), 'EUR', 'PENSION REFUND', 1, 1, 31, 1, '2025-03-01T09:00:00.000000Z', '2025-03-01T09:00:00.000000Z'),\n        (213, '2026-06-04', vision_numeric('-70', 18, 4), 'EUR', 'INACTIVE UNION', 1, 1, 36, 0, '2025-03-01T09:00:00.000000Z', '2025-03-01T09:00:00.000000Z'),\n        (214, '2025-11-11', vision_numeric('-111.11', 18, 4), 'EUR', 'LAST YEAR DONATION', 1, 1, 33, 1, '2025-03-01T09:00:00.000000Z', '2025-03-01T09:00:00.000000Z'),\n        (215, '2027-01-02', vision_numeric('-222.22', 18, 4), 'EUR', 'NEXT YEAR DONATION', 1, 1, 33, 1, '2025-03-01T09:00:00.000000Z', '2025-03-01T09:00:00.000000Z')"
+  ],
+  "now": "2026-06-15T09:00:00.000Z",
+  "steps": [
+    {
+      "operationId": "getDeductionCandidates",
+      "method": "GET",
+      "path": "/api/info/deduction-candidates?year=25&year=2024",
+      "status": 400,
+      "response": {
+        "ok": false,
+        "error": {
+          "code": "VALIDATION_ERROR",
+          "message": "year must be an integer between 1970 and 3000"
+        }
+      }
+    },
+    {
+      "operationId": "getDeductionCandidates",
+      "method": "GET",
+      "path": "/api/info/deduction-candidates?year=99999999999999999999",
+      "status": 400,
+      "response": {
+        "ok": false,
+        "error": {
+          "code": "VALIDATION_ERROR",
+          "message": "year must be an integer between 1970 and 3000"
+        }
+      }
+    },
+    {
+      "operationId": "getDeductionCandidates",
+      "method": "GET",
+      "path": "/api/info/deduction-candidates?year=16",
+      "status": 400,
+      "response": {
+        "ok": false,
+        "error": {
+          "code": "VALIDATION_ERROR",
+          "message": "year must be an integer between 1970 and 3000"
+        }
+      }
+    },
+    {
+      "operationId": "getDeductionCandidates",
+      "method": "GET",
+      "path": "/api/info/deduction-candidates?year[]=35&year[]=11&zzz=1",
+      "status": 200,
+      "response": {
+        "ok": true,
+        "data": {
+          "year": 2026,
+          "from": "2026-01-01",
+          "to": "2026-12-31",
+          "currency": "EUR",
+          "byDeductionType": [
+            {
+              "deductionType": "groupInsurance",
+              "total": 1507.09,
+              "byOwner": {
+                "me": 0,
+                "partner": 506.84,
+                "joint": 1000.25
+              },
+              "categoryCount": 1,
+              "categories": [
+                {
+                  "category": "GROUP LIFE INSURANCE",
+                  "total": 1507.09,
+                  "count": 2
+                }
+              ],
+              "partnerShares": {
+                "A": 500.13,
+                "B": 1006.96
+              }
+            },
+            {
+              "deductionType": "alimony",
+              "total": 900,
+              "byOwner": {
+                "me": 900,
+                "partner": 0,
+                "joint": 0
+              },
+              "categoryCount": 1,
+              "categories": [
+                {
+                  "category": "ALIMONY",
+                  "total": 900,
+                  "count": 1
+                }
+              ],
+              "partnerShares": {
+                "A": 900,
+                "B": 0
+              }
+            },
+            {
+              "deductionType": "mortgageInterest",
+              "total": 882.66,
+              "byOwner": {
+                "me": 882.66,
+                "partner": 0,
+                "joint": 0
+              },
+              "categoryCount": 1,
+              "categories": [
+                {
+                  "category": "MORTGAGE INTEREST",
+                  "total": 882.66,
+                  "count": 1
+                }
+              ],
+              "partnerShares": {
+                "A": 882.66,
+                "B": 0
+              }
+            },
+            {
+              "deductionType": "childcare",
+              "total": 750,
+              "byOwner": {
+                "me": 0,
+                "partner": 750,
+                "joint": 0
+              },
+              "categoryCount": 1,
+              "categories": [
+                {
+                  "category": "DAYCARE",
+                  "total": 750,
+                  "count": 1
+                }
+              ],
+              "partnerShares": {
+                "A": 0,
+                "B": 750
+              }
+            },
+            {
+              "deductionType": "pensionSavings",
+              "total": 600.75,
+              "byOwner": {
+                "me": 600.75,
+                "partner": 0,
+                "joint": 0
+              },
+              "categoryCount": 1,
+              "categories": [
+                {
+                  "category": "PENSION SAVINGS",
+                  "total": 600.75,
+                  "count": 2
+                }
+              ],
+              "partnerShares": {
+                "A": 600.75,
+                "B": 0
+              }
+            },
+            {
+              "deductionType": "charitableDonations",
+              "total": 120,
+              "byOwner": {
+                "me": 0,
+                "partner": 0,
+                "joint": 120
+              },
+              "categoryCount": 1,
+              "categories": [
+                {
+                  "category": "CHARITY DONATIONS",
+                  "total": 120,
+                  "count": 1
+                }
+              ],
+              "partnerShares": {
+                "A": 60,
+                "B": 60
+              }
+            },
+            {
+              "deductionType": "unionDues",
+              "total": 25,
+              "byOwner": {
+                "me": 25,
+                "partner": 0,
+                "joint": 0
+              },
+              "categoryCount": 1,
+              "categories": [
+                {
+                  "category": "VAKBOND",
+                  "total": 25,
+                  "count": 1
+                }
+              ],
+              "partnerShares": {
+                "A": 25,
+                "B": 0
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "operationId": "getDeductionCandidates",
+      "method": "GET",
+      "path": "/api/info/deduction-candidates?year[]=2025",
+      "status": 200,
+      "response": {
+        "ok": true,
+        "data": {
+          "year": 2026,
+          "from": "2026-01-01",
+          "to": "2026-12-31",
+          "currency": "EUR",
+          "byDeductionType": [
+            {
+              "deductionType": "groupInsurance",
+              "total": 1507.09,
+              "byOwner": {
+                "me": 0,
+                "partner": 506.84,
+                "joint": 1000.25
+              },
+              "categoryCount": 1,
+              "categories": [
+                {
+                  "category": "GROUP LIFE INSURANCE",
+                  "total": 1507.09,
+                  "count": 2
+                }
+              ],
+              "partnerShares": {
+                "A": 500.13,
+                "B": 1006.96
+              }
+            },
+            {
+              "deductionType": "alimony",
+              "total": 900,
+              "byOwner": {
+                "me": 900,
+                "partner": 0,
+                "joint": 0
+              },
+              "categoryCount": 1,
+              "categories": [
+                {
+                  "category": "ALIMONY",
+                  "total": 900,
+                  "count": 1
+                }
+              ],
+              "partnerShares": {
+                "A": 900,
+                "B": 0
+              }
+            },
+            {
+              "deductionType": "mortgageInterest",
+              "total": 882.66,
+              "byOwner": {
+                "me": 882.66,
+                "partner": 0,
+                "joint": 0
+              },
+              "categoryCount": 1,
+              "categories": [
+                {
+                  "category": "MORTGAGE INTEREST",
+                  "total": 882.66,
+                  "count": 1
+                }
+              ],
+              "partnerShares": {
+                "A": 882.66,
+                "B": 0
+              }
+            },
+            {
+              "deductionType": "childcare",
+              "total": 750,
+              "byOwner": {
+                "me": 0,
+                "partner": 750,
+                "joint": 0
+              },
+              "categoryCount": 1,
+              "categories": [
+                {
+                  "category": "DAYCARE",
+                  "total": 750,
+                  "count": 1
+                }
+              ],
+              "partnerShares": {
+                "A": 0,
+                "B": 750
+              }
+            },
+            {
+              "deductionType": "pensionSavings",
+              "total": 600.75,
+              "byOwner": {
+                "me": 600.75,
+                "partner": 0,
+                "joint": 0
+              },
+              "categoryCount": 1,
+              "categories": [
+                {
+                  "category": "PENSION SAVINGS",
+                  "total": 600.75,
+                  "count": 2
+                }
+              ],
+              "partnerShares": {
+                "A": 600.75,
+                "B": 0
+              }
+            },
+            {
+              "deductionType": "charitableDonations",
+              "total": 120,
+              "byOwner": {
+                "me": 0,
+                "partner": 0,
+                "joint": 120
+              },
+              "categoryCount": 1,
+              "categories": [
+                {
+                  "category": "CHARITY DONATIONS",
+                  "total": 120,
+                  "count": 1
+                }
+              ],
+              "partnerShares": {
+                "A": 60,
+                "B": 60
+              }
+            },
+            {
+              "deductionType": "unionDues",
+              "total": 25,
+              "byOwner": {
+                "me": 25,
+                "partner": 0,
+                "joint": 0
+              },
+              "categoryCount": 1,
+              "categories": [
+                {
+                  "category": "VAKBOND",
+                  "total": 25,
+                  "count": 1
+                }
+              ],
+              "partnerShares": {
+                "A": 25,
+                "B": 0
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "operationId": "getDeductionCandidates",
+      "method": "GET",
+      "path": "/api/info/deduction-candidates?year=17&zzz=1&zzz=20",
+      "status": 400,
+      "response": {
+        "ok": false,
+        "error": {
+          "code": "VALIDATION_ERROR",
+          "message": "year must be an integer between 1970 and 3000"
+        }
+      }
+    },
+    {
+      "operationId": "getDeductionCandidates",
+      "method": "GET",
+      "path": "/api/info/deduction-candidates?year=2024",
+      "status": 200,
+      "response": {
+        "ok": true,
+        "data": {
+          "year": 2024,
+          "from": "2024-01-01",
+          "to": "2024-12-31",
+          "currency": "EUR",
+          "byDeductionType": []
+        }
+      }
+    },
+    {
+      "operationId": "getDeductionCandidates",
+      "method": "GET",
+      "path": "/api/info/deduction-candidates?zzz=1&year=",
+      "status": 200,
+      "response": {
+        "ok": true,
+        "data": {
+          "year": 2026,
+          "from": "2026-01-01",
+          "to": "2026-12-31",
+          "currency": "EUR",
+          "byDeductionType": [
+            {
+              "deductionType": "groupInsurance",
+              "total": 1507.09,
+              "byOwner": {
+                "me": 0,
+                "partner": 506.84,
+                "joint": 1000.25
+              },
+              "categoryCount": 1,
+              "categories": [
+                {
+                  "category": "GROUP LIFE INSURANCE",
+                  "total": 1507.09,
+                  "count": 2
+                }
+              ],
+              "partnerShares": {
+                "A": 500.13,
+                "B": 1006.96
+              }
+            },
+            {
+              "deductionType": "alimony",
+              "total": 900,
+              "byOwner": {
+                "me": 900,
+                "partner": 0,
+                "joint": 0
+              },
+              "categoryCount": 1,
+              "categories": [
+                {
+                  "category": "ALIMONY",
+                  "total": 900,
+                  "count": 1
+                }
+              ],
+              "partnerShares": {
+                "A": 900,
+                "B": 0
+              }
+            },
+            {
+              "deductionType": "mortgageInterest",
+              "total": 882.66,
+              "byOwner": {
+                "me": 882.66,
+                "partner": 0,
+                "joint": 0
+              },
+              "categoryCount": 1,
+              "categories": [
+                {
+                  "category": "MORTGAGE INTEREST",
+                  "total": 882.66,
+                  "count": 1
+                }
+              ],
+              "partnerShares": {
+                "A": 882.66,
+                "B": 0
+              }
+            },
+            {
+              "deductionType": "childcare",
+              "total": 750,
+              "byOwner": {
+                "me": 0,
+                "partner": 750,
+                "joint": 0
+              },
+              "categoryCount": 1,
+              "categories": [
+                {
+                  "category": "DAYCARE",
+                  "total": 750,
+                  "count": 1
+                }
+              ],
+              "partnerShares": {
+                "A": 0,
+                "B": 750
+              }
+            },
+            {
+              "deductionType": "pensionSavings",
+              "total": 600.75,
+              "byOwner": {
+                "me": 600.75,
+                "partner": 0,
+                "joint": 0
+              },
+              "categoryCount": 1,
+              "categories": [
+                {
+                  "category": "PENSION SAVINGS",
+                  "total": 600.75,
+                  "count": 2
+                }
+              ],
+              "partnerShares": {
+                "A": 600.75,
+                "B": 0
+              }
+            },
+            {
+              "deductionType": "charitableDonations",
+              "total": 120,
+              "byOwner": {
+                "me": 0,
+                "partner": 0,
+                "joint": 120
+              },
+              "categoryCount": 1,
+              "categories": [
+                {
+                  "category": "CHARITY DONATIONS",
+                  "total": 120,
+                  "count": 1
+                }
+              ],
+              "partnerShares": {
+                "A": 60,
+                "B": 60
+              }
+            },
+            {
+              "deductionType": "unionDues",
+              "total": 25,
+              "byOwner": {
+                "me": 25,
+                "partner": 0,
+                "joint": 0
+              },
+              "categoryCount": 1,
+              "categories": [
+                {
+                  "category": "VAKBOND",
+                  "total": 25,
+                  "count": 1
+                }
+              ],
+              "partnerShares": {
+                "A": 25,
+                "B": 0
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "operationId": "getDeductionCandidates",
+      "method": "GET",
+      "path": "/api/info/deduction-candidates",
+      "status": 200,
+      "response": {
+        "ok": true,
+        "data": {
+          "year": 2026,
+          "from": "2026-01-01",
+          "to": "2026-12-31",
+          "currency": "EUR",
+          "byDeductionType": [
+            {
+              "deductionType": "groupInsurance",
+              "total": 1507.09,
+              "byOwner": {
+                "me": 0,
+                "partner": 506.84,
+                "joint": 1000.25
+              },
+              "categoryCount": 1,
+              "categories": [
+                {
+                  "category": "GROUP LIFE INSURANCE",
+                  "total": 1507.09,
+                  "count": 2
+                }
+              ],
+              "partnerShares": {
+                "A": 500.13,
+                "B": 1006.96
+              }
+            },
+            {
+              "deductionType": "alimony",
+              "total": 900,
+              "byOwner": {
+                "me": 900,
+                "partner": 0,
+                "joint": 0
+              },
+              "categoryCount": 1,
+              "categories": [
+                {
+                  "category": "ALIMONY",
+                  "total": 900,
+                  "count": 1
+                }
+              ],
+              "partnerShares": {
+                "A": 900,
+                "B": 0
+              }
+            },
+            {
+              "deductionType": "mortgageInterest",
+              "total": 882.66,
+              "byOwner": {
+                "me": 882.66,
+                "partner": 0,
+                "joint": 0
+              },
+              "categoryCount": 1,
+              "categories": [
+                {
+                  "category": "MORTGAGE INTEREST",
+                  "total": 882.66,
+                  "count": 1
+                }
+              ],
+              "partnerShares": {
+                "A": 882.66,
+                "B": 0
+              }
+            },
+            {
+              "deductionType": "childcare",
+              "total": 750,
+              "byOwner": {
+                "me": 0,
+                "partner": 750,
+                "joint": 0
+              },
+              "categoryCount": 1,
+              "categories": [
+                {
+                  "category": "DAYCARE",
+                  "total": 750,
+                  "count": 1
+                }
+              ],
+              "partnerShares": {
+                "A": 0,
+                "B": 750
+              }
+            },
+            {
+              "deductionType": "pensionSavings",
+              "total": 600.75,
+              "byOwner": {
+                "me": 600.75,
+                "partner": 0,
+                "joint": 0
+              },
+              "categoryCount": 1,
+              "categories": [
+                {
+                  "category": "PENSION SAVINGS",
+                  "total": 600.75,
+                  "count": 2
+                }
+              ],
+              "partnerShares": {
+                "A": 600.75,
+                "B": 0
+              }
+            },
+            {
+              "deductionType": "charitableDonations",
+              "total": 120,
+              "byOwner": {
+                "me": 0,
+                "partner": 0,
+                "joint": 120
+              },
+              "categoryCount": 1,
+              "categories": [
+                {
+                  "category": "CHARITY DONATIONS",
+                  "total": 120,
+                  "count": 1
+                }
+              ],
+              "partnerShares": {
+                "A": 60,
+                "B": 60
+              }
+            },
+            {
+              "deductionType": "unionDues",
+              "total": 25,
+              "byOwner": {
+                "me": 25,
+                "partner": 0,
+                "joint": 0
+              },
+              "categoryCount": 1,
+              "categories": [
+                {
+                  "category": "VAKBOND",
+                  "total": 25,
+                  "count": 1
+                }
+              ],
+              "partnerShares": {
+                "A": 25,
+                "B": 0
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "operationId": "getDeductionCandidates",
+      "method": "GET",
+      "path": "/api/info/deduction-candidates?year=37&year=abc",
+      "status": 400,
+      "response": {
+        "ok": false,
+        "error": {
+          "code": "VALIDATION_ERROR",
+          "message": "year must be an integer between 1970 and 3000"
+        }
+      }
+    },
+    {
+      "operationId": "getDeductionCandidates",
+      "method": "GET",
+      "path": "/api/info/deduction-candidates?year=1969",
+      "status": 400,
+      "response": {
+        "ok": false,
+        "error": {
+          "code": "VALIDATION_ERROR",
+          "message": "year must be an integer between 1970 and 3000"
+        }
+      }
+    },
+    {
+      "operationId": "getDeductionCandidates",
+      "method": "GET",
+      "path": "/api/info/deduction-candidates?year=3001",
+      "status": 400,
+      "response": {
+        "ok": false,
+        "error": {
+          "code": "VALIDATION_ERROR",
+          "message": "year must be an integer between 1970 and 3000"
+        }
+      }
+    },
+    {
+      "operationId": "getDeductionCandidates",
+      "method": "GET",
+      "path": "/api/info/deduction-candidates",
+      "status": 200,
+      "response": {
+        "ok": true,
+        "data": {
+          "year": 2026,
+          "from": "2026-01-01",
+          "to": "2026-12-31",
+          "currency": "EUR",
+          "byDeductionType": [
+            {
+              "deductionType": "groupInsurance",
+              "total": 1507.09,
+              "byOwner": {
+                "me": 0,
+                "partner": 506.84,
+                "joint": 1000.25
+              },
+              "categoryCount": 1,
+              "categories": [
+                {
+                  "category": "GROUP LIFE INSURANCE",
+                  "total": 1507.09,
+                  "count": 2
+                }
+              ],
+              "partnerShares": {
+                "A": 500.13,
+                "B": 1006.96
+              }
+            },
+            {
+              "deductionType": "alimony",
+              "total": 900,
+              "byOwner": {
+                "me": 900,
+                "partner": 0,
+                "joint": 0
+              },
+              "categoryCount": 1,
+              "categories": [
+                {
+                  "category": "ALIMONY",
+                  "total": 900,
+                  "count": 1
+                }
+              ],
+              "partnerShares": {
+                "A": 900,
+                "B": 0
+              }
+            },
+            {
+              "deductionType": "mortgageInterest",
+              "total": 882.66,
+              "byOwner": {
+                "me": 882.66,
+                "partner": 0,
+                "joint": 0
+              },
+              "categoryCount": 1,
+              "categories": [
+                {
+                  "category": "MORTGAGE INTEREST",
+                  "total": 882.66,
+                  "count": 1
+                }
+              ],
+              "partnerShares": {
+                "A": 882.66,
+                "B": 0
+              }
+            },
+            {
+              "deductionType": "childcare",
+              "total": 750,
+              "byOwner": {
+                "me": 0,
+                "partner": 750,
+                "joint": 0
+              },
+              "categoryCount": 1,
+              "categories": [
+                {
+                  "category": "DAYCARE",
+                  "total": 750,
+                  "count": 1
+                }
+              ],
+              "partnerShares": {
+                "A": 0,
+                "B": 750
+              }
+            },
+            {
+              "deductionType": "pensionSavings",
+              "total": 600.75,
+              "byOwner": {
+                "me": 600.75,
+                "partner": 0,
+                "joint": 0
+              },
+              "categoryCount": 1,
+              "categories": [
+                {
+                  "category": "PENSION SAVINGS",
+                  "total": 600.75,
+                  "count": 2
+                }
+              ],
+              "partnerShares": {
+                "A": 600.75,
+                "B": 0
+              }
+            },
+            {
+              "deductionType": "charitableDonations",
+              "total": 120,
+              "byOwner": {
+                "me": 0,
+                "partner": 0,
+                "joint": 120
+              },
+              "categoryCount": 1,
+              "categories": [
+                {
+                  "category": "CHARITY DONATIONS",
+                  "total": 120,
+                  "count": 1
+                }
+              ],
+              "partnerShares": {
+                "A": 60,
+                "B": 60
+              }
+            },
+            {
+              "deductionType": "unionDues",
+              "total": 25,
+              "byOwner": {
+                "me": 25,
+                "partner": 0,
+                "joint": 0
+              },
+              "categoryCount": 1,
+              "categories": [
+                {
+                  "category": "VAKBOND",
+                  "total": 25,
+                  "count": 1
+                }
+              ],
+              "partnerShares": {
+                "A": 25,
+                "B": 0
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "operationId": "getDeductionCandidates",
+      "method": "GET",
+      "path": "/api/info/deduction-candidates",
+      "status": 200,
+      "response": {
+        "ok": true,
+        "data": {
+          "year": 2026,
+          "from": "2026-01-01",
+          "to": "2026-12-31",
+          "currency": "EUR",
+          "byDeductionType": [
+            {
+              "deductionType": "groupInsurance",
+              "total": 1507.09,
+              "byOwner": {
+                "me": 0,
+                "partner": 506.84,
+                "joint": 1000.25
+              },
+              "categoryCount": 1,
+              "categories": [
+                {
+                  "category": "GROUP LIFE INSURANCE",
+                  "total": 1507.09,
+                  "count": 2
+                }
+              ],
+              "partnerShares": {
+                "A": 500.13,
+                "B": 1006.96
+              }
+            },
+            {
+              "deductionType": "alimony",
+              "total": 900,
+              "byOwner": {
+                "me": 900,
+                "partner": 0,
+                "joint": 0
+              },
+              "categoryCount": 1,
+              "categories": [
+                {
+                  "category": "ALIMONY",
+                  "total": 900,
+                  "count": 1
+                }
+              ],
+              "partnerShares": {
+                "A": 900,
+                "B": 0
+              }
+            },
+            {
+              "deductionType": "mortgageInterest",
+              "total": 882.66,
+              "byOwner": {
+                "me": 882.66,
+                "partner": 0,
+                "joint": 0
+              },
+              "categoryCount": 1,
+              "categories": [
+                {
+                  "category": "MORTGAGE INTEREST",
+                  "total": 882.66,
+                  "count": 1
+                }
+              ],
+              "partnerShares": {
+                "A": 882.66,
+                "B": 0
+              }
+            },
+            {
+              "deductionType": "childcare",
+              "total": 750,
+              "byOwner": {
+                "me": 0,
+                "partner": 750,
+                "joint": 0
+              },
+              "categoryCount": 1,
+              "categories": [
+                {
+                  "category": "DAYCARE",
+                  "total": 750,
+                  "count": 1
+                }
+              ],
+              "partnerShares": {
+                "A": 0,
+                "B": 750
+              }
+            },
+            {
+              "deductionType": "pensionSavings",
+              "total": 600.75,
+              "byOwner": {
+                "me": 600.75,
+                "partner": 0,
+                "joint": 0
+              },
+              "categoryCount": 1,
+              "categories": [
+                {
+                  "category": "PENSION SAVINGS",
+                  "total": 600.75,
+                  "count": 2
+                }
+              ],
+              "partnerShares": {
+                "A": 600.75,
+                "B": 0
+              }
+            },
+            {
+              "deductionType": "charitableDonations",
+              "total": 120,
+              "byOwner": {
+                "me": 0,
+                "partner": 0,
+                "joint": 120
+              },
+              "categoryCount": 1,
+              "categories": [
+                {
+                  "category": "CHARITY DONATIONS",
+                  "total": 120,
+                  "count": 1
+                }
+              ],
+              "partnerShares": {
+                "A": 60,
+                "B": 60
+              }
+            },
+            {
+              "deductionType": "unionDues",
+              "total": 25,
+              "byOwner": {
+                "me": 25,
+                "partner": 0,
+                "joint": 0
+              },
+              "categoryCount": 1,
+              "categories": [
+                {
+                  "category": "VAKBOND",
+                  "total": 25,
+                  "count": 1
+                }
+              ],
+              "partnerShares": {
+                "A": 25,
+                "B": 0
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "operationId": "getDeductionCandidates",
+      "method": "GET",
+      "path": "/api/info/deduction-candidates?year[]&zzz= 3&year[]=-1",
+      "status": 200,
+      "response": {
+        "ok": true,
+        "data": {
+          "year": 2026,
+          "from": "2026-01-01",
+          "to": "2026-12-31",
+          "currency": "EUR",
+          "byDeductionType": [
+            {
+              "deductionType": "groupInsurance",
+              "total": 1507.09,
+              "byOwner": {
+                "me": 0,
+                "partner": 506.84,
+                "joint": 1000.25
+              },
+              "categoryCount": 1,
+              "categories": [
+                {
+                  "category": "GROUP LIFE INSURANCE",
+                  "total": 1507.09,
+                  "count": 2
+                }
+              ],
+              "partnerShares": {
+                "A": 500.13,
+                "B": 1006.96
+              }
+            },
+            {
+              "deductionType": "alimony",
+              "total": 900,
+              "byOwner": {
+                "me": 900,
+                "partner": 0,
+                "joint": 0
+              },
+              "categoryCount": 1,
+              "categories": [
+                {
+                  "category": "ALIMONY",
+                  "total": 900,
+                  "count": 1
+                }
+              ],
+              "partnerShares": {
+                "A": 900,
+                "B": 0
+              }
+            },
+            {
+              "deductionType": "mortgageInterest",
+              "total": 882.66,
+              "byOwner": {
+                "me": 882.66,
+                "partner": 0,
+                "joint": 0
+              },
+              "categoryCount": 1,
+              "categories": [
+                {
+                  "category": "MORTGAGE INTEREST",
+                  "total": 882.66,
+                  "count": 1
+                }
+              ],
+              "partnerShares": {
+                "A": 882.66,
+                "B": 0
+              }
+            },
+            {
+              "deductionType": "childcare",
+              "total": 750,
+              "byOwner": {
+                "me": 0,
+                "partner": 750,
+                "joint": 0
+              },
+              "categoryCount": 1,
+              "categories": [
+                {
+                  "category": "DAYCARE",
+                  "total": 750,
+                  "count": 1
+                }
+              ],
+              "partnerShares": {
+                "A": 0,
+                "B": 750
+              }
+            },
+            {
+              "deductionType": "pensionSavings",
+              "total": 600.75,
+              "byOwner": {
+                "me": 600.75,
+                "partner": 0,
+                "joint": 0
+              },
+              "categoryCount": 1,
+              "categories": [
+                {
+                  "category": "PENSION SAVINGS",
+                  "total": 600.75,
+                  "count": 2
+                }
+              ],
+              "partnerShares": {
+                "A": 600.75,
+                "B": 0
+              }
+            },
+            {
+              "deductionType": "charitableDonations",
+              "total": 120,
+              "byOwner": {
+                "me": 0,
+                "partner": 0,
+                "joint": 120
+              },
+              "categoryCount": 1,
+              "categories": [
+                {
+                  "category": "CHARITY DONATIONS",
+                  "total": 120,
+                  "count": 1
+                }
+              ],
+              "partnerShares": {
+                "A": 60,
+                "B": 60
+              }
+            },
+            {
+              "deductionType": "unionDues",
+              "total": 25,
+              "byOwner": {
+                "me": 25,
+                "partner": 0,
+                "joint": 0
+              },
+              "categoryCount": 1,
+              "categories": [
+                {
+                  "category": "VAKBOND",
+                  "total": 25,
+                  "count": 1
+                }
+              ],
+              "partnerShares": {
+                "A": 25,
+                "B": 0
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "operationId": "getDeductionCandidates",
+      "method": "GET",
+      "path": "/api/info/deduction-candidates",
+      "status": 200,
+      "response": {
+        "ok": true,
+        "data": {
+          "year": 2026,
+          "from": "2026-01-01",
+          "to": "2026-12-31",
+          "currency": "EUR",
+          "byDeductionType": [
+            {
+              "deductionType": "groupInsurance",
+              "total": 1507.09,
+              "byOwner": {
+                "me": 0,
+                "partner": 506.84,
+                "joint": 1000.25
+              },
+              "categoryCount": 1,
+              "categories": [
+                {
+                  "category": "GROUP LIFE INSURANCE",
+                  "total": 1507.09,
+                  "count": 2
+                }
+              ],
+              "partnerShares": {
+                "A": 500.13,
+                "B": 1006.96
+              }
+            },
+            {
+              "deductionType": "alimony",
+              "total": 900,
+              "byOwner": {
+                "me": 900,
+                "partner": 0,
+                "joint": 0
+              },
+              "categoryCount": 1,
+              "categories": [
+                {
+                  "category": "ALIMONY",
+                  "total": 900,
+                  "count": 1
+                }
+              ],
+              "partnerShares": {
+                "A": 900,
+                "B": 0
+              }
+            },
+            {
+              "deductionType": "mortgageInterest",
+              "total": 882.66,
+              "byOwner": {
+                "me": 882.66,
+                "partner": 0,
+                "joint": 0
+              },
+              "categoryCount": 1,
+              "categories": [
+                {
+                  "category": "MORTGAGE INTEREST",
+                  "total": 882.66,
+                  "count": 1
+                }
+              ],
+              "partnerShares": {
+                "A": 882.66,
+                "B": 0
+              }
+            },
+            {
+              "deductionType": "childcare",
+              "total": 750,
+              "byOwner": {
+                "me": 0,
+                "partner": 750,
+                "joint": 0
+              },
+              "categoryCount": 1,
+              "categories": [
+                {
+                  "category": "DAYCARE",
+                  "total": 750,
+                  "count": 1
+                }
+              ],
+              "partnerShares": {
+                "A": 0,
+                "B": 750
+              }
+            },
+            {
+              "deductionType": "pensionSavings",
+              "total": 600.75,
+              "byOwner": {
+                "me": 600.75,
+                "partner": 0,
+                "joint": 0
+              },
+              "categoryCount": 1,
+              "categories": [
+                {
+                  "category": "PENSION SAVINGS",
+                  "total": 600.75,
+                  "count": 2
+                }
+              ],
+              "partnerShares": {
+                "A": 600.75,
+                "B": 0
+              }
+            },
+            {
+              "deductionType": "charitableDonations",
+              "total": 120,
+              "byOwner": {
+                "me": 0,
+                "partner": 0,
+                "joint": 120
+              },
+              "categoryCount": 1,
+              "categories": [
+                {
+                  "category": "CHARITY DONATIONS",
+                  "total": 120,
+                  "count": 1
+                }
+              ],
+              "partnerShares": {
+                "A": 60,
+                "B": 60
+              }
+            },
+            {
+              "deductionType": "unionDues",
+              "total": 25,
+              "byOwner": {
+                "me": 25,
+                "partner": 0,
+                "joint": 0
+              },
+              "categoryCount": 1,
+              "categories": [
+                {
+                  "category": "VAKBOND",
+                  "total": 25,
+                  "count": 1
+                }
+              ],
+              "partnerShares": {
+                "A": 25,
+                "B": 0
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "operationId": "getDeductionCandidates",
+      "method": "GET",
+      "path": "/api/info/deduction-candidates?year[]=null&year[]= 3",
+      "status": 200,
+      "response": {
+        "ok": true,
+        "data": {
+          "year": 2026,
+          "from": "2026-01-01",
+          "to": "2026-12-31",
+          "currency": "EUR",
+          "byDeductionType": [
+            {
+              "deductionType": "groupInsurance",
+              "total": 1507.09,
+              "byOwner": {
+                "me": 0,
+                "partner": 506.84,
+                "joint": 1000.25
+              },
+              "categoryCount": 1,
+              "categories": [
+                {
+                  "category": "GROUP LIFE INSURANCE",
+                  "total": 1507.09,
+                  "count": 2
+                }
+              ],
+              "partnerShares": {
+                "A": 500.13,
+                "B": 1006.96
+              }
+            },
+            {
+              "deductionType": "alimony",
+              "total": 900,
+              "byOwner": {
+                "me": 900,
+                "partner": 0,
+                "joint": 0
+              },
+              "categoryCount": 1,
+              "categories": [
+                {
+                  "category": "ALIMONY",
+                  "total": 900,
+                  "count": 1
+                }
+              ],
+              "partnerShares": {
+                "A": 900,
+                "B": 0
+              }
+            },
+            {
+              "deductionType": "mortgageInterest",
+              "total": 882.66,
+              "byOwner": {
+                "me": 882.66,
+                "partner": 0,
+                "joint": 0
+              },
+              "categoryCount": 1,
+              "categories": [
+                {
+                  "category": "MORTGAGE INTEREST",
+                  "total": 882.66,
+                  "count": 1
+                }
+              ],
+              "partnerShares": {
+                "A": 882.66,
+                "B": 0
+              }
+            },
+            {
+              "deductionType": "childcare",
+              "total": 750,
+              "byOwner": {
+                "me": 0,
+                "partner": 750,
+                "joint": 0
+              },
+              "categoryCount": 1,
+              "categories": [
+                {
+                  "category": "DAYCARE",
+                  "total": 750,
+                  "count": 1
+                }
+              ],
+              "partnerShares": {
+                "A": 0,
+                "B": 750
+              }
+            },
+            {
+              "deductionType": "pensionSavings",
+              "total": 600.75,
+              "byOwner": {
+                "me": 600.75,
+                "partner": 0,
+                "joint": 0
+              },
+              "categoryCount": 1,
+              "categories": [
+                {
+                  "category": "PENSION SAVINGS",
+                  "total": 600.75,
+                  "count": 2
+                }
+              ],
+              "partnerShares": {
+                "A": 600.75,
+                "B": 0
+              }
+            },
+            {
+              "deductionType": "charitableDonations",
+              "total": 120,
+              "byOwner": {
+                "me": 0,
+                "partner": 0,
+                "joint": 120
+              },
+              "categoryCount": 1,
+              "categories": [
+                {
+                  "category": "CHARITY DONATIONS",
+                  "total": 120,
+                  "count": 1
+                }
+              ],
+              "partnerShares": {
+                "A": 60,
+                "B": 60
+              }
+            },
+            {
+              "deductionType": "unionDues",
+              "total": 25,
+              "byOwner": {
+                "me": 25,
+                "partner": 0,
+                "joint": 0
+              },
+              "categoryCount": 1,
+              "categories": [
+                {
+                  "category": "VAKBOND",
+                  "total": 25,
+                  "count": 1
+                }
+              ],
+              "partnerShares": {
+                "A": 25,
+                "B": 0
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "operationId": "getDeductionCandidates",
+      "method": "GET",
+      "path": "/api/info/deduction-candidates",
+      "status": 200,
+      "response": {
+        "ok": true,
+        "data": {
+          "year": 2026,
+          "from": "2026-01-01",
+          "to": "2026-12-31",
+          "currency": "EUR",
+          "byDeductionType": [
+            {
+              "deductionType": "groupInsurance",
+              "total": 1507.09,
+              "byOwner": {
+                "me": 0,
+                "partner": 506.84,
+                "joint": 1000.25
+              },
+              "categoryCount": 1,
+              "categories": [
+                {
+                  "category": "GROUP LIFE INSURANCE",
+                  "total": 1507.09,
+                  "count": 2
+                }
+              ],
+              "partnerShares": {
+                "A": 500.13,
+                "B": 1006.96
+              }
+            },
+            {
+              "deductionType": "alimony",
+              "total": 900,
+              "byOwner": {
+                "me": 900,
+                "partner": 0,
+                "joint": 0
+              },
+              "categoryCount": 1,
+              "categories": [
+                {
+                  "category": "ALIMONY",
+                  "total": 900,
+                  "count": 1
+                }
+              ],
+              "partnerShares": {
+                "A": 900,
+                "B": 0
+              }
+            },
+            {
+              "deductionType": "mortgageInterest",
+              "total": 882.66,
+              "byOwner": {
+                "me": 882.66,
+                "partner": 0,
+                "joint": 0
+              },
+              "categoryCount": 1,
+              "categories": [
+                {
+                  "category": "MORTGAGE INTEREST",
+                  "total": 882.66,
+                  "count": 1
+                }
+              ],
+              "partnerShares": {
+                "A": 882.66,
+                "B": 0
+              }
+            },
+            {
+              "deductionType": "childcare",
+              "total": 750,
+              "byOwner": {
+                "me": 0,
+                "partner": 750,
+                "joint": 0
+              },
+              "categoryCount": 1,
+              "categories": [
+                {
+                  "category": "DAYCARE",
+                  "total": 750,
+                  "count": 1
+                }
+              ],
+              "partnerShares": {
+                "A": 0,
+                "B": 750
+              }
+            },
+            {
+              "deductionType": "pensionSavings",
+              "total": 600.75,
+              "byOwner": {
+                "me": 600.75,
+                "partner": 0,
+                "joint": 0
+              },
+              "categoryCount": 1,
+              "categories": [
+                {
+                  "category": "PENSION SAVINGS",
+                  "total": 600.75,
+                  "count": 2
+                }
+              ],
+              "partnerShares": {
+                "A": 600.75,
+                "B": 0
+              }
+            },
+            {
+              "deductionType": "charitableDonations",
+              "total": 120,
+              "byOwner": {
+                "me": 0,
+                "partner": 0,
+                "joint": 120
+              },
+              "categoryCount": 1,
+              "categories": [
+                {
+                  "category": "CHARITY DONATIONS",
+                  "total": 120,
+                  "count": 1
+                }
+              ],
+              "partnerShares": {
+                "A": 60,
+                "B": 60
+              }
+            },
+            {
+              "deductionType": "unionDues",
+              "total": 25,
+              "byOwner": {
+                "me": 25,
+                "partner": 0,
+                "joint": 0
+              },
+              "categoryCount": 1,
+              "categories": [
+                {
+                  "category": "VAKBOND",
+                  "total": 25,
+                  "count": 1
+                }
+              ],
+              "partnerShares": {
+                "A": 25,
+                "B": 0
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "operationId": "getDeductionCandidates",
+      "method": "GET",
+      "path": "/api/info/deduction-candidates?year=%2B2025",
+      "status": 400,
+      "response": {
+        "ok": false,
+        "error": {
+          "code": "VALIDATION_ERROR",
+          "message": "year must be an integer between 1970 and 3000"
+        }
+      }
+    },
+    {
+      "operationId": "getDeductionCandidates",
+      "method": "GET",
+      "path": "/api/info/deduction-candidates?year=1969",
+      "status": 400,
+      "response": {
+        "ok": false,
+        "error": {
+          "code": "VALIDATION_ERROR",
+          "message": "year must be an integer between 1970 and 3000"
+        }
+      }
+    },
+    {
+      "operationId": "getDeductionCandidates",
+      "method": "GET",
+      "path": "/api/info/deduction-candidates?year=2025&year=2026",
+      "status": 400,
+      "response": {
+        "ok": false,
+        "error": {
+          "code": "VALIDATION_ERROR",
+          "message": "year must be an integer between 1970 and 3000"
+        }
+      }
+    },
+    {
+      "operationId": "getDeductionCandidates",
+      "method": "GET",
+      "path": "/api/info/deduction-candidates?year=2025&year=2026",
+      "status": 400,
+      "response": {
+        "ok": false,
+        "error": {
+          "code": "VALIDATION_ERROR",
+          "message": "year must be an integer between 1970 and 3000"
+        }
+      }
+    },
+    {
+      "operationId": "getDeductionCandidates",
+      "method": "GET",
+      "path": "/api/info/deduction-candidates?year=2025abc&zzz=4&year=",
+      "status": 400,
+      "response": {
+        "ok": false,
+        "error": {
+          "code": "VALIDATION_ERROR",
+          "message": "year must be an integer between 1970 and 3000"
+        }
+      }
+    },
+    {
+      "operationId": "getDeductionCandidates",
+      "method": "GET",
+      "path": "/api/info/deduction-candidates?year=1969",
+      "status": 400,
+      "response": {
+        "ok": false,
+        "error": {
+          "code": "VALIDATION_ERROR",
+          "message": "year must be an integer between 1970 and 3000"
+        }
+      }
+    },
+    {
+      "operationId": "getDeductionCandidates",
+      "method": "GET",
+      "path": "/api/info/deduction-candidates?year=%202025%20",
+      "status": 200,
+      "response": {
+        "ok": true,
+        "data": {
+          "year": 2025,
+          "from": "2025-01-01",
+          "to": "2025-12-31",
+          "currency": "EUR",
+          "byDeductionType": [
+            {
+              "deductionType": "charitableDonations",
+              "total": 111.11,
+              "byOwner": {
+                "me": 111.11,
+                "partner": 0,
+                "joint": 0
+              },
+              "categoryCount": 1,
+              "categories": [
+                {
+                  "category": "CHARITY DONATIONS",
+                  "total": 111.11,
+                  "count": 1
+                }
+              ],
+              "partnerShares": {
+                "A": 111.11,
+                "B": 0
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "operationId": "getDeductionCandidates",
+      "method": "GET",
+      "path": "/api/info/deduction-candidates?zzz=null&zzz=1&year=0",
+      "status": 400,
+      "response": {
+        "ok": false,
+        "error": {
+          "code": "VALIDATION_ERROR",
+          "message": "year must be an integer between 1970 and 3000"
+        }
+      }
+    },
+    {
+      "operationId": "getDeductionCandidates",
+      "method": "GET",
+      "path": "/api/info/deduction-candidates?year=99999999999999999999",
+      "status": 400,
+      "response": {
+        "ok": false,
+        "error": {
+          "code": "VALIDATION_ERROR",
+          "message": "year must be an integer between 1970 and 3000"
+        }
+      }
+    },
+    {
+      "operationId": "getDeductionCandidates",
+      "method": "GET",
+      "path": "/api/info/deduction-candidates?year=35&year[]=2025&zzz=15",
+      "status": 400,
+      "response": {
+        "ok": false,
+        "error": {
+          "code": "VALIDATION_ERROR",
+          "message": "year must be an integer between 1970 and 3000"
+        }
+      }
+    },
+    {
+      "operationId": "getDeductionCandidates",
+      "method": "GET",
+      "path": "/api/info/deduction-candidates",
+      "status": 200,
+      "response": {
+        "ok": true,
+        "data": {
+          "year": 2026,
+          "from": "2026-01-01",
+          "to": "2026-12-31",
+          "currency": "EUR",
+          "byDeductionType": [
+            {
+              "deductionType": "groupInsurance",
+              "total": 1507.09,
+              "byOwner": {
+                "me": 0,
+                "partner": 506.84,
+                "joint": 1000.25
+              },
+              "categoryCount": 1,
+              "categories": [
+                {
+                  "category": "GROUP LIFE INSURANCE",
+                  "total": 1507.09,
+                  "count": 2
+                }
+              ],
+              "partnerShares": {
+                "A": 500.13,
+                "B": 1006.96
+              }
+            },
+            {
+              "deductionType": "alimony",
+              "total": 900,
+              "byOwner": {
+                "me": 900,
+                "partner": 0,
+                "joint": 0
+              },
+              "categoryCount": 1,
+              "categories": [
+                {
+                  "category": "ALIMONY",
+                  "total": 900,
+                  "count": 1
+                }
+              ],
+              "partnerShares": {
+                "A": 900,
+                "B": 0
+              }
+            },
+            {
+              "deductionType": "mortgageInterest",
+              "total": 882.66,
+              "byOwner": {
+                "me": 882.66,
+                "partner": 0,
+                "joint": 0
+              },
+              "categoryCount": 1,
+              "categories": [
+                {
+                  "category": "MORTGAGE INTEREST",
+                  "total": 882.66,
+                  "count": 1
+                }
+              ],
+              "partnerShares": {
+                "A": 882.66,
+                "B": 0
+              }
+            },
+            {
+              "deductionType": "childcare",
+              "total": 750,
+              "byOwner": {
+                "me": 0,
+                "partner": 750,
+                "joint": 0
+              },
+              "categoryCount": 1,
+              "categories": [
+                {
+                  "category": "DAYCARE",
+                  "total": 750,
+                  "count": 1
+                }
+              ],
+              "partnerShares": {
+                "A": 0,
+                "B": 750
+              }
+            },
+            {
+              "deductionType": "pensionSavings",
+              "total": 600.75,
+              "byOwner": {
+                "me": 600.75,
+                "partner": 0,
+                "joint": 0
+              },
+              "categoryCount": 1,
+              "categories": [
+                {
+                  "category": "PENSION SAVINGS",
+                  "total": 600.75,
+                  "count": 2
+                }
+              ],
+              "partnerShares": {
+                "A": 600.75,
+                "B": 0
+              }
+            },
+            {
+              "deductionType": "charitableDonations",
+              "total": 120,
+              "byOwner": {
+                "me": 0,
+                "partner": 0,
+                "joint": 120
+              },
+              "categoryCount": 1,
+              "categories": [
+                {
+                  "category": "CHARITY DONATIONS",
+                  "total": 120,
+                  "count": 1
+                }
+              ],
+              "partnerShares": {
+                "A": 60,
+                "B": 60
+              }
+            },
+            {
+              "deductionType": "unionDues",
+              "total": 25,
+              "byOwner": {
+                "me": 25,
+                "partner": 0,
+                "joint": 0
+              },
+              "categoryCount": 1,
+              "categories": [
+                {
+                  "category": "VAKBOND",
+                  "total": 25,
+                  "count": 1
+                }
+              ],
+              "partnerShares": {
+                "A": 25,
+                "B": 0
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "operationId": "getDeductionCandidates",
+      "method": "GET",
+      "path": "/api/info/deduction-candidates?year[]=2025&zzz=1",
+      "status": 200,
+      "response": {
+        "ok": true,
+        "data": {
+          "year": 2026,
+          "from": "2026-01-01",
+          "to": "2026-12-31",
+          "currency": "EUR",
+          "byDeductionType": [
+            {
+              "deductionType": "groupInsurance",
+              "total": 1507.09,
+              "byOwner": {
+                "me": 0,
+                "partner": 506.84,
+                "joint": 1000.25
+              },
+              "categoryCount": 1,
+              "categories": [
+                {
+                  "category": "GROUP LIFE INSURANCE",
+                  "total": 1507.09,
+                  "count": 2
+                }
+              ],
+              "partnerShares": {
+                "A": 500.13,
+                "B": 1006.96
+              }
+            },
+            {
+              "deductionType": "alimony",
+              "total": 900,
+              "byOwner": {
+                "me": 900,
+                "partner": 0,
+                "joint": 0
+              },
+              "categoryCount": 1,
+              "categories": [
+                {
+                  "category": "ALIMONY",
+                  "total": 900,
+                  "count": 1
+                }
+              ],
+              "partnerShares": {
+                "A": 900,
+                "B": 0
+              }
+            },
+            {
+              "deductionType": "mortgageInterest",
+              "total": 882.66,
+              "byOwner": {
+                "me": 882.66,
+                "partner": 0,
+                "joint": 0
+              },
+              "categoryCount": 1,
+              "categories": [
+                {
+                  "category": "MORTGAGE INTEREST",
+                  "total": 882.66,
+                  "count": 1
+                }
+              ],
+              "partnerShares": {
+                "A": 882.66,
+                "B": 0
+              }
+            },
+            {
+              "deductionType": "childcare",
+              "total": 750,
+              "byOwner": {
+                "me": 0,
+                "partner": 750,
+                "joint": 0
+              },
+              "categoryCount": 1,
+              "categories": [
+                {
+                  "category": "DAYCARE",
+                  "total": 750,
+                  "count": 1
+                }
+              ],
+              "partnerShares": {
+                "A": 0,
+                "B": 750
+              }
+            },
+            {
+              "deductionType": "pensionSavings",
+              "total": 600.75,
+              "byOwner": {
+                "me": 600.75,
+                "partner": 0,
+                "joint": 0
+              },
+              "categoryCount": 1,
+              "categories": [
+                {
+                  "category": "PENSION SAVINGS",
+                  "total": 600.75,
+                  "count": 2
+                }
+              ],
+              "partnerShares": {
+                "A": 600.75,
+                "B": 0
+              }
+            },
+            {
+              "deductionType": "charitableDonations",
+              "total": 120,
+              "byOwner": {
+                "me": 0,
+                "partner": 0,
+                "joint": 120
+              },
+              "categoryCount": 1,
+              "categories": [
+                {
+                  "category": "CHARITY DONATIONS",
+                  "total": 120,
+                  "count": 1
+                }
+              ],
+              "partnerShares": {
+                "A": 60,
+                "B": 60
+              }
+            },
+            {
+              "deductionType": "unionDues",
+              "total": 25,
+              "byOwner": {
+                "me": 25,
+                "partner": 0,
+                "joint": 0
+              },
+              "categoryCount": 1,
+              "categories": [
+                {
+                  "category": "VAKBOND",
+                  "total": 25,
+                  "count": 1
+                }
+              ],
+              "partnerShares": {
+                "A": 25,
+                "B": 0
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "operationId": "getDeductionCandidates",
+      "method": "GET",
+      "path": "/api/info/deduction-candidates?year=2025abc",
+      "status": 400,
+      "response": {
+        "ok": false,
+        "error": {
+          "code": "VALIDATION_ERROR",
+          "message": "year must be an integer between 1970 and 3000"
+        }
+      }
+    },
+    {
+      "operationId": "getDeductionCandidates",
+      "method": "GET",
+      "path": "/api/info/deduction-candidates?year=99999999999999999999",
+      "status": 400,
+      "response": {
+        "ok": false,
+        "error": {
+          "code": "VALIDATION_ERROR",
+          "message": "year must be an integer between 1970 and 3000"
+        }
+      }
+    },
+    {
+      "operationId": "getDeductionCandidates",
+      "method": "GET",
+      "path": "/api/info/deduction-candidates?year=%202025%20",
+      "status": 200,
+      "response": {
+        "ok": true,
+        "data": {
+          "year": 2025,
+          "from": "2025-01-01",
+          "to": "2025-12-31",
+          "currency": "EUR",
+          "byDeductionType": [
+            {
+              "deductionType": "charitableDonations",
+              "total": 111.11,
+              "byOwner": {
+                "me": 111.11,
+                "partner": 0,
+                "joint": 0
+              },
+              "categoryCount": 1,
+              "categories": [
+                {
+                  "category": "CHARITY DONATIONS",
+                  "total": 111.11,
+                  "count": 1
+                }
+              ],
+              "partnerShares": {
+                "A": 111.11,
+                "B": 0
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "operationId": "getDeductionCandidates",
+      "method": "GET",
+      "path": "/api/info/deduction-candidates?year[]=33&year[]=21",
+      "status": 200,
+      "response": {
+        "ok": true,
+        "data": {
+          "year": 2026,
+          "from": "2026-01-01",
+          "to": "2026-12-31",
+          "currency": "EUR",
+          "byDeductionType": [
+            {
+              "deductionType": "groupInsurance",
+              "total": 1507.09,
+              "byOwner": {
+                "me": 0,
+                "partner": 506.84,
+                "joint": 1000.25
+              },
+              "categoryCount": 1,
+              "categories": [
+                {
+                  "category": "GROUP LIFE INSURANCE",
+                  "total": 1507.09,
+                  "count": 2
+                }
+              ],
+              "partnerShares": {
+                "A": 500.13,
+                "B": 1006.96
+              }
+            },
+            {
+              "deductionType": "alimony",
+              "total": 900,
+              "byOwner": {
+                "me": 900,
+                "partner": 0,
+                "joint": 0
+              },
+              "categoryCount": 1,
+              "categories": [
+                {
+                  "category": "ALIMONY",
+                  "total": 900,
+                  "count": 1
+                }
+              ],
+              "partnerShares": {
+                "A": 900,
+                "B": 0
+              }
+            },
+            {
+              "deductionType": "mortgageInterest",
+              "total": 882.66,
+              "byOwner": {
+                "me": 882.66,
+                "partner": 0,
+                "joint": 0
+              },
+              "categoryCount": 1,
+              "categories": [
+                {
+                  "category": "MORTGAGE INTEREST",
+                  "total": 882.66,
+                  "count": 1
+                }
+              ],
+              "partnerShares": {
+                "A": 882.66,
+                "B": 0
+              }
+            },
+            {
+              "deductionType": "childcare",
+              "total": 750,
+              "byOwner": {
+                "me": 0,
+                "partner": 750,
+                "joint": 0
+              },
+              "categoryCount": 1,
+              "categories": [
+                {
+                  "category": "DAYCARE",
+                  "total": 750,
+                  "count": 1
+                }
+              ],
+              "partnerShares": {
+                "A": 0,
+                "B": 750
+              }
+            },
+            {
+              "deductionType": "pensionSavings",
+              "total": 600.75,
+              "byOwner": {
+                "me": 600.75,
+                "partner": 0,
+                "joint": 0
+              },
+              "categoryCount": 1,
+              "categories": [
+                {
+                  "category": "PENSION SAVINGS",
+                  "total": 600.75,
+                  "count": 2
+                }
+              ],
+              "partnerShares": {
+                "A": 600.75,
+                "B": 0
+              }
+            },
+            {
+              "deductionType": "charitableDonations",
+              "total": 120,
+              "byOwner": {
+                "me": 0,
+                "partner": 0,
+                "joint": 120
+              },
+              "categoryCount": 1,
+              "categories": [
+                {
+                  "category": "CHARITY DONATIONS",
+                  "total": 120,
+                  "count": 1
+                }
+              ],
+              "partnerShares": {
+                "A": 60,
+                "B": 60
+              }
+            },
+            {
+              "deductionType": "unionDues",
+              "total": 25,
+              "byOwner": {
+                "me": 25,
+                "partner": 0,
+                "joint": 0
+              },
+              "categoryCount": 1,
+              "categories": [
+                {
+                  "category": "VAKBOND",
+                  "total": 25,
+                  "count": 1
+                }
+              ],
+              "partnerShares": {
+                "A": 25,
+                "B": 0
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "operationId": "getDeductionCandidates",
+      "method": "GET",
+      "path": "/api/info/deduction-candidates?year=2025",
+      "status": 200,
+      "response": {
+        "ok": true,
+        "data": {
+          "year": 2025,
+          "from": "2025-01-01",
+          "to": "2025-12-31",
+          "currency": "EUR",
+          "byDeductionType": [
+            {
+              "deductionType": "charitableDonations",
+              "total": 111.11,
+              "byOwner": {
+                "me": 111.11,
+                "partner": 0,
+                "joint": 0
+              },
+              "categoryCount": 1,
+              "categories": [
+                {
+                  "category": "CHARITY DONATIONS",
+                  "total": 111.11,
+                  "count": 1
+                }
+              ],
+              "partnerShares": {
+                "A": 111.11,
+                "B": 0
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "operationId": "getDeductionCandidates",
+      "method": "GET",
+      "path": "/api/info/deduction-candidates?year=",
+      "status": 200,
+      "response": {
+        "ok": true,
+        "data": {
+          "year": 2026,
+          "from": "2026-01-01",
+          "to": "2026-12-31",
+          "currency": "EUR",
+          "byDeductionType": [
+            {
+              "deductionType": "groupInsurance",
+              "total": 1507.09,
+              "byOwner": {
+                "me": 0,
+                "partner": 506.84,
+                "joint": 1000.25
+              },
+              "categoryCount": 1,
+              "categories": [
+                {
+                  "category": "GROUP LIFE INSURANCE",
+                  "total": 1507.09,
+                  "count": 2
+                }
+              ],
+              "partnerShares": {
+                "A": 500.13,
+                "B": 1006.96
+              }
+            },
+            {
+              "deductionType": "alimony",
+              "total": 900,
+              "byOwner": {
+                "me": 900,
+                "partner": 0,
+                "joint": 0
+              },
+              "categoryCount": 1,
+              "categories": [
+                {
+                  "category": "ALIMONY",
+                  "total": 900,
+                  "count": 1
+                }
+              ],
+              "partnerShares": {
+                "A": 900,
+                "B": 0
+              }
+            },
+            {
+              "deductionType": "mortgageInterest",
+              "total": 882.66,
+              "byOwner": {
+                "me": 882.66,
+                "partner": 0,
+                "joint": 0
+              },
+              "categoryCount": 1,
+              "categories": [
+                {
+                  "category": "MORTGAGE INTEREST",
+                  "total": 882.66,
+                  "count": 1
+                }
+              ],
+              "partnerShares": {
+                "A": 882.66,
+                "B": 0
+              }
+            },
+            {
+              "deductionType": "childcare",
+              "total": 750,
+              "byOwner": {
+                "me": 0,
+                "partner": 750,
+                "joint": 0
+              },
+              "categoryCount": 1,
+              "categories": [
+                {
+                  "category": "DAYCARE",
+                  "total": 750,
+                  "count": 1
+                }
+              ],
+              "partnerShares": {
+                "A": 0,
+                "B": 750
+              }
+            },
+            {
+              "deductionType": "pensionSavings",
+              "total": 600.75,
+              "byOwner": {
+                "me": 600.75,
+                "partner": 0,
+                "joint": 0
+              },
+              "categoryCount": 1,
+              "categories": [
+                {
+                  "category": "PENSION SAVINGS",
+                  "total": 600.75,
+                  "count": 2
+                }
+              ],
+              "partnerShares": {
+                "A": 600.75,
+                "B": 0
+              }
+            },
+            {
+              "deductionType": "charitableDonations",
+              "total": 120,
+              "byOwner": {
+                "me": 0,
+                "partner": 0,
+                "joint": 120
+              },
+              "categoryCount": 1,
+              "categories": [
+                {
+                  "category": "CHARITY DONATIONS",
+                  "total": 120,
+                  "count": 1
+                }
+              ],
+              "partnerShares": {
+                "A": 60,
+                "B": 60
+              }
+            },
+            {
+              "deductionType": "unionDues",
+              "total": 25,
+              "byOwner": {
+                "me": 25,
+                "partner": 0,
+                "joint": 0
+              },
+              "categoryCount": 1,
+              "categories": [
+                {
+                  "category": "VAKBOND",
+                  "total": 25,
+                  "count": 1
+                }
+              ],
+              "partnerShares": {
+                "A": 25,
+                "B": 0
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "operationId": "getDeductionCandidates",
+      "method": "GET",
+      "path": "/api/info/deduction-candidates?year=",
+      "status": 200,
+      "response": {
+        "ok": true,
+        "data": {
+          "year": 2026,
+          "from": "2026-01-01",
+          "to": "2026-12-31",
+          "currency": "EUR",
+          "byDeductionType": [
+            {
+              "deductionType": "groupInsurance",
+              "total": 1507.09,
+              "byOwner": {
+                "me": 0,
+                "partner": 506.84,
+                "joint": 1000.25
+              },
+              "categoryCount": 1,
+              "categories": [
+                {
+                  "category": "GROUP LIFE INSURANCE",
+                  "total": 1507.09,
+                  "count": 2
+                }
+              ],
+              "partnerShares": {
+                "A": 500.13,
+                "B": 1006.96
+              }
+            },
+            {
+              "deductionType": "alimony",
+              "total": 900,
+              "byOwner": {
+                "me": 900,
+                "partner": 0,
+                "joint": 0
+              },
+              "categoryCount": 1,
+              "categories": [
+                {
+                  "category": "ALIMONY",
+                  "total": 900,
+                  "count": 1
+                }
+              ],
+              "partnerShares": {
+                "A": 900,
+                "B": 0
+              }
+            },
+            {
+              "deductionType": "mortgageInterest",
+              "total": 882.66,
+              "byOwner": {
+                "me": 882.66,
+                "partner": 0,
+                "joint": 0
+              },
+              "categoryCount": 1,
+              "categories": [
+                {
+                  "category": "MORTGAGE INTEREST",
+                  "total": 882.66,
+                  "count": 1
+                }
+              ],
+              "partnerShares": {
+                "A": 882.66,
+                "B": 0
+              }
+            },
+            {
+              "deductionType": "childcare",
+              "total": 750,
+              "byOwner": {
+                "me": 0,
+                "partner": 750,
+                "joint": 0
+              },
+              "categoryCount": 1,
+              "categories": [
+                {
+                  "category": "DAYCARE",
+                  "total": 750,
+                  "count": 1
+                }
+              ],
+              "partnerShares": {
+                "A": 0,
+                "B": 750
+              }
+            },
+            {
+              "deductionType": "pensionSavings",
+              "total": 600.75,
+              "byOwner": {
+                "me": 600.75,
+                "partner": 0,
+                "joint": 0
+              },
+              "categoryCount": 1,
+              "categories": [
+                {
+                  "category": "PENSION SAVINGS",
+                  "total": 600.75,
+                  "count": 2
+                }
+              ],
+              "partnerShares": {
+                "A": 600.75,
+                "B": 0
+              }
+            },
+            {
+              "deductionType": "charitableDonations",
+              "total": 120,
+              "byOwner": {
+                "me": 0,
+                "partner": 0,
+                "joint": 120
+              },
+              "categoryCount": 1,
+              "categories": [
+                {
+                  "category": "CHARITY DONATIONS",
+                  "total": 120,
+                  "count": 1
+                }
+              ],
+              "partnerShares": {
+                "A": 60,
+                "B": 60
+              }
+            },
+            {
+              "deductionType": "unionDues",
+              "total": 25,
+              "byOwner": {
+                "me": 25,
+                "partner": 0,
+                "joint": 0
+              },
+              "categoryCount": 1,
+              "categories": [
+                {
+                  "category": "VAKBOND",
+                  "total": 25,
+                  "count": 1
+                }
+              ],
+              "partnerShares": {
+                "A": 25,
+                "B": 0
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "operationId": "getDeductionCandidates",
+      "method": "GET",
+      "path": "/api/info/deduction-candidates?year=0x10",
+      "status": 400,
+      "response": {
+        "ok": false,
+        "error": {
+          "code": "VALIDATION_ERROR",
+          "message": "year must be an integer between 1970 and 3000"
+        }
+      }
+    },
+    {
+      "operationId": "getDeductionCandidates",
+      "method": "GET",
+      "path": "/api/info/deduction-candidates?year=22&year[]=2025",
+      "status": 400,
+      "response": {
+        "ok": false,
+        "error": {
+          "code": "VALIDATION_ERROR",
+          "message": "year must be an integer between 1970 and 3000"
+        }
+      }
+    },
+    {
+      "operationId": "getDeductionCandidates",
+      "method": "GET",
+      "path": "/api/info/deduction-candidates?year=2025.0&year=14",
+      "status": 400,
+      "response": {
+        "ok": false,
+        "error": {
+          "code": "VALIDATION_ERROR",
+          "message": "year must be an integer between 1970 and 3000"
+        }
+      }
+    },
+    {
+      "operationId": "getDeductionCandidates",
+      "method": "GET",
+      "path": "/api/info/deduction-candidates?zzz=null&zzz=yes",
+      "status": 200,
+      "response": {
+        "ok": true,
+        "data": {
+          "year": 2026,
+          "from": "2026-01-01",
+          "to": "2026-12-31",
+          "currency": "EUR",
+          "byDeductionType": [
+            {
+              "deductionType": "groupInsurance",
+              "total": 1507.09,
+              "byOwner": {
+                "me": 0,
+                "partner": 506.84,
+                "joint": 1000.25
+              },
+              "categoryCount": 1,
+              "categories": [
+                {
+                  "category": "GROUP LIFE INSURANCE",
+                  "total": 1507.09,
+                  "count": 2
+                }
+              ],
+              "partnerShares": {
+                "A": 500.13,
+                "B": 1006.96
+              }
+            },
+            {
+              "deductionType": "alimony",
+              "total": 900,
+              "byOwner": {
+                "me": 900,
+                "partner": 0,
+                "joint": 0
+              },
+              "categoryCount": 1,
+              "categories": [
+                {
+                  "category": "ALIMONY",
+                  "total": 900,
+                  "count": 1
+                }
+              ],
+              "partnerShares": {
+                "A": 900,
+                "B": 0
+              }
+            },
+            {
+              "deductionType": "mortgageInterest",
+              "total": 882.66,
+              "byOwner": {
+                "me": 882.66,
+                "partner": 0,
+                "joint": 0
+              },
+              "categoryCount": 1,
+              "categories": [
+                {
+                  "category": "MORTGAGE INTEREST",
+                  "total": 882.66,
+                  "count": 1
+                }
+              ],
+              "partnerShares": {
+                "A": 882.66,
+                "B": 0
+              }
+            },
+            {
+              "deductionType": "childcare",
+              "total": 750,
+              "byOwner": {
+                "me": 0,
+                "partner": 750,
+                "joint": 0
+              },
+              "categoryCount": 1,
+              "categories": [
+                {
+                  "category": "DAYCARE",
+                  "total": 750,
+                  "count": 1
+                }
+              ],
+              "partnerShares": {
+                "A": 0,
+                "B": 750
+              }
+            },
+            {
+              "deductionType": "pensionSavings",
+              "total": 600.75,
+              "byOwner": {
+                "me": 600.75,
+                "partner": 0,
+                "joint": 0
+              },
+              "categoryCount": 1,
+              "categories": [
+                {
+                  "category": "PENSION SAVINGS",
+                  "total": 600.75,
+                  "count": 2
+                }
+              ],
+              "partnerShares": {
+                "A": 600.75,
+                "B": 0
+              }
+            },
+            {
+              "deductionType": "charitableDonations",
+              "total": 120,
+              "byOwner": {
+                "me": 0,
+                "partner": 0,
+                "joint": 120
+              },
+              "categoryCount": 1,
+              "categories": [
+                {
+                  "category": "CHARITY DONATIONS",
+                  "total": 120,
+                  "count": 1
+                }
+              ],
+              "partnerShares": {
+                "A": 60,
+                "B": 60
+              }
+            },
+            {
+              "deductionType": "unionDues",
+              "total": 25,
+              "byOwner": {
+                "me": 25,
+                "partner": 0,
+                "joint": 0
+              },
+              "categoryCount": 1,
+              "categories": [
+                {
+                  "category": "VAKBOND",
+                  "total": 25,
+                  "count": 1
+                }
+              ],
+              "partnerShares": {
+                "A": 25,
+                "B": 0
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "operationId": "getDeductionCandidates",
+      "method": "GET",
+      "path": "/api/info/deduction-candidates?year=0x10",
+      "status": 400,
+      "response": {
+        "ok": false,
+        "error": {
+          "code": "VALIDATION_ERROR",
+          "message": "year must be an integer between 1970 and 3000"
+        }
+      }
+    },
+    {
+      "operationId": "getDeductionCandidates",
+      "method": "GET",
+      "path": "/api/info/deduction-candidates?year[]=2&zzz=1&year[]=21",
+      "status": 200,
+      "response": {
+        "ok": true,
+        "data": {
+          "year": 2026,
+          "from": "2026-01-01",
+          "to": "2026-12-31",
+          "currency": "EUR",
+          "byDeductionType": [
+            {
+              "deductionType": "groupInsurance",
+              "total": 1507.09,
+              "byOwner": {
+                "me": 0,
+                "partner": 506.84,
+                "joint": 1000.25
+              },
+              "categoryCount": 1,
+              "categories": [
+                {
+                  "category": "GROUP LIFE INSURANCE",
+                  "total": 1507.09,
+                  "count": 2
+                }
+              ],
+              "partnerShares": {
+                "A": 500.13,
+                "B": 1006.96
+              }
+            },
+            {
+              "deductionType": "alimony",
+              "total": 900,
+              "byOwner": {
+                "me": 900,
+                "partner": 0,
+                "joint": 0
+              },
+              "categoryCount": 1,
+              "categories": [
+                {
+                  "category": "ALIMONY",
+                  "total": 900,
+                  "count": 1
+                }
+              ],
+              "partnerShares": {
+                "A": 900,
+                "B": 0
+              }
+            },
+            {
+              "deductionType": "mortgageInterest",
+              "total": 882.66,
+              "byOwner": {
+                "me": 882.66,
+                "partner": 0,
+                "joint": 0
+              },
+              "categoryCount": 1,
+              "categories": [
+                {
+                  "category": "MORTGAGE INTEREST",
+                  "total": 882.66,
+                  "count": 1
+                }
+              ],
+              "partnerShares": {
+                "A": 882.66,
+                "B": 0
+              }
+            },
+            {
+              "deductionType": "childcare",
+              "total": 750,
+              "byOwner": {
+                "me": 0,
+                "partner": 750,
+                "joint": 0
+              },
+              "categoryCount": 1,
+              "categories": [
+                {
+                  "category": "DAYCARE",
+                  "total": 750,
+                  "count": 1
+                }
+              ],
+              "partnerShares": {
+                "A": 0,
+                "B": 750
+              }
+            },
+            {
+              "deductionType": "pensionSavings",
+              "total": 600.75,
+              "byOwner": {
+                "me": 600.75,
+                "partner": 0,
+                "joint": 0
+              },
+              "categoryCount": 1,
+              "categories": [
+                {
+                  "category": "PENSION SAVINGS",
+                  "total": 600.75,
+                  "count": 2
+                }
+              ],
+              "partnerShares": {
+                "A": 600.75,
+                "B": 0
+              }
+            },
+            {
+              "deductionType": "charitableDonations",
+              "total": 120,
+              "byOwner": {
+                "me": 0,
+                "partner": 0,
+                "joint": 120
+              },
+              "categoryCount": 1,
+              "categories": [
+                {
+                  "category": "CHARITY DONATIONS",
+                  "total": 120,
+                  "count": 1
+                }
+              ],
+              "partnerShares": {
+                "A": 60,
+                "B": 60
+              }
+            },
+            {
+              "deductionType": "unionDues",
+              "total": 25,
+              "byOwner": {
+                "me": 25,
+                "partner": 0,
+                "joint": 0
+              },
+              "categoryCount": 1,
+              "categories": [
+                {
+                  "category": "VAKBOND",
+                  "total": 25,
+                  "count": 1
+                }
+              ],
+              "partnerShares": {
+                "A": 25,
+                "B": 0
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "operationId": "getDeductionCandidates",
+      "method": "GET",
+      "path": "/api/info/deduction-candidates?year[]=2025",
+      "status": 200,
+      "response": {
+        "ok": true,
+        "data": {
+          "year": 2026,
+          "from": "2026-01-01",
+          "to": "2026-12-31",
+          "currency": "EUR",
+          "byDeductionType": [
+            {
+              "deductionType": "groupInsurance",
+              "total": 1507.09,
+              "byOwner": {
+                "me": 0,
+                "partner": 506.84,
+                "joint": 1000.25
+              },
+              "categoryCount": 1,
+              "categories": [
+                {
+                  "category": "GROUP LIFE INSURANCE",
+                  "total": 1507.09,
+                  "count": 2
+                }
+              ],
+              "partnerShares": {
+                "A": 500.13,
+                "B": 1006.96
+              }
+            },
+            {
+              "deductionType": "alimony",
+              "total": 900,
+              "byOwner": {
+                "me": 900,
+                "partner": 0,
+                "joint": 0
+              },
+              "categoryCount": 1,
+              "categories": [
+                {
+                  "category": "ALIMONY",
+                  "total": 900,
+                  "count": 1
+                }
+              ],
+              "partnerShares": {
+                "A": 900,
+                "B": 0
+              }
+            },
+            {
+              "deductionType": "mortgageInterest",
+              "total": 882.66,
+              "byOwner": {
+                "me": 882.66,
+                "partner": 0,
+                "joint": 0
+              },
+              "categoryCount": 1,
+              "categories": [
+                {
+                  "category": "MORTGAGE INTEREST",
+                  "total": 882.66,
+                  "count": 1
+                }
+              ],
+              "partnerShares": {
+                "A": 882.66,
+                "B": 0
+              }
+            },
+            {
+              "deductionType": "childcare",
+              "total": 750,
+              "byOwner": {
+                "me": 0,
+                "partner": 750,
+                "joint": 0
+              },
+              "categoryCount": 1,
+              "categories": [
+                {
+                  "category": "DAYCARE",
+                  "total": 750,
+                  "count": 1
+                }
+              ],
+              "partnerShares": {
+                "A": 0,
+                "B": 750
+              }
+            },
+            {
+              "deductionType": "pensionSavings",
+              "total": 600.75,
+              "byOwner": {
+                "me": 600.75,
+                "partner": 0,
+                "joint": 0
+              },
+              "categoryCount": 1,
+              "categories": [
+                {
+                  "category": "PENSION SAVINGS",
+                  "total": 600.75,
+                  "count": 2
+                }
+              ],
+              "partnerShares": {
+                "A": 600.75,
+                "B": 0
+              }
+            },
+            {
+              "deductionType": "charitableDonations",
+              "total": 120,
+              "byOwner": {
+                "me": 0,
+                "partner": 0,
+                "joint": 120
+              },
+              "categoryCount": 1,
+              "categories": [
+                {
+                  "category": "CHARITY DONATIONS",
+                  "total": 120,
+                  "count": 1
+                }
+              ],
+              "partnerShares": {
+                "A": 60,
+                "B": 60
+              }
+            },
+            {
+              "deductionType": "unionDues",
+              "total": 25,
+              "byOwner": {
+                "me": 25,
+                "partner": 0,
+                "joint": 0
+              },
+              "categoryCount": 1,
+              "categories": [
+                {
+                  "category": "VAKBOND",
+                  "total": 25,
+                  "count": 1
+                }
+              ],
+              "partnerShares": {
+                "A": 25,
+                "B": 0
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "operationId": "getDeductionCandidates",
+      "method": "GET",
+      "path": "/api/info/deduction-candidates",
+      "status": 200,
+      "response": {
+        "ok": true,
+        "data": {
+          "year": 2026,
+          "from": "2026-01-01",
+          "to": "2026-12-31",
+          "currency": "EUR",
+          "byDeductionType": [
+            {
+              "deductionType": "groupInsurance",
+              "total": 1507.09,
+              "byOwner": {
+                "me": 0,
+                "partner": 506.84,
+                "joint": 1000.25
+              },
+              "categoryCount": 1,
+              "categories": [
+                {
+                  "category": "GROUP LIFE INSURANCE",
+                  "total": 1507.09,
+                  "count": 2
+                }
+              ],
+              "partnerShares": {
+                "A": 500.13,
+                "B": 1006.96
+              }
+            },
+            {
+              "deductionType": "alimony",
+              "total": 900,
+              "byOwner": {
+                "me": 900,
+                "partner": 0,
+                "joint": 0
+              },
+              "categoryCount": 1,
+              "categories": [
+                {
+                  "category": "ALIMONY",
+                  "total": 900,
+                  "count": 1
+                }
+              ],
+              "partnerShares": {
+                "A": 900,
+                "B": 0
+              }
+            },
+            {
+              "deductionType": "mortgageInterest",
+              "total": 882.66,
+              "byOwner": {
+                "me": 882.66,
+                "partner": 0,
+                "joint": 0
+              },
+              "categoryCount": 1,
+              "categories": [
+                {
+                  "category": "MORTGAGE INTEREST",
+                  "total": 882.66,
+                  "count": 1
+                }
+              ],
+              "partnerShares": {
+                "A": 882.66,
+                "B": 0
+              }
+            },
+            {
+              "deductionType": "childcare",
+              "total": 750,
+              "byOwner": {
+                "me": 0,
+                "partner": 750,
+                "joint": 0
+              },
+              "categoryCount": 1,
+              "categories": [
+                {
+                  "category": "DAYCARE",
+                  "total": 750,
+                  "count": 1
+                }
+              ],
+              "partnerShares": {
+                "A": 0,
+                "B": 750
+              }
+            },
+            {
+              "deductionType": "pensionSavings",
+              "total": 600.75,
+              "byOwner": {
+                "me": 600.75,
+                "partner": 0,
+                "joint": 0
+              },
+              "categoryCount": 1,
+              "categories": [
+                {
+                  "category": "PENSION SAVINGS",
+                  "total": 600.75,
+                  "count": 2
+                }
+              ],
+              "partnerShares": {
+                "A": 600.75,
+                "B": 0
+              }
+            },
+            {
+              "deductionType": "charitableDonations",
+              "total": 120,
+              "byOwner": {
+                "me": 0,
+                "partner": 0,
+                "joint": 120
+              },
+              "categoryCount": 1,
+              "categories": [
+                {
+                  "category": "CHARITY DONATIONS",
+                  "total": 120,
+                  "count": 1
+                }
+              ],
+              "partnerShares": {
+                "A": 60,
+                "B": 60
+              }
+            },
+            {
+              "deductionType": "unionDues",
+              "total": 25,
+              "byOwner": {
+                "me": 25,
+                "partner": 0,
+                "joint": 0
+              },
+              "categoryCount": 1,
+              "categories": [
+                {
+                  "category": "VAKBOND",
+                  "total": 25,
+                  "count": 1
+                }
+              ],
+              "partnerShares": {
+                "A": 25,
+                "B": 0
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "operationId": "getDeductionCandidates",
+      "method": "GET",
+      "path": "/api/info/deduction-candidates?year[]=8&year=2024",
+      "status": 200,
+      "response": {
+        "ok": true,
+        "data": {
+          "year": 2024,
+          "from": "2024-01-01",
+          "to": "2024-12-31",
+          "currency": "EUR",
+          "byDeductionType": []
+        }
+      }
+    },
+    {
+      "operationId": "getDeductionCandidates",
+      "method": "GET",
+      "path": "/api/info/deduction-candidates?year=28&year=",
+      "status": 400,
+      "response": {
+        "ok": false,
+        "error": {
+          "code": "VALIDATION_ERROR",
+          "message": "year must be an integer between 1970 and 3000"
+        }
+      }
+    },
+    {
+      "operationId": "getDeductionCandidates",
+      "method": "GET",
+      "path": "/api/info/deduction-candidates?year=2025abc&zzz=1&year[]=2025",
+      "status": 400,
+      "response": {
+        "ok": false,
+        "error": {
+          "code": "VALIDATION_ERROR",
+          "message": "year must be an integer between 1970 and 3000"
+        }
+      }
+    },
+    {
+      "operationId": "getDeductionCandidates",
+      "method": "GET",
+      "path": "/api/info/deduction-candidates?year=2025.0",
+      "status": 400,
+      "response": {
+        "ok": false,
+        "error": {
+          "code": "VALIDATION_ERROR",
+          "message": "year must be an integer between 1970 and 3000"
+        }
+      }
+    },
+    {
+      "operationId": "getDeductionCandidates",
+      "method": "GET",
+      "path": "/api/info/deduction-candidates?zzz=1&year=2026&zzz=1",
+      "status": 200,
+      "response": {
+        "ok": true,
+        "data": {
+          "year": 2026,
+          "from": "2026-01-01",
+          "to": "2026-12-31",
+          "currency": "EUR",
+          "byDeductionType": [
+            {
+              "deductionType": "groupInsurance",
+              "total": 1507.09,
+              "byOwner": {
+                "me": 0,
+                "partner": 506.84,
+                "joint": 1000.25
+              },
+              "categoryCount": 1,
+              "categories": [
+                {
+                  "category": "GROUP LIFE INSURANCE",
+                  "total": 1507.09,
+                  "count": 2
+                }
+              ],
+              "partnerShares": {
+                "A": 500.13,
+                "B": 1006.96
+              }
+            },
+            {
+              "deductionType": "alimony",
+              "total": 900,
+              "byOwner": {
+                "me": 900,
+                "partner": 0,
+                "joint": 0
+              },
+              "categoryCount": 1,
+              "categories": [
+                {
+                  "category": "ALIMONY",
+                  "total": 900,
+                  "count": 1
+                }
+              ],
+              "partnerShares": {
+                "A": 900,
+                "B": 0
+              }
+            },
+            {
+              "deductionType": "mortgageInterest",
+              "total": 882.66,
+              "byOwner": {
+                "me": 882.66,
+                "partner": 0,
+                "joint": 0
+              },
+              "categoryCount": 1,
+              "categories": [
+                {
+                  "category": "MORTGAGE INTEREST",
+                  "total": 882.66,
+                  "count": 1
+                }
+              ],
+              "partnerShares": {
+                "A": 882.66,
+                "B": 0
+              }
+            },
+            {
+              "deductionType": "childcare",
+              "total": 750,
+              "byOwner": {
+                "me": 0,
+                "partner": 750,
+                "joint": 0
+              },
+              "categoryCount": 1,
+              "categories": [
+                {
+                  "category": "DAYCARE",
+                  "total": 750,
+                  "count": 1
+                }
+              ],
+              "partnerShares": {
+                "A": 0,
+                "B": 750
+              }
+            },
+            {
+              "deductionType": "pensionSavings",
+              "total": 600.75,
+              "byOwner": {
+                "me": 600.75,
+                "partner": 0,
+                "joint": 0
+              },
+              "categoryCount": 1,
+              "categories": [
+                {
+                  "category": "PENSION SAVINGS",
+                  "total": 600.75,
+                  "count": 2
+                }
+              ],
+              "partnerShares": {
+                "A": 600.75,
+                "B": 0
+              }
+            },
+            {
+              "deductionType": "charitableDonations",
+              "total": 120,
+              "byOwner": {
+                "me": 0,
+                "partner": 0,
+                "joint": 120
+              },
+              "categoryCount": 1,
+              "categories": [
+                {
+                  "category": "CHARITY DONATIONS",
+                  "total": 120,
+                  "count": 1
+                }
+              ],
+              "partnerShares": {
+                "A": 60,
+                "B": 60
+              }
+            },
+            {
+              "deductionType": "unionDues",
+              "total": 25,
+              "byOwner": {
+                "me": 25,
+                "partner": 0,
+                "joint": 0
+              },
+              "categoryCount": 1,
+              "categories": [
+                {
+                  "category": "VAKBOND",
+                  "total": 25,
+                  "count": 1
+                }
+              ],
+              "partnerShares": {
+                "A": 25,
+                "B": 0
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "operationId": "getDeductionCandidates",
+      "method": "GET",
+      "path": "/api/info/deduction-candidates",
+      "status": 200,
+      "response": {
+        "ok": true,
+        "data": {
+          "year": 2026,
+          "from": "2026-01-01",
+          "to": "2026-12-31",
+          "currency": "EUR",
+          "byDeductionType": [
+            {
+              "deductionType": "groupInsurance",
+              "total": 1507.09,
+              "byOwner": {
+                "me": 0,
+                "partner": 506.84,
+                "joint": 1000.25
+              },
+              "categoryCount": 1,
+              "categories": [
+                {
+                  "category": "GROUP LIFE INSURANCE",
+                  "total": 1507.09,
+                  "count": 2
+                }
+              ],
+              "partnerShares": {
+                "A": 500.13,
+                "B": 1006.96
+              }
+            },
+            {
+              "deductionType": "alimony",
+              "total": 900,
+              "byOwner": {
+                "me": 900,
+                "partner": 0,
+                "joint": 0
+              },
+              "categoryCount": 1,
+              "categories": [
+                {
+                  "category": "ALIMONY",
+                  "total": 900,
+                  "count": 1
+                }
+              ],
+              "partnerShares": {
+                "A": 900,
+                "B": 0
+              }
+            },
+            {
+              "deductionType": "mortgageInterest",
+              "total": 882.66,
+              "byOwner": {
+                "me": 882.66,
+                "partner": 0,
+                "joint": 0
+              },
+              "categoryCount": 1,
+              "categories": [
+                {
+                  "category": "MORTGAGE INTEREST",
+                  "total": 882.66,
+                  "count": 1
+                }
+              ],
+              "partnerShares": {
+                "A": 882.66,
+                "B": 0
+              }
+            },
+            {
+              "deductionType": "childcare",
+              "total": 750,
+              "byOwner": {
+                "me": 0,
+                "partner": 750,
+                "joint": 0
+              },
+              "categoryCount": 1,
+              "categories": [
+                {
+                  "category": "DAYCARE",
+                  "total": 750,
+                  "count": 1
+                }
+              ],
+              "partnerShares": {
+                "A": 0,
+                "B": 750
+              }
+            },
+            {
+              "deductionType": "pensionSavings",
+              "total": 600.75,
+              "byOwner": {
+                "me": 600.75,
+                "partner": 0,
+                "joint": 0
+              },
+              "categoryCount": 1,
+              "categories": [
+                {
+                  "category": "PENSION SAVINGS",
+                  "total": 600.75,
+                  "count": 2
+                }
+              ],
+              "partnerShares": {
+                "A": 600.75,
+                "B": 0
+              }
+            },
+            {
+              "deductionType": "charitableDonations",
+              "total": 120,
+              "byOwner": {
+                "me": 0,
+                "partner": 0,
+                "joint": 120
+              },
+              "categoryCount": 1,
+              "categories": [
+                {
+                  "category": "CHARITY DONATIONS",
+                  "total": 120,
+                  "count": 1
+                }
+              ],
+              "partnerShares": {
+                "A": 60,
+                "B": 60
+              }
+            },
+            {
+              "deductionType": "unionDues",
+              "total": 25,
+              "byOwner": {
+                "me": 25,
+                "partner": 0,
+                "joint": 0
+              },
+              "categoryCount": 1,
+              "categories": [
+                {
+                  "category": "VAKBOND",
+                  "total": 25,
+                  "count": 1
+                }
+              ],
+              "partnerShares": {
+                "A": 25,
+                "B": 0
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "operationId": "getDeductionCandidates",
+      "method": "GET",
+      "path": "/api/info/deduction-candidates?year[]=22&year=",
+      "status": 200,
+      "response": {
+        "ok": true,
+        "data": {
+          "year": 2026,
+          "from": "2026-01-01",
+          "to": "2026-12-31",
+          "currency": "EUR",
+          "byDeductionType": [
+            {
+              "deductionType": "groupInsurance",
+              "total": 1507.09,
+              "byOwner": {
+                "me": 0,
+                "partner": 506.84,
+                "joint": 1000.25
+              },
+              "categoryCount": 1,
+              "categories": [
+                {
+                  "category": "GROUP LIFE INSURANCE",
+                  "total": 1507.09,
+                  "count": 2
+                }
+              ],
+              "partnerShares": {
+                "A": 500.13,
+                "B": 1006.96
+              }
+            },
+            {
+              "deductionType": "alimony",
+              "total": 900,
+              "byOwner": {
+                "me": 900,
+                "partner": 0,
+                "joint": 0
+              },
+              "categoryCount": 1,
+              "categories": [
+                {
+                  "category": "ALIMONY",
+                  "total": 900,
+                  "count": 1
+                }
+              ],
+              "partnerShares": {
+                "A": 900,
+                "B": 0
+              }
+            },
+            {
+              "deductionType": "mortgageInterest",
+              "total": 882.66,
+              "byOwner": {
+                "me": 882.66,
+                "partner": 0,
+                "joint": 0
+              },
+              "categoryCount": 1,
+              "categories": [
+                {
+                  "category": "MORTGAGE INTEREST",
+                  "total": 882.66,
+                  "count": 1
+                }
+              ],
+              "partnerShares": {
+                "A": 882.66,
+                "B": 0
+              }
+            },
+            {
+              "deductionType": "childcare",
+              "total": 750,
+              "byOwner": {
+                "me": 0,
+                "partner": 750,
+                "joint": 0
+              },
+              "categoryCount": 1,
+              "categories": [
+                {
+                  "category": "DAYCARE",
+                  "total": 750,
+                  "count": 1
+                }
+              ],
+              "partnerShares": {
+                "A": 0,
+                "B": 750
+              }
+            },
+            {
+              "deductionType": "pensionSavings",
+              "total": 600.75,
+              "byOwner": {
+                "me": 600.75,
+                "partner": 0,
+                "joint": 0
+              },
+              "categoryCount": 1,
+              "categories": [
+                {
+                  "category": "PENSION SAVINGS",
+                  "total": 600.75,
+                  "count": 2
+                }
+              ],
+              "partnerShares": {
+                "A": 600.75,
+                "B": 0
+              }
+            },
+            {
+              "deductionType": "charitableDonations",
+              "total": 120,
+              "byOwner": {
+                "me": 0,
+                "partner": 0,
+                "joint": 120
+              },
+              "categoryCount": 1,
+              "categories": [
+                {
+                  "category": "CHARITY DONATIONS",
+                  "total": 120,
+                  "count": 1
+                }
+              ],
+              "partnerShares": {
+                "A": 60,
+                "B": 60
+              }
+            },
+            {
+              "deductionType": "unionDues",
+              "total": 25,
+              "byOwner": {
+                "me": 25,
+                "partner": 0,
+                "joint": 0
+              },
+              "categoryCount": 1,
+              "categories": [
+                {
+                  "category": "VAKBOND",
+                  "total": 25,
+                  "count": 1
+                }
+              ],
+              "partnerShares": {
+                "A": 25,
+                "B": 0
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "operationId": "getDeductionCandidates",
+      "method": "GET",
+      "path": "/api/info/deduction-candidates?zzz=1",
+      "status": 200,
+      "response": {
+        "ok": true,
+        "data": {
+          "year": 2026,
+          "from": "2026-01-01",
+          "to": "2026-12-31",
+          "currency": "EUR",
+          "byDeductionType": [
+            {
+              "deductionType": "groupInsurance",
+              "total": 1507.09,
+              "byOwner": {
+                "me": 0,
+                "partner": 506.84,
+                "joint": 1000.25
+              },
+              "categoryCount": 1,
+              "categories": [
+                {
+                  "category": "GROUP LIFE INSURANCE",
+                  "total": 1507.09,
+                  "count": 2
+                }
+              ],
+              "partnerShares": {
+                "A": 500.13,
+                "B": 1006.96
+              }
+            },
+            {
+              "deductionType": "alimony",
+              "total": 900,
+              "byOwner": {
+                "me": 900,
+                "partner": 0,
+                "joint": 0
+              },
+              "categoryCount": 1,
+              "categories": [
+                {
+                  "category": "ALIMONY",
+                  "total": 900,
+                  "count": 1
+                }
+              ],
+              "partnerShares": {
+                "A": 900,
+                "B": 0
+              }
+            },
+            {
+              "deductionType": "mortgageInterest",
+              "total": 882.66,
+              "byOwner": {
+                "me": 882.66,
+                "partner": 0,
+                "joint": 0
+              },
+              "categoryCount": 1,
+              "categories": [
+                {
+                  "category": "MORTGAGE INTEREST",
+                  "total": 882.66,
+                  "count": 1
+                }
+              ],
+              "partnerShares": {
+                "A": 882.66,
+                "B": 0
+              }
+            },
+            {
+              "deductionType": "childcare",
+              "total": 750,
+              "byOwner": {
+                "me": 0,
+                "partner": 750,
+                "joint": 0
+              },
+              "categoryCount": 1,
+              "categories": [
+                {
+                  "category": "DAYCARE",
+                  "total": 750,
+                  "count": 1
+                }
+              ],
+              "partnerShares": {
+                "A": 0,
+                "B": 750
+              }
+            },
+            {
+              "deductionType": "pensionSavings",
+              "total": 600.75,
+              "byOwner": {
+                "me": 600.75,
+                "partner": 0,
+                "joint": 0
+              },
+              "categoryCount": 1,
+              "categories": [
+                {
+                  "category": "PENSION SAVINGS",
+                  "total": 600.75,
+                  "count": 2
+                }
+              ],
+              "partnerShares": {
+                "A": 600.75,
+                "B": 0
+              }
+            },
+            {
+              "deductionType": "charitableDonations",
+              "total": 120,
+              "byOwner": {
+                "me": 0,
+                "partner": 0,
+                "joint": 120
+              },
+              "categoryCount": 1,
+              "categories": [
+                {
+                  "category": "CHARITY DONATIONS",
+                  "total": 120,
+                  "count": 1
+                }
+              ],
+              "partnerShares": {
+                "A": 60,
+                "B": 60
+              }
+            },
+            {
+              "deductionType": "unionDues",
+              "total": 25,
+              "byOwner": {
+                "me": 25,
+                "partner": 0,
+                "joint": 0
+              },
+              "categoryCount": 1,
+              "categories": [
+                {
+                  "category": "VAKBOND",
+                  "total": 25,
+                  "count": 1
+                }
+              ],
+              "partnerShares": {
+                "A": 25,
+                "B": 0
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "operationId": "getDeductionCandidates",
+      "method": "GET",
+      "path": "/api/info/deduction-candidates?year=2025",
+      "status": 200,
+      "response": {
+        "ok": true,
+        "data": {
+          "year": 2025,
+          "from": "2025-01-01",
+          "to": "2025-12-31",
+          "currency": "EUR",
+          "byDeductionType": [
+            {
+              "deductionType": "charitableDonations",
+              "total": 111.11,
+              "byOwner": {
+                "me": 111.11,
+                "partner": 0,
+                "joint": 0
+              },
+              "categoryCount": 1,
+              "categories": [
+                {
+                  "category": "CHARITY DONATIONS",
+                  "total": 111.11,
+                  "count": 1
+                }
+              ],
+              "partnerShares": {
+                "A": 111.11,
+                "B": 0
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "operationId": "getDeductionCandidates",
+      "method": "GET",
+      "path": "/api/info/deduction-candidates?year=3001",
+      "status": 400,
+      "response": {
+        "ok": false,
+        "error": {
+          "code": "VALIDATION_ERROR",
+          "message": "year must be an integer between 1970 and 3000"
+        }
+      }
+    },
+    {
+      "operationId": "getDeductionCandidates",
+      "method": "GET",
+      "path": "/api/info/deduction-candidates?year=0x10&year=34&year[]=2025",
+      "status": 400,
+      "response": {
+        "ok": false,
+        "error": {
+          "code": "VALIDATION_ERROR",
+          "message": "year must be an integer between 1970 and 3000"
+        }
+      }
+    },
+    {
+      "operationId": "getDeductionCandidates",
+      "method": "GET",
+      "path": "/api/info/deduction-candidates?year=2025",
+      "status": 200,
+      "response": {
+        "ok": true,
+        "data": {
+          "year": 2025,
+          "from": "2025-01-01",
+          "to": "2025-12-31",
+          "currency": "EUR",
+          "byDeductionType": [
+            {
+              "deductionType": "charitableDonations",
+              "total": 111.11,
+              "byOwner": {
+                "me": 111.11,
+                "partner": 0,
+                "joint": 0
+              },
+              "categoryCount": 1,
+              "categories": [
+                {
+                  "category": "CHARITY DONATIONS",
+                  "total": 111.11,
+                  "count": 1
+                }
+              ],
+              "partnerShares": {
+                "A": 111.11,
+                "B": 0
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "operationId": "getDeductionCandidates",
+      "method": "GET",
+      "path": "/api/info/deduction-candidates?year[]=2025&year[]=32",
+      "status": 200,
+      "response": {
+        "ok": true,
+        "data": {
+          "year": 2026,
+          "from": "2026-01-01",
+          "to": "2026-12-31",
+          "currency": "EUR",
+          "byDeductionType": [
+            {
+              "deductionType": "groupInsurance",
+              "total": 1507.09,
+              "byOwner": {
+                "me": 0,
+                "partner": 506.84,
+                "joint": 1000.25
+              },
+              "categoryCount": 1,
+              "categories": [
+                {
+                  "category": "GROUP LIFE INSURANCE",
+                  "total": 1507.09,
+                  "count": 2
+                }
+              ],
+              "partnerShares": {
+                "A": 500.13,
+                "B": 1006.96
+              }
+            },
+            {
+              "deductionType": "alimony",
+              "total": 900,
+              "byOwner": {
+                "me": 900,
+                "partner": 0,
+                "joint": 0
+              },
+              "categoryCount": 1,
+              "categories": [
+                {
+                  "category": "ALIMONY",
+                  "total": 900,
+                  "count": 1
+                }
+              ],
+              "partnerShares": {
+                "A": 900,
+                "B": 0
+              }
+            },
+            {
+              "deductionType": "mortgageInterest",
+              "total": 882.66,
+              "byOwner": {
+                "me": 882.66,
+                "partner": 0,
+                "joint": 0
+              },
+              "categoryCount": 1,
+              "categories": [
+                {
+                  "category": "MORTGAGE INTEREST",
+                  "total": 882.66,
+                  "count": 1
+                }
+              ],
+              "partnerShares": {
+                "A": 882.66,
+                "B": 0
+              }
+            },
+            {
+              "deductionType": "childcare",
+              "total": 750,
+              "byOwner": {
+                "me": 0,
+                "partner": 750,
+                "joint": 0
+              },
+              "categoryCount": 1,
+              "categories": [
+                {
+                  "category": "DAYCARE",
+                  "total": 750,
+                  "count": 1
+                }
+              ],
+              "partnerShares": {
+                "A": 0,
+                "B": 750
+              }
+            },
+            {
+              "deductionType": "pensionSavings",
+              "total": 600.75,
+              "byOwner": {
+                "me": 600.75,
+                "partner": 0,
+                "joint": 0
+              },
+              "categoryCount": 1,
+              "categories": [
+                {
+                  "category": "PENSION SAVINGS",
+                  "total": 600.75,
+                  "count": 2
+                }
+              ],
+              "partnerShares": {
+                "A": 600.75,
+                "B": 0
+              }
+            },
+            {
+              "deductionType": "charitableDonations",
+              "total": 120,
+              "byOwner": {
+                "me": 0,
+                "partner": 0,
+                "joint": 120
+              },
+              "categoryCount": 1,
+              "categories": [
+                {
+                  "category": "CHARITY DONATIONS",
+                  "total": 120,
+                  "count": 1
+                }
+              ],
+              "partnerShares": {
+                "A": 60,
+                "B": 60
+              }
+            },
+            {
+              "deductionType": "unionDues",
+              "total": 25,
+              "byOwner": {
+                "me": 25,
+                "partner": 0,
+                "joint": 0
+              },
+              "categoryCount": 1,
+              "categories": [
+                {
+                  "category": "VAKBOND",
+                  "total": 25,
+                  "count": 1
+                }
+              ],
+              "partnerShares": {
+                "A": 25,
+                "B": 0
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "operationId": "getDeductionCandidates",
+      "method": "GET",
+      "path": "/api/info/deduction-candidates?year=3001",
+      "status": 400,
+      "response": {
+        "ok": false,
+        "error": {
+          "code": "VALIDATION_ERROR",
+          "message": "year must be an integer between 1970 and 3000"
+        }
+      }
+    },
+    {
+      "operationId": "getDeductionCandidates",
+      "method": "GET",
+      "path": "/api/info/deduction-candidates",
+      "status": 200,
+      "response": {
+        "ok": true,
+        "data": {
+          "year": 2026,
+          "from": "2026-01-01",
+          "to": "2026-12-31",
+          "currency": "EUR",
+          "byDeductionType": [
+            {
+              "deductionType": "groupInsurance",
+              "total": 1507.09,
+              "byOwner": {
+                "me": 0,
+                "partner": 506.84,
+                "joint": 1000.25
+              },
+              "categoryCount": 1,
+              "categories": [
+                {
+                  "category": "GROUP LIFE INSURANCE",
+                  "total": 1507.09,
+                  "count": 2
+                }
+              ],
+              "partnerShares": {
+                "A": 500.13,
+                "B": 1006.96
+              }
+            },
+            {
+              "deductionType": "alimony",
+              "total": 900,
+              "byOwner": {
+                "me": 900,
+                "partner": 0,
+                "joint": 0
+              },
+              "categoryCount": 1,
+              "categories": [
+                {
+                  "category": "ALIMONY",
+                  "total": 900,
+                  "count": 1
+                }
+              ],
+              "partnerShares": {
+                "A": 900,
+                "B": 0
+              }
+            },
+            {
+              "deductionType": "mortgageInterest",
+              "total": 882.66,
+              "byOwner": {
+                "me": 882.66,
+                "partner": 0,
+                "joint": 0
+              },
+              "categoryCount": 1,
+              "categories": [
+                {
+                  "category": "MORTGAGE INTEREST",
+                  "total": 882.66,
+                  "count": 1
+                }
+              ],
+              "partnerShares": {
+                "A": 882.66,
+                "B": 0
+              }
+            },
+            {
+              "deductionType": "childcare",
+              "total": 750,
+              "byOwner": {
+                "me": 0,
+                "partner": 750,
+                "joint": 0
+              },
+              "categoryCount": 1,
+              "categories": [
+                {
+                  "category": "DAYCARE",
+                  "total": 750,
+                  "count": 1
+                }
+              ],
+              "partnerShares": {
+                "A": 0,
+                "B": 750
+              }
+            },
+            {
+              "deductionType": "pensionSavings",
+              "total": 600.75,
+              "byOwner": {
+                "me": 600.75,
+                "partner": 0,
+                "joint": 0
+              },
+              "categoryCount": 1,
+              "categories": [
+                {
+                  "category": "PENSION SAVINGS",
+                  "total": 600.75,
+                  "count": 2
+                }
+              ],
+              "partnerShares": {
+                "A": 600.75,
+                "B": 0
+              }
+            },
+            {
+              "deductionType": "charitableDonations",
+              "total": 120,
+              "byOwner": {
+                "me": 0,
+                "partner": 0,
+                "joint": 120
+              },
+              "categoryCount": 1,
+              "categories": [
+                {
+                  "category": "CHARITY DONATIONS",
+                  "total": 120,
+                  "count": 1
+                }
+              ],
+              "partnerShares": {
+                "A": 60,
+                "B": 60
+              }
+            },
+            {
+              "deductionType": "unionDues",
+              "total": 25,
+              "byOwner": {
+                "me": 25,
+                "partner": 0,
+                "joint": 0
+              },
+              "categoryCount": 1,
+              "categories": [
+                {
+                  "category": "VAKBOND",
+                  "total": 25,
+                  "count": 1
+                }
+              ],
+              "partnerShares": {
+                "A": 25,
+                "B": 0
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "operationId": "getDeductionCandidates",
+      "method": "GET",
+      "path": "/api/info/deduction-candidates?year[]",
+      "status": 200,
+      "response": {
+        "ok": true,
+        "data": {
+          "year": 2026,
+          "from": "2026-01-01",
+          "to": "2026-12-31",
+          "currency": "EUR",
+          "byDeductionType": [
+            {
+              "deductionType": "groupInsurance",
+              "total": 1507.09,
+              "byOwner": {
+                "me": 0,
+                "partner": 506.84,
+                "joint": 1000.25
+              },
+              "categoryCount": 1,
+              "categories": [
+                {
+                  "category": "GROUP LIFE INSURANCE",
+                  "total": 1507.09,
+                  "count": 2
+                }
+              ],
+              "partnerShares": {
+                "A": 500.13,
+                "B": 1006.96
+              }
+            },
+            {
+              "deductionType": "alimony",
+              "total": 900,
+              "byOwner": {
+                "me": 900,
+                "partner": 0,
+                "joint": 0
+              },
+              "categoryCount": 1,
+              "categories": [
+                {
+                  "category": "ALIMONY",
+                  "total": 900,
+                  "count": 1
+                }
+              ],
+              "partnerShares": {
+                "A": 900,
+                "B": 0
+              }
+            },
+            {
+              "deductionType": "mortgageInterest",
+              "total": 882.66,
+              "byOwner": {
+                "me": 882.66,
+                "partner": 0,
+                "joint": 0
+              },
+              "categoryCount": 1,
+              "categories": [
+                {
+                  "category": "MORTGAGE INTEREST",
+                  "total": 882.66,
+                  "count": 1
+                }
+              ],
+              "partnerShares": {
+                "A": 882.66,
+                "B": 0
+              }
+            },
+            {
+              "deductionType": "childcare",
+              "total": 750,
+              "byOwner": {
+                "me": 0,
+                "partner": 750,
+                "joint": 0
+              },
+              "categoryCount": 1,
+              "categories": [
+                {
+                  "category": "DAYCARE",
+                  "total": 750,
+                  "count": 1
+                }
+              ],
+              "partnerShares": {
+                "A": 0,
+                "B": 750
+              }
+            },
+            {
+              "deductionType": "pensionSavings",
+              "total": 600.75,
+              "byOwner": {
+                "me": 600.75,
+                "partner": 0,
+                "joint": 0
+              },
+              "categoryCount": 1,
+              "categories": [
+                {
+                  "category": "PENSION SAVINGS",
+                  "total": 600.75,
+                  "count": 2
+                }
+              ],
+              "partnerShares": {
+                "A": 600.75,
+                "B": 0
+              }
+            },
+            {
+              "deductionType": "charitableDonations",
+              "total": 120,
+              "byOwner": {
+                "me": 0,
+                "partner": 0,
+                "joint": 120
+              },
+              "categoryCount": 1,
+              "categories": [
+                {
+                  "category": "CHARITY DONATIONS",
+                  "total": 120,
+                  "count": 1
+                }
+              ],
+              "partnerShares": {
+                "A": 60,
+                "B": 60
+              }
+            },
+            {
+              "deductionType": "unionDues",
+              "total": 25,
+              "byOwner": {
+                "me": 25,
+                "partner": 0,
+                "joint": 0
+              },
+              "categoryCount": 1,
+              "categories": [
+                {
+                  "category": "VAKBOND",
+                  "total": 25,
+                  "count": 1
+                }
+              ],
+              "partnerShares": {
+                "A": 25,
+                "B": 0
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "operationId": "getDeductionCandidates",
+      "method": "GET",
+      "path": "/api/info/deduction-candidates?year=2026&zzz=1",
+      "status": 200,
+      "response": {
+        "ok": true,
+        "data": {
+          "year": 2026,
+          "from": "2026-01-01",
+          "to": "2026-12-31",
+          "currency": "EUR",
+          "byDeductionType": [
+            {
+              "deductionType": "groupInsurance",
+              "total": 1507.09,
+              "byOwner": {
+                "me": 0,
+                "partner": 506.84,
+                "joint": 1000.25
+              },
+              "categoryCount": 1,
+              "categories": [
+                {
+                  "category": "GROUP LIFE INSURANCE",
+                  "total": 1507.09,
+                  "count": 2
+                }
+              ],
+              "partnerShares": {
+                "A": 500.13,
+                "B": 1006.96
+              }
+            },
+            {
+              "deductionType": "alimony",
+              "total": 900,
+              "byOwner": {
+                "me": 900,
+                "partner": 0,
+                "joint": 0
+              },
+              "categoryCount": 1,
+              "categories": [
+                {
+                  "category": "ALIMONY",
+                  "total": 900,
+                  "count": 1
+                }
+              ],
+              "partnerShares": {
+                "A": 900,
+                "B": 0
+              }
+            },
+            {
+              "deductionType": "mortgageInterest",
+              "total": 882.66,
+              "byOwner": {
+                "me": 882.66,
+                "partner": 0,
+                "joint": 0
+              },
+              "categoryCount": 1,
+              "categories": [
+                {
+                  "category": "MORTGAGE INTEREST",
+                  "total": 882.66,
+                  "count": 1
+                }
+              ],
+              "partnerShares": {
+                "A": 882.66,
+                "B": 0
+              }
+            },
+            {
+              "deductionType": "childcare",
+              "total": 750,
+              "byOwner": {
+                "me": 0,
+                "partner": 750,
+                "joint": 0
+              },
+              "categoryCount": 1,
+              "categories": [
+                {
+                  "category": "DAYCARE",
+                  "total": 750,
+                  "count": 1
+                }
+              ],
+              "partnerShares": {
+                "A": 0,
+                "B": 750
+              }
+            },
+            {
+              "deductionType": "pensionSavings",
+              "total": 600.75,
+              "byOwner": {
+                "me": 600.75,
+                "partner": 0,
+                "joint": 0
+              },
+              "categoryCount": 1,
+              "categories": [
+                {
+                  "category": "PENSION SAVINGS",
+                  "total": 600.75,
+                  "count": 2
+                }
+              ],
+              "partnerShares": {
+                "A": 600.75,
+                "B": 0
+              }
+            },
+            {
+              "deductionType": "charitableDonations",
+              "total": 120,
+              "byOwner": {
+                "me": 0,
+                "partner": 0,
+                "joint": 120
+              },
+              "categoryCount": 1,
+              "categories": [
+                {
+                  "category": "CHARITY DONATIONS",
+                  "total": 120,
+                  "count": 1
+                }
+              ],
+              "partnerShares": {
+                "A": 60,
+                "B": 60
+              }
+            },
+            {
+              "deductionType": "unionDues",
+              "total": 25,
+              "byOwner": {
+                "me": 25,
+                "partner": 0,
+                "joint": 0
+              },
+              "categoryCount": 1,
+              "categories": [
+                {
+                  "category": "VAKBOND",
+                  "total": 25,
+                  "count": 1
+                }
+              ],
+              "partnerShares": {
+                "A": 25,
+                "B": 0
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "operationId": "getDeductionCandidates",
+      "method": "GET",
+      "path": "/api/info/deduction-candidates?zzz=36",
+      "status": 200,
+      "response": {
+        "ok": true,
+        "data": {
+          "year": 2026,
+          "from": "2026-01-01",
+          "to": "2026-12-31",
+          "currency": "EUR",
+          "byDeductionType": [
+            {
+              "deductionType": "groupInsurance",
+              "total": 1507.09,
+              "byOwner": {
+                "me": 0,
+                "partner": 506.84,
+                "joint": 1000.25
+              },
+              "categoryCount": 1,
+              "categories": [
+                {
+                  "category": "GROUP LIFE INSURANCE",
+                  "total": 1507.09,
+                  "count": 2
+                }
+              ],
+              "partnerShares": {
+                "A": 500.13,
+                "B": 1006.96
+              }
+            },
+            {
+              "deductionType": "alimony",
+              "total": 900,
+              "byOwner": {
+                "me": 900,
+                "partner": 0,
+                "joint": 0
+              },
+              "categoryCount": 1,
+              "categories": [
+                {
+                  "category": "ALIMONY",
+                  "total": 900,
+                  "count": 1
+                }
+              ],
+              "partnerShares": {
+                "A": 900,
+                "B": 0
+              }
+            },
+            {
+              "deductionType": "mortgageInterest",
+              "total": 882.66,
+              "byOwner": {
+                "me": 882.66,
+                "partner": 0,
+                "joint": 0
+              },
+              "categoryCount": 1,
+              "categories": [
+                {
+                  "category": "MORTGAGE INTEREST",
+                  "total": 882.66,
+                  "count": 1
+                }
+              ],
+              "partnerShares": {
+                "A": 882.66,
+                "B": 0
+              }
+            },
+            {
+              "deductionType": "childcare",
+              "total": 750,
+              "byOwner": {
+                "me": 0,
+                "partner": 750,
+                "joint": 0
+              },
+              "categoryCount": 1,
+              "categories": [
+                {
+                  "category": "DAYCARE",
+                  "total": 750,
+                  "count": 1
+                }
+              ],
+              "partnerShares": {
+                "A": 0,
+                "B": 750
+              }
+            },
+            {
+              "deductionType": "pensionSavings",
+              "total": 600.75,
+              "byOwner": {
+                "me": 600.75,
+                "partner": 0,
+                "joint": 0
+              },
+              "categoryCount": 1,
+              "categories": [
+                {
+                  "category": "PENSION SAVINGS",
+                  "total": 600.75,
+                  "count": 2
+                }
+              ],
+              "partnerShares": {
+                "A": 600.75,
+                "B": 0
+              }
+            },
+            {
+              "deductionType": "charitableDonations",
+              "total": 120,
+              "byOwner": {
+                "me": 0,
+                "partner": 0,
+                "joint": 120
+              },
+              "categoryCount": 1,
+              "categories": [
+                {
+                  "category": "CHARITY DONATIONS",
+                  "total": 120,
+                  "count": 1
+                }
+              ],
+              "partnerShares": {
+                "A": 60,
+                "B": 60
+              }
+            },
+            {
+              "deductionType": "unionDues",
+              "total": 25,
+              "byOwner": {
+                "me": 25,
+                "partner": 0,
+                "joint": 0
+              },
+              "categoryCount": 1,
+              "categories": [
+                {
+                  "category": "VAKBOND",
+                  "total": 25,
+                  "count": 1
+                }
+              ],
+              "partnerShares": {
+                "A": 25,
+                "B": 0
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "operationId": "getDeductionCandidates",
+      "method": "GET",
+      "path": "/api/info/deduction-candidates?year=2025.0",
+      "status": 400,
+      "response": {
+        "ok": false,
+        "error": {
+          "code": "VALIDATION_ERROR",
+          "message": "year must be an integer between 1970 and 3000"
+        }
+      }
+    },
+    {
+      "operationId": "getDeductionCandidates",
+      "method": "GET",
+      "path": "/api/info/deduction-candidates?year=2025abc",
+      "status": 400,
+      "response": {
+        "ok": false,
+        "error": {
+          "code": "VALIDATION_ERROR",
+          "message": "year must be an integer between 1970 and 3000"
+        }
+      }
+    },
+    {
+      "operationId": "getDeductionCandidates",
+      "method": "GET",
+      "path": "/api/info/deduction-candidates?year=%2B2025&year=%2B2025&year[]=12",
+      "status": 400,
+      "response": {
+        "ok": false,
+        "error": {
+          "code": "VALIDATION_ERROR",
+          "message": "year must be an integer between 1970 and 3000"
+        }
+      }
+    },
+    {
+      "operationId": "getDeductionCandidates",
+      "method": "GET",
+      "path": "/api/info/deduction-candidates?year=%202025%20&year[]=19",
+      "status": 200,
+      "response": {
+        "ok": true,
+        "data": {
+          "year": 2025,
+          "from": "2025-01-01",
+          "to": "2025-12-31",
+          "currency": "EUR",
+          "byDeductionType": [
+            {
+              "deductionType": "charitableDonations",
+              "total": 111.11,
+              "byOwner": {
+                "me": 111.11,
+                "partner": 0,
+                "joint": 0
+              },
+              "categoryCount": 1,
+              "categories": [
+                {
+                  "category": "CHARITY DONATIONS",
+                  "total": 111.11,
+                  "count": 1
+                }
+              ],
+              "partnerShares": {
+                "A": 111.11,
+                "B": 0
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "operationId": "getDeductionCandidates",
+      "method": "GET",
+      "path": "/api/info/deduction-candidates?zzz=7&year=2027&year=abc",
+      "status": 400,
+      "response": {
+        "ok": false,
+        "error": {
+          "code": "VALIDATION_ERROR",
+          "message": "year must be an integer between 1970 and 3000"
+        }
+      }
+    },
+    {
+      "operationId": "getDeductionCandidates",
+      "method": "GET",
+      "path": "/api/info/deduction-candidates?year=0x10",
+      "status": 400,
+      "response": {
+        "ok": false,
+        "error": {
+          "code": "VALIDATION_ERROR",
+          "message": "year must be an integer between 1970 and 3000"
+        }
+      }
+    },
+    {
+      "operationId": "getDeductionCandidates",
+      "method": "GET",
+      "path": "/api/info/deduction-candidates?year=2024",
+      "status": 200,
+      "response": {
+        "ok": true,
+        "data": {
+          "year": 2024,
+          "from": "2024-01-01",
+          "to": "2024-12-31",
+          "currency": "EUR",
+          "byDeductionType": []
+        }
+      }
+    },
+    {
+      "operationId": "getDeductionCandidates",
+      "method": "GET",
+      "path": "/api/info/deduction-candidates?year=true&zzz=abc&year[]",
+      "status": 400,
+      "response": {
+        "ok": false,
+        "error": {
+          "code": "VALIDATION_ERROR",
+          "message": "year must be an integer between 1970 and 3000"
+        }
+      }
+    },
+    {
+      "operationId": "getDeductionCandidates",
+      "method": "GET",
+      "path": "/api/info/deduction-candidates?year=2025.0",
+      "status": 400,
+      "response": {
+        "ok": false,
+        "error": {
+          "code": "VALIDATION_ERROR",
+          "message": "year must be an integer between 1970 and 3000"
+        }
+      }
+    },
+    {
+      "operationId": "getDeductionCandidates",
+      "method": "GET",
+      "path": "/api/info/deduction-candidates?year[]=2025",
+      "status": 200,
+      "response": {
+        "ok": true,
+        "data": {
+          "year": 2026,
+          "from": "2026-01-01",
+          "to": "2026-12-31",
+          "currency": "EUR",
+          "byDeductionType": [
+            {
+              "deductionType": "groupInsurance",
+              "total": 1507.09,
+              "byOwner": {
+                "me": 0,
+                "partner": 506.84,
+                "joint": 1000.25
+              },
+              "categoryCount": 1,
+              "categories": [
+                {
+                  "category": "GROUP LIFE INSURANCE",
+                  "total": 1507.09,
+                  "count": 2
+                }
+              ],
+              "partnerShares": {
+                "A": 500.13,
+                "B": 1006.96
+              }
+            },
+            {
+              "deductionType": "alimony",
+              "total": 900,
+              "byOwner": {
+                "me": 900,
+                "partner": 0,
+                "joint": 0
+              },
+              "categoryCount": 1,
+              "categories": [
+                {
+                  "category": "ALIMONY",
+                  "total": 900,
+                  "count": 1
+                }
+              ],
+              "partnerShares": {
+                "A": 900,
+                "B": 0
+              }
+            },
+            {
+              "deductionType": "mortgageInterest",
+              "total": 882.66,
+              "byOwner": {
+                "me": 882.66,
+                "partner": 0,
+                "joint": 0
+              },
+              "categoryCount": 1,
+              "categories": [
+                {
+                  "category": "MORTGAGE INTEREST",
+                  "total": 882.66,
+                  "count": 1
+                }
+              ],
+              "partnerShares": {
+                "A": 882.66,
+                "B": 0
+              }
+            },
+            {
+              "deductionType": "childcare",
+              "total": 750,
+              "byOwner": {
+                "me": 0,
+                "partner": 750,
+                "joint": 0
+              },
+              "categoryCount": 1,
+              "categories": [
+                {
+                  "category": "DAYCARE",
+                  "total": 750,
+                  "count": 1
+                }
+              ],
+              "partnerShares": {
+                "A": 0,
+                "B": 750
+              }
+            },
+            {
+              "deductionType": "pensionSavings",
+              "total": 600.75,
+              "byOwner": {
+                "me": 600.75,
+                "partner": 0,
+                "joint": 0
+              },
+              "categoryCount": 1,
+              "categories": [
+                {
+                  "category": "PENSION SAVINGS",
+                  "total": 600.75,
+                  "count": 2
+                }
+              ],
+              "partnerShares": {
+                "A": 600.75,
+                "B": 0
+              }
+            },
+            {
+              "deductionType": "charitableDonations",
+              "total": 120,
+              "byOwner": {
+                "me": 0,
+                "partner": 0,
+                "joint": 120
+              },
+              "categoryCount": 1,
+              "categories": [
+                {
+                  "category": "CHARITY DONATIONS",
+                  "total": 120,
+                  "count": 1
+                }
+              ],
+              "partnerShares": {
+                "A": 60,
+                "B": 60
+              }
+            },
+            {
+              "deductionType": "unionDues",
+              "total": 25,
+              "byOwner": {
+                "me": 25,
+                "partner": 0,
+                "joint": 0
+              },
+              "categoryCount": 1,
+              "categories": [
+                {
+                  "category": "VAKBOND",
+                  "total": 25,
+                  "count": 1
+                }
+              ],
+              "partnerShares": {
+                "A": 25,
+                "B": 0
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "operationId": "getDeductionCandidates",
+      "method": "GET",
+      "path": "/api/info/deduction-candidates",
+      "status": 200,
+      "response": {
+        "ok": true,
+        "data": {
+          "year": 2026,
+          "from": "2026-01-01",
+          "to": "2026-12-31",
+          "currency": "EUR",
+          "byDeductionType": [
+            {
+              "deductionType": "groupInsurance",
+              "total": 1507.09,
+              "byOwner": {
+                "me": 0,
+                "partner": 506.84,
+                "joint": 1000.25
+              },
+              "categoryCount": 1,
+              "categories": [
+                {
+                  "category": "GROUP LIFE INSURANCE",
+                  "total": 1507.09,
+                  "count": 2
+                }
+              ],
+              "partnerShares": {
+                "A": 500.13,
+                "B": 1006.96
+              }
+            },
+            {
+              "deductionType": "alimony",
+              "total": 900,
+              "byOwner": {
+                "me": 900,
+                "partner": 0,
+                "joint": 0
+              },
+              "categoryCount": 1,
+              "categories": [
+                {
+                  "category": "ALIMONY",
+                  "total": 900,
+                  "count": 1
+                }
+              ],
+              "partnerShares": {
+                "A": 900,
+                "B": 0
+              }
+            },
+            {
+              "deductionType": "mortgageInterest",
+              "total": 882.66,
+              "byOwner": {
+                "me": 882.66,
+                "partner": 0,
+                "joint": 0
+              },
+              "categoryCount": 1,
+              "categories": [
+                {
+                  "category": "MORTGAGE INTEREST",
+                  "total": 882.66,
+                  "count": 1
+                }
+              ],
+              "partnerShares": {
+                "A": 882.66,
+                "B": 0
+              }
+            },
+            {
+              "deductionType": "childcare",
+              "total": 750,
+              "byOwner": {
+                "me": 0,
+                "partner": 750,
+                "joint": 0
+              },
+              "categoryCount": 1,
+              "categories": [
+                {
+                  "category": "DAYCARE",
+                  "total": 750,
+                  "count": 1
+                }
+              ],
+              "partnerShares": {
+                "A": 0,
+                "B": 750
+              }
+            },
+            {
+              "deductionType": "pensionSavings",
+              "total": 600.75,
+              "byOwner": {
+                "me": 600.75,
+                "partner": 0,
+                "joint": 0
+              },
+              "categoryCount": 1,
+              "categories": [
+                {
+                  "category": "PENSION SAVINGS",
+                  "total": 600.75,
+                  "count": 2
+                }
+              ],
+              "partnerShares": {
+                "A": 600.75,
+                "B": 0
+              }
+            },
+            {
+              "deductionType": "charitableDonations",
+              "total": 120,
+              "byOwner": {
+                "me": 0,
+                "partner": 0,
+                "joint": 120
+              },
+              "categoryCount": 1,
+              "categories": [
+                {
+                  "category": "CHARITY DONATIONS",
+                  "total": 120,
+                  "count": 1
+                }
+              ],
+              "partnerShares": {
+                "A": 60,
+                "B": 60
+              }
+            },
+            {
+              "deductionType": "unionDues",
+              "total": 25,
+              "byOwner": {
+                "me": 25,
+                "partner": 0,
+                "joint": 0
+              },
+              "categoryCount": 1,
+              "categories": [
+                {
+                  "category": "VAKBOND",
+                  "total": 25,
+                  "count": 1
+                }
+              ],
+              "partnerShares": {
+                "A": 25,
+                "B": 0
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "operationId": "getDeductionCandidates",
+      "method": "GET",
+      "path": "/api/info/deduction-candidates?year[]=2025",
+      "status": 200,
+      "response": {
+        "ok": true,
+        "data": {
+          "year": 2026,
+          "from": "2026-01-01",
+          "to": "2026-12-31",
+          "currency": "EUR",
+          "byDeductionType": [
+            {
+              "deductionType": "groupInsurance",
+              "total": 1507.09,
+              "byOwner": {
+                "me": 0,
+                "partner": 506.84,
+                "joint": 1000.25
+              },
+              "categoryCount": 1,
+              "categories": [
+                {
+                  "category": "GROUP LIFE INSURANCE",
+                  "total": 1507.09,
+                  "count": 2
+                }
+              ],
+              "partnerShares": {
+                "A": 500.13,
+                "B": 1006.96
+              }
+            },
+            {
+              "deductionType": "alimony",
+              "total": 900,
+              "byOwner": {
+                "me": 900,
+                "partner": 0,
+                "joint": 0
+              },
+              "categoryCount": 1,
+              "categories": [
+                {
+                  "category": "ALIMONY",
+                  "total": 900,
+                  "count": 1
+                }
+              ],
+              "partnerShares": {
+                "A": 900,
+                "B": 0
+              }
+            },
+            {
+              "deductionType": "mortgageInterest",
+              "total": 882.66,
+              "byOwner": {
+                "me": 882.66,
+                "partner": 0,
+                "joint": 0
+              },
+              "categoryCount": 1,
+              "categories": [
+                {
+                  "category": "MORTGAGE INTEREST",
+                  "total": 882.66,
+                  "count": 1
+                }
+              ],
+              "partnerShares": {
+                "A": 882.66,
+                "B": 0
+              }
+            },
+            {
+              "deductionType": "childcare",
+              "total": 750,
+              "byOwner": {
+                "me": 0,
+                "partner": 750,
+                "joint": 0
+              },
+              "categoryCount": 1,
+              "categories": [
+                {
+                  "category": "DAYCARE",
+                  "total": 750,
+                  "count": 1
+                }
+              ],
+              "partnerShares": {
+                "A": 0,
+                "B": 750
+              }
+            },
+            {
+              "deductionType": "pensionSavings",
+              "total": 600.75,
+              "byOwner": {
+                "me": 600.75,
+                "partner": 0,
+                "joint": 0
+              },
+              "categoryCount": 1,
+              "categories": [
+                {
+                  "category": "PENSION SAVINGS",
+                  "total": 600.75,
+                  "count": 2
+                }
+              ],
+              "partnerShares": {
+                "A": 600.75,
+                "B": 0
+              }
+            },
+            {
+              "deductionType": "charitableDonations",
+              "total": 120,
+              "byOwner": {
+                "me": 0,
+                "partner": 0,
+                "joint": 120
+              },
+              "categoryCount": 1,
+              "categories": [
+                {
+                  "category": "CHARITY DONATIONS",
+                  "total": 120,
+                  "count": 1
+                }
+              ],
+              "partnerShares": {
+                "A": 60,
+                "B": 60
+              }
+            },
+            {
+              "deductionType": "unionDues",
+              "total": 25,
+              "byOwner": {
+                "me": 25,
+                "partner": 0,
+                "joint": 0
+              },
+              "categoryCount": 1,
+              "categories": [
+                {
+                  "category": "VAKBOND",
+                  "total": 25,
+                  "count": 1
+                }
+              ],
+              "partnerShares": {
+                "A": 25,
+                "B": 0
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "operationId": "getDeductionCandidates",
+      "method": "GET",
+      "path": "/api/info/deduction-candidates?year=2024",
+      "status": 200,
+      "response": {
+        "ok": true,
+        "data": {
+          "year": 2024,
+          "from": "2024-01-01",
+          "to": "2024-12-31",
+          "currency": "EUR",
+          "byDeductionType": []
+        }
+      }
+    },
+    {
+      "operationId": "getDeductionCandidates",
+      "method": "GET",
+      "path": "/api/info/deduction-candidates?year=%2B2025",
+      "status": 400,
+      "response": {
+        "ok": false,
+        "error": {
+          "code": "VALIDATION_ERROR",
+          "message": "year must be an integer between 1970 and 3000"
+        }
+      }
+    },
+    {
+      "operationId": "getDeductionCandidates",
+      "method": "GET",
+      "path": "/api/info/deduction-candidates?year=2025abc",
+      "status": 400,
+      "response": {
+        "ok": false,
+        "error": {
+          "code": "VALIDATION_ERROR",
+          "message": "year must be an integer between 1970 and 3000"
+        }
+      }
+    },
+    {
+      "operationId": "getDeductionCandidates",
+      "method": "GET",
+      "path": "/api/info/deduction-candidates",
+      "status": 200,
+      "response": {
+        "ok": true,
+        "data": {
+          "year": 2026,
+          "from": "2026-01-01",
+          "to": "2026-12-31",
+          "currency": "EUR",
+          "byDeductionType": [
+            {
+              "deductionType": "groupInsurance",
+              "total": 1507.09,
+              "byOwner": {
+                "me": 0,
+                "partner": 506.84,
+                "joint": 1000.25
+              },
+              "categoryCount": 1,
+              "categories": [
+                {
+                  "category": "GROUP LIFE INSURANCE",
+                  "total": 1507.09,
+                  "count": 2
+                }
+              ],
+              "partnerShares": {
+                "A": 500.13,
+                "B": 1006.96
+              }
+            },
+            {
+              "deductionType": "alimony",
+              "total": 900,
+              "byOwner": {
+                "me": 900,
+                "partner": 0,
+                "joint": 0
+              },
+              "categoryCount": 1,
+              "categories": [
+                {
+                  "category": "ALIMONY",
+                  "total": 900,
+                  "count": 1
+                }
+              ],
+              "partnerShares": {
+                "A": 900,
+                "B": 0
+              }
+            },
+            {
+              "deductionType": "mortgageInterest",
+              "total": 882.66,
+              "byOwner": {
+                "me": 882.66,
+                "partner": 0,
+                "joint": 0
+              },
+              "categoryCount": 1,
+              "categories": [
+                {
+                  "category": "MORTGAGE INTEREST",
+                  "total": 882.66,
+                  "count": 1
+                }
+              ],
+              "partnerShares": {
+                "A": 882.66,
+                "B": 0
+              }
+            },
+            {
+              "deductionType": "childcare",
+              "total": 750,
+              "byOwner": {
+                "me": 0,
+                "partner": 750,
+                "joint": 0
+              },
+              "categoryCount": 1,
+              "categories": [
+                {
+                  "category": "DAYCARE",
+                  "total": 750,
+                  "count": 1
+                }
+              ],
+              "partnerShares": {
+                "A": 0,
+                "B": 750
+              }
+            },
+            {
+              "deductionType": "pensionSavings",
+              "total": 600.75,
+              "byOwner": {
+                "me": 600.75,
+                "partner": 0,
+                "joint": 0
+              },
+              "categoryCount": 1,
+              "categories": [
+                {
+                  "category": "PENSION SAVINGS",
+                  "total": 600.75,
+                  "count": 2
+                }
+              ],
+              "partnerShares": {
+                "A": 600.75,
+                "B": 0
+              }
+            },
+            {
+              "deductionType": "charitableDonations",
+              "total": 120,
+              "byOwner": {
+                "me": 0,
+                "partner": 0,
+                "joint": 120
+              },
+              "categoryCount": 1,
+              "categories": [
+                {
+                  "category": "CHARITY DONATIONS",
+                  "total": 120,
+                  "count": 1
+                }
+              ],
+              "partnerShares": {
+                "A": 60,
+                "B": 60
+              }
+            },
+            {
+              "deductionType": "unionDues",
+              "total": 25,
+              "byOwner": {
+                "me": 25,
+                "partner": 0,
+                "joint": 0
+              },
+              "categoryCount": 1,
+              "categories": [
+                {
+                  "category": "VAKBOND",
+                  "total": 25,
+                  "count": 1
+                }
+              ],
+              "partnerShares": {
+                "A": 25,
+                "B": 0
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "operationId": "getDeductionCandidates",
+      "method": "GET",
+      "path": "/api/info/deduction-candidates?zzz=24&year[]=21",
+      "status": 200,
+      "response": {
+        "ok": true,
+        "data": {
+          "year": 2026,
+          "from": "2026-01-01",
+          "to": "2026-12-31",
+          "currency": "EUR",
+          "byDeductionType": [
+            {
+              "deductionType": "groupInsurance",
+              "total": 1507.09,
+              "byOwner": {
+                "me": 0,
+                "partner": 506.84,
+                "joint": 1000.25
+              },
+              "categoryCount": 1,
+              "categories": [
+                {
+                  "category": "GROUP LIFE INSURANCE",
+                  "total": 1507.09,
+                  "count": 2
+                }
+              ],
+              "partnerShares": {
+                "A": 500.13,
+                "B": 1006.96
+              }
+            },
+            {
+              "deductionType": "alimony",
+              "total": 900,
+              "byOwner": {
+                "me": 900,
+                "partner": 0,
+                "joint": 0
+              },
+              "categoryCount": 1,
+              "categories": [
+                {
+                  "category": "ALIMONY",
+                  "total": 900,
+                  "count": 1
+                }
+              ],
+              "partnerShares": {
+                "A": 900,
+                "B": 0
+              }
+            },
+            {
+              "deductionType": "mortgageInterest",
+              "total": 882.66,
+              "byOwner": {
+                "me": 882.66,
+                "partner": 0,
+                "joint": 0
+              },
+              "categoryCount": 1,
+              "categories": [
+                {
+                  "category": "MORTGAGE INTEREST",
+                  "total": 882.66,
+                  "count": 1
+                }
+              ],
+              "partnerShares": {
+                "A": 882.66,
+                "B": 0
+              }
+            },
+            {
+              "deductionType": "childcare",
+              "total": 750,
+              "byOwner": {
+                "me": 0,
+                "partner": 750,
+                "joint": 0
+              },
+              "categoryCount": 1,
+              "categories": [
+                {
+                  "category": "DAYCARE",
+                  "total": 750,
+                  "count": 1
+                }
+              ],
+              "partnerShares": {
+                "A": 0,
+                "B": 750
+              }
+            },
+            {
+              "deductionType": "pensionSavings",
+              "total": 600.75,
+              "byOwner": {
+                "me": 600.75,
+                "partner": 0,
+                "joint": 0
+              },
+              "categoryCount": 1,
+              "categories": [
+                {
+                  "category": "PENSION SAVINGS",
+                  "total": 600.75,
+                  "count": 2
+                }
+              ],
+              "partnerShares": {
+                "A": 600.75,
+                "B": 0
+              }
+            },
+            {
+              "deductionType": "charitableDonations",
+              "total": 120,
+              "byOwner": {
+                "me": 0,
+                "partner": 0,
+                "joint": 120
+              },
+              "categoryCount": 1,
+              "categories": [
+                {
+                  "category": "CHARITY DONATIONS",
+                  "total": 120,
+                  "count": 1
+                }
+              ],
+              "partnerShares": {
+                "A": 60,
+                "B": 60
+              }
+            },
+            {
+              "deductionType": "unionDues",
+              "total": 25,
+              "byOwner": {
+                "me": 25,
+                "partner": 0,
+                "joint": 0
+              },
+              "categoryCount": 1,
+              "categories": [
+                {
+                  "category": "VAKBOND",
+                  "total": 25,
+                  "count": 1
+                }
+              ],
+              "partnerShares": {
+                "A": 25,
+                "B": 0
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "operationId": "getDeductionCandidates",
+      "method": "GET",
+      "path": "/api/info/deduction-candidates",
+      "status": 200,
+      "response": {
+        "ok": true,
+        "data": {
+          "year": 2026,
+          "from": "2026-01-01",
+          "to": "2026-12-31",
+          "currency": "EUR",
+          "byDeductionType": [
+            {
+              "deductionType": "groupInsurance",
+              "total": 1507.09,
+              "byOwner": {
+                "me": 0,
+                "partner": 506.84,
+                "joint": 1000.25
+              },
+              "categoryCount": 1,
+              "categories": [
+                {
+                  "category": "GROUP LIFE INSURANCE",
+                  "total": 1507.09,
+                  "count": 2
+                }
+              ],
+              "partnerShares": {
+                "A": 500.13,
+                "B": 1006.96
+              }
+            },
+            {
+              "deductionType": "alimony",
+              "total": 900,
+              "byOwner": {
+                "me": 900,
+                "partner": 0,
+                "joint": 0
+              },
+              "categoryCount": 1,
+              "categories": [
+                {
+                  "category": "ALIMONY",
+                  "total": 900,
+                  "count": 1
+                }
+              ],
+              "partnerShares": {
+                "A": 900,
+                "B": 0
+              }
+            },
+            {
+              "deductionType": "mortgageInterest",
+              "total": 882.66,
+              "byOwner": {
+                "me": 882.66,
+                "partner": 0,
+                "joint": 0
+              },
+              "categoryCount": 1,
+              "categories": [
+                {
+                  "category": "MORTGAGE INTEREST",
+                  "total": 882.66,
+                  "count": 1
+                }
+              ],
+              "partnerShares": {
+                "A": 882.66,
+                "B": 0
+              }
+            },
+            {
+              "deductionType": "childcare",
+              "total": 750,
+              "byOwner": {
+                "me": 0,
+                "partner": 750,
+                "joint": 0
+              },
+              "categoryCount": 1,
+              "categories": [
+                {
+                  "category": "DAYCARE",
+                  "total": 750,
+                  "count": 1
+                }
+              ],
+              "partnerShares": {
+                "A": 0,
+                "B": 750
+              }
+            },
+            {
+              "deductionType": "pensionSavings",
+              "total": 600.75,
+              "byOwner": {
+                "me": 600.75,
+                "partner": 0,
+                "joint": 0
+              },
+              "categoryCount": 1,
+              "categories": [
+                {
+                  "category": "PENSION SAVINGS",
+                  "total": 600.75,
+                  "count": 2
+                }
+              ],
+              "partnerShares": {
+                "A": 600.75,
+                "B": 0
+              }
+            },
+            {
+              "deductionType": "charitableDonations",
+              "total": 120,
+              "byOwner": {
+                "me": 0,
+                "partner": 0,
+                "joint": 120
+              },
+              "categoryCount": 1,
+              "categories": [
+                {
+                  "category": "CHARITY DONATIONS",
+                  "total": 120,
+                  "count": 1
+                }
+              ],
+              "partnerShares": {
+                "A": 60,
+                "B": 60
+              }
+            },
+            {
+              "deductionType": "unionDues",
+              "total": 25,
+              "byOwner": {
+                "me": 25,
+                "partner": 0,
+                "joint": 0
+              },
+              "categoryCount": 1,
+              "categories": [
+                {
+                  "category": "VAKBOND",
+                  "total": 25,
+                  "count": 1
+                }
+              ],
+              "partnerShares": {
+                "A": 25,
+                "B": 0
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "operationId": "getDeductionCandidates",
+      "method": "GET",
+      "path": "/api/info/deduction-candidates?year=",
+      "status": 200,
+      "response": {
+        "ok": true,
+        "data": {
+          "year": 2026,
+          "from": "2026-01-01",
+          "to": "2026-12-31",
+          "currency": "EUR",
+          "byDeductionType": [
+            {
+              "deductionType": "groupInsurance",
+              "total": 1507.09,
+              "byOwner": {
+                "me": 0,
+                "partner": 506.84,
+                "joint": 1000.25
+              },
+              "categoryCount": 1,
+              "categories": [
+                {
+                  "category": "GROUP LIFE INSURANCE",
+                  "total": 1507.09,
+                  "count": 2
+                }
+              ],
+              "partnerShares": {
+                "A": 500.13,
+                "B": 1006.96
+              }
+            },
+            {
+              "deductionType": "alimony",
+              "total": 900,
+              "byOwner": {
+                "me": 900,
+                "partner": 0,
+                "joint": 0
+              },
+              "categoryCount": 1,
+              "categories": [
+                {
+                  "category": "ALIMONY",
+                  "total": 900,
+                  "count": 1
+                }
+              ],
+              "partnerShares": {
+                "A": 900,
+                "B": 0
+              }
+            },
+            {
+              "deductionType": "mortgageInterest",
+              "total": 882.66,
+              "byOwner": {
+                "me": 882.66,
+                "partner": 0,
+                "joint": 0
+              },
+              "categoryCount": 1,
+              "categories": [
+                {
+                  "category": "MORTGAGE INTEREST",
+                  "total": 882.66,
+                  "count": 1
+                }
+              ],
+              "partnerShares": {
+                "A": 882.66,
+                "B": 0
+              }
+            },
+            {
+              "deductionType": "childcare",
+              "total": 750,
+              "byOwner": {
+                "me": 0,
+                "partner": 750,
+                "joint": 0
+              },
+              "categoryCount": 1,
+              "categories": [
+                {
+                  "category": "DAYCARE",
+                  "total": 750,
+                  "count": 1
+                }
+              ],
+              "partnerShares": {
+                "A": 0,
+                "B": 750
+              }
+            },
+            {
+              "deductionType": "pensionSavings",
+              "total": 600.75,
+              "byOwner": {
+                "me": 600.75,
+                "partner": 0,
+                "joint": 0
+              },
+              "categoryCount": 1,
+              "categories": [
+                {
+                  "category": "PENSION SAVINGS",
+                  "total": 600.75,
+                  "count": 2
+                }
+              ],
+              "partnerShares": {
+                "A": 600.75,
+                "B": 0
+              }
+            },
+            {
+              "deductionType": "charitableDonations",
+              "total": 120,
+              "byOwner": {
+                "me": 0,
+                "partner": 0,
+                "joint": 120
+              },
+              "categoryCount": 1,
+              "categories": [
+                {
+                  "category": "CHARITY DONATIONS",
+                  "total": 120,
+                  "count": 1
+                }
+              ],
+              "partnerShares": {
+                "A": 60,
+                "B": 60
+              }
+            },
+            {
+              "deductionType": "unionDues",
+              "total": 25,
+              "byOwner": {
+                "me": 25,
+                "partner": 0,
+                "joint": 0
+              },
+              "categoryCount": 1,
+              "categories": [
+                {
+                  "category": "VAKBOND",
+                  "total": 25,
+                  "count": 1
+                }
+              ],
+              "partnerShares": {
+                "A": 25,
+                "B": 0
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "operationId": "getDeductionCandidates",
+      "method": "GET",
+      "path": "/api/info/deduction-candidates?year=%2B2025",
+      "status": 400,
+      "response": {
+        "ok": false,
+        "error": {
+          "code": "VALIDATION_ERROR",
+          "message": "year must be an integer between 1970 and 3000"
+        }
+      }
+    },
+    {
+      "operationId": "getDeductionCandidates",
+      "method": "GET",
+      "path": "/api/info/deduction-candidates?year=%2B2025&year[]=29&zzz=3",
+      "status": 400,
+      "response": {
+        "ok": false,
+        "error": {
+          "code": "VALIDATION_ERROR",
+          "message": "year must be an integer between 1970 and 3000"
+        }
+      }
+    },
+    {
+      "operationId": "getDeductionCandidates",
+      "method": "GET",
+      "path": "/api/info/deduction-candidates",
+      "status": 200,
+      "response": {
+        "ok": true,
+        "data": {
+          "year": 2026,
+          "from": "2026-01-01",
+          "to": "2026-12-31",
+          "currency": "EUR",
+          "byDeductionType": [
+            {
+              "deductionType": "groupInsurance",
+              "total": 1507.09,
+              "byOwner": {
+                "me": 0,
+                "partner": 506.84,
+                "joint": 1000.25
+              },
+              "categoryCount": 1,
+              "categories": [
+                {
+                  "category": "GROUP LIFE INSURANCE",
+                  "total": 1507.09,
+                  "count": 2
+                }
+              ],
+              "partnerShares": {
+                "A": 500.13,
+                "B": 1006.96
+              }
+            },
+            {
+              "deductionType": "alimony",
+              "total": 900,
+              "byOwner": {
+                "me": 900,
+                "partner": 0,
+                "joint": 0
+              },
+              "categoryCount": 1,
+              "categories": [
+                {
+                  "category": "ALIMONY",
+                  "total": 900,
+                  "count": 1
+                }
+              ],
+              "partnerShares": {
+                "A": 900,
+                "B": 0
+              }
+            },
+            {
+              "deductionType": "mortgageInterest",
+              "total": 882.66,
+              "byOwner": {
+                "me": 882.66,
+                "partner": 0,
+                "joint": 0
+              },
+              "categoryCount": 1,
+              "categories": [
+                {
+                  "category": "MORTGAGE INTEREST",
+                  "total": 882.66,
+                  "count": 1
+                }
+              ],
+              "partnerShares": {
+                "A": 882.66,
+                "B": 0
+              }
+            },
+            {
+              "deductionType": "childcare",
+              "total": 750,
+              "byOwner": {
+                "me": 0,
+                "partner": 750,
+                "joint": 0
+              },
+              "categoryCount": 1,
+              "categories": [
+                {
+                  "category": "DAYCARE",
+                  "total": 750,
+                  "count": 1
+                }
+              ],
+              "partnerShares": {
+                "A": 0,
+                "B": 750
+              }
+            },
+            {
+              "deductionType": "pensionSavings",
+              "total": 600.75,
+              "byOwner": {
+                "me": 600.75,
+                "partner": 0,
+                "joint": 0
+              },
+              "categoryCount": 1,
+              "categories": [
+                {
+                  "category": "PENSION SAVINGS",
+                  "total": 600.75,
+                  "count": 2
+                }
+              ],
+              "partnerShares": {
+                "A": 600.75,
+                "B": 0
+              }
+            },
+            {
+              "deductionType": "charitableDonations",
+              "total": 120,
+              "byOwner": {
+                "me": 0,
+                "partner": 0,
+                "joint": 120
+              },
+              "categoryCount": 1,
+              "categories": [
+                {
+                  "category": "CHARITY DONATIONS",
+                  "total": 120,
+                  "count": 1
+                }
+              ],
+              "partnerShares": {
+                "A": 60,
+                "B": 60
+              }
+            },
+            {
+              "deductionType": "unionDues",
+              "total": 25,
+              "byOwner": {
+                "me": 25,
+                "partner": 0,
+                "joint": 0
+              },
+              "categoryCount": 1,
+              "categories": [
+                {
+                  "category": "VAKBOND",
+                  "total": 25,
+                  "count": 1
+                }
+              ],
+              "partnerShares": {
+                "A": 25,
+                "B": 0
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "operationId": "getDeductionCandidates",
+      "method": "GET",
+      "path": "/api/info/deduction-candidates?year=2026&zzz=1",
+      "status": 200,
+      "response": {
+        "ok": true,
+        "data": {
+          "year": 2026,
+          "from": "2026-01-01",
+          "to": "2026-12-31",
+          "currency": "EUR",
+          "byDeductionType": [
+            {
+              "deductionType": "groupInsurance",
+              "total": 1507.09,
+              "byOwner": {
+                "me": 0,
+                "partner": 506.84,
+                "joint": 1000.25
+              },
+              "categoryCount": 1,
+              "categories": [
+                {
+                  "category": "GROUP LIFE INSURANCE",
+                  "total": 1507.09,
+                  "count": 2
+                }
+              ],
+              "partnerShares": {
+                "A": 500.13,
+                "B": 1006.96
+              }
+            },
+            {
+              "deductionType": "alimony",
+              "total": 900,
+              "byOwner": {
+                "me": 900,
+                "partner": 0,
+                "joint": 0
+              },
+              "categoryCount": 1,
+              "categories": [
+                {
+                  "category": "ALIMONY",
+                  "total": 900,
+                  "count": 1
+                }
+              ],
+              "partnerShares": {
+                "A": 900,
+                "B": 0
+              }
+            },
+            {
+              "deductionType": "mortgageInterest",
+              "total": 882.66,
+              "byOwner": {
+                "me": 882.66,
+                "partner": 0,
+                "joint": 0
+              },
+              "categoryCount": 1,
+              "categories": [
+                {
+                  "category": "MORTGAGE INTEREST",
+                  "total": 882.66,
+                  "count": 1
+                }
+              ],
+              "partnerShares": {
+                "A": 882.66,
+                "B": 0
+              }
+            },
+            {
+              "deductionType": "childcare",
+              "total": 750,
+              "byOwner": {
+                "me": 0,
+                "partner": 750,
+                "joint": 0
+              },
+              "categoryCount": 1,
+              "categories": [
+                {
+                  "category": "DAYCARE",
+                  "total": 750,
+                  "count": 1
+                }
+              ],
+              "partnerShares": {
+                "A": 0,
+                "B": 750
+              }
+            },
+            {
+              "deductionType": "pensionSavings",
+              "total": 600.75,
+              "byOwner": {
+                "me": 600.75,
+                "partner": 0,
+                "joint": 0
+              },
+              "categoryCount": 1,
+              "categories": [
+                {
+                  "category": "PENSION SAVINGS",
+                  "total": 600.75,
+                  "count": 2
+                }
+              ],
+              "partnerShares": {
+                "A": 600.75,
+                "B": 0
+              }
+            },
+            {
+              "deductionType": "charitableDonations",
+              "total": 120,
+              "byOwner": {
+                "me": 0,
+                "partner": 0,
+                "joint": 120
+              },
+              "categoryCount": 1,
+              "categories": [
+                {
+                  "category": "CHARITY DONATIONS",
+                  "total": 120,
+                  "count": 1
+                }
+              ],
+              "partnerShares": {
+                "A": 60,
+                "B": 60
+              }
+            },
+            {
+              "deductionType": "unionDues",
+              "total": 25,
+              "byOwner": {
+                "me": 25,
+                "partner": 0,
+                "joint": 0
+              },
+              "categoryCount": 1,
+              "categories": [
+                {
+                  "category": "VAKBOND",
+                  "total": 25,
+                  "count": 1
+                }
+              ],
+              "partnerShares": {
+                "A": 25,
+                "B": 0
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "operationId": "getDeductionCandidates",
+      "method": "GET",
+      "path": "/api/info/deduction-candidates?year=2025&year=2024",
+      "status": 400,
+      "response": {
+        "ok": false,
+        "error": {
+          "code": "VALIDATION_ERROR",
+          "message": "year must be an integer between 1970 and 3000"
+        }
+      }
+    },
+    {
+      "operationId": "getDeductionCandidates",
+      "method": "GET",
+      "path": "/api/info/deduction-candidates?year=99999999999999999999",
+      "status": 400,
+      "response": {
+        "ok": false,
+        "error": {
+          "code": "VALIDATION_ERROR",
+          "message": "year must be an integer between 1970 and 3000"
+        }
+      }
+    },
+    {
+      "operationId": "getDeductionCandidates",
+      "method": "GET",
+      "path": "/api/info/deduction-candidates",
+      "status": 200,
+      "response": {
+        "ok": true,
+        "data": {
+          "year": 2026,
+          "from": "2026-01-01",
+          "to": "2026-12-31",
+          "currency": "EUR",
+          "byDeductionType": [
+            {
+              "deductionType": "groupInsurance",
+              "total": 1507.09,
+              "byOwner": {
+                "me": 0,
+                "partner": 506.84,
+                "joint": 1000.25
+              },
+              "categoryCount": 1,
+              "categories": [
+                {
+                  "category": "GROUP LIFE INSURANCE",
+                  "total": 1507.09,
+                  "count": 2
+                }
+              ],
+              "partnerShares": {
+                "A": 500.13,
+                "B": 1006.96
+              }
+            },
+            {
+              "deductionType": "alimony",
+              "total": 900,
+              "byOwner": {
+                "me": 900,
+                "partner": 0,
+                "joint": 0
+              },
+              "categoryCount": 1,
+              "categories": [
+                {
+                  "category": "ALIMONY",
+                  "total": 900,
+                  "count": 1
+                }
+              ],
+              "partnerShares": {
+                "A": 900,
+                "B": 0
+              }
+            },
+            {
+              "deductionType": "mortgageInterest",
+              "total": 882.66,
+              "byOwner": {
+                "me": 882.66,
+                "partner": 0,
+                "joint": 0
+              },
+              "categoryCount": 1,
+              "categories": [
+                {
+                  "category": "MORTGAGE INTEREST",
+                  "total": 882.66,
+                  "count": 1
+                }
+              ],
+              "partnerShares": {
+                "A": 882.66,
+                "B": 0
+              }
+            },
+            {
+              "deductionType": "childcare",
+              "total": 750,
+              "byOwner": {
+                "me": 0,
+                "partner": 750,
+                "joint": 0
+              },
+              "categoryCount": 1,
+              "categories": [
+                {
+                  "category": "DAYCARE",
+                  "total": 750,
+                  "count": 1
+                }
+              ],
+              "partnerShares": {
+                "A": 0,
+                "B": 750
+              }
+            },
+            {
+              "deductionType": "pensionSavings",
+              "total": 600.75,
+              "byOwner": {
+                "me": 600.75,
+                "partner": 0,
+                "joint": 0
+              },
+              "categoryCount": 1,
+              "categories": [
+                {
+                  "category": "PENSION SAVINGS",
+                  "total": 600.75,
+                  "count": 2
+                }
+              ],
+              "partnerShares": {
+                "A": 600.75,
+                "B": 0
+              }
+            },
+            {
+              "deductionType": "charitableDonations",
+              "total": 120,
+              "byOwner": {
+                "me": 0,
+                "partner": 0,
+                "joint": 120
+              },
+              "categoryCount": 1,
+              "categories": [
+                {
+                  "category": "CHARITY DONATIONS",
+                  "total": 120,
+                  "count": 1
+                }
+              ],
+              "partnerShares": {
+                "A": 60,
+                "B": 60
+              }
+            },
+            {
+              "deductionType": "unionDues",
+              "total": 25,
+              "byOwner": {
+                "me": 25,
+                "partner": 0,
+                "joint": 0
+              },
+              "categoryCount": 1,
+              "categories": [
+                {
+                  "category": "VAKBOND",
+                  "total": 25,
+                  "count": 1
+                }
+              ],
+              "partnerShares": {
+                "A": 25,
+                "B": 0
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "operationId": "getDeductionCandidates",
+      "method": "GET",
+      "path": "/api/info/deduction-candidates?year=1969",
+      "status": 400,
+      "response": {
+        "ok": false,
+        "error": {
+          "code": "VALIDATION_ERROR",
+          "message": "year must be an integer between 1970 and 3000"
+        }
+      }
+    }
+  ]
+}
