@@ -2,9 +2,9 @@
 title: Feature - CSV Import, Export, Attachments & Deduplication
 type: feature
 status: active
-date: 2026-11-05
-updated: 2026-11-05
-last_modified: 2026-11-05
+date: 2026-12-22
+updated: 2026-12-22
+last_modified: 2026-12-22
 tags:
   [
     feature,
@@ -326,6 +326,18 @@ Rows are in registry order, which is also the detection precedence: an ING heade
 KBC's signature and resolves to ING. Signatures live in
 [[packages/shared-utils/src/bankImportDetection.ts]] and every adapter's `detect` delegates to them
 ([[docs/adr/268-budget-import-format-detection|ADR-268]]).
+
+The Swift app ([[apps/native/Sources/VisionBackend/BankImport/BankAdapters.swift]]) differs from the
+TypeScript adapters in these cases:
+
+- **Belfius:** a `BE..` row does not make a file Belfius when the file has KBC's signature. The
+  running balance is walked back per numbering round, because statement numbers restart each year.
+- **KBC:** only a real header or filler line is passed over. A row whose text mentions
+  `Vrije Mededeling` is imported, or counted as skipped when it cannot be read.
+- **Wise:** the amount and the currency come from the same side of the transfer. A row that would
+  mix the two sides is counted as skipped.
+- **Vision:** column names are read in any letter case, as detection already does.
+- **Custom:** a custom setup is read with its own columns, also when it is named like a bank.
 
 ## Import Service Architecture (Phase C Refactor)
 

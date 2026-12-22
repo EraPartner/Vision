@@ -270,6 +270,19 @@ struct RebalanceModelTests {
         await pending.value
         #expect(model.result == nil)
     }
+    /// Astra report 12 #9: a percentage without an asset class is not sent, so the total does not
+    /// count it and no longer reads 100% for a target of 60% stocks.
+    @Test func theTotalCountsOnlyTheClassesThatAreSent() async throws {
+        let model = RebalanceModel(service: try RebalanceFixtureService())
+        model.updateDraft {
+            $0.source = "custom"
+            $0.rows = [.init(sleeve: "stocks", pct: "60"), .init(sleeve: "bonds", pct: "40")]
+        }
+        #expect(model.weightTotal == 100)
+        model.updateRow(1, sleeve: "")
+        #expect(model.weightTotal == 60)
+        #expect(RebalanceForm.weights(model.draft.rows, format: model.numberFormat).count == 1)
+    }
     @Test func saveKeepsOriginalCASAndUnknownFieldsAndFailureRetainsTheDraft() async throws {
         let service = try RebalanceFixtureService()
         let model = RebalanceModel(service: service)

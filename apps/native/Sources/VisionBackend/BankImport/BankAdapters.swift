@@ -89,8 +89,10 @@ enum BankAdapters {
         switch bank {
         case .belfius:
             let head = lines(15)
+            // A KBC or ING row opens with a Belgian account number too, so the rows alone name
+            // Belfius only without their header (Astra report 12 #1). Swift only.
             return head.contains { Text.contains($0, "Laatste saldo;") }
-                || head.contains { line in
+                || !matches(.kbc, sample) && head.contains { line in
                     let start = Text.units(Text.trim(line))
                     return start.count >= 4 && start[0] == 0x42 && start[1] == 0x45 && Text.isDigit(start[2])
                         && Text.isDigit(start[3]) && Text.split(line, ";").count >= 12
@@ -254,6 +256,40 @@ enum BankAdapters {
             row: row, statement: Text.parseInt(statementNumber), transaction: Text.parseInt(transactionNumber))
     }
 
+    /// The numbering round of each row: Belfius restarts its statement numbers every year, so 1 of
+    /// 2026 comes after 99 of 2025 (Astra report 12 #4). Numbers that carry on over the new year
+    /// stay in one round. Swift only.
+    private static func statementRounds(_ rows: [Sequenced]) -> [Int] {
+        let dates = rows.map { SQLTimestamps.civilOfWall(Int64($0.row.day) * 86_400_000) }
+        let byYear = Dictionary(grouping: rows.indices) { dates[$0].year }
+        let years = byYear.sorted { $0.key < $1.key }.map(\.value)
+        var rounds = Array(repeating: 0, count: rows.count)
+        var round = 0
+        for (older, newer) in zip(years, years.dropFirst()) {
+            let highest = older.map { rows[$0].statement }.max() ?? 0
+            let lowest = newer.map { rows[$0].statement }.min() ?? 0
+            guard lowest < highest else {
+                for index in newer { rounds[index] = round }
+                continue
+            }
+            round += 1
+            for index in newer { rounds[index] = round }
+            // A statement can straddle the new year: the last one of the old round holds the first
+            // days of January, or the first one of the new round the last days of December.
+            for index in newer where dates[index].month == 1 && rows[index].statement == highest {
+                if newer.contains(where: { rows[$0].statement < highest && rows[$0].row.day >= rows[index].row.day }) {
+                    rounds[index] = round - 1
+                }
+            }
+            for index in older where dates[index].month == 12 && rows[index].statement == lowest {
+                if older.contains(where: { rows[$0].statement > lowest && rows[$0].row.day <= rows[index].row.day }) {
+                    rounds[index] = round
+                }
+            }
+        }
+        return rounds
+    }
+
     /// The statement's closing balance walked back over the rows, newest first.
     private static func applyRunningBalances(_ rows: inout [Sequenced], lastBalance: Double?) throws {
         guard let lastBalance, !rows.isEmpty else { return }
@@ -263,7 +299,9 @@ enum BankAdapters {
         }
         var order = Array(rows.indices)
         if rows.allSatisfy({ $0.statement.isFinite && $0.transaction.isFinite }) {
+            let rounds = statementRounds(rows)
             order.sort { a, b in
+                if rounds[a] != rounds[b] { return rounds[a] > rounds[b] }
                 if rows[a].statement != rows[b].statement { return rows[a].statement > rows[b].statement }
                 if rows[a].transaction != rows[b].transaction { return rows[a].transaction > rows[b].transaction }
                 return a < b
@@ -437,16 +475,20 @@ enum BankAdapters {
             rawData: Text.rawData(record))
     }
 
+    /// The column header or a filler line. A row that merely mentions a column name in its text is
+    /// no header: it is read, or counted as skipped (Astra report 12 #2). Swift only.
+    private static func isKbcHeader(_ record: CSVParse.Record) -> Bool {
+        let line = Text.trim(Text.rawData(record))
+        return Text.hasPrefix(line, "Rekeningnummer") || Text.hasPrefix(line, String(repeating: ",", count: 35))
+            || (record.cells.contains { Text.same(Text.trim($0), "Vrije Mededeling") }
+                && !Text.units(cell(record.cells, 5)).contains(where: Text.isDigit))
+    }
+
     private static func kbc(_ bytes: [UInt8]) throws -> ParsedBankTransactions {
         let output = try Text.records(Text.decode(bytes), semicolonOptions)
         var parsed = ParsedBankTransactions(skipped: output.skipped)
         for record in output.records {
-            let line = Text.trim(Text.rawData(record))
-            if Text.hasPrefix(line, "Rekeningnummer") || Text.contains(line, "Vrije Mededeling")
-                || Text.hasPrefix(line, String(repeating: ",", count: 35))
-            {
-                continue
-            }
+            if isKbcHeader(record) { continue }
             if let row = kbcRow(record) { parsed.rows.append(row) } else { parsed.skipped = (parsed.skipped ?? 0) + 1 }
         }
         return parsed
@@ -597,30 +639,40 @@ enum BankAdapters {
 
     private struct VisionRowIssue: Error { let reason: String }
 
+    /// A cell by column name, whatever the case of the header: detection takes any case, and an
+    /// unread `currency` column would book every amount in EUR (Astra report 12 #5). Swift only.
+    private static func visionCell(_ record: CSVParse.Record, _ name: String) -> String? {
+        if let exact = record[name] { return exact }
+        let wanted = UnicodeCase.lowercased(name)
+        return record.fields.filter { Text.same(UnicodeCase.lowercased(Text.trim($0.key)), wanted) }
+            .min { $0.key < $1.key }?.value
+    }
+
     private static func withoutApostrophes(_ text: String) -> String {
         Text.text(Text.units(text).filter { $0 != 0x27 })
     }
 
     private static func visionRow(_ record: CSVParse.Record) throws -> ParsedBankTransaction {
-        let dateText = field(record, "Date")
+        let dateText = Text.trim(visionCell(record, "Date") ?? "")
         if dateText.isEmpty { throw VisionRowIssue(reason: "Date is required") }
         guard let day = Text.flexibleDay(dateText) else { throw VisionRowIssue(reason: "Date is invalid") }
-        let amount = Text.amount(Text.trim(withoutApostrophes(record["Amount"] ?? "")))
+        let amount = Text.amount(Text.trim(withoutApostrophes(visionCell(record, "Amount") ?? "")))
         if !amount.isFinite { throw VisionRowIssue(reason: "Amount is invalid") }
-        let accountCell = record["Bank Account"] ?? ""
-        let recipient = field(record, "Recipient")
-        let memoCell = record["Memo"] ?? ""
-        let balanceText = Text.trim(withoutApostrophes(record["Balance"] ?? ""))
+        let accountCell = visionCell(record, "Bank Account") ?? ""
+        let recipient = Text.trim(visionCell(record, "Recipient") ?? "")
+        let memoCell = visionCell(record, "Memo") ?? ""
+        let balanceText = Text.trim(withoutApostrophes(visionCell(record, "Balance") ?? ""))
         let balance = balanceText.isEmpty ? Double.nan : Text.amount(balanceText)
-        let category = field(record, "Category")
+        let category = Text.trim(visionCell(record, "Category") ?? "")
         var comment: [String] = []
         if !category.isEmpty { comment.append("Imported Category: \(category)") }
-        if !field(record, "Comment").isEmpty { comment.append(field(record, "Comment")) }
+        let note = Text.trim(visionCell(record, "Comment") ?? "")
+        if !note.isEmpty { comment.append(note) }
         return ParsedBankTransaction(
             day: day, bankAccount: Text.uppercase(Text.trim(accountCell.isEmpty ? "VISION" : accountCell)),
             recipient: recipient.isEmpty ? "UNKNOWN" : Text.uppercase(Text.cleanRecipient(recipient)),
             memo: memoCell.isEmpty ? "" : Text.uppercase(Text.trim(memoCell)), amount: amount,
-            currency: Text.isoCurrency(record["Currency"]) ?? "EUR", balance: balance.isNaN ? nil : balance,
+            currency: Text.isoCurrency(visionCell(record, "Currency")) ?? "EUR", balance: balance.isNaN ? nil : balance,
             recipientAccount: nil, recipientAddress: nil, recipientBankName: nil, comment: Text.comment(comment),
             rawData: Text.rawData(record))
     }
@@ -641,6 +693,24 @@ enum BankAdapters {
 
     // MARK: Wise
 
+    /// The side of a transfer to book: the one that left or reached this account, with its own
+    /// currency. The other side stands in for a blank amount or currency only while both can be
+    /// the same money; 120 USD is not 120 EUR, so such a row is not read (Astra report 12 #3).
+    /// Swift only.
+    private static func wiseSide(
+        own: (amount: String, currency: String), other: (amount: String, currency: String)
+    ) -> (amount: String, currency: String)? {
+        let currencies = Set([own.currency, other.currency].filter { !$0.isEmpty })
+        if own.amount.isEmpty {
+            guard !other.amount.isEmpty, currencies.count <= 1 else { return nil }
+            return (other.amount, currencies.first ?? "USD")
+        }
+        if !own.currency.isEmpty { return own }
+        guard other.amount.isEmpty || other.currency.isEmpty || Text.amount(own.amount) == Text.amount(other.amount)
+        else { return nil }
+        return (own.amount, other.currency.isEmpty ? "USD" : other.currency)
+    }
+
     private static func wiseRow(_ record: CSVParse.Record) -> ParsedBankTransaction? {
         guard Text.same(upper(field(record, "Status")), "COMPLETED") else { return nil }
         let finished = record["Finished on"] ?? ""
@@ -652,19 +722,17 @@ enum BankAdapters {
         let targetCurrency = upper(field(record, "Target currency"))
         let sourceCurrency = upper(field(record, "Source currency"))
         // An outgoing transfer books the side that left this account, any other the side that
-        // arrived; the other side stands in when the preferred one is blank.
+        // arrived.
         let outgoing = Text.same(direction, "OUT")
-        func preferred(_ source: String, _ target: String) -> String {
-            let (first, second) = outgoing ? (source, target) : (target, source)
-            return first.isEmpty ? second : first
+        let source = (amount: sourceAmount, currency: sourceCurrency)
+        let target = (amount: targetAmount, currency: targetCurrency)
+        guard let side = outgoing ? wiseSide(own: source, other: target) : wiseSide(own: target, other: source) else {
+            return nil
         }
-        let amountText = preferred(sourceAmount, targetAmount)
-        if amountText.isEmpty { return nil }
-        var amount = Text.amount(amountText)
+        var amount = Text.amount(side.amount)
         if amount.isNaN { return nil }
         if outgoing { amount = -abs(amount) } else if Text.same(direction, "IN") { amount = abs(amount) }
-        let currencyText = preferred(sourceCurrency, targetCurrency)
-        guard let currency = Text.isoCurrency(currencyText.isEmpty ? "USD" : currencyText) else { return nil }
+        guard let currency = Text.isoCurrency(side.currency) else { return nil }
         let targetName = field(record, "Target name")
         let sourceName = field(record, "Source name")
         let incoming = Text.same(direction, "IN")

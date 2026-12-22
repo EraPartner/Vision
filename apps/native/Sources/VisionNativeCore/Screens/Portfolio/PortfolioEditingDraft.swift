@@ -309,7 +309,24 @@ public struct PortfolioTradeDraft: Equatable, Sendable {
     public let investment: PortfolioInvestment
     public let transactionId: PortfolioTransactionID?
     public var type = OpenAPI.PortfolioTxnType.buy
-    public var date: String
+    /// A saved trade moved to another day drops the rate loaded for the old one, so the backend
+    /// looks the new day's up; a typed rate stays (Astra report 12 #7, Tor's choice).
+    public var date: String {
+        didSet {
+            guard let loaded = loadedRate, date != oldValue else { return }
+            if oldValue == loaded.date, fxRateToEur == loaded.rate {
+                fxRateToEur = ""
+            } else if date == loaded.date, fxRateToEur.isEmpty {
+                fxRateToEur = loaded.rate
+            }
+        }
+    }
+    /// The day and the rate a saved trade was opened with, when it has a rate.
+    private var loadedRate: (date: String, rate: String)? {
+        openedRate.isEmpty ? nil : (openedDate, openedRate)
+    }
+    private var openedDate = ""
+    private var openedRate = ""
     public var amount = ""
     public var units = ""
     public var pricePerUnit = ""
@@ -353,6 +370,8 @@ public struct PortfolioTradeDraft: Equatable, Sendable {
         taxes = LocaleNumber.editable(transaction.taxes, format: settings.numberFormat)
         dividendAmountConvention = transaction.dividendAmountConvention
         fxRateToEur = LocaleNumber.editable(transaction.fxRateToEur, format: settings.numberFormat)
+        openedDate = date
+        openedRate = fxRateToEur
         note = transaction.note ?? ""
         accountId = transaction.accountId
         brokerWasChosen = true
@@ -377,16 +396,25 @@ public struct PortfolioTradeDraft: Equatable, Sendable {
         }
         if isGift && input.units == nil { throw PortfolioFormIssue("units", "addPortTxn.error.unitsRequired") }
         if date.isEmpty { throw PortfolioFormIssue("date", "addPortTxn.error.dateRequired") }
-        var fields: [String: PortfolioWriteValue] = ["date": .string(date), "is_recurring": .bool(isRecurring)]
+        // What a new trade's type hides is not sent: a value typed before the type changed would
+        // be booked unseen (Astra report 12 #8). A saved trade's type is fixed, so what it stores
+        // goes back as it was.
+        let sendsUnits = isEditing || showUnits
+        let sendsFeesTaxes = isEditing || showFeesTaxes || isGift
+        let recurs = isRecurring && (isEditing || showRecurring)
+        var fields: [String: PortfolioWriteValue] = ["date": .string(date), "is_recurring": .bool(recurs)]
         if !isEditing {
             fields["type"] = .string(type.rawValue)
             fields["currency"] = .string(currency.rawValue)
         }
         let amount = !isEditing && isGift ? Decimal.zero : input.amount
         if let amount { fields["amount"] = .number(amount) }
-        if let units = input.units { fields["units"] = .number(units) }
-        if let price = input.price { fields["price_per_unit"] = .number(price) }
-        for (key, raw) in [("fees", fees), ("taxes", taxes), ("fx_rate_to_eur", fxRateToEur)] {
+        if sendsUnits, let units = input.units { fields["units"] = .number(units) }
+        if sendsUnits, let price = input.price { fields["price_per_unit"] = .number(price) }
+        var costs = sendsFeesTaxes ? [("fees", fees), ("taxes", taxes)] : []
+        // Left out with a new date, the rate is looked up for that day.
+        if !fxRateToEur.isEmpty || date == openedDate { costs.append(("fx_rate_to_eur", fxRateToEur)) }
+        for (key, raw) in costs {
             if raw.isEmpty {
                 if isEditing { fields[key] = key == "fx_rate_to_eur" ? .null : .number(0) }
             } else {
@@ -413,8 +441,8 @@ public struct PortfolioTradeDraft: Equatable, Sendable {
         } else if isEditing {
             fields["account_id"] = .null
         }
-        if isRecurring { fields["recurrence_interval"] = .string(recurrenceInterval.rawValue) }
-        if isRecurring && !recurrenceEndDate.isEmpty {
+        if recurs { fields["recurrence_interval"] = .string(recurrenceInterval.rawValue) }
+        if recurs && !recurrenceEndDate.isEmpty {
             fields["recurrence_end_date"] = .string(recurrenceEndDate)
         } else if isEditing {
             fields["recurrence_end_date"] = .null

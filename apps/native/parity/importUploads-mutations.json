@@ -5085,18 +5085,15 @@
           }
         ]
       },
-      "status": 400,
+      "status": 500,
       "response": {
         "ok": false,
         "error": {
-          "code": "VALIDATION_ERROR",
-          "message": "Import stopped: 3 source row(s) could not be parsed. No transactions were imported. Correct the invalid dates, amounts or CSV structure and import the file again.",
-          "details": {
-            "rejected_rows": 3,
-            "parsed_rows": 0
-          }
+          "code": "INTERNAL_SERVER_ERROR",
+          "message": "An internal server error occurred. Please try again later."
         }
-      }
+      },
+      "swift_divergence": "Astra report 12 #14: Swift reads a custom setup with its own columns, also when it is named like a bank, so a missing column answers as in step 381; Bun used the bank's parser."
     },
     {
       "operationId": "importCsv",
@@ -9257,18 +9254,15 @@
           }
         ]
       },
-      "status": 400,
+      "status": 500,
       "response": {
         "ok": false,
         "error": {
-          "code": "VALIDATION_ERROR",
-          "message": "Import stopped: 3 source row(s) could not be parsed. No transactions were imported. Correct the invalid dates, amounts or CSV structure and import the file again.",
-          "details": {
-            "rejected_rows": 3,
-            "parsed_rows": 0
-          }
+          "code": "INTERNAL_SERVER_ERROR",
+          "message": "An internal server error occurred. Please try again later."
         }
-      }
+      },
+      "swift_divergence": "Astra report 12 #14: Swift reads a custom setup with its own columns, also when it is named like a bank, so a missing column answers as in step 381; Bun used the bank's parser."
     },
     {
       "operationId": "importCsvCustom",
