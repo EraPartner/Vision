@@ -256,7 +256,7 @@ struct ReconciliationPlanResult: Equatable, Sendable {
 /// Reviewed import of broker history into a portfolio that may already hold manually entered
 /// transactions (ADR-177, simplified by ADR-236): the pure plan builder of
 /// `services/portfolioImportReconciliationService.ts` (ADR-270). Preview and the locked
-/// commit read the evidence and call this; those database halves are not ported yet.
+/// commit (`Areas/PortfolioImportReconciliation.swift`) read the evidence and call this.
 ///
 /// Every staged row gets one action. A row whose fingerprint is already in the ledger is a
 /// duplicate. A row with exactly one nearby, unassigned manual candidate adopts that

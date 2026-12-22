@@ -182,6 +182,7 @@
  "accounts.mergePreview.incomplete": "Het resulterende omgerekende saldo is onvolledig omdat een wisselkoers ontbreekt.",
  "accounts.mergePreview.interleaved": "Beide rekeningen hebben afschriftsaldi, dus het afschriftanker wordt gewist.",
  "accounts.mergePreview.loading": "Berekenen wat er zou verhuizen…",
+ "accounts.mergePreview.openingBalances": "Deze rekeningen kunnen nog niet worden samengevoegd. Beide hebben een beginsaldo in dezelfde valuta. Verwijder een van de twee en voeg daarna samen.",
  "accounts.mergePreview.summary": "{transactions} transacties + {planned} gepland verhuizen mee; resulterend saldo {balance}.",
  "accounts.mergeTargetLabel": "Behoud deze rekening",
  "accounts.mergeTargetPlaceholder": "Kies de rekening om te behouden",

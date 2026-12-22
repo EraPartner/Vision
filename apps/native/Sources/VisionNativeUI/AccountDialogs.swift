@@ -969,6 +969,12 @@ struct MergeAccountSheet: View {
                             .font(.visionFootnote)
                             .foregroundStyle(theme.warning)
                     }
+                    if data.openingBalancesCollide {
+                        Label(strings.t(.accountsMergePreviewOpeningBalances), systemImage: "xmark.octagon")
+                            .font(.visionFootnote)
+                            .foregroundStyle(theme.destructive)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
                     if data.custody.blocksMerge {
                         custodyBlockers(data.custody)
                     }

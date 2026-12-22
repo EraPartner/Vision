@@ -256,13 +256,8 @@ public final class NativeShellModel {
             self?.statistics?.model.invalidate()
             self?.settingsRevision &+= 1
         }
-        onboarding?.didMutateImports = { [weak self] in
-            guard let self else { return }
-            self.categories.invalidate()
-            self.recipients.invalidate()
-            self.planned.invalidate()
-            await self.portfolioDataDidMutate()
-        }
+        onboarding?.didMutateImports = { [weak self] in await self?.bankImportDidMutate() }
+        imports.didMutateData = { [weak self] in await self?.bankImportDidMutate() }
         transactions.attach(self)
         accounts.attach(self)
         categories.attach(self)
@@ -690,6 +685,15 @@ public final class NativeShellModel {
         notices.publish(
             .init(id: 0, kind: kind, key: key, variables: variables, detail: detail),
             source: priceNoticeSource, replacementKey: .portfolioRefreshPrices)
+    }
+
+    /// A bank, recipient or category import, or a rollback of one: every list it can change.
+    private func bankImportDidMutate() async {
+        categories.invalidate()
+        recipients.invalidate()
+        planned.invalidate()
+        owes.invalidate()
+        await portfolioDataDidMutate()
     }
 
     /// Import cash and trades can become durable after the user has opened another screen.

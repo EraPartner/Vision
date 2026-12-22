@@ -222,6 +222,7 @@ public enum NativeTextKey: String, Sendable, Hashable {
     case accountsMergePreviewIncomplete = "accounts.mergePreview.incomplete"
     case accountsMergePreviewInterleaved = "accounts.mergePreview.interleaved"
     case accountsMergePreviewLoading = "accounts.mergePreview.loading"
+    case accountsMergePreviewOpeningBalances = "accounts.mergePreview.openingBalances"
     case accountsMergePreviewSummary = "accounts.mergePreview.summary"
     case accountsMergeTargetLabel = "accounts.mergeTargetLabel"
     case accountsMergeTargetPlaceholder = "accounts.mergeTargetPlaceholder"

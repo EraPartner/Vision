@@ -74,6 +74,8 @@ public struct AccountMergePreview: Equatable, Sendable {
     public let projectedBalanceIncomplete: Bool
     public let unconvertedCurrencies: [CurrencyCode]
     public let stampsInterleaved: Bool
+    /// Both accounts hold an opening balance in one currency, which makes the merge refuse.
+    public let openingBalancesCollide: Bool
     /// The imported custody history that makes the merge refuse (Astra consolidated C3).
     public let custody: Custody
 
@@ -108,7 +110,7 @@ public struct AccountMergePreview: Equatable, Sendable {
         into: AccountID, source: AccountID, transactions: Int, planned: Int, projectedBalance: Decimal,
         projectedBalanceCurrency: CurrencyCode? = nil, balanceParts: [OpenAPI.Account.BalancePartsItem] = [],
         projectedBalanceIncomplete: Bool = false, unconvertedCurrencies: [CurrencyCode] = [], stampsInterleaved: Bool = false,
-        custody: Custody = Custody()
+        openingBalancesCollide: Bool = false, custody: Custody = Custody()
     ) {
         self.into = into
         self.source = source
@@ -120,8 +122,12 @@ public struct AccountMergePreview: Equatable, Sendable {
         self.projectedBalanceIncomplete = projectedBalanceIncomplete
         self.unconvertedCurrencies = unconvertedCurrencies
         self.stampsInterleaved = stampsInterleaved
+        self.openingBalancesCollide = openingBalancesCollide
         self.custody = custody
     }
+
+    /// The server would refuse this merge, whatever the person confirms.
+    public var isRefused: Bool { openingBalancesCollide || custody.blocksMerge }
 
     /// The parts `projectedBalance` leaves out.
     public var excludedParts: [OpenAPI.Account.BalancePartsItem] {
@@ -280,7 +286,7 @@ extension APIClient: AccountsService {
             },
             projectedBalanceIncomplete: data.projectedBalanceIncomplete ?? false,
             unconvertedCurrencies: data.unconvertedCurrencies ?? [], stampsInterleaved: data.stampsInterleaved ?? false,
-            custody: .init(data.custodyHistory))
+            openingBalancesCollide: data.openingAnchorCollision ?? false, custody: .init(data.custodyHistory))
     }
 
     public func merge(targetId: AccountID, sourceIds: [AccountID]) async throws -> AccountMergeCounts {

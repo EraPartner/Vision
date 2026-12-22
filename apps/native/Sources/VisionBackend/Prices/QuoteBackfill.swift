@@ -8,8 +8,8 @@ import Foundation
 /// are backfilled over every period the position was held and pruned outside them.
 ///
 /// The scheduled entry points of the same service (`backfillHistoricalAssetQuotes` at startup,
-/// `refreshActiveHoldingQuotes` hourly, `backfillHoldingGaps` daily) are not ported here: they
-/// are started by the Bun backend's `startup/warmup.ts`, not by a route.
+/// `refreshActiveHoldingQuotes` hourly, `backfillHoldingGaps` daily) are in
+/// `Startup/WarmupAdapters.swift`.
 enum QuoteBackfill {
     /// `SPIKE_RATIO_THRESHOLD`: a 3× single-day jump is a spike.
     static let spikeRatioThreshold = 3.0

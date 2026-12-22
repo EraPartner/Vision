@@ -353,6 +353,7 @@ public final class SimpleCSVImportModel {
     public private(set) var isImporting = false
     /// The result line of the last import; a new file clears it.
     public private(set) var result: SimpleImportResult?
+    @ObservationIgnored public var didMutateData: @MainActor () async -> Void = {}
 
     @ObservationIgnored private let service: any ImportExportService
     @ObservationIgnored private let importNotices: ImportNoticeCenter
@@ -419,6 +420,7 @@ public final class SimpleCSVImportModel {
                     ["n": String(data.imported), "dups": String(data.skipped), "total": String(data.totalProcessed)])
             }
             self.file = nil
+            await didMutateData()
         } catch is CancellationError {
             return
         } catch {

@@ -392,12 +392,13 @@ public final class PlannedPaymentsModel {
         invalidateTotals()
     }
 
-    /// Another native screen moved or removed planned rows (an account merge or close): both
-    /// lists and the pickers refetch on the next load.
+    /// Another native screen moved or removed planned rows (an account merge or close), or
+    /// imported transactions: both lists, the pickers and the patterns refetch on the next load.
     public func invalidate() {
         for key in Array(lists.keys) { lists[key]?.fetchedAt = nil }
         totalsFetchedAt = nil
         pickers.reset()
+        recurring.invalidate()
     }
 
     /// Track invalidated every planned list: both views go stale and the shown one refetches.

@@ -838,20 +838,16 @@ enum YahooResearchAdapter {
     }
 
     /// The adapter's own `rangeToDate` (`RANGE_TO_PERIOD1`, 1mo for an unknown range): the
-    /// day ranges count back from now, the month and year ranges are `new Date(y, m - n, d)`
-    /// at local midnight in the process's zone (the field overflow normalizes, as `Date`
-    /// does), and `max` is the epoch.
+    /// day ranges count back from now, the month and year ranges from local midnight in the
+    /// process's zone, and `max` is the epoch. A month too short for the day starts on its last
+    /// day: one month before 31 March is 28 February, where the TypeScript's `Date` gives 3 March.
     static func rangeToDate(_ range: String?, nowMs: Double) -> Double {
         func local(monthsBack: Int, yearsBack: Int) -> Double {
             var calendar = Calendar(identifier: .gregorian)
             calendar.timeZone = .current
-            let today = calendar.dateComponents(
-                [.year, .month, .day], from: Date(timeIntervalSince1970: nowMs / 1000))
-            var components = DateComponents()
-            components.year = (today.year ?? 1970) - yearsBack
-            components.month = (today.month ?? 1) - monthsBack
-            components.day = today.day
-            guard let date = calendar.date(from: components) else { return 0 }
+            let today = calendar.startOfDay(for: Date(timeIntervalSince1970: nowMs / 1000))
+            guard let date = calendar.date(byAdding: DateComponents(year: -yearsBack, month: -monthsBack), to: today)
+            else { return 0 }
             return (date.timeIntervalSince1970 * 1000).rounded()
         }
         switch range ?? "" {
