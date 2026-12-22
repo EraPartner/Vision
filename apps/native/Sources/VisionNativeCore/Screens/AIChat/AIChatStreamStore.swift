@@ -20,7 +20,7 @@ import Observation
     @ObservationIgnored private var useCounter = 0
     @ObservationIgnored private let detailCapacity: Int
     @ObservationIgnored private let detailByteBudget: Int
-    @ObservationIgnored private var detailBytes: [AiConversationID: Int] = [:]
+    @ObservationIgnored private(set) var detailBytes: [AiConversationID: Int] = [:]
     public var selectedID: AiConversationID? { didSet { markUsed(selectedID); trimDetails() } }
     /// Tokens not yet published to observers (`scheduleEmit`, aiChatStreamStore.ts): the
     /// transcript re-renders at most once a frame, not once per streamed token.
@@ -115,12 +115,13 @@ import Observation
         guard !pendingDrafts.isEmpty else { return }
         let pending = pendingDrafts
         pendingDrafts = [:]
+        var opened = false
         for (id, delta) in pending {
-            var current = snapshots[id] ?? .init()
-            current.assistantDraft += delta
-            snapshots[id] = current
+            opened = opened || snapshots[id] == nil
+            snapshots[id, default: .init()].assistantDraft += delta
         }
-        synchronizeActiveIDs()
+        // More text of a known turn changes no message, no active turn and no cached detail.
+        if opened { synchronizeActiveIDs() }
     }
     private func scheduleFlush() {
         guard flushTask == nil else { return }
@@ -132,9 +133,14 @@ import Observation
     }
     private func merge(_ message: AIChatMessage, id: AiConversationID) {
         guard var detail = details[id], !detail.messages.contains(where: { $0.id == message.id }) else { return }
+        // The encoded list grows by the message and its comma.
+        if let bytes = detailBytes[id], let added = try? APIBody.encode(message).count {
+            detailBytes[id] = bytes + added + (detail.messages.isEmpty ? 0 : 1)
+        } else {
+            detailBytes[id] = detailByteBudget
+        }
         detail.messages.append(message)
         details[id] = detail
-        detailBytes[id] = (try? APIBody.encode(detail).count) ?? detailByteBudget
     }
     public func send(_ request: AIChatSendRequest) async {
         let id = request.conversationID

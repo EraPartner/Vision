@@ -28,4 +28,21 @@ import Testing
         #expect(rows([5, 4], 1, searched) == [4, 5])
         #expect(memo.builds == 4)
     }
+
+    /// List-74 #35: sorting reads each row's value once, and equal keys keep their order.
+    @Test func sortingReadsEachValueOnce() {
+        var query = LocalTableQuery()
+        query.toggleSort("k")
+        var reads = 0
+        let rows = (0..<100).map { (id: $0, key: $0 % 7) }
+        let sorted = query.apply(rows, keys: ["k"]) { row, _ in
+            reads += 1
+            return .number(Decimal(row.key))
+        }
+        #expect(reads == 100)
+        #expect(sorted.map(\.id) == rows.sorted { ($0.key, $0.id) < ($1.key, $1.id) }.map(\.id))
+        query.toggleSort("k")
+        let reversed = query.apply(rows, keys: ["k"]) { row, _ in .number(Decimal(row.key)) }
+        #expect(reversed.map(\.id) == rows.sorted { (-$0.key, $0.id) < (-$1.key, $1.id) }.map(\.id))
+    }
 }

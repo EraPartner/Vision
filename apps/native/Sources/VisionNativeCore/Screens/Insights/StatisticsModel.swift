@@ -254,6 +254,10 @@ public final class StatisticsModel {
         flow = nil
         error = nil
         fetchedAt = nil
+        // The pivots built from them hold the same categories and months again.
+        pivotCache = nil
+        pivotPublished = nil
+        pivotPending = nil
     }
 
     public func invalidate() {

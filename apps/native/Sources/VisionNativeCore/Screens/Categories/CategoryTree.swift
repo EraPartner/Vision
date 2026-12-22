@@ -45,6 +45,8 @@ public struct CategoryTree: Sendable {
     /// The nodes the tree shows.
     public let visible: [OpenAPI.CategoryNode]
     private let children: [CategoryID: [OpenAPI.CategoryNode]]
+    /// The visible nodes in each node's subtree, the node included.
+    private let subtreeCounts: [CategoryID: Int]
     /// The roots, sorted.
     public let roots: [OpenAPI.CategoryNode]
 
@@ -73,6 +75,9 @@ public struct CategoryTree: Sendable {
             return left.id < right.id
         }
         children = map.mapValues { $0.sorted(by: order) }
+        var counts: [CategoryID: Int] = [:]
+        for node in visible { for id in Set(node.pathIds) { counts[id, default: 0] += 1 } }
+        subtreeCounts = counts
         roots = topLevel.sorted(by: order)
     }
 
@@ -112,7 +117,7 @@ public struct CategoryTree: Sendable {
 
     /// The branch badge: the visible nodes in the subtree, the node included.
     public func subtreeCount(_ id: CategoryID) -> Int {
-        visible.filter { $0.pathIds.contains(id) }.count
+        subtreeCounts[id] ?? 0
     }
 
     /// The node and every descendant, active or not (the transactions link's ids).
@@ -122,12 +127,16 @@ public struct CategoryTree: Sendable {
 
     /// Merge targets: active nodes outside the source's subtree.
     public func mergeTargets(_ source: OpenAPI.CategoryNode) -> [OpenAPI.CategoryNode] {
-        all.filter { $0.isActive && $0.id != source.id && !$0.pathIds.contains(source.id) }
+        all.filter { Self.isMergeTarget($0, for: source) }
+    }
+
+    private static func isMergeTarget(_ node: OpenAPI.CategoryNode, for source: OpenAPI.CategoryNode) -> Bool {
+        node.isActive && node.id != source.id && !node.pathIds.contains(source.id)
     }
 
     /// Merge category is enabled while a target exists.
     public func canMerge(_ node: OpenAPI.CategoryNode) -> Bool {
-        !mergeTargets(node).isEmpty
+        all.contains { Self.isMergeTarget($0, for: node) }
     }
 
     /// The Parent select: active nodes, without the edited node and its descendants.

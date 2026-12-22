@@ -55,6 +55,15 @@ enum InterchangeJSON: Equatable, Sendable {
         guard case .object(let members) = self else { return nil }
         return members.first { $0.key == key }?.value
     }
+    /// The values under `keys`, in their order. A wide row is indexed once instead of searched
+    /// once per key; of a repeated member the first counts, as in the subscript.
+    func values(for keys: [String?]) -> [InterchangeJSON?] {
+        guard keys.count > 8, case .object(let members) = self else {
+            return keys.map { key in key.flatMap { self[$0] } }
+        }
+        let index = Dictionary(members.map { ($0.key, $0.value) }, uniquingKeysWith: { first, _ in first })
+        return keys.map { key in key.flatMap { index[$0] } }
+    }
     var stringValue: String? {
         if case .string(let value) = self { return value }
         return nil
@@ -496,19 +505,6 @@ enum InterchangeCalendar {
         if (0...9999).contains(year) { return String(format: "%04d", year) + tail }
         let sign = year < 0 ? "-" : "+"
         return String((sign + String(format: "%06d", abs(year)) + tail).prefix(10))
-    }
-}
-
-enum InterchangeCRC32 {
-    private static let table: [UInt32] = (0..<256).map { index -> UInt32 in
-        var crc = UInt32(index)
-        for _ in 0..<8 { crc = (crc >> 1) ^ ((crc & 1) != 0 ? 0xEDB8_8320 : 0) }
-        return crc
-    }
-    static func checksum(_ bytes: [UInt8]) -> UInt32 {
-        var crc: UInt32 = 0xFFFF_FFFF
-        for byte in bytes { crc = (crc >> 8) ^ table[Int((crc ^ UInt32(byte)) & 0xFF)] }
-        return crc ^ 0xFFFF_FFFF
     }
 }
 

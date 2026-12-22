@@ -28,7 +28,7 @@ private func storedSheet(_ source: String, method: Int = 0) -> [UInt8] {
     }
     put(0, 0x0403_4B50, width: 4)
     put(8, UInt32(method), width: 2)
-    put(14, InterchangeCRC32.checksum(bytes), width: 4)
+    put(14, CRC32.checksum(bytes), width: 4)
     put(18, UInt32(bytes.count), width: 4)
     put(26, UInt32(name.count), width: 2)
     header.replaceSubrange(30..<30 + name.count, with: name)
@@ -236,6 +236,33 @@ struct AnalysisInterchangeTests {
         #expect(imported.rows[1]["amount"] == WorkbookCell.null)
         #expect(imported.formulaCells == 0)
         #expect(imported.columns == ["date", "amount", "precise", "note", "active"])
+    }
+    /// List-74 #18 to #20: a wide sheet keeps its values, a repeated member counts once, and rows
+    /// past the limit are still refused.
+    @Test func wideRowsRoundTripAndTheRowLimitHolds() throws {
+        let ids = (0..<40).map { "c\($0)" }
+        let columns = ids.map { #"{"id":"\#($0)","label":"\#($0)","type":"decimal","nullable":true}"# }.joined(separator: ",")
+        func result(rows: String) throws -> InterchangeJSON {
+            merged(
+                try json(workbookFixture),
+                [("columns", try json("[\(columns)]")), ("declaredColumns", try json("[\(columns)]")), ("rows", try json(rows))])
+        }
+        let context = try json(#"{"name":"Wide","workspace":"budgeting","timezone":"UTC"}"#)
+        let wide = "{" + ids.reversed().map { "\"\($0)\":\"\($0.dropFirst())\"" }.joined(separator: ",") + "}"
+        let imported = try AnalysisWorkbook.importWorkbook(
+            AnalysisWorkbook.exportWorkbook(result: try result(rows: "[\(wide),{\"c3\":\"7\"}]"), context: context))
+        #expect(imported.columns == ids)
+        #expect(imported.rows.count == 2)
+        #expect(ids.indices.allSatisfy { imported.rows[0]["c\($0)"] == .number(Double($0)) })
+        #expect(imported.rows[1]["c3"] == .number(7) && imported.rows[1]["c4"] == WorkbookCell.null)
+        let repeated = InterchangeJSON.object(
+            [.init(key: "c1", value: .string("first")), .init(key: "c1", value: .string("second"))])
+        #expect(repeated.values(for: ids)[1] == .string("first"))
+        let many = "[" + Array(repeating: #"{"c0":"1"}"#, count: 10_001).joined(separator: ",") + "]"
+        let bytes = try AnalysisWorkbook.exportWorkbook(result: try result(rows: many), context: context)
+        #expect(throws: AnalysisInterchangeError("Import exceeds 10,000 rows")) {
+            _ = try AnalysisWorkbook.importWorkbook(bytes)
+        }
     }
     @Test func rejectsOversizedOrMalformedImport() {
         do {

@@ -306,18 +306,23 @@ public final class TableDataEditorModel {
         return out
     }
 
-    public var pendingCount: Int { changes.count }
+    public var pendingCount: Int {
+        let counts = operationCounts
+        return counts.inserts + counts.updates + counts.deletes
+    }
     /// Paging, sorting and filtering pause, the pending bar shows and leaving asks first.
     public var hasPending: Bool { pendingCount > 0 }
 
+    /// The kinds in `changes`, counted from the staged state alone: every enabled button asks,
+    /// and most rows are untouched.
     public var operationCounts: OperationCounts {
         var counts = OperationCounts()
-        for change in changes {
-            switch change {
-            case .insert: counts.inserts += 1
-            case .update: counts.updates += 1
-            case .delete: counts.deletes += 1
-            }
+        counts.inserts = newRows.count
+        guard !(page?.primaryKey ?? []).isEmpty else { return counts }
+        counts.deletes = deletes.count { rowsByKey[$0] != nil }
+        counts.updates = edits.count { key, edited in
+            guard !deletes.contains(key), let row = rowsByKey[key] else { return false }
+            return edited.contains { !TableCellValue.equal(row.values[$0.key], $0.value) }
         }
         return counts
     }
@@ -393,8 +398,13 @@ public final class TableDataEditorModel {
     // MARK: Cells
 
     private func column(_ name: String) -> OpenAPI.DbEditorColumn? {
-        columns.first { $0.name == name }
+        columnsMemo.output(for: columns) {
+            Dictionary(columns.map { ($0.name, $0) }, uniquingKeysWith: { first, _ in first })
+        }[name]
     }
+    /// The columns by name: every cell of the grid looks its own up.
+    @ObservationIgnored private let columnsMemo =
+        ChartDerivedMemo<[OpenAPI.DbEditorColumn], [String: OpenAPI.DbEditorColumn]>()
 
     private func loadedRow(_ key: String) -> Row? {
         rowsByKey[key]

@@ -965,11 +965,15 @@ public enum PortfolioPriceFreshness: Equatable, Sendable {
         return now.timeIntervalSince(date) > 86_400
     }
     private static func timestamp(_ text: String) -> Date? {
-        let format = ISO8601DateFormatter()
-        format.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
-        if let date = format.date(from: text) { return date }
-        format.formatOptions = [.withInternetDateTime]
-        return format.date(from: text)
+        parser("fraction", [.withInternetDateTime, .withFractionalSeconds]).date(from: text)
+            ?? parser("whole", [.withInternetDateTime]).date(from: text)
+    }
+    private static func parser(_ name: String, _ options: ISO8601DateFormatter.Options) -> ISO8601DateFormatter {
+        SharedFormatters.shared("price.iso|\(name)") {
+            let format = ISO8601DateFormatter()
+            format.formatOptions = options
+            return format
+        }
     }
 }
 

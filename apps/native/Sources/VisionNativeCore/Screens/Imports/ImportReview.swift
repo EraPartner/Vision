@@ -630,8 +630,18 @@ public final class ImportReviewModel {
     public var alreadyImportedCount: Int { preview?.alreadyImportedCount ?? 0 }
 
     public var accountDisclosure: [ImportAccountDisclosure] {
-        ImportAccountDisclosure.entries(rows: preview?.rows ?? [], accounts: accounts)
+        let input = DisclosureInput(preview: preview, accounts: accounts)
+        return disclosureMemo.output(for: input) {
+            ImportAccountDisclosure.entries(rows: input.preview?.rows ?? [], accounts: input.accounts)
+        }
     }
+    private struct DisclosureInput: Equatable {
+        let preview: ImportPreview?
+        let accounts: [OpenAPI.Account]?
+    }
+    @ObservationIgnored private let disclosureMemo = ChartDerivedMemo<DisclosureInput, [ImportAccountDisclosure]>()
+    /// How often the staged rows were counted per account, for tests.
+    var disclosureBuilds: Int { disclosureMemo.builds }
 
     public var newAccountCount: Int { accountDisclosure.filter(\.isNew).count }
 

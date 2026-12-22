@@ -36,12 +36,32 @@ public enum BankImportDetector {
     public static func detect(_ data: Data, savedParsers: [OpenAPI.CustomParserConfig]) -> BankImportDetection {
         let head = Array(data.prefix(peekBytes))
         let partial = head.count < data.count
-        let formats = formats(CSVPreview.decode(head, encoding: "utf-8", partial: partial))
+        // Saved parsers mostly share an encoding and a layout: each text and header is read once.
+        var texts: [String: String?] = [:]
+        func text(encoding: String) -> String? {
+            if let known = texts[encoding] { return known }
+            let decoded = CSVPreview.decode(head, encoding: encoding, partial: partial)
+            texts[encoding] = .some(decoded)
+            return decoded
+        }
+        struct Layout: Hashable {
+            let encoding: String
+            let separator: String
+            let skipRows: Int
+        }
+        var headerRows: [Layout: [String]] = [:]
+        let formats = formats(text(encoding: "utf-8"))
         let saved = savedParsers.filter { parser in
             let config = CSVParserConfig(saved: parser.config)
             // A parser whose settings cannot read this file does not fit it.
-            guard let text = CSVPreview.decode(head, encoding: config.encoding, partial: partial) else { return false }
-            let headers = CSVPreview.parse(text, separator: config.separator, skipRows: config.skipRows).headers
+            guard let text = text(encoding: config.encoding) else { return false }
+            let layout = Layout(encoding: config.encoding, separator: config.separator, skipRows: config.skipRows)
+            let headers =
+                headerRows[layout]
+                ?? CSVPreview.parse(
+                    text, separator: config.separator, skipRows: config.skipRows, maximumRows: 0
+                ).headers
+            headerRows[layout] = headers
             return matchesSavedParser(
                 headers: headers, columns: [
                     config.dateColumn, config.recipientColumn, config.amountColumn, config.memoColumn,

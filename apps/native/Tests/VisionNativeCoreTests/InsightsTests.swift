@@ -238,6 +238,25 @@ struct InsightsTests {
             recipients: nil, tags: nil, otherLabel: "Other")
         #expect(!plain.usesHistoricalFallback && plain.unconvertedCount == 0)
     }
+
+    /// List-74 #11 and #12: amounts add up per period, a later name wins, and the total is the
+    /// sum of the values.
+    @Test func recipientAmountsAccumulatePerPeriod() throws {
+        let pivot = try insightFixture(
+            CustomRecipientPivot.self,
+            #"{"recipientPivot":{"2026-01":[{"recipientId":1,"name":"Old","total":-5},{"recipientId":1,"name":"Shop","total":7},{"recipientId":2,"name":"Rent","total":-100}],"2026-02":[{"recipientId":1,"name":"Shop","total":3}]}}"#
+        )
+        var config = CustomChartDraft()
+        config.recipientIds = [1]
+        let dataset = CustomChartDataset(
+            configuration: config, statistics: try statisticsSnapshotFixture(), recipients: pivot, tags: nil,
+            otherLabel: "Other")
+        let entity = try #require(dataset.entities.first)
+        #expect(dataset.entities.count == 1)
+        #expect(entity.id == "rec:1" && entity.name == "Shop")
+        #expect(entity.values == ["2026-01": 12, "2026-02": 3])
+        #expect(entity.total == 15)
+    }
 }
 
 @Suite("Home match suggestions")
@@ -953,11 +972,15 @@ struct StatisticsModelTests {
         #expect(model.filtered != nil)
         model.releaseDelay = .milliseconds(10)
         model.didLeavePage()
+        let groups = model.pivotGroups
+        #expect(!groups.isEmpty)
         for _ in 0..<200 where model.filtered != nil { try await Task.sleep(for: .milliseconds(5)) }
         #expect(model.filtered == nil)
         #expect(model.isLoading)
+        #expect(model.pivotGroups.isEmpty)
         await model.appear(settings: .defaults, link: "/statistics")
         #expect(model.filtered != nil)
+        #expect(model.pivotGroups == groups)
     }
     @Test func failedRefreshKeepsPriorFilteredTotalsAndReportsTheFailure() async {
         let service = HomeFixtureService()

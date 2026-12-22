@@ -438,6 +438,7 @@ enum ReviewFixture {
         #expect(entries[1].isUnspecified)
         #expect(entries[2].label == "new wallet")
         #expect(review.newAccountCount == 1)
+        #expect(review.disclosureBuilds == 1)
         // Before the accounts load nothing is badged.
         #expect(ImportAccountDisclosure.entries(rows: ReviewFixture.preview.rows, accounts: nil).allSatisfy { !$0.isNew })
     }

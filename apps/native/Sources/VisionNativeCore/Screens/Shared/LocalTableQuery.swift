@@ -132,11 +132,14 @@ public struct LocalTableQuery: Equatable, Sendable {
             }
         }
         if let sort {
-            result.sort { left, right in
-                let order = Self.compare(value(left.element, sort.key).sortKey, value(right.element, sort.key).sortKey)
-                if order == .orderedSame { return left.offset < right.offset }
+            // The key of a row is made once, not once per comparison.
+            var keyed = result.map { (key: value($0.element, sort.key).sortKey, row: $0) }
+            keyed.sort { left, right in
+                let order = Self.compare(left.key, right.key)
+                if order == .orderedSame { return left.row.offset < right.row.offset }
                 return sort.ascending ? order == .orderedAscending : order == .orderedDescending
             }
+            return keyed.map(\.row.element)
         }
         return result.map { $0.element }
     }

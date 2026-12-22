@@ -164,8 +164,9 @@ public struct ChartSeriesPlot: Sendable {
     public let drawn: [InsightChartSeries]
     /// Every point of every line, for the value domain.
     public let values: [Double]
-    /// Each line's id, label and value at every key position, for range compare.
-    private let lines: [(id: String, label: String, values: [Double?])]
+    /// Each line's id, label and values by key position, for range compare: only its own
+    /// points, as lines need not share their keys.
+    private let lines: [(id: String, label: String, values: [Int: Double])]
 
     public static let empty = ChartSeriesPlot(series: [])
 
@@ -178,7 +179,8 @@ public struct ChartSeriesPlot: Sendable {
         values = coordinates.flatMap { $0 }
         drawn = ChartDecimation.thin(series, coordinates: coordinates, shared: shared, maxPoints: maxPoints)
         lines = zip(series, coordinates).map { line, coordinate in
-            var values = [Double?](repeating: nil, count: layout.keys.count)
+            var values: [Int: Double] = [:]
+            values.reserveCapacity(coordinate.count)
             for (point, value) in zip(line.points, coordinate) {
                 if let position = layout.index[point.key] { values[position] = value }
             }
@@ -192,7 +194,7 @@ public struct ChartSeriesPlot: Sendable {
         lines.map { line in
             let values = line.values
             return ChartScrubSeries(key: line.id, label: line.label, primary: line.id == primary) { index in
-                values.indices.contains(index) ? values[index] : nil
+                values[index]
             }
         }
     }

@@ -540,6 +540,7 @@ public final class OwesModel {
 
     private func resetRecent() {
         recentVersion += 1
+        recentGeneration += 1
         recent = []
         recentTotal = 0
         recentOffset = 0
@@ -578,6 +579,7 @@ public final class OwesModel {
             }
             guard let self, self.recentVersion == version else { return }
             self.recentError = nil
+            self.recentGeneration += 1
             self.recent = page.items
             self.recentTotal = page.total
             self.recentOffset = page.items.count
@@ -618,16 +620,21 @@ public final class OwesModel {
 
     /// A row was drawn: near the end of the loaded rows, the next page loads.
     public func recentRowAppeared(_ id: TransactionID) async {
-        let shown = recentRows
-        guard let index = shown.firstIndex(where: { $0.id == id }) else { return }
-        if index >= shown.count - 3 { await loadMoreRecent() }
+        if recentRows.suffix(3).contains(where: { $0.id == id }) { await loadMoreRecent() }
     }
 
     /// The loaded rows as the table shows them.
     public var recentAllRows: [OwesRecentRow] {
         let transaction = strings.t(.owesPageTransaction)
         let uncategorized = strings.t(.txPageFieldUncategorized)
-        return recent.map { item in
+        // A further page appends to `recent`, so only its rows are new.
+        let context = [String(recentGeneration), transaction, uncategorized, defaultCurrency.rawValue]
+        if recentRowCache.context != context || recentRowCache.rows.count > recent.count {
+            recentRowCache = (context, [])
+        }
+        guard recentRowCache.rows.count < recent.count else { return recentRowCache.rows }
+        recentRowsBuilt += recent.count - recentRowCache.rows.count
+        recentRowCache.rows += recent[recentRowCache.rows.count...].map { item in
             OwesRecentRow(
                 id: item.id, date: item.transactionDate.description,
                 description: item.memo.flatMap { $0.isEmpty ? nil : $0 } ?? transaction,
@@ -636,12 +643,23 @@ public final class OwesModel {
                 currency: item.currency ?? defaultCurrency,
                 bankAccount: item.bankAccount.flatMap { $0.isEmpty ? nil : $0 } ?? "—")
         }
+        return recentRowCache.rows
     }
+    /// Bumped when `recent` is replaced rather than appended to.
+    @ObservationIgnored private var recentGeneration = 0
+    @ObservationIgnored private var recentRowCache: (context: [String], rows: [OwesRecentRow]) = ([], [])
+    /// How many table rows were made, for tests.
+    @ObservationIgnored private(set) var recentRowsBuilt = 0
 
     /// The rows after the search, column filters and sort.
     public var recentRows: [OwesRecentRow] {
-        recentQuery.apply(recentAllRows, keys: OwesRecentRow.keys) { row, key in row.rawValue(key) }
+        let all = recentAllRows
+        let query = recentQuery
+        return recentRowsMemo.rows(source: all, context: 0, query: query) {
+            query.apply(all, keys: OwesRecentRow.keys) { row, key in row.rawValue(key) }
+        }
     }
+    @ObservationIgnored private let recentRowsMemo = LocalTableMemo<[OwesRecentRow], Int, OwesRecentRow>()
 
     public func recentFilterValues(_ key: String) -> [String] {
         LocalTableQuery.uniqueValues(recentAllRows, key: key) { row, key in row.rawValue(key) }

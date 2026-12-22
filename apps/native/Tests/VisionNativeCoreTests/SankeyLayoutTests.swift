@@ -70,6 +70,27 @@ struct SankeyLayoutTests {
         }
     }
 
+    /// List-74 #1: nodes and links point at each other, and must still go after the layout.
+    @Test func aLayoutFreesItsWorkingNodes() throws {
+        final class Weak {
+            weak var node: AnyObject?
+            init(_ node: AnyObject) { self.node = node }
+        }
+        var made: [Weak] = []
+        _ = try SankeyLayout.layout(nodeIDs: ids, links: links, options: options) { made.append(Weak($0)) }
+        #expect(made.count == ids.count)
+        #expect(made.allSatisfy { $0.node == nil })
+        made = []
+        _ = try? SankeyLayout.layout(
+            nodeIDs: ["a", "b"],
+            links: [
+                SankeyLayout.InputLink(source: "a", target: "b", value: 1),
+                SankeyLayout.InputLink(source: "b", target: "a", value: 1),
+            ], options: options
+        ) { made.append(Weak($0)) }
+        #expect(made.count == 2 && made.allSatisfy { $0.node == nil })
+    }
+
     @Test func layoutIsDeterministicForRepeatedCalls() throws {
         let first = try SankeyLayout.layout(nodeIDs: ids, links: links, options: options)
         let second = try SankeyLayout.layout(nodeIDs: ids, links: links, options: options)

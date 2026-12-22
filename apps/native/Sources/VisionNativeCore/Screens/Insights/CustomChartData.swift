@@ -129,11 +129,13 @@ public struct CustomChartEntity: Equatable, Sendable, Identifiable {
     public let id: String
     public let name: String
     public let values: [String: Decimal]
-    public var total: Decimal { values.values.reduce(0, +) }
+    /// The sum of `values`, kept for the ranking.
+    public let total: Decimal
     public init(id: String, name: String, values: [String: Decimal]) {
         self.id = id
         self.name = name
         self.values = values
+        total = values.values.reduce(0, +)
     }
 }
 
@@ -152,9 +154,10 @@ public struct CustomChartDataset: Equatable, Sendable {
     ) {
         var entities: [CustomChartEntity] = []
         let categories = statistics.categories(metric: .net)
+        let categoryIds = Set(configuration.categoryIds)
         for row in categories
         where row.id != "null"
-            && (configuration.allCategories || row.categoryIds.contains { configuration.categoryIds.contains($0) })
+            && (configuration.allCategories || row.categoryIds.contains(where: categoryIds.contains))
         {
             var values: [String: Decimal] = [:]
             // The range is checked on the snapshot's month before a yearly bucket folds it, so
@@ -166,26 +169,28 @@ public struct CustomChartDataset: Equatable, Sendable {
             entities.append(
                 CustomChartEntity(id: "cat:\(row.id)", name: row.name, values: values.mapValues { abs($0) }))
         }
-        var recipientRows: [RecipientID: CustomChartEntity] = [:]
+        let recipientIds = Set(configuration.recipientIds)
+        var recipientRows: [RecipientID: (name: String, values: [String: Decimal])] = [:]
         for (period, items) in recipients?.recipientPivot ?? [:] where configuration.includesPeriod(period) {
-            for item in items where configuration.allRecipients || configuration.recipientIds.contains(item.recipientId)
-            {
-                var values = recipientRows[item.recipientId]?.values ?? [:]
-                values[period, default: 0] += abs(item.total)
-                recipientRows[item.recipientId] = CustomChartEntity(
-                    id: "rec:\(item.recipientId.rawValue)", name: item.name, values: values)
+            for item in items where configuration.allRecipients || recipientIds.contains(item.recipientId) {
+                recipientRows[item.recipientId, default: ("", [:])].name = item.name
+                recipientRows[item.recipientId, default: ("", [:])].values[period, default: 0] += abs(item.total)
             }
         }
-        entities += recipientRows.values.sorted { $0.id < $1.id }
-        var tagRows: [TagID: CustomChartEntity] = [:]
+        entities += recipientRows.map { id, row in
+            CustomChartEntity(id: "rec:\(id.rawValue)", name: row.name, values: row.values)
+        }.sorted { $0.id < $1.id }
+        let tagIds = Set(configuration.tagIds)
+        var tagRows: [TagID: (slug: String, values: [String: Decimal])] = [:]
         for (period, items) in tags?.tagPivot ?? [:] where configuration.includesPeriod(period) {
-            for item in items where configuration.allTags || configuration.tagIds.contains(item.tagId) {
-                var values = tagRows[item.tagId]?.values ?? [:]
-                values[period, default: 0] += abs(item.total)
-                tagRows[item.tagId] = CustomChartEntity(id: "tag:\(item.tagId.rawValue)", name: "#" + item.slug, values: values)
+            for item in items where configuration.allTags || tagIds.contains(item.tagId) {
+                tagRows[item.tagId, default: ("", [:])].slug = item.slug
+                tagRows[item.tagId, default: ("", [:])].values[period, default: 0] += abs(item.total)
             }
         }
-        entities += tagRows.values.sorted { $0.id < $1.id }
+        entities += tagRows.map { id, row in
+            CustomChartEntity(id: "tag:\(id.rawValue)", name: "#" + row.slug, values: row.values)
+        }.sorted { $0.id < $1.id }
         periods = Array(Set(entities.flatMap { $0.values.keys })).sorted()
         if configuration.kind == .rankedBar || configuration.capsLongTail {
             entities.sort { $0.total == $1.total ? $0.id < $1.id : $0.total > $1.total }

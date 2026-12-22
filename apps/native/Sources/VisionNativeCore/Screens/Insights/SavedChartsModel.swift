@@ -33,6 +33,10 @@ public final class SavedChartsModel {
     @ObservationIgnored private var strings: (any Localizing)?
     @ObservationIgnored private var notices = NoticeCounter()
 
+    /// The pivots fetched while the editor is open, so a new name or colour does not fetch them
+    /// again.
+    @ObservationIgnored private var previewPivots = SharedPivots()
+
     public init(service: any SavedChartsService) { self.service = service }
     public func attachNotices(_ center: NativeNoticeCenter) {
         notices.attach(center) { [weak self] in self?.clearNotice($0) }
@@ -47,6 +51,7 @@ public final class SavedChartsModel {
             datasets = [:]
             errors = [:]
         }
+        if self.snapshot != snapshot { previewPivots = SharedPivots() }
         self.snapshot = snapshot
         self.currency = currency
         otherLabel = strings.t(.customChartOther)
@@ -66,10 +71,12 @@ public final class SavedChartsModel {
             error = nil
             self.recipients = loadedRecipients
             self.tags = loadedTags
+            // Charts over the same ids, dates and bucket share one answer.
+            let pivots = SharedPivots()
             for chart in loaded {
                 guard token == revision, !Task.isCancelled else { return }
                 do {
-                    let data = try await dataset(draft: CustomChartDraft(chart: chart))
+                    let data = try await dataset(draft: CustomChartDraft(chart: chart), pivots: pivots)
                     guard token == revision, !Task.isCancelled else { return }
                     datasets[chart.id] = data
                     errors.removeValue(forKey: chart.id)
@@ -87,6 +94,7 @@ public final class SavedChartsModel {
     }
     public func begin(chart: OpenAPI.SavedChart? = nil) {
         guard !isSaving else { return }
+        previewPivots = SharedPivots()
         editingId = chart?.id
         draft = chart.map(CustomChartDraft.init) ?? CustomChartDraft()
         preview = nil
@@ -97,6 +105,7 @@ public final class SavedChartsModel {
         guard !isSaving else { return }
         previewRevision = UUID()
         previewTask?.cancel()
+        previewPivots = SharedPivots()
         draft = nil
         editingId = nil
         preview = nil
@@ -111,7 +120,7 @@ public final class SavedChartsModel {
             guard let self else { return }
             do {
                 try await Task.sleep(for: .milliseconds(250))
-                let data = try await self.dataset(draft: draft)
+                let data = try await self.dataset(draft: draft, pivots: self.previewPivots)
                 guard self.previewRevision == token, !Task.isCancelled else { return }
                 self.preview = data
                 self.previewError = nil
@@ -125,16 +134,48 @@ public final class SavedChartsModel {
         previewTask = task
         await task.value
     }
-    private func dataset(draft: CustomChartDraft) async throws -> CustomChartDataset {
+    /// The pivot answers of one load, by what they were asked with.
+    @MainActor
+    private final class SharedPivots {
+        struct Key: Hashable {
+            let currency: CurrencyCode
+            let bucket: OpenAPI.SavedChart.TimeBucket
+            let start: String?
+            let end: String?
+            /// `nil` asks for every recipient or tag.
+            let ids: [Int]?
+        }
+        var recipients: [Key: CustomRecipientPivot] = [:]
+        var tags: [Key: CustomTagPivot] = [:]
+
+        static func key(_ draft: CustomChartDraft, currency: CurrencyCode, ids: [Int]?) -> Key {
+            Key(
+                currency: currency, bucket: draft.timeBucket, start: draft.dateRangeStart, end: draft.dateRangeEnd,
+                ids: ids)
+        }
+    }
+    private func recipientPivot(_ draft: CustomChartDraft, pivots: SharedPivots) async throws -> CustomRecipientPivot? {
+        guard draft.allRecipients || !draft.recipientIds.isEmpty else { return nil }
+        let key = SharedPivots.key(
+            draft, currency: currency, ids: draft.allRecipients ? nil : draft.recipientIds.map(\.rawValue))
+        if let known = pivots.recipients[key] { return known }
+        let answer = try await service.customRecipientPivot(currency: key.currency, draft: draft)
+        pivots.recipients[key] = answer
+        return answer
+    }
+    private func tagPivot(_ draft: CustomChartDraft, pivots: SharedPivots) async throws -> CustomTagPivot? {
+        guard draft.allTags || !draft.tagIds.isEmpty else { return nil }
+        let key = SharedPivots.key(
+            draft, currency: currency, ids: draft.allTags ? nil : draft.tagIds.map(\.rawValue))
+        if let known = pivots.tags[key] { return known }
+        let answer = try await service.customTagPivot(currency: key.currency, draft: draft)
+        pivots.tags[key] = answer
+        return answer
+    }
+    private func dataset(draft: CustomChartDraft, pivots: SharedPivots) async throws -> CustomChartDataset {
         guard let snapshot else { throw APIError.backendUnavailable }
-        let service = service
-        let currency = currency
-        async let recipients: CustomRecipientPivot? =
-            draft.allRecipients || !draft.recipientIds.isEmpty
-            ? try await service.customRecipientPivot(currency: currency, draft: draft) : nil
-        async let tags: CustomTagPivot? =
-            draft.allTags || !draft.tagIds.isEmpty
-            ? try await service.customTagPivot(currency: currency, draft: draft) : nil
+        async let recipients = recipientPivot(draft, pivots: pivots)
+        async let tags = tagPivot(draft, pivots: pivots)
         return try await CustomChartDataset(
             configuration: draft, statistics: snapshot, recipients: recipients, tags: tags, otherLabel: otherLabel)
     }

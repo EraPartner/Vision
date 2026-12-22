@@ -260,10 +260,21 @@ public final class PortfolioImportSessionModel {
         }
         return "[" + rows.joined(separator: ",") + "]"
     }
-    private var scopeKey: String {
-        let body = (try? scope.request()).flatMap { try? APIBody.encode($0) }
-        return routingKey + "|" + (body.map { String(decoding: $0, as: UTF8.self) } ?? "invalid")
+    var scopeKey: String {
+        // `canCommit` asks on every view pass; the statements compare in O(1) while unchanged.
+        scopeKeyMemo.output(for: ScopeInput(statements: statements, policy: policy, rowChoices: rowChoices)) {
+            let body = (try? scope.request()).flatMap { try? APIBody.encode($0) }
+            return routingKey + "|" + (body.map { String(decoding: $0, as: UTF8.self) } ?? "invalid")
+        }
     }
+    private struct ScopeInput: Equatable {
+        let statements: [PortfolioImportStatement]
+        let policy: PortfolioImportSessionPolicy
+        let rowChoices: [PortfolioImportRowChoice]
+    }
+    @ObservationIgnored private let scopeKeyMemo = ChartDerivedMemo<ScopeInput, String>()
+    /// How often the scope was serialized, for tests.
+    var scopeKeyBuilds: Int { scopeKeyMemo.builds }
     private func persist() {
         let staged = statements.filter { $0.status == .staged && $0.batchId != nil }
         let session = staged.isEmpty ? nil : try? JSONEncoder().encode(staged)

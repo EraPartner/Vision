@@ -210,8 +210,20 @@ public final class CategoriesModel {
 
     /// The tree for the current `show_all`.
     public var tree: CategoryTree {
-        CategoryTree(nodes: nodes ?? [], showAll: showAll, locale: Locale(identifier: strings.language.rawValue))
+        let input = TreeInput(nodes: nodes ?? [], showAll: showAll, language: strings.language.rawValue)
+        return treeMemo.output(for: input) {
+            CategoryTree(nodes: input.nodes, showAll: input.showAll, locale: Locale(identifier: input.language))
+        }
     }
+    private struct TreeInput: Equatable {
+        let nodes: [OpenAPI.CategoryNode]
+        let showAll: Bool
+        let language: String
+    }
+    /// The subtitle, the menu and the rows of one body pass share the tree.
+    @ObservationIgnored private let treeMemo = ChartDerivedMemo<TreeInput, CategoryTree>()
+    /// How often the tree was built, for tests.
+    var treeBuilds: Int { treeMemo.builds }
 
     /// The flat rows under the expanded branches.
     public var rows: [CategoryTreeRow] { tree.rows(expanded: expanded) }

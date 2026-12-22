@@ -108,6 +108,44 @@ struct InsightsRaceTests {
         #expect(writes[1].expected == .object(["exists": .bool(true), "value": writes[0].value]))
     }
 
+    /// List-74 #13 and #14: charts over the same pivot ask for it once per load, and typing a name
+    /// in the editor does not ask again.
+    @Test func pivotsAreFetchedOncePerLoadAndPerEditor() async throws {
+        let service = RaceSavedChartsService()
+        let model = SavedChartsModel(service: service)
+        let snapshot = try raceSnapshot()
+        let strings = DictionaryStrings(language: .en, table: ["customChart.other": "Other"])
+        var tags = CustomChartDraft()
+        tags.name = "Tags"
+        tags.allTags = true
+        var yearly = tags
+        yearly.timeBucket = .yearly
+        await service.replaceCharts([
+            raceChart(id: 1, draft: tags), raceChart(id: 2, draft: tags), raceChart(id: 3, draft: yearly),
+        ])
+        await model.appear(snapshot: snapshot, currency: "EUR", strings: strings)
+        #expect(model.datasets.count == 3)
+        #expect(await service.tagPivots == 2)
+        await model.appear(snapshot: snapshot, currency: "EUR", strings: strings)
+        #expect(await service.tagPivots == 4)
+        model.begin()
+        model.draft?.allRecipients = true
+        await model.refreshPreview()
+        model.draft?.name = "Payees"
+        model.draft?.kind = .bar
+        await model.refreshPreview()
+        #expect(model.preview != nil)
+        #expect(await service.recipientPivots == 1)
+        model.draft?.dateRangeStart = "2026-02-01"
+        await model.refreshPreview()
+        #expect(await service.recipientPivots == 2)
+        model.close()
+        model.begin()
+        model.draft?.allRecipients = true
+        await model.refreshPreview()
+        #expect(await service.recipientPivots == 3)
+    }
+
     @Test(arguments: RaceChartMutation.allCases)
     func oldChartListReturningAfterAMutationCannotRestoreDeletedChartsOrOldConfiguration(
         mutation: RaceChartMutation
@@ -337,6 +375,9 @@ private actor RaceSavedChartsService: SavedChartsService {
     private let readGate = InsightsResponseGate<[OpenAPI.SavedChart]>()
     private let mutationGate = InsightsResponseGate<Bool>()
     private(set) var readCount = 0
+    private(set) var recipientPivots = 0
+    private(set) var tagPivots = 0
+    func replaceCharts(_ charts: [OpenAPI.SavedChart]) { self.charts = charts }
     private var failMutations = false
     func failNextMutations() { failMutations = true }
     func pauseNextRead() { pauseRead = true }
@@ -374,10 +415,12 @@ private actor RaceSavedChartsService: SavedChartsService {
         charts.removeAll { $0.id == id }
     }
     func customRecipientPivot(currency: CurrencyCode, draft: CustomChartDraft) async throws -> CustomRecipientPivot {
-        try raceDecode(CustomRecipientPivot.self, #"{"recipientPivot":{}}"#)
+        recipientPivots += 1
+        return try raceDecode(CustomRecipientPivot.self, #"{"recipientPivot":{}}"#)
     }
     func customTagPivot(currency: CurrencyCode, draft: CustomChartDraft) async throws -> CustomTagPivot {
-        try raceDecode(CustomTagPivot.self, #"{"tagPivot":{}}"#)
+        tagPivots += 1
+        return try raceDecode(CustomTagPivot.self, #"{"tagPivot":{}}"#)
     }
     func customChartRecipients() async throws -> [OpenAPI.Recipient] { [] }
     func customChartTags() async throws -> [OpenAPI.Tag] { [] }

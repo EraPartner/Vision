@@ -98,8 +98,17 @@ public final class EndpointLivenessModel {
 
     /// Every manifest entry with its metrics, in manifest order.
     public var rows: [EndpointRow] {
-        Self.merge(manifest: manifest.data, metrics: metrics.data)
+        let input = RowsInput(manifest: manifest.data, metrics: metrics.data)
+        return rowsMemo.output(for: input) { Self.merge(manifest: input.manifest, metrics: input.metrics) }
     }
+    private struct RowsInput: Equatable {
+        let manifest: [OpenAPI.EndpointEntry]?
+        let metrics: [OpenAPI.RouteMetric]?
+    }
+    /// The joined rows, kept while the filter changes.
+    @ObservationIgnored private let rowsMemo = ChartDerivedMemo<RowsInput, [EndpointRow]>()
+    /// How often the manifest and the metrics were joined, for tests.
+    var rowBuilds: Int { rowsMemo.builds }
 
     /// The rows whose path or method contains the filter, ignoring case.
     public var filteredRows: [EndpointRow] {

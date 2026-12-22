@@ -398,6 +398,8 @@ enum AdminFixture {
         #expect(model.filteredRows.isEmpty)
         model.filter = ""
         #expect(model.filteredRows.count == 3)
+        // Typing filters the joined rows; it does not join them again.
+        #expect(model.rowBuilds == 1)
     }
 
     @Test func withoutMetricsEveryRouteShowsDashes() {

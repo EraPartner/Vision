@@ -109,6 +109,15 @@ import Testing
         #expect(first.contains("03000"))
     }
 
+    @Test func rangeCompareReadsEachLineOnlyWhereItHasAPoint() {
+        let short = InsightChartSeries(id: "b", label: "b", points: Array(daily("b", count: 5).points.suffix(2)))
+        let plot = ChartSeriesPlot(series: [daily("a", count: 5), short])
+        let lines = plot.scrubSeries(primary: "a")
+        #expect(lines.map(\.primary) == [true, false])
+        #expect((0..<6).map { lines[0].value($0) != nil } == [true, true, true, true, true, false])
+        #expect((-1..<5).map { lines[1].value($0) != nil } == [false, false, false, false, true, true])
+    }
+
     @Test func thePlotCacheBuildsOncePerSeriesValue() {
         let cache = ChartSeriesPlotCache()
         let lines = [daily("a", count: 10)]

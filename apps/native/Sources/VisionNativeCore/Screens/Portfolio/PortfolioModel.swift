@@ -127,7 +127,10 @@ public final class PortfolioModel {
         return nil
     }
     public var priceFreshness: PortfolioPriceFreshness { .aggregate(active) }
-    public var stalePriceCount: Int { active.filter { PortfolioPriceFreshness.isStale($0, now: now()) }.count }
+    public var stalePriceCount: Int {
+        let now = now()
+        return active.filter { PortfolioPriceFreshness.isStale($0, now: now) }.count
+    }
     /// Archived holdings come from the all-holdings summary (`active=false`), the same engine as
     /// the active ones: dated FX and the configured cost-basis method (`useAllHoldingsSummaryQuery`).
     public var archived: [PortfolioHolding] { archiveSummary?.summaries.filter { !$0.isActive } ?? [] }
