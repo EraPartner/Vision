@@ -165,8 +165,110 @@ public struct SQLTimestamps: Sendable {
         return text.count >= width ? text : String(repeating: "0", count: width - text.count) + text
     }
 
+    /// Writes fixed-width ASCII fields into one buffer, without a string per field. The caller
+    /// passes values that fit their widths.
+    private struct FieldWriter {
+        private var bytes: [UInt8] = []
+
+        init(capacity: Int) { bytes.reserveCapacity(capacity) }
+
+        var text: String { String(decoding: bytes, as: UTF8.self) }
+
+        mutating func number(_ value: Int64, width: Int) {
+            var unit: Int64 = 1
+            for _ in 1..<width { unit *= 10 }
+            while unit > 0 {
+                bytes.append(UInt8(ascii: "0") + UInt8(truncatingIfNeeded: value / unit % 10))
+                unit /= 10
+            }
+        }
+
+        mutating func character(_ byte: UInt8) { bytes.append(byte) }
+
+        mutating func date(_ date: CivilDate) {
+            number(date.year, width: 4)
+            character(UInt8(ascii: "-"))
+            number(date.month, width: 2)
+            character(UInt8(ascii: "-"))
+            number(date.day, width: 2)
+        }
+    }
+
     public static func formatDate(_ date: CivilDate) -> String {
-        "\(pad(date.year, 4))-\(pad(date.month, 2))-\(pad(date.day, 2))"
+        guard (0...9999).contains(date.year), (0...99).contains(date.month), (0...99).contains(date.day) else {
+            return "\(pad(date.year, 4))-\(pad(date.month, 2))-\(pad(date.day, 2))"
+        }
+        var out = FieldWriter(capacity: 10)
+        out.date(date)
+        return out.text
+    }
+
+    /// Reads fixed-width ASCII fields; `valid` turns false at the first byte that does not fit.
+    private struct FieldReader {
+        private var bytes: String.UTF8View.Iterator
+        private(set) var valid = true
+
+        init(_ text: String) { bytes = text.utf8.makeIterator() }
+
+        mutating func number(width: Int) -> Int64 {
+            var value: Int64 = 0
+            for _ in 0..<width {
+                guard let byte = bytes.next(), byte >= UInt8(ascii: "0"), byte <= UInt8(ascii: "9") else {
+                    valid = false
+                    return 0
+                }
+                value = value * 10 + Int64(byte - UInt8(ascii: "0"))
+            }
+            return value
+        }
+
+        mutating func character(_ expected: UInt8) {
+            if bytes.next() != expected { valid = false }
+        }
+
+        mutating func date() -> CivilDate {
+            let year = number(width: 4)
+            character(UInt8(ascii: "-"))
+            let month = number(width: 2)
+            character(UInt8(ascii: "-"))
+            return CivilDate(year: year, month: month, day: number(width: 2))
+        }
+    }
+
+    /// The fields of text that is exactly `YYYY-MM-DD`, not yet checked against the calendar.
+    /// Stored dates have this form, and SQL functions read one per row: the regular
+    /// expressions below handle only what this does not recognise.
+    static func plainDate(_ text: String) -> CivilDate? {
+        guard text.utf8.count == 10 else { return nil }
+        var reader = FieldReader(text)
+        let date = reader.date()
+        return reader.valid ? date : nil
+    }
+
+    private struct TimestampFields {
+        var date: CivilDate
+        var hour: Int64
+        var minute: Int64
+        var second: Int64
+        var micros: Int64
+    }
+
+    /// The fields of text in the stored form `YYYY-MM-DDTHH:MM:SS.ffffffZ`, not yet range checked.
+    private static func storedTimestamp(_ text: String) -> TimestampFields? {
+        guard text.utf8.count == 27 else { return nil }
+        var reader = FieldReader(text)
+        let date = reader.date()
+        reader.character(UInt8(ascii: "T"))
+        let hour = reader.number(width: 2)
+        reader.character(UInt8(ascii: ":"))
+        let minute = reader.number(width: 2)
+        reader.character(UInt8(ascii: ":"))
+        let second = reader.number(width: 2)
+        reader.character(UInt8(ascii: "."))
+        let micros = reader.number(width: 6)
+        reader.character(UInt8(ascii: "Z"))
+        guard reader.valid else { return nil }
+        return TimestampFields(date: date, hour: hour, minute: minute, second: second, micros: micros)
     }
 
     private static let dateExpression = try! NSRegularExpression(pattern: "^([0-9]{4})-([0-9]{2})-([0-9]{2})$")  // lint:allow force-try constant pattern
@@ -188,19 +290,34 @@ public struct SQLTimestamps: Sendable {
     static func trimmed(_ text: String) -> String { text.trimmingCharacters(in: .whitespacesAndNewlines) }
 
     public static func parseDate(_ text: String) throws -> CivilDate {
+        if let date = plainDate(text) { return try checked(date, text) }
         guard let m = groups(dateExpression, trimmed(text)), let year = Int64(m[1] ?? ""),
             let month = Int64(m[2] ?? ""), let day = Int64(m[3] ?? "")
         else { throw timeError("invalid input syntax for type date: \"\(text)\"") }
-        if !validCivil(year, month, day) {
-            throw timeError("date/time field value out of range: \"\(text)\"", "22008")
-        }
-        return CivilDate(year: year, month: month, day: day)
+        return try checked(CivilDate(year: year, month: month, day: day), text)
     }
 
-    public static func isDateText(_ text: String) -> Bool { groups(dateExpression, text) != nil }
+    private static func checked(_ date: CivilDate, _ text: String) throws -> CivilDate {
+        guard validCivil(date.year, date.month, date.day) else {
+            throw timeError("date/time field value out of range: \"\(text)\"", "22008")
+        }
+        return date
+    }
+
+    /// `^YYYY-MM-DD$`. The expression's `$` also matches before a final line break, so only text
+    /// whose eleventh byte could start one still needs it.
+    public static func isDateText(_ text: String) -> Bool {
+        let bytes = text.utf8
+        guard bytes.count > 10 else { return plainDate(text) != nil }
+        let next = bytes[bytes.index(bytes.startIndex, offsetBy: 10)]
+        guard next < 0x20 || next >= 0x80 else { return false }
+        return groups(dateExpression, text) != nil
+    }
 
     /// A value is a timestamp (not a bare date) when it has a time part.
-    public static func isTimestampText(_ text: String) -> Bool { groups(dateExpression, trimmed(text)) == nil }
+    public static func isTimestampText(_ text: String) -> Bool {
+        plainDate(text) == nil && !isDateText(trimmed(text))
+    }
 
     /// Canonical TIMESTAMPTZ text.
     public static func formatInstant(_ instant: Instant) throws -> String {
@@ -212,7 +329,22 @@ public struct SQLTimestamps: Sendable {
         let minute = msOfDay / 60_000 % 60
         let second = msOfDay / 1000 % 60
         let millis = msOfDay % 1000
-        return "\(formatDate(civil))T\(pad(hour, 2)):\(pad(minute, 2)):\(pad(second, 2)).\(pad(millis, 3))\(pad(instant.us, 3))Z"
+        guard (0...999).contains(instant.us) else {
+            return "\(formatDate(civil))T\(pad(hour, 2)):\(pad(minute, 2)):\(pad(second, 2)).\(pad(millis, 3))\(pad(instant.us, 3))Z"
+        }
+        var out = FieldWriter(capacity: 27)
+        out.date(civil)
+        out.character(UInt8(ascii: "T"))
+        out.number(hour, width: 2)
+        out.character(UInt8(ascii: ":"))
+        out.number(minute, width: 2)
+        out.character(UInt8(ascii: ":"))
+        out.number(second, width: 2)
+        out.character(UInt8(ascii: "."))
+        out.number(millis, width: 3)
+        out.number(instant.us, width: 3)
+        out.character(UInt8(ascii: "Z"))
+        return out.text
     }
 
     /// C rint(): round half to even.
@@ -228,8 +360,11 @@ public struct SQLTimestamps: Sendable {
     /// the session zone, and a bare date means local midnight. Fractional seconds round to
     /// microseconds; `24:00:00` and a leap second `:60` roll over.
     public func parseInstant(_ text: String) throws -> Instant {
+        if let stored = Self.storedTimestamp(text) {
+            return Self.addMicros(Instant(ms: try Self.wall(stored, text)), stored.micros)
+        }
         let trimmedText = Self.trimmed(text)
-        if Self.groups(Self.dateExpression, trimmedText) != nil {
+        if Self.isDateText(trimmedText) {
             return Instant(ms: localMidnight(try Self.parseDate(trimmedText)))
         }
         guard let m = Self.groups(Self.timestampExpression, trimmedText) else {
@@ -243,11 +378,10 @@ public struct SQLTimestamps: Sendable {
         let minute = number(5)
         let second = m[6] == nil ? 0 : number(6)
         let fsec = m[7].map { Int64(Self.rint((Double("0.\($0)") ?? 0) * 1_000_000)) } ?? 0
-        let outOfRange =
-            !Self.validCivil(year, month, day) || hour > 24 || minute > 59 || second > 60
-            || (hour == 24 && (minute != 0 || second != 0 || fsec != 0))
-        if outOfRange { throw Self.timeError("date/time field value out of range: \"\(text)\"", "22008") }
-        let wall = Self.wallMs(year, month, day, hour, minute, second)
+        let wall = try Self.wall(
+            TimestampFields(
+                date: CivilDate(year: year, month: month, day: day), hour: hour, minute: minute, second: second,
+                micros: fsec), text)
         let ms: Int64
         if let zone = m[8] {
             var offsetMinutes: Int64 = 0
@@ -263,6 +397,16 @@ public struct SQLTimestamps: Sendable {
             ms = instantOfWall(wall)
         }
         return Self.addMicros(Instant(ms: ms), fsec)
+    }
+
+    /// The fields' wall-clock time read as UTC, refused when a field is out of range.
+    private static func wall(_ fields: TimestampFields, _ text: String) throws -> Int64 {
+        let (date, hour, minute, second) = (fields.date, fields.hour, fields.minute, fields.second)
+        let outOfRange =
+            !validCivil(date.year, date.month, date.day) || hour > 24 || minute > 59 || second > 60
+            || (hour == 24 && (minute != 0 || second != 0 || fields.micros != 0))
+        if outOfRange { throw timeError("date/time field value out of range: \"\(text)\"", "22008") }
+        return wallMs(date.year, date.month, date.day, hour, minute, second)
     }
 
     public func canonicalTimestamp(_ text: String) throws -> String {
@@ -537,7 +681,7 @@ public struct SQLTimestamps: Sendable {
     ]
 
     private static func truncUnit(_ unit: String) throws -> String {
-        guard let resolved = truncUnits[trimmed(unit).lowercased()] else {
+        guard let resolved = truncUnits[unit] ?? truncUnits[trimmed(unit).lowercased()] else {
             throw timeError("unit \"\(unit)\" not recognized for date_trunc", "22023")
         }
         return resolved
@@ -624,7 +768,7 @@ public struct SQLTimestamps: Sendable {
     /// date_part(field, x) as float8. A date behaves as a timestamp without time zone at
     /// midnight; the time zone fields refuse it (0A000).
     public func datePart(_ field: String, _ value: Moment) throws -> Double {
-        guard let f = Self.partFields[Self.trimmed(field).lowercased()] else {
+        guard let f = Self.partFields[field] ?? Self.partFields[Self.trimmed(field).lowercased()] else {
             throw Self.timeError("unit \"\(field)\" not recognized for date_part", "22023")
         }
         let wall: Int64
@@ -689,7 +833,7 @@ public struct SQLTimestamps: Sendable {
         }
         switch format {
         case "YYYY-MM-DD": return Self.formatDate(civil)
-        case "YYYY-MM": return "\(Self.pad(civil.year, 4))-\(Self.pad(civil.month, 2))"
+        case "YYYY-MM": return String(Self.formatDate(civil).dropLast(3))
         case "YYYY": return Self.pad(civil.year, 4)
         case "MM": return Self.pad(civil.month, 2)
         case "DD": return Self.pad(civil.day, 2)

@@ -58,7 +58,7 @@ enum AnalysisExtensions {
 
     /// `Buffer.byteLength(JSON.stringify(rows))`.
     private static func byteLength(_ rows: [WireObject]) -> Int {
-        WireValue.array(rows.map(WireValue.object)).jsonText.utf8.count
+        WireValue.jsonByteCount(of: rows)
     }
 
     /// `bounded`: the row, column and output limits every operation enforces.
@@ -1022,7 +1022,7 @@ enum AnalysisExtensions {
             for (key, value) in computed.entries { output[key] = value }
             outputs.append(.object(output))
         }
-        if WireValue.array(outputs).jsonText.utf8.count > maximumBytes {
+        if WireValue.jsonByteCount(of: outputs) > maximumBytes {
             try fail("Scenario output exceeds 2 MiB")
         }
         var coverage = WireObject()

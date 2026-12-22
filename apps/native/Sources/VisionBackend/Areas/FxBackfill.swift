@@ -217,7 +217,7 @@ public enum FxBackfill {
                 }
         }
 
-        var repaired = 0
+        var corrections: [(code: String, day: String, rate: Double)] = []
         for pair in pairs {
             let code = normalized(pair.currencyCode)
             guard let dateStr = ExchangeRatesArea.normalizeDateInput(.string(pair.rateDate)),
@@ -231,14 +231,22 @@ public enum FxBackfill {
                 abs(stored - truth) <= abs(truth) * 1e-9
             { continue }
 
-            _ = try await deps.database.run { session in
-                try saveHistoricalRate(session, code, dateStr, truth)
+            corrections.append((code, dateStr, truth))
+        }
+
+        // One transaction, not one durable commit per rate. A failure stores none of them, and
+        // the unset flag repeats the repair at the next start.
+        if !corrections.isEmpty {
+            let repairs = corrections
+            try await deps.database.run { session in
+                try session.transaction {
+                    for (code, day, rate) in repairs { try saveHistoricalRate(session, code, day, rate) }
+                }
             }
-            repaired += 1
         }
 
         try await deps.setRepairFlag()
-        return repaired
+        return corrections.count
     }
 
     // MARK: - The stamp (`stampTransactionFxRates`)

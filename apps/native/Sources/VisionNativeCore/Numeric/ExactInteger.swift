@@ -36,12 +36,16 @@ public struct ExactInteger: Sendable, Hashable, Comparable, CustomStringConverti
     /// Decimal digits only (no sign, no separators); `nil` for anything else or no digits.
     public init?(decimalDigits text: Substring) {
         guard !text.isEmpty, text.utf8.allSatisfy({ $0 >= 48 && $0 <= 57 }) else { return nil }
-        let bytes = Array(text.utf8)
+        self.init(validatedDigits: Array(text.utf8)[...])
+    }
+
+    /// ASCII digits a parser has already checked; zero when there are none.
+    package init(validatedDigits bytes: ArraySlice<UInt8>) {
         var limbs: [UInt32] = []
         limbs.reserveCapacity(bytes.count / Self.baseDigits + 1)
-        var end = bytes.count
-        while end > 0 {
-            let start = max(0, end - Self.baseDigits)
+        var end = bytes.endIndex
+        while end > bytes.startIndex {
+            let start = max(bytes.startIndex, end - Self.baseDigits)
             var limb: UInt32 = 0
             for index in start..<end { limb = limb * 10 + UInt32(bytes[index] - 48) }
             limbs.append(limb)
@@ -69,14 +73,53 @@ public struct ExactInteger: Sendable, Hashable, Comparable, CustomStringConverti
     /// The decimal digits of the magnitude, without sign.
     public var magnitudeDigits: String {
         guard let top = limbs.last else { return "0" }
-        var text = String(top)
-        text.reserveCapacity(limbs.count * Self.baseDigits)
-        for limb in limbs.dropLast().reversed() {
-            let digits = String(limb)
-            text += String(repeating: "0", count: Self.baseDigits - digits.count) + digits
+        var digits = Array(repeating: UInt8(ascii: "0"), count: digitCount)
+        var end = digits.count
+        for limb in limbs.dropLast() {
+            Self.write(limb, into: &digits, endingAt: end)
+            end -= Self.baseDigits
         }
-        return text
+        Self.write(top, into: &digits, endingAt: end)
+        return String(decoding: digits, as: UTF8.self)
     }
+
+    /// Writes a limb's digits right-aligned before `end`, over zeros.
+    private static func write(_ limb: UInt32, into digits: inout [UInt8], endingAt end: Int) {
+        var rest = limb
+        var index = end
+        while rest > 0 {
+            index -= 1
+            digits[index] = UInt8(ascii: "0") + UInt8(rest % 10)
+            rest /= 10
+        }
+    }
+
+    /// The zeros the decimal digits end with; none for zero.
+    package var trailingZeroDigits: Int {
+        var zeros = 0
+        for limb in limbs {
+            guard limb == 0 else {
+                var rest = limb
+                while rest % 10 == 0 {
+                    rest /= 10
+                    zeros += 1
+                }
+                return zeros
+            }
+            zeros += Self.baseDigits
+        }
+        return 0
+    }
+
+    /// The decimal digit of the magnitude with `position` digits below it.
+    package func digit(at position: Int) -> UInt32 {
+        let index = position / Self.baseDigits
+        guard index < limbs.count else { return 0 }
+        return limbs[index] / Self.smallPowers[position % Self.baseDigits] % 10
+    }
+
+    /// Whether the magnitude is odd (the base is even, so the low limb decides).
+    package var isOdd: Bool { limbs.first.map { $0 % 2 == 1 } ?? false }
 
     public var description: String { isNegative ? "-" + magnitudeDigits : magnitudeDigits }
 
@@ -100,16 +143,20 @@ public struct ExactInteger: Sendable, Hashable, Comparable, CustomStringConverti
 
     /// The remainder of the magnitude by a small positive divisor.
     package func magnitudeRemainder(dividingBy divisor: UInt32) -> UInt32 {
-        Self.divideMagnitude(limbs, by: divisor).remainder
+        var remainder: UInt64 = 0
+        for limb in limbs.reversed() { remainder = (remainder * Self.base + UInt64(limb)) % UInt64(divisor) }
+        return UInt32(remainder)
     }
 
     // MARK: Powers of ten
 
     private static let smallPowers: [UInt32] = [1, 10, 100, 1000, 10_000, 100_000, 1_000_000, 10_000_000, 100_000_000]
 
+    private static let powers: [ExactInteger] = (0...64).map { ExactInteger.one.timesPow10($0) }
+
     public static func pow10(_ exponent: Int) -> ExactInteger {
         precondition(exponent >= 0, "negative power of ten: \(exponent)")
-        return ExactInteger.one.timesPow10(exponent)
+        return exponent < powers.count ? powers[exponent] : ExactInteger.one.timesPow10(exponent)
     }
 
     /// `self * 10^exponent` for `exponent >= 0`.
@@ -117,10 +164,35 @@ public struct ExactInteger: Sendable, Hashable, Comparable, CustomStringConverti
         precondition(exponent >= 0, "negative power of ten: \(exponent)")
         if isZero || exponent == 0 { return self }
         let wholeLimbs = exponent / Self.baseDigits
-        let rest = exponent % Self.baseDigits
-        var shifted = Array(repeating: UInt32(0), count: wholeLimbs) + limbs
-        if rest > 0 { shifted = Self.multiplyMagnitude(shifted, by: Self.smallPowers[rest]) }
+        let factor = UInt64(Self.smallPowers[exponent % Self.baseDigits])
+        var shifted: [UInt32] = []
+        shifted.reserveCapacity(wholeLimbs + limbs.count + 1)
+        for _ in 0..<wholeLimbs { shifted.append(0) }
+        var carry: UInt64 = 0
+        for limb in limbs {
+            let total = UInt64(limb) * factor + carry
+            shifted.append(UInt32(total % Self.base))
+            carry = total / Self.base
+        }
+        if carry > 0 { shifted.append(UInt32(carry)) }
         return ExactInteger(limbs: shifted, isNegative: isNegative)
+    }
+
+    /// `self / 10^exponent`, truncated toward zero.
+    package func droppingDigits(_ exponent: Int) -> ExactInteger {
+        precondition(exponent >= 0, "negative power of ten: \(exponent)")
+        let wholeLimbs = exponent / Self.baseDigits
+        guard exponent > 0 else { return self }
+        guard wholeLimbs < limbs.count else { return .zero }
+        let divisor = UInt64(Self.smallPowers[exponent % Self.baseDigits])
+        var kept = Array(limbs[wholeLimbs...])
+        var remainder: UInt64 = 0
+        for index in kept.indices.reversed() {
+            let current = remainder * Self.base + UInt64(kept[index])
+            kept[index] = UInt32(current / divisor)
+            remainder = current % divisor
+        }
+        return ExactInteger(limbs: kept, isNegative: isNegative)
     }
 
     // MARK: Arithmetic
@@ -191,7 +263,10 @@ public struct ExactInteger: Sendable, Hashable, Comparable, CustomStringConverti
     }
 
     public static func % (lhs: ExactInteger, rhs: ExactInteger) -> ExactInteger {
-        lhs.quotientAndRemainder(dividingBy: rhs).remainder
+        if rhs.limbs.count == 1 {
+            return ExactInteger(limbs: [lhs.magnitudeRemainder(dividingBy: rhs.limbs[0])], isNegative: lhs.isNegative)
+        }
+        return lhs.quotientAndRemainder(dividingBy: rhs).remainder
     }
 
     public static func < (lhs: ExactInteger, rhs: ExactInteger) -> Bool {

@@ -911,7 +911,7 @@ enum AnalysisFormulaEngine {
                 ("rows", .array(evaluation.rows.map(WireValue.object))), ("summaries", .object(evaluation.summaries)),
                 ("errors", .array(evaluation.errors.map(\.jsonValue))),
             ]))
-        if measured.jsonText.utf8.count > maximumResultBytes {
+        if measured.jsonByteCount > maximumResultBytes {
             throw AnalysisFormulaError(.resultByteLimit, "Formula result exceeds 2 MiB")
         }
         return evaluation

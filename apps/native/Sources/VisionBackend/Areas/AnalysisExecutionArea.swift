@@ -265,7 +265,7 @@ enum AnalysisExecutionArea {
         coverage["complete"] = .bool(input.isComplete)
         coverage["status"] = .string(input.isComplete ? "complete" : "partial")
         out["coverage"] = .object(coverage)
-        out["byteLength"] = .int(WireValue.array(input.rows.map(WireValue.object)).jsonText.utf8.count)
+        out["byteLength"] = .int(WireValue.jsonByteCount(of: input.rows))
         out["transformationErrors"] = .array(input.transformationErrors)
         out["preparationLineage"] = .array(input.preparationLineage)
         out["transformationCoverage"] = .array(input.transformationCoverage)

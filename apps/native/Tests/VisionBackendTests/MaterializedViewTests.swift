@@ -30,6 +30,33 @@ import VisionNativeCore
         #expect(Self.typeScriptFill("CATEGORY_TOTALS_FILL", in: source) == fills["mv_category_totals"].map(Self.collapsed))
     }
 
+    /// ADR-282: a refresh rewrites derived rows only, so it leaves the response caches' write
+    /// stamp where the source write put it.
+    @Test func aRefreshKeepsTheWriteStamp() async throws {
+        let corpus = try JSONDecoder().decode(
+            ParityTests.Corpus.self,
+            from: Data(contentsOf: ParityTests.corpusDirectory.appendingPathComponent("categories.json")))
+        let file = try ParityTests.migratedDatabase(seed: corpus.seed)
+        defer { try? FileManager.default.removeItem(at: file.deletingLastPathComponent()) }
+        let database = BackendDatabase(path: file.path, time: ParityTests.recorderTime)
+        let views = MaterializedViewRefresher(database: database)
+
+        let before = try await database.run { $0.changeStamp() }
+        try await views.refresh()
+        try await views.refresh()
+        let (refreshed, filled) = try await database.run { session in
+            (session.changeStamp(), try session.rows("SELECT category_id FROM mv_category_totals").count)
+        }
+        #expect(filled > 0)
+        #expect(refreshed == before)
+
+        let written = try await database.run { session in
+            _ = try session.rows("UPDATE categories SET updated_at = updated_at WHERE id = 4")
+            return session.changeStamp()
+        }
+        #expect(written != before)
+    }
+
     @Test func aCategoryWriteRefillsTheTables() async throws {
         let corpus = try JSONDecoder().decode(
             ParityTests.Corpus.self,

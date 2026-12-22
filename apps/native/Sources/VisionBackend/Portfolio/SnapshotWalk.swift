@@ -288,6 +288,14 @@ extension SnapshotBuilder {
         /// `adjustmentLegs`: the projected `asset_fee` / `unit_reversal` legs of every
         /// custody investment, keyed `investmentId:legId`.
         var adjustmentLegs: [String: PortfolioCore.Txn] = [:]
+        // Only a consumed lot reads this, so a history without custody events skips it.
+        var acquisitionsById: [Double: UnionRow] = [:]
+        if !custodyInvestments.isEmpty {
+            for row in allTxRows {
+                let id = number(text: row.id)
+                if acquisitionsById[id] == nil { acquisitionsById[id] = row }
+            }
+        }
         for investmentId in custodyInvestments {
             guard fullyAssignedUnitInvestments.contains(investmentId) else {
                 throw SnapshotError("Asset custody snapshot history is not fully assigned")
@@ -442,11 +450,7 @@ extension SnapshotBuilder {
                         // includes purchase fees/taxes: remove each consumed original
                         // principal at its original FX, without creating a capital flow.
                         for lot in leg.consumedLots {
-                            guard
-                                let acquisition = allTxRows.first(where: {
-                                    number(text: $0.id) == lot.acquisitionId
-                                })
-                            else {
+                            guard let acquisition = acquisitionsById[lot.acquisitionId] else {
                                 throw SnapshotError(
                                     "each consumed lot names an acquisition from the replayed history")
                             }

@@ -1794,13 +1794,14 @@ extension PortfolioTransactionsArea {
     ) -> Double? {
         if currency == "EUR" { return 1 }  // lint:allow string-literal-compare the stored wire value the TypeScript service dispatches on
         let entries = index.entries[currency] ?? []
-        var match: Double?
-        for entry in entries {
-            if entry.0 > date { break }
-            if entry.1.isFinite && entry.1 > 0 { match = entry.1 }
+        // The rows arrive in day order: binary-search the first day after `date`.
+        var low = 0
+        var high = entries.count
+        while low < high {
+            let middle = (low + high) / 2
+            if entries[middle].0 > date { high = middle } else { low = middle + 1 }
         }
-        if match != nil { return match }
-        return entries.last?.1
+        return entries[..<low].last { $0.1.isFinite && $0.1 > 0 }?.1 ?? entries.last?.1
     }
 
     /// `validatePortfolioAssetTransferHistory` over the projected re-tag rows.

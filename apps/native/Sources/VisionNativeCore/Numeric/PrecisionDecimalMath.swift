@@ -120,9 +120,8 @@ extension PrecisionDecimal {
             exponent = value
             position = bytes.count
         }
-        guard position == bytes.count,
-            let magnitude = ExactInteger(decimalDigits: Substring(String(decoding: digits, as: UTF8.self)))
-        else { return nil }
+        guard position == bytes.count else { return nil }
+        let magnitude = ExactInteger(validatedDigits: digits[...])
         guard !magnitude.isZero else { return .finite(.zero) }
         if exponent >= hugeExponent { return .infinity(negative: negative) }
         if exponent <= -hugeExponent { return .finite(.zero) }

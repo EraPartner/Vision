@@ -128,6 +128,25 @@ import VisionNativeCore
         #expect(GoldenFixtures.outcome { try db.scalar("SELECT ts_date('2026-01-05Tnoon')") } == .error("22007"))
     }
 
+    /// The byte readers take the exact stored forms; everything else still goes by the
+    /// general patterns, whose edges these are.
+    @Test func readsTheEdgesOfTheStoredFormsByTheGeneralRules() throws {
+        let db = try Self.connection()
+        // `$` also matches before one final line break.
+        #expect(try db.scalar("SELECT date_trunc('month', ?)", [.text("2026-01-31\n")]) == .text("2026-01-01"))
+        // Any other text around the date makes it timestamp input.
+        for text in ["2026-01-31\n\n", " 2026-01-31"] {
+            #expect(try db.scalar("SELECT date_trunc('month', ?)", [.text(text)]) == .text("2025-12-31T23:00:00.000000Z"))
+        }
+        #expect(GoldenFixtures.outcome { try db.scalar("SELECT date_trunc('month', '2026-02-30')") } == .error("22008"))
+        // A full-width digit is not an ASCII digit.
+        #expect(try db.scalar("SELECT vision_date_ok('２026-01-31')") == .integer(0))
+        #expect(try db.scalar("SELECT vision_ts_ok('2026-01-31t12:00:00.000000Z')") == .integer(0))
+        #expect(try db.scalar("SELECT vision_ts_ok('2026-02-30T12:00:00.000000Z')") == .integer(0))
+        #expect(try db.scalar("SELECT vision_date_ok('0001-01-01')") == .integer(1))
+        #expect(try db.scalar("SELECT to_char('0001-01-01', 'YYYY-MM')") == .text("0001-01"))
+    }
+
     @Test func acceptsOnlyCanonicalStorageText() throws {
         let db = try Self.connection()
         #expect(try db.scalar("SELECT vision_ts_ok('2026-01-31T12:00:00.000000Z')") == .integer(1))

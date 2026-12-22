@@ -113,6 +113,32 @@ enum AnalysisSandbox {
     }
     private static var decimalText: Regex<(Substring, Substring?)> { /^-?\d+(\.\d+)?$/ }
 
+    /// The stored timestamp form by its bytes, so a column of them needs no pattern.
+    static func isStoredTimestamp(_ text: String) -> Bool {
+        let shape = "0000-00-00T00:00:00.000000Z".utf8
+        return text.utf8.count == shape.count
+            && zip(text.utf8, shape).allSatisfy { byte, expected in
+                expected == UInt8(ascii: "0") ? byte >= expected && byte <= UInt8(ascii: "9") : byte == expected
+            }
+    }
+
+    /// `decimalText` for ASCII digits, by the bytes.
+    static func isASCIIDecimal(_ text: String) -> Bool {
+        var digits = 0
+        var hasPoint = false
+        for (index, byte) in text.utf8.enumerated() {
+            if byte >= UInt8(ascii: "0") && byte <= UInt8(ascii: "9") {
+                digits += 1
+            } else if byte == UInt8(ascii: "."), digits > 0, !hasPoint {
+                hasPoint = true
+                digits = 0
+            } else if byte != UInt8(ascii: "-") || index > 0 {
+                return false
+            }
+        }
+        return digits > 0
+    }
+
     /// `main(request, post)`: every message the request's statement answers.
     static func run(_ request: AnalysisSandboxRequest) -> [AnalysisSandboxMessage] {
         let connection: SQLiteConnection
@@ -396,8 +422,10 @@ enum AnalysisSandbox {
         let strings = present.compactMap(\.textValue)
         if strings.count != present.count { return "string" }
         if strings.allSatisfy(SQLTimestamps.isDateText) { return "date" }
-        if strings.allSatisfy({ $0.wholeMatch(of: canonicalTimestamp) != nil }) { return "datetime" }
-        if strings.allSatisfy({ $0.wholeMatch(of: decimalText) != nil }) {
+        if strings.allSatisfy({ isStoredTimestamp($0) || $0.wholeMatch(of: canonicalTimestamp) != nil }) {
+            return "datetime"
+        }
+        if strings.allSatisfy({ isASCIIDecimal($0) || $0.wholeMatch(of: decimalText) != nil }) {
             return strings.contains { $0.contains(".") } ? "decimal" : "integer"
         }
         return "string"
@@ -424,6 +452,9 @@ enum AnalysisSandbox {
             if let text = numberText(value) { return Output(value: .string(text), special: nil) }
         case "datetime":  // lint:allow string-literal-compare the TypeScript sandbox's own column-kind spellings
             if let text = value.textValue {
+                if isStoredTimestamp(text) {
+                    return Output(value: .string("\(text.prefix(23))Z"), special: nil)
+                }
                 if let match = text.firstMatch(of: canonicalTimestamp) {
                     return Output(value: .string("\(match.1)Z"), special: nil)
                 }

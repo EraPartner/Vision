@@ -229,5 +229,32 @@ enum GoldenFixtures {
         #expect(ExactInteger.pow10(20).description == "100000000000000000000")
         #expect(ExactInteger(Int64.min).int64Value == Int64.min)
         #expect(ExactInteger(decimalDigits: "9223372036854775808")!.int64Value == nil)
+        #expect((a % ExactInteger(97)) == a.quotientAndRemainder(dividingBy: ExactInteger(97)).remainder)
+        #expect((-a % ExactInteger(97)) == -(a % ExactInteger(97)))
+    }
+
+    /// Digit access across the limb boundaries (nine digits each).
+    @Test func readsAndDropsDigits() {
+        let value = ExactInteger(decimalDigits: "120000000034000000000")!
+        #expect(value.digitCount == 21)
+        #expect(value.trailingZeroDigits == 9)
+        #expect(ExactInteger.zero.trailingZeroDigits == 0)
+        #expect((0..<22).map { value.digit(at: $0) } == [0, 0, 0, 0, 0, 0, 0, 0, 0, 4, 3, 0, 0, 0, 0, 0, 0, 0, 0, 2, 1, 0])
+        #expect(value.droppingDigits(9).description == "120000000034")
+        #expect((-value).droppingDigits(10).description == "-12000000003")
+        #expect(value.droppingDigits(21) == .zero)
+        #expect(value.droppingDigits(0) == value)
+    }
+
+    /// One dropped digit decides half away from zero; the digits after it never do.
+    @Test func roundsHalfAwayFromZeroAcrossLimbs() throws {
+        for (text, scale, want) in [
+            ("0.4999999999999999999", 0, "0"), ("0.5000000000000000000", 0, "1"), ("-0.5", 0, "-1"),
+            ("999999999.995", 2, "1000000000.00"), ("-1.005", 2, "-1.01"), ("1.0049999999999", 2, "1.00"),
+            ("149", -2, "100"), ("-150", -2, "-200"), ("49", -2, "0"), ("50", -2, "100"), ("7", -9, "0"),
+        ] {
+            #expect(try ExactDecimal.parse(text).rounded(toScale: scale).description == want, "\(text) at \(scale)")
+        }
+        #expect(try ExactDecimal.parse("-1999999999.999").truncated(toScale: 0).description == "-1999999999")
     }
 }

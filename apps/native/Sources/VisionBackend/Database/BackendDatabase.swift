@@ -161,9 +161,10 @@ public final class BackendSession {
     func currentInstant() -> SQLTimestamps.Instant { clock.wall() }
 
     /// The write stamp of the response caches (ADR-273): this connection's identity and the
-    /// row count its statements have changed.
+    /// row count its statements have changed. A refresh of the materialized views does not
+    /// move it, so a handler that reads them must not cache its answer under this stamp.
     func changeStamp() -> BackendChangeStamp {
-        BackendChangeStamp(connection: connection.serial, changes: connection.totalChanges)
+        BackendChangeStamp(connection: connection.serial, changes: connection.sourceChanges)
     }
 
     /// The stamp of the connection alone: an entry keyed by time, not by writes, still drops
