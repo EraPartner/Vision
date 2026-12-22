@@ -66,4 +66,17 @@ import Testing
             ApplicationMenu.build(appName: "Vision", strings: ApplicationMenuTests.english))
         #expect(items.contains { $0.key == KeyEquivalent("h", [.command, .shift]) })
     }
+
+    /// The menu bar and the lock screen read the shell's own table, `i18n/source`.
+    @Test func theShellTableHasTheMenuAndLockTexts() {
+        var root = URL(fileURLWithPath: #filePath)
+        for _ in 0..<5 { root.deleteLastPathComponent() }
+        for language in [NativeLanguage.en, .nl] {
+            let strings = ShellStrings.load(
+                language: language, directory: root.appendingPathComponent("i18n/source").path)
+            for key in ["menu.hideBalances", "app.lockTitle", "app.lockUnlock", "app.lockReason"] {
+                #expect(strings.t(key) != key, "\(language.rawValue) \(key)")
+            }
+        }
+    }
 }
