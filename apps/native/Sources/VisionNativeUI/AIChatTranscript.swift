@@ -6,6 +6,7 @@ struct AIChatTranscript: View {
     let shell: NativeShellModel
     let isVisible: Bool
     @State private var pinned = true
+    @State private var history = AIChatHistorySplit()
     @Environment(\.visionTheme) private var theme
     private var strings: any Localizing { shell.strings }
     private var snapshot: AIChatStreamSnapshot { model.streamSnapshot }
@@ -42,7 +43,7 @@ struct AIChatTranscript: View {
                             }.buttonStyle(.visionOutline).controlSize(.small).disabled(model.composerDisabled)
                         }.frame(maxWidth: 560).frame(maxWidth: .infinity)
                     }
-                    AIChatHistory(model: model, shell: shell)
+                    AIChatHistory(model: model, shell: shell, split: history)
                     if !snapshot.assistantDraft.isEmpty {
                         AIChatTextBubble(
                             role: .assistant, content: snapshot.assistantDraft, streaming: snapshot.isStreaming,
@@ -128,6 +129,12 @@ struct AIChatTranscript: View {
             await Task.yield()
             guard isVisible && pinned else { return }
             proxy.scrollTo("chat-bottom", anchor: .bottom)
+            // The older messages' height is an estimate until they are laid out; a correction can
+            // move the end, so a long chat goes there once more.
+            guard history.isLazy else { return }
+            try? await Task.sleep(for: .milliseconds(50))
+            guard isVisible && pinned else { return }
+            proxy.scrollTo("chat-bottom", anchor: .bottom)
         }
     }
 }
@@ -140,10 +147,32 @@ private struct ChatScrollPosition: Equatable {
 private struct AIChatHistory: View {
     let model: AIChatModel
     let shell: NativeShellModel
+    let split: AIChatHistorySplit
     var body: some View {
-        ForEach(model.messages) { message in
+        let messages = model.messages
+        let older = split.olderCount(messages)
+        if older > 0 {
+            LazyVStack(alignment: .leading, spacing: 20) {
+                ForEach(messages.prefix(older)) { message in
+                    AIChatBubble(message: message, shell: shell)
+                }
+            }
+        }
+        ForEach(messages.dropFirst(older)) { message in
             AIChatBubble(message: message, shell: shell)
         }
+    }
+}
+
+/// The transcript's `AIChatHistoryWindow`. A class, so reading it while drawing updates no state.
+private final class AIChatHistorySplit {
+    private var window = AIChatHistoryWindow()
+    private(set) var isLazy = false
+
+    func olderCount(_ messages: [AIChatMessage]) -> Int {
+        let older = window.olderCount(first: messages.first?.id, count: messages.count)
+        isLazy = older > 0
+        return older
     }
 }
 

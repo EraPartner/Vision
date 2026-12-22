@@ -106,22 +106,42 @@ struct AnalysisResultCharts: View {
                     })
                 DisclosureGroup(strings.t(.analysisExtChartTable), isExpanded: $tableExpanded) {
                     ScrollView(.horizontal) {
-                        Grid(alignment: .leading, horizontalSpacing: 18, verticalSpacing: 8) {
-                            GridRow {
-                                Text(seriesLabel(xID))
-                                ForEach(yIDs, id: \.self) { Text(seriesLabel($0)) }
-                            }.fontWeight(.medium)
-                            ForEach(points) { point in
-                                GridRow {
-                                    Text(verbatim: formatted(point.raw[xID], id: xID))
-                                    ForEach(yIDs, id: \.self) { Text(verbatim: formatted(point.raw[$0], id: $0)) }
-                                }
-                            }
-                        }.font(.visionCaption).monospacedDigit().textSelection(.enabled).padding(.top, 10)
+                        detailTable.font(.visionCaption).monospacedDigit().textSelection(.enabled).padding(.top, 10)
                     }
                 }
             }
         }.onChange(of: spec) { clearSelection() }.onChange(of: result) { clearSelection() }
+    }
+    @ViewBuilder private var detailTable: some View {
+        if LongList.isLong(points.count) {
+            let ids = [xID] + yIDs
+            let points = points
+            AnalysisLongTable(
+                headers: ids.map(seriesLabel), rowCount: points.count, widest: widestCells(ids, points),
+                cell: { row, column in formatted(points[row].raw[ids[column]], id: ids[column]) })
+        } else {
+            Grid(alignment: .leading, horizontalSpacing: 18, verticalSpacing: 8) {
+                GridRow {
+                    Text(seriesLabel(xID))
+                    ForEach(yIDs, id: \.self) { Text(seriesLabel($0)) }
+                }.fontWeight(.medium)
+                ForEach(points) { point in
+                    GridRow {
+                        Text(verbatim: formatted(point.raw[xID], id: xID))
+                        ForEach(yIDs, id: \.self) { Text(verbatim: formatted(point.raw[$0], id: $0)) }
+                    }
+                }
+            }
+        }
+    }
+    /// Each column's widest cells, found once per result, axes and formats.
+    private func widestCells(_ ids: [String], _ points: [Point]) -> [[String]] {
+        let key = Preparation.CellKey(
+            revision: preparation.revision, dateFormat: shell.settings.dateFormat,
+            numberFormat: shell.settings.numberFormat)
+        return preparation.widestCells(key) {
+            ids.map { id in LongList.widest(points.map { formatted($0.raw[id], id: id) }) }
+        }
     }
     private var canvas: some View {
         GeometryReader { geometry in
@@ -348,6 +368,20 @@ struct AnalysisResultCharts: View {
         private var key: Key?
         private var drawn: Drawing?
 
+        struct CellKey: Equatable {
+            let revision: Int
+            let dateFormat: AppDateFormat
+            let numberFormat: NumberFormat
+        }
+        private var cells: (key: CellKey, widest: [[String]])?
+
+        func widestCells(_ key: CellKey, make: () -> [[String]]) -> [[String]] {
+            if let cells, cells.key == key { return cells.widest }
+            let widest = make()
+            cells = (key, widest)
+            return widest
+        }
+
         func update(_ key: Key, points make: (Key) -> [Point]) {
             guard self.key != key else { return }
             self.key = key
@@ -426,6 +460,44 @@ struct AnalysisResultCharts: View {
         func x(_ point: Point) -> Double {
             kind == .scatter
                 ? left + ((point.x ?? xmin) - xmin) / xspan * (right - left) : left + step * (Double(point.index) + 0.5)
+        }
+    }
+}
+
+/// The chart's detail table for many rows: the short table's layout, with only the visible rows made.
+private struct AnalysisLongTable: View {
+    let headers: [String]
+    let rowCount: Int
+    /// Per column, the cells that can be the widest.
+    let widest: [[String]]
+    let cell: (_ row: Int, _ column: Int) -> String
+    @State private var widths: [Int: CGFloat] = [:]
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            row { headers[$0] }.fontWeight(.medium)
+                .background(alignment: .topLeading) { sizers.hidden().accessibilityHidden(true) }
+            LazyVStack(alignment: .leading, spacing: 8) {
+                ForEach(0..<rowCount, id: \.self) { index in row { cell(index, $0) } }
+            }
+        }
+    }
+    private func row(_ text: @escaping (Int) -> String) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: 18) {
+            ForEach(headers.indices, id: \.self) { column in
+                Text(verbatim: text(column)).frame(width: widths[column], alignment: .leading)
+            }
+        }
+    }
+    /// The column widths a `Grid` would find by laying out every row.
+    private var sizers: some View {
+        ForEach(headers.indices, id: \.self) { column in
+            ZStack {
+                Text(verbatim: headers[column]).fontWeight(.medium)
+                ForEach(widest[column], id: \.self) { Text(verbatim: $0) }
+            }
+            .fixedSize()
+            .onGeometryChange(for: CGFloat.self) { $0.size.width.rounded(.up) } action: { widths[column] = $0 }
         }
     }
 }
