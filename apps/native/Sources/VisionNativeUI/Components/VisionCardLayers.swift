@@ -369,14 +369,14 @@ struct VisionCardChromeSlices {
 
 /// Renders and caches card chrome slices per style and scale (a handful of styles in the app).
 @MainActor enum VisionCardChrome {
-    private static var cache: [String: VisionCardChromeSlices] = [:]
+    private static var cache: [VisionCardChromeKey: VisionCardChromeSlices] = [:]
     /// More distinct styles than the app has; past it the cache starts over.
     private static let capacity = 64
     /// `VisionCardLayerView.shadowReach`: shadows are not painted further out than this.
     private static let reach: CGFloat = 96
 
     static func slices(for style: VisionCardLayerStyle, scale: CGFloat) -> VisionCardChromeSlices {
-        let key = cacheKey(style, scale: scale)
+        let key = VisionCardChromeKey(style, scale: scale)
         if let cached = cache[key] { return cached }
         let radius = style.cornerRadius
         let shadows = slice(shadows: style.shadows, radius: radius, scale: scale)
@@ -477,18 +477,45 @@ struct VisionCardChromeSlices {
     private static func path(_ rect: CGRect, radius: CGFloat) -> CGPath {
         RoundedRectangle(cornerRadius: radius, style: .continuous).path(in: rect).cgPath
     }
+}
 
-    private static func cacheKey(_ style: VisionCardLayerStyle, scale: CGFloat) -> String {
-        func color(_ color: CGColor) -> String {
-            (color.components ?? []).map { String(format: "%.4f", $0) }.joined(separator: ",")
-                + "@" + ((color.colorSpace?.name as String?) ?? "")
+/// What the chrome of a style depends on. Every card asks for its slices whenever it lays out or
+/// changes style, so the key is plain numbers, not text (consolidated-95 #18).
+struct VisionCardChromeKey: Hashable {
+    /// A colour to four decimals per component, in its own colour space.
+    private struct Tone: Hashable {
+        let components: [Int]
+        let space: String?
+
+        init(_ color: CGColor) {
+            components = (color.components ?? []).map { Int(($0 * 10_000).rounded()) }
+            space = color.colorSpace?.name as String?
         }
-        func shadow(_ shadow: VisionCardShadow) -> String {
-            "\(color(shadow.color))/\(shadow.radius)/\(shadow.x)/\(shadow.y)/\(shadow.spread)"
+    }
+
+    private struct Shadow: Hashable {
+        let tone: Tone
+        let measures: [CGFloat]
+
+        init(_ shadow: VisionCardShadow) {
+            tone = Tone(shadow.color)
+            measures = [shadow.radius, shadow.x, shadow.y, shadow.spread]
         }
-        return [
-            "\(scale)", "\(style.cornerRadius)", style.shadows.map(shadow).joined(separator: ";"),
-            style.lift.map(shadow) ?? "-", color(style.edgeTop), color(style.edgeBottom),
-        ].joined(separator: "|")
+    }
+
+    private let scale: CGFloat
+    private let cornerRadius: CGFloat
+    private let shadows: [Shadow]
+    private let lift: Shadow?
+    private let edgeTop: Tone
+    private let edgeBottom: Tone
+
+    init(_ style: VisionCardLayerStyle, scale: CGFloat) {
+        self.scale = scale
+        cornerRadius = style.cornerRadius
+        shadows = style.shadows.map(Shadow.init)
+        lift = style.lift.map(Shadow.init)
+        edgeTop = Tone(style.edgeTop)
+        edgeBottom = Tone(style.edgeBottom)
     }
 }

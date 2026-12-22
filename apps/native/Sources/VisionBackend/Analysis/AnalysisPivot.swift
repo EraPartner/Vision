@@ -68,6 +68,7 @@ enum AnalysisPivot {
         var unavailableRows = 0
         var financialComplete = true
         var compiledLevels: [(rowDepth: Int, columnDepth: Int, groups: [String], compiled: VisualCompiler.Compiled)] = []
+        let source = AnalysisFinancialDatasets.SharedSource()
         for r in 0...rows.count {
             for c in 0...columns.count {
                 var groups: [String] = []
@@ -86,7 +87,8 @@ enum AnalysisPivot {
                     continue
                 }
                 let result = try AnalysisFinancialDatasets.execute(
-                    session, plan: levelPlan, requestId: "\(requestId)-\(r)-\(c)", offset: 0, limit: 1000)
+                    session, plan: levelPlan, requestId: "\(requestId)-\(r)-\(c)", offset: 0, limit: 1000,
+                    shared: source)
                 let window = result["window"]?.objectValue
                 if window?["kind"]?.stringValue != "page" || window?["hasMore"] == .bool(true)
                     || (window?["offset"]?.wireNumber ?? 0) != 0

@@ -549,7 +549,7 @@ enum CrossWorkspaceArea {
     ) throws -> RebalanceInputs {
         let target = currency.isEmpty ? "EUR" : currency.uppercased()
 
-        let summary = try PortfolioSummaryResponse.build(session, target: target)
+        let summary = try PortfolioSummaryResponse.build(session, target: target, figuresOnly: true)
         var actual: WireObject = WireObject()
         for item in summary.summaries {
             let assetClass = item.assetClass.isEmpty ? "other" : item.assetClass

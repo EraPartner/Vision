@@ -722,8 +722,12 @@ enum SplitFixture {
         #expect(rows[0].category == "Uncategorized")
         #expect(rows[1].bankAccount == "—")
         #expect(rows[2].description == "Transaction")
+        #expect(model.recentRowsBuilt == 10)
         await model.recentRowAppeared(10)
         #expect(model.recent.count == 20)
+        #expect(model.recentAllRows.map { row in row.id } == model.recent.map { item in item.id })
+        // A further page makes only its own rows.
+        #expect(model.recentRowsBuilt == 20)
         await model.loadMoreRecent()
         #expect(model.recent.count == 23)
         #expect(!model.recentHasMore)

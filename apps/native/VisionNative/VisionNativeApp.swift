@@ -45,7 +45,8 @@ enum AppRuntime {
                 }
             }
             _ = Task.detached(priority: .utility) {
-                _ = await WarmupAdapters.startWarmup(database: database, status: status)
+                _ = await WarmupAdapters.startWarmup(
+                    database: database, status: status, caches: AppRuntime.appBackend.caches)
             }
             BootJobs.startAnalysisMonitorScheduler(database: database)
             _ = Task.detached(priority: .utility) {

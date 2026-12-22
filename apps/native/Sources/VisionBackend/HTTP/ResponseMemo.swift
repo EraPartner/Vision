@@ -44,6 +44,9 @@ public final class ResponseMemo<Value: Sendable>: Sendable {
         self.maxEntries = maxEntries
     }
 
+    /// The stored keys, oldest first, for tests.
+    var storedKeys: [String] { lock.withLock { $0.order } }
+
     /// The cached value, or the loader's. A `ttlMs` of nil never expires; a nil `stamp`
     /// skips the write check, for a key (the forecast payload memo's) that already covers
     /// the loader's inputs.
@@ -58,6 +61,8 @@ public final class ResponseMemo<Value: Sendable>: Sendable {
                 return entry.value
             }
             let value = try loader()
+            // A stopped read may have been swallowed on the way here (`BackendDatabase.read`).
+            if Task.isCancelled { return value }
             state.entries[key] = Entry(value: value, expiresAtMs: ttlMs.map { nowMs + $0 }, stamp: stamp)
             state.order.removeAll { $0 == key }
             state.order.append(key)
@@ -79,6 +84,10 @@ public final class ResponseMemo<Value: Sendable>: Sendable {
 public final class BackendResponseCaches: Sendable {
     /// `/portfolio-summary` (`PORTFOLIO_SUMMARY_CACHE_TTL_MS`, 1 minute).
     public let portfolioSummary = ResponseMemo<HandlerResult>()
+    /// The active holdings' summary behind the portfolio, net-worth and account-total reads.
+    let activePortfolio = ResponseMemo<PortfolioSummaryResponse.Result>(maxEntries: 4)
+    /// The account rows with their balances, for the account list and the account totals.
+    let accountRows = ResponseMemo<[SQLRow]>(maxEntries: 1)
     /// `/portfolio-performance` (`PERF_CACHE_TTL_MS`, 5 minutes).
     public let performance = ResponseMemo<HandlerResult>()
     /// `/net-worth` (`NET_WORTH_CACHE_TTL_MS`, 5 minutes), the unpaged series.
@@ -101,6 +110,9 @@ public final class BackendResponseCaches: Sendable {
     let outlierFindings = ResponseMemo<[InsightsArea.OutlierFinding]>()
     /// The month forecast's payload memo (`PAYLOAD_MEMO_MAX`, 8), keyed by its inputs.
     public let forecastPayload = ResponseMemo<WireObject>(maxEntries: 8)
+    /// The rolling forecast's methods, keyed by their inputs: opening the diagnostics adds the
+    /// backtest to the forecast already shown.
+    let rollingForecastEngine = ResponseMemo<CashflowForecast.EngineOutput>(maxEntries: 2)
 
     public init() {}
 }

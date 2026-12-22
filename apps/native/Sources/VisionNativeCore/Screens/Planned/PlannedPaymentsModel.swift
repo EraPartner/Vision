@@ -23,6 +23,8 @@ public protocol PlannedPaymentsService: Sendable {
     func deletePlannedPayment(id: PlannedTransactionID) async throws
     /// `getTransactions({ transaction_id, limit: 1 })`: the transaction, if it exists.
     func transaction(id: TransactionID) async throws -> OpenAPI.Transaction?
+    /// `transaction(id:)` for many ids, each with its own answer or failure.
+    func transactions(ids: [TransactionID]) async -> [TransactionID: Result<OpenAPI.Transaction?, any Error>]
 }
 
 /// The in-process service captures contributions during the same read as the totals.
@@ -87,6 +89,28 @@ extension PlannedPaymentsService {
         try await plannedTotals(currency: currency).map { PlannedCalculation(totals: $0) }
     }
     public func plannedTotals(currency: CurrencyCode) async throws -> OpenAPI.PlannedTotals? { nil }
+
+    public func transactions(ids: [TransactionID]) async -> [TransactionID: Result<OpenAPI.Transaction?, any Error>] {
+        await transactionsOneByOne(ids: ids)
+    }
+
+    /// A lookup per id, in parallel.
+    public func transactionsOneByOne(
+        ids: [TransactionID]
+    ) async -> [TransactionID: Result<OpenAPI.Transaction?, any Error>] {
+        await withTaskGroup(of: (TransactionID, Result<OpenAPI.Transaction?, any Error>).self) { group in
+            for id in Set(ids) {
+                group.addTask {
+                    do {
+                        return (id, .success(try await transaction(id: id)))
+                    } catch {
+                        return (id, .failure(error))
+                    }
+                }
+            }
+            return await group.reduce(into: [:]) { $0[$1.0] = $1.1 }
+        }
+    }
 }
 
 extension APIClient: PlannedPaymentsService {
@@ -415,8 +439,20 @@ public final class PlannedPaymentsModel {
 
     /// The Next 7 days strip from today.
     public var strip: PlannedStrip {
-        PlannedStrip(payments: payments, today: now(), calendar: calendar)
+        let input = StripInput(payments: payments, day: calendar.startOfDay(for: now()), calendar: calendar)
+        return stripMemo.output(for: input) {
+            PlannedStrip(payments: input.payments, today: input.day, calendar: input.calendar)
+        }
     }
+    /// Everything the strip reads: a new day, calendar or time zone rebuilds it.
+    private struct StripInput: Equatable {
+        let payments: [PlannedPayment]
+        let day: Date
+        let calendar: Calendar
+    }
+    @ObservationIgnored private let stripMemo = ChartDerivedMemo<StripInput, PlannedStrip>()
+    /// How often the strip was built, for tests.
+    var stripBuilds: Int { stripMemo.builds }
 
     /// The window total (`next_days_total`): net money due and the occurrences left out.
     public var windowTotal: OpenAPI.PlannedTotals.NextDaysTotal? { totals?.nextDaysTotal }
@@ -434,12 +470,25 @@ public final class PlannedPaymentsModel {
     /// `filteredPayments`: without `show_all`, paused rows are hidden even when loaded.
     /// A focus from a summary figure narrows them further by direction and due date.
     public var tablePayments: [PlannedPayment] {
-        let shown = showAll ? payments : payments.filter { $0.isActive }
-        guard let focus else { return shown }
-        return shown.filter {
-            focus.includes(amount: $0.amount, dueDate: $0.dueDate, isRecurring: $0.isRecurring, isExecuted: $0.isExecuted)
+        let input = TableInput(payments: payments, showAll: showAll, focus: focus)
+        return tablePaymentsMemo.output(for: input) {
+            let shown = input.showAll ? input.payments : input.payments.filter { $0.isActive }
+            guard let focus = input.focus else { return shown }
+            return shown.filter {
+                focus.includes(
+                    amount: $0.amount, dueDate: $0.dueDate, isRecurring: $0.isRecurring, isExecuted: $0.isExecuted)
+            }
         }
     }
+    private struct TableInput: Equatable {
+        let payments: [PlannedPayment]
+        let showAll: Bool
+        let focus: Destination.PlannedFocus?
+    }
+    /// One filtered array per input, so the row memo compares it in O(1).
+    @ObservationIgnored private let tablePaymentsMemo = ChartDerivedMemo<TableInput, [PlannedPayment]>()
+    /// How often the paused rows were filtered out, for tests.
+    var tablePaymentBuilds: Int { tablePaymentsMemo.builds }
 
     /// The rows the table shows: filtered, searched and sorted on the raw fields.
     public var visibleRows: [PlannedPayment] {
@@ -824,7 +873,7 @@ public final class PlannedHistoryModel {
         }
     }
 
-    /// `loadExecutionHistory`: every lookup in parallel; a missing transaction is skipped and
+    /// `loadExecutionHistory`: every lookup in one read; a missing transaction is skipped and
     /// a failed one marks the history partial. Newest execution first.
     public func load(payments: [PlannedPayment]) async {
         let links = Self.links(payments)
@@ -849,30 +898,14 @@ public final class PlannedHistoryModel {
             return
         }
         isLoading = true
-        let service = service
-        let results = await withTaskGroup(of: (Int, Result<OpenAPI.Transaction?, any Error>).self) { group in
-            for (index, link) in links.enumerated() {
-                let transactionId = link.transactionId
-                group.addTask {
-                    do {
-                        return (index, .success(try await service.transaction(id: transactionId)))
-                    } catch {
-                        return (index, .failure(error))
-                    }
-                }
-            }
-            var collected: [(Int, Result<OpenAPI.Transaction?, any Error>)] = []
-            for await result in group { collected.append(result) }
-            return collected
-        }
+        let results = await service.transactions(ids: links.map(\.transactionId))
         guard mine == version else { return }
         var resolved: [(Int, Entry)] = []
         var anyFailed = false
-        for (index, result) in results {
-            switch result {
+        for (index, link) in links.enumerated() {
+            switch results[link.transactionId] {
             case .success(let transaction):
                 guard let transaction else { continue }
-                let link = links[index]
                 resolved.append(
                     (
                         index,
@@ -883,7 +916,7 @@ public final class PlannedHistoryModel {
                             categoryName: transaction.categoryName, amount: transaction.amount,
                             currency: transaction.currency, memo: transaction.memo)
                     ))
-            case .failure:
+            case .failure, nil:
                 anyFailed = true
             }
         }

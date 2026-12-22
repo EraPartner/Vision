@@ -108,7 +108,11 @@ public final class TransactionsModel {
     /// The query the loaded rows answer.
     public private(set) var query: TransactionListQuery?
     /// `nil` until the first answer; kept while a new query loads (`placeholderData`).
-    public private(set) var rows: [TransactionRow]?
+    public private(set) var rows: [TransactionRow]? {
+        didSet { rowsRevision &+= 1 }
+    }
+    /// Counts the changes of `rows`, for `visibleCache`.
+    @ObservationIgnored private var rowsRevision = 0
     public private(set) var total = 0
     public private(set) var error: APIError?
     public private(set) var isFetchingMore = false
@@ -577,9 +581,12 @@ public final class TransactionsModel {
 
     private func releaseRows() {
         releaseTask = nil
-        guard state == nil, rows != nil, inFlight == nil, !isFetchingMore,
-            updatesInFlight == 0, !deletePending, deferredDeletes.isEmpty
-        else { return }
+        guard state == nil, rows != nil else { return }
+        guard inFlight == nil, !isFetchingMore, updatesInFlight == 0, !deletePending, deferredDeletes.isEmpty else {
+            // A fetch, an edit or a delete is still running: try again once it had time to end.
+            didLeavePage()
+            return
+        }
         listVersion += 1
         rows = nil
         total = 0
@@ -710,11 +717,14 @@ public final class TransactionsModel {
         let labels = labels
         // Every row drawn, the footer and the header box ask for these rows; filtering a few
         // thousand of them each time made scrolling and hovering cost a pass over the list.
-        if let cache = visibleCache, cache.filters == columnFilters, cache.labels == labels, cache.source == loaded {
+        if let cache = visibleCache, cache.filters == columnFilters, cache.labels == labels,
+            cache.revision == rowsRevision
+        {
             return cache.result
         }
         let result = columnFilters.apply(loaded) { row, key in row.rawValue(key, labels: labels) }
-        visibleCache = VisibleRowsCache(source: loaded, filters: columnFilters, labels: labels, result: result)
+        visibleCache = VisibleRowsCache(
+            revision: rowsRevision, filters: columnFilters, labels: labels, result: result)
         visibleRowsBuilds += 1
         return result
     }
@@ -1520,7 +1530,9 @@ public final class TransactionsModel {
 
 /// The filtered rows of `TransactionsModel.visibleRows` and what they were built from.
 private struct VisibleRowsCache {
-    let source: [TransactionRow]
+    /// `TransactionsModel.rowsRevision`: holding the rows themselves would make every change to
+    /// them copy the list.
+    let revision: Int
     let filters: ServerColumnFilters
     let labels: TransactionLabels
     let result: [TransactionRow]

@@ -507,16 +507,47 @@ enum TransactionsArea {
         return try attachTags(session, [TransactionRow(row)]).first
     }
 
-    /// `getAllWithCount`: the screen and the filtered count.
-    static func allWithCount(_ session: BackendSession, _ query: ListQuery) throws -> ([TransactionRow], Int) {
-        let clause = query.filters.clause
+    /// One page of rows, without their tags or the filtered count.
+    static func page(_ session: BackendSession, _ query: ListQuery) throws -> [TransactionRow] {
         let (pageSQL, arguments) = enrichedPage(
-            clause, includeBalance: query.includeBalance, sortBy: query.sortBy, sortDir: query.sortDir,
+            query.filters.clause, includeBalance: query.includeBalance, sortBy: query.sortBy, sortDir: query.sortDir,
             limit: query.limit.sqlValue, offset: query.offset.sqlValue)
-        let rows = try session.rows(pageSQL, arguments).map(TransactionRow.init)
-        let total = try session.row(
-            "SELECT COUNT(*) AS total FROM transactions t \(countJoins) WHERE \(clause.sql)", clause.arguments)
-        return (try attachTags(session, rows), Int(try total?.int64("total") ?? 0))
+        return try session.rows(pageSQL, arguments).map(TransactionRow.init)
+    }
+
+    /// `getAllWithCount`: the screen and the filtered count. The pages of one list share the count
+    /// through `counts` until something is written.
+    static func allWithCount(
+        _ session: BackendSession, _ query: ListQuery, counts: ResponseMemo<Int>? = nil
+    ) throws -> ([TransactionRow], Int) {
+        let clause = query.filters.clause
+        let rows = try page(session, query)
+        func count() throws -> Int {
+            let row = try session.row(
+                "SELECT COUNT(*) AS total FROM transactions t \(countJoins) WHERE \(clause.sql)", clause.arguments)
+            return Int(try row?.int64("total") ?? 0)
+        }
+        let total =
+            try counts?.resolve(
+                key: "\(clause.sql)|\(clause.arguments)", ttlMs: 60_000, nowMs: session.currentInstant().ms,
+                stamp: session.changeStamp(), count) ?? count()
+        return (try attachTags(session, rows), total)
+    }
+
+    /// The total of `uncategorisedWithCount` alone, for the badges and prompts that show only the
+    /// number (consolidated-95 #13).
+    static func uncategorisedCount(_ session: BackendSession, _ query: ListQuery) throws -> Int {
+        let clause = query.filters.clause
+        let row = try session.row(
+            """
+            SELECT count(*) AS total
+            FROM transactions t
+            \(countJoins)
+            LEFT JOIN recipients pr ON r.primary_recipient_id = pr.id
+            WHERE \(clause.sql)
+              AND \(effectiveCategoryId) IS NULL
+            """, clause.arguments)
+        return Int(try row?.int64("total") ?? 0)
     }
 
     /// `getUncategorisedWithCount`: the active rows whose effective category is NULL.
@@ -619,8 +650,12 @@ enum TransactionsArea {
 
     // MARK: - GET /api/transactions
 
-    static func list(_ session: BackendSession, _ query: ListQuery) throws -> HandlerResult {
-        let page = try (query.uncategorised ? uncategorisedWithCount(session, query) : allWithCount(session, query))
+    static func list(
+        _ session: BackendSession, _ query: ListQuery, counts: ResponseMemo<Int>? = nil
+    ) throws -> HandlerResult {
+        let page = try
+            (query.uncategorised
+            ? uncategorisedWithCount(session, query) : allWithCount(session, query, counts: counts))
         var rows = page.0
         let total = page.1
         var body: [String: JSONValue] = [

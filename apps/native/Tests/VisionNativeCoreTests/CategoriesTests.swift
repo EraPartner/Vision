@@ -161,6 +161,29 @@ enum CategoriesFixture {
         #expect(leafFilters.filterLabel == "Food / Groceries")
     }
 
+    @Test func subtreeCountsAndMergeTargetsMatchAScanOfTheTree() {
+        let nodes = CategoriesFixture.tree()
+        for showAll in [false, true] {
+            let tree = CategoryTree(nodes: nodes, showAll: showAll)
+            for node in nodes {
+                #expect(tree.subtreeCount(node.id) == tree.visible.filter { $0.pathIds.contains(node.id) }.count)
+                #expect(tree.canMerge(node) == !tree.mergeTargets(node).isEmpty)
+            }
+        }
+        #expect(CategoryTree(nodes: nodes, showAll: true).subtreeCount(99) == 0)
+    }
+
+    @MainActor
+    @Test func theTreeIsBuiltOncePerInput() async throws {
+        let (model, shell) = try await CategoriesFixture.opened(FakeCategoriesService(nodes: CategoriesFixture.tree()))
+        defer { withExtendedLifetime(shell) {} }
+        let visible = model.tree.visible.count
+        let builds = model.treeBuilds
+        #expect(model.tree.visible.count == visible && model.treeBuilds == builds)
+        model.setShowAll(!model.showAll)
+        #expect(model.tree.visible.count != visible && model.treeBuilds == builds + 1)
+    }
+
     @Test func activeViewKeepsAncestorsOfActiveNodesAndSortsByName() {
         let tree = CategoryTree(nodes: CategoriesFixture.tree(), showAll: false)
         #expect(Set(tree.visible.map(\.id)) == [1, 2, 4, 5, 6, 7, 8])

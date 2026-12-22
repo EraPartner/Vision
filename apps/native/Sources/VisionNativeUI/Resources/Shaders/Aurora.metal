@@ -20,35 +20,53 @@ vertex float4 auroraVertex(uint vid [[vertex_id]]) {
 
 static float hash(float2 p) { return fract(sin(dot(p, float2(127.1, 311.7))) * 43758.5453123); }
 
-static float noise(float2 p) {
+// The grid of one octave: `AuroraLattice.Layer` in Swift.
+struct AuroraLatticeLayer {
+    int2 origin;
+    int2 size;
+    uint offset;
+};
+
+// Works out the random values of one octave's grid points; the fragments read them back.
+kernel void auroraLattice(
+    constant AuroraLatticeLayer &layer [[buffer(0)]], device float *values [[buffer(1)]],
+    uint2 id [[thread_position_in_grid]]) {
+    // Whole thread groups reach past the grid's edges.
+    if (any(int2(id) >= layer.size)) { return; }
+    values[layer.offset + id.y * uint(layer.size.x) + id.x] = hash(float2(layer.origin + int2(id)));
+}
+
+static float noise(float2 p, constant AuroraLatticeLayer &layer, device const float *values) {
     float2 i = floor(p);
     float2 f = fract(p);
     float2 u = f * f * (3.0 - 2.0 * f);
-    return mix(
-        mix(hash(i), hash(i + float2(1.0, 0.0)), u.x),
-        mix(hash(i + float2(0.0, 1.0)), hash(i + float2(1.0, 1.0)), u.x),
-        u.y);
+    int2 cell = int2(i) - layer.origin;
+    device const float *row = values + layer.offset + cell.y * layer.size.x + cell.x;
+    device const float *next = row + layer.size.x;
+    return mix(mix(row[0], row[1], u.x), mix(next[0], next[1], u.x), u.y);
 }
 
-static float fbm(float2 p) {
+static float fbm(float2 p, constant AuroraLatticeLayer *layers, device const float *values) {
     float v = 0.0;
     float a = 0.5;
     for (int i = 0; i < 4; i++) {
-        v += a * noise(p);
+        v += a * noise(p, layers[i], values);
         p *= 2.0;
         a *= 0.5;
     }
     return v;
 }
 
-fragment float4 auroraFragment(float4 position [[position]], constant AuroraUniforms &u [[buffer(0)]]) {
+fragment float4 auroraFragment(
+    float4 position [[position]], constant AuroraUniforms &u [[buffer(0)]],
+    constant AuroraLatticeLayer *lattice [[buffer(1)]], device const float *values [[buffer(2)]]) {
     // gl_FragCoord has a bottom-left origin.
     float2 coord = float2(position.x, u.res.y - position.y);
     float2 uv = coord / u.res;
     float2 p = uv * float2(u.res.x / u.res.y, 1.0);
     float t = u.time * 0.045;
-    float n1 = fbm(p * 1.3 + float2(t, -t * 0.6));
-    float n2 = fbm(p * 1.7 - float2(t * 0.7, t * 0.4) + 3.7);
+    float n1 = fbm(p * 1.3 + float2(t, -t * 0.6), lattice, values);
+    float n2 = fbm(p * 1.7 - float2(t * 0.7, t * 0.4) + 3.7, lattice + 4, values);
     float m1 = smoothstep(0.34, 0.68, n1);
     float m2 = smoothstep(0.38, 0.72, n2);
     float3 col = u.c1.rgb * m1 + u.c2.rgb * m2;

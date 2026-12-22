@@ -584,6 +584,9 @@ enum PortfolioImportReconciliation {
             action.candidateTransactionIDs = candidates
             actions.append(action)
         }
+        // A candidate is always on the row's own investment, so each row looks only at that history,
+        // in its order.
+        let historyByInvestment = Dictionary(grouping: history) { $0.investmentID as InvestmentID? }
         // The first history row per fingerprint identity.
         var historyByIdentity: [String: HistoryImage] = [:]
         for current in history where historyByIdentity[current.identityKey] == nil {
@@ -841,7 +844,7 @@ enum PortfolioImportReconciliation {
             let candidates =
                 choiceOf(row) == .keepBoth
                 ? []
-                : try history.filter { current in
+                : try historyByInvestment[row.investmentID, default: []].filter { current in
                     try !keptApart.contains(current.id) && mayRecordSameEvent(row, current)
                         && nearbyCandidate(row, source, current, proof)
                 }
@@ -866,7 +869,7 @@ enum PortfolioImportReconciliation {
             guard let current = candidates.first else {
                 var datedProCandidates: [HistoryImage] = []
                 if let proof, choiceOf(row) != .keepBoth {
-                    datedProCandidates = try history.filter { current in
+                    datedProCandidates = try historyByInvestment[row.investmentID, default: []].filter { current in
                         let distance = ImportInterop.dayDistance(current.day, source.day)
                         guard row.investmentID == current.investmentID, mayRecordSameEvent(row, current),
                             current.kind == source.kind, distance > nearbyDays, distance <= nexoProDays

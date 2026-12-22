@@ -119,12 +119,13 @@ public final class AdminRequestMetrics: Sendable {
                     latencies.append(contentsOf: bucket.latencies)
                 }
                 guard count > 0 else { continue }
-                latencies.sort()
                 results.append((routeKey, count, errors, latencies))
             }
         }
         results.sort { $0.count > $1.count }
         return results.map { entry in
+            // Sorted here, outside the lock every served request takes to record itself.
+            let latencies = entry.latencies.sorted()
             // `Math.round((errors / count) * 10000) / 100`.
             let rate = Double(entry.errors) / Double(entry.count) * 10_000
             let errorRate = (rate.rounded()) / 100
@@ -137,8 +138,8 @@ public final class AdminRequestMetrics: Sendable {
                 "count": .int(entry.count),
                 "errors": .int(entry.errors),
                 "error_rate": .double(errorRate),
-                "p50_ms": Self.percentile(entry.latencies, 50).map { .int(Int($0)) } ?? .null,
-                "p95_ms": Self.percentile(entry.latencies, 95).map { .int(Int($0)) } ?? .null,
+                "p50_ms": Self.percentile(latencies, 50).map { .int(Int($0)) } ?? .null,
+                "p95_ms": Self.percentile(latencies, 95).map { .int(Int($0)) } ?? .null,
                 "window_minutes": .int(Self.windowMinutes),
             ]
         }
@@ -207,10 +208,12 @@ enum AdminMonitoringArea {
                 provider, database: database, fetcher: fetcher, keys: keys)
         }
         backend.serve(OpenAPIOperations.AdminMetricsRequests.self) { _ in
-            HandlerResult(
+            // One snapshot, so the total counts exactly the listed routes (consolidated-95 #94).
+            let items = AdminRequestMetrics.shared.metrics()
+            return HandlerResult(
                 data: .object([
-                    "items": .array(AdminRequestMetrics.shared.metrics().map(JSONValue.object)),
-                    "total": .int(AdminRequestMetrics.shared.metrics().count),
+                    "items": .array(items.map(JSONValue.object)),
+                    "total": .int(items.count),
                 ]))
         }
         backend.serve(OpenAPIOperations.AdminListEndpoints.self) { _ in

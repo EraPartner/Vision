@@ -505,18 +505,26 @@ enum InfoArea {
         guard transactions.count >= 2 else { return [] }
         // The sort of the route: by date (both rows fail only on dates the corpus cannot
         // seed, which arrive as unparseable text and sort after everything else), then by id.
-        let sorted = transactions.sorted { a, b in
-            let aFirst = (try? CalendarDays.epochDay(a.date ?? "")) != nil
-            let bFirst = (try? CalendarDays.epochDay(b.date ?? "")) != nil
-            if !aFirst && !bFirst { return a.id < b.id }
-            if !aFirst { return false }
-            if !bFirst { return true }
-            let distance = (try? CalendarDays.difference(from: a.date ?? "", to: b.date ?? "")) ?? 0
-            return distance == 0 ? a.id < b.id : distance > 0
+        // Three pairs need only the last four rows, so those are kept in order while each date
+        // is read once (consolidated-95 #85).
+        typealias Dated = (day: Int?, row: Candidate)
+        func precedes(_ a: Dated, _ b: Dated) -> Bool {
+            switch (a.day, b.day) {
+            case (nil, nil): a.row.id < b.row.id
+            case (nil, _): false
+            case (_, nil): true
+            case (let left?, let right?): left == right ? a.row.id < b.row.id : left < right
+            }
         }
-        let pairs = Array(zip(sorted, sorted.dropFirst())).suffix(3)
+        var latest: [Dated] = []
+        for row in transactions {
+            let dated: Dated = (try? CalendarDays.epochDay(row.date ?? ""), row)
+            if latest.count == 4, let earliest = latest.first, precedes(dated, earliest) { continue }
+            latest.insert(dated, at: latest.lastIndex { !precedes(dated, $0) }.map { $0 + 1 } ?? 0)
+            if latest.count > 4 { latest.removeFirst() }
+        }
         var changes: [AmountChange] = []
-        for (previous, current) in pairs {
+        for (previous, current) in zip(latest.map(\.row), latest.dropFirst().map(\.row)) {
             guard let previousAmount = try? PrecisionDecimal(previous.amountText).abs.toNumber,
                 previousAmount.isFinite, previousAmount != 0
             else { continue }

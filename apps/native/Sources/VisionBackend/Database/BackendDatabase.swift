@@ -1,3 +1,4 @@
+import Dispatch
 import Foundation
 public import VisionNativeCore
 
@@ -6,7 +7,14 @@ public import VisionNativeCore
 /// with another's. The runtime suspends it while Bun is stopped and resumes it on the live
 /// file; it opens lazily on the first use after `resume`, because Bun applies pending
 /// migrations at boot and the ledger check refuses a file that is not at this build's head.
+///
+/// The actor runs on its own serial queue. SQLite blocks the thread it runs on (a statement, an
+/// fsync, up to ten seconds of waiting for a lock), and on Swift's shared pool that thread would
+/// be missing for everything else in the app.
 public actor BackendDatabase: InProcessDatabaseHolder {
+    private nonisolated let queue = DatabaseQueue()
+    public nonisolated var unownedExecutor: UnownedSerialExecutor { queue.asUnownedSerialExecutor() }
+
     private var path: String?
     private var suspended = true
     private var session: BackendSession?
@@ -89,6 +97,16 @@ public actor BackendDatabase: InProcessDatabaseHolder {
         try body(try openSession())
     }
 
+    /// `run` for a body that only reads, and whose caller drops the answer once it is cancelled:
+    /// cancelling the calling task then skips the body while it waits its turn, or stops it at the
+    /// next statement or inside a long one. A body that writes all the same is not stopped from its
+    /// first write on.
+    public func read<T: Sendable>(_ body: @Sendable (BackendSession) throws -> T) throws -> T {
+        try Task.checkCancellation()
+        let session = try openSession()
+        return try session.connection.stoppingWhenCancelled { try body(session) }
+    }
+
     private func openSession() throws -> BackendSession {
         guard !suspended, let path else { throw APIError.backendUnavailable }
         if let session { return session }
@@ -101,6 +119,21 @@ public actor BackendDatabase: InProcessDatabaseHolder {
         session = opened
         return opened
     }
+}
+
+/// The serial queue of the database actor. Each job is a plain block on the queue. That is what
+/// `DispatchSerialQueue` does as an executor, but the Thread Sanitizer sees the order of blocks
+/// and not that of the jobs the Swift runtime hands over itself: it called two bodies that ran
+/// one after the other a data race.
+private final class DatabaseQueue: SerialExecutor {
+    private let queue = DispatchQueue(label: "vision.database", autoreleaseFrequency: .workItem)
+
+    func enqueue(_ job: consuming ExecutorJob) {
+        let job = UnownedJob(job)
+        queue.async { job.runSynchronously(on: self.asUnownedSerialExecutor()) }
+    }
+
+    func checkIsolated() { dispatchPrecondition(condition: .onQueue(queue)) }
 }
 
 /// One open connection and its SQL clock, as `connection.ts` keeps them: each statement

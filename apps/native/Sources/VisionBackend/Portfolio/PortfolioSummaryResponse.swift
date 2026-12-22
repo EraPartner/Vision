@@ -113,56 +113,86 @@ enum PortfolioSummaryResponse {
 
     // MARK: - getPortfolioSummary
 
-    static func build(
-        _ session: BackendSession, target targetCurrency: String = "EUR",  // lint:allow raw-currency the normalized query currency of the route
-        activeInvestmentsOnly: Bool = true, includeArchivedPresentation: Bool = false,
-        throughDate: String? = nil
-    ) throws -> Result {
+    /// The rows one or more replays read, the transactions annotated with their FX.
+    struct Inputs {
+        let target: String
+        let activeInvestmentsOnly: Bool
+        let investmentRows: [SQLRow]
+        let txnRows: [PortfolioSummaryService.MathRow]
+        let multipliers: [String: Double]
+        let unavailable: Set<String>
+        let latestRates: [String: PrecisionDecimal]
+    }
+
+    /// The replay's rows. A `cutoff` leaves out the later transactions; without one the inputs
+    /// serve a replay through any date, as each row's annotation reads only its own date.
+    static func inputs(
+        _ session: BackendSession, target targetCurrency: String,  // lint:allow raw-currency the normalized query currency of the route
+        activeInvestmentsOnly: Bool, cutoff: String?
+    ) throws -> Inputs {
         let target = (targetCurrency.isEmpty ? "EUR" : targetCurrency).uppercased()
-        let method = PortfolioSummaryService.costBasisMethod(session)
-        let todayYmd = session.today()
         let investmentRows = try PortfolioSummaryService.investments(session, activeOnly: activeInvestmentsOnly)
         var txnRows = try PortfolioSummaryService.mathRows(session, activeOnly: activeInvestmentsOnly)
+        if let cutoff { txnRows = txnRows.filter { String($0.date.prefix(10)) <= cutoff } }
 
-        // `throughDate`: only transactions on or before this day replay (the tax dashboard's
-        // realized-gain-per-year reads use it); the filter runs before anything derives from
-        // the rows, as the TypeScript's `includedTxnRows` does.
-        // Without one, today: a purchase dated in the future is not in today's holdings (Astra
-        // audit-102 #34). Swift only.
-        let cutoff = throughDate ?? todayYmd
-        txnRows = txnRows.filter { String($0.date.prefix(10)) <= cutoff }
-
-        var activeIds = Set<Int>()  // lint:allow raw-id investment ids
         var investmentCurrency: [Int: String] = [:]  // lint:allow raw-id investment ids
         var currencies: [String] = []
         for row in investmentRows {
-            let id = try row.integerId("id")
-            if try row.bool("is_active") { activeIds.insert(id) }
             let code = AccountsArea.storedCurrencyCode(try row.optionalText("currency"))
-            investmentCurrency[id] = code
+            investmentCurrency[try row.integerId("id")] = code
             if !currencies.contains(code) { currencies.append(code) }
         }
         for row in txnRows {
             let code = AccountsArea.storedCurrencyCode(row.currency)
             if !currencies.contains(code) { currencies.append(code) }
         }
-        let firstInvestmentDate = txnRows
-            .filter {
-                activeIds.contains($0.investmentId) && $0.type != "asset_transfer"  // lint:allow string-literal-compare the event types of the TypeScript filter
-                    && $0.type != "asset_adjustment"  // lint:allow string-literal-compare the event types of the TypeScript filter
-            }
-            .map { String($0.date.prefix(10)) }
-            .min()
-
         let latestRates = try AccountsArea.latestRatesToEur(session)
         let (multipliers, unavailable) = latestMultipliers(currencies, target, latestRates)
         let index = try PricesArea.historicalRateIndex(session, currencies: currencies + [target])
         PortfolioSummaryService.annotate(
             &txnRows, investmentCurrency: investmentCurrency, target: target, index: index,
             multipliers: multipliers)
-        let archivedOrdinaryRows = includeArchivedPresentation
-            ? txnRows.filter { $0.type != "asset_transfer" && $0.type != "asset_adjustment" }  // lint:allow string-literal-compare the event types of the TypeScript filter
-            : []
+        return Inputs(
+            target: target, activeInvestmentsOnly: activeInvestmentsOnly, investmentRows: investmentRows,
+            txnRows: txnRows, multipliers: multipliers, unavailable: unavailable, latestRates: latestRates)
+    }
+
+    /// The current summary of the active holdings, which the summary, performance, net-worth and
+    /// account-total reads of one screen share while nothing is written (consolidated-95 #2).
+    /// Without caches, only the figures.
+    static func active(
+        _ session: BackendSession, target: String, caches: BackendResponseCaches?  // lint:allow raw-currency the normalized query currency of the route
+    ) throws -> Result {
+        guard let caches else { return try build(session, target: target, figuresOnly: true) }
+        return try caches.activePortfolio.resolve(
+            key: "\(target):\(session.today())", ttlMs: 60_000,
+            nowMs: session.currentInstant().ms, stamp: session.changeStamp()
+        ) { try build(session, target: target) }
+    }
+
+    /// `figuresOnly` leaves out what only the summary route shows: the response body, the
+    /// account and group totals, the archived income and the brokerage cash fees
+    /// (consolidated-95 #70). `inputs` are rows a caller already read for several replays.
+    static func build(
+        _ session: BackendSession, target targetCurrency: String = "EUR",  // lint:allow raw-currency the normalized query currency of the route
+        activeInvestmentsOnly: Bool = true, includeArchivedPresentation: Bool = false,
+        throughDate: String? = nil, figuresOnly: Bool = false, inputs shared: Inputs? = nil
+    ) throws -> Result {
+        let method = PortfolioSummaryService.costBasisMethod(session)
+        let todayYmd = session.today()
+        // `throughDate`: only transactions on or before this day replay (the tax dashboard's
+        // realized-gain-per-year reads use it); the filter runs before anything derives from
+        // the rows, as the TypeScript's `includedTxnRows` does.
+        // Without one, today: a purchase dated in the future is not in today's holdings (Astra
+        // audit-102 #34). Swift only.
+        let cutoff = throughDate ?? todayYmd
+        let inputs = try shared ?? Self.inputs(
+            session, target: targetCurrency, activeInvestmentsOnly: activeInvestmentsOnly, cutoff: cutoff)
+        let target = inputs.target
+        let investmentRows = inputs.investmentRows
+        let txnRows = shared == nil
+            ? inputs.txnRows : inputs.txnRows.filter { String($0.date.prefix(10)) <= cutoff }
+        let (multipliers, unavailable, latestRates) = (inputs.multipliers, inputs.unavailable, inputs.latestRates)
 
         var byInvestment: [Int: [PortfolioSummaryService.MathRow]] = [:]  // lint:allow raw-id investment ids
         for row in txnRows { byInvestment[row.investmentId, default: []].append(row) }
@@ -180,6 +210,22 @@ enum PortfolioSummaryResponse {
 
         let totals = aggregateTotals(summaries)
         let byAccount = aggregateByAccount(contributions)
+        if figuresOnly {
+            return Result(
+                currency: target, summaries: summaries, totals: totals,
+                totalPortfolioValue: totals["totalPortfolioValue"].flatMap(numberOf) ?? 0,
+                byAccount: byAccount, json: [:])
+        }
+
+        var activeIds = Set<Int>()  // lint:allow raw-id investment ids
+        for summary in summaries where summary.isActive { activeIds.insert(summary.id) }
+        let firstInvestmentDate = txnRows
+            .filter {
+                activeIds.contains($0.investmentId) && $0.type != "asset_transfer"  // lint:allow string-literal-compare the event types of the TypeScript filter
+                    && $0.type != "asset_adjustment"  // lint:allow string-literal-compare the event types of the TypeScript filter
+            }
+            .map { String($0.date.prefix(10)) }
+            .min()
         let accountTotals = aggregateAccountTotals(contributions)
 
         var archivedInKindIncome: [JSONValue] = []
@@ -212,6 +258,9 @@ enum PortfolioSummaryResponse {
         ]
         if let firstInvestmentDate { body["firstInvestmentDate"] = .string(firstInvestmentDate) }
         if includeArchivedPresentation {
+            let archivedOrdinaryRows = txnRows.filter {
+                $0.type != "asset_transfer" && $0.type != "asset_adjustment"  // lint:allow string-literal-compare the event types of the TypeScript filter
+            }
             body["archivedPresentation"] = .array(
                 try archivedPresentation(
                     investmentRows, archivedOrdinaryRows, summaries, multipliers: multipliers,
@@ -848,10 +897,12 @@ enum PortfolioSummaryResponse {
         multipliers: [String: Double], unavailable: Set<String>, method: String, todayYmd: String
     ) throws -> [[String: JSONValue]] {
         var out: [[String: JSONValue]] = []
+        let transactionsById = Dictionary(grouping: transactions, by: \.investmentId)
+        let canonicalById = Dictionary(canonical.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
         for inv in investments {
             if try inv.bool("is_active") { continue }
             let id = try inv.integerId("id")
-            let own = transactions.filter { $0.investmentId == id }
+            let own = transactionsById[id] ?? []
             let ordered = stableSorted(own) { a, b in
                 if a.date != b.date { return a.date > b.date }
                 return NumberText.fromString(a.id) > NumberText.fromString(b.id)
@@ -861,7 +912,7 @@ enum PortfolioSummaryResponse {
                 try coreInvestment(inv), txns.map(PortfolioSummaryService.txn),
                 opts: PortfolioCore.Options(costBasisMethod: method, todayYmd: todayYmd))
             let core = partitioned.core
-            guard let current = canonical.first(where: { $0.id == id }) else {
+            guard let current = canonicalById[id] else {
                 throw MissingCanonicalSummary(investmentId: id)
             }
             let invCurrency = AccountsArea.storedCurrencyCode(try inv.optionalText("currency"))

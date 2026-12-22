@@ -73,18 +73,23 @@ public struct CSVPreview: Equatable, Sendable {
 
     /// `parseCsvText`: a leading BOM goes, the first record is the header, and a data row
     /// counts only with as many fields as the header.
-    static func parse(_ text: String, separator: String, skipRows: Int) -> CSVPreview {
+    static func parse(
+        _ text: String, separator: String, skipRows: Int, maximumRows: Int = CSVPreview.maximumRows
+    ) -> CSVPreview {
         var body = text
         if body.unicodeScalars.first == "\u{FEFF}" { body.unicodeScalars.removeFirst() }
-        let records = self.records(skippingLines(body, count: max(0, skipRows)), separator: separator)
-        guard let header = records.first else { return CSVPreview(headers: [], rows: []) }
+        var header: [String]?
         var rows: [[String]] = []
-        for record in records.dropFirst() {
-            if rows.count >= maximumRows { break }
-            guard record.count == header.count else { continue }
-            rows.append(record)
+        // Reading stops with the last row the preview shows.
+        readRecords(skippingLines(body, count: max(0, skipRows)), separator: separator) { record in
+            guard let header else {
+                header = record
+                return maximumRows > 0
+            }
+            if record.count == header.count { rows.append(record) }
+            return rows.count < maximumRows
         }
-        return CSVPreview(headers: header, rows: rows)
+        return CSVPreview(headers: header ?? [], rows: rows)
     }
 
     /// The text after `count` physical lines (`from_line: skipRows + 1`).
@@ -134,9 +139,19 @@ public struct CSVPreview: Equatable, Sendable {
     /// trimmed, and blank lines skipped. A quote left open at the end closes there (the
     /// preview may cut a record in half).
     static func records(_ text: String, separator: String) -> [[String]] {
+        var records: [[String]] = []
+        readRecords(text, separator: separator) {
+            records.append($0)
+            return true
+        }
+        return records
+    }
+
+    /// Hands each record to `take` until it answers `false`.
+    private static func readRecords(_ text: String, separator: String, take: ([String]) -> Bool) {
         let delimiter = separator.unicodeScalars.first ?? ","
         let scalars = Array(text.unicodeScalars)
-        var records: [[String]] = []
+        var wantsMore = true
         var record: [String] = []
         var field = String.UnicodeScalarView()
         var fieldStarted = false
@@ -158,13 +173,13 @@ public struct CSVPreview: Equatable, Sendable {
                 record = []
                 return
             }
-            records.append(record)
+            wantsMore = take(record)
             record = []
             wasQuoted = false
         }
 
         var index = 0
-        while index < scalars.count {
+        while wantsMore, index < scalars.count {
             let scalar = scalars[index]
             if inQuotes {
                 if scalar == "\"" {
@@ -197,9 +212,6 @@ public struct CSVPreview: Equatable, Sendable {
             }
             index += 1
         }
-        if fieldStarted || !field.isEmpty || !record.isEmpty || inQuotes {
-            endRecord()
-        }
-        return records
+        if wantsMore, fieldStarted || !field.isEmpty || !record.isEmpty || inQuotes { endRecord() }
     }
 }

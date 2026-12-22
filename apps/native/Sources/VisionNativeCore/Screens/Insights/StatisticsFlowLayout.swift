@@ -60,14 +60,16 @@ public struct StatisticsFlowLayout: Equatable, Sendable {
             columnCount = 0
             return
         }
-        func total(_ links: [StatisticsFlow.Link], _ matches: (StatisticsFlow.Link) -> Bool) -> Decimal {
-            links.filter(matches).reduce(0) { $0 + $1.value }
+        var outgoing: [String: Decimal] = [:]
+        var incoming: [String: Decimal] = [:]
+        for link in flow.links {
+            outgoing[link.source, default: 0] += link.value
+            incoming[link.target, default: 0] += link.value
         }
         nodes = zip(flow.nodes, result.nodes).map { node, laid in
             StatisticsFlowNodeLayout(
                 node: node,
-                value: max(
-                    total(flow.links) { $0.source == node.id }, total(flow.links) { $0.target == node.id }),
+                value: max(outgoing[node.id] ?? 0, incoming[node.id] ?? 0),
                 column: laid.layer, x0: laid.x0, x1: laid.x1, y0: laid.y0, y1: laid.y1,
                 labelsLeading: laid.x0 > innerWidth / 2)
         }

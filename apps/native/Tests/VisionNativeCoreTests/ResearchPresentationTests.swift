@@ -231,6 +231,67 @@ struct ResearchPresentationTests {
         #expect(try abs(#require(out[3]) - 3) < 1e-6)
         #expect(try abs(#require(out[4]) - 4) < 1e-6)
     }
+    /// List-74 #66: the mirrored half is, bit for bit, what the other argument order gives.
+    @Test func correlationPairsGiveTheSameBitsInBothOrders() {
+        let day = 86_400_000.0
+        func series(_ seed: Double, start: Int, hour: Double) -> OrderedSeries {
+            var out = OrderedSeries()
+            for index in start..<(start + 60) where index % (Int(seed) + 3) != 0 {
+                out.set(Double(index) * day + hour, sin(Double(index) * seed) / 37)
+            }
+            return out
+        }
+        var intraday = OrderedSeries()
+        for index in 0..<40 { intraday.set(Double(index) * day / 4, cos(Double(index))) }
+        let all = [
+            series(1, start: 0, hour: 0), series(2, start: 5, hour: 3_600_000), series(3, start: 10, hour: 0), intraday,
+            OrderedSeries(),
+        ]
+        let matrix = ResearchMath.correlationMatrix(all)
+        for i in all.indices {
+            for j in all.indices {
+                let expected = i == j ? 1 : ResearchMath.pearsonOnTime(all[i], all[j])
+                #expect(matrix[i][j]?.bitPattern == expected?.bitPattern)
+            }
+        }
+        #expect(matrix[0][1] != nil && matrix[0][4] == nil)
+    }
+
+    /// List-74 #67: the moving sums give the deviation of a full pass over every window, also after
+    /// a jump, on a nearly constant series and across a gap.
+    @Test func rollingBollingerBandsMatchAFullPass() {
+        let wave: [Double] = (0..<1500).map { (index: Int) -> Double in
+            let step = Double(index % 7) / 8
+            return 100 + 10 * sin(Double(index) / 9) + step
+        }
+        var jump = wave
+        jump[400] = 5_000_000
+        var gap = wave
+        gap[700] = Double.nan
+        let flat: [Double] = (0..<1500).map { 41_234.56 + Double($0 % 3) * 1e-7 }
+        let constant = [Double](repeating: 0.1, count: 1500)
+        let growth: [Double] = (0..<1500).map { pow(1.01, Double($0)) }
+        for values in [wave, jump, gap, flat, constant, growth] {
+            for period in [1, 2, 20, 500] {
+                let bands = ResearchMath.bollinger(values, period, 2)
+                for index in values.indices {
+                    guard let middle = bands.middle[index] else {
+                        #expect(bands.upper[index] == nil && bands.lower[index] == nil)
+                        continue
+                    }
+                    var squares = 0.0
+                    for value in values[(index - period + 1)...index] { squares += (value - middle) * (value - middle) }
+                    let deviation = (squares / Double(period)).squareRoot()
+                    let slack = 1e-9 * deviation + 1e-12 * abs(middle)
+                    let upper = bands.upper[index] ?? Double.nan
+                    let lower = bands.lower[index] ?? Double.nan
+                    #expect(abs(upper - (middle + 2 * deviation)) <= slack)
+                    #expect(abs(lower - (middle - 2 * deviation)) <= slack)
+                }
+            }
+        }
+    }
+
     @Test func bollingerBandsStraddleTheMiddleBand() throws {
         let values = (0..<25).map { 100 + sin(Double($0)) }
         let bands = ResearchMath.bollinger(values, 20, 2)

@@ -94,6 +94,13 @@ struct AiEndpointPolicyFetcher: OllamaFetching {
         return try await base.post(url, json: json, timeoutMs: timeoutMs)
     }
 
+    func postLines(
+        _ url: URL, json: Data, timeoutMs: Int, onLine: (Data) async throws -> Void
+    ) async throws -> ProviderResponse {
+        try await gate(url)
+        return try await base.postLines(url, json: json, timeoutMs: timeoutMs, onLine: onLine)
+    }
+
     func resolve(_ host: String) throws -> [String] {
         try base.resolve(host)
     }

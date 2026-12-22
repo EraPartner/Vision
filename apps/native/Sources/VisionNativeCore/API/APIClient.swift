@@ -17,14 +17,46 @@ public struct APIRequest: Equatable, Sendable {
 
 public struct APIResponse: Equatable, Sendable {
     public var status: Int
-    public var body: Data
+    /// The body as the backend built it, when the answer is JSON made in this process. The
+    /// client decodes it directly, so no JSON text is written for it (ADR-283).
+    public let json: JSONValue?
+    private let bytes: Data
     /// The response headers, names lowercased (a bulk export's `x-exported-count`).
     public var headers: [String: String]
 
     public init(status: Int, body: Data, headers: [String: String] = [:]) {
         self.status = status
-        self.body = body
+        bytes = body
+        json = nil
         self.headers = headers
+    }
+
+    /// An answer whose body stays a JSON value. Throws for a value JSON cannot hold (NaN).
+    public init(status: Int, json: JSONValue, headers: [String: String] = [:]) throws {
+        try JSONValueDecoder.requireFinite(json)
+        self.status = status
+        bytes = Data()
+        self.json = json
+        self.headers = headers
+    }
+
+    /// The body's bytes. A JSON value is written out on each read.
+    public var body: Data {
+        guard let json else { return bytes }
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.withoutEscapingSlashes]
+        return (try? encoder.encode(json)) ?? Data()
+    }
+
+    /// Whether the answer has no body at all.
+    var isEmpty: Bool { json == nil && bytes.isEmpty }
+
+    /// Decodes the body, from the value when there is one.
+    func decodeBody<T: Decodable>(_ type: T.Type, userInfo: [CodingUserInfoKey: any Sendable] = [:]) throws -> T {
+        if let json { return try JSONValueDecoder.decode(type, from: json, userInfo: userInfo) }
+        let decoder = JSONDecoder()
+        decoder.userInfo = userInfo
+        return try decoder.decode(type, from: bytes)
     }
 }
 
@@ -297,7 +329,7 @@ public struct APIClient: Sendable {
         }
         guard (200..<300).contains(response.status) else {
             throw APIError.client(
-                Self.envelopeError(status: response.status, body: response.body, fallbackMessage: fallbackMessage))
+                Self.envelopeError(response, fallbackMessage: fallbackMessage))
         }
         return response
     }
@@ -322,17 +354,16 @@ public struct APIClient: Sendable {
         _ response: APIResponse, as type: Value.Type, label: String, preservingMeta: Bool
     ) -> Result<APIDataSnapshot<Value>, APIError> {
         guard (200..<300).contains(response.status) else {
-            return .failure(.client(envelopeError(status: response.status, body: response.body)))
+            return .failure(.client(envelopeError(response)))
         }
-        if response.status == 204 || response.body.isEmpty && Value.self == APIEmpty.self {
+        if response.status == 204 || response.isEmpty && Value.self == APIEmpty.self {
             return decodeNull(as: type, label: label).map { APIDataSnapshot(data: $0) }
         }
-        let decoder = JSONDecoder()
-        decoder.userInfo[EnvelopeData<Value>.keepsMeta] = preservingMeta
         let endpoint = label.split(separator: "?").first.map(String.init) ?? label
         // `unwrapEnvelope`: `{ ok: true, data }` yields `data`; any other body is used as is.
         do {
-            let envelope = try decoder.decode(EnvelopeData<Value>.self, from: response.body)
+            let envelope = try response.decodeBody(
+                EnvelopeData<Value>.self, userInfo: [EnvelopeData<Value>.keepsMeta: preservingMeta])
             if envelope.isEnvelope {
                 guard let data = envelope.data else {
                     return decodeNull(as: type, label: label).map { APIDataSnapshot(data: $0, meta: envelope.meta) }
@@ -345,11 +376,14 @@ public struct APIClient: Sendable {
             // Not an object (an array or a scalar body): decoded as is below.
         }
         do {
-            return .success(APIDataSnapshot(data: try decoder.decode(Value.self, from: response.body)))
+            return .success(APIDataSnapshot(data: try response.decodeBody(Value.self)))
         } catch let error as DecodingError {
             // Only a body that failed to decode is checked for being JSON at all: parsing every
             // answer into Foundation objects first built a transient copy of each large page.
-            guard (try? JSONSerialization.jsonObject(with: response.body, options: [.fragmentsAllowed])) != nil else {
+            guard
+                response.json != nil
+                    || (try? JSONSerialization.jsonObject(with: response.body, options: [.fragmentsAllowed])) != nil
+            else {
                 // `response.json()` rejects; apiRequest treats that like a network failure.
                 return .failure(.network("The response is not JSON"))
             }
@@ -404,8 +438,13 @@ public struct APIClient: Sendable {
     public static func envelopeError(status: Int, body: Data, fallbackMessage: String = "Request failed")
         -> APIClientError
     {
+        envelopeError(APIResponse(status: status, body: body), fallbackMessage: fallbackMessage)
+    }
+
+    static func envelopeError(_ response: APIResponse, fallbackMessage: String = "Request failed") -> APIClientError {
+        let status = response.status
         let fallbackCode = statusFallbackCodes[status] ?? (status >= 500 ? .internalServerError : .appError)
-        let parsed = try? JSONValue.parse(body)
+        let parsed = try? response.decodeBody(JSONValue.self)
         if let parsed, parsed["ok"] == .bool(false), let error = parsed["error"], error.objectValue != nil,
             let code = error["code"]?.stringValue, !code.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
             let message = error["message"]?.stringValue,

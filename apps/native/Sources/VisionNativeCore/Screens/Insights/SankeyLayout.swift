@@ -151,6 +151,13 @@ public enum SankeyLayout {
     /// Lays out nodes (in input order) and links (in input order). Throws on a link to an unknown
     /// id or on a cycle, like d3-sankey.
     public static func layout(nodeIDs: [String], links inputLinks: [InputLink], options: Options) throws -> Result {
+        try layout(nodeIDs: nodeIDs, links: inputLinks, options: options) { _ in }
+    }
+
+    /// `made` sees every working node, so a test can check that a layout frees them.
+    static func layout(
+        nodeIDs: [String], links inputLinks: [InputLink], options: Options, made: (AnyObject) -> Void
+    ) throws -> Result {
         let x0 = options.x0
         let y0 = options.y0
         let x1 = options.x1
@@ -162,7 +169,17 @@ public enum SankeyLayout {
         // computeNodeLinks
         let nodes = nodeIDs.enumerated().map { WorkNode(id: $1, index: $0) }
         var nodeByID: [String: WorkNode] = [:]
-        for node in nodes { nodeByID[node.id] = node }
+        for node in nodes {
+            nodeByID[node.id] = node
+            made(node)
+        }
+        // Nodes own their links and links own their ends: untie them, or every layout leaks.
+        defer {
+            for node in nodes {
+                node.sourceLinks = []
+                node.targetLinks = []
+            }
+        }
         func find(_ id: String) throws -> WorkNode {
             guard let node = nodeByID[id] else { throw LayoutError.missingNode(id) }
             return node

@@ -19,10 +19,24 @@ extension BackendDatabaseService {
     func call<Value: Sendable>(
         operation: String = #function, _ body: @Sendable (BackendSession) throws -> Value
     ) async throws -> Value {
+        try await logged(operation) { try await run(body) }
+    }
+
+    /// `call` for a long read whose screen drops the answer of a cancelled load: the read stops
+    /// with a `CancellationError` instead of running to its end (`BackendDatabase.read`).
+    func read<Value: Sendable>(
+        operation: String = #function, _ body: @Sendable (BackendSession) throws -> Value
+    ) async throws -> Value {
+        try await logged(operation) { try await database.read(body) }
+    }
+
+    private func logged<Value: Sendable>(
+        _ operation: String, _ work: @Sendable () async throws -> Value
+    ) async throws -> Value {
         try await ServiceCallLog.shared.measure(.service, service: String(describing: Self.self), operation: operation) {
             () async throws -> Value in
             do {
-                return try await run(body)
+                return try await work()
             } catch let error as BackendHTTPError {
                 throw DomainError(error)
             }

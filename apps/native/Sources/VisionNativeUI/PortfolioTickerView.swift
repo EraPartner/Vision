@@ -20,6 +20,8 @@ struct PortfolioTickerView: View {
     @State private var windowLive = true
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.accessibilityReduceMotion) private var reducedMotion
+    @Environment(\.accessibilityVoiceOverEnabled) private var voiceOver
+    @Environment(\.accessibilitySwitchControlEnabled) private var switchControl
     @Environment(\.visionTheme) private var theme
     private var quotable: [PortfolioInvestment] {
         model.investments.filter { $0.isActive && $0.priceProvider == .yahoo && !symbol($0).isEmpty }
@@ -35,8 +37,9 @@ struct PortfolioTickerView: View {
             windowIsLive: windowLive, modalIsOpen: VisionModalRegistry.shared.isOpen)
     }
     private var quoted: [(PortfolioInvestment, PortfolioQuote)] {
-        included.compactMap { investment in
-            guard let quote = model.quotes.first(where: { $0.symbol.uppercased() == symbol(investment) }),
+        let quotes = Dictionary(model.quotes.map { ($0.symbol.uppercased(), $0) }, uniquingKeysWith: { first, _ in first })
+        return included.compactMap { investment in
+            guard let quote = quotes[symbol(investment)],
                 quote.price != nil
             else { return nil }
             return (investment, quote)
@@ -125,7 +128,8 @@ struct PortfolioTickerView: View {
     /// `.ticker-track`: the tape and enough copies of it to cover the bar, sliding left by one
     /// tape width every `max(24, 4.5 × tiles)` seconds, so the speed does not depend on the
     /// number of holdings. The tiles keep their natural widths, as on the web; the tape's width
-    /// is measured once per set of quotes and only the offset changes per frame.
+    /// is measured once per set of quotes and the tape slides as one
+    /// layer (`TickerStrip`).
     private var marquee: some View {
         GeometryReader { geometry in
             let duration = max(24, Double(quoted.count) * 4.5)
@@ -140,21 +144,27 @@ struct PortfolioTickerView: View {
                 }
             }
             .fixedSize()
-            TimelineView(.animation(minimumInterval: 1 / 30, paused: !moving)) { timeline in
-                let time = elapsed + (startedAt.map { timeline.date.timeIntervalSince($0) } ?? 0)
-                strip
-                    .offset(x: -tapeWidth * CGFloat(time.truncatingRemainder(dividingBy: duration) / duration))
-                    .frame(width: geometry.size.width, height: geometry.size.height, alignment: .leading)
+            let motion = TickerMotion(width: tapeWidth, duration: duration, elapsed: elapsed, startedAt: startedAt)
+            if voiceOver || switchControl {
+                // These follow the frames of the tiles, which a layer animation does not move.
+                TimelineView(.animation(minimumInterval: 1 / 30, paused: !moving)) { timeline in
+                    strip
+                        .offset(x: -motion.offset(at: timeline.date))
+                        .frame(width: geometry.size.width, height: geometry.size.height, alignment: .leading)
+                }
+                .clipped()
+                // `.ticker-mask`: the tiles fade in and out over the outer 4 % at each edge.
+                .mask {
+                    LinearGradient(
+                        stops: [
+                            .init(color: .clear, location: 0), .init(color: .black, location: 0.04),
+                            .init(color: .black, location: 0.96), .init(color: .clear, location: 1),
+                        ], startPoint: .leading, endPoint: .trailing)
+                }
+            } else {
+                TickerStrip(motion: motion) { strip }
+                    .frame(width: geometry.size.width, height: geometry.size.height)
             }
-        }
-        .clipped()
-        // `.ticker-mask`: the tiles fade in and out over the outer 4 % at each edge.
-        .mask {
-            LinearGradient(
-                stops: [
-                    .init(color: .clear, location: 0), .init(color: .black, location: 0.04),
-                    .init(color: .black, location: 0.96), .init(color: .clear, location: 1),
-                ], startPoint: .leading, endPoint: .trailing)
         }
     }
 

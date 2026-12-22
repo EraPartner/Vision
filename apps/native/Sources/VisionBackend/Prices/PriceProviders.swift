@@ -410,8 +410,7 @@ extension PriceProviders {
                 let points = try PricesArea.storedPoints(session, investment, from: nil, to: nil)
                 if points.count < 3 { continue }
                 let sanitized = sanitizingKinesisSpikes(points)
-                let changed = PriceHistory.changedPrices(
-                    PriceHistory.wirePoints(points), PriceHistory.wirePoints(sanitized))
+                let changed = PriceHistory.changedPrices(points, sanitized)
                 if changed > 0 {
                     try PricesArea.storePoints(session, investment, sanitized, "kinesis")
                     updated += 1

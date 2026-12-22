@@ -57,6 +57,15 @@ enum AiResearchDocumentRepository {
         }
     }
 
+    /// The stored document of the same source with the same content.
+    static func existingDocument(
+        _ session: BackendSession, sourceName: String, contentSha256: String
+    ) throws -> SQLRow? {
+        try session.row(
+            "SELECT \(columns) FROM ai_research_documents WHERE source_name = ? AND content_sha256 = ?",
+            [.text(sourceName), .text(contentSha256)])
+    }
+
     /// `createDocument`: the duplicate check, the version read and the inserts share one
     /// `withTransaction` on the single writer, so a concurrent upload of the same source
     /// serializes as the advisory lock did.
@@ -66,10 +75,7 @@ enum AiResearchDocumentRepository {
         extractionStatus: String, extractionError: String?, passages: [PassageInput]
     ) throws -> SQLRow {
         try session.transaction {
-            if let existing = try session.row(
-                "SELECT \(columns) FROM ai_research_documents WHERE source_name = ? AND content_sha256 = ?",
-                [.text(sourceName), .text(contentSha256)])
-            {
+            if let existing = try existingDocument(session, sourceName: sourceName, contentSha256: contentSha256) {
                 return existing
             }
             guard let next = try session.row(
@@ -147,33 +153,31 @@ enum AiResearchIngest {
     /// `cleanHtml`: the tag and entity chain, `&amp;` decoded last so `&amp;lt;` stays the
     /// literal `&lt;`.
     static func cleanHtml(_ value: String) -> String {
-        var text = replace(
-            value, "<(script|style|noscript|iframe)[^>]*>[\\s\\S]*?</\\1>", " ", caseInsensitive: true)
-        text = replace(text, "<br\\s*/?>", "\n", caseInsensitive: true)
-        text = replace(text, "</p>|</div>|</h[1-6]>", "\n", caseInsensitive: true)
-        text = replace(text, "<[^>]+>", " ", caseInsensitive: false)
-        text = replace(text, "&nbsp;", " ", caseInsensitive: true)
-        text = replace(text, "&lt;", "<", caseInsensitive: true)
-        text = replace(text, "&gt;", ">", caseInsensitive: true)
-        return replace(text, "&amp;", "&", caseInsensitive: true)
+        let text = NSMutableString(string: value)
+        for (expression, replacement) in htmlReplacements {
+            expression.replaceMatches(
+                in: text, range: NSRange(location: 0, length: text.length), withTemplate: replacement)
+        }
+        return text as String
     }
 
-    private static func replace(_ text: String, _ pattern: String, _ replacement: String, caseInsensitive: Bool) -> String {
-        guard let expression = try? NSRegularExpression(pattern: pattern, options: caseInsensitive ? [.caseInsensitive] : []) else {
-            return text
+    /// The chain of `cleanHtml`, in order, compiled once (consolidated-95 #65). No replacement
+    /// holds a `$` or a backslash, so each is its own template.
+    private static let htmlReplacements: [(expression: NSRegularExpression, replacement: String)] = {
+        let chain: [(pattern: String, replacement: String, options: NSRegularExpression.Options)] = [
+            ("<(script|style|noscript|iframe)[^>]*>[\\s\\S]*?</\\1>", " ", .caseInsensitive),
+            ("<br\\s*/?>", "\n", .caseInsensitive),
+            ("</p>|</div>|</h[1-6]>", "\n", .caseInsensitive),
+            ("<[^>]+>", " ", []),
+            ("&nbsp;", " ", .caseInsensitive),
+            ("&lt;", "<", .caseInsensitive),
+            ("&gt;", ">", .caseInsensitive),
+            ("&amp;", "&", .caseInsensitive),
+        ]
+        return chain.compactMap { step in
+            (try? NSRegularExpression(pattern: step.pattern, options: step.options)).map { ($0, step.replacement) }
         }
-        let source = text as NSString
-        let range = NSRange(location: 0, length: source.length)
-        var out = ""
-        var position = 0
-        for match in expression.matches(in: text, range: range) {
-            out += source.substring(with: NSRange(location: position, length: match.range.location - position))
-            out += replacement
-            position = match.range.location + match.range.length
-        }
-        out += source.substring(from: position)
-        return out
-    }
+    }()
 
     /// `decodeUtf8`: the fatal decode and the NUL check, then `\r\n?` to `\n`.
     static func decodeUtf8(_ buffer: Data) throws -> String {
@@ -280,16 +284,13 @@ enum AiResearchIngest {
             index += 1
         }
         guard index > contentStart else { return nil }
-        // The capture: the shortest cut whose remainder matches `\s*#*$`.
-        for cut in index...scalars.count {
-            var scan = cut
-            while scan < scalars.count, TextWhitespace.contains(scalars[scan]) { scan += 1 }
-            while scan < scalars.count, scalars[scan] == "#" { scan += 1 }  // lint:allow string-literal-compare the TS literals, compared as recorded
-            if scan == scalars.count, cut > index {
-                return String(String.UnicodeScalarView(scalars[index..<cut]))
-            }
-        }
-        return nil
+        guard index < scalars.count else { return nil }
+        // The capture: the shortest cut whose remainder matches `\s*#*$`, found from the end;
+        // it holds at least one character.
+        var cut = scalars.count
+        while cut > index, scalars[cut - 1] == "#" { cut -= 1 }  // lint:allow string-literal-compare the TS literals, compared as recorded
+        while cut > index, TextWhitespace.contains(scalars[cut - 1]) { cut -= 1 }
+        return String(String.UnicodeScalarView(scalars[index..<max(cut, index + 1)]))
     }
 
     /// `addEmbeddings`: the Ollama batches of `EMBEDDING_BATCH_SIZE`; a failure of any batch
@@ -348,17 +349,25 @@ enum AiResearchIngest {
         guard let sourceName, !TextWhitespace.trim(sourceName).isEmpty else {
             throw IngestError("Source name is required")
         }
+        let digest = SHA256.hash(data: buffer).map { String(format: "%02x", $0) }.joined()
+        let source = TextWhitespace.trim(sourceName)
+        // A repeated upload answers its stored document before any extraction or embedding
+        // (consolidated-95 #10); `createDocument` checks again inside its transaction.
+        if let existing = try await database.run({ session in
+            try AiResearchDocumentRepository.existingDocument(session, sourceName: source, contentSha256: digest)
+        }) {
+            return existing
+        }
         let extracted = extractDocument(buffer, mediaType: mediaType)
         let passages =
             extracted.status == "ready"  // lint:allow string-literal-compare the extraction statuses, compared as recorded
             ? await addEmbeddings(extracted.passages, stack: stack)
             : []
-        let digest = SHA256.hash(data: buffer).map { String(format: "%02x", $0) }.joined()
         return try await database.run { session in
             try AiResearchDocumentRepository.createDocument(
                 session,
                 title: TextWhitespace.trim(title),
-                sourceName: TextWhitespace.trim(sourceName),
+                sourceName: source,
                 mediaType: mediaType,
                 contentSha256: digest,
                 extractionStatus: extracted.status,

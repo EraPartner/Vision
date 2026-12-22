@@ -10,7 +10,7 @@ extension BackendHomeService: StatisticsService, SavedChartsService, StatisticsD
     // MARK: - StatisticsService
 
     public func statisticsMonthly(_ query: StatisticsQuery) async throws -> InsightMonthlySummary {
-        try await call { session in
+        try await read { session in
             let (startDate, endDate) = query.window.dateBounds(now: query.today, calendar: query.calendar)
             let (data, _) = try AggregationsArea.monthlySummaryData(
                 session, target: query.currency.rawValue,
@@ -22,7 +22,7 @@ extension BackendHomeService: StatisticsService, SavedChartsService, StatisticsD
     }
 
     public func statisticsCategories(_ query: StatisticsQuery) async throws -> StatisticsCategoryPivot {
-        try await call { session in
+        try await read { session in
             let (startDate, endDate) = query.window.dateBounds(now: query.today, calendar: query.calendar)
             let data = try AggregationsArea.categoryPivotData(
                 session, target: query.currency.rawValue,
@@ -34,7 +34,7 @@ extension BackendHomeService: StatisticsService, SavedChartsService, StatisticsD
     }
 
     public func statisticsRecipients(_ query: StatisticsQuery) async throws -> StatisticsRecipientInsights {
-        try await call { session in
+        try await read { session in
             let (startDate, endDate) = query.window.dateBounds(now: query.today, calendar: query.calendar)
             let data = try AggregationsArea.recipientInsightsData(
                 session, target: query.currency.rawValue,
@@ -46,7 +46,7 @@ extension BackendHomeService: StatisticsService, SavedChartsService, StatisticsD
     }
 
     public func statisticsRecipientYears(_ query: StatisticsQuery) async throws -> StatisticsRecipientYears {
-        try await call { session in
+        try await read { session in
             let (startDate, endDate) = query.window.dateBounds(now: query.today, calendar: query.calendar)
             let result = try AggregationsArea.recipientByYear(
                 session, target: query.currency.rawValue,
@@ -60,7 +60,7 @@ extension BackendHomeService: StatisticsService, SavedChartsService, StatisticsD
     public func statisticsFlow(currency: CurrencyCode, year: Int, exclusions: InsightExclusions) async throws
         -> StatisticsFlow
     {
-        try await call { session in
+        try await read { session in
             let data = try SankeyArea.sankey(
                 session, target: currency.rawValue,
                 excludedCategoryIds: exclusions.categoryIds.map(\.rawValue),

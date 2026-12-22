@@ -546,6 +546,7 @@ enum DatabaseFixture {
         #expect(model.editingCell == nil)
         #expect(model.value(name) == .string("Groceries"))
         #expect(model.isDirty(name))
+        #expect(model.pendingCount == 1 && model.operationCounts.updates == 1)
         #expect(
             model.changes == [TableChange.update(pk: ["id": .int(1)], xmin: .string("100"), set: ["name": .string("Groceries")])])
         // Escape reverts the cell's staged value.
@@ -632,6 +633,8 @@ enum DatabaseFixture {
         #expect(model.isDeleted(first))
         #expect(!model.canRevertRow(first))
         #expect(!model.canEdit(DatabaseFixture.cell(1, "name")))
+        #expect(model.pendingCount == 1)
+        #expect(model.operationCounts.deletes == 1 && model.operationCounts.updates == 0)
         // A deleted row is one delete, whatever was edited.
         #expect(model.changes == [TableChange.delete(pk: ["id": .int(1)], xmin: .string("100"))])
         model.toggleDelete(first)

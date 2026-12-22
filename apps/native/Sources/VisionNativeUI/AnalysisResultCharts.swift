@@ -23,14 +23,21 @@ struct AnalysisResultCharts: View {
         let values = spec["y"]?.arrayValue?.compactMap(\.stringValue) ?? spec["y"]?.stringValue.map { [$0] } ?? []
         return values.reduce(into: []) { if !$0.contains($1) { $0.append($1) } }
     }
-    private var points: [Point] {
-        result.rows.enumerated().map { index, row in
-            Point(
-                index: index, label: AnalysisPresentation.rawText(row[xID]), x: coordinate(row[xID]),
-                values: yIDs.map { coordinate(row[$0]) }, raw: row)
+    @State private var preparation = Preparation()
+    private var points: [Point] { prepared.points }
+    private var omitted: Int { prepared.omitted }
+    /// The points of the shown result and axes, read from the rows once and not on every pointer
+    /// move.
+    private var prepared: Preparation {
+        preparation.update(Preparation.Key(result: result, kind: kind, x: xID, y: yIDs)) { key in
+            key.result.rows.enumerated().map { index, row in
+                Point(
+                    index: index, label: AnalysisPresentation.rawText(row[key.x]), x: coordinate(row[key.x]),
+                    values: key.y.map { coordinate(row[$0]) }, raw: row)
+            }
         }
+        return preparation
     }
-    private var omitted: Int { points.filter { $0.values.contains(nil) || (kind == .scatter && $0.x == nil) }.count }
     private var unavailable: String? {
         if !AnalysisPresentation.isComplete(result.raw) { return "analysis.ext.chart.complete" }
         if !AnalysisPresentation.compatibleChartUnits(result: result.raw, series: yIDs) {
@@ -98,28 +105,55 @@ struct AnalysisResultCharts: View {
                             dashed: kind == .line && AnalysisSeriesStyle.isDashed(index))
                     })
                 DisclosureGroup(strings.t(.analysisExtChartTable), isExpanded: $tableExpanded) {
-                    ScrollView(.horizontal) {
-                        Grid(alignment: .leading, horizontalSpacing: 18, verticalSpacing: 8) {
-                            GridRow {
-                                Text(seriesLabel(xID))
-                                ForEach(yIDs, id: \.self) { Text(seriesLabel($0)) }
-                            }.fontWeight(.medium)
-                            ForEach(points) { point in
-                                GridRow {
-                                    Text(verbatim: formatted(point.raw[xID], id: xID))
-                                    ForEach(yIDs, id: \.self) { Text(verbatim: formatted(point.raw[$0], id: $0)) }
-                                }
-                            }
-                        }.font(.visionCaption).monospacedDigit().textSelection(.enabled).padding(.top, 10)
-                    }
+                    detailTable.font(.visionCaption).monospacedDigit().textSelection(.enabled)
                 }
             }
         }.onChange(of: spec) { clearSelection() }.onChange(of: result) { clearSelection() }
     }
+    @ViewBuilder private var detailTable: some View {
+        if LongList.isLong(points.count) {
+            let ids = [xID] + yIDs
+            let points = points
+            AnalysisLongTable(
+                headers: ids.map(seriesLabel), rowCount: points.count, widest: widestCells(ids, points),
+                cell: { row, column in formatted(points[row].raw[ids[column]], id: ids[column]) })
+        } else {
+            ScrollView(.horizontal) {
+                Grid(alignment: .leading, horizontalSpacing: 18, verticalSpacing: 8) {
+                    GridRow {
+                        Text(seriesLabel(xID))
+                        ForEach(yIDs, id: \.self) { Text(seriesLabel($0)) }
+                    }.fontWeight(.medium)
+                    ForEach(points) { point in
+                        GridRow {
+                            Text(verbatim: formatted(point.raw[xID], id: xID))
+                            ForEach(yIDs, id: \.self) { Text(verbatim: formatted(point.raw[$0], id: $0)) }
+                        }
+                    }
+                }
+                .padding(.top, 10)
+            }
+        }
+    }
+    /// Each column's widest cells, found once per result, axes and formats.
+    private func widestCells(_ ids: [String], _ points: [Point]) -> [[String]] {
+        let key = Preparation.CellKey(
+            revision: preparation.revision, dateFormat: shell.settings.dateFormat,
+            numberFormat: shell.settings.numberFormat)
+        return preparation.widestCells(key) {
+            ids.map { id in LongList.widest(points.map { formatted($0.raw[id], id: id) }) }
+        }
+    }
     private var canvas: some View {
         GeometryReader { geometry in
-            let model = Drawing(points: points, kind: kind, seriesCount: yIDs.count, size: geometry.size)
-            Canvas { context, _ in
+            let points = points
+            let model = preparation.drawing(size: geometry.size)
+            AnalysisChartCanvas(
+                key: .init(
+                    revision: preparation.revision, size: geometry.size, theme: theme.selection,
+                    isPrintReport: theme.isPrintReport, dateFormat: shell.settings.dateFormat,
+                    numberFormat: shell.settings.numberFormat)
+            ) { context in
                 for step in 0...4 {
                     let value = model.minimum + model.span * Double(step) / 4
                     let y = model.y(value)
@@ -195,7 +229,7 @@ struct AnalysisResultCharts: View {
                             at: CGPoint(x: model.x(point), y: model.bottom + 20), anchor: .top)
                     }
                 }
-            }.onContinuousHover { phase in
+            }.equatable().onContinuousHover { phase in
                 switch phase {
                 case .active(let position):
                     if kind == .scatter {
@@ -321,6 +355,49 @@ struct AnalysisResultCharts: View {
         else { return nil }
         return value
     }
+    /// The last prepared chart; `revision` counts the preparations.
+    private final class Preparation {
+        struct Key: Equatable {
+            let result: AnalysisResult
+            let kind: AnalysisChartKind
+            let x: String
+            let y: [String]
+        }
+        private(set) var points: [Point] = []
+        private(set) var omitted = 0
+        private(set) var revision = 0
+        private var key: Key?
+        private var drawn: Drawing?
+
+        struct CellKey: Equatable {
+            let revision: Int
+            let dateFormat: AppDateFormat
+            let numberFormat: NumberFormat
+        }
+        private var cells: (key: CellKey, widest: [[String]])?
+
+        func widestCells(_ key: CellKey, make: () -> [[String]]) -> [[String]] {
+            if let cells, cells.key == key { return cells.widest }
+            let widest = make()
+            cells = (key, widest)
+            return widest
+        }
+
+        func update(_ key: Key, points make: (Key) -> [Point]) {
+            guard self.key != key else { return }
+            self.key = key
+            points = make(key)
+            omitted = points.filter { $0.values.contains(nil) || (key.kind == .scatter && $0.x == nil) }.count
+            revision += 1
+            drawn = nil
+        }
+        func drawing(size: CGSize) -> Drawing {
+            if let drawn, drawn.size == size { return drawn }
+            let made = Drawing(points: points, kind: key?.kind ?? .bar, size: size)
+            drawn = made
+            return made
+        }
+    }
     private struct Point: Identifiable {
         let index: Int
         let label: String
@@ -343,7 +420,7 @@ struct AnalysisResultCharts: View {
         var right: Double { max(76, size.width - 20) }
         var bottom: Double { max(21, size.height - 60) }
         var step: Double { (right - left) / Double(max(1, points.count)) }
-        init(points: [Point], kind: AnalysisChartKind, seriesCount: Int, size: CGSize) {
+        init(points: [Point], kind: AnalysisChartKind, size: CGSize) {
             self.points = points
             self.kind = kind
             self.size = size
@@ -386,6 +463,84 @@ struct AnalysisResultCharts: View {
                 ? left + ((point.x ?? xmin) - xmin) / xspan * (right - left) : left + step * (Double(point.index) + 0.5)
         }
     }
+}
+
+/// The chart's detail table for many rows: the short table's layout, with only the visible rows made.
+struct AnalysisLongTable: View {
+    let headers: [String]
+    let rowCount: Int
+    /// Per column, the cells that can be the widest.
+    let widest: [[String]]
+    let cell: (_ row: Int, _ column: Int) -> String
+    @State private var widths: [Int: CGFloat] = [:]
+    @State private var availableWidth: CGFloat?
+
+    private var overflows: Bool {
+        guard let availableWidth else { return false }
+        return widths.values.reduce(0, +) + 18 * CGFloat(max(0, headers.count - 1)) > availableWidth + 0.5
+    }
+
+    /// Sideways scrolling only when the columns need it: inside a second scroll view SwiftUI may
+    /// build every row.
+    var body: some View {
+        Group {
+            if overflows {
+                ScrollView(.horizontal) { table.padding(.top, 10) }
+            } else {
+                table.padding(.top, 10)
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width in
+            if availableWidth != width { availableWidth = width }
+        }
+    }
+    private var table: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            row { headers[$0] }.fontWeight(.medium)
+                .background(alignment: .topLeading) { sizers.hidden().accessibilityHidden(true) }
+            LazyVStack(alignment: .leading, spacing: 8) {
+                ForEach(0..<rowCount, id: \.self) { index in row { cell(index, $0) } }
+            }
+        }
+    }
+    private func row(_ text: @escaping (Int) -> String) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: 18) {
+            ForEach(headers.indices, id: \.self) { column in
+                Text(verbatim: text(column)).frame(width: widths[column], alignment: .leading)
+            }
+        }
+    }
+    /// The column widths a `Grid` would find by laying out every row.
+    private var sizers: some View {
+        ForEach(headers.indices, id: \.self) { column in
+            ZStack {
+                Text(verbatim: headers[column]).fontWeight(.medium)
+                ForEach(widest[column], id: \.self) { Text(verbatim: $0) }
+            }
+            .fixedSize()
+            .onGeometryChange(for: CGFloat.self) { $0.size.width.rounded(.up) } action: { widths[column] = $0 }
+        }
+    }
+}
+
+/// The drawn chart. It is drawn again only when something it shows changes, so the pointer
+/// moving over it redraws nothing.
+private struct AnalysisChartCanvas: View, Equatable {
+    nonisolated struct Key: Equatable {
+        let revision: Int
+        let size: CGSize
+        let theme: ThemeSelection
+        let isPrintReport: Bool
+        let dateFormat: AppDateFormat
+        let numberFormat: NumberFormat
+    }
+    let key: Key
+    let draw: (GraphicsContext) -> Void
+
+    nonisolated static func == (lhs: Self, rhs: Self) -> Bool { lhs.key == rhs.key }
+
+    var body: some View { Canvas { context, _ in draw(context) } }
 }
 
 /// Scatter pointer targeting: the mark nearest the pointer in both coordinates, within a radius

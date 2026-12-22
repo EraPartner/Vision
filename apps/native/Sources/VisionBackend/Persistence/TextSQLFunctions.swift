@@ -24,11 +24,22 @@ extension SQLiteConnection {
             if args.contains(where: \.isNull) { return .null }
             return A.bool(try SQLText.like(textOf(args[1]), textOf(args[0]), escape: textOf(args[2])))
         }
+        // The last pattern asked for: a query asks for the same one on every row.
+        var known: (pattern: String, escape: String, folded: [Unicode.Scalar])?
         try defineFunction("ilike", argumentCount: -1) { args in
             guard args.count >= 2 else { throw SQLFunctionArgumentError("ilike: expected a value and a pattern") }
             let escape = args.count > 2 ? args[2] : .text("\\")
             if args[0].isNull || args[1].isNull || escape.isNull { return .null }
-            return A.bool(try SQLText.ilike(textOf(args[0]), textOf(args[1]), escape: textOf(escape)))
+            let pattern = textOf(args[1])
+            let marker = textOf(escape)
+            let folded: [Unicode.Scalar]
+            if let known, known.pattern == pattern, known.escape == marker {
+                folded = known.folded
+            } else {
+                folded = try SQLText.foldedPattern(pattern, escape: marker)
+                known = (pattern, marker, folded)
+            }
+            return A.bool(try SQLText.ilike(textOf(args[0]), folded: folded))
         }
         // `CAST(x AS TEXT)` with a double rendered as SQLite 3.53 renders it (`SQLiteRealText`).
         try defineFunction("vision_real_text", argumentCount: 1) { args in

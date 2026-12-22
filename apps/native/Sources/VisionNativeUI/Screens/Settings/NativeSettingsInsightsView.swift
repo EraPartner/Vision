@@ -126,7 +126,9 @@ public struct NativeSettingsInsightsView: View {
         }
     }
     private var recipientList: some View {
-        NativeSettingsGroup {
+        let recipients = recipients
+        let excludedIds = Set(model.excludedRecipientIds)
+        return NativeSettingsGroup {
             listHeader(
                 "settings.dashboard.excludedRecipients", hint: "settings.dashboard.excludedRecipientsHint",
                 count: model.excludedRecipientIds.count)
@@ -144,7 +146,7 @@ public struct NativeSettingsInsightsView: View {
                         HStack {
                             Toggle(
                                 isOn: Binding(
-                                    get: { model.excludedRecipientIds.contains(recipient.id) },
+                                    get: { excludedIds.contains(recipient.id) },
                                     set: { _ in
                                         model.setExcludedRecipientIds(
                                             NativeSettingsInsightsQuery.toggledID(

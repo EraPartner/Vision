@@ -495,8 +495,17 @@ enum AnalysisFinancialDatasets {
     /// measure it, and shape the canonical result with coverage and provenance.
     ///
     /// `benchmark-history` reads the chart its caller fetched (`withBenchmarks`).
+    /// The filtered source rows of one pivot, whose levels differ only in how they group them
+    /// (consolidated-95 #3): the first level reads and filters, the others reuse the rows.
+    final class SharedSource {
+        fileprivate var filtered: [WireObject]?
+    }
+
+    /// - Parameter shared: the source of a run of plans with the same dataset, range, currency,
+    ///   cost basis and filters.
     static func execute(
-        _ session: BackendSession, plan object: WireObject, requestId: String?, offset: Double?, limit: Double?  // lint:allow raw-id the TypeScript service's own dataset, field and request id names
+        _ session: BackendSession, plan object: WireObject, requestId: String?, offset: Double?, limit: Double?,  // lint:allow raw-id the TypeScript service's own dataset, field and request id names
+        shared: SharedSource? = nil
     ) throws -> WireObject {
         let startedAt = Self.nowISO(session)
         if let requestId, !Self.matchesRequestId(requestId) {
@@ -600,12 +609,12 @@ enum AnalysisFinancialDatasets {
             if !Self.isValidDateText(from) || !Self.isValidDateText(to) || from > to {
                 throw Failure(message: "Invalid financial date range")
             }
-            source = try localRows(session, plan, currency: currency)
+            source = shared?.filtered == nil ? try localRows(session, plan, currency: currency) : []
         }
         if source.count > MAX_ROWS || WireValue.array(source.map(WireValue.object)).jsonText.utf8.count > 20 * 1024 * 1024 {
             throw Failure(message: "Financial source exceeds resource limit")
         }
-        let filtered = try source.filter { row in
+        let filtered = try shared?.filtered ?? source.filter { row in
             try filters.allSatisfy { filter in
                 let value = row[filter.fieldId] ?? .null
                 let target = filter.value ?? .null
@@ -645,6 +654,8 @@ enum AnalysisFinancialDatasets {
                 }
             }
         }
+        // A benchmark also answers its provider and currency, so it is read per level.
+        if plan.datasetId != "benchmark-history" { shared?.filtered = filtered }  // lint:allow string-literal-compare the TypeScript service's own dataset, operator and field spellings
         var rows: [WireObject]
         if !measures.isEmpty {
             // First-seen order with a key index: a linear search per row made grouping

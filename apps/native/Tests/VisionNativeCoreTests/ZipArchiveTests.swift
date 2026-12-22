@@ -92,6 +92,54 @@ private func run(_ executable: String, _ arguments: [String], in directory: Stri
         try checkSample(directory + "/a.zip", directory: directory)
     }
 
+    /// List-74 #56: eight bytes at a time gives the checksum of one byte at a time, at any length
+    /// and across any split.
+    @Test func theChecksumMatchesThePlainDefinition() {
+        func plain(_ bytes: [UInt8]) -> UInt32 {
+            var crc = UInt32.max
+            for byte in bytes {
+                crc ^= UInt32(byte)
+                for _ in 0..<8 {
+                    let carry: UInt32 = crc & 1
+                    crc >>= 1
+                    if carry == 1 { crc ^= 0xEDB8_8320 }
+                }
+            }
+            return ~crc
+        }
+        #expect(CRC32.checksum(Array("123456789".utf8)) == 0xCBF4_3926)
+        let bytes = (0..<300).map { UInt8(truncatingIfNeeded: $0 &* 73 &+ 11) }
+        for length in Array(0...40) + [255, 300] {
+            let part = Array(bytes.prefix(length))
+            #expect(CRC32.checksum(part) == plain(part))
+            var split = CRC32()
+            split.update(Data(part.prefix(length / 3)))
+            split.update(part.dropFirst(length / 3))
+            #expect(split.value == plain(part))
+        }
+    }
+
+    /// Consolidated-95 #42: a photo is stored, other files are still deflated.
+    @Test func compressedImagesAreStored() throws {
+        let directory = try makeBackupScratchDirectory()
+        defer { try? FileManager.default.removeItem(atPath: directory) }
+        let photo = Data([0xFF, 0xD8, 0xFF, 0xE0]) + Data((0..<200_000).map { UInt8(truncatingIfNeeded: $0 &* 31) })
+        let writer = try ZipWriter(path: directory + "/a.zip")
+        try writer.addData(name: "photo.jpg", data: photo, modified: Date())
+        try writer.addData(name: "small.png", data: Data([0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A]), modified: Date())
+        try writer.finish()
+        let reader = try ZipReader(path: directory + "/a.zip")
+        defer { reader.close() }
+        #expect(reader.entries.map(\.method) == [0, 0])
+        #expect(reader.entries[0].compressedSize == UInt64(photo.count))
+        try reader.extract(reader.entries[0], to: directory + "/out") { _ in }
+        #expect(try readBytes(directory + "/out") == [UInt8](photo))
+        #expect(ZipWriter.isCompressedImage(Data("RIFF0000WEBPVP8 ".utf8)))
+        #expect(ZipWriter.isCompressedImage(Data([0, 0, 0, 24]) + Data("ftypheic".utf8)))
+        #expect(!ZipWriter.isCompressedImage(Data("%PDF-1.7 and more".utf8)))
+        #expect(!ZipWriter.isCompressedImage(Data("RIFF0000WAVE".utf8)) && !ZipWriter.isCompressedImage(Data()))
+    }
+
     @Test func roundTripsWithZip64Records() throws {
         let directory = try makeBackupScratchDirectory()
         defer { try? FileManager.default.removeItem(atPath: directory) }

@@ -304,12 +304,13 @@ private struct ResearchChartBuilderMarkLayer: View, Equatable {
                 let axis = mark.axis == .right ? right : left
                 for segment in segments(mark.id, axis: axis, x: x, y: y) {
                     guard let start = segment.first, let end = segment.last else { continue }
-                    var area = path(segment)
+                    let curve = path(segment)
+                    var area = curve
                     area.addLine(to: CGPoint(x: end.x, y: plot.maxY))
                     area.addLine(to: CGPoint(x: start.x, y: plot.maxY))
                     area.closeSubpath()
                     context.fill(area, with: .color(mark.color.opacity(mark.opacity)))
-                    context.stroke(path(segment), with: .color(mark.color), lineWidth: mark.width)
+                    context.stroke(curve, with: .color(mark.color), lineWidth: mark.width)
                 }
             }
             for mark in marks.filter({ $0.kind == .candlestick }) {
@@ -321,13 +322,14 @@ private struct ResearchChartBuilderMarkLayer: View, Equatable {
                         let o = y(open, axis), let c = y(close, axis)
                     else { continue }
                     let color = close >= open ? gain : loss
+                    let center = x(row)
                     var wick = Path()
-                    wick.move(to: CGPoint(x: x(row), y: high))
-                    wick.addLine(to: CGPoint(x: x(row), y: low))
+                    wick.move(to: CGPoint(x: center, y: high))
+                    wick.addLine(to: CGPoint(x: center, y: low))
                     context.stroke(wick, with: .color(color), lineWidth: 1)
                     context.fill(
                         Path(
-                            CGRect(x: x(row) - barWidth / 2, y: min(o, c), width: barWidth, height: max(1, abs(o - c)))),
+                            CGRect(x: center - barWidth / 2, y: min(o, c), width: barWidth, height: max(1, abs(o - c)))),
                         with: .color(color))
                 }
             }

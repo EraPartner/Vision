@@ -88,6 +88,9 @@ struct NetworkPolicyFetcherTests {
         await #expect(throws: NetworkBlockedError(.offline)) {
             _ = try await gated.post(remote, json: Data("{}".utf8), timeoutMs: 1000)
         }
+        await #expect(throws: NetworkBlockedError(.offline)) {
+            _ = try await gated.postLines(remote, json: Data("{}".utf8), timeoutMs: 1000) { _ in }
+        }
         _ = try await gated.post(URL(string: "http://127.0.0.1:11434/api/chat")!, json: Data("{}".utf8), timeoutMs: 1000)
         #expect(base.urls.withLock { $0 } == ["http://127.0.0.1:11434/api/chat"])
 

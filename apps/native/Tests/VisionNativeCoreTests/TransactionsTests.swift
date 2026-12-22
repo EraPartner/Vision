@@ -29,6 +29,7 @@ actor FakeTransactionsService: TransactionsService, TransactionAttachmentsServic
     private var deleteAttachmentFails = false
     private var stored: OpenAPI.Setting?
     private var updateGate: CallGate?
+    private var pageGate: CallGate?
     private var nextId = 1000
     private var createConflicts = false
     private var createFails = false
@@ -44,6 +45,7 @@ actor FakeTransactionsService: TransactionsService, TransactionAttachmentsServic
     func failUpdates(_ fail: Bool) { updateFails = fail }
     func failDeletes(_ fail: Bool) { deleteFails = fail }
     func failAttachmentDeletes(_ fail: Bool) { deleteAttachmentFails = fail }
+    func holdPages(_ gate: CallGate?) { pageGate = gate }
     func holdUpdates(_ gate: CallGate?) { updateGate = gate }
     /// A create without `allow_duplicate` answers 409.
     func conflictCreates(_ conflict: Bool) { createConflicts = conflict }
@@ -74,6 +76,7 @@ actor FakeTransactionsService: TransactionsService, TransactionAttachmentsServic
         queries.append(query)
         offsets.append(offset)
         if pageFailures.contains(offset) { throw APIError.network("offline") }
+        if let pageGate { await pageGate.wait() }
         var all = matching(query)
         if runningBalances {
             // Newest first: a row's balance is its own amount plus every older row's.
@@ -209,8 +212,11 @@ actor FakeTransactionsService: TransactionsService, TransactionAttachmentsServic
     }
 
     func downloadAttachment(id: AttachmentID) async throws -> Data {
-        Data("%PDF-1.7".utf8)
+        attachmentDownloads.append(id)
+        return Data("%PDF-1.7".utf8)
     }
+
+    private(set) var attachmentDownloads: [AttachmentID] = []
 
     func deleteAttachment(id: AttachmentID) async throws {
         attachmentDeletes.append(id)
@@ -645,6 +651,26 @@ extension TransactionPatch {
         await shell.settingsSettled()
         await model.sync()
         #expect(model.rows?.count == 3)
+    }
+
+    /// List-74 #10: a release that comes while a page is still loading is tried again, not dropped.
+    @Test func leftRowsAreReleasedOnceARunningFetchEnded() async throws {
+        let service = FakeTransactionsService(rows: TxFixture.rows(120))
+        let (model, shell) = try await TxFixture.opened(service)
+        model.releaseDelay = .milliseconds(5)
+        let gate = CallGate()
+        await service.holdPages(gate)
+        let loading = Task { await model.loadMore() }
+        for _ in 0..<400 where !model.isFetchingMore { try await Task.sleep(for: .milliseconds(2)) }
+        #expect(model.isFetchingMore)
+        shell.show("/accounts")
+        await shell.settingsSettled()
+        try await Task.sleep(for: .milliseconds(40))
+        #expect(model.rows != nil)
+        gate.open()
+        await loading.value
+        for _ in 0..<400 where model.rows != nil { try await Task.sleep(for: .milliseconds(5)) }
+        #expect(model.rows == nil)
     }
 
     @Test func loadingMoreAppendsTheNextPageInOrder() async throws {
@@ -1112,6 +1138,16 @@ extension TransactionPatch {
         #expect(url.lastPathComponent == "receipt.pdf")
         #expect(FileManager.default.fileExists(atPath: url.path))
         attachments.closePreview()
+        // A second look reuses the copy; a changed or missing one is written again.
+        await attachments.preview(receipt)
+        #expect(attachments.previewURL == url)
+        #expect(await service.attachmentDownloads == ["41"])
+        attachments.closePreview()
+        try Data("edited".utf8).write(to: url)
+        await attachments.preview(receipt)
+        #expect(await service.attachmentDownloads == ["41", "41"])
+        #expect(try Data(contentsOf: url) == Data("%PDF-1.7".utf8))
+        attachments.closePreview()
         await service.failAttachmentDeletes(true)
         attachments.requestDelete(receipt)
         await attachments.confirmDelete()
@@ -1125,6 +1161,25 @@ extension TransactionPatch {
         #expect(attachments.items?.map(\.filename) == ["photo.png"])
         #expect(TransactionAttachmentsModel.size(2048) == "2.0 KB")
         #expect(TransactionAttachmentsModel.safeName("a/b:c") == "a_b_c")
+    }
+
+    /// Consolidated-95 #56: only the small copy of each image stays, fetched once.
+    @Test func thumbnailsKeepTheSmallCopy() async throws {
+        let service = FakeTransactionsService(rows: TxFixture.rows(1))
+        await service.setAttachments([
+            TxFixture.attachment("41", transactionId: 1, name: "receipt.pdf"),
+            TxFixture.attachment("42", transactionId: 1, name: "a.png", mime: "image/png"),
+            TxFixture.attachment("43", transactionId: 1, name: "b.png", mime: "image/png"),
+        ])
+        let (model, shell) = try await TxFixture.opened(service)
+        defer { withExtendedLifetime(shell) {} }
+        model.select(1)
+        let attachments = try #require(model.inspector?.attachments)
+        await attachments.load()
+        await attachments.loadThumbnails { data in data.prefix(4) }
+        await attachments.loadThumbnails { data in data.prefix(4) }
+        #expect(await service.attachmentDownloads == ["42", "43"])
+        #expect(attachments.thumbnails == ["42": Data("%PDF".utf8), "43": Data("%PDF".utf8)])
     }
 
     @Test func theBulkToastPicksThePluralKey() {

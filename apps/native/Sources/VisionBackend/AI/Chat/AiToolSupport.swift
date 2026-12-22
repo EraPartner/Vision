@@ -134,8 +134,9 @@ enum AiToolSupport {
         query.limit = IntegralDouble(value: Double(limit))
         query.offset = IntegralDouble(value: Double(offset))
         query.uncategorised = uncategorised
-        let (rows, _) = try TransactionsArea.allWithCount(session, query)
-        return rows
+        if uncategorised { return try TransactionsArea.uncategorisedWithCount(session, query).0 }
+        // No tool reads the total or the tags (consolidated-95 #69).
+        return try TransactionsArea.page(session, query)
     }
 
     /// The tool's door to the database: one `database.run` around the engine calls, the

@@ -614,6 +614,13 @@ enum AnalysisMonitors {
             ]))
     }
 
+    /// The inbox's unread count alone, for the sidebar badge (consolidated-95 #13).
+    static func unreadCount(_ session: BackendSession) throws -> Int {
+        let counts = try session.row(
+            "SELECT count(*) AS unread FROM analysis_monitor_notifications WHERE read_at IS NULL")
+        return Int(try counts?.int64("unread") ?? 0)
+    }
+
     /// `POST /monitors/notifications/:id/read`: the idempotent read stamp.
     static func read(_ session: BackendSession, id: String) throws -> HandlerResult {
         guard let row = try session.row(

@@ -8,11 +8,19 @@ public final class NativePagePrintPagesView: NSView {
     private var pageCount = 1
     private var measuredSize: NSSize?
     private let suppliedPrintInfo: NSPrintInfo
+    /// The most rows of one table whose views are all kept; a longer table builds the views of
+    /// the page being printed and drops them with the next page.
+    private let keptTableRows: Int
     private let buildBlocks: @MainActor (CGFloat) -> [NSView]
     public override var isFlipped: Bool { true }
 
-    public init(printInfo: NSPrintInfo, buildBlocks: @escaping @MainActor (CGFloat) -> [NSView]) {
+    public convenience init(printInfo: NSPrintInfo, buildBlocks: @escaping @MainActor (CGFloat) -> [NSView]) {
+        self.init(printInfo: printInfo, keptTableRows: 120, buildBlocks: buildBlocks)
+    }
+
+    init(printInfo: NSPrintInfo, keptTableRows: Int, buildBlocks: @escaping @MainActor (CGFloat) -> [NSView]) {
         suppliedPrintInfo = printInfo
+        self.keptTableRows = keptTableRows
         self.buildBlocks = buildBlocks
         super.init(frame: .zero)
         remeasure(printInfo: printInfo)
@@ -29,7 +37,8 @@ public final class NativePagePrintPagesView: NSView {
         for block in buildBlocks(width) {
             if let table = block as? NativePagePrintTableBlock {
                 let layout = NativePagePrintTableLayout(
-                    table: table, width: width, pageHeight: heightPerPage, start: offset)
+                    table: table, width: width, pageHeight: heightPerPage, start: offset,
+                    keepsViews: table.rows.count <= keptTableRows)
                 blocks.append(contentsOf: layout.blocks)
                 offset = layout.end + 16
                 continue
@@ -73,6 +82,15 @@ public final class NativePagePrintPagesView: NSView {
     public override func rectForPage(_ page: Int) -> NSRect {
         NSRect(x: 0, y: CGFloat(page - 1) * pageHeight, width: bounds.width, height: pageHeight)
     }
+
+    /// Before a page is drawn: the long tables' parts on it get their views, and the other parts
+    /// let theirs go. Pages may be asked for again and in any order.
+    public override func beginPage(in rect: NSRect, atPlacement location: NSPoint) {
+        for case let fragment as NativePagePrintFragmentView in subviews where !fragment.keepsViews {
+            if fragment.frame.intersects(rect) { fragment.build() } else { fragment.release() }
+        }
+        super.beginPage(in: rect, atPlacement: location)
+    }
 }
 
 @MainActor private final class NativeMeasuredPrintRow {
@@ -80,14 +98,14 @@ public final class NativePagePrintPagesView: NSView {
     private let row: NativePagePrintRow
     private var initialView: NSView?
 
-    init(_ row: NativePagePrintRow, width: CGFloat) {
+    init(_ row: NativePagePrintRow, width: CGFloat, keepsView: Bool) {
         self.row = row
         let view = row.makeView(width)
         view.setFrameSize(NSSize(width: width, height: 1))
         view.layoutSubtreeIfNeeded()
         let fitted = view.fittingSize.height
         height = fitted.isFinite ? max(1, fitted) : 1
-        initialView = view
+        if keepsView { initialView = view }
     }
 
     func view(width: CGFloat) -> NSView {
@@ -111,20 +129,27 @@ public final class NativePagePrintPagesView: NSView {
     private let header: NativeMeasuredPrintRow
     private let rows: [NativeMeasuredPrintRow]
     private let footerIndex: Int?
+    private let keepsViews: Bool
     private var fragment: NativePagePrintFragmentView?
     private var fragmentStart: CGFloat = 0
     private var used: CGFloat = 0
 
-    init(table: NativePagePrintTableBlock, width: CGFloat, pageHeight: CGFloat, start: CGFloat) {
+    init(
+        table: NativePagePrintTableBlock, width: CGFloat, pageHeight: CGFloat, start: CGFloat, keepsViews: Bool
+    ) {
         self.width = width
+        self.keepsViews = keepsViews
         self.pageHeight = pageHeight
         self.spacing = table.spacing
         self.end = start
-        self.header = NativeMeasuredPrintRow(table.header, width: width)
-        var rows = table.rows.map { NativeMeasuredPrintRow($0, width: width) }
+        self.header = NativeMeasuredPrintRow(table.header, width: width, keepsView: keepsViews)
+        // A dropped view is freed at once, so measuring a long table never holds all of them.
+        var rows = table.rows.map { row in
+            autoreleasepool { NativeMeasuredPrintRow(row, width: width, keepsView: keepsViews) }
+        }
         if let footer = table.footer {
             footerIndex = rows.count
-            rows.append(NativeMeasuredPrintRow(footer, width: width))
+            rows.append(NativeMeasuredPrintRow(footer, width: width, keepsView: keepsViews))
         } else {
             footerIndex = nil
         }
@@ -148,7 +173,7 @@ public final class NativePagePrintPagesView: NSView {
         let completeHeight = header.height + rows.reduce(CGFloat.zero) { $0 + spacing + $1.height }
         if completeHeight <= pageHeight {
             beginFragment(minimumBodyHeight: max(0, completeHeight - header.height - spacing))
-            for row in rows { append(row.view(width: width), height: row.height) }
+            for row in rows { append(row, height: row.height) }
             finishFragment()
             return
         }
@@ -171,24 +196,13 @@ public final class NativePagePrintPagesView: NSView {
                 }
                 let available = availableBodyHeight
                 if remaining <= available {
-                    let view = row.view(width: width)
-                    if consumed == 0 {
-                        append(view, height: remaining)
-                    } else {
-                        append(
-                            NativePagePrintRowSliceView(
-                                source: view, offset: consumed, width: width, height: remaining),
-                            height: remaining)
-                    }
+                    append(row, sliceOffset: consumed == 0 ? nil : consumed, height: remaining)
                     remaining = 0
                 } else if remaining <= bodyCapacity || available <= 0 {
                     nextPage()
                 } else {
                     let height = min(remaining, available)
-                    append(
-                        NativePagePrintRowSliceView(
-                            source: row.view(width: width), offset: consumed, width: width, height: height),
-                        height: height)
+                    append(row, sliceOffset: consumed, height: height)
                     consumed += height
                     remaining -= height
                     nextPage()
@@ -207,17 +221,14 @@ public final class NativePagePrintPagesView: NSView {
         let available = pageHeight - end.truncatingRemainder(dividingBy: pageHeight)
         if required > available { end += available }
         fragmentStart = end
-        let fragment = NativePagePrintFragmentView(frame: NSRect(x: 0, y: 0, width: width, height: 1))
-        let headerView = header.view(width: width)
-        headerView.frame.origin = .zero
-        fragment.addSubview(headerView)
+        let fragment = NativePagePrintFragmentView(width: width, keepsViews: keepsViews)
+        fragment.add(.init(row: header, sliceOffset: nil, y: 0, height: header.height))
         self.fragment = fragment
         used = header.height
     }
 
-    private func append(_ view: NSView, height: CGFloat) {
-        view.frame = NSRect(x: 0, y: used + spacing, width: width, height: height)
-        fragment?.addSubview(view)
+    private func append(_ row: NativeMeasuredPrintRow, sliceOffset: CGFloat? = nil, height: CGFloat) {
+        fragment?.add(.init(row: row, sliceOffset: sliceOffset, y: used + spacing, height: height))
         used += spacing + height
     }
 
@@ -243,8 +254,56 @@ public final class NativePagePrintPagesView: NSView {
     }
 }
 
+/// The part of a table on one page: which rows it shows and where. Its row views exist from the
+/// start, or only while its page is printed.
 @MainActor private final class NativePagePrintFragmentView: NSView {
+    struct Piece {
+        let row: NativeMeasuredPrintRow
+        /// The part of an oversized row above this piece; nil for a whole row.
+        let sliceOffset: CGFloat?
+        let y: CGFloat
+        let height: CGFloat
+    }
+
+    let keepsViews: Bool
+    private let width: CGFloat
+    private var pieces: [Piece] = []
+    private var isBuilt = false
     override var isFlipped: Bool { true }
+
+    init(width: CGFloat, keepsViews: Bool) {
+        self.width = width
+        self.keepsViews = keepsViews
+        super.init(frame: NSRect(x: 0, y: 0, width: width, height: 1))
+    }
+
+    required init?(coder: NSCoder) { nil }
+
+    func add(_ piece: Piece) {
+        pieces.append(piece)
+        if keepsViews { show(piece) }
+    }
+
+    func build() {
+        guard !isBuilt else { return }
+        isBuilt = true
+        for piece in pieces { show(piece) }
+    }
+
+    func release() {
+        guard isBuilt else { return }
+        isBuilt = false
+        autoreleasepool { for view in subviews { view.removeFromSuperview() } }
+    }
+
+    private func show(_ piece: Piece) {
+        var view = piece.row.view(width: width)
+        if let offset = piece.sliceOffset {
+            view = NativePagePrintRowSliceView(source: view, offset: offset, width: width, height: piece.height)
+        }
+        view.frame = NSRect(x: 0, y: piece.y, width: width, height: piece.height)
+        addSubview(view)
+    }
 }
 
 @MainActor private final class NativePagePrintRowSliceView: NSView {

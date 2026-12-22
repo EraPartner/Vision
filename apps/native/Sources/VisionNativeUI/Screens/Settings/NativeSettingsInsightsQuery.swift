@@ -47,6 +47,8 @@ nonisolated enum NativeSettingsInsightsQuery {
         -> [OpenAPI.Recipient]
     {
         let query = search.lowercased()
+        // The comparator asks this twice per comparison (consolidated-95 #67).
+        let excluded = Set(excluded)
         return source.prefix(1000).enumerated().filter { query.isEmpty || $0.element.name.lowercased().contains(query) }
             .sorted { left, right in
                 let leftExcluded = excluded.contains(left.element.id)

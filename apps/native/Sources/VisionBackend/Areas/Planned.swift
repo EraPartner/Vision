@@ -749,16 +749,29 @@ enum PlannedArea {
         let rates = try AccountsArea.latestRatesToEur(session)
         let today = session.today()
 
-        // restOfMonthTotals
+        // Both windows below start today, so each row is expanded once through the later end and
+        // the nearer window is a prefix of it. Its amount is converted once, on first use
+        // (consolidated-95 #81).
         let monthEnd = try CalendarDays.adding(-1, to: CalendarDays.firstOfMonth(today, monthOffset: 1))
+        let lastDate = try CalendarDays.adding(7, to: today)
+        let upcoming = try rows.map { try occurrencesBetween($0, today, max(monthEnd, lastDate)) }
+        var conversions = [Money??](repeating: nil, count: rows.count)
+        func convertedAmount(_ index: Int) throws -> Money? {
+            if let known = conversions[index] { return known }
+            let converted = try convert(try plannedAmount(rows[index]), to: currency, rates: rates)
+            conversions[index] = .some(converted)
+            return converted
+        }
+
+        // restOfMonthTotals
         var restIncoming: [PrecisionDecimal] = []
         var restOutgoing: [PrecisionDecimal] = []
         var restUnconverted = 0
-        for row in rows {
-            let dates = try occurrencesBetween(row, today, monthEnd)
+        for (index, row) in rows.enumerated() {
+            let dates = Array(upcoming[index].prefix { $0 <= monthEnd })
             let count = dates.count
             if count == 0 { continue }
-            guard let converted = try convert(try plannedAmount(row), to: currency, rates: rates) else {
+            guard let converted = try convertedAmount(index) else {
                 contributions?.restOfMonth.append(Contributions.line(row, dates: dates, amount: nil))
                 restUnconverted += 1
                 continue
@@ -771,13 +784,13 @@ enum PlannedArea {
         // monthlyEquivalent
         var equivalents: [PrecisionDecimal] = []
         var equivalentsUnconverted = 0
-        for row in rows {
+        for (index, row) in rows.enumerated() {
             guard row.isRecurring else { continue }
             guard let factor = try Recurrence.monthlyOccurrenceFactor(row.recurrencePattern) else { continue }
             if remainingOccurrences(row) == 0 { continue }
             // A schedule that ended before today no longer recurs (Astra audit-102 #21).
             if let end = row.recurrenceEndDate, end < today { continue }
-            guard let converted = try convert(try plannedAmount(row), to: currency, rates: rates) else {
+            guard let converted = try convertedAmount(index) else {
                 contributions?.monthly.append(Contributions.line(row, dates: [], amount: nil))
                 equivalentsUnconverted += 1
                 continue
@@ -790,7 +803,6 @@ enum PlannedArea {
         // nextDaysTotals
         var dates: [String] = []
         for offset in 0..<8 { dates.append(try CalendarDays.adding(offset, to: today)) }
-        let lastDate = dates[7]
         struct DayBucket {
             var incoming: [PrecisionDecimal] = []
             var outgoing: [PrecisionDecimal] = []
@@ -798,27 +810,26 @@ enum PlannedArea {
         }
         var days = Dictionary(uniqueKeysWithValues: dates.map { ($0, DayBucket()) })
         var unconvertedRows: Set<Int> = []
-        for row in rows {
-            let occurrences = try occurrencesBetween(row, today, lastDate)
+        for (index, row) in rows.enumerated() {
+            let occurrences = upcoming[index].prefix { $0 <= lastDate }
             if occurrences.isEmpty { continue }
-            let converted = try convert(try plannedAmount(row), to: currency, rates: rates)
+            let converted = try convertedAmount(index)
             if contributions != nil {
                 let factor = try PrecisionDecimal.from(String(occurrences.count))
                 contributions?.window.append(Contributions.line(
-                    row, dates: occurrences, amount: converted.map { times($0, factor).amount }))
+                    row, dates: Array(occurrences), amount: converted.map { times($0, factor).amount }))
             }
             if converted == nil { unconvertedRows.insert(row.id) }
+            // The bucket is changed in place: a copy would duplicate its whole list for every
+            // payment of the day (consolidated-95 #80).
             for date in occurrences {
-                guard days[date] != nil else { continue }
-                var bucket = days[date] ?? DayBucket()
                 if let converted {
-                    if converted.amount.lt(.zero) { bucket.outgoing.append(converted.amount) } else {
-                        bucket.incoming.append(converted.amount)
+                    if converted.amount.lt(.zero) { days[date]?.outgoing.append(converted.amount) } else {
+                        days[date]?.incoming.append(converted.amount)
                     }
                 } else {
-                    bucket.unconverted += 1
+                    days[date]?.unconverted += 1
                 }
-                days[date] = bucket
             }
         }
         let windowIncoming = sum(dates.flatMap { days[$0]?.incoming ?? [] })
@@ -951,14 +962,30 @@ enum PlannedArea {
         let active = try activeUnexecuted(session)
         if !active.isEmpty {
             let sinceDate = try CalendarDays.adding(-45, to: session.today())
-            let recent = try recentUnlinked(session, sinceDate: sinceDate)
+            // Only the same recipient and currency can match, so the transactions are grouped by
+            // both once, newest first within each group (consolidated-95 #83).
+            struct MatchGroup: Hashable {
+                let cluster: RecipientID
+                let currency: String
+            }
+            func group(_ cluster: RecipientID?, _ currency: String?) -> MatchGroup? {
+                guard let cluster, let currency, !currency.isEmpty else { return nil }
+                return MatchGroup(cluster: cluster, currency: currency.uppercased())
+            }
+            var recent: [MatchGroup: [UnlinkedTransaction]] = [:]
+            for transaction in try recentUnlinked(session, sinceDate: sinceDate) {
+                guard let key = group(transaction.recipientClusterId, transaction.currency) else { continue }
+                recent[key, default: []].append(transaction)
+            }
             for planned in active {
+                guard let key = group(planned.recipientClusterId, planned.currency), let sameParty = recent[key]
+                else { continue }
                 let like = PlannedMatchLike(
                     recipientClusterId: planned.recipientClusterId.map { WireValue.int($0.rawValue) },
                     currency: planned.currency.map { WireValue.string($0) },
                     amount: .string(planned.amount),
                     plannedDate: .string(planned.plannedDate))
-                let candidates = recent.filter { transaction in
+                let candidates = sameParty.filter { transaction in
                     PlannedMatching.matchesTolerance(
                         like,
                         TxMatchLike(
@@ -2143,24 +2170,25 @@ enum PlannedArea {
         // The ±5-day window over the same cluster/currency/sign/day buckets, each candidate
         // kept only within the amount tolerance, as the TypeScript matcher filters before it
         // counts. The batch is this one transaction, so a single match is mutually unambiguous.
+        // One pass over the plans, ended by a second match: two are already ambiguous
+        // (consolidated-95 #84).
+        let keys = Set((-5...5).map { "\(cluster):\(txCurrency):\(txSign):\(txDay + $0)" })
         var matches: [MatchCandidate] = []
-        for offset in stride(from: -5, through: 5, by: 1) {
-            let key = "\(cluster):\(txCurrency):\(txSign):\(txDay + offset)"
-            for planned in active where bucketKey(planned) == key
-                && PlannedMatching.matchesTolerance(
-                    PlannedMatchLike(
-                        recipientClusterId: .number(Double(cluster)),
-                        currency: planned.currency.map { .string($0) },
-                        amount: .string(planned.amount),
-                        plannedDate: .string(planned.plannedDate)),
-                    TxMatchLike(
-                        recipientClusterId: .number(Double(cluster)),
-                        currency: storedCurrency,
-                        amount: storedAmount,
-                        transactionDate: .string(String(txDate.prefix(10)))))
-            {
-                matches.append(planned)
-            }
+        for planned in active where keys.contains(bucketKey(planned))
+            && PlannedMatching.matchesTolerance(
+                PlannedMatchLike(
+                    recipientClusterId: .number(Double(cluster)),
+                    currency: planned.currency.map { .string($0) },
+                    amount: .string(planned.amount),
+                    plannedDate: .string(planned.plannedDate)),
+                TxMatchLike(
+                    recipientClusterId: .number(Double(cluster)),
+                    currency: storedCurrency,
+                    amount: storedAmount,
+                    transactionDate: .string(String(txDate.prefix(10)))))
+        {
+            matches.append(planned)
+            if matches.count > 1 { break }
         }
         guard matches.count == 1 else { return nil }
         let planned = matches[0]

@@ -36,7 +36,7 @@ public enum ResearchChartConfirmation: String, Sendable { case new, share }
     public private(set) var isPreparing = false
     public private(set) var presentationError: String?
     public var presentation: ResearchChartBuilderPresentation? {
-        presentationStamp == projectionSignature ? preparedPresentation : nil
+        presentationStamp == presentationInput() ? preparedPresentation : nil
     }
     public var seriesMeta: [String: ResearchMeta] { snapshots.mapValues(\.meta) }
     public var searchText = "" { didSet { if searchText != oldValue { queueSearch() } } }
@@ -87,7 +87,9 @@ public enum ResearchChartConfirmation: String, Sendable { case new, share }
     @ObservationIgnored private var loadedScope: String?
     @ObservationIgnored private var projectionRevision = UUID()
     @ObservationIgnored private var projectionTask: Task<Void, Never>?
-    private var presentationStamp: String?
+    /// The input `preparedPresentation` was computed from. Compared as a value: the points are
+    /// shared with the snapshots, so an unchanged input compares without reading them.
+    private var presentationStamp: TaxValue?
     private var preparedPresentation: ResearchChartBuilderPresentation?
     @ObservationIgnored private var searchRevision = UUID()
     @ObservationIgnored private var searchTask: Task<Void, Never>?
@@ -695,7 +697,6 @@ public enum ResearchChartConfirmation: String, Sendable { case new, share }
             "oscillatorSeriesId": state.oscillatorSeriesId.map(TaxValue.string) ?? .null,
         ])
     }
-    private var projectionSignature: String { signature(presentationInput()) }
     private func scheduleProjection() {
         projectionTask = Task { [weak self] in
             await Task.yield()
@@ -711,8 +712,7 @@ public enum ResearchChartConfirmation: String, Sendable { case new, share }
             return
         }
         let input = presentationInput()
-        let stamp = signature(input)
-        guard preparedPresentation == nil || presentationStamp != stamp else { return }
+        guard preparedPresentation == nil || presentationStamp != input else { return }
         let revision = UUID()
         projectionRevision = revision
         isPreparing = true
@@ -720,13 +720,13 @@ public enum ResearchChartConfirmation: String, Sendable { case new, share }
         defer { if revision == projectionRevision { isPreparing = false } }
         do {
             let value = try await service.researchPresentation(input)
-            guard revision == projectionRevision, stamp == projectionSignature, isActive, !Task.isCancelled else {
+            guard revision == projectionRevision, input == presentationInput(), isActive, !Task.isCancelled else {
                 return
             }
             preparedPresentation = try .init(raw: value)
-            presentationStamp = stamp
+            presentationStamp = input
         } catch {
-            if revision == projectionRevision, stamp == projectionSignature, isActive {
+            if revision == projectionRevision, input == presentationInput(), isActive {
                 presentationError = error.localizedDescription
             }
         }

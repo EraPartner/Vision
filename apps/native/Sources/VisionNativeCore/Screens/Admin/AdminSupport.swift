@@ -6,6 +6,8 @@ import Observation
 public protocol AdminService: Sendable {
     /// `getDbStats()`.
     func databaseStats() async throws -> OpenAPI.DbStats
+    /// The two database figures of the overview.
+    func databaseSummary() async throws -> AdminDatabaseSummary
     /// `getProviderHealth()`: the rows of the `{items, total}` body.
     func providerHealth() async throws -> [OpenAPI.ProviderHealth]
     /// `probeProvider(provider)`.
@@ -14,6 +16,24 @@ public protocol AdminService: Sendable {
     func requestMetrics() async throws -> [OpenAPI.RouteMetric]
     /// `getEndpointManifest()`: the rows of the `{items, total}` body.
     func endpointManifest() async throws -> [OpenAPI.EndpointEntry]
+}
+
+/// What the overview shows of the database: its size on disk and its number of tables.
+public struct AdminDatabaseSummary: Equatable, Sendable {
+    public let size: String?
+    public let tableCount: Int
+
+    public init(size: String?, tableCount: Int) {
+        self.size = size
+        self.tableCount = tableCount
+    }
+}
+
+extension AdminService {
+    public func databaseSummary() async throws -> AdminDatabaseSummary {
+        let stats = try await databaseStats()
+        return AdminDatabaseSummary(size: stats.dbSize, tableCount: stats.tables.count)
+    }
 }
 
 extension APIClient: AdminService {

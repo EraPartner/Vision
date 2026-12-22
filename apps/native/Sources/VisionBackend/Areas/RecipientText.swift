@@ -43,11 +43,12 @@ enum RecipientText {
     // MARK: - Unicode ILIKE
 
     /// Code points grouped by their lower-case form (`caseGroups`), the three sigmas as one
-    /// letter.
+    /// letter. Only the blocks below hold letters with a case (a test checks the whole range), so
+    /// the first search does not visit the other million code points.
+    static let casedBlocks: [ClosedRange<UInt32>] = [0x0000...0x2FFF, 0xA000...0xABFF, 0xFB00...0xFFFF, 0x1_0000...0x1_FFFF]
     static let caseGroups: [String: [String]] = {
         var groups: [String: [String]] = [:]
-        for value in UInt32(0)...0x10FFFF {
-            if (0xD800...0xDFFF).contains(value) { continue }
+        for value in casedBlocks.joined() {
             guard let scalar = Unicode.Scalar(value) else { continue }
             let character = String(scalar)
             let lower = scalar.properties.lowercaseMapping

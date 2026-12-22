@@ -63,9 +63,9 @@ public enum JSONValue: Sendable, Equatable, Codable {
         self = try JSONValue.parse(try JSONEncoder().encode(value))
     }
 
-    /// Decodes this JSON value into a `Decodable` type.
+    /// Decodes this JSON value into a `Decodable` type, without going through JSON text.
     public func decode<T: Decodable>(_ type: T.Type) throws -> T {
-        try JSONDecoder().decode(type, from: try JSONEncoder().encode(self))
+        try JSONValueDecoder.decode(type, from: self)
     }
 
     /// `value?.field`: the field of an object, `nil` for anything else.

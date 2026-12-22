@@ -222,16 +222,19 @@ enum PricesArea {
     }
 
     struct Resolved: Sendable {
-        var entries: [ResolvedEntry] = []
+        private(set) var entries: [ResolvedEntry] = []
+        /// Each investment's place in `entries` (consolidated-95 #79).
+        private var places: [Int: Int] = [:]  // lint:allow raw-id as above
 
+        /// The first price of an investment stays.
         mutating func set(_ id: Int, price: Double, source: String) {  // lint:allow raw-id as above
-            if !entries.contains(where: { $0.id == id }) {
-                entries.append(ResolvedEntry(id: id, price: price, source: source))
-            }
+            guard places[id] == nil else { return }
+            places[id] = entries.count
+            entries.append(ResolvedEntry(id: id, price: price, source: source))
         }
 
         subscript(_ id: Int) -> ResolvedEntry? {  // lint:allow raw-id as above
-            entries.first { $0.id == id }
+            places[id].map { entries[$0] }
         }
     }
 
@@ -686,13 +689,11 @@ enum PricesArea {
             return filter(cached, from: from, to: to)
         }
 
-        let stale = try PriceHistory.needsRefresh(
-            PriceHistory.wirePoints(cached), from: from.map(WireValue.number), to: to.map(WireValue.number))
+        let stale = PriceHistory.needsRefresh(normalized: cached, from: from, to: to)
         if !force && !stale {
             if provider == "kinesis" {  // lint:allow string-literal-compare the recorded provider name, from the investment column
                 let sanitized = PriceProviders.sanitizingKinesisSpikes(cached)
-                let changed = PriceHistory.changedPrices(
-                    PriceHistory.wirePoints(cached), PriceHistory.wirePoints(sanitized))
+                let changed = PriceHistory.changedPrices(cached, sanitized)
                 if changed > 0 {
                     _ = try? await database.run { session in
                         try storePoints(session, investment.id, sanitized, "kinesis")
@@ -998,21 +999,41 @@ enum PricesArea {
         return try PriceHistory.normalize(points)
     }
 
+    /// Whether the rows stored on the days of `points` are as many as the points and all carry
+    /// `source`: re-saving unchanged points would then rewrite nothing (consolidated-95 #37).
+    static func isStored(
+        _ session: BackendSession, _ id: Int, _ points: [PricePoint], source: String  // lint:allow raw-id as above
+    ) throws -> Bool {
+        guard let first = points.first, let last = points.last,
+            let firstDay = try PriceHistory.dateOnly(first.timestampMs),
+            let lastDay = try PriceHistory.dateOnly(last.timestampMs)
+        else { return false }
+        let row = try session.rows(
+            """
+            SELECT count(*) AS stored, count(*) FILTER (WHERE source IS ?) AS from_source \
+            FROM asset_price_history WHERE investment_id = ? AND price_date BETWEEN ? AND ?
+            """,
+            [.text(source), .integer(Int64(id)), .text(firstDay), .text(lastDay)]).first
+        return try row?.int64("stored") == Int64(points.count) && row?.int64("from_source") == Int64(points.count)
+    }
+
     /// `loadLatestHistoricalPointByInvestmentIds`: the newest persisted point per investment.
     static func latestStoredPoints(  // lint:allow raw-id as above
         _ session: BackendSession, _ ids: [Int]
     ) throws -> [Int: (timestampMs: Double, price: Double?)] {
-        var unique: [Int] = []  // lint:allow raw-id as above
-        for id in ids where !unique.contains(id) { unique.append(id) }
+        let unique = Set(ids).sorted()  // lint:allow raw-id as above
         guard !unique.isEmpty else { return [:] }
         let idsJSON = "[\(unique.map(String.init).joined(separator: ","))]"
+        // One step into the unique (investment_id, price_date) index per investment, instead of
+        // ranking its whole history (consolidated-95 #78).
         let rows = try session.rows(
             """
-            SELECT investment_id, price_date, close_price FROM \
-            (SELECT investment_id, price_date, close_price, \
-             row_number() OVER (PARTITION BY investment_id ORDER BY price_date DESC) AS rn \
-             FROM asset_price_history WHERE investment_id IN (SELECT value FROM json_each(?))) \
-            WHERE rn = 1 ORDER BY investment_id
+            SELECT aph.investment_id, aph.price_date, aph.close_price \
+            FROM json_each(?) AS wanted \
+            JOIN asset_price_history AS aph ON aph.rowid = \
+              (SELECT newest.rowid FROM asset_price_history AS newest \
+               WHERE newest.investment_id = wanted.value \
+               ORDER BY newest.price_date DESC LIMIT 1)
             """,
             [.text(idsJSON)])
         var latest: [Int: (timestampMs: Double, price: Double?)] = [:]  // lint:allow raw-id as above
@@ -1053,14 +1074,5 @@ enum PricesArea {
                OR asset_price_history.source IS NOT excluded.source
             """,
             [.integer(Int64(id)), .text(sourceText), .text("[\(rowsJSON)]")])
-    }
-}
-
-extension PriceHistory {
-    /// The `PricePoint[]` a caller passes to a WireValue-taking helper of the pure core.
-    static func wirePoints(_ points: [PricePoint]) -> WireValue {
-        .array(points.map { point in
-            .object(WireObject([("timestampMs", .number(point.timestampMs)), ("price", .number(point.price))]))
-        })
     }
 }

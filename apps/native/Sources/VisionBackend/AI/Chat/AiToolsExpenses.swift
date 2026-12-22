@@ -433,19 +433,21 @@ enum AiToolsExpenses {
             let rows = try AiToolSupport.fetchTransactionsInRange(
                 context.cache, session, from: from, to: to, limit: AiToolSupport.maxRows)
 
-            var withAbs: [(row: WireValue, abs: Double)] = []
+            // Ranked first: only the rows returned are shaped (consolidated-95 #68).
+            var withAbs: [(row: TransactionRow, abs: Double)] = []
             for row in rows {
                 let amount = AiToolSupport.dec(row.amount)
                 let keep =
                     direction == "expense" ? amount.lt(.zero) : direction == "income" ? amount.gt(.zero) : true  // lint:allow string-literal-compare the tool direction literals
                 guard keep else { continue }
-                withAbs.append((AiToolSupport.shapeTransaction(row), amount.abs.toNumber))
+                withAbs.append((row, amount.abs.toNumber))
             }
             withAbs.sort { $0.abs > $1.abs }
 
             return .object(WireObject([
                 ("ok", .bool(true)),
-                ("data", .array(Array(withAbs.prefix(topN).map(\.row).prefix(maxRows(context))))),
+                ("data", .array(
+                    withAbs.prefix(topN).prefix(maxRows(context)).map { AiToolSupport.shapeTransaction($0.row) })),
                 ("meta", .object(WireObject([
                     ("from", .string(from)),
                     ("to", .string(to)),

@@ -260,12 +260,14 @@ public final class TransactionAttachmentsModel {
     public private(set) var downloadingId: AttachmentID?
     /// The local copy Quick Look shows.
     public private(set) var previewURL: URL?
-    /// Image bytes for the thumbnails, by attachment id.
+    /// Small image bytes for the thumbnails, by attachment id.
     public private(set) var thumbnails: [AttachmentID: Data] = [:]
 
     @ObservationIgnored private let service: any TransactionAttachmentsService
     @ObservationIgnored private let save: @MainActor (Data, String) async throws -> Bool
     @ObservationIgnored private var inFlight: Task<Void, Never>?
+    /// The copies Quick Look has shown, with what they looked like when written.
+    @ObservationIgnored private var previewCopies: [AttachmentID: PreviewCopy] = [:]
 
     init(
         transactionId: TransactionID, service: any TransactionAttachmentsService,
@@ -334,17 +336,46 @@ public final class TransactionAttachmentsModel {
         }
     }
 
-    /// The thumbnail bytes of an image attachment, fetched once.
-    public func loadThumbnail(_ attachment: OpenAPI.Attachment) async {
-        guard Self.isImage(attachment), thumbnails[attachment.id] == nil else { return }
-        if let data = try? await service.downloadAttachment(id: attachment.id) {
-            thumbnails[attachment.id] = data
+    /// The thumbnail bytes of the image attachments, each fetched once and one after the
+    /// other. `shrink` makes the small copy that is kept, so the originals (up to 10 MiB each)
+    /// are released at once; without one the original stays.
+    public func loadThumbnails(shrink: @Sendable (Data) async -> Data?) async {
+        for attachment in items ?? [] where Self.isImage(attachment) && thumbnails[attachment.id] == nil {
+            guard !Task.isCancelled else { return }
+            guard let data = try? await service.downloadAttachment(id: attachment.id) else { continue }
+            thumbnails[attachment.id] = await shrink(data) ?? data
+        }
+    }
+
+    private struct PreviewCopy {
+        let url: URL
+        let size: Int
+        let modified: Date
+
+        init?(_ url: URL) {
+            guard let attributes = try? FileManager.default.attributesOfItem(atPath: url.path),
+                let size = (attributes[.size] as? NSNumber)?.intValue,
+                let modified = attributes[.modificationDate] as? Date
+            else { return nil }
+            self.url = url
+            self.size = size
+            self.modified = modified
+        }
+
+        /// The file is still the one this copy was made from: not removed, not edited.
+        var isUnchanged: Bool {
+            guard let now = PreviewCopy(url) else { return false }
+            return now.size == size && now.modified == modified
         }
     }
 
     /// The file name or thumbnail: Quick Look over a copy in the temporary folder (the web
     /// opens the download URL in a new tab).
     public func preview(_ attachment: OpenAPI.Attachment) async {
+        if let copy = previewCopies[attachment.id], copy.isUnchanged {
+            previewURL = copy.url
+            return
+        }
         guard let data = try? await service.downloadAttachment(id: attachment.id) else { return }
         let folder = FileManager.default.temporaryDirectory
             .appendingPathComponent("VisionAttachments", isDirectory: true)
@@ -353,6 +384,7 @@ public final class TransactionAttachmentsModel {
             try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
             let file = folder.appendingPathComponent(Self.safeName(attachment.filename))
             try data.write(to: file, options: .atomic)
+            previewCopies[attachment.id] = PreviewCopy(file)
             previewURL = file
         } catch {
             previewURL = nil

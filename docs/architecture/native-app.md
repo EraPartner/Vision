@@ -3,7 +3,7 @@ title: Vision Native App Architecture
 type: architecture-doc
 status: active
 date: 2026-12-22
-updated: 2026-12-20
+updated: 2026-12-22
 tags:
   [
     architecture,
@@ -432,7 +432,7 @@ interchangeable:
 
 | Piece          | Implementation                                                                                                   |
 | -------------- | ---------------------------------------------------------------------------------------------------------------- |
-| Zip            | `ZipArchive.swift`: streaming writer and reader, deflate through the Compression framework, zip64, CRC-32 checks |
+| Zip            | `ZipArchive.swift`: streaming writer and reader, deflate through the Compression framework (JPEG, PNG, WebP and HEIC files are stored), zip64, CRC-32 checks |
 | v2 encryption  | `VISIONBAK2`, 16-byte salt, 12-byte nonce, AES-256-GCM, 16-byte tag; key `scrypt(N=2^15, r=8, p=1)`              |
 | v1 decryption  | `VISIONBAK1`, 16-byte IV, AES-256-CBC; key `scrypt(N=2^14, r=8, p=1)` with the salt `vision-backup-v1`           |
 | Bare databases | `.sqlite3` and `.enc` (`VISIONENC2`) restore as database-only backups; `VISIONENC1` is refused by name           |
@@ -749,7 +749,8 @@ attachment, onboarding and payee/category uploads take the typed file and setup 
 frozen wire codec the parity corpus replays.
 Since phase 4 ([[docs/adr/278-typed-destination-navigation]]) the API inspector and its
 transport wrapper are gone. Every `Backend*Service` that runs on the database goes through one
-shared helper (`BackendDatabaseService.call`). The helper maps area failures to `DomainError`
+shared helper (`BackendDatabaseService.call`, or `read` for the long screen reads that stop when
+their load is cancelled). The helper maps area failures to `DomainError`
 and records the call in `ServiceCallLog` by service and calling method. `APIClient` records each
 generated operation by its operation id. The admin-mode "Calls" overlay
 (`ServiceCallLogModel`) shows the log; the topbar's refresh cue reads it in every mode. No
@@ -907,7 +908,9 @@ contract they serve).
 `BackendDatabase` is one actor over one writer connection, opened lazily after the runtime
 resumes it: the in-process migration runner applies pending migrations at start, and the ledger
 check refuses the file until then. `NativeRuntime` suspends it whenever the file must be idle
-(migration, snapshot, restore, database switch, quit), so no second writer holds the file. A debug build pointed at another backend has no database file, and
+(migration, snapshot, restore, database switch, quit), so no second writer holds the file. The
+actor runs on its own serial queue, because SQLite blocks its thread. `run` ignores cancellation;
+`read` stops a cancelled body with a `CancellationError`, until the body's first write. A debug build pointed at another backend has no database file, and
 its ported operations go to that backend. Bun keeps no cache over `tags` or `user_settings`; the
 2-second filtered transaction count cache joins `tags` but the TypeScript tag writes do not clear it
 either. Bun's latest-rate and historical-rate-index caches compare `externalWriteVersion()` (the
@@ -2059,8 +2062,8 @@ number beyond 1e±5000 is refused as exceeding the numeric limits; a type mappin
 name of `Object.prototype` (`constructor`, `toString`) is an unknown transaction type.
 
 `VisionBackend/Workbook/` holds the XLSX reader of `packages/shared-utils/src/xlsx` (`XLSXWorkbook`
-over the XML event parser `XLSXMarkup`), a raw DEFLATE decoder and SHA-256 in plain Swift
-(`RawInflate`, `SHA256Digest`), and the workbook checks of `portfolioUpload.ts`
+over the XML event parser `XLSXMarkup`), a raw DEFLATE decoder in plain Swift (`RawInflate`), SHA-256
+through CryptoKit (`SHA256Digest`), and the workbook checks of `portfolioUpload.ts`
 (`PortfolioUpload.assertBounded`, `PortfolioUpload.workbook`). `SaxoWorkbook.swift` reads the
 detailed Saxo XLSX export, and `IbkrFundingHistory` turns the sheets of an IBKR funding workbook into
 rows. The TypeScript reads that funding workbook with SheetJS; `StatementWorkbook` replaces it, over
@@ -3312,8 +3315,17 @@ counterpart:
   the 30 s mark from the input clock instead of polling; in-app input resumes motion at once and
   leaves the away state to the minute poll. Thermal `.fair` halves the aurora and drift rates.
   The shader source is the resource `Resources/Shaders/Aurora.metal`, compiled asynchronously
-  (precompiled only with `VISION_PRECOMPILE_METAL=1`); its drawables are released after a minute
-  out of sight.
+  unless the build compiled it into the app: `install-native.sh` sets `VISION_PRECOMPILE_METAL=1`
+  for Release builds on a Mac with Xcode's Metal Toolchain. Its drawables are released after a
+  minute out of sight. The noise values of the grid points a frame reads are worked out once by a
+  compute kernel (`AuroraLattice`) and again only when the drift leaves the grid.
+- **Ticker.** The portfolio tape is one layer that Core Animation slides (`TickerStrip`); while it
+  holds, the view stands at the held place. VoiceOver and Switch Control get the SwiftUI timeline,
+  because they follow view frames.
+- **Long admin tables.** `VisionLongTable` builds only the visible rows of a table of more than 60
+  rows. Column widths come from the header and a few rows with the widest cells.
+- **Printing.** A table of more than 120 rows builds the row views of the page being printed and
+  drops them with the next page; the page breaks are measured first.
 - **Memory.** The transactions ledger lets its loaded rows go 2 minutes after the page is left
   (`QUERY_GC_TIME_MS.LARGE_LIST`); coming back later shows the loading state. Statistics lets its
   snapshots and flow go 10 minutes after the page is left (`StatisticsModel.releaseAfter`).

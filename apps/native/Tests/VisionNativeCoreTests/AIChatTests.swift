@@ -25,6 +25,22 @@ struct AIChatTests {
         store.selectedID = nil
         #expect(store.details.isEmpty)
     }
+    /// List-74 #36: a finished turn adds its message to the stored size, and the sum is exact.
+    @Test func theDetailSizeGrowsWithItsMessages() async throws {
+        let service = ChatFixtureService()
+        let store = AIChatStreamStore(service: service)
+        store.cache(try chatDetail("a"))
+        let sending = Task { await store.send(.init(conversationID: "a", message: "question")) }
+        await service.waitForStream("a")
+        try await service.push("a", event: "user_message", raw: .object(["message": chatMessage("u", role: "user", content: "caf\u{E9} \"q\"")]))
+        try await service.push("a", event: "complete", raw: chatComplete("a", assistant: "answer"))
+        await waitUntil { !store.snapshot(id: "a").isStreaming }
+        await service.finish("a")
+        await sending.value
+        let detail = try #require(store.details["a"])
+        #expect(!detail.messages.isEmpty)
+        #expect(try store.detailBytes["a"] == APIBody.encode(detail).count)
+    }
     @Test func messagesKeepUnknownToolMetadataDecimalsNullsAndLiteralWhitespace() throws {
         let raw: TaxValue = .object([
             "id": .string("tool"), "role": .string("tool"), "content": .string("  literal\n**text**  "),

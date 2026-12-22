@@ -146,24 +146,13 @@ enum AppleFoundationModel {
 
     /// `runHelper` (non-streaming): the helper's stdout with its exit-code status. The
     /// in-process transport answers whole bodies, so the streamed shape is served the same
-    /// way and the helper's NDJSON is parsed by the stream reader from the complete answer.
+    /// way and the helper's NDJSON is parsed by the stream reader from the complete answer. The
+    /// helper stays for the next turn (`AppleHelperPool`).
     static func runHelper(
         _ helper: String, _ body: WireObject
     ) throws -> (status: Int, body: String) {
-        let process = Process()
-        process.executableURL = URL(fileURLWithPath: helper)
-        let input = Pipe()
-        let output = Pipe()
-        process.standardInput = input
-        process.standardOutput = output
-        process.standardError = nil
-        try process.run()
-        let fitted = fit(body)
-        input.fileHandleForWriting.write(Data(fitted.jsonText.utf8))
-        input.fileHandleForWriting.closeFile()
-        let data = output.fileHandleForReading.readDataToEndOfFile()
-        process.waitUntilExit()
-        return (process.terminationStatus == 0 ? 200 : 500, String(decoding: data, as: UTF8.self))
+        let reply = try AppleHelperPool.shared.answer(path: helper, request: fit(body).jsonText)
+        return (reply.code == 0 ? 200 : 500, reply.body)
     }
 
     /// `withAppleFoundation`'s `/api/chat` branch: the helper answer when the model is the

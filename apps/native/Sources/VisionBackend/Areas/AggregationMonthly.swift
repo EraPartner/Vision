@@ -216,6 +216,9 @@ extension AggregationsArea {
           LEFT JOIN recipients r ON t.recipient_id = r.id
           LEFT JOIN recipients pr ON r.primary_recipient_id = pr.id
           WHERE t.is_active = 1
+          -- Only the listed months are read below (consolidated-95 #45).
+          AND t.date >= (SELECT first_month FROM bounds)
+          AND t.date < (SELECT add_months(last_month, 1) FROM bounds)
           \(includeTransfers ? "" : "AND t.is_transfer = 0")
           \(excl.whereClause)
           \(transactionFilters)
@@ -529,7 +532,7 @@ extension AggregationsArea {
         }
         var dailyData: [WireValue] = []
         var totalCurrentSpending = PrecisionDecimal.zero
-        for date in dayOrder.sorted(by: { Array($0.utf16).lexicographicallyPrecedes(Array($1.utf16)) }) {
+        for date in dayOrder.sorted(by: { $0.utf16.lexicographicallyPrecedes($1.utf16) }) {
             let day = dailyMap[date] ?? (0, 0)
             let spending = try roundMoney(day.spending)
             let income = try roundMoney(day.income)

@@ -9,6 +9,9 @@ package enum JavaScriptNumberText {
         if number.isNaN { return "NaN" }
         if number.isInfinite { return number < 0 ? "-Infinity" : "Infinity" }
         if number == 0 { return "0" }
+        // A safe integer's text is its digits; most numbers written are ids and counts
+        // (consolidated-95 #29).
+        if abs(number) <= 9_007_199_254_740_991, number.rounded(.towardZero) == number { return String(Int64(number)) }
         // Swift's description is also the shortest round-trip form: "123.45", "1.5e-07", "1e+20".
         let text = String(describing: number.magnitude)
         let parts = text.split(separator: "e", maxSplits: 1)

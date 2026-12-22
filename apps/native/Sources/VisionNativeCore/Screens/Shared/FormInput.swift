@@ -204,19 +204,24 @@ public enum AppDateInput {
         return .set(parsed)
     }
 
+    private static let slashDate = try? NSRegularExpression(pattern: "^(\\d{2})/(\\d{2})/(\\d{4})$")
+    private static let isoDate = try? NSRegularExpression(pattern: "^(\\d{4})-(\\d{2})-(\\d{2})$")
+    private static let dotDate = try? NSRegularExpression(pattern: "^(\\d{2})\\.(\\d{2})\\.(\\d{4})$")
+    private static let dashDate = try? NSRegularExpression(pattern: "^(\\d{2})-(\\d{2})-(\\d{4})$")
+
     public static func parse(_ input: String, format: AppDateFormat) -> PlannedDay? {
         let text = input.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !text.isEmpty else { return nil }
-        let pattern: String
+        let regex: NSRegularExpression?
         let order: (year: Int, month: Int, day: Int)
         switch format {
-        case .dayMonthYearSlash: pattern = "^(\\d{2})/(\\d{2})/(\\d{4})$"; order = (3, 2, 1)
-        case .monthDayYearSlash: pattern = "^(\\d{2})/(\\d{2})/(\\d{4})$"; order = (3, 1, 2)
-        case .isoDate: pattern = "^(\\d{4})-(\\d{2})-(\\d{2})$"; order = (1, 2, 3)
-        case .dayMonthYearDot: pattern = "^(\\d{2})\\.(\\d{2})\\.(\\d{4})$"; order = (3, 2, 1)
-        case .dayMonthYearDash: pattern = "^(\\d{2})-(\\d{2})-(\\d{4})$"; order = (3, 2, 1)
+        case .dayMonthYearSlash: regex = slashDate; order = (3, 2, 1)
+        case .monthDayYearSlash: regex = slashDate; order = (3, 1, 2)
+        case .isoDate: regex = isoDate; order = (1, 2, 3)
+        case .dayMonthYearDot: regex = dotDate; order = (3, 2, 1)
+        case .dayMonthYearDash: regex = dashDate; order = (3, 2, 1)
         }
-        guard let regex = try? NSRegularExpression(pattern: pattern),
+        guard let regex,
             let match = regex.firstMatch(in: text, range: NSRange(text.startIndex..., in: text)),
             match.numberOfRanges == 4
         else { return nil }

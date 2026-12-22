@@ -87,8 +87,30 @@ enum PriceHistory {
         }.compactMap { byDate[$0.element] }
     }
 
+    /// The same rule over typed points. A series that already has one valid price per day, in
+    /// date order (every stored series, consolidated-95 #36), only moves to noon.
     static func normalize(_ points: [PricePoint]) throws -> [PricePoint] {
-        try normalize(.array(points.map { .object(WireObject([("timestampMs", .number($0.timestampMs)), ("price", .number($0.price))])) }))
+        if let ordered = normalizedInOrder(points) { return ordered }
+        return try normalize(.array(points.map { .object(WireObject([("timestampMs", .number($0.timestampMs)), ("price", .number($0.price))])) }))
+    }
+
+    /// The first and last milliseconds of the years `dateOnly` writes as a full day.
+    private static let fourDigitYears = -62_167_219_200_000.0...253_402_300_799_999.0
+
+    /// `points` at noon of their days when each is valid and on a later day than the one
+    /// before; nil when the full rule has to decide.
+    private static func normalizedInOrder(_ points: [PricePoint]) -> [PricePoint]? {
+        var normalized: [PricePoint] = []
+        normalized.reserveCapacity(points.count)
+        var previous = -Double.infinity
+        for point in points {
+            guard fourDigitYears.contains(point.timestampMs), isValid(point.price) else { return nil }
+            let day = (point.timestampMs.rounded(.towardZero) / dayMs).rounded(.down)
+            guard day > previous else { return nil }
+            previous = day
+            normalized.append(PricePoint(timestampMs: day * dayMs + 12 * 3_600_000, price: point.price))
+        }
+        return normalized
     }
 
     /// A bound as the TypeScript reads it: `Number(value)` when finite.
@@ -108,12 +130,16 @@ enum PriceHistory {
     /// `needsHistoryRefresh(points, { fromMs, toMs })`: no usable points, or the series starts
     /// more than a day after the window or ends more than a day before it.
     static func needsRefresh(_ points: WireValue?, from: WireValue? = nil, to: WireValue? = nil) throws -> Bool {
-        let normalized = try normalize(points)
+        needsRefresh(normalized: try normalize(points), from: bound(from), to: bound(to))
+    }
+
+    /// The same test over points `normalize` has already answered.
+    static func needsRefresh(normalized: [PricePoint], from: Double?, to: Double?) -> Bool {
         guard let first = normalized.first?.timestampMs, let last = normalized.last?.timestampMs, first.isFinite,
             last.isFinite
         else { return true }
-        if let from = bound(from), first > from + dayMs { return true }
-        if let to = bound(to), last < to - dayMs { return true }
+        if let from, from.isFinite, first > from + dayMs { return true }
+        if let to, to.isFinite, last < to - dayMs { return true }
         return false
     }
 
@@ -127,6 +153,13 @@ enum PriceHistory {
             else { return false }
             return abs(a - b) > 1e-9
         }.count
+    }
+
+    /// The same count over typed points.
+    static func changedPrices(_ before: [PricePoint], _ after: [PricePoint]) -> Int {
+        zip(before, after).count { old, new in
+            isValid(old.price) && isValid(new.price) && abs(old.price - new.price) > 1e-9
+        }
     }
 }
 

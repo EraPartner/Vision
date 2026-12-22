@@ -202,11 +202,8 @@ public enum ResearchPresentation {
             if let last = entry.rebased.last { object["lastTime"] = num(last.time) }
             return .object(object)
         }
-        let matrix: [TaxValue] = perSymbol.enumerated().map { i, a in
-            .array(
-                perSymbol.enumerated().map { j, b in
-                    i == j ? .number(1) : num(ResearchMath.pearsonOnTime(a.returns, b.returns))
-                })
+        let matrix: [TaxValue] = ResearchMath.correlationMatrix(perSymbol.map(\.returns)).map { row in
+            .array(row.map(num))
         }
         return .object([
             "rows": .array(rows), "stats": .array(stats),
@@ -670,17 +667,32 @@ enum ResearchMath {
         return SymbolStats(symbol: symbol, totalReturn: totalReturn, volatility: volatility, maxDrawdown: maxDrawdown)
     }
 
+    /// Every pair's correlation, 1 on the diagonal. A pair is worked out once: the series are in
+    /// time order, so both argument orders add the same terms in the same order (list-74 #66).
+    static func correlationMatrix(_ returns: [OrderedSeries]) -> [[Double?]] {
+        let days = returns.map(byDay)
+        var matrix = [[Double?]](repeating: [Double?](repeating: 1, count: returns.count), count: returns.count)
+        for i in returns.indices {
+            for j in returns.indices where j > i {
+                let value: Double?
+                if let a = days[i], let b = days[j] { value = pearson(a, b) } else { value = pearson(returns[i], returns[j]) }
+                matrix[i][j] = value
+                matrix[j][i] = value
+            }
+        }
+        return matrix
+    }
+
     /// Pearson correlation of two return series on their shared timestamps; nil below two pairs
     /// or without variance on either side.
     static func pearsonOnTime(_ a: OrderedSeries, _ b: OrderedSeries) -> Double? {
         // Daily series pair by trading day, so two markets that stamp the same day at different
         // hours still line up (Astra report 1, finding 56); intraday series pair by timestamp.
-        var a = a
-        var b = b
-        if let dayA = byDay(a), let dayB = byDay(b) {
-            a = dayA
-            b = dayB
-        }
+        if let dayA = byDay(a), let dayB = byDay(b) { return pearson(dayA, dayB) }
+        return pearson(a, b)
+    }
+
+    private static func pearson(_ a: OrderedSeries, _ b: OrderedSeries) -> Double? {
         var pairs: [(Double, Double)] = []
         for key in a.keys {
             if let x = a.values[key], let y = b.values[key] { pairs.append((x, y)) }
@@ -766,16 +778,73 @@ enum ResearchMath {
         var upper = [Double?](repeating: nil, count: values.count)
         var lower = [Double?](repeating: nil, count: values.count)
         if period >= 1 {
+            var window = RollingSquares(values, period: period)
             for index in (period - 1)..<max(values.count, period - 1) {
                 guard let mid = middle[index] else { continue }
-                var squares = 0.0
-                for j in (index - period + 1)...index { squares += (values[j] - mid) * (values[j] - mid) }
+                let squares = window.squares(endingAt: index, around: mid)
                 let deviation = (squares / Double(period)).squareRoot()
                 upper[index] = mid + mult * deviation
                 lower[index] = mid - mult * deviation
             }
         }
         return (middle, upper, lower)
+    }
+
+    /// The sum of squared distances to a middle value over a moving window, without reading the
+    /// whole window at every step (list-74 #67).
+    ///
+    /// Sums of `value - reference` and its square follow the window. The reference is a value of the
+    /// window, so a nearly constant series keeps its small distances. The window is read again when
+    /// `period` steps have passed, and when most of the sum has left it (after a jump), because the
+    /// rounding of a large sum would then show in a small one.
+    private struct RollingSquares {
+        private let values: [Double]
+        private let period: Int
+        private var reference = 0.0
+        private var sum = 0.0
+        private var squares = 0.0
+        /// The largest `squares` since the window was last read whole.
+        private var peak = 0.0
+        private var end: Int?
+        private var steps = 0
+
+        init(_ values: [Double], period: Int) {
+            self.values = values
+            self.period = period
+        }
+
+        /// The window that ends at `index` holds finite values only (its average exists).
+        mutating func squares(endingAt index: Int, around middle: Double) -> Double {
+            if let end, end == index - 1, steps < period {
+                let entering = values[index] - reference
+                let leaving = values[index - period] - reference
+                sum += entering - leaving
+                squares += entering * entering - leaving * leaving
+                peak = max(peak, squares, entering * entering, leaving * leaving)
+                steps += 1
+            } else {
+                readWindow(endingAt: index)
+            }
+            end = index
+            let shift = middle - reference
+            let total = squares - 2 * shift * sum + Double(period) * shift * shift
+            // Too little is left of the largest sum to trust the difference.
+            guard total <= peak * 1e-6 else { return total }
+            if steps > 0 { readWindow(endingAt: index) }
+            return values[(index - period + 1)...index].reduce(0) { $0 + ($1 - middle) * ($1 - middle) }
+        }
+
+        private mutating func readWindow(endingAt index: Int) {
+            reference = values[index]
+            sum = 0
+            squares = 0
+            for value in values[(index - period + 1)...index] {
+                sum += value - reference
+                squares += (value - reference) * (value - reference)
+            }
+            peak = squares
+            steps = 0
+        }
     }
 
     /// Wilder's Relative Strength Index (0-100).

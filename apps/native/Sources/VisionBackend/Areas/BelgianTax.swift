@@ -163,7 +163,7 @@ enum BelgianTaxArea {
         let endDate = dateBound(
             AggregationsArea.queryValues(request, "end_date"), "end_date", issues: &issues)
         if let startDate, let endDate,
-            Array(endDate.utf16).lexicographicallyPrecedes(Array(startDate.utf16))
+            endDate.utf16.lexicographicallyPrecedes(startDate.utf16)
         {
             issues.append("start_date must not be after end_date")
         }
@@ -244,18 +244,27 @@ enum BelgianTaxArea {
         return object
     }
 
+    typealias Settings = (settings: WireObject, expected: WireObject)
+
+    /// The portfolio tax page's stored adjustments and classifications.
+    private static let portfolioSettingKeys = ["portfolio_tax_adjustments_v1", "portfolio_tax_classifications_v1"]
+
     /// `settingsRepository.getAllWithBaselines`: the settings and their CAS baselines from
-    /// one read, exactly as `GET /api/settings?with_baselines=true` answers them.
-    static func settingsWithBaselines(_ session: BackendSession) throws -> (settings: WireObject, expected: WireObject) {
-        guard let outer = try SettingsArea.list(session, withBaselines: true).objectValue,
+    /// one read, exactly as `GET /api/settings?with_baselines=true` answers them, for the keys
+    /// the tax reads use.
+    static func settingsWithBaselines(_ session: BackendSession) throws -> Settings {
+        let keys = HouseholdTaxSettings.overviewKeys + portfolioSettingKeys
+        guard let outer = try SettingsArea.list(session, withBaselines: true, keys: keys).objectValue,
             let settings = outer["settings"]?.objectValue, let expected = outer["expected"]?.objectValue
         else { throw BelgianTaxError.malformed("settings") }
         return (settings, expected)
     }
 
     /// `getTaxOverview`: `buildTaxOverview` over the stored settings.
-    static func taxOverview(_ session: BackendSession, year: Int?) throws -> JSONValue {
-        let (settings, expected) = try settingsWithBaselines(session)
+    static func taxOverview(
+        _ session: BackendSession, year: Int?, stored: Settings? = nil
+    ) throws -> JSONValue {
+        let (settings, expected) = try stored ?? settingsWithBaselines(session)
         return try HouseholdTaxSettings.overview(
             // lint:allow double-money a tax year, the engine's JavaScript number
             settings: settings, expected: expected, requestedYear: year.map(Double.init)
@@ -314,7 +323,10 @@ enum BelgianTaxArea {
 
         let overviewObject = try Self.toWireObject(taxOverview(session, year: options.year))
         let monthly = try AggregationsArea.monthlySummaryData(session, request: request).data
-        let pivot = try AggregationsArea.categoryPivotData(session, request: request)
+        // Without income sources the dashboard reads nothing from the pivot (consolidated-95 #90).
+        let pivot =
+            try BelgianTaxDashboard.readsPivot(overview: overviewObject)
+            ? AggregationsArea.categoryPivotData(session, request: request) : WireObject()
 
         // One pseudo-investment over every portfolio transaction (`getRowsForPortfolioMath`
         // with `activeInvestmentsOnly: false`), restated at its own date's rate.
@@ -410,15 +422,28 @@ enum BelgianTaxArea {
         _ session: BackendSession, year: Int?, currency: String
     ) throws -> JSONValue {
         let target = AccountsArea.storedCurrencyCode(currency)
-        let overviewObject = try Self.toWireObject(taxOverview(session, year: year))
+        let stored = try settingsWithBaselines(session)
+        let overviewObject = try Self.toWireObject(taxOverview(session, year: year, stored: stored))
         let overviewYear = Int(overviewObject["year"]?.wireNumber ?? 0)
 
         // `getPortfolioSummary(target, { activeInvestmentsOnly: false, throughDate })` twice:
         // the tax year's realized gain is the lifetime figure through its end minus the one
         // through the previous year's end (ADR-240).
+        // The replays share one read of the rows (consolidated-95 #4).
+        let inputs = try PortfolioSummaryResponse.inputs(
+            session, target: target, activeInvestmentsOnly: false, cutoff: nil)
+        // Two dates that take the same rows replay to the same figures.
+        let dates = inputs.txnRows.map { String($0.date.prefix(10)) }
+        var replays: [Int: PortfolioSummaryResponse.Result] = [:]
         func summary(through: String?) throws -> PortfolioSummaryResponse.Result {
-            try PortfolioSummaryResponse.build(
-                session, target: target, activeInvestmentsOnly: false, throughDate: through)
+            let cutoff = through ?? session.today()
+            let taken = dates.count { $0 <= cutoff }
+            if let replay = replays[taken] { return replay }
+            let replay = try PortfolioSummaryResponse.build(
+                session, target: target, activeInvestmentsOnly: false, throughDate: cutoff, figuresOnly: true,
+                inputs: inputs)
+            replays[taken] = replay
+            return replay
         }
         // `holdings`: the current summary, whatever the tax year; only its realized gain is
         // replaced by the year's.
@@ -520,7 +545,7 @@ enum BelgianTaxArea {
                 status: 500, code: "INTERNAL_ERROR",
                 message: "Portfolio tax overview has no valid PIT calculation")
         }
-        let (settings, expected) = try settingsWithBaselines(session)
+        let (settings, expected) = stored
         let projected = try HouseholdMigration.project(
             overviewObject["household"]?.objectValue ?? WireObject(),
             jointFiling: HouseholdTaxSettings.filesJointly)
@@ -543,7 +568,7 @@ enum BelgianTaxArea {
         }
         var body = fields
         body["records"] = WireValue.array(
-            ["portfolio_tax_adjustments_v1", "portfolio_tax_classifications_v1"].map { key -> WireValue in
+            portfolioSettingKeys.map { key -> WireValue in
                 WireValue.object(
                     WireObject([
                         ("key", .string(key)),

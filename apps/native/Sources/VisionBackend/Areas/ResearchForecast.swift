@@ -116,7 +116,7 @@ enum ResearchForecastArea {
             seed: input.seed)
 
         let summary = try await stack.database.run { session -> PortfolioProjection.Summary in
-            let built = try PortfolioSummaryResponse.build(session, target: currency)
+            let built = try PortfolioSummaryResponse.build(session, target: currency, figuresOnly: true)
             func total(_ key: String) -> Double {
                 guard let value = built.totals[key] else { return .nan }
                 switch value {

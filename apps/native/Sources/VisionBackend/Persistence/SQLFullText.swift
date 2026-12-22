@@ -585,13 +585,27 @@ extension SQLFullText {
     /// `to_tsvector('simple', document) @@ websearch_to_tsquery('simple', query)`.
     public static func match(_ document: String, _ query: String) throws -> Bool {
         guard let parsed = try QueryCache.shared.query(query) else { return false }
-        return tsMatch(toTsvector(document), parsed)
+        return tsMatch(VectorCache.shared.vector(document), parsed)
     }
 
     /// `ts_rank_cd(to_tsvector('simple', document), websearch_to_tsquery('simple', query))`.
     public static func rank(_ document: String, _ query: String) throws -> Double {
         guard let parsed = try QueryCache.shared.query(query) else { return 0 }
-        return tsRankCd(toTsvector(document), parsed)
+        return tsRankCd(VectorCache.shared.vector(document), parsed)
+    }
+}
+
+/// The last document parsed. A search matches a row and then ranks the same row, so the second
+/// call finds the vector of the first (consolidated-95 #9).
+private final class VectorCache: Sendable {
+    static let shared = VectorCache()
+    private let last = Mutex<(document: String, vector: SQLFullText.TsVector)?>(nil)
+
+    func vector(_ document: String) -> SQLFullText.TsVector {
+        if let last = last.withLock({ $0 }), last.document.utf8.elementsEqual(document.utf8) { return last.vector }
+        let vector = SQLFullText.toTsvector(document)
+        last.withLock { $0 = (document, vector) }
+        return vector
     }
 }
 

@@ -303,6 +303,8 @@ public struct StatisticsSnapshot: Equatable, Sendable {
             var values: [String: Decimal] = [:]
             for child in children { for (period, value) in child.values { values[period, default: 0] += value } }
             var nested: [String: StatisticsCategory] = [:]
+            // Every branch's leaves, sorted once when the group is complete.
+            var nestedIds: [String: Set<CategoryID>] = [:]
             for child in children where child.path.count > 1 {
                 for depth in 2...child.path.count {
                     let path = Array(child.path.prefix(depth))
@@ -317,16 +319,22 @@ public struct StatisticsSnapshot: Equatable, Sendable {
                             owners[period, default: [:]][owner, default: 0] += amount
                         }
                     }
+                    nestedIds[id, default: []].formUnion(child.categoryIds)
                     nested[id] = StatisticsCategory(
-                        id: id, name: path.dropFirst().joined(separator: " / "),
-                        categoryIds: Array(Set((old?.categoryIds ?? []) + child.categoryIds)).sorted(),
+                        id: id, name: path.dropFirst().joined(separator: " / "), categoryIds: [],
                         path: path, pathIds: ids, values: amounts, incomeByOwner: owners)
                 }
+            }
+            let branches = nested.values.map { branch in
+                StatisticsCategory(
+                    id: branch.id, name: branch.name, categoryIds: (nestedIds[branch.id] ?? []).sorted(),
+                    path: branch.path, pathIds: branch.pathIds, values: branch.values,
+                    incomeByOwner: branch.incomeByOwner)
             }
             return StatisticsCategoryGroup(
                 id: key, name: children.first?.path.first ?? "",
                 categoryIds: Array(Set(children.flatMap(\.categoryIds))).sorted(), values: values,
-                children: nested.values.sorted { $0.path.lexicographicallyPrecedes($1.path) })
+                children: branches.sorted { $0.path.lexicographicallyPrecedes($1.path) })
         }.sorted { left, right in
             // CategoryPivotTable: the largest group first (by magnitude for net), so INCOME leads.
             let leftTotal = metric == .net ? abs(left.total) : left.total

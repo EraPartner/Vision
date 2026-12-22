@@ -179,6 +179,17 @@ else
   )
 fi
 
+# Release builds ship the aurora shader compiled when this Mac has Xcode's optional Metal
+# Toolchain (`xcodebuild -downloadComponent MetalToolchain`); Package.swift reads the variable.
+# Without the toolchain the app compiles the shader source when it first needs it.
+unset VISION_PRECOMPILE_METAL
+PRECOMPILED_SHADER=0
+if [ "$CONFIGURATION" = "Release" ] && /usr/bin/xcrun metal --version >/dev/null 2>&1; then
+  export VISION_PRECOMPILE_METAL=1
+  PRECOMPILED_SHADER=1
+  echo "==> Metal Toolchain found: compiling the aurora shader into the app."
+fi
+
 echo "==> Building $APP_NAME ($CONFIGURATION)..."
 # The payload script rewrites Contents/Resources on every build, but Xcode skips CodeSign
 # when no tracked input changed, which leaves a stale seal. A missing bundle makes Xcode
@@ -199,6 +210,11 @@ APP_SRC="$(find_built_app \
   echo "ERROR: could not find the completed $APP_NAME.app."
   exit 1
 }
+
+if [ "$PRECOMPILED_SHADER" = "1" ] &&
+  [ -z "$(find "$APP_SRC/Contents/Resources" -name default.metallib -print -quit)" ]; then
+  echo "WARNING: the app has no compiled shader (default.metallib); it compiles the source itself."
+fi
 
 if [ "$STAGE_PAYLOAD" = "1" ]; then
   # The Swift payload (ADR-272, ADR-280): the migrations, the manifest and the Apple AI helper.

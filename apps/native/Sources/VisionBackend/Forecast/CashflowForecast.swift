@@ -66,6 +66,13 @@ enum CashflowForecast {
         var plannedCurrent: [DailyNet] = []
         var unconvertedCount = 0
         var unconvertedCurrencies: Set<String> = []
+
+        /// The four series as a memo key.
+        var key: String {
+            [history, currentActual, scheduledActual, plannedCurrent].map { series in
+                series.map { "\($0.date):\($0.net)" }.joined(separator: ",")
+            }.joined(separator: "|")
+        }
     }
 
     /// One grouped (date, currency) row of the four `getCashflowForecastData` queries.
@@ -179,7 +186,7 @@ enum CashflowForecast {
                 let sum = byDate[row.date] ?? PrecisionDecimal.zero
                 byDate[row.date] = (try? sum.plus(PrecisionDecimal(amount))) ?? sum
             }
-            return order.sorted { Array($0.utf16).lexicographicallyPrecedes(Array($1.utf16)) }
+            return order.sorted { $0.utf16.lexicographicallyPrecedes($1.utf16) }
                 .compactMap { date in byDate[date].map { DailyNet(date: date, net: $0.toNumber) } }
         }
 
@@ -208,7 +215,7 @@ enum CashflowForecast {
     }
 
     /// What `runForecastEngine` returns.
-    struct EngineOutput {
+    struct EngineOutput: Sendable {
         var actualDaily: [(date: String, net: Double?, cumulative: Double?)] = []
         var methods: [MethodResult] = []
         var planned: [DailyNet] = []
@@ -329,10 +336,10 @@ enum CashflowForecast {
 
         let planned = plannedMap
             .map { DailyNet(date: $0.key, net: $0.value) }
-            .sorted { Array($0.date.utf16).lexicographicallyPrecedes(Array($1.date.utf16)) }
+            .sorted { $0.date.utf16.lexicographicallyPrecedes($1.date.utf16) }
         let scheduled = scheduledMap
             .map { DailyNet(date: $0.key, net: $0.value) }
-            .sorted { Array($0.date.utf16).lexicographicallyPrecedes(Array($1.date.utf16)) }
+            .sorted { $0.date.utf16.lexicographicallyPrecedes($1.date.utf16) }
 
         return EngineOutput(
             actualDaily: actualDaily, methods: methods, planned: planned, scheduled: scheduled,
@@ -340,15 +347,20 @@ enum CashflowForecast {
     }
 
     /// The two Monte Carlo methods with the digest's seed bound (`McMethodModule`).
-    private static func mcMethodForecasts(_ seed: Double) -> [(id: String, label: String, forecast: @Sendable ([DailyNet], [String]) throws -> SimulationSummary)] {
-        [
+    private static func mcMethodForecasts(
+        _ seed: Double, percentiles: [Double] = mcPercentiles
+    ) -> [(id: String, label: String, forecast: @Sendable ([DailyNet], [String]) throws -> SimulationSummary)] {
+        let seasonality = SharedSeasonality()
+        return [
             ("monte_carlo_parametric", "Monte Carlo (parametric)", { history, dates in
                 try MonteCarloForecast.parametric(
-                    history: history, dates: dates, paths: mcPaths, percentiles: mcPercentiles, seed: .number(seed))
+                    history: history, dates: dates, paths: mcPaths, percentiles: percentiles, seed: .number(seed),
+                    seasonality: seasonality)
             }),
             ("monte_carlo_block_bootstrap", "Monte Carlo (block bootstrap)", { history, dates in
                 try MonteCarloForecast.blockBootstrap(
-                    history: history, dates: dates, paths: mcPaths, percentiles: mcPercentiles, seed: .number(seed))
+                    history: history, dates: dates, paths: mcPaths, percentiles: percentiles, seed: .number(seed),
+                    seasonality: seasonality)
             }),
         ]
     }
@@ -360,7 +372,7 @@ enum CashflowForecast {
             ForecastBacktest.Method(id: method.id, label: method.label) { history, dates in
                 try method.forecast(history, dates)
             }
-        } + mcMethodForecasts(seed).map { method in
+        } + mcMethodForecasts(seed, percentiles: []).map { method in
             ForecastBacktest.Method(id: method.id, label: method.label) { history, dates in
                 try method.forecast(history, dates).series
             }

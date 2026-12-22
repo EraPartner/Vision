@@ -87,10 +87,9 @@ extension CashflowForecast {
     }
 
     private static func convertDayRows(
-        _ session: BackendSession, _ rows: [DayRow], target: String, tally: inout AggregationsArea.UnconvertedTally
-    ) throws -> [DayRow] {
-        let converter = try AggregationsArea.RateConverter(session, target: target, currencies: rows.map { $0.currency })
-        return rows.map { row in
+        _ rows: [DayRow], with converter: AggregationsArea.RateConverter, tally: inout AggregationsArea.UnconvertedTally
+    ) -> [DayRow] {
+        rows.map { row in
             var next = row
             next.amountEur = converter.convert(row.amount, from: row.currency, on: row.date)
             if next.amountEur == nil { tally.note(row.currency, row.count) }
@@ -109,7 +108,7 @@ extension CashflowForecast {
             let sum = byDate[row.date] ?? PrecisionDecimal.zero
             byDate[row.date] = (try? sum.plus(PrecisionDecimal(amount))) ?? sum
         }
-        return order.sorted { Array($0.utf16).lexicographicallyPrecedes(Array($1.utf16)) }
+        return order.sorted { $0.utf16.lexicographicallyPrecedes($1.utf16) }
             .compactMap { date in byDate[date].map { DailyNet(date: date, net: $0.toNumber) } }
     }
 
@@ -125,6 +124,11 @@ extension CashflowForecast {
         inputs.unconvertedCount = tally.count
         inputs.unconvertedCurrencies = tally.currencies
         return inputs
+    }
+
+    /// The accuracy rows as a memo key.
+    private static func accuracyText(_ accuracy: [ForecastEnsemble.Accuracy]) -> String {
+        accuracy.map { "\($0.method):\($0.rmse ?? 0):\($0.sampleDays ?? 0)" }.joined(separator: ",")
     }
 
     /// `getCashflowForecastData(historyMonths, exclusions, targetCurrency)`.
@@ -181,15 +185,19 @@ extension CashflowForecast {
             GROUP BY pt.planned_date, pt.currency
             """
 
+        let historyRows = try readDayRows(session, historySql, [anchor, anchor])
+        let currentRows = try readDayRows(session, currentSql, [anchor, anchor])
+        let plannedRows = try readDayRows(session, plannedCurrentSql, [anchor, anchor])
+        let plannedHistoryRows = try readDayRows(session, plannedHistorySql, [anchor, anchor])
+        // One set of rates for every read of the request (consolidated-95 #32).
+        let converter = try AggregationsArea.RateConverter(
+            session, target: options.targetCurrency,
+            currencies: Set([historyRows, currentRows, plannedRows, plannedHistoryRows].joined().map(\.currency)).sorted())
         var tally = AggregationsArea.UnconvertedTally()
-        let history = aggregateByDate(try convertDayRows(
-            session, try readDayRows(session, historySql, [anchor, anchor]), target: options.targetCurrency, tally: &tally))
-        let current = aggregateByDate(try convertDayRows(
-            session, try readDayRows(session, currentSql, [anchor, anchor]), target: options.targetCurrency, tally: &tally))
-        let planned = aggregateByDate(try convertDayRows(
-            session, try readDayRows(session, plannedCurrentSql, [anchor, anchor]), target: options.targetCurrency, tally: &tally))
-        _ = try convertDayRows(
-            session, try readDayRows(session, plannedHistorySql, [anchor, anchor]), target: options.targetCurrency, tally: &tally)
+        let history = aggregateByDate(convertDayRows(historyRows, with: converter, tally: &tally))
+        let current = aggregateByDate(convertDayRows(currentRows, with: converter, tally: &tally))
+        let planned = aggregateByDate(convertDayRows(plannedRows, with: converter, tally: &tally))
+        _ = convertDayRows(plannedHistoryRows, with: converter, tally: &tally)
         let inputs = forecastInputs(history: history, current: current, planned: planned, today: today, tally: tally)
         return (inputs, tally)
     }
@@ -237,13 +245,17 @@ extension CashflowForecast {
             GROUP BY pt.planned_date, pt.currency
             """
 
+        let historyRows = try readDayRows(session, historySql, [anchor, anchor])
+        let currentRows = try readDayRows(session, currentSql, [anchor, anchor])
+        let plannedRows = try readDayRows(session, plannedFutureSql, [anchor, anchor])
+        // One set of rates for every read of the request (consolidated-95 #32).
+        let converter = try AggregationsArea.RateConverter(
+            session, target: options.targetCurrency,
+            currencies: Set([historyRows, currentRows, plannedRows].joined().map(\.currency)).sorted())
         var tally = AggregationsArea.UnconvertedTally()
-        let history = aggregateByDate(try convertDayRows(
-            session, try readDayRows(session, historySql, [anchor, anchor]), target: options.targetCurrency, tally: &tally))
-        let current = aggregateByDate(try convertDayRows(
-            session, try readDayRows(session, currentSql, [anchor, anchor]), target: options.targetCurrency, tally: &tally))
-        let planned = aggregateByDate(try convertDayRows(
-            session, try readDayRows(session, plannedFutureSql, [anchor, anchor]), target: options.targetCurrency, tally: &tally))
+        let history = aggregateByDate(convertDayRows(historyRows, with: converter, tally: &tally))
+        let current = aggregateByDate(convertDayRows(currentRows, with: converter, tally: &tally))
+        let planned = aggregateByDate(convertDayRows(plannedRows, with: converter, tally: &tally))
         let inputs = forecastInputs(history: history, current: current, planned: planned, today: todayIso, tally: tally)
         return (inputs, tally)
     }
@@ -304,14 +316,17 @@ extension CashflowForecast {
         outputs.append(("ensemble_imse", "Ensemble", ensembleSeries, nil, nil, nil))
         let ensembleWeights = ForecastEnsemble.effectiveWeights(weights, eligible: eligible.map(\.id))
 
+        let seasonality = SharedSeasonality()
         let mcMethods: [(id: String, label: String, forecast: ([DailyNet], [String]) throws -> SimulationSummary)] = [
             ("monte_carlo_parametric", "Monte Carlo (parametric)", { history, dates in
                 try MonteCarloForecast.parametric(
-                    history: history, dates: dates, paths: mcPaths, percentiles: mcPercentiles, seed: .number(seed))
+                    history: history, dates: dates, paths: mcPaths, percentiles: mcPercentiles, seed: .number(seed),
+                    seasonality: seasonality)
             }),
             ("monte_carlo_block_bootstrap", "Monte Carlo (block bootstrap)", { history, dates in
                 try MonteCarloForecast.blockBootstrap(
-                    history: history, dates: dates, paths: mcPaths, percentiles: mcPercentiles, seed: .number(seed))
+                    history: history, dates: dates, paths: mcPaths, percentiles: mcPercentiles, seed: .number(seed),
+                    seasonality: seasonality)
             }),
         ]
         for method in mcMethods {
@@ -372,10 +387,10 @@ extension CashflowForecast {
 
         let planned = plannedMap
             .map { DailyNet(date: $0.key, net: $0.value) }
-            .sorted { Array($0.date.utf16).lexicographicallyPrecedes(Array($1.date.utf16)) }
+            .sorted { $0.date.utf16.lexicographicallyPrecedes($1.date.utf16) }
         let scheduled = scheduledMap
             .map { DailyNet(date: $0.key, net: $0.value) }
-            .sorted { Array($0.date.utf16).lexicographicallyPrecedes(Array($1.date.utf16)) }
+            .sorted { $0.date.utf16.lexicographicallyPrecedes($1.date.utf16) }
 
         return EngineOutput(
             actualDaily: actualDaily, methods: methods, planned: planned, scheduled: scheduled,
@@ -441,12 +456,8 @@ extension CashflowForecast {
         // The payload memo (`payloadMemo` of forecast/index.ts, ADR-273): the key covers every
         // loaded input, so a write that changes the forecast misses it. The memo skips only the
         // simulation; the database cache write below still runs on a hit, as it does in Bun.
-        let historyKey = inputs.history.map { "\($0.date):\($0.net)" }.joined(separator: ",")
-        let currentKey = inputs.currentActual.map { "\($0.date):\($0.net)" }.joined(separator: ",")
-        let scheduledKey = inputs.scheduledActual.map { "\($0.date):\($0.net)" }.joined(separator: ",")
-        let plannedKey = inputs.plannedCurrent.map { "\($0.date):\($0.net)" }.joined(separator: ",")
-        let seriesKey = [historyKey, currentKey, scheduledKey, plannedKey].joined(separator: "|")
-        let accuracyKey = accuracy.map { "\($0.method):\($0.rmse ?? 0):\($0.sampleDays ?? 0)" }.joined(separator: ",")
+        let seriesKey = inputs.key
+        let accuracyKey = accuracyText(accuracy)
         let unconvertedKey = "\(inputs.unconvertedCount)|" + inputs.unconvertedCurrencies.sorted().joined(separator: ",")
         let parametersKey = "\(options.userId)|\(hash)|\(yyyymm)|\(todayDay)"
         let monteCarloKey = "\(options.mcPaths)|" + options.mcPercentiles.map { "\($0)" }.joined(separator: ",")
@@ -564,7 +575,7 @@ extension CashflowForecast {
     /// `computeCashflowForecastRolling`: past `daysBack` days of actuals plus `daysForward`
     /// days of projection on one continuous date axis.
     static func computeRolling(
-        _ session: BackendSession, options: RollingOptions
+        _ session: BackendSession, options: RollingOptions, caches: BackendResponseCaches? = nil
     ) throws -> (payload: WireObject, source: String, computedAt: String?) {
         let todayIso = session.today()
         var all: [String] = []
@@ -597,12 +608,23 @@ extension CashflowForecast {
             "\(options.userId)|\(todayIso)|\(options.daysBack)|\(options.daysForward)|\(hash)"))
 
         let accuracy = try latestAccuracy(session, userId: options.userId)
-        let engine = try runEngineOptions(
-            history: inputs.history, currentActual: inputs.currentActual,
-            scheduledActual: inputs.scheduledActual, plannedCurrent: inputs.plannedCurrent,
-            all: all, future: future, todayIndex: todayIndex,
-            includePlanned: options.includePlanned, mcPaths: options.mcPaths,
-            mcPercentiles: options.mcPercentiles, seed: seed, accuracy: accuracy)
+        let runEngine = {
+            try runEngineOptions(
+                history: inputs.history, currentActual: inputs.currentActual,
+                scheduledActual: inputs.scheduledActual, plannedCurrent: inputs.plannedCurrent,
+                all: all, future: future, todayIndex: todayIndex,
+                includePlanned: options.includePlanned, mcPaths: options.mcPaths,
+                mcPercentiles: options.mcPercentiles, seed: seed, accuracy: accuracy)
+        }
+        // The key covers every argument; the seed comes from the user, the day, the window and
+        // the filter hash.
+        let engine =
+            try caches?.rollingForecastEngine.resolve(
+                key: [
+                    inputs.key, accuracyText(accuracy), options.userId, hash, todayIso,
+                    "\(options.daysBack)|\(options.daysForward)|\(options.includePlanned)|\(options.mcPaths)|\(options.mcPercentiles)",
+                ].joined(separator: "|"),
+                ttlMs: nil, nowMs: session.currentInstant().ms, stamp: nil, runEngine) ?? runEngine()
 
         var diagnostics: WireObject? = nil
         if options.includeBacktest {
@@ -705,9 +727,7 @@ extension CashflowForecast {
             }
         }
 
-        func convert(_ rows: [CategoryDayRow]) throws -> [CategoryDayRow] {
-            let converter = try AggregationsArea.RateConverter(
-                session, target: options.targetCurrency, currencies: rows.map { $0.currency })
+        func convert(_ rows: [CategoryDayRow], with converter: AggregationsArea.RateConverter) -> [CategoryDayRow] {
             var out: [CategoryDayRow] = []
             for row in rows {
                 guard let eur = converter.convert(row.amount, from: row.currency, on: row.date) else { continue }
@@ -718,11 +738,16 @@ extension CashflowForecast {
             return out
         }
 
-        let historyRows = try convert(try categoryRows(
+        let storedHistory = try categoryRows(
             "AND t.date >= add_months(date_trunc('month', ?), -\(options.historyMonths))\n  AND t.date < date_trunc('month', ?)",
-            [anchor, anchor]))
-        let currentRows = try convert(try categoryRows(
-            "AND t.date >= date_trunc('month', ?)\n  AND t.date <= month_end(?)", [anchor, anchor]))
+            [anchor, anchor])
+        let storedCurrent = try categoryRows(
+            "AND t.date >= date_trunc('month', ?)\n  AND t.date <= month_end(?)", [anchor, anchor])
+        let converter = try AggregationsArea.RateConverter(
+            session, target: options.targetCurrency,
+            currencies: Set([storedHistory, storedCurrent].joined().map(\.currency)).sorted())
+        let historyRows = convert(storedHistory, with: converter)
+        let currentRows = convert(storedCurrent, with: converter)
         let today = session.today()
 
         func aggregate(_ rows: [CategoryDayRow], cutoff: ((String) -> Bool)? = nil) -> [CategoryDayRow] {
@@ -743,7 +768,7 @@ extension CashflowForecast {
                 entry.net = (try? PrecisionDecimal(entry.net).plus(PrecisionDecimal(row.net)).toNumber) ?? entry.net
                 map[key] = entry
             }
-            return order.sorted { Array($0.utf16).lexicographicallyPrecedes(Array($1.utf16)) }.compactMap { map[$0] }
+            return order.sorted { $0.utf16.lexicographicallyPrecedes($1.utf16) }.compactMap { map[$0] }
         }
 
         let historyByCategory = aggregate(historyRows)
@@ -774,16 +799,19 @@ extension CashflowForecast {
             }
         }
         let categories = seenOrder.compactMap { seen[$0] }
-            .sorted { Array($0.pathName.utf16).lexicographicallyPrecedes(Array($1.pathName.utf16)) }
+            .sorted { $0.pathName.utf16.lexicographicallyPrecedes($1.pathName.utf16) }
 
         var refByDate: [String: Double] = [:]
         for point in referenceDaily { refByDate[point.date] = point.value }
 
         // Each category's simple-average forecast over its own history.
         var forecasts: [(cat: CategoryKey, series: [ForecastPoint])] = []
+        // Each list is read by category below, so it is grouped once (consolidated-95 #35).
+        let historyOf = Dictionary(grouping: historyByCategory, by: catKey)
+        let currentOf = Dictionary(grouping: currentActualByCategory, by: catKey)
+        let scheduledOf = Dictionary(grouping: scheduledActualByCategory, by: catKey)
         for cat in categories {
-            let trainHistory = historyByCategory.filter { catKey($0) == cat.key }
-                .map { DailyNet(date: $0.date, net: $0.net) }
+            let trainHistory = (historyOf[cat.key] ?? []).map { DailyNet(date: $0.date, net: $0.net) }
             let raw = trainHistory.isEmpty ? nil : try? PointForecast.simpleAverage(history: trainHistory, dates: future)
             let series = (raw ?? future.map { ForecastPoint(date: $0, value: 0) })
                 .map { ForecastPoint(date: $0.date, value: $0.value.isFinite ? $0.value : 0) }
@@ -793,11 +821,14 @@ extension CashflowForecast {
         // `reconcileCategoryForecasts`: spread `ref - sum` over the categories by magnitude.
         var sumByDate: [String: Double] = [:]
         var totalAbsByDate: [String: Double] = [:]
+        let valuesByDate = forecasts.map { forecast in
+            Dictionary(forecast.series.map { ($0.date, $0.value) }, uniquingKeysWith: { first, _ in first })
+        }
         for date in future {
             var sum = 0.0
             var absSum = 0.0
-            for forecast in forecasts {
-                let value = forecast.series.first { $0.date == date }?.value ?? 0
+            for values in valuesByDate {
+                let value = values[date] ?? 0
                 sum += value
                 absSum += abs(value)
             }
@@ -820,7 +851,7 @@ extension CashflowForecast {
         return reconciled.map { cat, series -> WireValue in
             // `buildActualByDate` / `buildCumulative` for this category.
             var byDate: [String: Double] = [:]
-            for row in currentActualByCategory where catKey(row) == cat.key {
+            for row in currentOf[cat.key] ?? [] {
                 byDate[row.date, default: 0] += row.net
             }
             var actual: [(date: String, net: Double?, cumulative: Double?)] = []
@@ -838,7 +869,7 @@ extension CashflowForecast {
             for entry in actual where entry.cumulative != nil { actualCumByDate[entry.date] = entry.cumulative }
             let lastActualCum = todayDay > 0 ? (actualCumByDate[all[todayDay - 1]] ?? 0) : 0
             var scheduledByDate: [String: Double] = [:]
-            for row in scheduledActualByCategory where catKey(row) == cat.key {
+            for row in scheduledOf[cat.key] ?? [] {
                 scheduledByDate[row.date] = row.net
             }
             var forecastByDate: [String: Double] = [:]

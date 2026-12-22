@@ -24,7 +24,7 @@ public struct BackendHomeService: Sendable, HomeService {
     public func homeMonthly(currency: CurrencyCode, exclusions: InsightExclusions) async throws
         -> InsightMonthlySummary
     {
-        try await call { session in
+        try await read { session in
             let (data, _) = try AggregationsArea.monthlySummaryData(
                 session, target: currency.rawValue,
                 excludedCategoryIds: exclusions.categoryIds.map(\.rawValue),
@@ -35,21 +35,21 @@ public struct BackendHomeService: Sendable, HomeService {
     }
 
     public func homePace(currency: CurrencyCode) async throws -> HomeSpendingPace {
-        try await call { session in
+        try await read { session in
             try AggregationsArea.averageVsCurrent(session, target: currency.rawValue).data
                 .decode(AggregationEnvelope<HomeSpendingPace>.self).data
         }
     }
 
     public func homeBalances(currency: CurrencyCode) async throws -> HomeBankBalances {
-        try await call { session in
+        try await read { session in
             try AggregationsArea.bankBalances(session, target: currency.rawValue, caches: caches).data
                 .decode(AggregationEnvelope<HomeBankBalances>.self).data
         }
     }
 
     public func homeNetWorth(currency: CurrencyCode) async throws -> HomeNetWorth {
-        try await call { session in
+        try await read { session in
             try InfoFiguresArea.netWorth(session, target: currency.rawValue, page: nil, caches: caches).data
                 .decode(HomeNetWorth.self)
         }
@@ -58,18 +58,10 @@ public struct BackendHomeService: Sendable, HomeService {
     public func homeForecast(
         currency: CurrencyCode, exclusions: InsightExclusions, options: InsightForecastOptions
     ) async throws -> InsightForecast {
-        try await call { session in
+        try await read { session in
             let includeBacktest = options.mode == .month || options.diagnostics
             if options.mode == .month {
-                let month = CashflowForecast.MonthOptions(
-                    excludedCategoryIds: exclusions.categoryIds.map(\.rawValue),
-                    excludedRecipientIds: exclusions.recipientIds.map(\.rawValue),
-                    targetCurrency: currency.rawValue,
-                    includePlanned: options.includePlanned,
-                    historyMonths: 36,
-                    mcPaths: 500,
-                    mcPercentiles: [25, 75],
-                    includeBacktest: includeBacktest)
+                let month = Self.monthOptions(currency: currency, exclusions: exclusions, options: options)
                 return try ForecastRoutesArea.methods(session, options: month, caches: caches).data
                     .decode(AggregationEnvelope<InsightForecast>.self).data
             }
@@ -84,13 +76,28 @@ public struct BackendHomeService: Sendable, HomeService {
                 mcPaths: 500,
                 mcPercentiles: [25, 75],
                 includeBacktest: includeBacktest)
-            return try ForecastRoutesArea.rolling(session, options: rolling).data
+            return try ForecastRoutesArea.rolling(session, options: rolling, caches: caches).data
                 .decode(AggregationEnvelope<InsightForecast>.self).data
         }
     }
 
+    /// The month forecast Home asks for. The warmup prepares the same one.
+    static func monthOptions(
+        currency: CurrencyCode, exclusions: InsightExclusions, options: InsightForecastOptions
+    ) -> CashflowForecast.MonthOptions {
+        CashflowForecast.MonthOptions(
+            excludedCategoryIds: exclusions.categoryIds.map(\.rawValue),
+            excludedRecipientIds: exclusions.recipientIds.map(\.rawValue),
+            targetCurrency: currency.rawValue,
+            includePlanned: options.includePlanned,
+            historyMonths: 36,
+            mcPaths: 500,
+            mcPercentiles: [25, 75],
+            includeBacktest: true)
+    }
+
     public func homeForecastAccuracy() async throws -> InsightForecastAccuracy {
-        try await call { session in
+        try await read { session in
             try ForecastRoutesArea.accuracy(session, limitMonths: 24, userId: "anonymous").data  // lint:allow string-literal-compare the in-process caller's fixed actor label
                 .decode(AggregationEnvelope<InsightForecastAccuracy>.self).data
         }
@@ -110,8 +117,7 @@ public struct BackendHomeService: Sendable, HomeService {
             var query = TransactionsArea.ListQuery()
             query.filters.active = true
             query.uncategorised = true
-            query.limit = IntegralDouble(value: 1)
-            return try TransactionsArea.list(session, query).data.decode(OpenAPI.TransactionList.self).total
+            return try TransactionsArea.uncategorisedCount(session, query)
         }
     }
 
@@ -128,7 +134,7 @@ public struct BackendHomeService: Sendable, HomeService {
 
     public func homeAccounts() async throws -> [OpenAPI.Account] {
         try await call { session in
-            let page = try AccountsArea.list(session, active: QueryInput.activeOrAll("all"), page: nil)
+            let page = try AccountsArea.list(session, active: QueryInput.activeOrAll("all"), page: nil, caches: caches)
             return try Self.items(of: page).decode([OpenAPI.Account].self)
         }
     }
@@ -168,7 +174,7 @@ public struct BackendHomeService: Sendable, HomeService {
 
     public func homeAccountTotals(currency: CurrencyCode) async throws -> OpenAPI.AccountTotals? {
         try await call { session in
-            return try AccountsArea.accountTotals(session, target: currency.rawValue).data
+            return try AccountsArea.accountTotals(session, target: currency.rawValue, caches: caches).data
                 .decode(OpenAPI.AccountTotals.self)
         }
     }

@@ -125,6 +125,52 @@ public final class SQLiteConnection {
         if role != .writer { try execute("PRAGMA query_only = ON") }
     }
 
+    // MARK: Stopping a read
+
+    /// Whether the running body may still be stopped: set by `stoppingWhenCancelled`, and
+    /// cleared by the first statement that is not a plain read.
+    private var stopsWhenCancelled = false
+    /// How many SQLite instructions run between two looks at the task's cancellation.
+    private static let cancellationCheckInterval: Int32 = 10_000
+
+    /// Runs `body` so that cancelling the calling task stops it with a `CancellationError`: before
+    /// a statement, or inside a long one. Only reads stop. Once `body` writes or opens a
+    /// transaction it runs to its end, whatever happens to the task.
+    ///
+    /// SQLite calls the handler on the thread that steps the statement, so it sees the task that
+    /// runs `body` and no other request's.
+    func stoppingWhenCancelled<T>(_ body: () throws -> T) throws -> T {
+        stopsWhenCancelled = true
+        sqlite3_progress_handler(handle, Self.cancellationCheckInterval, { _ in Task.isCancelled ? 1 : 0 }, nil)
+        defer { keepRunning() }
+        do {
+            let value = try body()
+            // A body can swallow a stopped read's error; its value is then not an answer.
+            if stopsWhenCancelled, Task.isCancelled { throw CancellationError() }
+            return value
+        } catch {
+            if stopsWhenCancelled, Task.isCancelled { throw CancellationError() }
+            throw error
+        }
+    }
+
+    /// From here on the running body is not stopped.
+    private func keepRunning() {
+        guard stopsWhenCancelled else { return }
+        stopsWhenCancelled = false
+        sqlite3_progress_handler(handle, 0, nil, nil)
+    }
+
+    /// Before each statement: refuses it when the body is stopped, else lets a write through and
+    /// ends the stopping.
+    private func checkStopped(isRead: Bool) throws(DatabaseError) {
+        guard stopsWhenCancelled else { return }
+        if Task.isCancelled {
+            throw DatabaseError.translate(sqliteCode: SQLITE_INTERRUPT, message: "interrupted")
+        }
+        if !isRead { keepRunning() }
+    }
+
     // MARK: Statements
 
     /// `STATEMENT_CACHE_LIMIT` of connection.ts: each connection keeps at most 400 compiled
@@ -215,6 +261,7 @@ public final class SQLiteConnection {
 
     /// Runs one or more statements that take no arguments.
     public func execute(_ sql: String) throws(DatabaseError) {
+        try checkStopped(isRead: false)
         var errorMessage: UnsafeMutablePointer<CChar>?  // lint:allow unsafe-pointer SQLite FFI handle/aux pointer, the raw FFI surface
         let status = sqlite3_exec(handle, sql, nil, nil, &errorMessage)
         if status != SQLITE_OK {
@@ -292,6 +339,7 @@ public final class SQLiteConnection {
     ) throws(DatabaseError) {
         let cached = try prepared(sql)
         let statement = cached.statement
+        try checkStopped(isRead: sqlite3_stmt_readonly(statement) != 0)
         // A statement returns to the cache reset and cleared on every path (ADR-274).
         defer {
             sqlite3_reset(statement)

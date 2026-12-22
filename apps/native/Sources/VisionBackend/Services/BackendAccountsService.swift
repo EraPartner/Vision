@@ -25,7 +25,7 @@ public struct BackendAccountsService: AccountsService, Sendable {
 
     public func accounts(active: String) async throws -> [OpenAPI.Account] {
         try await database.run { session in
-            let page = try AccountsArea.list(session, active: QueryInput.activeOrAll(active), page: nil)
+            let page = try AccountsArea.list(session, active: QueryInput.activeOrAll(active), page: nil, caches: caches)
             return try Self.items(of: page).decode([OpenAPI.Account].self)
         }
     }
@@ -41,7 +41,7 @@ public struct BackendAccountsService: AccountsService, Sendable {
 
     public func accountTotals(currency: CurrencyCode) async throws -> OpenAPI.AccountTotals {
         try await database.run { session in
-            let totals = try AccountsArea.accountTotals(session, target: currency.rawValue)
+            let totals = try AccountsArea.accountTotals(session, target: currency.rawValue, caches: caches)
             return try totals.data.decode(OpenAPI.AccountTotals.self)
         }
     }

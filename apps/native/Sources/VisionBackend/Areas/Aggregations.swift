@@ -178,15 +178,18 @@ enum AggregationsArea {
     /// at the rate of the day it represents (the headline at today); a partition without a stored
     /// rate is left out of the balances and the history and counted as unconverted.
     static func bankBalances(
-        _ session: BackendSession, request: InProcessRequest, caches: BackendResponseCaches? = nil
+        _ session: BackendSession, request: InProcessRequest, caches: BackendResponseCaches? = nil,
+        includeHistory: Bool = true
     ) throws -> HandlerResult {
-        try bankBalances(session, target: targetCurrency(request), caches: caches)
+        try bankBalances(session, target: targetCurrency(request), caches: caches, includeHistory: includeHistory)
     }
 
     /// The bank balances over a typed target currency (ADR-276): the native service passes
-    /// the code directly; the parity envelope keeps the query parse above.
+    /// the code directly; the parity envelope keeps the query parse above. The PDF report shows
+    /// only the current balances, so it reads no history (consolidated-95 #52).
     static func bankBalances(
-        _ session: BackendSession, target: String, caches: BackendResponseCaches? = nil  // lint:allow raw-currency the normalized target currency of the route
+        _ session: BackendSession, target: String, caches: BackendResponseCaches? = nil,  // lint:allow raw-currency the normalized target currency of the route
+        includeHistory: Bool = true
     ) throws -> HandlerResult {
         let build = { () throws -> HandlerResult in
             let todayYmd = session.today()
@@ -240,7 +243,7 @@ enum AggregationsArea {
                 ORDER BY a.name, bal.currency
                 """)
 
-            let historyRows = try session.rows(
+            let historyRows = try !includeHistory ? [] : session.rows(
                 """
                 WITH RECURSIVE bounds AS (
                   SELECT add_months(\(asOf), -12) AS start_date, \(asOf) AS end_date
@@ -415,7 +418,7 @@ enum AggregationsArea {
         }
         guard let caches else { return try build() }
         return try caches.bankBalances.resolve(
-            key: target, ttlMs: 60_000,
+            key: includeHistory ? target : "current:\(target)", ttlMs: 60_000,
             nowMs: session.currentInstant().ms, stamp: session.changeStamp(), build)
     }
 

@@ -91,8 +91,31 @@ enum ExchangeRatesArea {
     /// Both providers at once; ECB wins where they overlap, and only the fetched rates are
     /// written, dated today. With neither, nothing is written. Failures are swallowed; the
     /// answer is whether any rate was stored.
+    ///
+    /// Callers that ask while a refresh of the same database is running wait for that one: the
+    /// providers are asked once and the rates are written once.
     @discardableResult
     static func refresh(database: BackendDatabase, fetcher: any ProviderFetching) async -> Bool {
+        await RefreshFlights.shared.join(database) { await fetchAndStore(database: database, fetcher: fetcher) }
+    }
+
+    /// The running refresh per database, until it ends.
+    private actor RefreshFlights {
+        static let shared = RefreshFlights()
+        private var running: [ObjectIdentifier: Task<Bool, Never>] = [:]
+
+        func join(_ database: BackendDatabase, _ start: @escaping @Sendable () async -> Bool) async -> Bool {
+            let key = ObjectIdentifier(database)
+            if let running = running[key] { return await running.value }
+            let task = Task { await start() }  // lint:allow fire-and-forget-task awaited by every caller; ends with the two provider reads
+            running[key] = task
+            let stored = await task.value
+            running[key] = nil
+            return stored
+        }
+    }
+
+    private static func fetchAndStore(database: BackendDatabase, fetcher: any ProviderFetching) async -> Bool {
         async let ecb = fetchEcb(fetcher)
         async let erApi = fetchErApi(fetcher)
         let (ecbRates, erApiRates) = await (ecb, erApi)

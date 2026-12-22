@@ -83,6 +83,7 @@ final class ShellController: NSObject, NSWindowDelegate {
     private var frameSaveTask: Task<Void, Never>?
     private var languageRequest = 0
     private var accentObserver: NSObjectProtocol?
+    private var screenObserver: NSObjectProtocol?
     private var appearanceObserver: NSKeyValueObservation?
     private var nativeSettingsGeneration = UUID()
     private var settingsAppearanceTask: Task<Void, Never>?
@@ -534,7 +535,9 @@ final class ShellController: NSObject, NSWindowDelegate {
             theme: ThemeSelection.resolve(
                 splashTheme: LaunchAppearance.theme(fromSettings: initialSettings), systemIsDark: systemIsDark),
             exchangeRates: rates,
-            admin: AdminScreens.make(service: client, database: client),
+            admin: AdminScreens.make(
+                service: client, database: client,
+                summary: { [reads = Self.shellService()] in try await reads.databaseSummary() }),
             planned: PlannedPaymentsModel(
                 service: Self.plannedService(), editing: Self.plannedService(), pickers: pickers,
                 rates: rates),
@@ -986,11 +989,13 @@ final class ShellController: NSObject, NSWindowDelegate {
         }
     }
 
+    /// A theme on a schedule changes with the clock, checked once a minute. The display and the
+    /// system appearance report their changes; the check also catches a report that was missed.
     private func startNativeSettingsAppearanceWatch() {
         settingsAppearanceTask?.cancel()
         settingsAppearanceTask = Task { [weak self] in
             while !Task.isCancelled {
-                do { try await Task.sleep(for: .seconds(5)) } catch { return }
+                do { try await Task.sleep(for: .seconds(60), tolerance: .seconds(5)) } catch { return }
                 guard let self else { return }
                 let screen = self.window?.screen ?? NSScreen.main
                 let scale = screen?.backingScaleFactor ?? 1
@@ -998,7 +1003,7 @@ final class ShellController: NSObject, NSWindowDelegate {
                 let dark = NSApp.effectiveAppearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
                 let clockDue =
                     self.shellModel.nativeSettings?.themeString("mode", fallback: "dark") == "schedule"
-                    && Date().timeIntervalSince(self.lastSettingsClockRefresh) >= 60
+                    && abs(Date().timeIntervalSince(self.lastSettingsClockRefresh)) >= 55
                 if pixels != self.lastSettingsDisplayPixels || Self.isBuiltInDisplay(screen) != self.lastSettingsDisplayBuiltIn || dark != self.lastSettingsSystemIsDark || clockDue {
                     self.resolveNativeSettingsAppearance()
                 }
@@ -1569,15 +1574,18 @@ final class ShellController: NSObject, NSWindowDelegate {
     func windowDidResize(_ notification: Notification) {
         if let window { Self.layoutTrafficLights(window) }
         scheduleFrameSave()
-        resolveNativeSettingsAppearance()
     }
 
     func windowDidMove(_ notification: Notification) {
         scheduleFrameSave()
+    }
+
+    // The appearance depends on the display, not on where the window stands on it.
+    func windowDidChangeScreen(_ notification: Notification) {
         resolveNativeSettingsAppearance()
     }
 
-    func windowDidChangeScreen(_ notification: Notification) {
+    func windowDidChangeBackingProperties(_ notification: Notification) {
         resolveNativeSettingsAppearance()
     }
 
@@ -1952,6 +1960,11 @@ final class ShellController: NSObject, NSWindowDelegate {
         ) { [weak self] _ in
             Task { @MainActor in self?.accentColorDidChange() }
         }
+        screenObserver = NotificationCenter.default.addObserver(
+            forName: NSApplication.didChangeScreenParametersNotification, object: nil, queue: .main
+        ) { [weak self] _ in
+            Task { @MainActor in self?.resolveNativeSettingsAppearance() }
+        }
     }
 
     private func accentColorDidChange() {
@@ -2229,8 +2242,13 @@ final class ShellController: NSObject, NSWindowDelegate {
         let fileExtension = (suggestedName as NSString).pathExtension
         if let type = UTType(filenameExtension: fileExtension) { panel.allowedContentTypes = [type] }
         guard await runPanel(panel) == .OK, let url = panel.url else { return false }
-        try data.write(to: url, options: .atomic)
+        try await Self.write(data, to: url)
         return true
+    }
+
+    /// Files are written and read off the main actor, so a slow disk or share does not stop the UI.
+    private nonisolated static func write(_ data: Data, to url: URL) async throws {
+        try data.write(to: url, options: .atomic)
     }
 
     private func pickResearchDocument() async throws -> AIResearchDocumentFile? {
@@ -2240,6 +2258,10 @@ final class ShellController: NSObject, NSWindowDelegate {
         panel.allowsMultipleSelection = false
         panel.allowedContentTypes = [.plainText, .html] + [UTType(filenameExtension: "md")].compactMap { $0 }
         guard await runPanel(panel) == .OK, let url = panel.url else { return nil }
+        return try await Self.readResearchDocument(url)
+    }
+
+    private nonisolated static func readResearchDocument(_ url: URL) async throws -> AIResearchDocumentFile {
         let accessing = url.startAccessingSecurityScopedResource()
         defer { if accessing { url.stopAccessingSecurityScopedResource() } }
         let values = try url.resourceValues(forKeys: [.fileSizeKey, .contentTypeKey])

@@ -24,7 +24,7 @@ public struct BackendShellService: Sendable, ShellNotificationsService, NativeSi
     public func notificationExchangeRates() async throws -> OpenAPI.ExchangeRates {
         try await call { session in
             let listed = try ExchangeRatesArea.list(session)
-            return try JSONDecoder().decode(OpenAPI.ExchangeRates.self, from: Data(listed.body.jsonText.utf8))
+            return try listed.body.envelopeValue.decode(OpenAPI.ExchangeRates.self)
         }
     }
 
@@ -47,6 +47,19 @@ public struct BackendShellService: Sendable, ShellNotificationsService, NativeSi
         }
     }
 
+    // MARK: - The admin overview
+
+    /// The overview's two database figures, without the rows and pages of every table that the
+    /// maintenance screen shows (consolidated-95 #95).
+    public func databaseSummary() async throws -> AdminDatabaseSummary {
+        let path = await database.filePath
+        return try await call { session in
+            AdminDatabaseSummary(
+                size: AdminDatabaseArea.prettySize(try AdminDatabaseArea.readDatabaseBytes(session, path: path)),
+                tableCount: try AdminDatabaseArea.listUserTables(session).count)
+        }
+    }
+
     // MARK: - NativeSidebarBadgeService
 
     public func sidebarNeedsCategoryCount() async throws -> Int {
@@ -54,8 +67,7 @@ public struct BackendShellService: Sendable, ShellNotificationsService, NativeSi
             var query = TransactionsArea.ListQuery()
             query.filters.active = true
             query.uncategorised = true
-            query.limit = IntegralDouble(value: 1)
-            return try TransactionsArea.list(session, query).data.decode(OpenAPI.TransactionList.self).total
+            return try TransactionsArea.uncategorisedCount(session, query)
         }
     }
 
@@ -66,13 +78,7 @@ public struct BackendShellService: Sendable, ShellNotificationsService, NativeSi
     }
 
     public func sidebarMonitorUnreadCount() async throws -> Int {
-        struct Unread: Decodable, Sendable {
-            let unreadCount: Int
-        }
-        return try await call { session in
-            try AnalysisMonitors.notifications(session, page: (limit: 50, offset: 0)).data
-                .decode(Unread.self).unreadCount
-        }
+        try await call { session in try AnalysisMonitors.unreadCount(session) }
     }
 
     // MARK: - The seam's helpers

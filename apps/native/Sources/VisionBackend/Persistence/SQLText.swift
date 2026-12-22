@@ -7,9 +7,11 @@ import Synchronization
 /// this a letter" tests are ASCII-only, as in PostgreSQL's C locale.
 public enum SQLText {
     static func asciiLower(_ text: String) -> String {
-        String(String.UnicodeScalarView(text.unicodeScalars.map { scalar in
-            scalar.value >= 65 && scalar.value <= 90 ? Unicode.Scalar(scalar.value + 32) ?? scalar : scalar
-        }))
+        String(String.UnicodeScalarView(text.unicodeScalars.map { asciiLower($0) }))
+    }
+
+    private static func asciiLower(_ scalar: Unicode.Scalar) -> Unicode.Scalar {
+        scalar.value >= 65 && scalar.value <= 90 ? Unicode.Scalar(scalar.value + 32) ?? scalar : scalar
     }
 
     static func asciiUpper(_ text: String) -> String {
@@ -126,8 +128,16 @@ public enum SQLText {
 
     /// `value ILIKE pattern [ESCAPE escape]` in the C locale: escape first, then ASCII lower().
     public static func ilike(_ value: String, _ pattern: String, escape: String = "\\") throws -> Bool {
-        let p = Array(asciiLower(String(String.UnicodeScalarView(try likeEscape(pattern, escape)))).unicodeScalars)
-        return try matchText(Array(asciiLower(value).unicodeScalars), 0, p, 0) == .matched
+        try ilike(value, folded: foldedPattern(pattern, escape: escape))
+    }
+
+    /// `ilike`'s pattern, escaped and lower-cased: the same for every row of a query.
+    static func foldedPattern(_ pattern: String, escape: String) throws -> [Unicode.Scalar] {
+        try likeEscape(pattern, escape).map(asciiLower)
+    }
+
+    static func ilike(_ value: String, folded pattern: [Unicode.Scalar]) throws -> Bool {
+        try matchText(value.unicodeScalars.map(asciiLower), 0, pattern, 0) == .matched
     }
 
     // MARK: Regular expressions

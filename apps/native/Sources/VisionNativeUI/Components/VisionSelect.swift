@@ -129,6 +129,9 @@ struct VisionSelect<Value: Hashable>: View {
 }
 
 /// The popover content of a `VisionSelect`: `SelectContent` + `SelectViewport` + items.
+///
+/// A long list makes only its visible rows. A row that is not made cannot take focus, so there the
+/// list itself holds the focus and the keys, and `active` marks the row they are on.
 private struct VisionSelectList<Value: Hashable>: View {
     let entries: [VisionSelectEntry<Value>]
     let selection: Binding<Value?>
@@ -137,6 +140,10 @@ private struct VisionSelectList<Value: Hashable>: View {
 
     @Environment(\.visionTheme) private var theme
     @FocusState private var focused: Int?
+    @FocusState private var listFocused: Bool
+    @State private var active: Int?
+    /// True while a key made the last change of `active`: only those scroll and are spoken.
+    @State private var activeByKeyboard = false
     @State private var contentHeight: CGFloat = 0
     @State private var typed = SelectTypeahead()
 
@@ -147,7 +154,23 @@ private struct VisionSelectList<Value: Hashable>: View {
     /// `p-1.5`.
     private let padding: CGFloat = 6
 
+    private var isLong: Bool { LongList.isLong(entries.count) }
+
     var body: some View {
+        Group {
+            if isLong { longList } else { shortList }
+        }
+        .frame(minWidth: minWidth)
+        .frame(height: isLong ? Self.maxHeight : contentHeight > 0 ? min(contentHeight, Self.maxHeight) : nil)
+        .background(
+            VisionGlassSurface(material: .thick, cornerRadius: CGFloat(DesignTokens.Radius.card))
+        )
+        .presentationBackground(.clear)
+        .onExitCommand(perform: dismiss)
+        .task { if isLong { listFocused = true } else { focused = initialFocus } }
+    }
+
+    private var shortList: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 0) {
                 ForEach(entries.indices, id: \.self) { index in
@@ -157,14 +180,65 @@ private struct VisionSelectList<Value: Hashable>: View {
             .padding(padding)
             .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { contentHeight = $0 }
         }
-        .frame(minWidth: minWidth)
-        .frame(height: contentHeight > 0 ? min(contentHeight, Self.maxHeight) : nil)
-        .background(
-            VisionGlassSurface(material: .thick, cornerRadius: CGFloat(DesignTokens.Radius.card))
-        )
-        .presentationBackground(.clear)
-        .onExitCommand(perform: dismiss)
-        .task { focused = initialFocus }
+    }
+
+    private var longList: some View {
+        ScrollViewReader { proxy in
+            ScrollView {
+                VStack(alignment: .leading, spacing: 0) {
+                    widthOfAllRows
+                    LazyVStack(alignment: .leading, spacing: 0) {
+                        ForEach(entries.indices, id: \.self) { index in
+                            row(index)
+                        }
+                    }
+                }
+                .padding(padding)
+            }
+            .focusable()
+            .focusEffectDisabled()
+            .focused($listFocused)
+            .onMoveCommand { direction in move(direction, from: active) }
+            .onKeyPress(keys: [.return, .space]) { _ in
+                guard let active, case .option(let option) = entries[active], !option.isDisabled else {
+                    return .ignored
+                }
+                choose(option)
+                return .handled
+            }
+            .onKeyPress(characters: .alphanumerics) { press in
+                typeahead(press.characters, from: active)
+            }
+            .onAppear {
+                active = initialFocus
+                if let active { proxy.scrollTo(active, anchor: .center) }
+            }
+            .onChange(of: active) { _, index in
+                defer { activeByKeyboard = false }
+                guard activeByKeyboard, let index else { return }
+                proxy.scrollTo(index)
+                // The focus stays on the list, so the row the keys reach is spoken.
+                if case .option(let option) = entries[index] {
+                    AccessibilityNotification.Announcement(option.title).post()
+                }
+            }
+        }
+    }
+
+    /// The popover takes the width of its widest row, which a lazy list does not know: hidden
+    /// copies of the rows that can be the widest give it, at no height.
+    private var widthOfAllRows: some View {
+        let options = entries.compactMap { entry -> VisionSelectOption<Value>? in
+            if case .option(let option) = entry { return option }
+            return nil
+        }
+        let hasSwatch = options.contains { $0.swatch != nil }
+        return ForEach(LongList.widest(options.map(\.title)), id: \.self) { title in
+            optionLabel(title: title, swatch: hasSwatch ? .clear : nil)
+                .frame(height: 0)
+                .hidden()
+                .accessibilityHidden(true)
+        }
     }
 
     private var initialFocus: Int? {
@@ -221,30 +295,18 @@ private struct VisionSelectList<Value: Hashable>: View {
                     .padding(.leading, 8)
                     .opacity(isChosen ? 1 : 0)
                     .accessibilityHidden(true)
-                HStack(spacing: 8) {
-                    if let swatch = option.swatch {
-                        Circle().fill(swatch).frame(width: 12, height: 12).accessibilityHidden(true)
-                    }
-                    Text(option.title)
-                        .font(VisionControlMetrics.fieldFont)
-                        .foregroundStyle(theme.foreground)
-                        // A long option wraps rather than being cut.
-                        .lineLimit(3)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
-                    .padding(.leading, 32)
-                    .padding(.trailing, 8)
+                optionLabel(title: option.title, swatch: option.swatch)
                     .frame(maxWidth: .infinity, alignment: .leading)
             }
             .padding(.vertical, 6)
-            .background(shape.fill(theme.primary.opacity(focused == index ? 0.1 : 0)))
+            .background(shape.fill(theme.primary.opacity((isLong ? active : focused) == index ? 0.1 : 0)))
             .contentShape(shape)
         }
         .buttonStyle(.plain)
         .disabled(option.isDisabled)
         .opacity(option.isDisabled ? VisionControlMetrics.disabledOpacity : 1)
         .focused($focused, equals: index)
-        .onHover { if $0 && !option.isDisabled { focused = index } }
+        .onHover { if $0 && !option.isDisabled { reach(index, byKeyboard: false) } }
         .onMoveCommand { direction in move(direction, from: index) }
         .onKeyPress(.return) {
             guard !option.isDisabled else { return .ignored }
@@ -257,31 +319,58 @@ private struct VisionSelectList<Value: Hashable>: View {
         .accessibilityAddTraits(isChosen ? .isSelected : [])
     }
 
+    private func optionLabel(title: String, swatch: Color?) -> some View {
+        HStack(spacing: 8) {
+            if let swatch {
+                Circle().fill(swatch).frame(width: 12, height: 12).accessibilityHidden(true)
+            }
+            Text(title)
+                .font(VisionControlMetrics.fieldFont)
+                .foregroundStyle(theme.foreground)
+                // A long option wraps rather than being cut.
+                .lineLimit(3)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .padding(.leading, 32)
+        .padding(.trailing, 8)
+    }
+
+    /// Moves the highlight to a row: the focus itself, or `active` in a long list.
+    private func reach(_ index: Int?, byKeyboard: Bool = true) {
+        guard isLong else {
+            focused = index
+            return
+        }
+        guard active != index else { return }
+        activeByKeyboard = byKeyboard
+        active = index
+    }
+
     private func choose(_ option: VisionSelectOption<Value>) {
         selection.wrappedValue = option.value
         dismiss()
     }
 
-    private func move(_ direction: MoveCommandDirection, from index: Int) {
+    private func move(_ direction: MoveCommandDirection, from index: Int?) {
         let enabled = enabledIndices
         guard !enabled.isEmpty else { return }
         switch direction {
-        case .up: focused = enabled.last { $0 < index } ?? enabled.last
-        case .down: focused = enabled.first { $0 > index } ?? enabled.first
+        case .up: reach(enabled.last { $0 < index ?? .min } ?? enabled.last)
+        case .down: reach(enabled.first { $0 > index ?? -1 } ?? enabled.first)
         default: break
         }
     }
 
     /// Radix typeahead: quick successive letters build a prefix, a pause starts over, and one
     /// letter repeated cycles through the items starting with it.
-    private func typeahead(_ character: String, from index: Int) -> KeyPress.Result {
+    private func typeahead(_ character: String, from index: Int?) -> KeyPress.Result {
         let search = typed.append(character, at: Date())
         let candidates: [(index: Int, title: String)] = enabledIndices.compactMap { candidate in
             if case .option(let option) = entries[candidate] { return (candidate, option.title) }
             return nil
         }
         guard let match = SelectTypeahead.match(search, in: candidates, current: index) else { return .ignored }
-        focused = match
+        reach(match)
         return .handled
     }
 }

@@ -16,6 +16,11 @@ enum BelgianTaxCalculation {
         ])
     }
 
+    /// The calculation's `totalPIT` alone: federal tax after reductions and the communal surcharge.
+    static func totalPIT(_ result: HouseholdTaxResult) -> Double {
+        TaxMath.sum(result.partners, \.federalPITAfterReductions) + TaxMath.sum(result.partners, \.communalSurcharge)
+    }
+
     /// `toBelgianTaxCalculation(result, household)`.
     static func json(_ result: HouseholdTaxResult, _ household: TaxHousehold) -> WireValue {
         let number = TaxJSON.number
@@ -63,7 +68,7 @@ enum BelgianTaxCalculation {
         let communal = TaxMath.sum(all, \.communalSurcharge)
         let specialSS = result.csss.total
         let propertyTax = result.propertyTaxEstimate
-        let totalPIT = federalAfter + communal
+        let totalPIT = Self.totalPIT(result)
         let burden = totalPIT + employeeSS + specialSS + propertyTax
         let effectiveRate = householdGross > 0 ? (burden / householdGross) * 100 : 0
         var marginalRate = table.brackets[0].rate * 100

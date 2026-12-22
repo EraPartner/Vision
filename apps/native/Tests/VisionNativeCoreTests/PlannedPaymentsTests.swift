@@ -590,6 +590,8 @@ enum PlannedFixture {
         #expect(!model.isTotalsLoading)
         #expect(await service.totalsCurrencies == ["EUR"])
         #expect(model.strip.dueCount == 2)
+        let builds = model.stripBuilds
+        #expect(model.strip.dueCount == 2 && model.stripBuilds == builds)
         #expect(model.windowTotal?.net == -92)
         #expect(model.windowTotal?.unconvertedCount == 1)
         #expect(model.estimatedMonthly?.total == -92)

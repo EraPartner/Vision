@@ -59,14 +59,14 @@ struct PageHeaderLayout: Layout {
     static let titleBasis: CGFloat = 320
     static let gap: CGFloat = 16
 
-    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
-        let plan = Self.plan(width: proposal.width, subviews: subviews)
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout Cache) -> CGSize {
+        let plan = Self.plan(width: proposal.width, subviews: subviews, cache: &cache)
         return CGSize(width: proposal.width ?? plan.width, height: plan.height)
     }
 
-    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout Cache) {
         guard let title = subviews.first else { return }
-        let plan = Self.plan(width: bounds.width, subviews: subviews)
+        let plan = Self.plan(width: bounds.width, subviews: subviews, cache: &cache)
         title.place(
             at: CGPoint(x: bounds.minX, y: bounds.minY),
             proposal: ProposedViewSize(width: plan.titleWidth, height: plan.titleHeight))
@@ -79,7 +79,22 @@ struct PageHeaderLayout: Layout {
             at: CGPoint(x: bounds.maxX - size.width, y: originY), proposal: ProposedViewSize(size))
     }
 
-    private struct Plan {
+    /// The plan of the last width, shared by sizing and placement. SwiftUI makes a new cache when
+    /// the title or the actions change (the default `updateCache`).
+    struct Cache {
+        var plan: (available: CGFloat?, value: Plan)?
+    }
+
+    func makeCache(subviews: Subviews) -> Cache { Cache() }
+
+    private static func plan(width available: CGFloat?, subviews: Subviews, cache: inout Cache) -> Plan {
+        if let known = cache.plan, known.available == available { return known.value }
+        let value = plan(width: available, subviews: subviews)
+        cache.plan = (available, value)
+        return value
+    }
+
+    struct Plan {
         var actionSize: CGSize = .zero
         var width: CGFloat
         var height: CGFloat

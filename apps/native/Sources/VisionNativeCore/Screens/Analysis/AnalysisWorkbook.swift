@@ -33,8 +33,6 @@ enum AnalysisWorkbook {
             if let label = column.members?.first(where: { $0.key == "label" }) { return label.value }
             return column["id"]
         }
-        var results: [[InterchangeJSON?]] = [header]
-        for row in resultRows { results.append(columnIDs.map { id in id.flatMap { row[$0] } }) }
 
         let provenance = provenanceRows(result: result, context: context, columns: columns)
         let assumptions = try assumptionRows(context["assumptions"])
@@ -42,12 +40,15 @@ enum AnalysisWorkbook {
         var summaries: [[InterchangeJSON?]] = [[.string("Identifier"), .string("Value")]]
         for member in result["formulaSummaries"]?.members ?? [] { summaries.append([.string(member.key), member.value]) }
 
-        let sheets = [
-            sheet(results, types: columns.map { $0["type"]?.stringValue }),
-            sheet(assumptions, types: ["string", "string", "decimal"]),
-            sheet([[.string("Property"), .string("Value")]] + provenance, types: []),
-            sheet(formulas, types: []),
-            sheet(summaries, types: ["string", "decimal"]),
+        // The result rows are projected one at a time while the sheet is written.
+        let sheets: [Sheet] = [
+            Sheet(rowCount: resultRows.count + 1, types: columns.map { $0["type"]?.stringValue }) { index in
+                index == 0 ? header : resultRows[index - 1].values(for: columnIDs)
+            },
+            Sheet(assumptions, types: ["string", "string", "decimal"]),
+            Sheet([[.string("Property"), .string("Value")]] + provenance, types: []),
+            Sheet(formulas, types: []),
+            Sheet(summaries, types: ["string", "decimal"]),
         ]
         let contentTypes = sheetNames.indices.map {
             "<Override PartName=\"/xl/worksheets/sheet\($0 + 1).xml\" ContentType=\"application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml\"/>"
@@ -58,7 +59,7 @@ enum AnalysisWorkbook {
         let relationships = sheetNames.indices.map {
             "<Relationship Id=\"rId\($0 + 1)\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet\" Target=\"worksheets/sheet\($0 + 1).xml\"/>"
         }.joined()
-        var files: [(String, String)] = [
+        let files: [(String, String)] = [
             (
                 "[Content_Types].xml",
                 "<Types xmlns=\"http://schemas.openxmlformats.org/package/2006/content-types\"><Default Extension=\"rels\" ContentType=\"application/vnd.openxmlformats-package.relationships+xml\"/><Default Extension=\"xml\" ContentType=\"application/xml\"/><Override PartName=\"/xl/workbook.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml\"/><Override PartName=\"/xl/styles.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml\"/>\(contentTypes)</Types>"
@@ -80,8 +81,11 @@ enum AnalysisWorkbook {
                 "<styleSheet xmlns=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\"><fonts count=\"1\"><font><sz val=\"11\"/><name val=\"Calibri\"/></font></fonts><fills count=\"2\"><fill><patternFill patternType=\"none\"/></fill><fill><patternFill patternType=\"gray125\"/></fill></fills><borders count=\"1\"><border/></borders><cellStyleXfs count=\"1\"><xf numFmtId=\"0\" fontId=\"0\" fillId=\"0\" borderId=\"0\"/></cellStyleXfs><cellXfs count=\"2\"><xf numFmtId=\"0\" fontId=\"0\" fillId=\"0\" borderId=\"0\"/><xf numFmtId=\"14\" fontId=\"0\" fillId=\"0\" borderId=\"0\" applyNumberFormat=\"1\"/></cellXfs><cellStyles count=\"1\"><cellStyle name=\"Normal\" xfId=\"0\" builtinId=\"0\"/></cellStyles></styleSheet>"
             ),
         ]
-        for (index, xml) in sheets.enumerated() { files.append(("xl/worksheets/sheet\(index + 1).xml", xml)) }
-        return zip(files)
+        return zip(
+            files.map { file in (file.0, { $0.append(contentsOf: file.1.utf8) }) }
+                + sheets.enumerated().map { index, sheet in
+                    ("xl/worksheets/sheet\(index + 1).xml", { sheet.write(into: &$0) })
+                })
     }
 
     /// `Object.entries({...context, assumptions: undefined, formulas: undefined, requestId, ...})`
@@ -177,20 +181,18 @@ enum AnalysisWorkbook {
 
     // MARK: Sheet XML
 
-    private static func xmlEscape(_ text: String) -> String {
-        var out = ""
-        for scalar in text.unicodeScalars {
-            if scalar.value < 32 && ![9, 10, 13].contains(scalar.value) { continue }
-            switch scalar {
-            case "&": out += "&amp;"
-            case "<": out += "&lt;"
-            case ">": out += "&gt;"
-            case "\"": out += "&quot;"
-            case "'": out += "&apos;"
-            default: out.unicodeScalars.append(scalar)
+    private static func appendEscaped(_ text: String, to out: inout [UInt8]) {
+        for byte in text.utf8 {
+            switch byte {
+            case UInt8(ascii: "&"): out.append(contentsOf: "&amp;".utf8)
+            case UInt8(ascii: "<"): out.append(contentsOf: "&lt;".utf8)
+            case UInt8(ascii: ">"): out.append(contentsOf: "&gt;".utf8)
+            case UInt8(ascii: "\""): out.append(contentsOf: "&quot;".utf8)
+            case UInt8(ascii: "'"): out.append(contentsOf: "&apos;".utf8)
+            case 0..<9, 11, 12, 14..<32: continue
+            default: out.append(byte)
             }
         }
-        return out
     }
 
     private static func columnName(_ index: Int) -> String {
@@ -235,49 +237,84 @@ enum AnalysisWorkbook {
         return index == scalars.count
     }
 
-    private static func cell(_ value: InterchangeJSON?, _ reference: String, _ type: String?) -> String {
-        guard let value, !value.isNull else { return "<c r=\"\(reference)\"/>" }
+    private static func appendCell(
+        _ value: InterchangeJSON?, column: String, row: String, type: String?, to out: inout [UInt8]
+    ) {
+        func put(_ text: String) { out.append(contentsOf: text.utf8) }
+        put("<c r=\"")
+        put(column)
+        put(row)
+        guard let value, !value.isNull else { return put("\"/>") }
         if type == "date", case .string(let text) = value, let day = InterchangeCalendar.realDate(text) {
             let days =
                 InterchangeCalendar.daysFromCivil(year: day.year, month: day.month, day: day.day)
                 - InterchangeCalendar.daysFromCivil(year: 1899, month: 12, day: 30)
             let serial = days < 61 ? days - 1 : days
-            return "<c r=\"\(reference)\" s=\"1\"><v>\(serial)</v></c>"
+            return put("\" s=\"1\"><v>\(serial)</v></c>")
         }
-        if case .bool(let flag) = value { return "<c r=\"\(reference)\" t=\"b\"><v>\(flag ? 1 : 0)</v></c>" }
+        if case .bool(let flag) = value { return put("\" t=\"b\"><v>\(flag ? 1 : 0)</v></c>") }
         let text = value.coercedText()
-        var digits = text.filter { !"-+.eE".contains($0) }
-        while digits.hasPrefix("0") { digits.removeFirst() }
         var isNumber = false
         if case .number = value { isNumber = true }
         let typeIsNumeric = ["decimal", "number", "integer", "numeric", "float", "double"].contains {
             (type ?? "").contains($0)
         }
-        if isNumber || typeIsNumeric, looksNumeric(text), digits.count <= 15,
-            JSNumber.decimalLiteral(text)?.isFinite == true
-        {
-            return "<c r=\"\(reference)\"><v>\(text)</v></c>"
+        if isNumber || typeIsNumeric, looksNumeric(text) {
+            let digits = text.utf8.filter { UInt8(ascii: "0")...UInt8(ascii: "9") ~= $0 }
+            let significant = digits.drop { $0 == UInt8(ascii: "0") }
+            if significant.count <= 15, JSNumber.decimalLiteral(text)?.isFinite == true {
+                put("\"><v>")
+                put(text)
+                return put("</v></c>")
+            }
         }
-        let content = value.isPlainObject ? value.stringified() : text
-        return "<c r=\"\(reference)\" t=\"inlineStr\"><is><t xml:space=\"preserve\">\(xmlEscape(content))</t></is></c>"
+        put("\" t=\"inlineStr\"><is><t xml:space=\"preserve\">")
+        appendEscaped(value.isPlainObject ? value.stringified() : text, to: &out)
+        put("</t></is></c>")
     }
 
-    private static func sheet(_ rows: [[InterchangeJSON?]], types: [String?]) -> String {
-        var out =
-            "<?xml version=\"1.0\" encoding=\"UTF-8\"?><worksheet xmlns=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\"><sheetData>"
-        for (i, row) in rows.enumerated() {
-            out += "<row r=\"\(i + 1)\">"
-            for (j, value) in row.enumerated() {
-                out += cell(value, "\(columnName(j))\(i + 1)", i > 0 && j < types.count ? types[j] : nil)
-            }
-            out += "</row>"
+    /// The rows of one worksheet, asked for one at a time while its XML is written.
+    private struct Sheet {
+        let rowCount: Int
+        let types: [String?]
+        let row: (Int) -> [InterchangeJSON?]
+
+        init(rowCount: Int, types: [String?], row: @escaping (Int) -> [InterchangeJSON?]) {
+            self.rowCount = rowCount
+            self.types = types
+            self.row = row
         }
-        return out + "</sheetData></worksheet>"
+
+        init(_ rows: [[InterchangeJSON?]], types: [String?]) {
+            self.init(rowCount: rows.count, types: types) { rows[$0] }
+        }
+
+        func write(into out: inout [UInt8]) {
+            var names: [String] = []
+            out.append(
+                contentsOf:
+                    "<?xml version=\"1.0\" encoding=\"UTF-8\"?><worksheet xmlns=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\"><sheetData>"
+                    .utf8)
+            for index in 0..<rowCount {
+                let number = String(index + 1)
+                out.append(contentsOf: "<row r=\"\(number)\">".utf8)
+                for (column, value) in row(index).enumerated() {
+                    if column == names.count { names.append(columnName(column)) }
+                    appendCell(
+                        value, column: names[column], row: number,
+                        type: index > 0 && column < types.count ? types[column] : nil, to: &out)
+                }
+                out.append(contentsOf: "</row>".utf8)
+            }
+            out.append(contentsOf: "</sheetData></worksheet>".utf8)
+        }
     }
 
     // MARK: Stored ZIP
 
-    private static func zip(_ files: [(String, String)]) -> [UInt8] {
+    /// Each entry's bytes are written straight into the archive; its checksum and size are filled
+    /// in behind them.
+    private static func zip(_ files: [(path: String, write: (inout [UInt8]) -> Void)]) -> [UInt8] {
         func put16(_ bytes: inout [UInt8], _ offset: Int, _ value: Int) {
             bytes[offset] = UInt8(value & 0xFF)
             bytes[offset + 1] = UInt8((value >> 8) & 0xFF)
@@ -285,45 +322,48 @@ enum AnalysisWorkbook {
         func put32(_ bytes: inout [UInt8], _ offset: Int, _ value: UInt32) {
             for shift in 0..<4 { bytes[offset + shift] = UInt8((value >> UInt32(8 * shift)) & 0xFF) }
         }
-        var local: [UInt8] = []
+        var archive: [UInt8] = []
         var central: [UInt8] = []
-        var offset = 0
-        for (path, text) in files {
+        for (path, write) in files {
             let name = Array(path.utf8)
-            let data = Array(text.utf8)
-            let crc = InterchangeCRC32.checksum(data)
-            var header = [UInt8](repeating: 0, count: 30 + name.count)
-            put32(&header, 0, 0x0403_4B50)
-            put16(&header, 4, 20)
-            put16(&header, 6, 0x800)
-            put32(&header, 14, crc)
-            put32(&header, 18, UInt32(data.count))
-            put32(&header, 22, UInt32(data.count))
-            put16(&header, 26, name.count)
-            header.replaceSubrange(30..<30 + name.count, with: name)
-            local += header
-            local += data
-            var entry = [UInt8](repeating: 0, count: 46 + name.count)
+            let offset = archive.count
+            archive.append(contentsOf: [UInt8](repeating: 0, count: 30))
+            archive.append(contentsOf: name)
+            let start = archive.count
+            write(&archive)
+            let size = UInt32(archive.count - start)
+            var checksum = CRC32()
+            checksum.update(archive[start...])
+            let crc = checksum.value
+            put32(&archive, offset, 0x0403_4B50)
+            put16(&archive, offset + 4, 20)
+            put16(&archive, offset + 6, 0x800)
+            put32(&archive, offset + 14, crc)
+            put32(&archive, offset + 18, size)
+            put32(&archive, offset + 22, size)
+            put16(&archive, offset + 26, name.count)
+            var entry = [UInt8](repeating: 0, count: 46)
             put32(&entry, 0, 0x0201_4B50)
             put16(&entry, 4, 20)
             put16(&entry, 6, 20)
             put16(&entry, 8, 0x800)
             put32(&entry, 16, crc)
-            put32(&entry, 20, UInt32(data.count))
-            put32(&entry, 24, UInt32(data.count))
+            put32(&entry, 20, size)
+            put32(&entry, 24, size)
             put16(&entry, 28, name.count)
             put32(&entry, 42, UInt32(offset))
-            entry.replaceSubrange(46..<46 + name.count, with: name)
             central += entry
-            offset += header.count + data.count
+            central += name
         }
         var end = [UInt8](repeating: 0, count: 22)
         put32(&end, 0, 0x0605_4B50)
         put16(&end, 8, files.count)
         put16(&end, 10, files.count)
         put32(&end, 12, UInt32(central.count))
-        put32(&end, 16, UInt32(offset))
-        return local + central + end
+        put32(&end, 16, UInt32(archive.count))
+        archive += central
+        archive += end
+        return archive
     }
 
     // MARK: Import
@@ -357,7 +397,7 @@ enum AnalysisWorkbook {
                     throw AnalysisInterchangeError("Import supports Vision-generated uncompressed XLSX only")
                 }
                 let data = Array(bytes[start..<start + size])
-                if InterchangeCRC32.checksum(data) != u32(offset + 14) {
+                if CRC32.checksum(data) != u32(offset + 14) {
                     throw AnalysisInterchangeError("Workbook checksum mismatch")
                 }
                 if path == "xl/worksheets/sheet1.xml" {
@@ -369,30 +409,10 @@ enum AnalysisWorkbook {
             offset = start + size
         }
         if source.isEmpty { throw AnalysisInterchangeError("Results sheet missing or workbook format unsupported") }
-        guard let document = WorkbookXML.parse(source) else { throw AnalysisInterchangeError("Invalid worksheet XML") }
-        var formulaCells = 0
-        var rows: [[WorkbookCell]] = try document.descendants(named: "row").map { (row: WorkbookXMLNode) -> [WorkbookCell] in
-            try row.descendants(named: "c").map { (cell: WorkbookXMLNode) -> WorkbookCell in
-                if !cell.descendants(named: "f").isEmpty {
-                    formulaCells += 1
-                    return .null
-                }
-                let type = cell.attributes["t"]
-                let value = cell.descendants(named: "v").first?.textContent ?? ""
-                if type == "inlineStr" { return .string(cell.descendants(named: "t").first?.textContent ?? "") }
-                if type == "b" { return .bool(value == "1") }
-                if value.isEmpty { return .null }
-                let number = JSNumber.parse(value)
-                if cell.attributes["s"] == "1" {
-                    let serial = number < 60 ? number + 1 : number
-                    guard let date = InterchangeCalendar.isoDatePrefix(milliseconds: -2_209_161_600_000 + serial * 86_400_000)
-                    else { throw AnalysisInterchangeError("Invalid time value") }
-                    return .string(date)
-                }
-                return .number(number)
-            }
-        }
-        if rows.count > 10_001 { throw AnalysisInterchangeError("Import exceeds 10,000 rows") }
+        let sheet = try WorkbookSheetReader.read(source)
+        let formulaCells = sheet.formulaCells
+        var rows = sheet.rows
+        if sheet.rowCount > WorkbookSheetReader.maximumRows { throw AnalysisInterchangeError("Import exceeds 10,000 rows") }
         var columns: [String] = (rows.isEmpty ? [] : rows.removeFirst()).map(headerText)
         if !provenance.isEmpty, let metadata = WorkbookXML.parse(provenance) {
             let declaration = metadata.descendants(named: "row")
@@ -428,6 +448,119 @@ enum AnalysisWorkbook {
         case .number(let number): return JSNumber.string(number)
         case .string(let text): return text
         }
+    }
+}
+
+/// Reads the rows of a worksheet while its XML is parsed, without a tree of the document. Rows
+/// past the import's limit are counted, not kept.
+private final class WorkbookSheetReader: NSObject, XMLParserDelegate {
+    static let maximumRows = 10_001
+
+    private struct Cell {
+        let depth: Int
+        let type: String?
+        let style: String?
+        var isFormula = false
+        /// The text of the first `v` and the first `t` inside the cell; nil before one starts.
+        var value: String?
+        var text: String?
+    }
+    private(set) var rows: [[WorkbookCell]] = []
+    private(set) var rowCount = 0
+    private(set) var formulaCells = 0
+    private var row: [WorkbookCell]?
+    private var rowDepth = 0
+    private var cell: Cell?
+    private var depth = 0
+    /// The depth of the `v` or `t` element whose text is being read.
+    private var valueDepth: Int?
+    private var textDepth: Int?
+    private var failed = false
+    private var failure: AnalysisInterchangeError?
+
+    static func read(_ source: String) throws -> WorkbookSheetReader {
+        let reader = WorkbookSheetReader()
+        let parser = XMLParser(data: Data(source.utf8))
+        parser.shouldProcessNamespaces = false
+        parser.shouldResolveExternalEntities = false
+        parser.delegate = reader
+        guard parser.parse(), !reader.failed, reader.depth == 0 else {
+            throw AnalysisInterchangeError("Invalid worksheet XML")
+        }
+        if let failure = reader.failure { throw failure }
+        return reader
+    }
+
+    func parser(
+        _ parser: XMLParser, didStartElement elementName: String, namespaceURI: String?, qualifiedName qName: String?,
+        attributes attributeDict: [String: String] = [:]
+    ) {
+        depth += 1
+        guard row != nil else {
+            if elementName == "row" {
+                row = []
+                rowDepth = depth
+            }
+            return
+        }
+        guard let open = cell else {
+            if elementName == "c" { cell = Cell(depth: depth, type: attributeDict["t"], style: attributeDict["s"]) }
+            return
+        }
+        if elementName == "f" {
+            cell?.isFormula = true
+        } else if elementName == "v", open.value == nil {
+            cell?.value = ""
+            valueDepth = depth
+        } else if elementName == "t", open.text == nil {
+            cell?.text = ""
+            textDepth = depth
+        }
+    }
+    func parser(
+        _ parser: XMLParser, didEndElement elementName: String, namespaceURI: String?, qualifiedName qName: String?
+    ) {
+        if valueDepth == depth { valueDepth = nil }
+        if textDepth == depth { textDepth = nil }
+        if let finished = cell, finished.depth == depth {
+            cell = nil
+            if finished.isFormula { formulaCells += 1 }
+            do {
+                row?.append(try Self.value(of: finished))
+            } catch {
+                failure = failure ?? error
+            }
+        }
+        if let finished = row, rowDepth == depth {
+            row = nil
+            rowCount += 1
+            if rowCount <= Self.maximumRows { rows.append(finished) }
+        }
+        depth -= 1
+    }
+    func parser(_ parser: XMLParser, foundCharacters string: String) { append(string) }
+    func parser(_ parser: XMLParser, foundCDATA CDATABlock: Data) {
+        append(String(decoding: CDATABlock, as: UTF8.self))
+    }
+    func parser(_ parser: XMLParser, parseErrorOccurred parseError: any Error) { failed = true }
+
+    private func append(_ string: String) {
+        if valueDepth != nil { cell?.value?.append(string) }
+        if textDepth != nil { cell?.text?.append(string) }
+    }
+
+    private static func value(of cell: Cell) throws(AnalysisInterchangeError) -> WorkbookCell {
+        if cell.isFormula { return .null }
+        let value = cell.value ?? ""
+        if cell.type == "inlineStr" { return .string(cell.text ?? "") }
+        if cell.type == "b" { return .bool(value == "1") }
+        if value.isEmpty { return .null }
+        let number = JSNumber.parse(value)
+        guard cell.style == "1" else { return .number(number) }
+        let serial = number < 60 ? number + 1 : number
+        guard let date = InterchangeCalendar.isoDatePrefix(milliseconds: -2_209_161_600_000 + serial * 86_400_000)
+        else { throw AnalysisInterchangeError("Invalid time value") }
+        return .string(date)
     }
 }
 

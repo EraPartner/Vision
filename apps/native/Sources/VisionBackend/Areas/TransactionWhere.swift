@@ -5,6 +5,8 @@ import VisionNativeCore
 /// `transactions t` joined with `recipients r`. Values bind in the order the clauses appear.
 struct TransactionWhere: Sendable {
     var transactionId: TransactionID?
+    /// Only these rows, for a caller that has many ids at once; not a query parameter.
+    var transactionIds: [TransactionID]?
     var startDate: String?
     var endDate: String?
     var accountId: AccountID?
@@ -69,6 +71,10 @@ struct TransactionWhere: Sendable {
         }
         if active { add("t.is_active = 1") }
         if let transactionId { add("t.id = ?", [transactionId.sqlValue]) }
+        if let transactionIds {
+            let ids = WireValue.array(transactionIds.map { .int($0.rawValue) }).jsonText
+            add("t.id IN (SELECT value FROM json_each(?))", [.text(ids)])
+        }
         if let startDate, !startDate.isEmpty { add("t.date >= ?", [.text(startDate)]) }
         if let endDate, !endDate.isEmpty { add("t.date <= ?", [.text(endDate)]) }
         if let accountId {

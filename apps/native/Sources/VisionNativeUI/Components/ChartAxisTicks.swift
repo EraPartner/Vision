@@ -76,8 +76,7 @@ extension ChartAxisTicks {
     /// would tick on a linear scale over the day range, so a 30-day month labels 2, 4, ... 30.
     /// `nil` when the days are not one strictly increasing run (a rolling window across months).
     static func dayOfMonthPositions(_ days: [Int], count: Int) -> [Int]? {
-        guard let first = days.first, let last = days.last, days == days.sorted(),
-            Set(days).count == days.count
+        guard let first = days.first, let last = days.last, zip(days, days.dropFirst()).allSatisfy(<)
         else { return nil }
         let wanted = Set(ticks(Double(first), Double(last), count: count).map { Int($0.rounded()) })
         let positions = days.indices.filter { wanted.contains(days[$0]) }

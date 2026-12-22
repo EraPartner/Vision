@@ -19,7 +19,9 @@ enum ForecastRoutesArea {
             }
         }
         backend.serve(OpenAPIOperations.GetCashflowForecastRolling.self) { request in
-            try await database.run { session in try ForecastRoutesArea.rolling(session, request: request) }
+            try await database.run { session in
+                try ForecastRoutesArea.rolling(session, request: request, caches: caches)
+            }
         }
         backend.serve(OpenAPIOperations.GetCashflowForecastAccuracy.self) { request in
             try await database.run { session in try ForecastRoutesArea.accuracy(session, request: request) }
@@ -48,7 +50,9 @@ enum ForecastRoutesArea {
     }
 
     /// `forecastRollingQuery`.
-    static func rolling(_ session: BackendSession, request: InProcessRequest) throws -> HandlerResult {
+    static func rolling(
+        _ session: BackendSession, request: InProcessRequest, caches: BackendResponseCaches? = nil
+    ) throws -> HandlerResult {
         var issues: [String] = []
         let options = try monthOptions(request, issues: &issues, includeBacktestDefault: false)
         let daysBack = AggregationsArea.clampedInt(request, "days_back", max: 365, fallback: 90)
@@ -69,13 +73,16 @@ enum ForecastRoutesArea {
             mcPercentiles: options.mcPercentiles,
             includeBacktest: options.includeBacktest,
             userId: options.userId)
-        return try rolling(session, options: rollingOptions)
+        return try rolling(session, options: rollingOptions, caches: caches)
     }
 
     /// The rolling forecast over typed options (ADR-276): the native service passes the
     /// values directly; the parity envelope keeps the query parse above.
-    static func rolling(_ session: BackendSession, options: CashflowForecast.RollingOptions) throws -> HandlerResult {
-        let (payload, source, computedAt) = try CashflowForecast.computeRolling(session, options: options)
+    static func rolling(
+        _ session: BackendSession, options: CashflowForecast.RollingOptions, caches: BackendResponseCaches? = nil
+    ) throws -> HandlerResult {
+        let (payload, source, computedAt) = try CashflowForecast.computeRolling(
+            session, options: options, caches: caches)
         return try AggregationsArea.envelope(session, data: .object(payload), source: source, computedAt: computedAt)
     }
 
@@ -127,7 +134,7 @@ enum ForecastRoutesArea {
         for methodId in order {
             guard let history = byMethod[methodId] else { continue }
             let sorted = history.sorted {
-                Array($1.asOfMonth.utf16).lexicographicallyPrecedes(Array($0.asOfMonth.utf16))
+                $1.asOfMonth.utf16.lexicographicallyPrecedes($0.asOfMonth.utf16)
             }
             guard let latest = sorted.first else { continue }
             methods.append(.object(WireObject([

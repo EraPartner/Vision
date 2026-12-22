@@ -100,4 +100,27 @@ struct BankImportCardDetectionTests {
         let strings = DictionaryStrings(language: .en, table: ["importPage.detect.ambiguous": "Fits {names}."])
         #expect(model.detectionStatus(strings) == "Fits Mine, Other.")
     }
+
+    /// List-74 #62: the preview stops at its fifth row, and rows of another width still do not count.
+    @Test func thePreviewStopsAtItsLastRow() {
+        let text = "a,b\n1,2\nshort\n\"3\nx\",4\n5,6\n7,8\n9,10\n11,12\n\"open"
+        let preview = CSVPreview.parse(text, separator: ",", skipRows: 0)
+        #expect(preview.headers == ["a", "b"])
+        #expect(preview.rows == [["1", "2"], ["3\nx", "4"], ["5", "6"], ["7", "8"], ["9", "10"]])
+        #expect(CSVPreview.parse(text, separator: ",", skipRows: 0, maximumRows: 0) == CSVPreview(headers: ["a", "b"], rows: []))
+        #expect(CSVPreview.parse("\n\n", separator: ",", skipRows: 0) == CSVPreview(headers: [], rows: []))
+        #expect(CSVPreview.records(text, separator: ",").count == 9)
+    }
+
+    /// List-74 #63: parsers with different layouts keep their own header rows.
+    @Test func parsersOfDifferentLayoutsAreCheckedSeparately() {
+        let found = BankImportDetector.detect(
+            savedCSV, savedParsers: [
+                parser(3, "Skips", skipRows: 1), parser(4, "Mine"), parser(5, "Other", separator: ";"),
+            ])
+        #expect(found == .detected(.saved(4)))
+        #expect(
+            BankImportDetector.detect(savedCSV, savedParsers: [parser(3, "One"), parser(4, "Two")])
+                == .ambiguous([.saved(3), .saved(4)]))
+    }
 }

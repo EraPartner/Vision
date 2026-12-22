@@ -25,15 +25,64 @@ public protocol ProviderFailure: Sendable {
 /// recorded stubs; the app uses `URLSessionProviderFetcher`.
 public protocol OllamaFetching: ProviderFetching {
     func post(_ url: URL, json: Data, timeoutMs: Int) async throws -> ProviderResponse
+    /// `post` whose successful answer arrives line by line while it is still being written; the
+    /// response then has no body. A failed answer keeps its body and calls no `onLine`.
+    func postLines(
+        _ url: URL, json: Data, timeoutMs: Int, onLine: (Data) async throws -> Void
+    ) async throws -> ProviderResponse
+}
+
+extension OllamaFetching {
+    /// A fetcher with whole answers (the recorded stubs) hands over their lines at the end.
+    public func postLines(
+        _ url: URL, json: Data, timeoutMs: Int, onLine: (Data) async throws -> Void
+    ) async throws -> ProviderResponse {
+        let answer = try await post(url, json: json, timeoutMs: timeoutMs)
+        guard answer.ok else { return answer }
+        for line in answer.body.split(separator: UInt8(ascii: "\n")) { try await onLine(Data(line)) }
+        return ProviderResponse(status: answer.status, body: Data(), headers: answer.headers)
+    }
 }
 
 extension URLSessionProviderFetcher: OllamaFetching {
     public func post(_ url: URL, json: Data, timeoutMs: Int) async throws -> ProviderResponse {
+        let (data, response) = try await Self.session.data(
+            for: Self.jsonPost(url, json: json, timeoutMs: timeoutMs))
+        return Self.answer(response, body: data)
+    }
+
+    /// The idle timeout is the request's, as `post`'s is: it starts again with every chunk.
+    public func postLines(
+        _ url: URL, json: Data, timeoutMs: Int, onLine: (Data) async throws -> Void
+    ) async throws -> ProviderResponse {
+        let (bytes, response) = try await Self.session.bytes(
+            for: Self.jsonPost(url, json: json, timeoutMs: timeoutMs))
+        // Whatever ends the reading early (a bad line, a cancelled turn) also ends the answer.
+        defer { bytes.task.cancel() }
+        let answer = Self.answer(response, body: Data())
+        var pending = Data()
+        for try await byte in bytes {
+            if answer.ok, byte == UInt8(ascii: "\n") {
+                if !pending.isEmpty { try await onLine(pending) }
+                pending.removeAll(keepingCapacity: true)
+            } else {
+                pending.append(byte)
+            }
+        }
+        guard answer.ok else { return Self.answer(response, body: pending) }
+        if !pending.isEmpty { try await onLine(pending) }
+        return answer
+    }
+
+    private static func jsonPost(_ url: URL, json: Data, timeoutMs: Int) -> URLRequest {
         var request = URLRequest(url: url, timeoutInterval: Double(timeoutMs) / 1000)
         request.httpMethod = "POST"
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
         request.httpBody = json
-        let (data, response) = try await Self.session.data(for: request)
+        return request
+    }
+
+    private static func answer(_ response: URLResponse, body: Data) -> ProviderResponse {
         let http = response as? HTTPURLResponse
         var headers: [String: String] = [:]
         for (key, value) in http?.allHeaderFields ?? [:] {
@@ -41,7 +90,7 @@ extension URLSessionProviderFetcher: OllamaFetching {
                 headers[name.lowercased()] = text
             }
         }
-        return ProviderResponse(status: http?.statusCode ?? 0, body: data, headers: headers)
+        return ProviderResponse(status: http?.statusCode ?? 0, body: body, headers: headers)
     }
 }
 
@@ -210,33 +259,30 @@ struct OllamaClient: Sendable {
         return (ns / 1e6).rounded()
     }
 
-    /// `request()` without the JSON parse: the raw answer text, for the NDJSON reader
-    /// of `chatStream` (which parses each line itself).
-    private func requestText(
-        _ method: String, _ path: String, body: WireValue?, timeoutMs: Int
-    ) async throws -> String {
+    /// `request()` without the JSON parse: the answer's lines as they arrive, for the NDJSON
+    /// reader of `chatStream` (which parses each line itself).
+    private func requestLines(
+        _ method: String, _ path: String, body: WireValue, timeoutMs: Int,
+        onLine: (Data) async throws -> Void
+    ) async throws {
         if Self.isChatPost(method, path), let apple = try AppleFoundationModel.chatAnswer(body) {
             if apple.status != 200 {
                 throw OllamaError(
                     "Ollama \(method) \(path) failed with \(apple.status)\(Self.upstreamDetail(apple.body))",
                     status: apple.status, code: "HTTP_ERROR")
             }
-            return apple.body
+            for line in Data(apple.body.utf8).split(separator: UInt8(ascii: "\n")) { try await onLine(Data(line)) }
+            return
         }
         let url = URL(string: baseUrl + path) ?? URL(fileURLWithPath: baseUrl + path)
         do {
-            let answer: ProviderResponse
-            if let body {
-                answer = try await fetcher.post(url, json: Data(body.jsonText.utf8), timeoutMs: timeoutMs)
-            } else {
-                answer = try await fetcher.get(url, timeout: Double(timeoutMs) / 1000)
-            }
+            let answer = try await fetcher.postLines(
+                url, json: Data(body.jsonText.utf8), timeoutMs: timeoutMs, onLine: onLine)
             guard answer.ok else {
                 throw OllamaError(
                     "Ollama \(method) \(path) failed with \(answer.status)\(Self.upstreamDetail(answer.text))",
                     status: answer.status, code: "HTTP_ERROR")
             }
-            return answer.text
         } catch let error as OllamaError {
             throw error
         } catch {
@@ -366,7 +412,7 @@ struct OllamaClient: Sendable {
         }
     }
 
-    /// `embed`: `/api/embed` with the 1..64 non-empty input bound and the vector checks.
+    /// `embed`: `/api/embed` with the bound of 1 to 64 texts that are not blank and the vector checks.
     func embed(
         input: [String], model: String? = nil, keepAlive: KeepAlive? = nil
     ) async throws -> EmbedResult {
@@ -374,7 +420,7 @@ struct OllamaClient: Sendable {
         guard let model, !model.isEmpty else {
             throw OllamaError("No local embedding model is configured", code: "EMBEDDING_MODEL_UNAVAILABLE")
         }
-        guard !input.isEmpty, input.count <= 64, input.allSatisfy({ !$0.isEmpty && $0.allSatisfy { !$0.isWhitespace } })
+        guard !input.isEmpty, input.count <= 64, input.allSatisfy({ !TextWhitespace.trim($0).isEmpty })
         else {
             throw OllamaError("embed requires 1 to 64 non-empty strings", code: "INVALID_INPUT")
         }
@@ -492,10 +538,8 @@ struct OllamaClient: Sendable {
         return chatResult(model, data?.objectValue)
     }
 
-    /// `chatStream` over a stubbed whole answer: the NDJSON chunks are read line by line, the
-    /// content deltas flow to `onToken` in order, and tool calls dedupe by their signature.
-    /// The transport gathers the whole answer at once, so the idle re-arm window of the
-    /// TypeScript reader cannot elapse between chunks.
+    /// `chatStream`: the NDJSON chunks are read line by line as they arrive, the content deltas
+    /// flow to `onToken` in order, and tool calls dedupe by their signature.
     func chatStream(
         model: String, messages: [WireValue], tools: [WireValue]?, options: WireObject?,
         keepAlive: KeepAlive?, onToken: ((String) async throws -> Void)? = nil
@@ -506,7 +550,6 @@ struct OllamaClient: Sendable {
         let body = chatBody(
             model: model, messages: messages, tools: tools, options: options, keepAlive: keepAlive,
             stream: true)
-        let text = try await requestText("POST", "/api/chat", body: body, timeoutMs: AiSettings.requestTimeoutMs)
         var accumulated = ""
         var calls: [ToolCall] = []
         var signatures: Set<String> = []
@@ -519,11 +562,13 @@ struct OllamaClient: Sendable {
         var evalDurationNs: Double?
         var doneReason: String?
         var done = false
-        // `isNewline`, not "\n": Swift reads "\r\n" as one Character, so a CRLF-delimited
-        // stream would otherwise be one line (Astra report 10 #12).
-        for line in text.split(omittingEmptySubsequences: true, whereSeparator: \.isNewline) {
-            let trimmed = line.trimmingCharacters(in: .whitespaces)
-            guard !trimmed.isEmpty else { continue }
+        // Lines end at the "\n" byte; the "\r" of a CRLF-delimited stream is trimmed with the
+        // other white space (Astra report 10 #12).
+        try await requestLines(
+            "POST", "/api/chat", body: body, timeoutMs: AiSettings.requestTimeoutMs
+        ) { line in
+            let trimmed = String(decoding: line, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !trimmed.isEmpty else { return }
             guard let chunk = WireValue.parse(trimmed)?.objectValue else {
                 throw OllamaError("Ollama returned malformed NDJSON chunk", code: "INVALID_JSON")
             }

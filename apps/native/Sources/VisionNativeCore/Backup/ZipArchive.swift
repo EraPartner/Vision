@@ -3,20 +3,52 @@ public import Foundation
 
 /// CRC-32 (IEEE 802.3, reflected 0xEDB88320) as zip stores it.
 public struct CRC32: Sendable {
-    private static let table: [UInt32] = (0..<256).map { index -> UInt32 in
-        var value = UInt32(index)
-        for _ in 0..<8 { value = (value & 1) == 1 ? 0xEDB8_8320 ^ (value >> 1) : value >> 1 }
-        return value
-    }
+    /// Eight tables of 256: table `k` moves a byte past `k` more bytes, so eight bytes fold in at
+    /// once ("slicing by 8").
+    private static let tables: [UInt32] = {
+        var tables = (0..<256).map { index -> UInt32 in
+            var value = UInt32(index)
+            for _ in 0..<8 { value = (value & 1) == 1 ? 0xEDB8_8320 ^ (value >> 1) : value >> 1 }
+            return value
+        }
+        for index in 256..<2048 {
+            let previous = tables[index - 256]
+            tables.append(tables[Int(previous & 0xff)] ^ (previous >> 8))
+        }
+        return tables
+    }()
 
     public private(set) var value: UInt32 = 0
 
     public init() {}
 
     public mutating func update<Bytes: Sequence>(_ bytes: Bytes) where Bytes.Element == UInt8 {
-        var crc = ~value
-        for byte in bytes { crc = CRC32.table[Int((crc ^ UInt32(byte)) & 0xff)] ^ (crc >> 8) }
-        value = ~crc
+        let start = ~value
+        let whole = bytes.withContiguousStorageIfAvailable { CRC32.fold($0, into: start) }
+        value = ~(whole ?? Array(bytes).withUnsafeBufferPointer { CRC32.fold($0, into: start) })
+    }
+
+    private static func fold(_ bytes: UnsafeBufferPointer<UInt8>, into start: UInt32) -> UInt32 {  // lint:allow unsafe-pointer reads the caller's bytes within the call
+        tables.withUnsafeBufferPointer { table in
+            var crc = start
+            var index = 0
+            while bytes.count - index >= 8 {
+                let low =
+                    crc ^ (UInt32(bytes[index]) | UInt32(bytes[index + 1]) << 8 | UInt32(bytes[index + 2]) << 16
+                        | UInt32(bytes[index + 3]) << 24)
+                let near = table[1792 + Int(low & 0xff)] ^ table[1536 + Int((low >> 8) & 0xff)]
+                    ^ table[1280 + Int((low >> 16) & 0xff)] ^ table[1024 + Int(low >> 24)]
+                let far = table[768 + Int(bytes[index + 4])] ^ table[512 + Int(bytes[index + 5])]
+                    ^ table[256 + Int(bytes[index + 6])] ^ table[Int(bytes[index + 7])]
+                crc = near ^ far
+                index += 8
+            }
+            while index < bytes.count {
+                crc = table[Int((crc ^ UInt32(bytes[index])) & 0xff)] ^ (crc >> 8)
+                index += 1
+            }
+            return crc
+        }
     }
 
     public static func checksum(_ bytes: [UInt8]) -> UInt32 {
@@ -130,7 +162,7 @@ func dosDateTime(_ date: Date) -> (time: UInt16, date: UInt16) {
 }
 
 /// Writes a zip archive to a file. Entries are streamed (deflated with the Compression
-/// framework's raw DEFLATE, or stored when empty); each local header is patched with the
+/// framework's raw DEFLATE, or stored when empty or an already compressed photo); each local header is patched with the
 /// CRC and sizes once its data is written, so no data descriptors are needed. Zip64 fields
 /// are written when an entry, an offset or the central directory exceeds 32 bits
 /// (`forceZip64` writes them for every entry, for tests).
@@ -168,7 +200,7 @@ public final class ZipWriter {
         if !finished { try? handle.close() }
     }
 
-    private func write(_ bytes: [UInt8]) throws {
+    private func write(_ bytes: some DataProtocol) throws {
         try handle.write(contentsOf: bytes)
         position += UInt64(bytes.count)
     }
@@ -283,14 +315,34 @@ public final class ZipWriter {
         }
     }
 
+    /// JPEG, PNG, WebP and HEIC data, by its first bytes: already compressed, so DEFLATE only
+    /// costs time and a few bytes. PDFs stay deflated, as they can hold plain streams.
+    static func isCompressedImage(_ head: Data) -> Bool {
+        let bytes = [UInt8](head.prefix(12))
+        if bytes.starts(with: [0xFF, 0xD8, 0xFF]) || bytes.starts(with: [0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A]) {
+            return true
+        }
+        guard bytes.count == 12 else { return false }
+        if bytes.starts(with: Array("RIFF".utf8)), bytes[8...].elementsEqual("WEBP".utf8) { return true }
+        return bytes[4..<8].elementsEqual("ftyp".utf8)
+            && ["heic", "heix", "mif1", "avif"].contains { bytes[8...].elementsEqual($0.utf8) }
+    }
+
     private func addEntry(
         name: String, expectedSize: UInt64, modified: Date, nextChunk: () throws -> Data
     ) throws {
+        // The first chunk tells whether deflating the entry can help at all.
+        var first: Data? = try nextChunk()
+        func readChunk() throws -> Data {
+            guard let head = first else { return try nextChunk() }
+            first = nil
+            return head
+        }
         try ZipWriter.validateName(name)
         guard !name.hasSuffix("/") else { throw ZipError("Invalid zip entry name") }
         let (nameBytes, flags) = ZipWriter.encodedName(name)
         let (time, date) = dosDateTime(modified)
-        let method: UInt16 = expectedSize == 0 ? 0 : 8
+        let method: UInt16 = expectedSize == 0 || Self.isCompressedImage(first ?? Data()) ? 0 : 8
         // Deflate can expand incompressible data slightly; reserve zip64 sizes with margin.
         let zip64 = forceZip64 || expectedSize + expectedSize / 512 + 65_536 >= ZipWriter.max32
         let offset = position
@@ -301,11 +353,11 @@ public final class ZipWriter {
         var compressed: UInt64 = 0
         if method == 0 {
             while true {
-                let chunk = try nextChunk()
+                let chunk = try readChunk()
                 if chunk.isEmpty { break }
                 crc.update(chunk)
                 uncompressed += UInt64(chunk.count)
-                try write([UInt8](chunk))
+                try write(chunk)
                 compressed += UInt64(chunk.count)
             }
         } else {
@@ -313,7 +365,7 @@ public final class ZipWriter {
             let filter = try OutputFilter(.compress, using: .zlib, bufferCapacity: 65_536) { [self] output in
                 guard let output, !output.isEmpty else { return }
                 do {
-                    try self.write([UInt8](output))
+                    try self.write(output)
                     compressed += UInt64(output.count)
                 } catch {
                     pendingError = error
@@ -321,7 +373,7 @@ public final class ZipWriter {
                 }
             }
             while true {
-                let chunk = try nextChunk()
+                let chunk = try readChunk()
                 if chunk.isEmpty { break }
                 crc.update(chunk)
                 uncompressed += UInt64(chunk.count)

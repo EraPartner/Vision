@@ -67,35 +67,54 @@ enum PointForecast {
         let sse: Double
         let level: Double
         let trend: Double
+        /// The last value of each seasonal position: index `t % weekly` holds day `t`.
         let weeklySeason: [Double]
         let monthlySeason: [Double]
     }
 
-    private static func fit(_ y: [Double], _ alpha: Double, _ beta: Double, _ g1: Double, _ g2: Double) throws
-        -> HoltWintersFit
-    {
-        let n = y.count
-        var s1 = [Double](repeating: 0, count: n)
-        var s2 = [Double](repeating: 0, count: n)
-        let initialMean = y[0..<monthly].reduce(0, +) / Double(monthly)
-        for i in 0..<weekly {
-            let deviations = stride(from: i, to: monthly, by: weekly).map { y[$0] - initialMean }
-            s1[i] = deviations.isEmpty ? 0 : try ForecastCalendar.decimalMean(deviations)
+    /// The initial level, trend and seasonal positions. They do not depend on the smoothing
+    /// parameters, so the grid search prepares them once (consolidated-95 #25).
+    private struct HoltWintersStart {
+        let level: Double
+        let trend: Double
+        let weeklySeason: [Double]
+        let monthlySeason: [Double]
+
+        init(_ y: [Double]) throws {
+            let mean = y[0..<monthly].reduce(0, +) / Double(monthly)
+            let weeklySeason = try (0..<weekly).map { i -> Double in
+                let deviations = stride(from: i, to: monthly, by: weekly).map { y[$0] - mean }
+                return deviations.isEmpty ? 0 : try ForecastCalendar.decimalMean(deviations)
+            }
+            level = mean
+            trend = (y[monthly - 1] - y[0]) / Double(monthly)
+            monthlySeason = (0..<monthly).map { y[$0] - mean - weeklySeason[$0 % weekly] }
+            self.weeklySeason = weeklySeason
         }
-        for i in 0..<monthly { s2[i] = y[i] - initialMean - s1[i % weekly] }
-        var level = initialMean
-        var trend = (y[monthly - 1] - y[0]) / Double(monthly)
+    }
+
+    /// One candidate. Only the previous cycle of each season is ever read, so the seasons are
+    /// ring buffers of one cycle instead of one value per day (consolidated-95 #30).
+    private static func fit(
+        _ y: [Double], from start: HoltWintersStart, _ alpha: Double, _ beta: Double, _ g1: Double, _ g2: Double
+    ) -> HoltWintersFit {
+        var s1 = start.weeklySeason
+        var s2 = start.monthlySeason
+        var level = start.level
+        var trend = start.trend
         var sse = 0.0
-        for t in 0..<n {
-            let s1Lag = s1[t >= weekly ? t - weekly : t]
-            let s2Lag = s2[t >= monthly ? t - monthly : t]
+        for t in y.indices {
+            let week = t % weekly
+            let month = t % monthly
+            let s1Lag = s1[week]
+            let s2Lag = s2[month]
             let yt = y[t]
             let error = yt - (level + trend + s1Lag + s2Lag)
             sse += error * error
             let newLevel = alpha * (yt - s1Lag - s2Lag) + (1 - alpha) * (level + trend)
             let newTrend = beta * (newLevel - level) + (1 - beta) * trend
-            s1[t] = g1 * (yt - newLevel - s2Lag) + (1 - g1) * s1Lag
-            s2[t] = g2 * (yt - newLevel - s1Lag) + (1 - g2) * s2Lag
+            s1[week] = g1 * (yt - newLevel - s2Lag) + (1 - g1) * s1Lag
+            s2[month] = g2 * (yt - newLevel - s1Lag) + (1 - g2) * s2Lag
             level = newLevel
             trend = newTrend
         }
@@ -107,12 +126,13 @@ enum PointForecast {
     static func holtWinters(history: [DailyNet], dates: [String]) throws -> [ForecastPoint] {
         let y = try ForecastCalendar.densify(history).map(\.net)
         guard y.count >= monthly * 2 else { return zeros(dates) }
+        let start = try HoltWintersStart(y)
         var best: HoltWintersFit?
         for a in grid {
             for b in grid {
                 for g1 in grid {
                     for g2 in grid {
-                        let candidate = try fit(y, a, b, g1, g2)
+                        let candidate = fit(y, from: start, a, b, g1, g2)
                         if best.map({ candidate.sse < $0.sse }) ?? true { best = candidate }
                     }
                 }
@@ -123,8 +143,8 @@ enum PointForecast {
         return dates.enumerated().map { index, date in
             let h = index + 1
             let value =
-                best.level + Double(h) * best.trend + best.weeklySeason[n - weekly + (h - 1) % weekly]
-                + best.monthlySeason[n - monthly + (h - 1) % monthly]
+                best.level + Double(h) * best.trend + best.weeklySeason[(n - weekly + (h - 1) % weekly) % weekly]
+                + best.monthlySeason[(n - monthly + (h - 1) % monthly) % monthly]
             return ForecastPoint(date: date, value: value)
         }
     }
@@ -137,7 +157,9 @@ enum PointForecast {
     private static let changepointFraction = 0.8
     private static let changepointCount = 10
 
-    private static func features(_ t: Double, _ date: String, _ changepoints: [Double]) throws -> [Double] {
+    private static func features(
+        _ t: Double, _ date: String, _ changepoints: [Double], _ holidays: inout BelgianHolidays.Calendar
+    ) throws -> [Double] {
         var row: [Double] = [1, t]
         for changepoint in changepoints { row.append(max(0, t - changepoint)) }
         let weekPhase = (2 * Double.pi * t) / 7
@@ -151,7 +173,7 @@ enum PointForecast {
             row.append(sin(Double(k) * yearPhase))
             row.append(cos(Double(k) * yearPhase))
         }
-        row.append(BelgianHolidays.contains(date) ? 1 : 0)
+        row.append(holidays.contains(date) ? 1 : 0)
         return row
     }
 
@@ -204,10 +226,11 @@ enum PointForecast {
         let times = try dense.map { Double(try CalendarDays.epochDay($0.date) - start) }
         let changepointEnd = (times.last ?? 0) * changepointFraction
         let changepoints = (1...changepointCount).map { changepointEnd * Double($0) / Double(changepointCount + 1) }
-        let x = try zip(times, dense).map { try features($0, $1.date, changepoints) }
+        var holidays = BelgianHolidays.Calendar()
+        let x = try zip(times, dense).map { try features($0, $1.date, changepoints, &holidays) }
         let beta = solveRidge(x, dense.map(\.net), ridge)
         return try dates.map { date in
-            let row = try features(Double(try CalendarDays.epochDay(date) - start), date, changepoints)
+            let row = try features(Double(try CalendarDays.epochDay(date) - start), date, changepoints, &holidays)
             var value = 0.0
             for (feature, coefficient) in zip(row, beta) { value += feature * coefficient }
             return ForecastPoint(date: date, value: value)
@@ -255,9 +278,22 @@ enum BelgianHolidays {
 
     /// `isBelgianHoliday(date)` for a `YYYY-MM-DD` date.
     static func contains(_ date: String) -> Bool {
-        guard let year = Int(date.prefix(4)), date.prefix(4).utf8.allSatisfy({ $0 >= 0x30 && $0 <= 0x39 }) else {
-            return false
+        var calendar = Calendar()
+        return calendar.contains(date)
+    }
+
+    /// The same answer for many dates: each year's holidays are worked out once
+    /// (consolidated-95 #28).
+    struct Calendar {
+        private var years: [Int: Set<String>] = [:]
+
+        mutating func contains(_ date: String) -> Bool {
+            let prefix = date.prefix(4)
+            guard let year = Int(prefix), prefix.utf8.allSatisfy({ $0 >= 0x30 && $0 <= 0x39 }) else { return false }
+            if let known = years[year] { return known.contains(date) }
+            let holidays = BelgianHolidays.dates(in: year)
+            years[year] = holidays
+            return holidays.contains(date)
         }
-        return dates(in: year).contains(date)
     }
 }

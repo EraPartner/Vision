@@ -191,6 +191,12 @@ struct PortfolioImportTests {
         #expect(model.statements.map(\.status) == [.staged, .ready])
         #expect(model.statements.first?.batchId == 7)
         #expect(model.stopped)
+        // Asking again serializes the scope once per change.
+        let key = model.scopeKey
+        let builds = model.scopeKeyBuilds
+        #expect(model.scopeKey == key && model.scopeKeyBuilds == builds)
+        model.setPolicy(.preferSource)
+        #expect(model.scopeKey != key && model.scopeKeyBuilds == builds + 1)
     }
 
     @Test func forcedLeaveDropsUnstagedFilesOnlyAfterRetainingCurrentUploadReceipt() async {

@@ -574,6 +574,11 @@ struct TransactionAttachmentsPanel: View {
                     attachmentRow(item)
                 }
             }
+            .task(id: items.map(\.id)) {
+                await attachments.loadThumbnails {
+                    await PreparedImageStore.thumbnailData($0, pixels: Self.thumbnailPixels)
+                }
+            }
         } else {
             Text(strings.t(.txPageNoAttachments))
                 .font(.visionFootnote)
@@ -591,7 +596,6 @@ struct TransactionAttachmentsPanel: View {
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel(item.filename)
-                .task { await attachments.loadThumbnail(item) }
             } else {
                 Image(systemName: "doc")
                     .frame(width: 32, height: 32)
@@ -646,7 +650,7 @@ struct TransactionAttachmentsPanel: View {
     private func thumbnail(_ item: OpenAPI.Attachment) -> some View {
         if let data = attachments.thumbnails[item.id] {
             // 32 pt filled on Retina; decoded off the main actor, the muted tile shows meanwhile.
-            PreparedDataImage(key: "attachment:\(item.id.rawValue)", data: data, pixels: 128) { image in
+            PreparedDataImage(key: "attachment:\(item.id.rawValue)", data: data, pixels: Self.thumbnailPixels) { image in
                 image
                     .resizable()
                     .scaledToFill()
@@ -660,6 +664,13 @@ struct TransactionAttachmentsPanel: View {
         }
     }
 
+    /// 32 pt filled on Retina, with room for a side twice as long as the other.
+    private static let thumbnailPixels = 128
+
+    /// One byte over the upload limit is enough for the backend to refuse the file, so a huge
+    /// one is not read whole first.
+    private static let readLimit = 10 * 1024 * 1024 + 1
+
     private var thumbnailPlaceholder: some View {
         RoundedRectangle(cornerRadius: 4)
             .fill(theme.muted)
@@ -670,7 +681,9 @@ struct TransactionAttachmentsPanel: View {
     static func read(_ url: URL) -> AttachmentUpload? {
         let accessing = url.startAccessingSecurityScopedResource()
         defer { if accessing { url.stopAccessingSecurityScopedResource() } }
-        guard let data = try? Data(contentsOf: url) else { return nil }
+        guard let handle = try? FileHandle(forReadingFrom: url) else { return nil }
+        defer { try? handle.close() }
+        guard let data = try? handle.read(upToCount: readLimit) ?? Data() else { return nil }
         let type = UTType(filenameExtension: url.pathExtension)?.preferredMIMEType ?? "application/octet-stream"
         return AttachmentUpload(name: url.lastPathComponent, contentType: type, data: data)
     }

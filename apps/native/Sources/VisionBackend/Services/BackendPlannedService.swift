@@ -87,6 +87,23 @@ public struct BackendPlannedService: Sendable, PlannedPaymentsService, PlannedEd
         }
     }
 
+    public func transactions(ids: [TransactionID]) async -> [TransactionID: Result<OpenAPI.Transaction?, any Error>] {
+        do {
+            let found = try await call { session in
+                var query = TransactionsArea.ListQuery()
+                query.filters.transactionIds = ids
+                query.limit = IntegralDouble(value: Double(ids.count))
+                return try TransactionsArea.attachTags(session, TransactionsArea.page(session, query))
+                    .map { try $0.json.decode(OpenAPI.Transaction.self) }
+            }
+            let byID = Dictionary(found.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+            return Dictionary(ids.map { ($0, .success(byID[$0])) }, uniquingKeysWith: { first, _ in first })
+        } catch {
+            // One unreadable row must not hide the others.
+            return await transactionsOneByOne(ids: ids)
+        }
+    }
+
     // MARK: - PlannedEditingService
 
     public func createPlannedPayment(_ body: OpenAPI.PlannedTransactionCreate) async throws
