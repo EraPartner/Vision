@@ -177,13 +177,13 @@ enum AdminFixture {
 
     @Test func loadingAndFailedQueriesShowThePlaceholders() {
         let tiles = AdminOverviewPresentation.tiles(
-            dbStats: nil, providers: nil, providersLoading: true, metrics: nil, metricsLoading: true,
+            database: nil, providers: nil, providersLoading: true, metrics: nil, metricsLoading: true,
             settings: NativeAppSettings(numberFormat: .eu), strings: strings)
         #expect(tiles.map(\.value) == ["—", "…", "…"])
         #expect(tiles[1].subtext == "admin.overview.allHealthy")
         #expect(tiles.map(\.status) == [.ok, .ok, .ok])
         let failed = AdminOverviewPresentation.tiles(
-            dbStats: nil, providers: nil, providersLoading: false, metrics: nil, metricsLoading: false,
+            database: nil, providers: nil, providersLoading: false, metrics: nil, metricsLoading: false,
             settings: NativeAppSettings(numberFormat: .eu), strings: strings)
         #expect(failed.map(\.value) == ["—", "0 / 0", "0,0% admin.overview.errorRate"])
     }
@@ -192,7 +192,7 @@ enum AdminFixture {
         let providers = (1...3).map { AdminFixture.provider("p\($0)", failures: 4, error: "down") }
         let metrics = [AdminFixture.metric("GET", "/x", count: 10, errors: 1)]
         let tiles = AdminOverviewPresentation.tiles(
-            dbStats: AdminFixture.stats, providers: providers, providersLoading: false, metrics: metrics,
+            database: AdminDatabaseSummary(size: AdminFixture.stats.dbSize, tableCount: AdminFixture.stats.tables.count), providers: providers, providersLoading: false, metrics: metrics,
             metricsLoading: false, settings: .defaults, strings: strings)
         #expect(tiles[1].status == .error)
         #expect(tiles[2].status == .error)

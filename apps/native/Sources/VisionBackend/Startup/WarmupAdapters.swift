@@ -298,7 +298,8 @@ public enum WarmupAdapters {
     public static func effects(
         database: BackendDatabase,
         inflationState: BelgianInflationState = BelgianInflationState(),
-        fxState: FxHistoricalCache = FxHistoricalCache()
+        fxState: FxHistoricalCache = FxHistoricalCache(),
+        caches: BackendResponseCaches? = nil
     ) -> WarmupEffects {
         let base = URLSessionProviderFetcher()
         let inflationFetcher = NetworkPolicyFetcher(base, source: .inflation, database: database)
@@ -432,8 +433,32 @@ public enum WarmupAdapters {
                     database: database, service: priceService, now: now).failed
             },
             refreshCashflowForecastMc: {
-                try await database.run { session in try CashflowForecast.refreshNightlyMc(session).failed }
+                let failed = try await database.run { session in
+                    try CashflowForecast.refreshNightlyMc(session).failed
+                }
+                if let caches { await warmHomeForecast(database: database, caches: caches) }
+                return failed
             })
+    }
+
+    /// Fills the forecast Home opens with, so its first view of the day reads it from memory: the
+    /// nightly rows hold other percentiles and never answer Home (consolidated-95 #33). A failure
+    /// leaves the work to Home.
+    static func warmHomeForecast(database: BackendDatabase, caches: BackendResponseCaches) async {
+        do {
+            let exclusions = try await BackendHomeService(database: database, caches: caches)
+                .homeExclusions(scope: "dashboard")
+            // The first run stores the backtest's accuracy, which is an input of the forecast. The
+            // second run is the one Home finds; it costs nothing when the accuracy stayed the same.
+            for _ in 0..<2 {
+                try await database.run { session in
+                    let currency = CurrencyCode(rawValue: try AiToolSupport.displayCurrency(nil, session)) ?? .eur
+                    let options = BackendHomeService.monthOptions(
+                        currency: currency, exclusions: exclusions, options: InsightForecastOptions())
+                    _ = try ForecastRoutesArea.methods(session, options: options, caches: caches)
+                }
+            }
+        } catch {}  // Home asks for the forecast itself and shows its own failure.
     }
 
     // MARK: - The boot entry
@@ -455,13 +480,13 @@ public enum WarmupAdapters {
     /// The caller owns the `warmupStatus` record the health route reads.
     @discardableResult
     public static func startWarmup(
-        database: BackendDatabase, status: WarmupStatusBox
+        database: BackendDatabase, status: WarmupStatusBox, caches: BackendResponseCaches? = nil
     ) async -> WarmupTasks.WarmupPlanHandle {
         let store = dailyJobStore(database: database)
         let now = systemNow
         return await WarmupTasks.run(
             warmupStatus: status,
-            effects: effects(database: database),
+            effects: effects(database: database, caches: caches),
             scheduler: scheduler(),
             dailyJobs: WarmupDailyJobs(
                 priceRefresh: { run in

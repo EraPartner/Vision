@@ -535,7 +535,9 @@ final class ShellController: NSObject, NSWindowDelegate {
             theme: ThemeSelection.resolve(
                 splashTheme: LaunchAppearance.theme(fromSettings: initialSettings), systemIsDark: systemIsDark),
             exchangeRates: rates,
-            admin: AdminScreens.make(service: client, database: client),
+            admin: AdminScreens.make(
+                service: client, database: client,
+                summary: { [reads = Self.shellService()] in try await reads.databaseSummary() }),
             planned: PlannedPaymentsModel(
                 service: Self.plannedService(), editing: Self.plannedService(), pickers: pickers,
                 rates: rates),

@@ -61,15 +61,7 @@ public struct BackendHomeService: Sendable, HomeService {
         try await read { session in
             let includeBacktest = options.mode == .month || options.diagnostics
             if options.mode == .month {
-                let month = CashflowForecast.MonthOptions(
-                    excludedCategoryIds: exclusions.categoryIds.map(\.rawValue),
-                    excludedRecipientIds: exclusions.recipientIds.map(\.rawValue),
-                    targetCurrency: currency.rawValue,
-                    includePlanned: options.includePlanned,
-                    historyMonths: 36,
-                    mcPaths: 500,
-                    mcPercentiles: [25, 75],
-                    includeBacktest: includeBacktest)
+                let month = Self.monthOptions(currency: currency, exclusions: exclusions, options: options)
                 return try ForecastRoutesArea.methods(session, options: month, caches: caches).data
                     .decode(AggregationEnvelope<InsightForecast>.self).data
             }
@@ -87,6 +79,21 @@ public struct BackendHomeService: Sendable, HomeService {
             return try ForecastRoutesArea.rolling(session, options: rolling, caches: caches).data
                 .decode(AggregationEnvelope<InsightForecast>.self).data
         }
+    }
+
+    /// The month forecast Home asks for. The warmup prepares the same one.
+    static func monthOptions(
+        currency: CurrencyCode, exclusions: InsightExclusions, options: InsightForecastOptions
+    ) -> CashflowForecast.MonthOptions {
+        CashflowForecast.MonthOptions(
+            excludedCategoryIds: exclusions.categoryIds.map(\.rawValue),
+            excludedRecipientIds: exclusions.recipientIds.map(\.rawValue),
+            targetCurrency: currency.rawValue,
+            includePlanned: options.includePlanned,
+            historyMonths: 36,
+            mcPaths: 500,
+            mcPercentiles: [25, 75],
+            includeBacktest: true)
     }
 
     public func homeForecastAccuracy() async throws -> InsightForecastAccuracy {

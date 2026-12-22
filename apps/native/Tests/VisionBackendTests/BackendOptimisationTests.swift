@@ -17,6 +17,54 @@ import VisionNativeCore
             path: file.path, time: ParityTests.recorderTime, wall: { SQLTimestamps.Instant(ms: now) })
     }
 
+    // MARK: - The admin overview and the prepared forecast
+
+    /// Consolidated-95 #95: the overview's figures are the maintenance screen's.
+    @Test func theAdminSummaryMatchesTheFullStatistics() async throws {
+        let database = try Self.database([R4.recipients, R4.account(1)], today: "2026-01-08")
+        let path = await database.filePath
+        let summary = try await BackendShellService(
+            database: database, fetcher: URLSessionProviderFetcher()
+        ).databaseSummary()
+        let stats = try await database.run { session in
+            try AdminDatabaseArea.stats(session, path: path, state: AdminDatabaseArea.State()).data
+                .decode(OpenAPI.DbStats.self)
+        }
+        #expect(summary == AdminDatabaseSummary(size: stats.dbSize, tableCount: stats.tables.count))
+        #expect(summary.tableCount > 10)
+    }
+
+    /// Consolidated-95 #33: after the warmup, Home's opening forecast is read from memory, and it
+    /// is the one Home works out itself.
+    @Test func theWarmupPreparesTheForecastHomeOpensWith() async throws {
+        let seed =
+            [R4.recipients, R4.account(1)]
+            + (0..<150).map { day in
+                R4.transaction(
+                    id: day + 1, date: ForecastTestDays.day(day), amount: day % 7 == 0 ? "210" : "-\(10 + day % 13)")
+            }
+        let today = ForecastTestDays.day(149)
+        let caches = BackendResponseCaches()
+        let database = try Self.database(seed, today: today)
+        await WarmupAdapters.warmHomeForecast(database: database, caches: caches)
+        let prepared = caches.forecastPayload.storedKeys
+        #expect(!prepared.isEmpty)
+        let home = BackendHomeService(database: database, caches: caches)
+        let exclusions = try await home.homeExclusions(scope: "dashboard")
+        let shown = try await home.homeForecast(
+            currency: .eur, exclusions: exclusions, options: InsightForecastOptions())
+        #expect(caches.forecastPayload.storedKeys == prepared)
+        let own = try await BackendHomeService(database: database, caches: BackendResponseCaches()).homeForecast(
+            currency: .eur, exclusions: exclusions, options: InsightForecastOptions())
+        #expect(shown == own)
+    }
+
+    private enum ForecastTestDays {
+        static func day(_ offset: Int) -> String {
+            (try? CalendarDays.adding(offset, to: "2026-01-02")) ?? ""
+        }
+    }
+
     /// Consolidated-95 #29: the short way for whole numbers writes what the long one wrote.
     @Test func wholeNumbersKeepTheirText() {
         let texts: [(Double, String)] = [

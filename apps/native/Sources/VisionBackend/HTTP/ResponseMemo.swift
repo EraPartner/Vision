@@ -44,6 +44,9 @@ public final class ResponseMemo<Value: Sendable>: Sendable {
         self.maxEntries = maxEntries
     }
 
+    /// The stored keys, oldest first, for tests.
+    var storedKeys: [String] { lock.withLock { $0.order } }
+
     /// The cached value, or the loader's. A `ttlMs` of nil never expires; a nil `stamp`
     /// skips the write check, for a key (the forecast payload memo's) that already covers
     /// the loader's inputs.

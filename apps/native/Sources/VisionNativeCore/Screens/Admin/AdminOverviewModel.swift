@@ -53,7 +53,7 @@ public enum AdminOverviewPresentation {
     }
 
     public static func tiles(
-        dbStats: OpenAPI.DbStats?, providers: [OpenAPI.ProviderHealth]?, providersLoading: Bool,
+        database: AdminDatabaseSummary?, providers: [OpenAPI.ProviderHealth]?, providersLoading: Bool,
         metrics: [OpenAPI.RouteMetric]?, metricsLoading: Bool, settings: NativeAppSettings, strings: any Localizing
     ) -> [AdminOverviewTile] {
         let failing = providers?.filter { $0.consecutiveFailures > 0 }.count ?? 0
@@ -64,8 +64,8 @@ public enum AdminOverviewPresentation {
         return [
             AdminOverviewTile(
                 id: "database", symbol: "cylinder.split.1x2", title: strings.t(.adminOverviewDbSize),
-                value: dbStats?.dbSize ?? "—",
-                subtext: "\(dbStats?.tables.count ?? 0) \(strings.t(.adminOverviewTables))", route: "/admin/db",
+                value: database?.size ?? "—",
+                subtext: "\(database?.tableCount ?? 0) \(strings.t(.adminOverviewTables))", route: "/admin/db",
                 status: .ok),
             AdminOverviewTile(
                 id: "providers", symbol: "server.rack", title: strings.t(.adminOverviewDataSources),
@@ -87,14 +87,19 @@ public enum AdminOverviewPresentation {
 @Observable
 public final class AdminOverviewModel {
     /// `useDbStats(60_000)`.
-    public let dbStats: ScreenQuery<OpenAPI.DbStats>
+    public let dbStats: ScreenQuery<AdminDatabaseSummary>
     /// `adminKeys.providerHealth`, `QUERY_STALE_TIME_MS.FREQUENT`.
     public let providers: ScreenQuery<[OpenAPI.ProviderHealth]>
     /// `adminKeys.requestMetrics`, 15 s.
     public let metrics: ScreenQuery<[OpenAPI.RouteMetric]>
 
-    public init(service: any AdminService, now: @escaping @Sendable () -> Date = { Date() }) {
-        dbStats = ScreenQuery(staleAfter: 60, now: now) { try await service.databaseStats() }
+    /// - Parameter summary: reads the database figures directly; the service's statistics count
+    ///   every table's rows and pages for them (consolidated-95 #95).
+    public init(
+        service: any AdminService, now: @escaping @Sendable () -> Date = { Date() },
+        summary: (@Sendable () async throws -> AdminDatabaseSummary)? = nil
+    ) {
+        dbStats = ScreenQuery(staleAfter: 60, now: now, load: summary ?? { try await service.databaseSummary() })
         providers = ScreenQuery(staleAfter: 30, now: now) { try await service.providerHealth() }
         metrics = ScreenQuery(staleAfter: 15, now: now) { try await service.requestMetrics() }
     }
@@ -104,7 +109,7 @@ public final class AdminOverviewModel {
 
     public func tiles(settings: NativeAppSettings, strings: any Localizing) -> [AdminOverviewTile] {
         AdminOverviewPresentation.tiles(
-            dbStats: dbStats.data, providers: providers.data, providersLoading: providers.isLoading,
+            database: dbStats.data, providers: providers.data, providersLoading: providers.isLoading,
             metrics: metrics.data, metricsLoading: metrics.isLoading, settings: settings, strings: strings)
     }
 
@@ -146,9 +151,10 @@ public struct AdminScreens: Sendable {
     @MainActor
     public static func make(
         service: any AdminService, database: any DatabaseAdminService,
-        now: @escaping @Sendable () -> Date = { Date() }
+        now: @escaping @Sendable () -> Date = { Date() },
+        summary: (@Sendable () async throws -> AdminDatabaseSummary)? = nil
     ) -> AdminScreens {
-        let overview = AdminOverviewModel(service: service, now: now)
+        let overview = AdminOverviewModel(service: service, now: now, summary: summary)
         let providers = ProviderHealthModel(
             service: service, now: now, onProvidersChanged: { [weak overview] in overview?.providers.invalidate() })
         let databaseScreens = DatabaseScreens(
