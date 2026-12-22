@@ -90,33 +90,21 @@ import Testing
                     bytes(at(1)), PortfolioParserConfig(format: .saxoTransactionHistory)
                 ).jsonValue
             case "ibkrFunding":
-                // SheetJS reads the file in the TypeScript; the Swift adapter starts from its sheets.
-                guard let answer = recorded?.objectValue, case .array(let wire)? = answer["sheets"] else {
-                    return recorded ?? .null
-                }
-                let sheets = wire.map { value -> IbkrFundingHistory.Sheet in
-                    let sheet = value.objectValue
-                    let rows = Self.items(sheet?["data"]).map { row in
-                        Self.items(row).map { cell -> IbkrFundingHistory.Cell? in
-                            guard let cell = cell.objectValue else { return nil }
-                            switch cell["type"]?.stringValue {
-                            case "number": return .number(cell["value"]?.stringValue ?? "")
-                            case "boolean": return .boolean(cell["value"] == .bool(true))
-                            default: return .text(cell["value"]?.stringValue ?? "")
-                            }
-                        }
-                    }
-                    return IbkrFundingHistory.Sheet(
-                        name: sheet?["sheet"]?.stringValue ?? "", rows: rows,
-                        sourceFileHash: sheet?["sourceFileHash"]?.stringValue ?? "",
-                        sourceFormat: sheet?["sourceFormat"]?.stringValue ?? "")
-                }
+                let sheets = try StatementWorkbook.fundingSheets(bytes(at(1)))
                 var result: WireValue
                 do {
                     result = try IbkrFundingHistory.parse(sheets).jsonValue
                 } catch let error as StatementImportError {
                     guard case .validation(let message) = error else { throw error }
                     result = failure("validation", message)
+                }
+                let wire = sheets.map { sheet -> WireValue in
+                    let rows = sheet.rows.map { row in WireValue.array(row.map(IbkrFundingHistory.json)) }
+                    return .object(
+                        WireObject([
+                            ("sheet", .string(sheet.name)), ("data", .array(rows)),
+                            ("sourceFileHash", .string(sheet.sourceFileHash)), ("sourceFormat", .string(sheet.sourceFormat)),
+                        ]))
                 }
                 return .object(WireObject([("sheets", .array(wire)), ("result", result)]))
             default: throw UnknownOperation(name: name)

@@ -496,9 +496,8 @@ enum PortfolioImportUploadsArea {
         _ bytes: [UInt8], _ format: PortfolioParserConfig.Format?
     ) throws {
         if format == .ibkrFundingHistory {
-            throw BackendHTTPError(
-                status: 500, code: "INTERNAL_SERVER_ERROR",
-                message: "IBKR funding workbooks are not read by the Swift backend yet")
+            _ = try IbkrFundingHistory.parse(bytes)
+            return
         }
         let detected = PortfolioUpload.format(of: bytes)
         if detected == .csv { return }

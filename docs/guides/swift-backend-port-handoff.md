@@ -2,7 +2,7 @@
 title: Swift backend port handoff
 type: guide
 status: active
-date: 2026-12-14
+date: 2026-12-22
 tags: [guide, swift, native, backend, parity, handoff]
 description: State, method and next steps of the ADR-270 Swift backend port, for the agent that continues it on branch claude/project-thread-8yvcm0.
 ---
@@ -442,38 +442,38 @@ The pure cores for these are already on main (`BankImport`, `Workbook`, from #43
 
 The reconciliation planner is on main (#432).
 
-- [ ] Parsers: `getPortfolioParsers`, `createPortfolioParser`, `updatePortfolioParser`,
+- [x] Parsers: `getPortfolioParsers`, `createPortfolioParser`, `updatePortfolioParser`,
       `deletePortfolioParser`
-- [ ] Batches: `getPortfolioImportBatches`, `getPortfolioImportBatch`,
+- [x] Batches: `getPortfolioImportBatches`, `getPortfolioImportBatch`,
       `deletePortfolioImportBatch`, `previewPortfolioImportBatch`,
       `portfolioImportRowInvestmentOverride`, `portfolioImportRowsInvestmentOverride`,
       `commitPortfolioImportBatch`
-- [ ] Reconciliation: `previewPortfolioImportReconciliation`, `commitReviewedPortfolioImports`
-- [ ] Uploads: `portfolioImportCsvCustom`, `portfolioImportCsvStream` (hand-written)
+- [x] Reconciliation: `previewPortfolioImportReconciliation`, `commitReviewedPortfolioImports`
+- [x] Uploads: `portfolioImportCsvCustom`, `portfolioImportCsvStream` (hand-written)
 - [x] Probe: `probePortfolioImport` (hand-written; ported in P29,
-      `Areas/PortfolioImportProbe.swift`, `portfolioImportProbe` corpus; no SheetJS, so no XLS
-      or IBKR funding-workbook detection)
+      `Areas/PortfolioImportProbe.swift`, `portfolioImportProbe` corpus; the IBKR funding workbook,
+      XLS or XLSX, since 2026-12-22 through `Workbook/StatementWorkbook.swift`)
 
 ### P19 Portfolio-dependent figures
 
-- [ ] `previewAccountPortfolioLots`, `getAccountTotals`, `getPortfolioSummary`,
+- [x] `previewAccountPortfolioLots`, `getAccountTotals`, `getPortfolioSummary`,
       `getPortfolioPerformance`, `getPortfolioPerformanceByBroker`, `getNetWorth`,
       `getNetWorthByAccount` (`routes/info/*`, ADR-216/217 server-owned totals)
 
 ### P20 Aggregations (12) and the forecast
 
-- [ ] `getMonthlySummary`, `getAverageVsCurrent`, `getBankBalances`, `getCategoryPivot`,
+- [x] `getMonthlySummary`, `getAverageVsCurrent`, `getBankBalances`, `getCategoryPivot`,
       `getRecipientPivot`, `getTagPivot`, `getRecipientInsights`, `getRecipientByYear`, `getSankey`
-- [ ] `getCashflowForecastMethods`, `getCashflowForecastRolling`, `getCashflowForecastAccuracy`.
+- [x] `getCashflowForecastMethods`, `getCashflowForecastRolling`, `getCashflowForecastAccuracy`.
       These include the Monte Carlo job `jobs/refreshCashflowForecastMc.ts`. The pure `Forecast` core
       is on main. Seeded randomness must match TS exactly.
 
 ### P21 Info, insights and small areas
 
-- [ ] `getTransactionCount`, `getInsightsDigest`, `getInsightsCount`, `dismissInsight`,
+- [x] `getTransactionCount`, `getInsightsDigest`, `getInsightsCount`, `dismissInsight`,
       `getDeductionCandidates`
-- [ ] Saved charts: `getSavedCharts`, `createSavedChart`, `updateSavedChart`, `deleteSavedChart`
-- [ ] Cross-workspace: `computeRebalance`, `computeCommitmentAwareCash`
+- [x] Saved charts: `getSavedCharts`, `createSavedChart`, `updateSavedChart`, `deleteSavedChart`
+- [x] Cross-workspace: `computeRebalance`, `computeCommitmentAwareCash`
 - [x] Reports: `generateNativeReportPDF` (`POST /api/reports/{type}`; ported in P29,
       `Areas/Reports.swift` and `Reports/ReportData.swift`, `reports` corpus)
 
@@ -571,7 +571,7 @@ Notes for that stack, from the P24 branch's pass over it:
 
 - [x] Market: `marketQuote`, `marketNews`, `marketChart`, `marketSearch`
       (`Areas/MarketLookup.swift` + the Yahoo client's `search`/`quoteSummary`)
-- [ ] Research: `researchSearch`, `researchChart`, `researchScorecard`, `researchAnalyst`,
+- [x] Research: `researchSearch`, `researchChart`, `researchScorecard`, `researchAnalyst`,
       `researchNews` (the fifth P24 sub-phase: `Areas/ResearchReads.swift` over
       `Research/ResearchStack.swift` — the cache, the quota governor over `provider_quota`,
       the capability map, the adapter registry (the five keyed providers ported 2026-12-14 in
@@ -844,9 +844,9 @@ The fetch retries, the network-policy gate, the provider-health writes and the
 `belgian_inflation_rates` read/save of `belgianInflationService.ts` stay with the warmup
 port; the inflation routes are not in the generated client and stay on Bun.
 
-- [ ] `startup/dailyJobs.ts` (daily checkpoint in settings)
-- [ ] `startup/warmup.ts` (startup price refresh, import batch pruning, …)
-- [ ] `startup/prepareViews.ts`
+- [x] `startup/dailyJobs.ts` (daily checkpoint in settings)
+- [x] `startup/warmup.ts` (startup price refresh, import batch pruning, …)
+- [x] `startup/prepareViews.ts`
 - [x] Rate fetcher (`services/currency/rateFetcher.ts`; the parse half was the fourth
       sub-phase, the fetch half — the memoised 90-day/full ECB feeds, the
       `getRateToEurForDate` tier walk, the set-based resolver — the eleventh, recorded by the
