@@ -43,6 +43,11 @@ struct AuroraLatticeTests {
         }
         """
 
+    private func finish(_ buffer: any MTLCommandBuffer) {
+        buffer.commit()
+        buffer.waitUntilCompleted()
+    }
+
     @Test func thePictureIsTheSame() async throws {
         let device = try #require(MTLCreateSystemDefaultDevice(), "This Mac has no Metal device")
         let url = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
@@ -81,8 +86,7 @@ struct AuroraLatticeTests {
             grid.bind(encoder)
             encoder.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 3)
             encoder.endEncoding()
-            buffer.commit()
-            await buffer.completed()
+            finish(buffer)
             #expect(buffer.status == .completed)
             var pixels = [UInt8](repeating: 0, count: width * height * 4)
             texture.getBytes(
