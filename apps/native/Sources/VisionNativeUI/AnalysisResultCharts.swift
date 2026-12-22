@@ -322,6 +322,7 @@ struct AnalysisResultCharts: View {
         return Color(token: colors[index % colors.count])
     }
     private func tick(_ value: Double) -> String {
+        if BalancePrivacy.isHidden { return BalancePrivacy.mask }
         let locale = shell.settings.numberFormat.locale
         let formatter = FormatterCache.shared("analysis.tick|\(locale.identifier)") {
             () -> NumberFormatter in

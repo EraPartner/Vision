@@ -153,6 +153,11 @@ struct BelgianTaxTable: Sendable {
     var pensionSavingsCapAlternative = 0.0
     var pensionSavingsRateAlternative = 0.0
     var lifeInsuranceCap = 0.0
+    /// Long-term savings limit: `lifeInsuranceFirstRate` of net professional income up to
+    /// `lifeInsuranceFirstTranche`, `lifeInsuranceRestRate` of the rest, at most the cap.
+    var lifeInsuranceFirstTranche = 0.0
+    var lifeInsuranceFirstRate = 0.0
+    var lifeInsuranceRestRate = 0.0
     var lifeInsuranceRate = 0.0
     var groupInsuranceRate = 0.0
     var charitableDonationMin = 0.0

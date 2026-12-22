@@ -2,7 +2,7 @@
 title: Data Model Reference
 type: reference
 status: active
-date: 2026-12-20
+date: 2026-12-22
 updated: 2026-12-20
 last_modified: 2026-11-05
 tags:
@@ -343,6 +343,7 @@ Migration 0005 creates `account_statement_history`. Each row stores the previous
 | `currency`                    | VARCHAR(3)    | NOT NULL, DEFAULT 'EUR', CHECK (`currency REGEXP '^[A-Z]{3}$'`) | Currency code (historical migration 0046, in the baseline)   |
 | `is_recurring`                | BOOLEAN       | DEFAULT false                                                        | Recurring flag                                               |
 | `recurrence_pattern`          | TEXT          | NULLABLE                                                             | Pattern (daily, weekly, monthly, etc.)                       |
+| `recurrence_day`              | INTEGER       | NULLABLE, CHECK 29 to 31                                             | Day a shorter month moved the plan from (migration 0006, [[docs/adr/284-planned-recurrence-day]]) |
 | `reminder_days_before`        | INTEGER       | NULLABLE                                                             | Days before planned_date to show reminder (Phase 6)          |
 | `is_loan`                     | BOOLEAN       | DEFAULT false                                                        | Loan flag                                                    |
 | `loan_principal`              | NUMERIC(18,4) | NULLABLE                                                             | Original loan principal; widened by migration 0088           |

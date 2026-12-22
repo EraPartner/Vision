@@ -9,7 +9,7 @@ extension VisionFormat {
         _ value: Decimal, code: CurrencyCode, locale: Locale, fractionDigits: Int
     ) -> String {
         let full = currency(value, code: code, locale: locale, fractionDigits: fractionDigits)
-        guard !value.isNaN, full.utf16.count > 9 else { return full }
+        guard !BalancePrivacy.isHidden, !value.isNaN, full.utf16.count > 9 else { return full }
         let plain = Decimal.FormatStyle.Currency(code: code.rawValue, locale: locale)
             .precision(.fractionLength(0...1))
         let compact = value.formatted(plain.notation(.compactName))
@@ -22,6 +22,7 @@ extension VisionFormat {
     /// order ("6,5k €" in `de_DE`, "$6.5k" in `en_US`). Amounts under one thousand keep no
     /// fraction digits.
     public static func currencyAxisCompact(_ value: Decimal, code: CurrencyCode, locale: Locale) -> String {
+        if BalancePrivacy.isHidden { return BalancePrivacy.mask }
         guard !value.isNaN else { return "\(value)" }
         let magnitude = abs(value)
         let divisor: Decimal

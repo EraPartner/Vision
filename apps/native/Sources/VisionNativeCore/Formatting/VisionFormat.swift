@@ -46,10 +46,11 @@ public enum VisionFormat {
     /// `formatCurrency(amount, code, locale, fractionDigits, signed)`: fixed fraction digits;
     /// `signed` is `signDisplay: "exceptZero"` (a `+` before positive amounts, no sign on
     /// zero). A fraction-digit count outside 0...20 falls back to the bare number, as `Intl`
-    /// throws.
+    /// throws. Every money amount in the app passes here, so "Hide balances" masks it here.
     public static func currency(
         _ value: Decimal, code: CurrencyCode, locale: Locale, fractionDigits: Int, signed: Bool = false
     ) -> String {
+        if BalancePrivacy.isHidden { return BalancePrivacy.mask }
         guard (0...20).contains(fractionDigits), !value.isNaN else { return "\(value)" }
         let style = currencyStyles.style(code: code, locale: locale, fractionDigits: fractionDigits, signed: signed)
         return displayValue(value, fractionDigits: fractionDigits).formatted(style)

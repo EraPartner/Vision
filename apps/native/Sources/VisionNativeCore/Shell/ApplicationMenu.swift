@@ -10,6 +10,8 @@ public struct MenuAction: Hashable, Sendable {
         case setTheme = "set-theme"
         case navigate
         case toggleSidebar = "toggle-sidebar"
+        /// Swift app only (ADR-285).
+        case toggleBalances = "toggle-balances"
         case openPalette = "open-palette"
         case openShortcuts = "open-shortcuts"
     }
@@ -28,6 +30,7 @@ public struct MenuAction: Hashable, Sendable {
     public static let openShortcuts = MenuAction(.openShortcuts)
     public static let newTransaction = MenuAction(.newTransaction)
     public static let toggleSidebar = MenuAction(.toggleSidebar)
+    public static let toggleBalances = MenuAction(.toggleBalances)
     /// Opens the command palette.
     public static let openPalette = MenuAction(.openPalette)
 
@@ -181,6 +184,10 @@ public enum ApplicationMenu {
             .item(
                 MenuItemModel(
                     t(.menuToggleSidebar), .action(.toggleSidebar), KeyEquivalent("s", [.command, .control]))
+            ),
+            .item(
+                MenuItemModel(
+                    t(.menuHideBalances), .action(.toggleBalances), KeyEquivalent("h", [.command, .shift]))
             ),
             .submenu(title: t(.menuAppearance), role: .plain, entries: appearance),
             .separator,

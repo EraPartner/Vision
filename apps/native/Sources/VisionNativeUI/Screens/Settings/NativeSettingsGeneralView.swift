@@ -76,7 +76,10 @@ struct NativeSettingsGeneralView: View {
         return LazyVGrid(columns: [GridItem(.adaptive(minimum: 104), alignment: .leading)], spacing: 10) {
             Text(VisionFormat.decimal(example, fractionDigits: digits, locale: locale))
             if let code = CurrencyCode(rawValue: model.appString("defaultCurrency", fallback: "EUR")) {
-                Text(VisionFormat.currency(example, code: code, locale: locale, fractionDigits: digits))
+                Text(
+                    BalancePrivacy.revealed {
+                        VisionFormat.currency(example, code: code, locale: locale, fractionDigits: digits)
+                    })
             }
             Text(VisionFormat.percent(Decimal.literal("12.34"), digits: 2, locale: locale))
             Text(VisionFormat.appDate(year: 2024, month: 12, day: 31, format: date))

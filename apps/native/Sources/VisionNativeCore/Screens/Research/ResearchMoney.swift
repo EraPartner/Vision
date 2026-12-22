@@ -31,6 +31,9 @@ public enum ResearchMoney {
             return VisionFormat.decimal(value, fractionDigits: fractionDigits, locale: locale) + " " + currency
         }
         let amount = minorUnits[currency] == nil ? value : value / 100
-        return VisionFormat.currency(amount, code: code, locale: locale, fractionDigits: fractionDigits)
+        // A public market price, not one of the user's balances.
+        return BalancePrivacy.revealed {
+            VisionFormat.currency(amount, code: code, locale: locale, fractionDigits: fractionDigits)
+        }
     }
 }

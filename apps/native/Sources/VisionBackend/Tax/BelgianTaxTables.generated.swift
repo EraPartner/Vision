@@ -48,6 +48,9 @@ extension BelgianTaxTable {
         table.pensionSavingsCapAlternative = 1310
         table.pensionSavingsRateAlternative = 0.25
         table.lifeInsuranceCap = 2450
+        table.lifeInsuranceFirstTranche = 2040
+        table.lifeInsuranceFirstRate = 0.15
+        table.lifeInsuranceRestRate = 0.06
         table.lifeInsuranceRate = 0.3
         table.groupInsuranceRate = 0.3
         table.charitableDonationMin = 40
@@ -123,6 +126,9 @@ extension BelgianTaxTable {
         table.pensionSavingsCapAlternative = 1350
         table.pensionSavingsRateAlternative = 0.25
         table.lifeInsuranceCap = 2450
+        table.lifeInsuranceFirstTranche = 2040
+        table.lifeInsuranceFirstRate = 0.15
+        table.lifeInsuranceRestRate = 0.06
         table.lifeInsuranceRate = 0.3
         table.groupInsuranceRate = 0.3
         table.charitableDonationMin = 40
@@ -198,6 +204,9 @@ extension BelgianTaxTable {
         table.pensionSavingsCapAlternative = 1350
         table.pensionSavingsRateAlternative = 0.25
         table.lifeInsuranceCap = 2450
+        table.lifeInsuranceFirstTranche = 2040
+        table.lifeInsuranceFirstRate = 0.15
+        table.lifeInsuranceRestRate = 0.06
         table.lifeInsuranceRate = 0.3
         table.groupInsuranceRate = 0.3
         table.charitableDonationMin = 40

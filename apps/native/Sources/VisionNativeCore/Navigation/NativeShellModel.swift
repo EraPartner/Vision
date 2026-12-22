@@ -577,6 +577,10 @@ public final class NativeShellModel {
             }
             intent = .navigate(next, replace: false)
         case .toggleSidebar: intent = .toggleSidebar
+        case .toggleBalances:
+            guard let nativeSettings, nativeSettings.isLoaded else { return false }
+            nativeSettings.updateApp(["hideBalances": .bool(!settings.hideBalances)])
+            return true
         case .openPalette:
             guard commandPalette != nil else { return false }
             intent = .openPalette
@@ -931,6 +935,8 @@ public final class NativeShellModel {
             analysis?.invalidate()
             analysisMonitors?.invalidate()
         }
+        // Before `settings`, whose change redraws the amounts.
+        BalancePrivacy.setHidden(next.hideBalances)
         settings = next
         // The shell's own requests (update checks, logos, news thumbnails) read this switch.
         NetworkAccess.shared.setOffline(next.network.offlineMode)

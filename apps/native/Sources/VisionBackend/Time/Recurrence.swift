@@ -54,24 +54,38 @@ enum Recurrence {
     }
 
     /// `addMonthsClampedYmd`: `months` added to a `YYYY-MM-DD` string, the day clamped to
-    /// the target month's last day (Jan 31 + 1 → Feb 28). Applied one step at a time by the
-    /// steppers, so the clamp compounds (Jan 31 → Feb 28 → Mar 28).
-    static func addMonthsClamped(_ ymd: String, _ months: Int) throws -> String {
+    /// the target month's last day (Jan 31 + 1 → Feb 28). `day` replaces the date's own day,
+    /// so a date a shorter month moved returns to it (Feb 28 on day 31 → Mar 31, ADR-284).
+    static func addMonthsClamped(_ ymd: String, _ months: Int, day wanted: Int? = nil) throws -> String {
         let parts = try CalendarDays.parts(ymd)
         let firstOfTarget = try CalendarDays.firstOfMonth(ymd, monthOffset: months)
         let firstOfNextTarget = try CalendarDays.firstOfMonth(ymd, monthOffset: months + 1)
         let lastDay = try CalendarDays.adding(-1, to: firstOfNextTarget)
-        let day = min(parts.day, Int(String(lastDay.suffix(2))) ?? 1)
+        let day = min(wanted ?? parts.day, Int(String(lastDay.suffix(2))) ?? 1)
         return "\(firstOfTarget.prefix(8))\(String(format: "%02d", day))"
     }
 
+    /// The day of the month a series standing on `ymd` belongs on: the stored day while
+    /// `ymd` is that day shortened to its month's end, else the day of `ymd`. A stored day
+    /// that does not fit the date is stale (another writer moved the date) and is ignored.
+    static func anchorDay(_ ymd: String, stored: Int?) throws -> Int {
+        let day = try CalendarDays.parts(ymd).day
+        guard let stored, stored > day else { return day }
+        return try addMonthsClamped(ymd, 0, day: stored) == ymd ? stored : day
+    }
+
+    /// The day to store beside a date reached with `anchorDay`: only when it was shortened.
+    static func shortenedDay(_ ymd: String, anchorDay: Int) throws -> Int? {
+        try CalendarDays.parts(ymd).day < anchorDay ? anchorDay : nil
+    }
+
     /// `nextOccurrenceYmd`: the occurrence after `ymd`, or nil for a pattern the grammar
-    /// cannot advance.
-    static func nextOccurrenceYmd(_ ymd: String, _ pattern: String?) throws -> String? {
+    /// cannot advance. A month step lands on `anchorDay`, or on the day of `ymd` without one.
+    static func nextOccurrenceYmd(_ ymd: String, _ pattern: String?, anchorDay: Int? = nil) throws -> String? {
         guard let step = parseStep(.string(pattern ?? "")) else { return nil }
         return step.unit == .day
             ? try CalendarDays.adding(exactDays(step.amount), to: ymd)
-            : try addMonthsClamped(ymd, Int(step.amount))
+            : try addMonthsClamped(ymd, Int(step.amount), day: anchorDay)
     }
 
     /// `addDaysYmd`'s `Number.isInteger` guard, then a Swift `Int` for the calendar walk; an
@@ -112,22 +126,24 @@ enum Recurrence {
     /// of a row on or before `horizonYmd`, inclusive, capped at `maxOccurrences`. The
     /// TypeScript walks `calculateNextDate` on APP_TIMEZONE start-of-day `Date`s; the anchor
     /// and every hop of that walk are the same calendar days this string-space stepper
-    /// produces (month steppers clamp identically, one step at a time).
+    /// produces, except that a month step returns to the series' own day after a shorter
+    /// month (ADR-284, Swift only). `recurrenceDay` is the stored day of the row.
     static func expandOccurrences(
         row: (plannedDate: String, isRecurring: Bool, recurrencePattern: String?),
-        horizonYmd: String, maxOccurrences: Int = 500
+        recurrenceDay: Int?, horizonYmd: String, maxOccurrences: Int = 500
     ) throws -> [String] {
         let first = row.plannedDate
         guard first <= horizonYmd, (try? CalendarDays.epochDay(first)) != nil else { return [] }
         guard row.isRecurring, let pattern = row.recurrencePattern,
             parseStep(.string(pattern)) != nil
         else { return [first] }
+        let day = try anchorDay(first, stored: recurrenceDay)
         var occurrences: [String] = []
         var current = first
         var count = 0
         while current <= horizonYmd && count < maxOccurrences {
             occurrences.append(current)
-            guard let next = try nextOccurrenceYmd(current, pattern), next > current else { break }
+            guard let next = try nextOccurrenceYmd(current, pattern, anchorDay: day), next > current else { break }
             current = next
             count += 1
         }

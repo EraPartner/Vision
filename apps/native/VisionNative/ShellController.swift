@@ -57,6 +57,10 @@ final class ShellController: NSObject, NSWindowDelegate {
     private var launchView: NSHostingView<LaunchStateView>?
     /// The SwiftUI shell (sidebar and detail).
     private var shellHost: NSView?
+    /// The shell replaced the launch view. The host also stays hidden while the window is locked.
+    private var isShellRevealed = false
+    private var appLock: AppLockController?
+    var hidesBalances: Bool { shellModel.settings.hideBalances }
     /// The backend base URL native requests use; `nil` until the runtime is ready.
     private(set) var appURL: URL?
     private var hasMadeShellModel = false
@@ -343,6 +347,7 @@ final class ShellController: NSObject, NSWindowDelegate {
             else { return }
             let settings = NativeAppSettings.migrate(projected)
             self.shellModel.apply(settings: settings)
+            self.applyAppLock(settings.appLock)
             settingsAI?.configure(appRaw: raw)
             commandPalette?.configure(settings: settings)
             self.resolveNativeSettingsAppearance()
@@ -1097,7 +1102,7 @@ final class ShellController: NSObject, NSWindowDelegate {
         let model = makeShellModel(initialLink: old.link)
         holdNativeGraphInput(model)
         shellModel = model
-        installShellHost(for: model, hidden: shellHost?.isHidden ?? false)
+        installShellHost(for: model, hidden: shellHost != nil && !isShellRevealed)
         if restoredNativeGeneration == expectedGeneration { restoredNativeGeneration = nil }
     }
 
@@ -1239,6 +1244,8 @@ final class ShellController: NSObject, NSWindowDelegate {
 
     func start() {
         NSWindow.allowsAutomaticWindowTabbing = false
+        AppLock.shared.start(
+            mode: initialSettings[AppLock.settingsKey]?.stringValue.flatMap(AppLockMode.init(rawValue:)) ?? .off)
         createWindow()
         installMenus()
         observeAccentColor()
@@ -1279,15 +1286,33 @@ final class ShellController: NSObject, NSWindowDelegate {
     }
 
     private func showLaunchView() {
-        shellHost?.isHidden = true
+        isShellRevealed = false
+        updateShellVisibility()
         launchView?.isHidden = false
     }
 
+    private func updateShellVisibility() {
+        shellHost?.isHidden = !isShellRevealed || AppLock.shared.isLocked
+    }
+
+    /// The saved lock setting, mirrored to `settings.json` so that the next launch starts locked.
+    private func applyAppLock(_ mode: AppLockMode) {
+        guard mode != AppLock.shared.mode else { return }
+        AppLock.shared.apply(mode: mode)
+        let supervisor = supervisor
+        Task {
+            do { try await supervisor.updateSettings { $0[AppLock.settingsKey] = .string(mode.rawValue) } } catch {
+                AppRuntime.shellLogger.warning("app lock save failed (non-fatal)")
+            }
+        }
+    }
+
     private func revealShell() {
-        guard let host = shellHost, host.isHidden, nativeStorage != nil, case .ready = launchModel.state else {
+        guard shellHost != nil, !isShellRevealed, nativeStorage != nil, case .ready = launchModel.state else {
             return
         }
-        host.isHidden = false
+        isShellRevealed = true
+        updateShellVisibility()
         launchView?.isHidden = true
         if announceRunning {
             announceRunning = false
@@ -1415,8 +1440,13 @@ final class ShellController: NSObject, NSWindowDelegate {
         self.container = container
         self.effectView = effectView
         self.launchView = launchView
+        let appLock = AppLockController(lock: .shared, model: launchModel) { [weak self] in
+            self?.updateShellVisibility()
+        }
+        self.appLock = appLock
         Self.layoutTrafficLights(window)
         window.makeKeyAndOrderFront(nil)
+        appLock.attach(window: window, container: container)
         NSApp.activate()
     }
 
@@ -1438,7 +1468,8 @@ final class ShellController: NSObject, NSWindowDelegate {
             }
             guard !Task.isCancelled, self.appURL == url else { return }
             if self.shellHost == nil { self.installShellHost(for: self.shellModel, hidden: true) }
-            self.shellHost?.isHidden = true
+            self.isShellRevealed = false
+            self.updateShellVisibility()
             self.announceRunning = true
             self.nativeDocumentReady()
             self.logger.log("[shell] document ready")
@@ -1459,7 +1490,8 @@ final class ShellController: NSObject, NSWindowDelegate {
         host.sceneBridgingOptions = []
         host.frame = container?.bounds ?? .zero
         host.autoresizingMask = [.width, .height]
-        host.isHidden = hidden
+        isShellRevealed = !hidden
+        host.isHidden = hidden || AppLock.shared.isLocked
         container?.addSubview(host, positioned: .below, relativeTo: launchView)
         shellHost = host
         window?.recalculateKeyViewLoop()
@@ -1887,7 +1919,7 @@ final class ShellController: NSObject, NSWindowDelegate {
     }
 
     func run(_ command: MenuCommand) {
-        guard !shellModel.isReloadingGraph else { return }
+        guard !shellModel.isReloadingGraph, !AppLock.shared.isLocked else { return }
         switch command {
         case .print:
             printCurrentPage()

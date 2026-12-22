@@ -50,8 +50,9 @@ struct PlannedLinkSheet: View {
                     }
                     if link.filters.matchAmount {
                         Text(strings.t(.plannedPageLinkRangeHint, [
-                            "amount": VisionFormat.decimal(link.amountTolerance, fractionDigits: 2,
-                                locale: settings.numberFormat.locale)
+                            "amount": BalancePrivacy.amount(
+                                VisionFormat.decimal(
+                                    link.amountTolerance, fractionDigits: 2, locale: settings.numberFormat.locale))
                         ]))
                         .font(.visionFootnote).foregroundStyle(theme.secondaryLabel)
                     }
@@ -131,7 +132,10 @@ struct PlannedLinkSheet: View {
 
     private func unknownAmount(_ amount: Decimal) -> some View {
         VStack(alignment: .leading, spacing: 2) {
-            Text(VisionFormat.decimal(amount, fractionDigits: 2, locale: settings.numberFormat.locale))
+            Text(
+                BalancePrivacy.amount(
+                    VisionFormat.decimal(amount, fractionDigits: 2, locale: settings.numberFormat.locale))
+            )
                 .monospacedDigit()
             Text(strings.t(.plannedPageLinkUnknownCurrency)).font(.visionCaption).foregroundStyle(theme.warning)
         }

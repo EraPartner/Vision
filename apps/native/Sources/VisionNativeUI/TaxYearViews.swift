@@ -411,7 +411,8 @@ struct TaxHistorySheet: View {
         case .string(let text): return text
         case .bool(let flag): return shell.strings.t(flag ? "common.yes" : "common.no")
         case .number(let number):
-            return VisionFormat.decimal(number, fractionDigits: 2, locale: shell.settings.numberFormat.locale)
+            return BalancePrivacy.amount(
+                VisionFormat.decimal(number, fractionDigits: 2, locale: shell.settings.numberFormat.locale))
         case .array(let list): return list.map(describe).joined(separator: "; ")
         case .object(let fields):
             return fields.keys.sorted().map { $0 + ": " + describe(fields[$0] ?? .null) }.joined(separator: ", ")

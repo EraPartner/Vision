@@ -160,7 +160,7 @@ struct AIChatToolChart: View {
                                 focused = true
                                 selected = row.id
                             }
-                            .accessibilityLabel(row.name).accessibilityValue(VisionFormat.plain(row.value))
+                            .accessibilityLabel(row.name).accessibilityValue(BalancePrivacy.amount(VisionFormat.plain(row.value)))
                         let middle = -(row.startAngle + row.endAngle) / 2 * .pi / 180
                         let near = CGPoint(x: center.x + 80 * cos(middle), y: center.y + 80 * sin(middle))
                         let far = CGPoint(x: center.x + 102 * cos(middle), y: center.y + 102 * sin(middle))
@@ -179,7 +179,7 @@ struct AIChatToolChart: View {
                     if let selected, let row = presentation.pieRows.first(where: { $0.id == selected }) {
                         VStack(spacing: 2) {
                             Text(verbatim: row.name).font(.visionCaption).multilineTextAlignment(.center).lineLimit(2)
-                            Text(verbatim: VisionFormat.plain(row.value)).font(.visionCallout.weight(.semibold))
+                            Text(verbatim: BalancePrivacy.amount(VisionFormat.plain(row.value))).font(.visionCallout.weight(.semibold))
                                 .monospacedDigit()
                         }
                         .frame(maxWidth: 72)
