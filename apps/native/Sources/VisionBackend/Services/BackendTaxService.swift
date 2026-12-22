@@ -10,7 +10,7 @@ extension BackendHomeService: TaxComputationService, TaxDashboardService, TaxDed
     // MARK: - TaxComputationService
 
     public func taxOverview(year: Int?) async throws -> OpenAPI.BelgianTaxOverview {
-        try await call { session in
+        try await read { session in
             return try BelgianTaxArea.taxOverview(session, year: year)
                 .decode(OpenAPI.BelgianTaxOverview.self)
         }
@@ -30,7 +30,7 @@ extension BackendHomeService: TaxComputationService, TaxDashboardService, TaxDed
     // MARK: - TaxDashboardService
 
     public func taxDashboard(year: Int?, query: StatisticsQuery) async throws -> TaxDashboardData {
-        try await call { session in
+        try await read { session in
             var items = query.queryItems()
             if let year { items.append(URLQueryItem(name: "year", value: String(year))) }
             let request = InProcessRequest(

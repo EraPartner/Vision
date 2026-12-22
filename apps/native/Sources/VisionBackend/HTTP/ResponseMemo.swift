@@ -58,6 +58,8 @@ public final class ResponseMemo<Value: Sendable>: Sendable {
                 return entry.value
             }
             let value = try loader()
+            // A stopped read may have been swallowed on the way here (`BackendDatabase.read`).
+            if Task.isCancelled { return value }
             state.entries[key] = Entry(value: value, expiresAtMs: ttlMs.map { nowMs + $0 }, stamp: stamp)
             state.order.removeAll { $0 == key }
             state.order.append(key)

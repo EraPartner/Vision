@@ -32,7 +32,7 @@ public struct BackendPortfolioService: Sendable, PortfolioService, PortfolioEdit
     // MARK: - PortfolioService
 
     public func portfolioSummary(currency: CurrencyCode, includeArchived: Bool) async throws -> PortfolioSummaryData {
-        try await call { session in
+        try await read { session in
             try InfoFiguresArea.portfolioSummary(session, target: currency.rawValue, all: includeArchived, caches: caches)
                 .data.decode(PortfolioSummaryData.self)
         }
@@ -105,21 +105,21 @@ public struct BackendPortfolioService: Sendable, PortfolioService, PortfolioEdit
     public func portfolioPerformance(currency: CurrencyCode, period: PortfolioPeriod) async throws
         -> PortfolioPerformanceData
     {
-        try await call { session in
+        try await read { session in
             try InfoFiguresArea.performance(session, target: currency.rawValue, period: period.rawValue, caches: caches)
                 .data.decode(PortfolioPerformanceData.self)
         }
     }
 
     public func portfolioBrokerPerformance(currency: CurrencyCode) async throws -> PortfolioBrokerPerformance {
-        try await call { session in
+        try await read { session in
             try InfoArea.brokerPerformance(session, target: currency.rawValue, from: nil, to: nil).data
                 .decode(PortfolioBrokerPerformance.self)
         }
     }
 
     public func portfolioExposure(currency: CurrencyCode) async throws -> PortfolioExposureData {
-        try await call { session in
+        try await read { session in
             let summary = try PortfolioSummaryService.summary(session, target: currency.rawValue)
             let stored = try ExposureArea.sources(session)
             return try HandlerResult(data: .object(try ExposureArea.aggregate(summary, stored))).data
@@ -369,7 +369,7 @@ public struct BackendPortfolioService: Sendable, PortfolioService, PortfolioEdit
     // MARK: - NetWorthService
 
     public func netWorth(currency: CurrencyCode, limit: Int?, offset: Int?) async throws -> OpenAPI.NetWorthResponse {
-        try await call { session in
+        try await read { session in
             let page: PageParams?
             if limit == nil && offset == nil {
                 page = nil
@@ -384,7 +384,7 @@ public struct BackendPortfolioService: Sendable, PortfolioService, PortfolioEdit
     }
 
     public func netWorthByAccount(currency: CurrencyCode) async throws -> OpenAPI.NetWorthByAccountResponse {
-        try await call { session in
+        try await read { session in
             try InfoFiguresArea.netWorthByAccount(session, target: currency.rawValue).data
                 .decode(OpenAPI.NetWorthByAccountResponse.self)
         }
@@ -424,7 +424,7 @@ public struct BackendPortfolioService: Sendable, PortfolioService, PortfolioEdit
     public func portfolioTaxDashboard(year: Int, currency: CurrencyCode) async throws
         -> VisionNativeCore.PortfolioTaxDashboard
     {
-        let result: VisionNativeCore.PortfolioTaxDashboard = try await call { session in
+        let result: VisionNativeCore.PortfolioTaxDashboard = try await read { session in
             try BelgianTaxArea.portfolioTaxDashboard(session, year: year, currency: currency.rawValue)
                 .decode(VisionNativeCore.PortfolioTaxDashboard.self)
         }

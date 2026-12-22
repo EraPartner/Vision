@@ -1,3 +1,4 @@
+import Dispatch
 import Foundation
 public import VisionNativeCore
 
@@ -6,7 +7,14 @@ public import VisionNativeCore
 /// with another's. The runtime suspends it while Bun is stopped and resumes it on the live
 /// file; it opens lazily on the first use after `resume`, because Bun applies pending
 /// migrations at boot and the ledger check refuses a file that is not at this build's head.
+///
+/// The actor runs on its own serial queue. SQLite blocks the thread it runs on (a statement, an
+/// fsync, up to ten seconds of waiting for a lock), and on Swift's shared pool that thread would
+/// be missing for everything else in the app.
 public actor BackendDatabase: InProcessDatabaseHolder {
+    private nonisolated let queue = DispatchSerialQueue(label: "vision.database", autoreleaseFrequency: .workItem)
+    public nonisolated var unownedExecutor: UnownedSerialExecutor { queue.asUnownedSerialExecutor() }
+
     private var path: String?
     private var suspended = true
     private var session: BackendSession?
@@ -87,6 +95,16 @@ public actor BackendDatabase: InProcessDatabaseHolder {
     @discardableResult
     public func run<T: Sendable>(_ body: @Sendable (BackendSession) throws -> T) throws -> T {
         try body(try openSession())
+    }
+
+    /// `run` for a body that only reads, and whose caller drops the answer once it is cancelled:
+    /// cancelling the calling task then skips the body while it waits its turn, or stops it at the
+    /// next statement or inside a long one. A body that writes all the same is not stopped from its
+    /// first write on.
+    public func read<T: Sendable>(_ body: @Sendable (BackendSession) throws -> T) throws -> T {
+        try Task.checkCancellation()
+        let session = try openSession()
+        return try session.connection.stoppingWhenCancelled { try body(session) }
     }
 
     private func openSession() throws -> BackendSession {

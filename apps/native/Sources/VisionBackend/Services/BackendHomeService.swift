@@ -24,7 +24,7 @@ public struct BackendHomeService: Sendable, HomeService {
     public func homeMonthly(currency: CurrencyCode, exclusions: InsightExclusions) async throws
         -> InsightMonthlySummary
     {
-        try await call { session in
+        try await read { session in
             let (data, _) = try AggregationsArea.monthlySummaryData(
                 session, target: currency.rawValue,
                 excludedCategoryIds: exclusions.categoryIds.map(\.rawValue),
@@ -35,21 +35,21 @@ public struct BackendHomeService: Sendable, HomeService {
     }
 
     public func homePace(currency: CurrencyCode) async throws -> HomeSpendingPace {
-        try await call { session in
+        try await read { session in
             try AggregationsArea.averageVsCurrent(session, target: currency.rawValue).data
                 .decode(AggregationEnvelope<HomeSpendingPace>.self).data
         }
     }
 
     public func homeBalances(currency: CurrencyCode) async throws -> HomeBankBalances {
-        try await call { session in
+        try await read { session in
             try AggregationsArea.bankBalances(session, target: currency.rawValue, caches: caches).data
                 .decode(AggregationEnvelope<HomeBankBalances>.self).data
         }
     }
 
     public func homeNetWorth(currency: CurrencyCode) async throws -> HomeNetWorth {
-        try await call { session in
+        try await read { session in
             try InfoFiguresArea.netWorth(session, target: currency.rawValue, page: nil, caches: caches).data
                 .decode(HomeNetWorth.self)
         }
@@ -58,7 +58,7 @@ public struct BackendHomeService: Sendable, HomeService {
     public func homeForecast(
         currency: CurrencyCode, exclusions: InsightExclusions, options: InsightForecastOptions
     ) async throws -> InsightForecast {
-        try await call { session in
+        try await read { session in
             let includeBacktest = options.mode == .month || options.diagnostics
             if options.mode == .month {
                 let month = CashflowForecast.MonthOptions(
@@ -90,7 +90,7 @@ public struct BackendHomeService: Sendable, HomeService {
     }
 
     public func homeForecastAccuracy() async throws -> InsightForecastAccuracy {
-        try await call { session in
+        try await read { session in
             try ForecastRoutesArea.accuracy(session, limitMonths: 24, userId: "anonymous").data  // lint:allow string-literal-compare the in-process caller's fixed actor label
                 .decode(AggregationEnvelope<InsightForecastAccuracy>.self).data
         }

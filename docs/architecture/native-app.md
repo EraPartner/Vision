@@ -749,7 +749,8 @@ attachment, onboarding and payee/category uploads take the typed file and setup 
 frozen wire codec the parity corpus replays.
 Since phase 4 ([[docs/adr/278-typed-destination-navigation]]) the API inspector and its
 transport wrapper are gone. Every `Backend*Service` that runs on the database goes through one
-shared helper (`BackendDatabaseService.call`). The helper maps area failures to `DomainError`
+shared helper (`BackendDatabaseService.call`, or `read` for the long screen reads that stop when
+their load is cancelled). The helper maps area failures to `DomainError`
 and records the call in `ServiceCallLog` by service and calling method. `APIClient` records each
 generated operation by its operation id. The admin-mode "Calls" overlay
 (`ServiceCallLogModel`) shows the log; the topbar's refresh cue reads it in every mode. No
@@ -907,7 +908,9 @@ contract they serve).
 `BackendDatabase` is one actor over one writer connection, opened lazily after the runtime
 resumes it: the in-process migration runner applies pending migrations at start, and the ledger
 check refuses the file until then. `NativeRuntime` suspends it whenever the file must be idle
-(migration, snapshot, restore, database switch, quit), so no second writer holds the file. A debug build pointed at another backend has no database file, and
+(migration, snapshot, restore, database switch, quit), so no second writer holds the file. The
+actor runs on its own serial queue, because SQLite blocks its thread. `run` ignores cancellation;
+`read` stops a cancelled body with a `CancellationError`, until the body's first write. A debug build pointed at another backend has no database file, and
 its ported operations go to that backend. Bun keeps no cache over `tags` or `user_settings`; the
 2-second filtered transaction count cache joins `tags` but the TypeScript tag writes do not clear it
 either. Bun's latest-rate and historical-rate-index caches compare `externalWriteVersion()` (the
