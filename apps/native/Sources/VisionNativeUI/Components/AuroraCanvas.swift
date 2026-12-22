@@ -487,8 +487,50 @@ final class AuroraMTKView: MTKView {
     }
 }
 
+/// The aurora's noise grid on the GPU: filled by the `auroraLattice` kernel, and again only when
+/// the drift or a new size reaches past it.
+@MainActor final class AuroraLatticeBuffer {
+    private let pipeline: any MTLComputePipelineState
+    private var lattice: AuroraLattice?
+    private var values: (any MTLBuffer)?
+
+    init(pipeline: any MTLComputePipelineState) { self.pipeline = pipeline }
+
+    /// Before the frame's render pass: fills the grid in `buffer` when the frame needs it. False
+    /// when the GPU gives no memory or encoder.
+    func prepare(_ buffer: any MTLCommandBuffer, width: Float, height: Float, time: Float) -> Bool {
+        if let lattice, lattice.covers(width: width, height: height, time: time) { return true }
+        let next = AuroraLattice(width: width, height: height, time: time)
+        let length = next.count * MemoryLayout<Float>.stride
+        lattice = nil
+        if (values?.length ?? 0) < length {
+            values = pipeline.device.makeBuffer(length: length, options: .storageModePrivate)
+        }
+        guard let values, let encoder = buffer.makeComputeCommandEncoder() else { return false }
+        encoder.setComputePipelineState(pipeline)
+        encoder.setBuffer(values, offset: 0, index: 1)
+        for var layer in next.layers {
+            encoder.setBytes(&layer, length: MemoryLayout<AuroraLattice.Layer>.stride, index: 0)
+            encoder.dispatchThreadgroups(
+                MTLSize(width: (Int(layer.size.x) + 7) / 8, height: (Int(layer.size.y) + 7) / 8, depth: 1),
+                threadsPerThreadgroup: MTLSize(width: 8, height: 8, depth: 1))
+        }
+        encoder.endEncoding()
+        lattice = next
+        return true
+    }
+
+    /// The grid for the fragment function of the frame.
+    func bind(_ encoder: any MTLRenderCommandEncoder) {
+        guard let lattice, let values else { return }
+        encoder.setFragmentBytes(
+            lattice.layers, length: MemoryLayout<AuroraLattice.Layer>.stride * lattice.layers.count, index: 1)
+        encoder.setFragmentBuffer(values, offset: 0, index: 2)
+    }
+}
+
 @MainActor final class AuroraRenderer: NSObject, MTKViewDelegate {
-    private struct Uniforms {
+    struct Uniforms {
         var resolution: SIMD2<Float>
         var time: Float
         var noiseAlpha: Float
@@ -529,6 +571,7 @@ final class AuroraMTKView: MTKView {
     }
     private var queue: (any MTLCommandQueue)?
     private var pipeline: (any MTLRenderPipelineState)?
+    private var lattice: AuroraLatticeBuffer?
     private weak var view: AuroraMTKView?
     private var clock = AuroraShaderClock()
     private var preparation: Task<Void, Never>?
@@ -539,7 +582,11 @@ final class AuroraMTKView: MTKView {
     static let releaseDrawablesAfter: Duration = .seconds(60)
     private final class PreparedPipeline {
         let value: any MTLRenderPipelineState
-        init(_ value: any MTLRenderPipelineState) { self.value = value }
+        let lattice: any MTLComputePipelineState
+        init(_ value: any MTLRenderPipelineState, lattice: any MTLComputePipelineState) {
+            self.value = value
+            self.lattice = lattice
+        }
     }
     /// Disposable, device-specific GPU objects. A cleared cache only adds preparation latency.
     private static let pipelines: NSCache<NSNumber, PreparedPipeline> = {
@@ -598,6 +645,7 @@ final class AuroraMTKView: MTKView {
         view = nil
         queue = nil
         pipeline = nil
+        lattice = nil
         onLive = { _ in }
         clock.stop()
     }
@@ -610,6 +658,7 @@ final class AuroraMTKView: MTKView {
             if let cached = Self.pipelines.object(forKey: key) {
                 try Task.checkCancellation()
                 pipeline = cached.value
+                lattice = AuroraLatticeBuffer(pipeline: cached.lattice)
                 queue = device.makeCommandQueue()
                 return queue != nil
             }
@@ -630,11 +679,14 @@ final class AuroraMTKView: MTKView {
             descriptor.vertexFunction = library.makeFunction(name: "auroraVertex")
             descriptor.fragmentFunction = library.makeFunction(name: "auroraFragment")
             descriptor.colorAttachments[0].pixelFormat = .bgra8Unorm
+            guard let fill = library.makeFunction(name: "auroraLattice") else { return false }
+            let filling = try await device.makeComputePipelineState(function: fill)
             let prepared = try await device.makeRenderPipelineState(descriptor: descriptor)
             try Task.checkCancellation()
             guard view != nil else { return false }
             pipeline = prepared
-            Self.pipelines.setObject(PreparedPipeline(prepared), forKey: key)
+            lattice = AuroraLatticeBuffer(pipeline: filling)
+            Self.pipelines.setObject(PreparedPipeline(prepared, lattice: filling), forKey: key)
             queue = device.makeCommandQueue()
             return pipeline != nil && queue != nil
         } catch {
@@ -671,11 +723,15 @@ final class AuroraMTKView: MTKView {
     }
 
     private func render(_ view: MTKView) {
-        guard let pipeline, let queue, let pass = view.currentRenderPassDescriptor, let drawable = view.currentDrawable,
-            let buffer = queue.makeCommandBuffer(), let encoder = buffer.makeRenderCommandEncoder(descriptor: pass)
+        guard let pipeline, let lattice, let queue, let pass = view.currentRenderPassDescriptor,
+            let drawable = view.currentDrawable, let buffer = queue.makeCommandBuffer()
         else { return }
         let size = view.drawableSize
         let time = animated ? (live ? clock.frame(at: CACurrentMediaTime()) : clock.seconds) : 0
+        guard
+            lattice.prepare(buffer, width: Float(size.width), height: Float(size.height), time: Float(time)),
+            let encoder = buffer.makeRenderCommandEncoder(descriptor: pass)
+        else { return }
         // The blobs drift on the shader's clock and rest on a held frame (auroraBlobs.ts).
         let bounds = view.bounds.size
         let scale = bounds.width > 0 ? Double(size.width / bounds.width) : 0
@@ -699,6 +755,7 @@ final class AuroraMTKView: MTKView {
             blobAColor: blobColors.0, blobBColor: blobColors.1)
         encoder.setRenderPipelineState(pipeline)
         encoder.setFragmentBytes(&uniforms, length: MemoryLayout<Uniforms>.stride, index: 0)
+        lattice.bind(encoder)
         encoder.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 3)
         encoder.endEncoding()
         if !hasDrawn { NativePerformance.event("AuroraFirstFrameEncoded") }

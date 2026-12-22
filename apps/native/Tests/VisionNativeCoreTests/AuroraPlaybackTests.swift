@@ -8,6 +8,34 @@ import Testing
         #expect(AuroraPlayback.resolve(motionAllowed: false, windowIsLive: false) == .held)
     }
 
+    /// Consolidated-95 #19: every grid point a pixel reads is in the grid, whatever the time and size.
+    @Test func theNoiseGridHoldsEveryPointAFrameReads() {
+        for (width, height) in [(Float(360), Float(225)), (640, 180), (90, 400), (1, 1)] {
+            for start in [Float(0), 31.7, 4_000] {
+                let grid = AuroraLattice(width: width, height: height, time: start)
+                #expect(grid.count < 40_000)
+                #expect(grid.covers(width: width, height: height, time: start + 15))
+                #expect(!grid.covers(width: width, height: height, time: start + 60))
+                let t = (start + 15) * 0.045
+                for corner in [SIMD2<Float>(0, 0), SIMD2(1, 0), SIMD2(0, 1), SIMD2(1, 1)] {
+                    let p = corner * SIMD2(width / height, 1)
+                    let points = [p * 1.3 + SIMD2(t, -t * 0.6), p * 1.7 - SIMD2(t * 0.7, t * 0.4) + 3.7]
+                    for (field, point) in points.enumerated() {
+                        for octave in 0..<AuroraLattice.octaves {
+                            let layer = grid.layers[field * AuroraLattice.octaves + octave]
+                            let cell = SIMD2<Int32>((point * Float(1 << octave)).rounded(.down)) &- layer.origin
+                            #expect(cell.x >= 0 && cell.y >= 0 && cell.x + 1 < layer.size.x && cell.y + 1 < layer.size.y)
+                        }
+                    }
+                }
+            }
+        }
+        let layers = AuroraLattice(width: 360, height: 225, time: 0).layers
+        for (one, next) in zip(layers, layers.dropFirst()) {
+            #expect(next.offset == one.offset + UInt32(one.size.x) * UInt32(one.size.y))
+        }
+    }
+
     @Test func anIdleWindowPausesAndALiveOneLoops() {
         #expect(AuroraPlayback.resolve(motionAllowed: true, windowIsLive: false) == .paused)
         #expect(AuroraPlayback.resolve(motionAllowed: true, windowIsLive: true) == .loop)
