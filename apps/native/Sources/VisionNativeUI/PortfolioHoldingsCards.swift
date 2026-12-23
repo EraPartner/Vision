@@ -56,8 +56,8 @@ struct PortfolioAssetCard: View {
     private var maturity: Date? { holding.maturityDate.flatMap { VisionFormat.parseTimestamp($0 + "T00:00:00") } }
     private var days: Int? {
         maturity.map {
-            Calendar.current.dateComponents(
-                [.day], from: Calendar.current.startOfDay(for: Date()), to: Calendar.current.startOfDay(for: $0)
+            PlannedDates.local.dateComponents(
+                [.day], from: PlannedDates.local.startOfDay(for: Date()), to: PlannedDates.local.startOfDay(for: $0)
             ).day ?? 0
         }
     }

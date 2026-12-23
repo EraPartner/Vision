@@ -190,10 +190,10 @@ struct PortfolioTransactionForm: View {
         VStack(alignment: .leading, spacing: 6) {
             fieldLabel(key)
             VisionDateField(
-                day: PlannedDay(ymd: draft?[keyPath: path], calendar: .current), placeholder: strings.t(key),
+                day: PlannedDay(ymd: draft?[keyPath: path], calendar: PlannedDates.local), placeholder: strings.t(key),
                 allowClear: allowClear,
                 invalid: model.issue?.field == id, accessibilityName: strings.t(key), settings: shell.settings,
-                strings: strings, calendar: .current,
+                strings: strings, calendar: PlannedDates.local,
                 onChange: {
                     model.tradeDraft?[keyPath: path] = $0?.ymd ?? ""
                     model.clearIssue()

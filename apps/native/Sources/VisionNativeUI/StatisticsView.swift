@@ -1195,7 +1195,7 @@ public struct StatisticsView: View {
 
     private var flowYears: [Int] {
         Array(
-            Set((model.filtered?.years.map(\.year) ?? []) + [Calendar.current.component(.year, from: Date())])
+            Set((model.filtered?.years.map(\.year) ?? []) + [PlannedDates.local.component(.year, from: Date())])
         ).sorted(by: >)
     }
     @ViewBuilder private func yearPicker(_ binding: Binding<Int?>, width: CGFloat = 140) -> some View {

@@ -164,7 +164,7 @@ public final class TransactionExportModel {
 
     public init(
         service: any ImportExportService, pickers: any PickerDataService, importNotices: ImportNoticeCenter,
-        now: @escaping @Sendable () -> Date = { Date() }, calendar: Calendar = .current
+        now: @escaping @Sendable () -> Date = { Date() }, calendar: Calendar = PlannedDates.local
     ) {
         self.service = service
         self.pickers = pickers

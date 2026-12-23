@@ -516,7 +516,7 @@ struct ImportReviewGroupView: View {
 
     /// `formatDateStringWithAppSettings(row.tx_date, format)`.
     private func dateText(_ text: String?) -> String {
-        guard let text, let day = PlannedDay(ymd: text, calendar: .current) else { return text ?? "" }
+        guard let text, let day = PlannedDay(ymd: text, calendar: PlannedDates.local) else { return text ?? "" }
         return day.text(format: settings.dateFormat)
     }
 }

@@ -1961,7 +1961,7 @@ final class ShellController: NSObject, NSWindowDelegate {
 
     private func showAboutPanel() {
         let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? ""
-        let year = Calendar.current.component(.year, from: Date())
+        let year = PlannedDates.local.component(.year, from: Date())
         NSApp.orderFrontStandardAboutPanel(options: [
             .applicationName: Self.appName,
             .applicationVersion: version,

@@ -155,9 +155,9 @@ public struct AnalysisWorkspaceView: View {
         VStack(alignment: .leading, spacing: 5) {
             Text(strings.t("analysis.ext.financial." + key)).font(.visionCallout)
             VisionDateField(
-                day: PlannedDay(ymd: model.plan[keyPath: path], calendar: .current),
+                day: PlannedDay(ymd: model.plan[keyPath: path], calendar: PlannedDates.local),
                 placeholder: strings.t("analysis.ext.financial." + key), allowClear: true,
-                settings: shell.settings, strings: strings, calendar: .current,
+                settings: shell.settings, strings: strings, calendar: PlannedDates.local,
                 onChange: { model.plan[keyPath: path] = $0?.ymd }
             )
             .accessibilityLabel(strings.t("analysis.ext.financial." + key))

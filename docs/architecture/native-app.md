@@ -2,8 +2,8 @@
 title: Vision Native App Architecture
 type: architecture-doc
 status: active
-date: 2026-12-22
-updated: 2026-12-22
+date: 2026-12-23
+updated: 2026-12-23
 tags:
   [
     architecture,
@@ -2453,6 +2453,9 @@ ownership and display transactions from racing. Both run before the step fails, 
 only errors and failed tests. Last, with no Bun set up, it runs the tools' tests (`swift test --package-path apps/native/Tools`)
 and the lint (`swift run --package-path apps/native/Tools vision-native-lint`); it also fails when two `.swift` files in one Sources or Tests target
 share a basename.
+
+The lint also covers the app target, the tests and the tools, reports declarations that nothing uses,
+and checks that no target lost its safety settings (ADR-288). `apps/native/AGENTS.md` lists the rules.
 
 The Swift sources are hand-maintained (ADR-280), so no generated-artifact check covers them. Run
 `swift run --package-path apps/native/Tools vision-native-lint [--update-baseline]` locally; the

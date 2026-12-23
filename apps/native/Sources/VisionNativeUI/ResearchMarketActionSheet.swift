@@ -222,10 +222,10 @@ struct ResearchMarketActionSheet: View {
         VStack(alignment: .leading, spacing: 8) {
             fieldLabel(strings.t(key))
             VisionDateField(
-                day: PlannedDay(ymd: model.trade[keyPath: path], calendar: .current), placeholder: strings.t(key),
+                day: PlannedDay(ymd: model.trade[keyPath: path], calendar: PlannedDates.local), placeholder: strings.t(key),
                 allowClear: true,
                 invalid: model.errorKey == "addPortTxn.error.dateRequired" && path == \.date, settings: shell.settings,
-                strings: strings, calendar: .current,
+                strings: strings, calendar: PlannedDates.local,
                 onChange: { model.trade[keyPath: path] = $0?.ymd ?? "" })
         }
     }

@@ -3,6 +3,7 @@ import Testing
 import VisionNativeTools
 
 let ui = "apps/native/Sources/VisionNativeUI/Sample.swift"
+let tests = "apps/native/Tests/VisionBackendTests/A.swift"
 
 private func rulesFor(_ source: String, _ file: String = ui) -> [String] {
     NativeLint.scanSource(source, file: file).map(\.rule)
@@ -45,11 +46,17 @@ let positives: [Positive] = [
     Positive(rule: "fire-and-forget-task", source: "Task { await run() }"),
     Positive(rule: "switch-default", source: "switch value { default: break }"),
     Positive(rule: "public-sendable", source: "public struct Model {"),
+    Positive(rule: "raw-lock", source: "private let lock = NSLock()"),
+    Positive(rule: "discarded-error", source: "_ = try? await database.run(prune)"),
+    Positive(rule: "system-calendar", source: "let year = Calendar.current.component(.year, from: now)"),
+    Positive(rule: "disabled-test", source: #"@Test(.disabled("flaky")) func a() {}"#, file: tests),
+    Positive(rule: "test-sleep", source: "try await Task.sleep(for: .seconds(1))", file: tests),
     Positive(rule: "raw-string-key", source: #"Text(strings.t("common.close"))"#),
 ]
 
 @Test func everyRuleHasAPositiveCase() {
-    #expect(positives.map(\.rule).sorted() == lintRuleIds.sorted())
+    // The rules over the whole tree have their own tests below.
+    #expect(positives.map(\.rule).sorted() == lintRuleIds.filter { !treeRuleIds.contains($0) }.sorted())
 }
 
 @Test(arguments: positives)
@@ -100,8 +107,48 @@ func ruleFiresAndLintAllowSuppressesIt(_ positive: Positive) {
     #expect(NativeLint.scanSource("let accountId: Int\nlet currency: String", file: api) == [])
     let parity = "apps/native/Sources/VisionBackend/Tax/TaxAmounts.swift"
     #expect(NativeLint.scanSource("let n: Double = 1", file: parity) == [])
-    let tests = "apps/native/Tests/VisionBackendTests/A.swift"
     #expect(NativeLint.scanSource("MainActor.assumeIsolated { }", file: tests) == [])
+}
+
+@Test func everyFormOfAnUnstructuredTaskIsCounted() {
+    for source in [
+        "Task { await a() }", "Task(priority: .utility) { await a() }", "Task<Void, Never> { await a() }",
+        "Task.detached { await a() }", "return Task.detached(priority: .low) { a() }",
+    ] {
+        #expect(rulesFor(source) == ["fire-and-forget-task"], "\(source)")
+    }
+    for source in ["func a() -> Task<Void, Never> {", "var a: Task<Void, Never> {", "Task.isCancelled", "taskGroup { }"] {
+        #expect(rulesFor(source) == [], "\(source)")
+    }
+}
+
+@Test func onlyAFailureThatNobodySeesIsDiscarded() {
+    for source in [
+        "try? save()", "_ = try? await run()", "if fire { try? clear() }", "Task { try? await load() }",
+        "do { try a() } catch {}", "defer { try? stop() }",
+    ] {
+        #expect(rulesFor(source).contains("discarded-error"), "\(source)")
+    }
+    for source in [
+        "let a = try? parse()", "guard let a = try? parse() else { return }", "rows.compactMap { try? parse($0) }",
+        "if let a = rows.first.flatMap({ try? $0.text() }) {",
+        "try? handle.close()", "try? FileManager.default.removeItem(at: url)", "try? await Task.sleep(for: pause)",
+        "} catch { log(error) }",
+    ] {
+        #expect(!rulesFor(source).contains("discarded-error"), "\(source)")
+    }
+}
+
+@Test func calendarDaysNeverUseTheSystemCalendar() {
+    for source in ["PlannedDay(ymd: day, calendar: .current)", "init(calendar: Calendar = .current)"] {
+        #expect(rulesFor(source) == ["system-calendar"], "\(source)")
+    }
+    #expect(rulesFor("let zone: TimeZone = .current; let calendar = PlannedDates.local") == [])
+}
+
+@Test func appRulesSkipTestsAndTestRulesSkipTheApp() {
+    #expect(rulesFor("let a = values[key]!", tests) == [])
+    #expect(rulesFor("try await Task.sleep(for: .seconds(1))") == [])
 }
 
 @Test func forceUnwrapRuleSeesPostfixBangsOnly() {
@@ -247,6 +294,64 @@ private func write(_ text: String, to path: String) throws {
     #expect(try NativeLint.run(repo: repo, arguments: []).failures.count == 3)
     _ = try NativeLint.run(repo: repo, arguments: ["--init-baseline"])
     #expect(try NativeLint.run(repo: repo, arguments: []).failures == [])
+}
+
+@Test func deadDeclarationsAndUnusedAllowsAreFoundOverTheWholeTree() throws {
+    let repo = try temporaryDirectory("native-lint-dead")
+    defer { try? FileManager.default.removeItem(atPath: repo) }
+    try write("", to: "\(repo)/apps/native/lint-baseline.txt")
+    try write(
+        """
+        struct Used {
+            let shown = 1
+            let interpolated = 2
+            let testedOnly = 3
+            // mentioned: a comment is not a use
+            func mentioned() {}
+            // lint:allow dead-declaration a hook for the debugger
+            func excused() {}
+            override func inherited() {}
+            func windowDidMove() {}
+        }
+        // lint:allow force-try fixed long ago
+        let copy = Used().shown
+        """, to: "\(repo)/apps/native/Sources/VisionNativeUI/A.swift")
+    try write(
+        #"let text = "\(copy) \(a.interpolated)""#, to: "\(repo)/apps/native/VisionNative/B.swift")
+    try write("#expect(a.testedOnly == 3); func unusedHelper() {}", to: "\(repo)/apps/native/Tests/CoreTests/C.swift")
+    let hits = try NativeLint.run(repo: repo, arguments: []).hits
+    #expect(
+        hits.map { "\($0.rule) \($0.line) \($0.text)" } == [
+            "dead-declaration 6 mentioned", "dead-declaration 1 text", "unused-allow 12 lint:allow force-try",
+        ])
+}
+
+@Test func aSwitchedOffSafetySettingFails() {
+    let settings = """
+        let safetySettings: [SwiftSetting] = [
+            .unsafeFlags(["-warnings-as-errors"]), .enableUpcomingFeature("MemberImportVisibility"),
+            .enableUpcomingFeature("ExistentialAny"), .enableUpcomingFeature("InferIsolatedConformances"),
+            .enableUpcomingFeature("InternalImportsByDefault"),
+        ]
+
+        """
+    let covered = "    .target(name: \"A\", swiftSettings: [other] + safetySettings),\n"
+    #expect(RepositoryChecks.manifestFailures(settings + covered, path: "P") == [])
+    #expect(
+        RepositoryChecks.manifestFailures(settings + covered + "    .testTarget(name: \"B\"),\n", path: "P")
+            == ["[safety-settings] P: 1 of 2 targets lack safetySettings"])
+    #expect(
+        RepositoryChecks.manifestFailures(
+            settings.replacingOccurrences(of: "-warnings-as-errors", with: "") + covered, path: "P")
+            == ["[safety-settings] P no longer has -warnings-as-errors"])
+    #expect(RepositoryChecks.projectFailures("").count == 6)
+}
+
+@Test func anADRNumberIsUsedOnce() {
+    #expect(RepositoryChecks.duplicateDecisions(["286-a.md", "287-b.md", "index.md", "template.md"]) == [])
+    #expect(
+        RepositoryChecks.duplicateDecisions(["286-b.md", "286-a.md"])
+            == ["[duplicate-adr] docs/adr has number 286 twice: 286-a.md, 286-b.md"])
 }
 
 /// The repository this test file lives in.

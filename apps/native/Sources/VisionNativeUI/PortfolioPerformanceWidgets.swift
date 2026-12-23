@@ -332,7 +332,7 @@ struct PortfolioBreakdownView: View {
         return known.isEmpty ? nil : (known.reduce(1) { $0 * (1 + $1 / 100) } - 1) * 100
     }
     private func monthLabel(_ month: Int) -> String {
-        let date = Calendar.current.date(from: DateComponents(year: 2026, month: month, day: 1)) ?? Date()
+        let date = PlannedDates.local.date(from: DateComponents(year: 2026, month: month, day: 1)) ?? Date()
         return date.formatted(
             Date.FormatStyle(locale: LanguageLocale.locale(shell.strings.language)).month(.abbreviated))
     }

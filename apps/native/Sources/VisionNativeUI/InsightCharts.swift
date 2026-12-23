@@ -439,7 +439,7 @@ struct InsightTimelineChart: View {
             if parts.count == 3 { return String(parts[2]) }
         case .dayMonth:
             if parts.count == 3,
-                let date = Calendar.current.date(
+                let date = PlannedDates.local.date(
                     from: DateComponents(year: parts[0], month: parts[1], day: parts[2]))
             {
                 let formatter = FormatterCache.shared("insight.dayTick|\(locale.identifier)") {
@@ -457,7 +457,7 @@ struct InsightTimelineChart: View {
             }
         case .shortMonth:
             if parts.count >= 2,
-                let date = Calendar.current.date(from: DateComponents(year: parts[0], month: parts[1], day: 1))
+                let date = PlannedDates.local.date(from: DateComponents(year: parts[0], month: parts[1], day: 1))
             {
                 // Built once per locale: axis ticks format on every layout pass.
                 let formatter = FormatterCache.shared("insight.tick|\(locale.identifier)") {
@@ -495,7 +495,7 @@ struct InsightTimelineChart: View {
         let parts = key.split(separator: "-")
         if parts.count == 3 { return VisionFormat.appDate(key, format: settings.dateFormat) }
         guard parts.count == 2, let year = Int(parts[0]), let month = Int(parts[1]),
-            let date = Calendar.current.date(from: DateComponents(year: year, month: month, day: 1))
+            let date = PlannedDates.local.date(from: DateComponents(year: year, month: month, day: 1))
         else { return key }
         // Built once per locale: axis ticks format on every layout pass.
         let formatter = FormatterCache.shared("insight.period|\(locale.identifier)") {
