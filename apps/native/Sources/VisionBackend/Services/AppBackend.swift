@@ -8,7 +8,6 @@ public extension InProcessBackend {
     struct AppDependencies: Sendable {
         public let database: BackendDatabase
         let caches: BackendResponseCaches
-        let views: MaterializedViewRefresher
         let followUps: LedgerFollowUps
         let network: ProviderNetwork
         let keys: ResearchProviderKeyService
@@ -21,17 +20,16 @@ public extension InProcessBackend {
         let investigations: AiInvestigationService
 
         public init(database: BackendDatabase, fetcher: any ProviderFetching = URLSessionProviderFetcher()) {
-            self.init(database: database, fetcher: fetcher, views: MaterializedViewRefresher(database: database))
+            self.init(database: database, fetcher: fetcher, caches: BackendResponseCaches())
         }
 
         init(
             database: BackendDatabase, fetcher: any ProviderFetching = URLSessionProviderFetcher(),
-            views: MaterializedViewRefresher, caches: BackendResponseCaches = BackendResponseCaches()
+            caches: BackendResponseCaches
         ) {
             self.database = database
             self.caches = caches
-            self.views = views
-            followUps = LedgerFollowUps(database: database, views: views)
+            followUps = LedgerFollowUps(database: database)
             network = ProviderNetwork(fetcher, database: database)
             keys = ResearchProviderKeyService(database: database)
             prices = PricesService(fetcher: network.fetcher(for: .marketData))

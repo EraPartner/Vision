@@ -113,7 +113,8 @@ enum AdminDatabaseArea {
     /// `INTERNAL_TABLES`: the bigint sequences' state stays out of the editor.
     static let internalTables: Set<String> = ["vision_sequences"]
 
-    /// `DERIVED_TABLES`: the former materialized views, browsable and read-only.
+    /// `DERIVED_TABLES`: the former materialized views, browsable and read-only. The Swift backend
+    /// neither fills nor reads them (ADR-288).
     static let derivedTables: Set<String> = ["mv_monthly_summary", "mv_category_totals"]
 
     /// The TS editor's user_settings domain guard (its table and setting key).
@@ -123,7 +124,8 @@ enum AdminDatabaseArea {
     /// The table `mapDbError`'s 55P03 wording names.
     static let accountTables: Set<String> = ["accounts"]
 
-    /// `MATVIEW_BASE_TABLES`: an edit schedules the debounced refresh.
+    /// `MATVIEW_BASE_TABLES`: the dashboard totals follow an edit of these. The answer still says
+    /// so; the totals are read from the ledger and need no refresh (ADR-288).
     static let matviewBaseTables: Set<String> = ["transactions", "recipients", "categories"]
 
     /// `FILTER_OPS`.
@@ -151,8 +153,7 @@ enum AdminDatabaseArea {
     }
 
     static func register(
-        _ backend: inout InProcessBackend, database: BackendDatabase, state: State,
-        followUps: LedgerFollowUps
+        _ backend: inout InProcessBackend, database: BackendDatabase, state: State
     ) {
         backend.serve(OpenAPIOperations.AdminDatabaseStats.self) { _ in
             let path = await database.filePath
@@ -185,7 +186,7 @@ enum AdminDatabaseArea {
             let (changes, dryRun) = try AdminMutateBody.parse(body)
             return try await database.run { session in
                 try applyMutations(
-                    session, table: table, changes: changes, dryRun: dryRun, followUps: followUps)
+                    session, table: table, changes: changes, dryRun: dryRun)
             }
         }
     }
@@ -1331,12 +1332,9 @@ extension AdminDatabaseArea {
     }
 
     /// `applyMutations`: the whole batch. With `dryRun`, the statements that would run
-    /// without touching the DB; otherwise one all-or-nothing transaction, with a
-    /// committed edit of a materialized-view base table scheduling the debounced
-    /// refresh.
+    /// without touching the DB; otherwise one all-or-nothing transaction.
     static func applyMutations(
-        _ session: BackendSession, table: String, changes: [AdminChange], dryRun: Bool,
-        followUps: LedgerFollowUps
+        _ session: BackendSession, table: String, changes: [AdminChange], dryRun: Bool
     ) throws -> HandlerResult {
         let info = try tableInfo(session, table)
         let safeTable = info.table
@@ -1368,10 +1366,9 @@ extension AdminDatabaseArea {
                 ]))
         }
 
-        // PostgreSQL refused writes to a materialized view; their tables are refilled
-        // from the ledger and stay read-only here. Both derived tables carry no primary
-        // key today, so the check above is what a caller sees first; the branch stays for
-        // the TS parity.
+        // PostgreSQL refused writes to a materialized view, and their tables stay read-only
+        // here. Both carry no primary key today, so the check above is what a caller sees
+        // first; the branch stays for the TS parity.
         if derivedTables.contains(safeTable) {
             throw BackendHTTPError.validation(
                 "Table \"\(safeTable)\" is derived from the ledger and cannot be edited")
@@ -1395,14 +1392,12 @@ extension AdminDatabaseArea {
         } catch {
             throw mapDbError(error, table: safeTable)
         }
-        let refreshed = matviewBaseTables.contains(safeTable)
-        if refreshed { followUps.scheduleAggregationRefresh() }
         return HandlerResult(
             data: .object([
                 "dryRun": .bool(false),
                 "applied": .int(results.count),
                 "results": .array(results),
-                "refreshScheduled": .bool(refreshed),
+                "refreshScheduled": .bool(matviewBaseTables.contains(safeTable)),
             ]))
     }
 }

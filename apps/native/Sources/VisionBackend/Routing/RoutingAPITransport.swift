@@ -194,16 +194,15 @@ public struct InProcessBackend: Sendable {
         let database = services.database
         let caches = services.caches
         let followUps = services.followUps
-        let views = services.views
         var backend = InProcessBackend(database: database)
         TagsArea.register(&backend, database: database)
         SettingsArea.register(&backend, database: database)
         ExchangeRatesArea.register(
             &backend, database: database, fetcher: services.network.fetcher(for: .exchangeRates))
-        AccountsArea.register(&backend, database: database, followUps: followUps)
+        AccountsArea.register(&backend, database: database)
         SplitsArea.register(&backend, database: database)
-        CategoriesArea.register(&backend, database: database, views: views)
-        RecipientsArea.register(&backend, database: database, views: views)
+        CategoriesArea.register(&backend, database: database)
+        RecipientsArea.register(&backend, database: database)
         TransactionsArea.register(&backend, database: database, followUps: followUps)
         PlannedArea.register(&backend, database: database)
         TransfersArea.register(&backend, database: database, followUps: followUps)
@@ -211,10 +210,10 @@ public struct InProcessBackend: Sendable {
         AttachmentsArea.register(&backend, database: database)
         TransactionExportArea.register(&backend, database: database)
         ImportParsersArea.register(&backend, database: database)
-        ImportBatchesArea.register(&backend, database: database, followUps: followUps)
+        ImportBatchesArea.register(&backend, database: database)
         ImportReviewArea.register(&backend, database: database)
-        ImportCommitArea.register(&backend, database: database, followUps: followUps)
-        ImportUploadsArea.register(&backend, database: database, followUps: followUps)
+        ImportCommitArea.register(&backend, database: database)
+        ImportUploadsArea.register(&backend, database: database)
         InfoArea.register(&backend, database: database, caches: caches)
         InfoFiguresArea.register(&backend, database: database, caches: caches)
         AggregationsArea.register(&backend, database: database, caches: caches)
@@ -256,7 +255,7 @@ public struct InProcessBackend: Sendable {
         AiResearchDocumentsArea.register(&backend, database: database, stack: services.ai)
         AiInvestigationsArea.register(&backend, service: services.investigations)
         AdminDatabaseArea.register(
-            &backend, database: database, state: AdminDatabaseArea.State(), followUps: followUps)
+            &backend, database: database, state: AdminDatabaseArea.State())
         let manifest = AdminRouteManifest()
         AdminMonitoringArea.register(
             &backend, database: database, network: services.network, keys: services.keys,

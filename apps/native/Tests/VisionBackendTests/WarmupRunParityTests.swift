@@ -19,9 +19,12 @@ import Testing
 
     /// The chain order the recorder writes; the answer object uses the same one.
     private static let chains = [
-        "startup", "viewsPrepare", "viewsBackfill", "views", "prune", "rates", "inflation",
+        "startup", "viewsBackfill", "prune", "rates", "inflation",
         "fx", "kinesis", "portfolio", "price", "dailyPrice", "quotes", "forecast", "gaps",
     ]
+
+    /// The recorded chains of the materialized views, which the Swift backend does not have (ADR-288).
+    private static let retiredChains = ["viewsPrepare", "views"]
 
     /// One recorded scenario, answered by the Swift composition the same scripted way.
     private static func evaluate(_ op: [WireValue]) async throws -> WireValue {
@@ -29,7 +32,6 @@ import Testing
         let online = script["online"] == .bool(true)
         let policy = script["policy"]?.objectValue ?? WireObject()
         let failing = Set((script["fail"]?.arrayValue ?? []).map(\.stringValue))
-        let backfillSkipped = script["backfillSkipped"] == .bool(true)
         let forecastFailed = Int(script["forecastFailed"]?.wireNumber ?? 0)
         let gapsFailed = Int(script["gapsFailed"]?.wireNumber ?? 0)
         let checkpoint = script["checkpoint"]?.stringValue ?? "none"
@@ -84,18 +86,8 @@ import Testing
                 try maybe("hydrate")
                 return 3
             },
-            createMaterializedViews: {
-                try maybe("mvCreate")
-            },
-            ensureMaterializedViewIndexes: {
-                try maybe("mvIndex")
-            },
             backfillTransfersOnce: {
                 try maybe("backfillTransfers")
-                return backfillSkipped
-            },
-            refreshMaterializedViews: {
-                try maybe("mvRefresh")
             },
             pruneOldImportBatches: {},
             isInternetReachable: { current.withLock { $0.online } },
@@ -157,7 +149,6 @@ import Testing
             })
 
         let handle = await WarmupTasks.run(
-            warmupStatus: WarmupStatusBox(),
             effects: effects,
             scheduler: scheduler,
             dailyJobs: dailyJobs,
@@ -192,7 +183,9 @@ import Testing
             let recorded = try PlanFixture.object(String(line))
             guard case .array(let op)? = recorded["op"] else { continue }
             let got = try await Self.evaluate(op)
-            let want = PlanFixture.canonical(recorded["r"] ?? .null)
+            var answer = recorded["r"]?.objectValue ?? WireObject()
+            for chain in Self.retiredChains { answer[chain] = nil }
+            let want = PlanFixture.canonical(.object(answer))
             let gotText = PlanFixture.canonical(got)
             if !gotText.utf8.elementsEqual(want.utf8) {
                 mismatches += 1

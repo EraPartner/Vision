@@ -32,7 +32,6 @@ enum AppRuntime {
         databaseHolder: AppRuntime.backendDatabase,
         // The database tool's verify, snapshot and create, in-process (P29).
         databaseFiles: DatabaseFile.Operations(),
-        // The launch waits only for the materialized views to settle.
         inProcessWarmup: { @Sendable in await AppRuntime.backgroundWork.start() })
     /// The Vision version the bundled runtime payload was prepared from (`appVersion` in its
     /// manifest), which Electron reports as `app.getVersion()`: the About section, the update

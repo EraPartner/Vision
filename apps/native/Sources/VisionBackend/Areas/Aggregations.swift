@@ -3,8 +3,8 @@ import VisionNativeCore
 
 /// `routes/aggregations.ts` and the calc modules of `services/calculations/aggregation/`: the
 /// canonical aggregation routes (ADR-010), each answering `{ data, meta }` inside the unified
-/// envelope, with `meta.source` marking a materialized-view read (`mv`) or a live computation
-/// (`live`). The Bun caches over these reads (`bankBalancesResponseCache` and friends of
+/// envelope, with `meta.source` as the TypeScript labelled the request (`mv` or `live`); every answer
+/// is computed from the ledger (ADR-288). The Bun caches over these reads (`bankBalancesResponseCache` and friends of
 /// `services/info/cache.ts`) port as the response caches of ADR-273: a hit needs its TTL unexpired
 /// and the write stamp unchanged, so an answer is reused only while the same data holds.
 enum AggregationsArea {

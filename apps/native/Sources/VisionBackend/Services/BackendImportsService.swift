@@ -9,15 +9,13 @@ public import VisionNativeCore
 /// reads the run's typed events, not SSE text.
 public struct BackendImportsService: Sendable, ImportService, ImportExportService, ImportReviewService {
     let scope: ServiceScope
-    private let views: MaterializedViewRefresher
 
     public init(dependencies: InProcessBackend.AppDependencies) {
-        self.init(database: dependencies.database, views: dependencies.views)
+        self.init(database: dependencies.database)
     }
 
-    init(database: BackendDatabase, views: MaterializedViewRefresher) {
+    init(database: BackendDatabase) {
         scope = ServiceScope(database)
-        self.views = views
     }
 
     // MARK: - ImportService
@@ -79,7 +77,7 @@ public struct BackendImportsService: Sendable, ImportService, ImportExportServic
                     throw BackendHTTPError.validation("Missing required parameter: bank_name")
                 }
                 let events = ImportUploadsArea.streamEvents(
-                    session, file: upload, bankName: bankName, views: views,
+                    session, file: upload, bankName: bankName,
                     onProgress: { event in
                         if case .progress(let progress) = Self.step(event) { continuation.yield(progress) }
                     })
@@ -111,7 +109,7 @@ public struct BackendImportsService: Sendable, ImportService, ImportExportServic
         -> ImportOutcome
     {
         try await call { session in
-            try ImportUploadsArea.custom(session, file: file, bankName: bankName, config: config, views: views)
+            try ImportUploadsArea.custom(session, file: file, bankName: bankName, config: config)
                 .data.decode(ImportCsvResponse.self).outcome
         }
     }
@@ -125,7 +123,7 @@ public struct BackendImportsService: Sendable, ImportService, ImportExportServic
 
     public func rollbackImportBatch(id: ImportBatchID) async throws -> Int {
         try await call { session in
-            try Self.deleteBatch(session, id: id, views: views).data
+            try Self.deleteBatch(session, id: id).data
                 .decode(OpenAPIOperations.DeleteImportBatch.Response.self).deleted
         }
     }
@@ -219,20 +217,19 @@ public struct BackendImportsService: Sendable, ImportService, ImportExportServic
                 throw BackendHTTPError.notFound("Recipient not found")
             }
         }
-        views.schedule()
     }
 
     public func commitImportBatch(batchId: ImportBatchID) async throws -> ImportCommitResult {
         try await call { session in
             let batch = try ImportBatchesArea.batchInt(batchId.rawValue)
-            return try ImportCommitArea.commit(session, batch: batch, views: views).data
+            return try ImportCommitArea.commit(session, batch: batch).data
                 .decode(ImportCommitResult.self)
         }
     }
 
     public func discardImportBatch(batchId: ImportBatchID) async throws {
         try await call { session in
-            _ = try Self.deleteBatch(session, id: batchId, views: views)
+            _ = try Self.deleteBatch(session, id: batchId)
         }
     }
 
@@ -283,13 +280,9 @@ public struct BackendImportsService: Sendable, ImportService, ImportExportServic
     }
 
     private static func deleteBatch(
-        _ session: BackendSession, id: ImportBatchID, views: MaterializedViewRefresher
+        _ session: BackendSession, id: ImportBatchID
     ) throws -> HandlerResult {
-        let result = try ImportBatchesArea.delete(session, id: try ImportBatchesArea.batchInt(id.rawValue))
-        let changed = TransactionBulkArea.count(result, "deleted") > 0
-            || TransactionBulkArea.count(result, "recipientsRemoved") > 0
-        LedgerFollowUps.afterImportRollback(session, changed: changed, views: views)
-        return result
+        try ImportBatchesArea.delete(session, id: try ImportBatchesArea.batchInt(id.rawValue))
     }
 
     private static func items(of page: HandlerResult) throws -> JSONValue {

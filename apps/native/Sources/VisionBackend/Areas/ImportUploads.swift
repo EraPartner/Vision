@@ -234,13 +234,13 @@ enum ImportUploadsArea {
     /// `POST /api/import/csv` over a checked upload: one synchronous pipeline run of a
     /// built-in bank, answered as the route answers it (201 committed, 202 parked for review).
     static func importCsv(
-        _ session: BackendSession, file: UploadedFile, bankName: String, views: MaterializedViewRefresher?
+        _ session: BackendSession, file: UploadedFile, bankName: String
     ) throws -> HandlerResult {
         guard !bankName.isEmpty else { throw BackendHTTPError.validation(onboardingBankNameMessage) }
         return try pipelineAnswer {
             let result = try runPipeline(
                 session, file: file, adapterName: bankName, customConfig: nil,
-                filename: file.originalName, size: file.size, views: views, onProgress: nil)
+                filename: file.originalName, size: file.size, onProgress: nil)
             return try pipelineResult(result)
         }
     }
@@ -250,8 +250,7 @@ enum ImportUploadsArea {
     /// encode, no request value; the same field parse runs over them. The fields mirror
     /// route's multipart form, so the issues match the route's byte for byte.
     static func custom(
-        _ session: BackendSession, file: ImportFile, bankName: String, config: CSVParserConfig,
-        views: MaterializedViewRefresher
+        _ session: BackendSession, file: ImportFile, bankName: String, config: CSVParserConfig
     ) throws -> HandlerResult {
         let upload = try uploadedFile(file)
         var fields = WireObject()
@@ -269,7 +268,7 @@ enum ImportUploadsArea {
         return try pipelineAnswer {
             let result = try runPipeline(
                 session, file: upload, adapterName: built.adapterName, customConfig: built.config,
-                filename: upload.originalName, size: upload.size, views: views, onProgress: nil)
+                filename: upload.originalName, size: upload.size, onProgress: nil)
             return try pipelineResult(result)
         }
     }
@@ -472,12 +471,12 @@ enum ImportUploadsArea {
     /// SSE headers commit only after multer and the field checks passed), then the run's
     /// typed events are framed as SSE text.
     static func stream(
-        _ session: BackendSession, request: InProcessRequest, views: MaterializedViewRefresher? = nil
+        _ session: BackendSession, request: InProcessRequest
     ) throws -> HandlerResult {
         let form = try ImportUploadsArea.form(request)
         let file = try requireFile(try csvUpload(form.file), stream: true)
         let bankName = try bankName(form.fields, "Missing required parameter: bank_name")
-        let events = streamEvents(session, file: file, bankName: bankName, views: views)
+        let events = streamEvents(session, file: file, bankName: bankName)
         return HandlerResult.fileAnswer(
             Data(sseText(events.map(\.wireFrame)).utf8), headers: ["Content-Type": "text/event-stream"])
     }
@@ -487,7 +486,7 @@ enum ImportUploadsArea {
     /// `onProgress` receives each progress event as the pipeline reports it, before the
     /// whole run returns (Astra report 9 #25).
     static func streamEvents(
-        _ session: BackendSession, file: UploadedFile, bankName: String, views: MaterializedViewRefresher? = nil,
+        _ session: BackendSession, file: UploadedFile, bankName: String,
         onProgress: ((StreamEvent) -> Void)? = nil
     ) -> [StreamEvent] {
         var events: [StreamEvent] = []
@@ -496,7 +495,7 @@ enum ImportUploadsArea {
         do {
             result = try runPipeline(
                 session, file: file, adapterName: bankName, customConfig: nil,
-                filename: file.originalName, size: file.size, views: views, onProgress: { progress in
+                filename: file.originalName, size: file.size, onProgress: { progress in
                     let next = progressToPercent(progress).percent
                     percent = next
                     let event = StreamEvent.progress(progress, percent: next)
@@ -570,11 +569,10 @@ enum ImportUploadsArea {
 
     /// `runImportPipeline`: create the batch, prepare it (stage + validate + match), then
     /// auto-commit when every row resolved exactly, followed by `commitImport`'s tail (the
-    /// transfer reconcile, the forecast-cache clear and the materialized-view refresh).
+    /// transfer reconcile).
     static func runPipeline(
         _ session: BackendSession, file: UploadedFile, adapterName: String,
         customConfig: CustomBankParserConfig?, filename: String, size: Int,
-        views: MaterializedViewRefresher? = nil,
         onProgress: ((PipelineProgress) -> Void)?
     ) throws -> PipelineResult {
         let batchId = try createBatch(
@@ -595,9 +593,7 @@ enum ImportUploadsArea {
             _ = try session.row(
                 "UPDATE import_batches SET status = 'complete', completed_at = NOW() WHERE id = ? RETURNING id",
                 [.integer(Int64(batchId))])
-            if let views {
-                LedgerFollowUps.afterImportCommit(session, imported: committed.imported, views: views)
-            }
+            LedgerFollowUps.afterImportCommit(session)
             let totalErrors = prepared.validateErrors + committed.errors
             _ = try session.row(
                 "UPDATE import_batches SET rows_error = ? WHERE id = ? RETURNING id",
@@ -1711,7 +1707,7 @@ enum ImportUploadsArea {
     // MARK: - Registration
 
     static func register(
-        _ backend: inout InProcessBackend, database: BackendDatabase, followUps: LedgerFollowUps
+        _ backend: inout InProcessBackend, database: BackendDatabase
     ) {
         backend.serve(ImportCsvRequest.self) { request in
             try await database.run { session in
@@ -1721,7 +1717,7 @@ enum ImportUploadsArea {
                 let bankName = try ImportUploadsArea.bankName(
                     form.fields, ImportUploadsArea.onboardingBankNameMessage)
                 return try ImportUploadsArea.importCsv(
-                    session, file: file, bankName: bankName, views: followUps.views)
+                    session, file: file, bankName: bankName)
             }
         }
         backend.serve(ImportCsvCustomRequest.self) { request in
@@ -1734,7 +1730,7 @@ enum ImportUploadsArea {
                     let result = try ImportUploadsArea.runPipeline(
                         session, file: file, adapterName: built.adapterName,
                         customConfig: built.config,
-                        filename: file.originalName, size: file.size, views: followUps.views, onProgress: nil)
+                        filename: file.originalName, size: file.size, onProgress: nil)
                     return try ImportUploadsArea.pipelineResult(result)
                 }
             }
@@ -1751,7 +1747,7 @@ enum ImportUploadsArea {
         }
         backend.serve(ImportCsvStreamRequest.self) { request in
             try await database.run { session in
-                try ImportUploadsArea.stream(session, request: request, views: followUps.views)
+                try ImportUploadsArea.stream(session, request: request)
             }
         }
     }

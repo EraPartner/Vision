@@ -408,7 +408,6 @@ enum DatabaseFixture {
         #expect(model.rows[0].id == "1")
         #expect(model.rowCount == 2)
         #expect(model.pageNumber == 1)
-        #expect(model.refreshesMaterializedViews)
         #expect(!model.showsEmptyState)
         #expect(model.rowLabel(model.rows[1]) == "id=2")
         let queries = await service.queries
@@ -416,8 +415,6 @@ enum DatabaseFixture {
         // The screen is loaded: appearing again does not fetch.
         await model.appear()
         #expect(await service.queries.count == 1)
-        let other = TableDataEditorModel(table: "budgets", service: service)
-        #expect(!other.refreshesMaterializedViews)
     }
 
     @Test func pagingStoresCursorsAndKeepsThePreviousPageWhileFetching() async {

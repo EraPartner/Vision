@@ -259,8 +259,8 @@ backend.
    the stable tables keep the seed's row counts) and finalize the switch. Any failure rolls the
    switch back.
 8. Start `BackgroundWork` (warmup, analysis monitor scheduler, resume of recoverable AI
-   investigations) and wait until the materialized views have settled. A restore ends that work and
-   starts it again on the restored file
+   investigations), without waiting for it. A restore ends that work and starts it again on the
+   restored file
    ([[docs/adr/286-one-path-through-the-native-backend|ADR-286]]). Then `ShellController` opens the raw-state store and
    installs the SwiftUI shell; no page is loaded. The API base URL keeps `http://localhost:<appPort>`
    so the origin is stable, but nothing listens on it.
@@ -786,17 +786,14 @@ with those areas: opening balance and reconcile (transactions), close, merge and
 (transactions and portfolio lots), and totals (the portfolio summary). The categories area's
 `getCategoryTree`, `createCategoryNode`, `updateCategoryNode`, `deleteCategoryNode`,
 `mergeCategoryNode`, `getCategories` and `createCategory` follow (the reads and writes of one
-category by id and the recipient assignment are not in the client and stay on Bun). The hierarchy
-writes schedule the refill of `mv_monthly_summary` and `mv_category_totals` as `scheduleRefresh`
-does: `Areas/MaterializedViews.swift` runs the same 5-second trailing debounce, flushed within 10
-seconds, and refills both tables in one transaction with the fill SQL of
-`materializedViewService.ts`, which a test compares with the TypeScript text. The recipients
+category by id and the recipient assignment are not in the client and stay on Bun). The
+summary tables `mv_monthly_summary` and `mv_category_totals` are neither filled nor read: the totals
+come from the ledger ([[docs/adr/288-totals-come-from-the-ledger|ADR-288]]). The recipients
 area's `getRecipients`, `getRecipient`, `createRecipient`, `updateRecipient`, `deleteRecipient`,
 `mergeRecipient`, `unmergeRecipient` and the match-pattern operations (`getRecipientPatterns`,
 `createRecipientPattern`, `previewRecipientPattern`, `updateRecipientPattern`,
 `deleteRecipientPattern`) follow; the clusters, aliases and bank-account routes are not in the client
-and stay on Bun. Recipient updates, deletes, merges and unmerges schedule the same refill. Regex
-patterns are read in JavaScript's dialect (non-Unicode mode with Annex B) by
+and stay on Bun. Regex patterns are read in JavaScript's dialect (non-Unicode mode with Annex B) by
 `Areas/RecipientPatternRegex.swift`, which reports Bun's `Invalid regular expression: …` messages and
 translates the source into Swift `Regex` with JavaScript's meanings for `.`, `\d`, `\w`, `\s`, `^`
 and `$` (ADR-277 phase 6, [[docs/adr/279-recipient-pattern-review-table|ADR-279]]). At database
@@ -976,9 +973,9 @@ provider-answer map so a missing historical rate stays missing on both sides.
 
 The remaining P20 aggregation reads run in-process too (`Areas/AggregationMonthly.swift`,
 `Areas/AggregationPivots.swift`, `Areas/AggregationQueries.swift`, `Areas/Sankey.swift`): the
-dashboard's 6-month history (`GET /api/aggregations/monthly-summary`, the `mv_monthly_summary`
-fast path only while every view row is already in the target currency and no exclusion, window
-or the transfer setting forces the live per-(date, currency) path), the rolling statistics card
+dashboard's 6-month history (`GET /api/aggregations/monthly-summary`, always the live
+per-(date, currency) path, [[docs/adr/288-totals-come-from-the-ledger|ADR-288]]), the rolling
+statistics card
 (`average-vs-current`, the observed-month divisor of `countObservedMonths`), the merchant lens
 (`recipient-insights`, `recipient-by-year` — transfers always excluded, per-date conversion), the
 statistics pivots (`category-pivot` with the ADR-201 owner legs, `recipient-pivot` with its
@@ -1557,9 +1554,7 @@ bigint as decimal text), the row-version `__xmin` token (sha256 of the
 including the cursor context's sha256 `filters` digest, which is why the corpus's cursors
 and `__xmin` tokens are hard-coded digests of the seeded rows. Writes run in one
 `BEGIN IMMEDIATE` transaction with the loaded `__xmin` compared first (a mismatch is the
-409, never a silent overwrite), a committed edit of a materialized-view base table
-schedules the debounced refresh, and the driver's SQLSTATEs map to the same friendly
-errors. VACUUM runs outside any transaction on the actor's serialized session, then
+409, never a silent overwrite), and the driver's SQLSTATEs map to the same friendly errors. VACUUM runs outside any transaction on the actor's serialized session, then
 ANALYZE and `PRAGMA optimize`, and stamps the process's `last_vacuum`/`last_analyze`
 bookkeeping. The filters parameter parses through `HTTP/WireJSON.swift`, which names a malformed
 one's first error as the engine's JSON parser did, so it answers the same `JSON Parse error: …`
@@ -1808,9 +1803,8 @@ for the orchestration itself is the follow-up once that split lands;
 end-to-end over a migrated database instead.
 
 The warmup wiring closes the phase (`Startup/WarmupAdapters.swift` + the supervisor hookup,
-the fourteenth P27 sub-phase): the real `WarmupEffects` — the materialized-view preparation
-(`createMaterializedViews`' fill-empty pass with its best-effort ANALYZE, the index ensure,
-the one-transaction refresh), the one-time transfer backfill behind its settings flag, the
+the fourteenth P27 sub-phase): the real `WarmupEffects` — the one-time transfer backfill behind its
+settings flag, the
 import prune, the network probe (`getifaddrs` for `hasRoutableNetworkInterface`, the policy
 and the synthetic-smoke switch) and the policy JSON the gates read, the exchange-rate warm
 and the inflation warm/clear over the shared `BelgianInflationState`, the FX backfill over
@@ -1826,8 +1820,8 @@ The hourly quote refresh stores the prices of the active holdings too, and a fai
 `main.log` (ADR-286). The boot hookup is `BackgroundWork` (`Startup/BackgroundWork.swift`): since
 ADR-272 no launch starts a compiled backend, and `SupervisorConfiguration.inProcessWarmup` starts
 `startWarmup` over the in-process connection, the analysis monitor scheduler and the resume of
-recoverable AI investigations, then waits for the materialized views to settle. After a restore all
-three start again on the restored file.
+recoverable AI investigations. The launch does not wait for any of it. After a restore all three
+start again on the restored file.
 
 P28 closes the port's optimisation and type-strength ledger (ADR-270 phase 6e). The one
 TypeScript optimisation the port had silently dropped is now ported: the 400-entry
@@ -1850,11 +1844,10 @@ class:
 - **Prepared statements in the analysis sandbox** (the per-copy insert and
   `registerFunctions`' `prepare`): ported — `bindInsert` prepares once per copy and resets
   per row, as the TypeScript reuses its insert statement across the copy's rows.
-- **Debounces**: the materialized-view refresh (5 s trailing, 10 s max wait) is
-  `MaterializedViewRefresher`; the transfer reconcile (5 s/10 s, plus the 1 s cache clear)
-  is `TransferReconciliation` — both with the TypeScript timings. The synchronous
-  statistics-cache clear that `scheduleRefresh` also performs clears a response-plane TTL
-  cache the in-process backend does not have (the non-port below).
+- **Debounces**: the transfer reconcile (5 s trailing, 10 s max wait) is `LedgerFollowUps` with the
+  TypeScript timings. The materialized-view refresh and the forecast-cache clear are gone: the
+  totals come from the ledger, and the connection drops a stored forecast with the write that
+  outdates it (ADR-288).
 - **Table-data caches** (ADR-270 decision 4): the exchange-rate latest/historical caches
   revalidate on `PRAGMA data_version` in Bun and Swift reads fresh
   (`Areas/ExchangeRates.swift` keeps none, the P27 `clearExchangeRateCache` no-op); the

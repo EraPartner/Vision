@@ -41,9 +41,6 @@ public final class TableDataEditorModel {
         public var deletes = 0
     }
 
-    /// `MATVIEW_BASE_TABLES`: the tables whose commits refresh the dashboard views.
-    public static let materializedViewBaseTables: Set<String> = ["transactions", "recipients", "categories"]
-
     public let table: String
 
     /// `GET .../schema`: the columns and primary key, shown before the first page arrives.
@@ -183,8 +180,6 @@ public final class TableDataEditorModel {
     public var primaryKey: [String] { page?.primaryKey ?? schema?.primaryKey ?? [] }
     /// `readOnly`: loading, or a table without a primary key.
     public var isReadOnly: Bool { isLoading || (page?.primaryKey ?? []).isEmpty }
-    /// The table's dashboard warning (`dbEditor.warningMatview`).
-    public var refreshesMaterializedViews: Bool { Self.materializedViewBaseTables.contains(table) }
 
     /// The loaded page's rows with their keys.
     public private(set) var rows: [Row] = []

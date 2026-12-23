@@ -1,30 +1,13 @@
 import Foundation
 import Synchronization
 
-/// The mutable `warmupStatus` record `main.ts` owns: a tri-state flag per warm task
-/// ('pending' | 'ready' | 'failed'), written by reference as the TypeScript writes it.
-public final class WarmupStatusBox: @unchecked Sendable {  // lint:allow unchecked-sendable the flags live behind a Mutex, the record the TypeScript mutates by reference
-    private let flags = Mutex<[String: String]>([:])
-
-    public init() {}
-
-    public subscript(key: String) -> String? {
-        get { flags.withLock { $0[key] } }
-        set { flags.withLock { $0[key] = newValue } }
-    }
-}
-
 /// The effects of the warmup orchestration — every outbound call of `runWarmupTasks` in
 /// orchestration order, the Swift counterpart of `WarmupEffects` in `startup/warmupRun.ts`.
 /// The app wires each closure to its service as that service's port lands; the parity test
 /// wires fixtures that trace the orchestration.
 public struct WarmupEffects: Sendable {
     public var hydrateResearchKeys: @Sendable () async throws -> Int
-    public var createMaterializedViews: @Sendable () async throws -> Void
-    public var ensureMaterializedViewIndexes: @Sendable () async throws -> Void
-    /// Whether the transfer rewrite was skipped (the TypeScript's `skipped`).
-    public var backfillTransfersOnce: @Sendable () async throws -> Bool
-    public var refreshMaterializedViews: @Sendable () async throws -> Void
+    public var backfillTransfersOnce: @Sendable () async throws -> Void
     public var pruneOldImportBatches: @Sendable () async -> Void
     public var isInternetReachable: @Sendable () async -> Bool
     /// The Settings network policy as the JSON the gates read.
@@ -47,10 +30,7 @@ public struct WarmupEffects: Sendable {
 
     public init(
         hydrateResearchKeys: @escaping @Sendable () async throws -> Int,
-        createMaterializedViews: @escaping @Sendable () async throws -> Void,
-        ensureMaterializedViewIndexes: @escaping @Sendable () async throws -> Void,
-        backfillTransfersOnce: @escaping @Sendable () async throws -> Bool,
-        refreshMaterializedViews: @escaping @Sendable () async throws -> Void,
+        backfillTransfersOnce: @escaping @Sendable () async throws -> Void,
         pruneOldImportBatches: @escaping @Sendable () async -> Void,
         isInternetReachable: @escaping @Sendable () async -> Bool,
         getNetworkPolicy: @escaping @Sendable () async -> WireObject,
@@ -69,10 +49,7 @@ public struct WarmupEffects: Sendable {
         refreshCashflowForecastMc: @escaping @Sendable () async throws -> Int
     ) {
         self.hydrateResearchKeys = hydrateResearchKeys
-        self.createMaterializedViews = createMaterializedViews
-        self.ensureMaterializedViewIndexes = ensureMaterializedViewIndexes
         self.backfillTransfersOnce = backfillTransfersOnce
-        self.refreshMaterializedViews = refreshMaterializedViews
         self.pruneOldImportBatches = pruneOldImportBatches
         self.isInternetReachable = isInternetReachable
         self.getNetworkPolicy = getNetworkPolicy
@@ -200,7 +177,6 @@ public enum WarmupTasks {
     /// jobs.
     @discardableResult
     public static func run(
-        warmupStatus: WarmupStatusBox,
         effects: WarmupEffects,
         scheduler: WarmupScheduler,
         dailyJobs: WarmupDailyJobs,
@@ -216,42 +192,14 @@ public enum WarmupTasks {
             event("startup", "hydrate:failed")
         }
 
-        // The whole materialized-view lifecycle — fill, index, refresh — plus the one-time
-        // transfer rewrite before the initial refresh. Failure is degradation, not a boot
-        // failure: the flag settles 'failed' and every read falls back to the live query.
-        let materializedViewsReady = Task<Void, Never> { () -> Void in
+        // The one-time transfer pairing of a ledger from before transfers were recognised. The next
+        // reconcile makes up for a failure.
+        let transferBackfill = Task<Void, Never> {
+            event("viewsBackfill", "mv:backfill")
             do {
-                try await prepareViewsAfterBackfill(
-                    PrepareViewsEffects(
-                        prepare: {
-                            event("viewsPrepare", "mv:create")
-                            try await effects.createMaterializedViews()
-                            event("viewsPrepare", "mv:index")
-                            try await effects.ensureMaterializedViewIndexes()
-                        },
-                        backfill: {
-                            event("viewsBackfill", "mv:backfill")
-                            return try await effects.backfillTransfersOnce()
-                        },
-                        refresh: {
-                            event("views", "mv:refresh")
-                            try await effects.refreshMaterializedViews()
-                        },
-                        backfillFailed: { _ in
-                            event("viewsBackfill", "mv:backfill-failed")
-                        },
-                        readable: {
-                            warmupStatus["materializedViews"] = "ready"
-                            event("views", "mv:readable")
-                            event("views", "status:materializedViews=ready")
-                        }
-                    )
-                )
-                warmupStatus["materializedViews"] = "ready"
-                event("views", "status:materializedViews=ready")
+                try await effects.backfillTransfersOnce()
             } catch {
-                warmupStatus["materializedViews"] = "failed"
-                event("views", "status:materializedViews=failed")
+                event("viewsBackfill", "mv:backfill-failed")
             }
         }
 
@@ -274,12 +222,10 @@ public enum WarmupTasks {
                 do {
                     try await effects.warmExchangeRateCache()
                 } catch {
-                    warmupStatus["exchangeRates"] = "failed"
                     event("rates", "status:exchangeRates=failed")
                     return
                 }
             }
-            warmupStatus["exchangeRates"] = "ready"
             event("rates", "status:exchangeRates=ready")
         }
 
@@ -290,10 +236,8 @@ public enum WarmupTasks {
             event("inflation", "warm-inflation:\(allowInflationExternal ? "external" : "default")")
             do {
                 try await effects.warmInflationCache(allowInflationExternal)
-                warmupStatus["inflation"] = "ready"
                 event("inflation", "status:inflation=ready")
             } catch {
-                warmupStatus["inflation"] = "failed"
                 event("inflation", "status:inflation=failed")
             }
         }
@@ -328,21 +272,16 @@ public enum WarmupTasks {
             event("portfolio", "snapshots")
             do {
                 try await effects.computeAndStoreSnapshots()
-                warmupStatus["portfolioSnapshots"] = "ready"
                 event("portfolio", "status:portfolioSnapshots=ready")
             } catch {
-                warmupStatus["portfolioSnapshots"] = "failed"
-                warmupStatus["infoCaches"] = "failed"
                 event("portfolio", "status:portfolioSnapshots=failed")
                 event("portfolio", "status:infoCaches=failed")
                 return
             }
             do {
                 try await effects.warmInfoCaches()
-                warmupStatus["infoCaches"] = "ready"
                 event("portfolio", "status:infoCaches=ready")
             } catch {
-                warmupStatus["infoCaches"] = "failed"
                 event("portfolio", "status:infoCaches=failed")
             }
         }
@@ -473,7 +412,7 @@ public enum WarmupTasks {
         }
         let backfillDailyGaps = dailyJobs.holdingGaps {
             await portfolioWarm.value
-            await materializedViewsReady.value
+            await transferBackfill.value
             let current = await effects.getNetworkPolicy()
             guard Warmup.holdingGapBackfillDue(current) else { return false }
             guard await effects.isInternetReachable() else { return false }
@@ -492,7 +431,7 @@ public enum WarmupTasks {
             await refreshDailyForecast()
         }
         let catchUpGaps = Task<Void, Never> {
-            await materializedViewsReady.value
+            await transferBackfill.value
             await backfillDailyGaps()
         }
         let cashflowForecastRefresh = scheduler.interval(
@@ -501,7 +440,7 @@ public enum WarmupTasks {
             "holdingGapBackfill", dailyJobPollMs) { await backfillDailyGaps() }
 
         let settle = Task<Void, Never> {
-            await materializedViewsReady.value
+            await transferBackfill.value
             await portfolioWarm.value
             await kinesisSanitize.value
             await inflationWarm.value

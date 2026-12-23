@@ -222,7 +222,7 @@ import VisionNativeCore
         await #expect(throws: CancellationError.self) { _ = try await work.value }
     }
 
-    /// The background work starts over on a restored file: its views are filled again.
+    /// The background work starts over on a restored file.
     @Test func backgroundWorkStartsOverOnTheRestoredFile() async throws {
         let files = try Swap()
         defer { files.remove() }
@@ -241,15 +241,17 @@ import VisionNativeCore
                 try session.row("SELECT 1 AS done FROM user_settings WHERE key = 'transfers_backfilled'") != nil
             }
         }
-        #expect(try await transfersRewritten())
+        func settles() async throws -> Bool {
+            for _ in 0..<200 {
+                if try await transfersRewritten() { return true }
+                try await Task.sleep(for: .milliseconds(25))
+            }
+            return false
+        }
+        #expect(try await settles())
 
         try await files.swap()
-        var done = false
-        for _ in 0..<200 where !done {
-            try await Task.sleep(for: .milliseconds(25))
-            done = try await transfersRewritten()
-        }
-        #expect(done)
+        #expect(try await settles())
         await work.stop()
     }
 

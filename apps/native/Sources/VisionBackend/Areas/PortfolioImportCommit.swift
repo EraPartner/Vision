@@ -2319,12 +2319,9 @@ extension PortfolioImportCommitArea {
             let result = try await database.run { session in
                 try commitReviewedPortfolioImports(session, scope)
             }
-            // Adopted cash transactions changed: refresh the aggregates and the transfer
-            // matches, as Bun's `commitReviewedPortfolioImports` does (Astra audit-102 #6).
-            if result.adopted > 0, let followUps {
-                followUps.views.schedule()
-                followUps.scheduleReconcile()
-            }
+            // Adopted cash transactions changed: refresh the transfer matches, as Bun's
+            // `commitReviewedPortfolioImports` does (Astra audit-102 #6).
+            if result.adopted > 0 { followUps?.scheduleReconcile() }
             return HandlerResult(status: 200, data: result.json)
         }
     }

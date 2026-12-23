@@ -82,7 +82,7 @@ struct AccountRow: Equatable, Sendable {
 /// (ADR-270 decision 4), so a write here clears them too.
 enum AccountsArea {
     static func register(
-        _ backend: inout InProcessBackend, database: BackendDatabase, followUps: LedgerFollowUps
+        _ backend: inout InProcessBackend, database: BackendDatabase
     ) {
         backend.serve(OpenAPIOperations.GetAccounts.self) { request in
             let active = QueryInput.activeOrAll(request.query("active"))
@@ -136,8 +136,6 @@ enum AccountsArea {
             let result = try await database.run { session in
                 try AccountsArea.close(session, id: id, body: body)
             }
-            // routes/accounts.ts: the new anchor or adjustment feeds the views and forecasts.
-            followUps.scheduleAggregationRefresh()
             return result
         }
         backend.serve(OpenAPIOperations.PreviewAccountMerge.self) { request in
@@ -164,8 +162,6 @@ enum AccountsArea {
             let result = try await database.run { session in
                 try AccountsArea.openingBalance(session, id: id, body: body)
             }
-            // routes/accounts.ts: the new anchor or adjustment feeds the views and forecasts.
-            followUps.scheduleAggregationRefresh()
             return result
         }
         backend.serve(OpenAPIOperations.ReconcileAccount.self) { request in
@@ -174,8 +170,6 @@ enum AccountsArea {
             let result = try await database.run { session in
                 try AccountsArea.reconcile(session, id: id, body: body)
             }
-            // routes/accounts.ts: the new anchor or adjustment feeds the views and forecasts.
-            followUps.scheduleAggregationRefresh()
             return result
         }
     }

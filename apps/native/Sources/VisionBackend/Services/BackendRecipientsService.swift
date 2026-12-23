@@ -3,22 +3,19 @@ public import VisionNativeCore
 /// The native recipients service of ADR-275: the screens' `RecipientsService` served from the
 /// in-process `RecipientsArea` and its match patterns — the payee page and mutations, the
 /// merge/unmerge, and the match-rule CRUD and preview — Swift values in and out, `DomainError`
-/// failures, no envelope, no path, no status. The mutations schedule the same
-/// materialized-view refill the routes do.
+/// failures, no envelope, no path, no status.
 ///
 /// The screen bodies become the areas' typed inputs directly (ADR-276): the wire schemas' rules
 /// are checked as typed values here; the zod codecs stay on the parity envelope only.
 public struct BackendRecipientsService: RecipientsService, Sendable {
     let scope: ServiceScope
-    private let views: MaterializedViewRefresher
 
     public init(dependencies: InProcessBackend.AppDependencies) {
-        self.init(database: dependencies.database, views: dependencies.views)
+        self.init(database: dependencies.database)
     }
 
-    init(database: BackendDatabase, views: MaterializedViewRefresher) {
+    init(database: BackendDatabase) {
         scope = ServiceScope(database)
-        self.views = views
     }
 
     public func payeePage(_ query: PayeePageQuery, offset: Int, limit: Int) async throws -> PayeePage {
@@ -48,14 +45,12 @@ public struct BackendRecipientsService: RecipientsService, Sendable {
                 throw BackendHTTPError.notFound("Recipient not found")
             }
         }
-        views.schedule()
     }
 
     public func deletePayee(id: RecipientID) async throws {
         try await call { session in
             _ = try RecipientsArea.remove(session, id)
         }
-        views.schedule()
     }
 
     public func mergePayees(primaryId: RecipientID, aliasIds: [RecipientID]) async throws -> PayeeMergeResult {
@@ -65,7 +60,6 @@ public struct BackendRecipientsService: RecipientsService, Sendable {
         let result = try await call { session in
             try RecipientsArea.merge(session, primaryId, aliasIds).data.decode(PayeeMergeResult.self)
         }
-        views.schedule()
         return result
     }
 
@@ -73,7 +67,6 @@ public struct BackendRecipientsService: RecipientsService, Sendable {
         try await call { session in
             _ = try RecipientsArea.unmerge(session, id)
         }
-        views.schedule()
     }
 
     public func matchRules(recipientId: RecipientID) async throws -> [OpenAPI.RecipientPattern] {

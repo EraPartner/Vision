@@ -72,17 +72,10 @@ extension AggregationsArea {
         ])).envelopeValue)
     }
 
-    /// `mvAvailable("mv_monthly_summary")` (ADR-263: the views are ordinary tables, empty until
-    /// the warmup fills them). The Bun 60 s probe cache only reuses what the same data gives
-    /// again, so Swift probes on every request.
-    static func mvAvailable(_ session: BackendSession, table: String) -> Bool {
-        ((try? session.rows("SELECT 1 FROM \(table) LIMIT 1"))?.isEmpty) == false
-    }
-
-    /// `getMonthlyFinancialSummary` and its route: the materialized-view fast path (a whole
-    /// month's total at the 1st-of-month rate only matches the live per-day conversion when no
-    /// conversion happens, so a heterogeneous view falls through to the live path), else the
-    /// live month series with canonical exclusions and per-date conversion.
+    /// `getMonthlyFinancialSummary` and its route: the month series from the ledger, with canonical
+    /// exclusions and per-date conversion. The TypeScript read its last six months from a
+    /// materialized view that was up to ten seconds old; here it is never older than the ledger
+    /// (ADR-288).
     static func monthlySummary(_ session: BackendSession, request: InProcessRequest) throws -> HandlerResult {
         var issues: [String] = []
         let target = targetCurrency(request)
@@ -125,8 +118,7 @@ extension AggregationsArea {
 
     /// `computeMonthlySummary(options)` with options already parsed: the route's, or the
     /// report fetcher's, which passes its period's bounds unvalidated. `accountIds` is the AI
-    /// tools' scope (`getMonthlyFinancialSummary`'s `accountIds`): empty means every account;
-    /// a scope skips the MV, which has no account grain.
+    /// tools' scope (`getMonthlyFinancialSummary`'s `accountIds`): empty means every account.
     static func monthlySummaryData(
         _ session: BackendSession, target: String, excludedCategoryIds: [Int], excludedRecipientIds: [Int],  // lint:allow raw-currency the normalized target currency of the route
         startDate: String?, endDate: String?, allTime: Bool, accountIds: [Int] = []  // lint:allow raw-id the AI tool scope's account ids
@@ -136,32 +128,10 @@ extension AggregationsArea {
         let hasExplicitRange = startDate != nil || endDate != nil
 
         var tally = UnconvertedTally()
-        // `computeMonthlySummary` labels by the request alone: no filters is "mv" even when the
-        // repository fell back to the live query (transfers included, a mixed-currency view).
+        // `computeMonthlySummary` labels by the request alone: no filters is "mv".
         let source = hasExplicitRange || allTime || !excludedCategoryIds.isEmpty || !excludedRecipientIds.isEmpty
             ? "live" : "mv"
 
-        // ── The MV fast path ────────────────────────────────────────────────────────
-        let mvUsable = !includeTransfers && !allTime && !hasExplicitRange
-            && excludedCategoryIds.isEmpty && excludedRecipientIds.isEmpty && accountIds.isEmpty
-            && mvAvailable(session, table: "mv_monthly_summary")
-        if mvUsable {
-            let hetero = ((try? session.rows(
-                "SELECT 1 FROM mv_monthly_summary WHERE UPPER(currency) <> ? LIMIT 1",
-                [.text(target)])) ?? []).isEmpty == false
-            if !hetero {
-                let months = try monthlySummaryMv(
-                    session, todayYmd: todayYmd, target: target, tally: &tally)
-                    .map { try roundMonthTotals($0) }
-                var data = WireObject()
-                data["months"] = .array(months.map(monthJson))
-                data["summary"] = .object(try monthlySummaryTotals(months))
-                tally.fields(&data)
-                return (data, "mv")
-            }
-        }
-
-        // ── The live path ────────────────────────────────────────────────────────────
         let excl = ExclusionClauses.build(
             excludedCategoryIds: excludedCategoryIds, excludedRecipientIds: excludedRecipientIds)
 
@@ -308,108 +278,7 @@ extension AggregationsArea {
         return (data, source)
     }
 
-    /// The MV path's grouped read and fold. The zero-fill keeps the same 6-month key set as the
-    /// live path, and each month's transaction count halves (every row counted both legs).
-    private static func monthlySummaryMv(
-        _ session: BackendSession, todayYmd: String, target: String, tally: inout UnconvertedTally
-    ) throws -> [MonthTotals] {
-        let mvRows = try session.rows(
-            """
-            SELECT month_start, month, year, currency,
-                   sum(transaction_count) AS transaction_count,
-                   dec_sum(total_income) AS total_income,
-                   dec_sum(total_spending) AS total_spending,
-                   dec_sum(net_amount) AS net_amount
-            FROM mv_monthly_summary
-            WHERE month_start >= add_months(date_trunc('month', ?), -5)
-              AND month_start <= date_trunc('month', ?)
-            GROUP BY month_start, month, year, currency
-            ORDER BY month_start
-            """,
-            [.text(todayYmd), .text(todayYmd)])
-
-        struct MergedRow {
-            var currency: String
-            var amount: Double
-            var key: String
-            var income: Bool
-            var month: Int
-            var year: Int
-            var monthStart: String
-            var count: Int
-        }
-        var merged: [MergedRow] = []
-        for row in mvRows {
-            let month = Int((try row.optionalDouble("month")) ?? 0)
-            let year = Int((try row.optionalDouble("year")) ?? 0)
-            let monthStart = String(try row.text("month_start").prefix(10))
-            let currency = try row.text("currency")
-            let count = Int(Double((try? row.int64("transaction_count")) ?? 0))
-            merged.append(MergedRow(
-                currency: currency, amount: (try? PrecisionDecimal.from(try row.text("total_income")).toNumber) ?? 0,
-                key: yearMonthKey(year, month), income: true,
-                month: month, year: year, monthStart: monthStart, count: count))
-            merged.append(MergedRow(
-                currency: currency, amount: (try? PrecisionDecimal.from(try row.text("total_spending")).toNumber) ?? 0,
-                key: yearMonthKey(year, month), income: false,
-                month: month, year: year, monthStart: monthStart, count: count))
-        }
-
-        let converter = try RateConverter(session, target: target, currencies: merged.map { $0.currency })
-        var monthMap: [String: MonthTotals] = [:]
-        var order: [String] = []
-        for row in merged {
-            guard let amountEur = converter.convert(row.amount, from: row.currency, on: row.monthStart) else {
-                if row.income { tally.note(row.currency, row.count) }
-                continue
-            }
-            if monthMap[row.key] == nil {
-                order.append(row.key)
-                monthMap[row.key] = MonthTotals(
-                    month: row.month, year: row.year, periodStart: row.monthStart, periodEnd: nil)
-            }
-            var totals = monthMap[row.key]!  // lint:allow force-unwrap seeded in the nil check above
-            if row.income {
-                totals.totalIncome = try PrecisionDecimal(totals.totalIncome).plus(PrecisionDecimal(amountEur)).toNumber
-            } else {
-                totals.totalSpending = try PrecisionDecimal(totals.totalSpending).plus(PrecisionDecimal(amountEur)).toNumber
-            }
-            totals.netAmount = try PrecisionDecimal(totals.totalIncome).plus(PrecisionDecimal(totals.totalSpending)).toNumber
-            totals.transactionCount += Double(row.count)
-            monthMap[row.key] = totals
-        }
-
-        for offset in stride(from: 5, through: 0, by: -1) {
-            let monthStart = try CalendarDays.firstOfMonth(todayYmd, monthOffset: -offset)
-            let year = Int(monthStart.prefix(4)) ?? 0
-            let month = Int(monthStart.dropFirst(5).prefix(2)) ?? 1
-            let key = yearMonthKey(year, month)
-            if monthMap[key] == nil {
-                order.append(key)
-                monthMap[key] = MonthTotals(month: month, year: year, periodStart: monthStart, periodEnd: nil)
-            }
-        }
-        for key in order {
-            if var totals = monthMap[key] {
-                totals.transactionCount = (totals.transactionCount / 2).rounded()
-                monthMap[key] = totals
-            }
-        }
-
-        var months: [MonthTotals] = []
-        for key in order {
-            guard var totals = monthMap[key] else { continue }
-            // `formatDateToYmd(new Date(year, month, 0))`: the month's last day.
-            let first = String(format: "%04d-%02d-01", totals.year, totals.month)
-            let days = try CalendarDays.difference(
-                from: first, to: try CalendarDays.firstOfMonth(first, monthOffset: 1))
-            totals.periodEnd = try CalendarDays.adding(days - 1, to: first)
-            months.append(totals)
-        }
-        return months.sorted { $0.year != $1.year ? $0.year < $1.year : $0.month < $1.month }
-    }
-
-    /// One month of the response, both paths' shared shape.
+    /// One month of the response.
     static func monthJson(_ month: MonthTotals) -> WireValue {
         .object(WireObject([
             ("month", .number(Double(month.month))),

@@ -9,17 +9,15 @@ public import VisionNativeCore
 /// this seam.
 public struct BackendAccountsService: AccountsService, Sendable {
     let scope: ServiceScope
-    private let followUps: LedgerFollowUps
     private let caches: BackendResponseCaches
 
     public init(dependencies: InProcessBackend.AppDependencies) {
         self.init(
-            database: dependencies.database, followUps: dependencies.followUps, caches: dependencies.caches)
+            database: dependencies.database, caches: dependencies.caches)
     }
 
-    init(database: BackendDatabase, followUps: LedgerFollowUps, caches: BackendResponseCaches) {
+    init(database: BackendDatabase, caches: BackendResponseCaches) {
         scope = ServiceScope(database)
-        self.followUps = followUps
         self.caches = caches
     }
 
@@ -107,7 +105,6 @@ public struct BackendAccountsService: AccountsService, Sendable {
             try AccountsArea.openingBalance(
                 session, id: id, balance: NSDecimalNumber(decimal: balance).doubleValue, day: date, currency: currency.rawValue)
         }
-        followUps.scheduleAggregationRefresh()
         return result.data["warning"]?.stringValue.flatMap { $0.isEmpty ? nil : $0 }
     }
 
@@ -154,7 +151,6 @@ public struct BackendAccountsService: AccountsService, Sendable {
                 _ = try AccountsArea.reconcile(session, id: id, mode: mode.rawValue, currency: currency.rawValue)
             }
         }
-        followUps.scheduleAggregationRefresh()
     }
 
     public func mergePreview(sourceId: AccountID, targetId: AccountID) async throws -> AccountMergePreview {
@@ -193,7 +189,6 @@ public struct BackendAccountsService: AccountsService, Sendable {
         _ = try await call { session in
             try AccountsArea.close(session, id: id, handling: balanceHandling.rawValue)
         }
-        followUps.scheduleAggregationRefresh()
     }
 
     public func lotPreview(accountId: AccountID) async throws -> AccountLotPreview {

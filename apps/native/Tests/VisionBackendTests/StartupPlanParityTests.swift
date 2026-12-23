@@ -5,8 +5,8 @@ import Testing
 @testable import VisionBackend
 import VisionNativeCore
 
-/// Replays `parity/plans/startup.jsonl`: the background-startup helpers of
-/// `startup/dailyJobs.ts` and `startup/prepareViews.ts`, with the event trace the TypeScript
+/// Replays the daily jobs of `parity/plans/startup.jsonl`, the background-startup helpers of
+/// `startup/dailyJobs.ts`, with the event trace the TypeScript
 /// produced over its fake settings store and clock (the retired TypeScript plan recorder (frozen, ADR-280)). The Swift
 /// side drives its own fixture store, clock and run closures the same scripted way.
 @Suite struct StartupPlanParityTests {
@@ -44,7 +44,7 @@ import VisionNativeCore
         .object(WireObject(entries))
     }
 
-    /// One recorded scenario, answered by the Swift counterparts of the two helpers.
+    /// One recorded scenario, answered by the Swift counterpart of the helper.
     private static func evaluate(_ op: [WireValue]) async throws -> WireValue {
         let name = op.first?.stringValue ?? ""
         if name == "daily" || name == "daily-overlap" {
@@ -109,32 +109,6 @@ import VisionNativeCore
             }
             return object([("events", .array(events.withLock { $0 }.map(WireValue.string)))])
         }
-        if name == "prepare" {
-            let prepare = op.count > 1 ? op[1].stringValue ?? "" : ""
-            let backfill = op.count > 2 ? op[2].stringValue ?? "" : ""
-            let events = Mutex<[String]>([])
-            do {
-                try await prepareViewsAfterBackfill(
-                    PrepareViewsEffects(
-                        prepare: {
-                            if prepare == "reject" { throw FixtureFailure(message: "prepare failed") }
-                        },
-                        backfill: {
-                            if backfill == "reject" { throw FixtureFailure(message: "backfill failed") }
-                            return backfill == "skipped"
-                        },
-                        refresh: { events.withLock { $0.append("refresh") } },
-                        backfillFailed: { _ in events.withLock { $0.append("backfillFailed") } },
-                        readable: { events.withLock { $0.append("readable") } }
-                    ))
-            } catch let failure as FixtureFailure {
-                return object([
-                    ("events", .array(events.withLock { $0 }.map(WireValue.string))),
-                    ("error", .string(failure.message)),
-                ])
-            }
-            return object([("events", .array(events.withLock { $0 }.map(WireValue.string)))])
-        }
         throw UnknownOperation(name: name)
     }
 
@@ -145,6 +119,8 @@ import VisionNativeCore
         for (index, line) in lines.enumerated() {
             let recorded = try PlanFixture.object(String(line))
             guard case .array(let op)? = recorded["op"] else { continue }
+            // The preparation of the materialized views, which the Swift backend does not have (ADR-288).
+            if op.first == .string("prepare") { continue }
             let got: WireValue
             do { got = try await Self.evaluate(op) } catch is UnknownOperation {
                 throw PlanFixture.Malformed(what: String(line))

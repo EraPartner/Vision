@@ -6,15 +6,13 @@ public import VisionNativeCore
 /// failures, no envelope and no form body.
 public struct BackendOnboardingService: NativeOnboardingService {
     let scope: ServiceScope
-    private let views: MaterializedViewRefresher
 
     public init(dependencies: InProcessBackend.AppDependencies) {
-        self.init(database: dependencies.database, views: dependencies.views)
+        self.init(database: dependencies.database)
     }
 
-    init(database: BackendDatabase, views: MaterializedViewRefresher) {
+    init(database: BackendDatabase) {
         scope = ServiceScope(database)
-        self.views = views
     }
 
     public func onboardingAdapters() async throws -> [ImportAdapter] {
@@ -37,10 +35,9 @@ public struct BackendOnboardingService: NativeOnboardingService {
 
     /// The first import of a built-in bank, as `POST /api/import/csv` runs it.
     public func onboardingImport(file: ImportFile, bank: String) async throws -> NativeOnboardingImportReceipt {
-        let views = self.views
-        return try await call { session in
+        try await call { session in
             try ImportUploadsArea.importCsv(
-                session, file: try ImportUploadsArea.uploadedFile(file), bankName: bank, views: views
+                session, file: try ImportUploadsArea.uploadedFile(file), bankName: bank
             ).data.decode(NativeOnboardingImportReceipt.self)
         }
     }

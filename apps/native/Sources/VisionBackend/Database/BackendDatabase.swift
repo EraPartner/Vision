@@ -117,9 +117,12 @@ public actor BackendDatabase: InProcessDatabaseHolder {
         return try body(session)
     }
 
-    /// Tells the screens what a body changed, also when it failed after a write of its own.
+    /// Drops the stored answers a body's writes outdate and tells the screens what changed, also
+    /// when the body failed after a write of its own.
     private func report(_ session: BackendSession) {
-        changes.record(Set(session.connection.takeWrittenTables().compactMap(DataArea.holding)))
+        let written = session.connection.takeWrittenTables()
+        if !written.isDisjoint(with: StoredForecasts.inputs) { StoredForecasts.drop(session) }
+        changes.record(Set(written.compactMap(DataArea.holding)))
     }
 
     /// `run` for a body that only reads, and whose caller drops the answer once it is cancelled:
@@ -190,10 +193,9 @@ public final class BackendSession {
     func currentInstant() -> SQLTimestamps.Instant { clock.wall() }
 
     /// The write stamp of the response caches (ADR-273): this connection's identity and the
-    /// row count its statements have changed. A refresh of the materialized views does not
-    /// move it, so a handler that reads them must not cache its answer under this stamp.
+    /// row count its statements have changed.
     func changeStamp() -> BackendChangeStamp {
-        BackendChangeStamp(connection: connection.serial, changes: connection.sourceChanges)
+        BackendChangeStamp(connection: connection.serial, changes: connection.totalChanges)
     }
 
     /// The stamp of the connection alone: an entry keyed by time, not by writes, still drops

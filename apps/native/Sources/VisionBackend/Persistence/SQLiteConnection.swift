@@ -70,21 +70,6 @@ public final class SQLiteConnection {
     /// opened, the write stamp of the response caches (ADR-273).
     public var totalChanges: Int64 { Int64(sqlite3_total_changes(handle)) }
 
-    /// The rows changed inside `rebuildingDerivedTables`.
-    private var derivedChanges: Int64 = 0
-
-    /// `totalChanges` without the rows a rebuild of derived tables wrote.
-    var sourceChanges: Int64 { totalChanges - derivedChanges }
-
-    /// Runs a rebuild of tables that only restate other tables' rows (the materialized views).
-    /// Its writes stay out of `sourceChanges`, so a response computed from the source tables
-    /// stays cached across the rebuild.
-    func rebuildingDerivedTables<T>(_ body: () throws -> T) rethrows -> T {
-        let before = totalChanges
-        defer { derivedChanges += totalChanges - before }
-        return try body()
-    }
-
     public init(path: String, role: Role = .writer) throws {
         guard sqlite3_libversion_number() >= Self.minimumVersionNumber else {
             throw DatabaseError(

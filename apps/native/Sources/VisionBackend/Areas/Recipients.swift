@@ -62,12 +62,11 @@ struct RecipientRow: Equatable, Sendable {
 /// unmerge, and the match patterns. The clusters, aliases and bank-account routes are not in
 /// the generated client and stay on Bun.
 ///
-/// Updates, deletes, merges and unmerges call `scheduleRefresh()` (`MaterializedViewRefresher`).
 /// Regex patterns are read in JavaScript's dialect and match with Swift `Regex`
 /// (`RecipientPatternRegex`, ADR-277).
 enum RecipientsArea {
     static func register(
-        _ backend: inout InProcessBackend, database: BackendDatabase, views: MaterializedViewRefresher
+        _ backend: inout InProcessBackend, database: BackendDatabase
     ) {
         backend.serve(OpenAPIOperations.GetRecipients.self) { request in
             let filters = try RecipientsArea.listFilters(request)
@@ -95,13 +94,11 @@ enum RecipientsArea {
                 }
                 return HandlerResult(data: .object(RecipientsArea.withLinks(updated.json)))
             }
-            views.schedule()
             return result
         }
         backend.serve(OpenAPIOperations.DeleteRecipient.self) { request in
             let id = try RecipientsArea.pathId(request)
             let result = try await database.run { session in try RecipientsArea.remove(session, id) }
-            views.schedule()
             return result
         }
         backend.serve(OpenAPIOperations.MergeRecipient.self) { request in
@@ -115,13 +112,11 @@ enum RecipientsArea {
                 return RecipientID(rawValue: raw)
             }
             let result = try await database.run { session in try RecipientsArea.merge(session, id, aliasIds) }
-            views.schedule()
             return result
         }
         backend.serve(OpenAPIOperations.UnmergeRecipient.self) { request in
             let id = try RecipientsArea.pathId(request)
             let result = try await database.run { session in try RecipientsArea.unmerge(session, id) }
-            views.schedule()
             return result
         }
         RecipientPatterns.register(&backend, database: database)

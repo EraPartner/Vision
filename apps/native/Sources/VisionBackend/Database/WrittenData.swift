@@ -53,3 +53,17 @@ extension DataArea {
         "vision_migrations",
     ]
 }
+
+/// The forecasts kept in the database for the next reader: the nightly one and those the digest
+/// computed. One is right only as long as nothing it was computed from changes, so the connection
+/// drops them after a write to any of these (ADR-288).
+enum StoredForecasts {
+    static let tables = ["cashflow_forecast_mc", "cashflow_forecast_mc_rolling"]
+    static let inputs: Set<String> = [
+        "transactions", "planned_transactions", "recipients", "categories", "exchange_rates",
+    ]
+
+    static func drop(_ session: BackendSession) {
+        for table in tables { _ = try? session.write("DELETE FROM \(table)") }
+    }
+}

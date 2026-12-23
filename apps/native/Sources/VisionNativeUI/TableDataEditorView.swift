@@ -117,16 +117,12 @@ public struct TableDataEditorView: View {
         .visionTooltip(strings.t(.adminMoreActions))
     }
 
-    /// The warning alert, with the dashboard note on the materialized-view base tables.
     private var warning: some View {
-        let text =
-            model.refreshesMaterializedViews
-            ? "\(strings.t(.dbEditorWarning)) \(strings.t(.dbEditorWarningMatview))" : strings.t(.dbEditorWarning)
-        return HStack(alignment: .top, spacing: 10) {
+        HStack(alignment: .top, spacing: 10) {
             Image(systemName: "exclamationmark.triangle")
                 .foregroundStyle(theme.warning)
                 .accessibilityHidden(true)
-            Text(text)
+            Text(strings.t(.dbEditorWarning))
                 .font(.visionCallout)
             Spacer(minLength: 0)
         }

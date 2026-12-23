@@ -132,7 +132,7 @@ enum ImportCommitArea {
 
     /// The route: the batch must exist and be reviewable, then `commitImport` runs.
     static func commit(
-        _ session: BackendSession, batch: Int, views: MaterializedViewRefresher? = nil
+        _ session: BackendSession, batch: Int
     ) throws -> HandlerResult {
         guard let row = try session.row("SELECT status FROM import_batches WHERE id = ?", [.integer(Int64(batch))]),
             let status = try row.optionalText("status")
@@ -143,15 +143,14 @@ enum ImportCommitArea {
         }
 
         let result = try commitBatch(session, batch: batch)
-        // `commitImport`'s completion stamp, then its tail: the corpus-wide transfer
-        // reconcile, the forecast cache clear and the materialized-view refresh.
+        // `commitImport`'s completion stamp, then its tail: the corpus-wide transfer reconcile.
         _ = try session.row(
             """
             UPDATE import_batches SET status = 'complete', completed_at = NOW()
              WHERE id = ? RETURNING id
             """,
             [.integer(Int64(batch))])
-        if let views { LedgerFollowUps.afterImportCommit(session, imported: result.imported, views: views) }
+        LedgerFollowUps.afterImportCommit(session)
         return HandlerResult(
             data: .object([
                 "batch_id": .int(batch),
@@ -714,12 +713,12 @@ enum ImportCommitArea {
     // MARK: - Registration
 
     static func register(
-        _ backend: inout InProcessBackend, database: BackendDatabase, followUps: LedgerFollowUps
+        _ backend: inout InProcessBackend, database: BackendDatabase
     ) {
         backend.serve(OpenAPIOperations.CommitImportBatch.self) { request in
             let batch = try ImportBatchesArea.batchId(request)
             return try await database.run { session in
-                try ImportCommitArea.commit(session, batch: batch, views: followUps.views)
+                try ImportCommitArea.commit(session, batch: batch)
             }
         }
     }
