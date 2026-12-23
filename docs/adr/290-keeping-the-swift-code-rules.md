@@ -28,7 +28,7 @@ looked for what those rules do not reach, and compared them with the bugs of the
 - Of the `lint:allow` comments, 180 excused nothing.
 - The compiler reports unused locals, but no unused functions, properties or types.
 - A target could lose `safetySettings`, and two branches could take the same ADR number, without
-  any check failing. Two open pull requests, #583 and #584, both took number 286.
+  any check failing. Two open pull requests, #583 and #586, both take number 286.
 - No file told a contributor or a coding agent what the Swift rules are.
 
 ## Decision
