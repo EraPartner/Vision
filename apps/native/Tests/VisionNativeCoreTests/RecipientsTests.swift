@@ -447,18 +447,16 @@ enum RecipientsFixture {
         #expect(!model.actionIsUndo)
     }
 
-    @Test func unmergeIsForAliasesAndInvalidatesTheOtherScreens() async throws {
+    @Test func unmergeIsForAliases() async throws {
         let service = FakeRecipientsService(payees: RecipientsFixture.payees())
         let (model, shell) = try await RecipientsFixture.opened(service)
         defer { withExtendedLifetime(shell) {} }
-        await shell.transactions.pickers.load()
         let rows = try #require(model.rows)
         await model.unmerge(rows[0])
         #expect(await service.log.isEmpty)
         await model.unmerge(rows[1])
         #expect(await service.log == ["unmerge 2"])
         #expect(model.notice?.key == "recipients.unmerged")
-        #expect(!shell.transactions.pickers.isLoaded)
     }
 
     @Test func deleteAsksFirst() async throws {

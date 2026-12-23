@@ -40,11 +40,14 @@ public actor BackgroundWork {
 
     private func run(_ status: WarmupStatusBox) async {
         stop()
-        // Every timer and task below inherits the pin, so none of them outlives this file.
+        // Every timer and task below inherits the pin, so none of them outlives this file, and
+        // what they write reaches the screen in front.
         await services.database.epoch.pin {
-            monitors = startMonitors()
-            await resumeInvestigations()
-            warmup = await WarmupAdapters.startWarmup(services: services, status: status)
+            await DataChanges.$behindTheScreen.withValue(true) {
+                monitors = startMonitors()
+                await resumeInvestigations()
+                warmup = await WarmupAdapters.startWarmup(services: services, status: status)
+            }
         }
     }
 

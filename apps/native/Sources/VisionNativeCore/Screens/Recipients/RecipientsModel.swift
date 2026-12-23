@@ -367,6 +367,14 @@ public final class RecipientsModel {
         fetchedAt = nil
     }
 
+    /// A change behind the screen: the first page is read again unless the user is editing or has
+    /// scrolled past it, when the list only goes stale.
+    func refreshFirstPage() async {
+        invalidate()
+        guard editing == nil, offset <= tableKey.pageSize else { return }
+        await load(force: true)
+    }
+
     /// Infinite scroll: the next page, appended without repeats. A failure shows the
     /// load-more alert, whose Retry asks for the same offset.
     public func loadMore() async {
@@ -449,7 +457,7 @@ public final class RecipientsModel {
             return
         }
         post(.success, "recipients.updated")
-        await refreshAfterWrite(touchesTransactions: false)
+        await refreshAfterWrite()
     }
 
     /// The row menu's Mark inactive / Mark active: the PATCH at once, then the Undo notice.
@@ -472,7 +480,7 @@ public final class RecipientsModel {
         notices.offerAction(for: notice, titleKey: "common.undo", lifetime: 8, isUndo: true) { [weak self] in
             await self?.restoreStatus(id: payee.id, active: !nextActive)
         }
-        await refreshAfterWrite(touchesTransactions: false)
+        await refreshAfterWrite()
     }
 
     /// The row menu's Unmerge (aliases only).
@@ -487,7 +495,7 @@ public final class RecipientsModel {
             return
         }
         post(.success, "recipients.unmerged")
-        await refreshAfterWrite(touchesTransactions: true)
+        await refreshAfterWrite()
     }
 
     // MARK: Delete payee
@@ -524,7 +532,7 @@ public final class RecipientsModel {
             return
         }
         post(.success, "recipients.deleted")
-        await refreshAfterWrite(touchesTransactions: false)
+        await refreshAfterWrite()
     }
 
     // MARK: Add payee
@@ -564,7 +572,7 @@ public final class RecipientsModel {
             post(.info, "recipients.exists")
         }
         add = nil
-        await refreshAfterWrite(touchesTransactions: false)
+        await refreshAfterWrite()
     }
 
     // MARK: Match rules
@@ -734,7 +742,7 @@ public final class RecipientsModel {
         } else {
             post(.success, "recipients.merged", variables)
         }
-        await refreshAfterWrite(touchesTransactions: true)
+        await refreshAfterWrite()
     }
 
     func mergeFailed(_ error: any Error) {
@@ -774,7 +782,7 @@ public final class RecipientsModel {
             post(.error, "recipientsPage.toggleFailed")
             return
         }
-        await refreshAfterWrite(touchesTransactions: false)
+        await refreshAfterWrite()
     }
 
     public func attachNotices(_ center: NativeNoticeCenter) {
@@ -814,16 +822,10 @@ public final class RecipientsModel {
 
     // MARK: After a write
 
-    /// `invalidateQueries(recipientKeys.all)` (and the transactions after a merge or an
-    /// unmerge): the first page again, and the native caches of payees refetch.
-    func refreshAfterWrite(touchesTransactions: Bool) async {
+    /// `invalidateQueries(recipientKeys.all)`: the first page again.
+    func refreshAfterWrite() async {
         invalidate()
         merge.invalidate()
-        shell?.transactions.pickers.reset()
-        if touchesTransactions {
-            shell?.transactions.invalidate()
-            shell?.planned.invalidate()
-        }
         await load(force: true)
     }
 

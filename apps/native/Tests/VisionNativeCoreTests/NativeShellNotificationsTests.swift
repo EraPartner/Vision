@@ -329,7 +329,7 @@ private final class BannerClock: @unchecked Sendable {
     }
 }
 
-private actor BannerService: ShellNotificationsService {
+actor BannerService: ShellNotificationsService {
     private(set) var fxReads = 0
     private(set) var refreshes = 0
     private(set) var windows: [(start: String, end: String)] = []

@@ -308,6 +308,11 @@ public final class PortfolioModel {
         isNewsLoading = false
         isExposureLoading = false
     }
+    /// The next load reads the figures again; what is shown stays until then.
+    func expireFigures() {
+        loadedAt = [:]
+        performanceCache = [:]
+    }
     /// The period and FX-neutral switch the destination carries.
     public func load(currency: CurrencyCode, period: PortfolioPeriod, fxNeutral: Bool, force: Bool = false) async {
         showFxNeutral = fxNeutral

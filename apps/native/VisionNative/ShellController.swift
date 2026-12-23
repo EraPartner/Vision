@@ -600,6 +600,7 @@ final class ShellController: NSObject, NSWindowDelegate {
             })
         // `vision.sidebar.collapsed`: the sidebar comes back as it was left.
         if UserDefaults.standard.bool(forKey: Self.sidebarCollapsedKey) { model.setSidebarVisible(false) }
+        model.follow(AppRuntime.appBackend.database.changes)
         model.reloadPage = { [weak self] in self?.run(.reload) }
         model.sidebarBadges = NativeSidebarBadgesModel(service: Self.shellService())
         model.updates = makeUpdateModel(notices: model.notices)

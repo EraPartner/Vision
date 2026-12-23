@@ -425,8 +425,9 @@ public final class PlannedPaymentsModel {
         recurring.invalidate()
     }
 
-    /// Track invalidated every planned list: both views go stale and the shown one refetches.
-    private func invalidateLists() async {
+    /// Every planned list goes stale and the shown one refetches: Track did it, or something behind
+    /// the screen changed what it shows.
+    func refreshShownList() async {
         for key in Array(lists.keys) { lists[key]?.fetchedAt = nil }
         invalidateTotals()
         await fetch(showAll)
@@ -649,7 +650,7 @@ public final class PlannedPaymentsModel {
             _ = try await editing.trackPlannedPayment(pattern.trackBody(memo: memo))
             post(.success, "recurring.toast.created", ["name": pattern.recipientName])
             await recurring.reloadPatterns()
-            await invalidateLists()
+            await refreshShownList()
         } catch {
             post(
                 .error, "recurring.toast.failed",

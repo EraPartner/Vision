@@ -402,16 +402,6 @@ enum CategoriesFixture {
         #expect(model.notice?.key == "categories.deleted")
     }
 
-    @Test func aWriteInvalidatesTheSharedPickers() async throws {
-        let service = FakeCategoriesService(nodes: CategoriesFixture.tree())
-        let (model, shell) = try await CategoriesFixture.opened(service)
-        defer { withExtendedLifetime(shell) {} }
-        await shell.transactions.pickers.load()
-        #expect(shell.transactions.pickers.isLoaded)
-        await model.toggleStatus(try #require(model.tree.node(8)))
-        #expect(!shell.transactions.pickers.isLoaded)
-    }
-
     @Test func disappearClosesEveryDialog() async throws {
         let (model, shell) = try await CategoriesFixture.opened(FakeCategoriesService(nodes: CategoriesFixture.tree()))
         defer { withExtendedLifetime(shell) {} }

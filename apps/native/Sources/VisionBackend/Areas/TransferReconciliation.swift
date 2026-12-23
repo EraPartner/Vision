@@ -1,5 +1,6 @@
 import Foundation
 import Synchronization
+import VisionNativeCore
 
 /// `reconcileTransfers` of `services/transferReconciliationService.ts` (ADR-083) with the
 /// repository statements it runs (`transactionRepository.ts`, `transferCandidatesSql.ts`):
@@ -214,7 +215,10 @@ final class LedgerFollowUps: Sendable {
     func scheduleReconcile() {
         reconcileDebounce.schedule { [weak self] in
             guard let self else { return }
-            _ = try? await self.database.run { session in try TransferReconciliation.reconcile(session) }
+            // Pairs show up in lists that were read before this.
+            await DataChanges.$behindTheScreen.withValue(true) {
+                _ = try? await self.database.run { session in try TransferReconciliation.reconcile(session) }
+            }
             self.scheduleAggregationRefresh()
         }
     }

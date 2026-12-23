@@ -150,6 +150,7 @@ public final class NativeShellModel {
     @ObservationIgnored private let nativeIntents: NativeShellIntentCoordinator
     @ObservationIgnored private var nativeIntentLease: NativeShellIntentCoordinator.Lease
     @ObservationIgnored private var nativeIntentConsumer: NativeScreen?
+    @ObservationIgnored private var dataFollower: ShellDataFollower?
 
     /// - Parameters:
     ///   - hiddenSections: the stored section choices; `nil` uses the `defaultHidden` flags.
@@ -251,9 +252,7 @@ public final class NativeShellModel {
             self?.nativeIntentReadinessDidChange()
         }
         onboarding?.didMutateCategories = { [weak self] in
-            self?.categories.invalidate()
-            self?.home?.invalidate()
-            self?.statistics?.model.invalidate()
+            self?.markStale([.categories])
             self?.settingsRevision &+= 1
         }
         onboarding?.didMutateImports = { [weak self] in await self?.bankImportDidMutate() }
@@ -381,6 +380,7 @@ public final class NativeShellModel {
             nativeIntents.cancelNewTransaction(for: nativeIntentLease)
         }
         if pathChanged {
+            if let changed = dataFollower?.endVisit() { markStale(changed) }
             nativeIntentConsumer = nil
             reports?.didLeavePage()
             let leaving = destination.screen
@@ -693,11 +693,8 @@ public final class NativeShellModel {
 
     /// A bank, recipient or category import, or a rollback of one: every list it can change.
     private func bankImportDidMutate() async {
-        categories.invalidate()
-        recipients.invalidate()
-        planned.invalidate()
-        owes.invalidate()
-        await portfolioDataDidMutate()
+        markStale([.ledger, .splits, .accounts, .categories, .recipients, .planned])
+        await readScreenInFront()
     }
 
     /// Import cash and trades can become durable after the user has opened another screen.
@@ -705,14 +702,99 @@ public final class NativeShellModel {
 
     /// Portfolio/import/research writes retire sibling reads even when their acknowledgement is lost.
     public func portfolioDataDidMutate() async {
-        research?.portfolioDataDidChange()
-        researchForecast?.portfolioDataDidChange()
-        home?.invalidate()
-        statistics?.model.invalidate()
-        tax?.invalidate()
-        portfolio?.dataDidChange()
-        transactions.invalidate()
-        accounts.invalidate()
+        markStale([.ledger, .accounts, .portfolio])
+        await readScreenInFront()
+    }
+
+    // MARK: - What the screens read
+
+    /// Follows the changes of the database this shell shows (ADR-287): an answer that was read
+    /// before a write is read again when its screen opens next, and the screen in front is read
+    /// again after a change that did not come from it.
+    public func follow(_ changes: DataChanges) { follow(changes, timing: .init()) }
+
+    func follow(_ changes: DataChanges, timing: ShellDataFollower.Timing) {
+        dataFollower = ShellDataFollower(
+            changes, timing: timing,
+            changed: { [weak self] in self?.refreshAroundTheScreen($0) },
+            refresh: { [weak self] in await self?.refreshScreenInFront(changed: $0) })
+    }
+
+    /// The data each screen shows. The one place that says so: a write names the data it changed,
+    /// never the screens.
+    static func areas(shownBy screen: NativeScreen) -> Set<DataArea> {
+        let ledger: Set<DataArea> = [.ledger, .accounts, .categories, .recipients]
+        let holdings: Set<DataArea> = [.portfolio, .priceHistory, .exchangeRates]
+        switch screen {
+        case .home: return ledger.union(holdings).union([.planned, .splits])
+        case .statistics: return ledger.union([.exchangeRates, .savedCharts])
+        case .transactions: return ledger.union([.splits])
+        case .owes: return [.splits, .ledger, .recipients, .exchangeRates]
+        case .accounts, .accountDetail: return ledger.union(holdings).union([.planned])
+        case .categories: return [.categories, .recipients, .ledger]
+        case .recipients: return [.recipients, .categories, .ledger]
+        case .plannedPayments: return ledger.union([.planned, .exchangeRates])
+        case .tax: return ledger.union(holdings)
+        case .portfolio, .portfolioHoldings, .rebalance, .netWorth, .portfolioTax:
+            return holdings.union([.accounts, .ledger, .inflation])
+        case .researchForecast, .researchMarkets, .researchMarketLookup: return holdings
+        case .analysis: return ledger.union(holdings).union([.splits, .planned, .analysis])
+        case .analysisMonitors: return [.analysis]
+        case .exchangeRates: return [.exchangeRates]
+        case .importExport, .importReview, .portfolioImport, .portfolioImportReview: return [.imports, .accounts]
+        case .researchHome, .researchWatchlist, .researchCompare, .researchChartBuilder, .researchDossiers, .aiChat,
+            .adminOverview, .databaseMaintenance, .tableEditor, .providerHealth, .endpointLiveness:
+            return []
+        }
+    }
+
+    /// Every cached answer read from one of `changed` is read again when its screen opens next.
+    /// The import, analysis and research screens read everything again whenever they open.
+    func markStale(_ changed: Set<DataArea>) {
+        guard !changed.isEmpty else { return }
+        func shown(by screen: NativeScreen) -> Bool { !Self.areas(shownBy: screen).isDisjoint(with: changed) }
+        if shown(by: .home) { home?.invalidate() }
+        if shown(by: .statistics) { statistics?.model.invalidate() }
+        if shown(by: .transactions) { transactions.invalidate() }
+        if shown(by: .owes) { owes.invalidate() }
+        if shown(by: .accounts) { accounts.invalidate() }
+        if shown(by: .categories) { categories.invalidate() }
+        if shown(by: .recipients) { recipients.invalidate() }
+        if shown(by: .plannedPayments) { planned.invalidate() }
+        if shown(by: .tax) { tax?.invalidate() }
+        if shown(by: .portfolio) { portfolio?.dataDidChange() }
+        if shown(by: .researchForecast) { researchForecast?.portfolioDataDidChange() }
+        if shown(by: .researchMarkets) { research?.portfolioDataDidChange() }
+        if shown(by: .analysisMonitors) { analysisMonitors?.invalidate() }
+        if shown(by: .exchangeRates) { exchangeRates.invalidate() }
+    }
+
+    /// The sidebar's counts and the upcoming-payments banner stand beside every screen, and the
+    /// dialogs that open over any of them pick from the shared lists.
+    private func refreshAroundTheScreen(_ changed: Set<DataArea>) {
+        if !changed.isDisjoint(with: [.accounts, .categories, .recipients]) {
+            transactions.pickers.reset()
+            planned.pickers.reset()
+        }
+        if changed.contains(.planned), let upcoming = shellNotifications?.upcoming {
+            upcoming.invalidate()
+            Task { await upcoming.load() }  // lint:allow fire-and-forget-task one read, joined by later ones
+        }
+        if let sidebarBadges { Task { await sidebarBadges.refresh(after: changed) } }  // lint:allow fire-and-forget-task as above
+    }
+
+    /// Something behind the screen in front changed what it shows. A screen with unsaved work is
+    /// left alone.
+    private func refreshScreenInFront(changed: Set<DataArea>) async {
+        guard case .native(let screen) = detail, !hasGuardedUnsavedChanges,
+            !Self.areas(shownBy: screen).isDisjoint(with: changed)
+        else { return }
+        await readScreenInFront()
+    }
+
+    /// Reads the screen in front again. Open editors keep what the user typed, and lists keep their
+    /// place: the models merge the fresh answer under them.
+    private func readScreenInFront() async {
         let current = link
         let currentSettings = settings
         guard case .native(let screen) = detail else { return }
@@ -724,13 +806,16 @@ public final class NativeShellModel {
             guard case .statistics(let tab, let window) = current.destination else { return }
             await statistics?.model.appear(settings: currentSettings, tab: tab, window: window, force: true)
             if link == current { await statistics?.digest.load(force: true) }
-        case .transactions:
-            await transactions.reload()
-        case .accounts:
-            await accounts.load(force: true)
-            if link == current { await accounts.loadPortfolio(force: true) }
-        case .accountDetail:
-            await accounts.load(force: true)
+        case .transactions: await transactions.refreshLoadedRows()
+        case .owes: await owes.loadSummary(force: true)
+        case .accounts, .accountDetail: await accounts.refreshShownAccounts()
+        case .categories: await categories.load(force: true)
+        case .recipients: await recipients.refreshFirstPage()
+        case .plannedPayments: await planned.refreshShownList()
+        case .analysisMonitors: await analysisMonitors?.load(force: true)
+        case .exchangeRates: await exchangeRates.retry()
+        // These load again by themselves when `PortfolioScreens.dataRevision` moves.
+        case .portfolio, .portfolioHoldings, .netWorth, .portfolioTax: portfolio?.pricesDidArrive()
         case .tax:
             guard case .tax(let year) = current.destination else { return }
             _ = await tax?.loadYear(requested: year, currency: TaxScreens.currency, force: true)
@@ -1014,10 +1099,7 @@ public final class NativeShellModel {
     }
 
     public func exchangeRatesDidRefresh() {
-        exchangeRates.invalidate()
-        home?.invalidate()
-        statistics?.model.invalidate()
-        portfolio?.invalidate()
+        markStale([.exchangeRates])
         settingsRevision &+= 1
     }
 

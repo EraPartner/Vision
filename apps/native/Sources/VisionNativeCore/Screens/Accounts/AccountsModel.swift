@@ -716,14 +716,30 @@ public final class AccountsModel {
             ["shown": String(planned.rows.count), "total": String(planned.total)])
     }
 
+    // MARK: After a change elsewhere
+
+    /// The shown screen is read again: the hub with its holdings and totals, or the account with its
+    /// planned rows and as much of its ledger as was loaded.
+    func refreshShownAccounts() async {
+        invalidate()
+        await load(force: true)
+        switch visible {
+        case .hub:
+            await loadPortfolio(force: true)
+            await loadTotals(force: true)
+        case .detail(let id):
+            await loadDetail(id, force: true)
+        case nil:
+            break
+        }
+    }
+
     // MARK: After a write
 
-    /// `invalidateAccountDerived` / `invalidateAccountRepoint`: the list, the summary, the
-    /// shown account's ledger and planned rows, and the other native screens' caches.
+    /// `invalidateAccountDerived` / `invalidateAccountRepoint`: the list, the summary, and the
+    /// shown account's ledger and planned rows.
     func refreshAfterWrite() async {
         invalidate()
-        shell?.transactions.invalidate()
-        shell?.planned.invalidate()
         await load(force: true)
         if visible == .hub || portfolioRows != nil {
             await loadPortfolio(force: true)

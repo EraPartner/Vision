@@ -582,7 +582,7 @@ public final class TransactionsModel {
     private func releaseRows() {
         releaseTask = nil
         guard state == nil, rows != nil else { return }
-        guard inFlight == nil, !isFetchingMore, updatesInFlight == 0, !deletePending, deferredDeletes.isEmpty else {
+        guard inFlight == nil, !isFetchingMore, isSettled else {
             // A fetch, an edit or a delete is still running: try again once it had time to end.
             didLeavePage()
             return
@@ -602,6 +602,34 @@ public final class TransactionsModel {
     public func reload() async {
         await load(currentQuery(), force: true)
     }
+
+    /// A change elsewhere (a finished import, a pair of transfers found, a transaction added by a
+    /// Shortcut): every loaded row is read again in one page, so the list keeps its length and
+    /// scroll place.
+    /// While the user is changing a row the answer would be older than the screen, so the list
+    /// only goes stale.
+    func refreshLoadedRows() async {
+        // A page on its way may be older than the change.
+        if let inFlight { await inFlight.task.value }
+        fetchedAt = nil
+        guard var query, rows != nil else { return await reload() }
+        guard !isFetchingMore, isSettled, loadedOffset <= Self.balanceRefreshLimit else { return }
+        let version = listVersion
+        let edited = editedSincePage
+        query.pageSize = max(query.pageSize, loadedOffset)
+        guard let page = try? await service.transactionPage(query, offset: 0), version == listVersion, isSettled,
+            edited == editedSincePage
+        else { return }
+        rows = page.items.map(TransactionRow.init)
+        total = page.total
+        loadedOffset = page.items.count
+        editedSincePage = []
+        fetchedAt = now()
+        reconcileSelection()
+    }
+
+    /// No edit or delete is on its way.
+    private var isSettled: Bool { updatesInFlight == 0 && !deletePending && deferredDeletes.isEmpty }
 
     /// `loadMore`: the next page after the loaded rows; a page answering an older query is
     /// dropped. A failure notices `txPage.loadMoreFailed` with Retry.

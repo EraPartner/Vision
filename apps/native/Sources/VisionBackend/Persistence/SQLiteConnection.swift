@@ -151,6 +151,8 @@ public final class SQLiteConnection {
     private let compiledWrites = CompiledWrites()
     /// How many statements of this connection changed rows, by the tables they may write.
     private var writesByTable: [String: Int] = [:]
+    /// The tables that statements of this connection changed since `takeWrittenTables`.
+    private(set) var writtenTables: Set<String> = []
 
     /// SQLite names every table a statement may write while it compiles the statement, those of
     /// its triggers and foreign-key actions included. That costs nothing per row, and unlike the
@@ -172,9 +174,15 @@ public final class SQLiteConnection {
     /// that one table may be kept for as long as this count stays the same.
     func writes(to table: String) -> Int { writesByTable[table, default: 0] }
 
+    func takeWrittenTables() -> Set<String> {
+        defer { writtenTables = [] }
+        return writtenTables
+    }
+
     /// Counts a statement that may write `tables`, when it changed any row.
     private func countWrites(_ tables: Set<String>, since changes: Int64) {
         guard totalChanges != changes else { return }
+        writtenTables.formUnion(tables)
         for table in tables { writesByTable[table, default: 0] += 1 }
     }
 

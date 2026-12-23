@@ -16,6 +16,9 @@ public actor BackendDatabase: InProcessDatabaseHolder {
     private nonisolated let queue = DatabaseQueue()
     public nonisolated var unownedExecutor: UnownedSerialExecutor { queue.asUnownedSerialExecutor() }
 
+    /// What this connection's writes changed, for the screens (ADR-287).
+    public nonisolated let changes = DataChanges()
+
     private var path: String?
     private nonisolated let file = Mutex<FileIdentity?>(nil)
     private var suspended = true
@@ -109,7 +112,14 @@ public actor BackendDatabase: InProcessDatabaseHolder {
     /// as a request to the stopped Bun backend fails.
     @discardableResult
     public func run<T: Sendable>(_ body: @Sendable (BackendSession) throws -> T) throws -> T {
-        try body(try openSession())
+        let session = try openSession()
+        defer { report(session) }
+        return try body(session)
+    }
+
+    /// Tells the screens what a body changed, also when it failed after a write of its own.
+    private func report(_ session: BackendSession) {
+        changes.record(Set(session.connection.takeWrittenTables().compactMap(DataArea.holding)))
     }
 
     /// `run` for a body that only reads, and whose caller drops the answer once it is cancelled:
@@ -119,6 +129,7 @@ public actor BackendDatabase: InProcessDatabaseHolder {
     public func read<T: Sendable>(_ body: @Sendable (BackendSession) throws -> T) throws -> T {
         try Task.checkCancellation()
         let session = try openSession()
+        defer { report(session) }
         return try session.connection.stoppingWhenCancelled { try body(session) }
     }
 

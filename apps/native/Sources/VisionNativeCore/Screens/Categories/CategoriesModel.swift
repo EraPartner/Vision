@@ -367,8 +367,6 @@ public final class CategoriesModel {
         }
         post(.success, "categories.updated")
         if merge?.source.id == draft.source.id { merge = nil }
-        // useMergeCategoryNode: a merge also moves payee defaults, so recipients refetch too.
-        shell?.recipients.invalidate()
         await refreshAfterWrite()
     }
 
@@ -474,13 +472,9 @@ public final class CategoriesModel {
 
     // MARK: After a write
 
-    /// `invalidateQueries(categoryKeys.all)`, and the native screens that cache categories
-    /// (the pickers of Transactions and their category names) refetch on their next visit.
+    /// `invalidateQueries(categoryKeys.all)`.
     func refreshAfterWrite() async {
         invalidate()
-        shell?.transactions.invalidate()
-        shell?.transactions.pickers.reset()
-        shell?.planned.invalidate()
         await load(force: true)
     }
 

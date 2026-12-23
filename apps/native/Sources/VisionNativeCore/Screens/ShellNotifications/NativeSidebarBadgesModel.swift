@@ -87,6 +87,15 @@ extension APIClient: NativeSidebarBadgeService {
         }
     }
 
+    /// A write changed `areas`: the counts taken from them are read again. The insights count keeps
+    /// its own policy, because the digest behind it is recomputed in the background.
+    func refresh(after areas: Set<DataArea>) async {
+        async let category: Void =
+            areas.isDisjoint(with: [.ledger, .recipients, .categories]) ? () : loadNeedsCategory()
+        async let monitor: Void = areas.contains(.analysis) ? loadMonitors() : ()
+        _ = await (category, monitor)
+    }
+
     /// Runs while the app is active and ends when its task is cancelled. Each start is the app
     /// coming back, which re-reads the monitor inbox (`refetchOnWindowFocus`).
     public func run() async {
