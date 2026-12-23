@@ -271,9 +271,7 @@ enum MacroAdapters {
 
     /// `getJson`: a GET that fails on a non-2xx answer or an unparseable body.
     static func getJson(_ fetcher: any ProviderFetching, _ urlString: String) async throws -> WireValue {
-        guard let url = URL(string: urlString),
-            let response = try? await fetcher.get(url, timeout: 8.0)
-        else { throw YahooError("fetch failed: \(urlString)") }
+        let response = try await fetcher.fetched(urlString, timeout: 8.0)
         guard response.ok else { throw YahooError("HTTP \(response.status)") }
         guard let parsed = WireValue.parse(response.body) else {
             throw YahooError("JSON parse error")

@@ -24,7 +24,7 @@ import VisionNativeCore
 
     static func service() throws -> (BackendAccountsService, URL) {
         let file = try ParityTests.migratedDatabase(seed: seed)
-        let dependencies = InProcessBackend.liveForApp(database: BackendDatabase(path: file.path))
+        let dependencies = InProcessBackend.AppDependencies(database: BackendDatabase(path: file.path))
         return (BackendAccountsService(dependencies: dependencies), file)
     }
 

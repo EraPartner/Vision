@@ -1,4 +1,4 @@
-import Foundation
+public import Foundation
 import Synchronization
 
 /// `priceRefresh` in `app_settings` (Settings › Privacy, ADR-271): how often holdings' prices are
@@ -92,6 +92,13 @@ public final class NetworkAccess: Sendable {
     public var isOffline: Bool { offline.withLock { $0 } }
 
     public func setOffline(_ value: Bool) { offline.withLock { $0 = value } }
+
+    /// The way out for the shell's own requests (the update check, logos, news thumbnails):
+    /// refused while offline mode is on.
+    public func data(for request: URLRequest) async throws -> (Data, URLResponse) {
+        if isOffline { throw NetworkBlockedError(.offline) }
+        return try await URLSession.shared.data(for: request)
+    }
 }
 
 /// The error a request refused by Settings › Privacy throws.

@@ -57,9 +57,4 @@ enum RobustStatistics {
         guard let value, value != 0, !value.isNaN else { return fallback }
         return value
     }
-
-    /// `firstNonZero(...comparisons)`: the first comparison result that decides, or 0.
-    static func firstNonZero(_ comparisons: Double...) -> Double {
-        comparisons.first { $0 != 0 && !$0.isNaN } ?? 0
-    }
 }

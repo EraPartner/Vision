@@ -9,7 +9,7 @@ public import VisionNativeCore
 /// rules the wire schema enforced are checked here as typed values, not parsed back out of
 /// JSON through the zod codec (which stays on the parity envelope only).
 public struct BackendCategoriesService: CategoriesService, Sendable {
-    let database: BackendDatabase
+    let scope: ServiceScope
     private let views: MaterializedViewRefresher
 
     public init(dependencies: InProcessBackend.AppDependencies) {
@@ -17,7 +17,7 @@ public struct BackendCategoriesService: CategoriesService, Sendable {
     }
 
     init(database: BackendDatabase, views: MaterializedViewRefresher) {
-        self.database = database
+        scope = ServiceScope(database)
         self.views = views
     }
 
@@ -28,19 +28,23 @@ public struct BackendCategoriesService: CategoriesService, Sendable {
     }
 
     public func createCategoryNode(_ body: CategoryNodeBody) async throws {
-        let input = try Self.nodeCreate(body)
-        try await call { session in
-            _ = try CategoriesArea.createNode(session, input)
+        try await perform {
+            let input = try Self.nodeCreate(body)
+            try await run { session in
+                _ = try CategoriesArea.createNode(session, input)
+            }
+            views.schedule()
         }
-        views.schedule()
     }
 
     public func updateCategoryNode(id: CategoryID, body: CategoryNodeBody) async throws {
-        let input = try Self.nodeUpdate(body)
-        try await call { session in
-            _ = try CategoriesArea.updateNode(session, id: id, segment: String(id.rawValue), input)
+        try await perform {
+            let input = try Self.nodeUpdate(body)
+            try await run { session in
+                _ = try CategoriesArea.updateNode(session, id: id, segment: String(id.rawValue), input)
+            }
+            views.schedule()
         }
-        views.schedule()
     }
 
     public func setCategoryActive(id: CategoryID, isActive: Bool) async throws {

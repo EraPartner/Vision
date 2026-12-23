@@ -2,8 +2,8 @@
 title: Vision Native App Architecture
 type: architecture-doc
 status: active
-date: 2026-12-22
-updated: 2026-12-22
+date: 2026-12-23
+updated: 2026-12-23
 tags:
   [
     architecture,
@@ -258,9 +258,10 @@ backend.
 7. After a seed switch, verify the database again (the schema must not have moved backwards, and
    the stable tables keep the seed's row counts) and finalize the switch. Any failure rolls the
    switch back.
-8. Start the background work the Bun entry point started after it listened, once per process
-   (warmup, analysis monitor scheduler, resume of recoverable AI investigations), and wait until
-   the materialized views have settled. Then `ShellController` opens the raw-state store and
+8. Start `BackgroundWork` (warmup, analysis monitor scheduler, resume of recoverable AI
+   investigations) and wait until the materialized views have settled. A restore ends that work and
+   starts it again on the restored file
+   ([[docs/adr/286-one-path-through-the-native-backend|ADR-286]]). Then `ShellController` opens the raw-state store and
    installs the SwiftUI shell; no page is loaded. The API base URL keeps `http://localhost:<appPort>`
    so the origin is stable, but nothing listens on it.
 
@@ -732,7 +733,7 @@ a request no operation serves — or one sent before the database is open — th
 calls (`APISettingsTransport`) take the same in-process
 path. Beside the envelope path, areas move onto native screen services
 ([[docs/adr/275-de-website-the-native-app|ADR-275]] phase 1): a typed `DomainError`
-(`validation`, `notFound`, `conflict`, `internal`), Swift values in and out, no envelope — so far
+(`validation`, `notFound`, `conflict`, `unavailable`, `internal`), Swift values in and out, no envelope — so far
 the tags (`TagsService`, served by `NativeTagsService` through `ShellPickerService`), the
 settings (`NativeSettingsService`, served by `BackendSettingsService`) and the exchange rates
 (`ExchangeRatesService`, served by `BackendExchangeRatesService`), with the generated client
@@ -748,14 +749,19 @@ attachment, onboarding and payee/category uploads take the typed file and setup 
 `AiChatService.Event`). The event-stream text and `MultipartParts` stay route-side as the
 frozen wire codec the parity corpus replays.
 Since phase 4 ([[docs/adr/278-typed-destination-navigation]]) the API inspector and its
-transport wrapper are gone. Every `Backend*Service` that runs on the database goes through one
-shared helper (`BackendDatabaseService.call`, or `read` for the long screen reads that stop when
-their load is cancelled). The helper maps area failures to `DomainError`
-and records the call in `ServiceCallLog` by service and calling method. `APIClient` records each
+transport wrapper are gone. Since
+[[docs/adr/286-one-path-through-the-native-backend|ADR-286]] every public operation of a native
+service goes through `BackendDatabaseService`: `call` for one database body, `read` for the long
+screen reads that stop when their load is cancelled, `perform` for an operation with a provider
+request or a file in between. They refuse a service whose database file a restore replaced, turn
+every failure into one with a text for the user (the original goes to `main.log` through
+`DiagnosticLog`) and record the call in `ServiceCallLog` by service and calling method. `APIClient` records each
 generated operation by its operation id. The admin-mode "Calls" overlay
 (`ServiceCallLogModel`) shows the log; the topbar's refresh cue reads it in every mode. No
-arguments, results, error messages or financial values are recorded. The settings, tags,
-exchange-rate and upload services call the database directly and are not logged yet. The
+arguments, results, error messages or financial values are recorded. The services themselves,
+with their provider keys, quotas and caches, exist once per connection
+(`InProcessBackend.AppDependencies`), and `ProviderNetwork` hands them the only fetchers there are,
+which ask Settings › Privacy before every request. The
 in-process router's query parser is `WireQueryCodec` (formerly `NodeQueryString`); its
 behaviour is unchanged.
 The paragraphs below record the port's order, when unported operations still went to Bun.
@@ -1796,16 +1802,18 @@ and the synthetic-smoke switch) and the policy JSON the gates read, the exchange
 and the inflation warm/clear over the shared `BelgianInflationState`, the FX backfill over
 the shared `FxHistoricalCache` with its repair flag, the Kinesis sanitize, the portfolio
 snapshots, the three quote-backfill jobs, the startup live-price refresh (`getAll` of the
-active holdings, the `splitStartupPriceRefresh` deferral, `persistRefreshedPrices`), and
+active holdings, the `splitStartupPriceRefresh` deferral, `PricesArea.storeLivePrices`), and
 the nightly forecast recompute — plus the Task-backed scheduler, the three daily jobs over
 the `user_settings` checkpoint store, and `startWarmup`, the one-call `runWarmupTasks`.
 The two recorded non-ports are documented no-ops in the adapters (`warmInfoCaches`, the
 response-plane ADR-270 decision, and `clearExchangeRateCache`, the rate cache the Swift
 backend keeps none of); the broker-split snapshot wrapper remains the recorded follow-up.
-The boot hookup runs once per process: since ADR-272 no launch starts a compiled backend, and
-`SupervisorConfiguration.inProcessWarmup` starts `startWarmup` over the in-process connection,
-the analysis monitor scheduler and the resume of recoverable AI investigations, then waits for
-the materialized views to settle.
+The hourly quote refresh stores the prices of the active holdings too, and a failed effect goes to
+`main.log` (ADR-286). The boot hookup is `BackgroundWork` (`Startup/BackgroundWork.swift`): since
+ADR-272 no launch starts a compiled backend, and `SupervisorConfiguration.inProcessWarmup` starts
+`startWarmup` over the in-process connection, the analysis monitor scheduler and the resume of
+recoverable AI investigations, then waits for the materialized views to settle. After a restore all
+three start again on the restored file.
 
 P28 closes the port's optimisation and type-strength ledger (ADR-270 phase 6e). The one
 TypeScript optimisation the port had silently dropped is now ported: the 400-entry

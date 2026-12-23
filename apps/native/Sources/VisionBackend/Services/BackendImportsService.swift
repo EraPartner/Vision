@@ -8,7 +8,7 @@ public import VisionNativeCore
 /// and body parses take the seam's typed values directly (ADR-276), and the streamed import
 /// reads the run's typed events, not SSE text.
 public struct BackendImportsService: Sendable, ImportService, ImportExportService, ImportReviewService {
-    let database: BackendDatabase
+    let scope: ServiceScope
     private let views: MaterializedViewRefresher
 
     public init(dependencies: InProcessBackend.AppDependencies) {
@@ -16,7 +16,7 @@ public struct BackendImportsService: Sendable, ImportService, ImportExportServic
     }
 
     init(database: BackendDatabase, views: MaterializedViewRefresher) {
-        self.database = database
+        scope = ServiceScope(database)
         self.views = views
     }
 

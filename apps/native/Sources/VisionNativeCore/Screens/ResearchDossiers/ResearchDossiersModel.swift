@@ -29,7 +29,6 @@ import Observation
     public private(set) var exportData: Data?
     public private(set) var exportFilename: String?
     public var readyDocuments: [ResearchDossierDocument] { documents.filter { $0.extractionStatus == .ready } }
-    public var deletedLinks: [ResearchDossierLinkDetail] { detail?.linkDetails.filter { $0.status == .deleted } ?? [] }
     public var busy: Bool { mutations > 0 }
     public var hasUnsavedChanges: Bool { draft.map { $0.payload != baseline?.payload } ?? false }
     public var isOnline = true { didSet { if !isOnline { invalidateReads() } } }

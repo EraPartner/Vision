@@ -10,7 +10,7 @@ public import VisionNativeCore
 /// parity envelope.
 public struct BackendTransactionsService: Sendable, TransactionsService, TransactionBulkService,
     TransactionAttachmentsService {
-    let database: BackendDatabase
+    let scope: ServiceScope
     private let followUps: LedgerFollowUps
     private let views: MaterializedViewRefresher
     /// The filtered totals of the lists being scrolled.
@@ -22,7 +22,7 @@ public struct BackendTransactionsService: Sendable, TransactionsService, Transac
     }
 
     init(database: BackendDatabase, followUps: LedgerFollowUps, views: MaterializedViewRefresher) {
-        self.database = database
+        scope = ServiceScope(database)
         self.followUps = followUps
         self.views = views
     }
@@ -84,16 +84,18 @@ public struct BackendTransactionsService: Sendable, TransactionsService, Transac
     public func categorizeUncategorised(
         recipientId: RecipientID, categoryId: CategoryID, expectedCount: Int
     ) async throws -> BulkUpdateResult {
-        let result = try await call { session in
-            let body = TransactionBulkCategoryRequest.Body(
-                filter: TransactionBulkCategoryRequest.Body.Filter(recipientId: recipientId),
-                expectedCount: expectedCount,
-                fields: TransactionBulkCategoryRequest.Body.Fields(categoryId: categoryId))
-            return try TransactionBulkArea.update(session, body: WireValue(try JSONValue(encoding: body)))
+        try await perform {
+            let result = try await run { session in
+                let body = TransactionBulkCategoryRequest.Body(
+                    filter: TransactionBulkCategoryRequest.Body.Filter(recipientId: recipientId),
+                    expectedCount: expectedCount,
+                    fields: TransactionBulkCategoryRequest.Body.Fields(categoryId: categoryId))
+                return try TransactionBulkArea.update(session, body: WireValue(try JSONValue(encoding: body)))
+            }
+            // Only the category changed, which no transfer pair depends on (consolidated-95 #71).
+            if TransactionBulkArea.count(result, "updated") > 0 { followUps.scheduleAggregationRefresh() }
+            return try result.data.decode(BulkUpdateResult.self)
         }
-        // Only the category changed, which no transfer pair depends on (consolidated-95 #71).
-        if TransactionBulkArea.count(result, "updated") > 0 { followUps.scheduleAggregationRefresh() }
-        return try result.data.decode(BulkUpdateResult.self)
     }
 
     public func setRecipientDefaultCategory(recipientId: RecipientID, categoryId: CategoryID) async throws {
@@ -169,22 +171,26 @@ public struct BackendTransactionsService: Sendable, TransactionsService, Transac
     // The bulk writes schedule the reconcile as the routes do, so a recategorize refreshes the
     // totals' views too (Astra report 9 #16).
     public func bulkUpdate(_ selector: BulkSelector, fields: BulkUpdateFields) async throws -> BulkUpdateResult {
-        let result = try await call { session in
-            let body = WireValue(try JSONValue(encoding: BulkRequestBody(selector: selector, fields: fields)))
-            return try TransactionBulkArea.update(session, body: body)
+        try await perform {
+            let result = try await run { session in
+                let body = WireValue(try JSONValue(encoding: BulkRequestBody(selector: selector, fields: fields)))
+                return try TransactionBulkArea.update(session, body: body)
+            }
+            if TransactionBulkArea.count(result, "updated") > 0 { followUps.scheduleReconcile() }
+            return try result.data.decode(BulkUpdateResult.self)
         }
-        if TransactionBulkArea.count(result, "updated") > 0 { followUps.scheduleReconcile() }
-        return try result.data.decode(BulkUpdateResult.self)
     }
 
     public func bulkDelete(_ selector: BulkSelector) async throws -> BulkDeleteResult {
-        let root = await awaitSelfAttachmentsRoot()
-        let result = try await call { session in
-            let body = WireValue(try JSONValue(encoding: BulkRequestBody(selector: selector)))
-            return try TransactionBulkArea.delete(session, body: body, root: root)
+        try await perform {
+            let root = await awaitSelfAttachmentsRoot()
+            let result = try await run { session in
+                let body = WireValue(try JSONValue(encoding: BulkRequestBody(selector: selector)))
+                return try TransactionBulkArea.delete(session, body: body, root: root)
+            }
+            if TransactionBulkArea.count(result, "deleted") > 0 { followUps.scheduleReconcile() }
+            return try result.data.decode(BulkDeleteResult.self)
         }
-        if TransactionBulkArea.count(result, "deleted") > 0 { followUps.scheduleReconcile() }
-        return try result.data.decode(BulkDeleteResult.self)
     }
 
     public func bulkExport(_ selector: BulkSelector, format: ExportFormat) async throws -> BulkExportFile {

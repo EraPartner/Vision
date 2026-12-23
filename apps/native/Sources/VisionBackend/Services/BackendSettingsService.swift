@@ -7,14 +7,14 @@ public import VisionNativeCore
 /// Values still travel as the settings' JSON tax values (`TaxValue`) until Phase 2 replaces the
 /// JS value model underneath; the conversions live at this seam.
 public struct BackendSettingsService: NativeSettingsService, Sendable {
-    private let database: BackendDatabase
+    let scope: ServiceScope
 
     public init(database: BackendDatabase) {
-        self.database = database
+        scope = ServiceScope(database)
     }
 
     public func readNativeSettings() async throws -> NativeSettingsSnapshot {
-        try await database.run { session in
+        try await call { session in
             let listed = try SettingsArea.list(session, withBaselines: true)
             guard let settings = listed.objectValue?["settings"]?.objectValue,
                 let expected = listed.objectValue?["expected"]?.objectValue
@@ -25,8 +25,8 @@ public struct BackendSettingsService: NativeSettingsService, Sendable {
     }
 
     public func readNativeSetting(_ key: SettingKey) async throws -> NativeSettingsRecord {
-        try await database.run { session in
-            let record = try Self.call { try SettingsArea.get(session, key: key.rawValue) }
+        try await call { session in
+            let record = try Self.object { try SettingsArea.get(session, key: key.rawValue) }
             guard let value = record["value"], let expected = record["expected"] else {
                 throw DomainError.internal("the setting record lost its shape")
             }
@@ -41,28 +41,24 @@ public struct BackendSettingsService: NativeSettingsService, Sendable {
         let valueJSON = try Self.toWireValue(value)
         let baseline = SettingsArea.Expectation(try Self.toWireValue(expected))
             ?? SettingsArea.Expectation.absent
-        return try await database.run { session -> NativeSettingsRecord in
-            do {
-                try SettingsArea.checkWriteKey(key.rawValue)
-                let validated = try SettingsArea.validate(key: key.rawValue, value: valueJSON)
-                let saved = try Self.call {
-                    try SettingsArea.replace(session, key: key.rawValue, value: validated, expected: baseline)
-                }
-                guard let savedValue = saved["value"], let savedExpected = saved["expected"] else {
-                    throw DomainError.internal("the saved setting record lost its shape")
-                }
-                return NativeSettingsRecord(
-                    key: key.rawValue, value: try Self.taxValue(savedValue),
-                    expected: try Self.taxValue(savedExpected))
-            } catch let error as BackendHTTPError {
-                throw DomainError(error)
+        return try await call { session -> NativeSettingsRecord in
+            try SettingsArea.checkWriteKey(key.rawValue)
+            let validated = try SettingsArea.validate(key: key.rawValue, value: valueJSON)
+            let saved = try Self.object {
+                try SettingsArea.replace(session, key: key.rawValue, value: validated, expected: baseline)
             }
+            guard let savedValue = saved["value"], let savedExpected = saved["expected"] else {
+                throw DomainError.internal("the saved setting record lost its shape")
+            }
+            return NativeSettingsRecord(
+                key: key.rawValue, value: try Self.taxValue(savedValue),
+                expected: try Self.taxValue(savedExpected))
         }
     }
 
     /// The category tree the settings screens offer (the picker's list, every node).
     public func nativeSettingsCategories() async throws -> [OpenAPI.CategoryNode] {
-        try await database.run { session in
+        try await call { session in
             let tree = try CategoriesArea.tree(session)
             guard let items = tree.data["items"] else {
                 throw DomainError.internal("the category tree lost its shape")
@@ -73,22 +69,17 @@ public struct BackendSettingsService: NativeSettingsService, Sendable {
 
     /// The recipients the settings screens offer: every active one (Astra report 11 #20).
     public func nativeSettingsRecipients() async throws -> [OpenAPI.Recipient] {
-        try await database.run { session in
+        try await call { session in
             try RecipientsArea.allActive(session).decode([OpenAPI.Recipient].self)
         }
     }
 
-    /// Runs `body` and maps the envelope taxonomy's failures into the typed one.
-    private static func call(_ body: () throws -> WireValue) throws -> WireObject {
-        do {
-            let value = try body()
-            guard let object = value.objectValue else {
-                throw DomainError.internal("the settings area answered a non-object")
-            }
-            return object
-        } catch let error as BackendHTTPError {
-            throw DomainError(error)
+    /// The record `body` answers.
+    private static func object(_ body: () throws -> WireValue) throws -> WireObject {
+        guard let object = try body().objectValue else {
+            throw DomainError.internal("the settings area answered a non-object")
         }
+        return object
     }
 
     /// A settings value as the screens hold it: the JS text the area stores, decoded as the

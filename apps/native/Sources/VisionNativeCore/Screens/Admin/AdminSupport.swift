@@ -139,11 +139,8 @@ public final class ScreenQuery<Value: Sendable & Equatable> {
             fetchedAt = now()
         case .failure(is CancellationError):
             return
-        case .failure(let failure as APIError):
-            error = failure
-            fetchedAt = nil
         case .failure(let failure):
-            error = .network(failure.localizedDescription)
+            error = .wrapping(failure)
             fetchedAt = nil
         }
     }

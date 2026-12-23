@@ -5,7 +5,7 @@ public import VisionNativeCore
 /// in-process `ReportsArea` behind its concurrency slots — Swift values in and out,
 /// `DomainError` failures, no envelope, no path, no status.
 public struct BackendReportsService: Sendable, NativeReportService {
-    let database: BackendDatabase
+    let scope: ServiceScope
     private let render: NativeReportPDFRenderer
 
     public init(dependencies: InProcessBackend.AppDependencies, render: @escaping NativeReportPDFRenderer) {
@@ -13,20 +13,22 @@ public struct BackendReportsService: Sendable, NativeReportService {
     }
 
     init(database: BackendDatabase, render: @escaping NativeReportPDFRenderer) {
-        self.database = database
+        scope = ServiceScope(database)
         self.render = render
     }
 
     public func generate(_ request: NativeReportRequest) async throws -> NativeReportFile {
-        let document: NativeReportDocument = try await call { session in
-            guard let kind = ReportKind(rawValue: request.type.rawValue) else {
-                throw DomainError.notFound("No report of type \(request.type.rawValue)")
+        try await perform {
+            let document: NativeReportDocument = try await run { session in
+                guard let kind = ReportKind(rawValue: request.type.rawValue) else {
+                    throw DomainError.notFound("No report of type \(request.type.rawValue)")
+                }
+                let body = try ReportsArea.parseBody(WireValue(request.body))
+                let document = try ReportsArea.generate(session, kind: kind, body: body)
+                return try document.envelopeValue.decode(NativeReportDocument.self)
             }
-            let body = try ReportsArea.parseBody(WireValue(request.body))
-            let document = try ReportsArea.generate(session, kind: kind, body: body)
-            return try document.envelopeValue.decode(NativeReportDocument.self)
+            return NativeReportFile(filename: document.filename, pdf: try await render(document))
         }
-        return NativeReportFile(filename: document.filename, pdf: try await render(document))
     }
 
     /// Report runs share the area's concurrency slots.

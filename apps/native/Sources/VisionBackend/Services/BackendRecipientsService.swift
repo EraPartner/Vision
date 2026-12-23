@@ -9,7 +9,7 @@ public import VisionNativeCore
 /// The screen bodies become the areas' typed inputs directly (ADR-276): the wire schemas' rules
 /// are checked as typed values here; the zod codecs stay on the parity envelope only.
 public struct BackendRecipientsService: RecipientsService, Sendable {
-    let database: BackendDatabase
+    let scope: ServiceScope
     private let views: MaterializedViewRefresher
 
     public init(dependencies: InProcessBackend.AppDependencies) {
@@ -17,7 +17,7 @@ public struct BackendRecipientsService: RecipientsService, Sendable {
     }
 
     init(database: BackendDatabase, views: MaterializedViewRefresher) {
-        self.database = database
+        scope = ServiceScope(database)
         self.views = views
     }
 

@@ -164,31 +164,6 @@ struct AiChatService {
         }
     }
 
-    /// `getConversationWithMessages`.
-    func conversationWithMessages(id: String) async throws -> (conversation: SQLRow, messages: [JSONValue])? {
-        try await database.run { session -> (conversation: SQLRow, messages: [JSONValue])? in
-            guard let conversation = try AiChatRepository.getConversation(session, id: id) else {
-                return nil
-            }
-            let messages = try AiChatRepository.getMessages(session, conversationId: id)
-                .map { $0.json() }
-            return (conversation, messages)
-        }
-    }
-
-    /// `createEmptyConversation`.
-    func createEmptyConversation(title: String?, model: String?) async throws -> (
-        conversation: SQLRow, messages: [JSONValue]
-    ) {
-        try await database.run { session in
-            let conversation = try AiChatRepository.createConversation(
-                session,
-                title: AiChatArea.titleOrFallback(AiChatArea.truncateTitle(title)),
-                model: model ?? AiSettings.defaultModel)
-            return (conversation, [])
-        }
-    }
-
     /// `renameConversation`.
     func renameConversation(id: String, title: String) async throws -> SQLRow? {
         try await database.run { session in

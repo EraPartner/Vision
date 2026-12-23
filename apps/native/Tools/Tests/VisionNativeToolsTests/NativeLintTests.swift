@@ -45,6 +45,8 @@ let positives: [Positive] = [
     Positive(rule: "fire-and-forget-task", source: "Task { await run() }"),
     Positive(rule: "switch-default", source: "switch value { default: break }"),
     Positive(rule: "public-sendable", source: "public struct Model {"),
+    Positive(rule: "raw-url-session", source: "let answer = try await URLSession.shared.data(from: url)"),
+    Positive(rule: "console-output", source: #"print("done")"#),
     Positive(rule: "raw-string-key", source: #"Text(strings.t("common.close"))"#),
 ]
 
@@ -94,6 +96,8 @@ func ruleFiresAndLintAllowSuppressesIt(_ positive: Positive) {
         "binding(id, path, default: x)",
         "switch e { @unknown default: break }",
         "public struct Model: Sendable {",
+        "let fetcher: URLSessionProviderFetcher",
+        "let mark = fingerprint(root) + document.print(to: page)",
     ].joined(separator: "\n")
     #expect(NativeLint.scanSource(clean, file: ui) == [])
     let api = "apps/native/Sources/VisionNativeCore/API/Model.swift"
@@ -101,7 +105,9 @@ func ruleFiresAndLintAllowSuppressesIt(_ positive: Positive) {
     let parity = "apps/native/Sources/VisionBackend/Tax/TaxAmounts.swift"
     #expect(NativeLint.scanSource("let n: Double = 1", file: parity) == [])
     let tests = "apps/native/Tests/VisionBackendTests/A.swift"
-    #expect(NativeLint.scanSource("MainActor.assumeIsolated { }", file: tests) == [])
+    #expect(NativeLint.scanSource("MainActor.assumeIsolated { }\nURLSession.shared.reset { }", file: tests) == [])
+    let gated = "apps/native/Sources/VisionBackend/HTTP/ProviderFetcher.swift"
+    #expect(NativeLint.scanSource("let session = URLSession(configuration: .ephemeral)", file: gated) == [])
 }
 
 @Test func forceUnwrapRuleSeesPostfixBangsOnly() {

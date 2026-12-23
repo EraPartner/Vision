@@ -175,7 +175,7 @@ import VisionNativeCore
                         + " \(AstraReport4BackendTests.stamp), \(AstraReport4BackendTests.stamp))"
                 }.joined(separator: ", ")
         ])
-        let dependencies = InProcessBackend.liveForApp(database: live.database)
+        let dependencies = InProcessBackend.AppDependencies(database: live.database)
         let home = try await BackendHomeService(dependencies: dependencies).homeCalculation(currency: .eur)
         let planned = try await BackendPlannedService(dependencies: dependencies).plannedCalculation(currency: .eur)
         for receipt in [home, planned] {
@@ -195,7 +195,7 @@ import VisionNativeCore
                 + " is_active, created_at, updated_at) VALUES (1, '2026-01-01', vision_numeric('-15.25', 18, 4),"
                 + " 'EUR', 1, 'monthly', 1, \(AstraReport4BackendTests.stamp), \(AstraReport4BackendTests.stamp))"
         ])
-        let service = BackendPlannedService(dependencies: InProcessBackend.liveForApp(database: live.database))
+        let service = BackendPlannedService(dependencies: InProcessBackend.AppDependencies(database: live.database))
         let receipt = try await service.plannedCalculation(currency: .eur)
         #expect(receipt?.monthly?.count == 1)
         #expect(receipt?.monthly?.first?.amount == Decimal(string: "-15.25"))
@@ -915,7 +915,7 @@ import VisionNativeCore
     @Test func newsSearchesRunTogether() async throws {
         let fetcher = OverlapFetcher()
         let service = MarketLookupService(
-            fetcher: fetcher, database: try AstraReport3BackendTests.database([]))
+            fetcher: .open(fetcher), database: try AstraReport3BackendTests.database([]))
         let feed = await service.getNews("AAA,BBB,CCC", count: nil)
         #expect(fetcher.active.withLock { $0.peak } == 3)
         let titles = feed["items"]?.arrayValue?.compactMap { $0.objectValue?["title"]?.stringValue }
@@ -1168,7 +1168,7 @@ import VisionNativeCore
         final class Calls: Sendable { let count = Mutex(0) }
         let database = BackendDatabase()
         let calls = Calls()
-        await database.setOnReopen { calls.count.withLock { $0 += 1 } }
+        await database.setOnReopen { _ in calls.count.withLock { $0 += 1 } }
         await database.resume(databasePath: "/tmp/first.sqlite3")
         #expect(calls.count.withLock { $0 } == 0)
         await database.suspend()
@@ -1235,7 +1235,7 @@ import VisionNativeCore
             "INSERT INTO watchlist (name, asset_class, target_price, created_at, updated_at) VALUES " + values.joined(separator: ", ")
         ])
         let service = BackendResearchService(
-            database: live.database, caches: BackendResponseCaches(), fetcher: OverlapFetcher())
+            dependencies: .init(database: live.database, fetcher: OverlapFetcher()))
         let page = try await service.researchWatchlist()
         #expect(page.items.count == 51 && page.total == 51)
     }
@@ -1325,7 +1325,7 @@ import VisionNativeCore
         let isin = "US0378331005"
         let broken = try Live(["ALTER TABLE instrument_provider_map RENAME TO instrument_provider_map_gone"])
         let resolver = BackendResearchService(
-            database: broken.database, caches: BackendResponseCaches(), fetcher: OverlapFetcher())
+            dependencies: .init(database: broken.database, fetcher: OverlapFetcher()))
         await #expect(throws: (any Error).self) {
             _ = try await resolver.researchResolveMappings(
                 .object(["instrument_key": .string(isin), "key_type": .string("isin"), "query": .string("Apple")]))
@@ -1337,7 +1337,7 @@ import VisionNativeCore
                 + " BEGIN SELECT RAISE(ABORT, 'verification refused'); END",
         ])
         let auditor = BackendResearchService(
-            database: stamped.database, caches: BackendResponseCaches(), fetcher: OverlapFetcher())
+            dependencies: .init(database: stamped.database, fetcher: OverlapFetcher()))
         await #expect(throws: (any Error).self) {
             _ = try await auditor.researchAuditMappings(
                 .object(["instrument_key": .string(isin), "key_type": .string("isin")]))

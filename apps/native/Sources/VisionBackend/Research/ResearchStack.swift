@@ -76,112 +76,58 @@ final class ResearchStack: Sendable {
     ]
     static let oneMinute = 60_000.0
 
-    /// The per-day counters mirrored in `provider_quota`; `tryReserveDay`'s atomic upsert is
-    /// the ceiling a metered provider's reserve fails closed against.
-    struct QuotaStore: Sendable {
-        let getDayCount: @Sendable (String, String) async throws -> Double
-        let addDayCount: @Sendable (String, String, Double) async throws -> Void
-        let tryReserveDay: @Sendable (String, String, Double, Double) async throws -> Double?
-    }
-
-    /// `createQuotaGovernor`: the minute buckets and the day mirror, over the persistent store.
+    /// `createQuotaGovernor`: the providers' request budgets, a minute's in memory and a day's in
+    /// `provider_quota`. A budget that cannot be read or written refuses the request.
     final class Governor: Sendable {
-        private let minuteBuckets = Mutex<[String: (startMs: Double, count: Double)]>([:])
-        private let dayMirror = Mutex<[String: Double]>([:])
-        private let store: QuotaStore?
+        private let database: BackendDatabase
         private let now: @Sendable () async -> Double
+        private let minuteBuckets = Mutex<[String: (startMs: Double, count: Double)]>([:])
 
-        init(store: QuotaStore?, now: @escaping @Sendable () async -> Double) {
-            self.store = store
+        init(database: BackendDatabase, now: @escaping @Sendable () async -> Double) {
+            self.database = database
             self.now = now
         }
 
-        private func limit(_ provider: String) -> (perMinute: Double?, perDay: Double?) {
-            ResearchStack.providerLimits[provider] ?? (nil, nil)
+        /// Takes one request from the budget of `provider`; an unmetered provider has none.
+        func reserve(_ provider: String) async -> Bool {
+            guard let limit = ResearchStack.providerLimits[provider] else { return true }
+            let instant = await now()
+            if let perMinute = limit.perMinute, !takeFromMinute(provider, instant, limit: perMinute) { return false }
+            guard let perDay = limit.perDay else { return true }
+            if await takeFromDay(provider, instant, limit: perDay) { return true }
+            // The request is not made, so the minute gets it back.
+            minuteBuckets.withLock { $0[provider]?.count -= 1 }
+            return false
         }
 
-        private func minuteBucket(_ provider: String, _ instant: Double) -> (startMs: Double, count: Double) {
+        /// Checks and counts under one lock, so requests made together cannot pass the limit.
+        private func takeFromMinute(_ provider: String, _ instant: Double, limit: Double) -> Bool {
             minuteBuckets.withLock { buckets in
-                if let bucket = buckets[provider], instant - bucket.startMs < ResearchStack.oneMinute {
-                    return bucket
-                }
-                let bucket = (startMs: instant, count: 0.0)
+                var bucket = buckets[provider] ?? (startMs: instant, count: 0)
+                if instant - bucket.startMs >= ResearchStack.oneMinute { bucket = (startMs: instant, count: 0) }
+                guard bucket.count < limit else { return false }
+                bucket.count += 1
                 buckets[provider] = bucket
-                return bucket
+                return true
             }
         }
 
-        private func dayKey(_ instant: Double) -> String {
-            (try? CalendarDays.utcDay(epochMilliseconds: Int(instant))) ?? ""
-        }
-
-        private func dayCount(_ provider: String, _ key: String) async throws -> Double {
-            let mirrorKey = "\(provider):\(key)"
-            // Evict the mirror's entries for other days, as the TypeScript's own leak guard does.
-            dayMirror.withLock { mirror in
-                for other in mirror.keys where !other.hasSuffix(key) { mirror[other] = nil }
+        /// `tryReserveDay`: one atomic upsert that stops at the limit.
+        private func takeFromDay(_ provider: String, _ instant: Double, limit: Double) async -> Bool {
+            guard let day = try? CalendarDays.utcDay(epochMilliseconds: Int(instant)) else { return false }
+            let reserved = try? await database.run { session in
+                try session.row(
+                    """
+                    INSERT INTO provider_quota (provider, window_date, count, updated_at)
+                    VALUES (?, ?, 1, now())
+                    ON CONFLICT (provider, window_date)
+                    DO UPDATE SET count = provider_quota.count + 1, updated_at = now()
+                    WHERE provider_quota.count + 1 <= ?
+                    RETURNING count
+                    """,
+                    [.text(provider), .text(day), .integer(Int64(limit))]) != nil
             }
-            if let mirrored = dayMirror.withLock({ $0[mirrorKey] }) { return mirrored }
-            var stored = 0.0
-            if let store { stored = (try? await store.getDayCount(provider, key)) ?? 0 }
-            dayMirror.withLock { $0[mirrorKey] = stored }
-            return stored
-        }
-
-        /// `reserve`: unmetered providers answer true without touching anything.
-        func reserve(_ provider: String, _ n: Double = 1) async -> Bool {
-            let lim = limit(provider)
-            if lim.perMinute == nil && lim.perDay == nil { return true }
-            let instant = await now()
-            let minute = minuteBucket(provider, instant)
-            if let perMinute = lim.perMinute, minute.count + n > perMinute { return false }
-            let key = dayKey(instant)
-            if let perDay = lim.perDay {
-                guard let store else { return false }
-                guard let reserved = try? await store.tryReserveDay(provider, key, perDay, n)
-                else { return false }
-                dayMirror.withLock { $0["\(provider):\(key)"] = reserved }
-            }
-            if lim.perMinute != nil {
-                minuteBuckets.withLock { buckets in
-                    var bucket = buckets[provider] ?? (startMs: instant, count: 0)
-                    bucket.count += n
-                    buckets[provider] = bucket
-                }
-            }
-            return true
-        }
-
-        /// `canSpend` + `spend`, the fallback pair a store-less governor answers through.
-        func canSpend(_ provider: String) async -> Bool {
-            let lim = limit(provider)
-            if lim.perMinute == nil && lim.perDay == nil { return true }
-            let instant = await now()
-            if let perMinute = lim.perMinute, minuteBucket(provider, instant).count >= perMinute {
-                return false
-            }
-            if let perDay = lim.perDay {
-                let count = (try? await dayCount(provider, dayKey(instant))) ?? 0
-                if count >= perDay { return false }
-            }
-            return true
-        }
-
-        func spend(_ provider: String, _ n: Double = 1) async {
-            let lim = limit(provider)
-            if lim.perMinute == nil && lim.perDay == nil { return }
-            let instant = await now()
-            if lim.perMinute != nil {
-                minuteBuckets.withLock { buckets in
-                    var bucket = buckets[provider] ?? (startMs: instant, count: 0)
-                    bucket.count += n
-                    buckets[provider] = bucket
-                }
-            }
-            let key = dayKey(instant)
-            let count = (try? await dayCount(provider, key)) ?? 0
-            dayMirror.withLock { $0["\(provider):\(key)"] = count + n }
-            if let store { try? await store.addDayCount(provider, key, n) }
+            return reserved ?? false
         }
     }
 
@@ -228,6 +174,8 @@ final class ResearchStack: Sendable {
         var analyst: (@Sendable (String) async throws -> WireObject)? = nil
         var news: (@Sendable (String, Int?) async throws -> WireObject)? = nil
         var macroSearch: (@Sendable (String) async throws -> [WireValue])? = nil
+        /// A macro search over the catalogue in the app, which asks nobody.
+        var macroCatalogue: (@Sendable (String) -> [WireValue])? = nil
         var macroSeries: (@Sendable (String, String?) async throws -> WireObject)? = nil
 
         func supports(_ method: Method) -> Bool {
@@ -238,22 +186,11 @@ final class ResearchStack: Sendable {
             case .fundamentals: return fundamentals != nil
             case .analyst: return analyst != nil
             case .news: return news != nil
-            case .macroSearch: return macroSearch != nil
+            case .macroSearch: return macroSearch != nil || macroCatalogue != nil
             case .macroSeries: return macroSeries != nil
             }
         }
     }
-
-    // MARK: providerHealthService.ts's record sinks
-
-    /// `PROVIDER_DEFINITIONS`: the providers whose health the aggregator records, with the
-    /// kind each is stored under. A provider outside the roster is a no-op, as there.
-    static let healthKinds: [String: String] = [
-        "binance": "price", "yahoo": "price", "kinesis": "price",
-        "ecb": "fx", "open.er-api": "fx", "statbel": "inflation", "eurostat": "inflation",
-        "twelve_data": "research", "finnhub": "research", "fmp": "research",
-        "alpha_vantage": "research",
-    ]
 
     // MARK: The aggregator
 
@@ -276,6 +213,8 @@ final class ResearchStack: Sendable {
     }
 
     let database: BackendDatabase
+    /// The way to the providers, asked first whether a request may leave at all.
+    let network: NetworkPolicyFetcher
     private let keys: ResearchProviderKeyService
     let cache: Cache
     private let governor: Governor
@@ -283,9 +222,10 @@ final class ResearchStack: Sendable {
     private let inFlight = Mutex<[String: Task<FetchResult, Never>]>([:])
 
     init(
-        database: BackendDatabase, fetcher: any ProviderFetching, keys: ResearchProviderKeyService
+        database: BackendDatabase, fetcher: NetworkPolicyFetcher, keys: ResearchProviderKeyService
     ) {
         self.database = database
+        self.network = fetcher
         self.keys = keys
         // `Date.now()` through the session clock (the replay's wall); the session only fails
         // to open when the database is gone, where the system clock stands in.
@@ -294,88 +234,8 @@ final class ResearchStack: Sendable {
                 ?? (Date().timeIntervalSince1970 * 1000).rounded(.down)
         }
         self.cache = Cache(now: clock)
-        self.governor = Governor(store: ResearchStack.quotaStore(database), now: clock)
+        self.governor = Governor(database: database, now: clock)
         self.adapters = ResearchStack.adapters(fetcher: fetcher, keys: keys, clock: clock)
-    }
-
-    /// `createDbQuotaStore`: the three `provider_quota` statements.
-    static func quotaStore(_ database: BackendDatabase) -> QuotaStore {
-        QuotaStore(
-            getDayCount: { provider, day in
-                try await database.run { session in
-                    let row = try session.row(
-                        "SELECT count FROM provider_quota WHERE provider = ? AND window_date = ?",
-                        [.text(provider), .text(day)])
-                    return (row.flatMap { try? $0.optionalInt64("count") }).map(Double.init) ?? 0
-                }
-            },
-            addDayCount: { provider, day, delta in
-                try await database.run { session in
-                    _ = try session.write(
-                        """
-                        INSERT INTO provider_quota (provider, window_date, count, updated_at)
-                        VALUES (?, ?, ?, now())
-                        ON CONFLICT (provider, window_date)
-                        DO UPDATE SET count = provider_quota.count + excluded.count
-                        """,
-                        [.text(provider), .text(day), .integer(Int64(delta))])
-                }
-            },
-            tryReserveDay: { provider, day, limit, delta in
-                try await database.run { session -> Double? in
-                    let row = try session.row(
-                        """
-                        INSERT INTO provider_quota (provider, window_date, count, updated_at)
-                        VALUES (?, ?, ?, now())
-                        ON CONFLICT (provider, window_date)
-                        DO UPDATE SET count = provider_quota.count + excluded.count, updated_at = now()
-                        WHERE provider_quota.count + excluded.count <= ?
-                        RETURNING count
-                        """,
-                        [.text(provider), .text(day), .integer(Int64(delta)), .integer(Int64(limit))])
-                    return row.flatMap { try? $0.optionalInt64("count") }.map(Double.init)
-                }
-            })
-    }
-
-    /// `recordSuccess`/`recordError` of `providerHealthService.ts`: fire-and-forget upserts on
-    /// `provider_health`, one row per known provider.
-    func recordSuccess(_ provider: String) async {
-        guard let kind = Self.healthKinds[provider] else { return }
-        _ = try? await database.run { session in
-            try session.write(
-                """
-                INSERT INTO provider_health (provider, kind, last_success_at, consecutive_failures, updated_at)
-                VALUES (?, ?, now(), 0, now())
-                ON CONFLICT (provider) DO UPDATE SET
-                  last_success_at = now(), consecutive_failures = 0, updated_at = now()
-                """,
-                [.text(provider), .text(kind)])
-        }
-    }
-
-    func recordError(_ provider: String, _ error: any Error) async {
-        guard let kind = Self.healthKinds[provider] else { return }
-        let message = String(Self.errorText(error).prefix(1000))
-        _ = try? await database.run { session in
-            try session.write(
-                """
-                INSERT INTO provider_health (provider, kind, last_error_at, last_error,
-                  consecutive_failures, updated_at)
-                VALUES (?, ?, now(), ?, 1, now())
-                ON CONFLICT (provider) DO UPDATE SET
-                  last_error_at = now(), last_error = excluded.last_error,
-                  consecutive_failures = provider_health.consecutive_failures + 1, updated_at = now()
-                """,
-                [.text(provider), .text(kind), .text(message)])
-        }
-    }
-
-    /// `errMessage`: the Error's own message, or the value's String form.
-    static func errorText(_ error: any Error) -> String {
-        if let error = error as? YahooError { return error.message }
-        if let error = error as? BackendHTTPError { return error.message }
-        return String(describing: error)
     }
 
     /// The effective-key gate of `providerKeys.ts`: keyless providers are always usable.
@@ -384,8 +244,6 @@ final class ResearchStack: Sendable {
         else { return true }
         return keys.providerKey(entry.provider) != nil
     }
-
-    func adapter(_ provider: String) -> Adapter? { adapters[provider] }
 
     /// `adapterSupports`.
     func supports(_ provider: String, _ method: Method) -> Bool {
@@ -397,9 +255,35 @@ final class ResearchStack: Sendable {
         Self.providerChain(method, assetClass).filter { supports($0, method) && isKeyed($0) }
     }
 
-    /// `reserveProvider`: the governor's atomic reserve, or its canSpend/spend fallback.
-    func reserve(_ provider: String) async -> Bool {
-        await governor.reserve(provider)
+    /// How one provider's turn went.
+    enum Turn<Answer: Sendable>: Sendable {
+        case answer(Answer)
+        case overQuota
+        case failed(any Error)
+
+        var answer: Answer? {
+            if case .answer(let answer) = self { return answer }
+            return nil
+        }
+    }
+
+    /// One provider's turn: the Privacy settings, its quota, the call, and the health record of how
+    /// it went. A request the settings refuse is never made, so it costs no quota and says nothing
+    /// about the provider's health.
+    func ask<Answer: Sendable>(
+        _ provider: String, _ call: @Sendable (Adapter) async throws -> Answer?
+    ) async -> Turn<Answer> {
+        do {
+            try await network.preflight()
+            guard await governor.reserve(provider) else { return .overQuota }
+            guard let adapter = adapters[provider], let answer = try await call(adapter)
+            else { throw YahooError("\(provider) has no such request") }
+            await ProviderHealth.record(provider, in: database)
+            return .answer(answer)
+        } catch {
+            await ProviderHealth.record(provider, failure: error, in: database)
+            return .failed(error)
+        }
     }
 
     /// `fetch`: cache first, then the coalesced race-to-first over the usable chain.
@@ -440,20 +324,15 @@ final class ResearchStack: Sendable {
     ) async -> FetchResult {
         let dataType = method.rawValue
         for provider in usableChain(method, assetClass) {
-            guard await reserve(provider) else { continue }
-            do {
-                guard let adapter = adapters[provider], let call = adapterMethod(adapter, method)
-                else { throw YahooError("\(provider) adapter has no \(method.rawValue)()") }
-                let data = try await call(symbol, range, count)
-                await recordSuccess(provider)
-                let cached = CachedFetch(provider: provider, data: .object(data))
-                await cache.set(
-                    "\(dataType):\(assetClass ?? ""):\(symbol ?? ""):\(range ?? "")", cached,
-                    ttl: Self.ttlByType[dataType] ?? Self.defaultTtl)
-                return FetchResult(provider: provider, data: .object(data), source: .live)
-            } catch {
-                await recordError(provider, error)
+            let turn = await ask(provider) { adapter in
+                try await adapterMethod(adapter, method)?(symbol, range, count)
             }
+            guard let answer = turn.answer else { continue }
+            let cached = CachedFetch(provider: provider, data: .object(answer))
+            await cache.set(
+                "\(dataType):\(assetClass ?? ""):\(symbol ?? ""):\(range ?? "")", cached,
+                ttl: Self.ttlByType[dataType] ?? Self.defaultTtl)
+            return FetchResult(provider: provider, data: .object(answer), source: .live)
         }
         return FetchResult(provider: nil, data: nil, source: .unavailable)
     }
@@ -515,17 +394,7 @@ final class ResearchStack: Sendable {
         ) { group -> [(String, WireObject?)] in
             for provider in order {
                 group.addTask { @Sendable in
-                    guard await self.reserve(provider) else { return (provider, nil) }
-                    do {
-                        guard let adapter = self.adapters[provider], let call = adapter.fundamentals
-                        else { throw YahooError("\(provider) adapter has no fundamentals()") }
-                        let data = try await call(symbol ?? "")
-                        await self.recordSuccess(provider)
-                        return (provider, data)
-                    } catch {
-                        await self.recordError(provider, error)
-                        return (provider, nil)
-                    }
+                    (provider, await self.ask(provider) { try await $0.fundamentals?(symbol ?? "") }.answer)
                 }
             }
             var out: [(String, WireObject?)] = []
@@ -557,19 +426,21 @@ final class ResearchStack: Sendable {
         await keys.hydrateIfNeeded()
         let providers = MacroCatalog.providers.filter { supports($0, .macroSearch) && isKeyed($0) }
         var items: [WireValue] = []
+        var complete = true
         for provider in providers {
-            guard await reserve(provider) else { continue }
-            if let call = adapters[provider]?.macroSearch {
-                do {
-                    items.append(contentsOf: try await call(q))
-                    await recordSuccess(provider)
-                } catch {
-                    await recordError(provider, error)
-                }
+            if let catalogue = adapters[provider]?.macroCatalogue {
+                items.append(contentsOf: catalogue(q))
+            } else if let found = await ask(provider, { try await $0.macroSearch?(q) }).answer {
+                items.append(contentsOf: found)
+            } else {
+                complete = false
             }
         }
-        let cached = CachedFetch(provider: nil, data: .array(items))
-        await cache.set(key, cached, ttl: Self.ttlByType["macro_search"] ?? Self.defaultTtl)
+        // A union with a provider missing is asked again next time, not remembered.
+        if complete {
+            let cached = CachedFetch(provider: nil, data: .array(items))
+            await cache.set(key, cached, ttl: Self.ttlByType["macro_search"] ?? Self.defaultTtl)
+        }
         return MacroSearchResult(items: items, source: .live)
     }
 
@@ -587,24 +458,12 @@ final class ResearchStack: Sendable {
             return FetchResult(provider: nil, data: nil, source: .unavailable)
         }
         await keys.hydrateIfNeeded()
-        guard isKeyed(provider) else {
-            return FetchResult(provider: nil, data: nil, source: .unavailable)
-        }
-        guard await reserve(provider) else {
-            return FetchResult(provider: nil, data: nil, source: .unavailable)
-        }
-        do {
-            guard let adapter = adapters[provider], let call = adapter.macroSeries
-            else { throw YahooError("\(provider) adapter has no macroSeries()") }
-            let data = try await call(seriesId, range)
-            await recordSuccess(provider)
-            let cached = CachedFetch(provider: provider, data: .object(data))
-            await cache.set(key, cached, ttl: Self.ttlByType["macro_series"] ?? Self.defaultTtl)
-            return FetchResult(provider: provider, data: .object(data), source: .live)
-        } catch {
-            await recordError(provider, error)
-            return FetchResult(provider: nil, data: nil, source: .unavailable)
-        }
+        guard isKeyed(provider),
+            let data = await ask(provider, { try await $0.macroSeries?(seriesId, range) }).answer
+        else { return FetchResult(provider: nil, data: nil, source: .unavailable) }
+        let cached = CachedFetch(provider: provider, data: .object(data))
+        await cache.set(key, cached, ttl: Self.ttlByType["macro_series"] ?? Self.defaultTtl)
+        return FetchResult(provider: provider, data: .object(data), source: .live)
     }
 
     // MARK: providerRegistry's ADAPTERS
@@ -659,14 +518,14 @@ final class ResearchStack: Sendable {
                 macroSeries: { seriesId, range in try await FREDAdapter.macroSeries(keyed, seriesId, range: range) }
             ),
             "eurostat": Adapter(
-                macroSearch: { query in MacroCatalog.search("eurostat", query) },
+                macroCatalogue: { query in MacroCatalog.search("eurostat", query) },
                 macroSeries: { seriesId, range in
                     try await MacroAdapters.eurostatSeries(
                         fetcher, seriesId, range: range)
                 }
             ),
             "dbnomics": Adapter(
-                macroSearch: { query in MacroCatalog.search("dbnomics", query) },
+                macroCatalogue: { query in MacroCatalog.search("dbnomics", query) },
                 macroSeries: { seriesId, range in
                     try await MacroAdapters.dbnomicsSeries(
                         fetcher, seriesId, range: range)

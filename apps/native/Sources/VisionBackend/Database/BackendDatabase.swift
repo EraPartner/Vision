@@ -1,5 +1,6 @@
 import Dispatch
 import Foundation
+import Synchronization
 public import VisionNativeCore
 
 /// The Swift backend's connection to the live database file (ADR-270 decision 4). One actor
@@ -16,6 +17,7 @@ public actor BackendDatabase: InProcessDatabaseHolder {
     public nonisolated var unownedExecutor: UnownedSerialExecutor { queue.asUnownedSerialExecutor() }
 
     private var path: String?
+    private nonisolated let file = Mutex<FileIdentity?>(nil)
     private var suspended = true
     private var session: BackendSession?
     private var time: SQLTimestamps
@@ -39,15 +41,22 @@ public actor BackendDatabase: InProcessDatabaseHolder {
         self.path = path
         self.attachmentsDirectory = attachmentsDirectory
         suspended = false
+        file.withLock { $0 = FileIdentity(path: path) }
     }
 
-    /// Whether the runtime has handed this connection a database file. Without one (a debug
-    /// build pointed at another backend), ported operations go to that backend instead.
+    /// Whether the runtime has handed this connection a database file. Without one, every
+    /// operation fails as backend-unavailable.
     public var isConfigured: Bool { path != nil }
 
     /// The database file's path, for the admin maintenance stats (`stat` of the file and
     /// its write-ahead log).
     public var filePath: String? { path }
+
+    /// The epoch of the file behind the connection now. A service takes it when it is built, so
+    /// the services of a replaced screen graph cannot reach a restored file.
+    public nonisolated var epoch: DatabaseEpoch {
+        DatabaseEpoch(database: ObjectIdentifier(self), file: file.withLock { $0 })
+    }
 
     public func suspend() {
         session = nil
@@ -59,20 +68,26 @@ public actor BackendDatabase: InProcessDatabaseHolder {
     public private(set) var attachmentsDirectory: String?
 
     public func resume(databasePath: String, attachmentsDirectory: String? = nil) {
-        if databasePath != path { session = nil }
+        let opened = FileIdentity(path: databasePath)
+        let replaced = file.withLock { file in
+            defer { file = opened }
+            return file != nil && opened != file
+        }
+        if replaced || databasePath != path { session = nil }
         let reopened = suspended && path != nil
         path = databasePath
         self.attachmentsDirectory = attachmentsDirectory
         suspended = false
-        if reopened { onReopen?() }
+        if reopened { onReopen?(replaced) }
     }
 
     /// Runs after each resume that follows a suspension (a restore, a backup's quiescent
-    /// window): the once-per-process boot work that reads the database again, such as the
-    /// resume of the restored file's queued AI investigations (Astra report 9 #4).
-    private var onReopen: (@Sendable () -> Void)?
+    /// window), with whether the file was replaced: the once-per-process boot work that reads the
+    /// database again, such as the resume of the restored file's queued AI investigations (Astra
+    /// report 9 #4).
+    private var onReopen: (@Sendable (_ replaced: Bool) -> Void)?
 
-    public func setOnReopen(_ hook: (@Sendable () -> Void)?) { onReopen = hook }
+    public func setOnReopen(_ hook: (@Sendable (_ replaced: Bool) -> Void)?) { onReopen = hook }
 
     /// `resume` in the Bun backend's `APP_TIMEZONE`, which an explicit runtime.env value can
     /// set apart from the Mac's zone (Astra report 1, finding 22). An unknown zone keeps the
@@ -108,6 +123,7 @@ public actor BackendDatabase: InProcessDatabaseHolder {
     }
 
     private func openSession() throws -> BackendSession {
+        if let pinned = DatabaseEpoch.pinned, !pinned.allows(epoch) { throw CancellationError() }
         guard !suspended, let path else { throw APIError.backendUnavailable }
         if let session { return session }
         let clock = SQLConnectionClock(wall: wall)

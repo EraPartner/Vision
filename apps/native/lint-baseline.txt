@@ -4,7 +4,6 @@ string-literal-compare	apps/native/Sources/VisionBackend/Analysis/AnalysisSQLRul
 string-literal-compare	apps/native/Sources/VisionBackend/Analysis/SQLStatementScan.swift	1
 string-literal-compare	apps/native/Sources/VisionBackend/Areas/Accounts.swift	3
 string-literal-compare	apps/native/Sources/VisionBackend/Areas/ExchangeRates.swift	2
-string-literal-compare	apps/native/Sources/VisionBackend/Areas/LoanSchedule.swift	5
 string-literal-compare	apps/native/Sources/VisionBackend/Areas/Recipients.swift	3
 string-literal-compare	apps/native/Sources/VisionBackend/Areas/RecipientText.swift	7
 string-literal-compare	apps/native/Sources/VisionBackend/Areas/Settings.swift	4
@@ -19,7 +18,6 @@ string-literal-compare	apps/native/Sources/VisionBackend/HTTP/RequestInput.swift
 string-literal-compare	apps/native/Sources/VisionBackend/HTTP/WireValue.swift	7
 string-literal-compare	apps/native/Sources/VisionBackend/Persistence/ExactDecimal.swift	1
 string-literal-compare	apps/native/Sources/VisionBackend/Persistence/MigrationRules.swift	5
-string-literal-compare	apps/native/Sources/VisionBackend/Persistence/NumericSQLFunctions.swift	2
 string-literal-compare	apps/native/Sources/VisionBackend/Persistence/SchemaSQLFunctions.swift	4
 string-literal-compare	apps/native/Sources/VisionBackend/Persistence/SQLFullText.swift	7
 string-literal-compare	apps/native/Sources/VisionBackend/Persistence/SQLFullTextParser.swift	2
@@ -46,6 +44,7 @@ string-literal-compare	apps/native/Sources/VisionNativeCore/Navigation/NativePal
 string-literal-compare	apps/native/Sources/VisionNativeCore/Navigation/NativeScreen.swift	3
 string-literal-compare	apps/native/Sources/VisionNativeCore/Navigation/NativeShortcuts.swift	7
 string-literal-compare	apps/native/Sources/VisionNativeCore/Navigation/NavigationTypes.swift	1
+string-literal-compare	apps/native/Sources/VisionNativeCore/Numeric/JavaScriptNumberText.swift	2
 string-literal-compare	apps/native/Sources/VisionNativeCore/Runtime/EnvFile.swift	1
 string-literal-compare	apps/native/Sources/VisionNativeCore/Runtime/RuntimeConstants.swift	3
 string-literal-compare	apps/native/Sources/VisionNativeCore/Screens/Admin/DatabaseMaintenanceModel.swift	1
@@ -92,7 +91,6 @@ string-literal-compare	apps/native/Sources/VisionNativeCore/Settings/NativeSetti
 string-literal-compare	apps/native/Sources/VisionNativeCore/Settings/NativeSettingsModel.swift	2
 string-literal-compare	apps/native/Sources/VisionNativeCore/Shell/NativeShellStorage.swift	2
 string-literal-compare	apps/native/Sources/VisionNativeCore/Shell/NativeUpdates.swift	2
-string-literal-compare	apps/native/Sources/VisionNativeCore/Shell/SettingsSync.swift	2
 string-literal-compare	apps/native/Sources/VisionNativeUI/AIChatToolResultCard.swift	2
 string-literal-compare	apps/native/Sources/VisionNativeUI/AIInvestigationView.swift	1
 string-literal-compare	apps/native/Sources/VisionNativeUI/AnalysisFormulaViews.swift	1
@@ -102,16 +100,14 @@ string-literal-compare	apps/native/Sources/VisionNativeUI/AnalysisResultPivot.sw
 string-literal-compare	apps/native/Sources/VisionNativeUI/AnalysisResultTable.swift	1
 string-literal-compare	apps/native/Sources/VisionNativeUI/AnalysisResultView.swift	3
 string-literal-compare	apps/native/Sources/VisionNativeUI/AnalysisScenarioViews.swift	3
-string-literal-compare	apps/native/Sources/VisionNativeUI/AnalysisWorkspaceView.swift	1
 string-literal-compare	apps/native/Sources/VisionNativeUI/Components/ChartRangeCompare.swift	2
 string-literal-compare	apps/native/Sources/VisionNativeUI/Components/NativeNoticeHost.swift	1
 string-literal-compare	apps/native/Sources/VisionNativeUI/Components/NativeTopbar.swift	1
 string-literal-compare	apps/native/Sources/VisionNativeUI/InsightCharts.swift	5
-string-literal-compare	apps/native/Sources/VisionNativeUI/NativeCommandPaletteView.swift	2
+string-literal-compare	apps/native/Sources/VisionNativeUI/NativeCommandPaletteView.swift	3
 string-literal-compare	apps/native/Sources/VisionNativeUI/NetWorthView.swift	1
 string-literal-compare	apps/native/Sources/VisionNativeUI/PortfolioCharts.swift	1
-string-literal-compare	apps/native/Sources/VisionNativeUI/PortfolioDetailHistoryTable.swift	5
-string-literal-compare	apps/native/Sources/VisionNativeUI/PortfolioDetailSheet.swift	1
+string-literal-compare	apps/native/Sources/VisionNativeUI/PortfolioDetailHistoryTable.swift	8
 string-literal-compare	apps/native/Sources/VisionNativeUI/PortfolioExposureView.swift	1
 string-literal-compare	apps/native/Sources/VisionNativeUI/PortfolioImportAdvancedView.swift	1
 string-literal-compare	apps/native/Sources/VisionNativeUI/PortfolioImportConfigViews.swift	1
@@ -122,6 +118,7 @@ string-literal-compare	apps/native/Sources/VisionNativeUI/PortfolioOverviewView.
 string-literal-compare	apps/native/Sources/VisionNativeUI/PortfolioTaxCharts.swift	2
 string-literal-compare	apps/native/Sources/VisionNativeUI/PortfolioTaxView.swift	1
 string-literal-compare	apps/native/Sources/VisionNativeUI/RebalanceView.swift	2
+string-literal-compare	apps/native/Sources/VisionNativeUI/RecipientsView.swift	1
 string-literal-compare	apps/native/Sources/VisionNativeUI/ResearchChartBuilderDialogs.swift	2
 string-literal-compare	apps/native/Sources/VisionNativeUI/ResearchChartBuilderSearch.swift	1
 string-literal-compare	apps/native/Sources/VisionNativeUI/ResearchCompareTables.swift	9
@@ -143,13 +140,14 @@ string-literal-compare	apps/native/Sources/VisionNativeUI/Screens/Settings/Nativ
 string-literal-compare	apps/native/Sources/VisionNativeUI/Screens/Settings/NativeSettingsScreenView.swift	8
 string-literal-compare	apps/native/Sources/VisionNativeUI/ShellRootView.swift	1
 string-literal-compare	apps/native/Sources/VisionNativeUI/StatisticsCharts.swift	4
-string-literal-compare	apps/native/Sources/VisionNativeUI/StatisticsView.swift	7
+string-literal-compare	apps/native/Sources/VisionNativeUI/StatisticsView.swift	8
 string-literal-compare	apps/native/Sources/VisionNativeUI/TaxBreakdownViews.swift	3
 string-literal-compare	apps/native/Sources/VisionNativeUI/TaxProfileHome.swift	2
 string-literal-compare	apps/native/Sources/VisionNativeUI/TaxProfileHousehold.swift	3
 string-literal-compare	apps/native/Sources/VisionNativeUI/TaxProfileIncome.swift	2
 string-literal-compare	apps/native/Sources/VisionNativeUI/TaxProfileSheet.swift	3
 string-literal-compare	apps/native/Sources/VisionNativeUI/TaxYearViews.swift	9
+string-literal-compare	apps/native/Sources/VisionNativeUI/TransactionAddSheet.swift	1
 any-view	apps/native/Sources/VisionNativeUI/Components/VisionGlassSurface.swift	2
 any-view	apps/native/Sources/VisionNativeUI/Components/VisionSegmentedControl.swift	2
 fire-and-forget-task	apps/native/Sources/VisionBackend/AI/Chat/AiChatService.swift	1
@@ -218,7 +216,7 @@ fire-and-forget-task	apps/native/Sources/VisionNativeCore/Screens/Tax/TaxDeducti
 fire-and-forget-task	apps/native/Sources/VisionNativeCore/Screens/Tax/TaxOverviewModel.swift	1
 fire-and-forget-task	apps/native/Sources/VisionNativeCore/Screens/Tax/TaxProfileModel.swift	3
 fire-and-forget-task	apps/native/Sources/VisionNativeCore/Screens/Tax/TaxScreens.swift	1
-fire-and-forget-task	apps/native/Sources/VisionNativeCore/Screens/Transactions/TransactionInspector.swift	2
+fire-and-forget-task	apps/native/Sources/VisionNativeCore/Screens/Transactions/TransactionInspector.swift	3
 fire-and-forget-task	apps/native/Sources/VisionNativeCore/Screens/Transactions/TransactionsModel.swift	7
 fire-and-forget-task	apps/native/Sources/VisionNativeCore/Settings/NativeSettingsAIModel.swift	4
 fire-and-forget-task	apps/native/Sources/VisionNativeCore/Settings/NativeSettingsAIReadFlights.swift	1
@@ -228,7 +226,7 @@ fire-and-forget-task	apps/native/Sources/VisionNativeCore/Shell/NativeLocalState
 fire-and-forget-task	apps/native/Sources/VisionNativeCore/Shell/NativeNoticeCenter.swift	1
 fire-and-forget-task	apps/native/Sources/VisionNativeCore/Shell/SettingsSync.swift	2
 fire-and-forget-task	apps/native/Sources/VisionNativeUI/AccountDetailView.swift	7
-fire-and-forget-task	apps/native/Sources/VisionNativeUI/AccountDialogs.swift	14
+fire-and-forget-task	apps/native/Sources/VisionNativeUI/AccountDialogs.swift	12
 fire-and-forget-task	apps/native/Sources/VisionNativeUI/AccountsView.swift	1
 fire-and-forget-task	apps/native/Sources/VisionNativeUI/AIChatComposer.swift	2
 fire-and-forget-task	apps/native/Sources/VisionNativeUI/AIChatConversationRail.swift	5
@@ -256,7 +254,7 @@ fire-and-forget-task	apps/native/Sources/VisionNativeUI/Components/AuroraCanvas.
 fire-and-forget-task	apps/native/Sources/VisionNativeUI/Components/NativeNoticeHost.swift	2
 fire-and-forget-task	apps/native/Sources/VisionNativeUI/Components/ShellFXStatusBanner.swift	1
 fire-and-forget-task	apps/native/Sources/VisionNativeUI/Components/TagField.swift	2
-fire-and-forget-task	apps/native/Sources/VisionNativeUI/Components/VisionModalHost.swift	2
+fire-and-forget-task	apps/native/Sources/VisionNativeUI/Components/VisionModalHost.swift	3
 fire-and-forget-task	apps/native/Sources/VisionNativeUI/Components/VisionTooltip.swift	2
 fire-and-forget-task	apps/native/Sources/VisionNativeUI/Components/WindowLivenessProbe.swift	1
 fire-and-forget-task	apps/native/Sources/VisionNativeUI/DatabaseMaintenanceView.swift	4
@@ -311,8 +309,9 @@ fire-and-forget-task	apps/native/Sources/VisionNativeUI/ResearchDossierEditorVie
 fire-and-forget-task	apps/native/Sources/VisionNativeUI/ResearchDossiersScreenView.swift	1
 fire-and-forget-task	apps/native/Sources/VisionNativeUI/ResearchDossiersView.swift	7
 fire-and-forget-task	apps/native/Sources/VisionNativeUI/ResearchForecastScreenView.swift	1
+fire-and-forget-task	apps/native/Sources/VisionNativeUI/ResearchHomeView.swift	1
 fire-and-forget-task	apps/native/Sources/VisionNativeUI/ResearchMarketActionSheet.swift	3
-fire-and-forget-task	apps/native/Sources/VisionNativeUI/ResearchMarketLookupView.swift	3
+fire-and-forget-task	apps/native/Sources/VisionNativeUI/ResearchMarketLookupView.swift	4
 fire-and-forget-task	apps/native/Sources/VisionNativeUI/ResearchMarketMappingSheet.swift	3
 fire-and-forget-task	apps/native/Sources/VisionNativeUI/ResearchWatchlistAddSheet.swift	2
 fire-and-forget-task	apps/native/Sources/VisionNativeUI/ResearchWatchlistChartSheet.swift	2
@@ -333,7 +332,7 @@ fire-and-forget-task	apps/native/Sources/VisionNativeUI/StatisticsDigestView.swi
 fire-and-forget-task	apps/native/Sources/VisionNativeUI/StatisticsView.swift	4
 fire-and-forget-task	apps/native/Sources/VisionNativeUI/TableDataEditorView.swift	8
 fire-and-forget-task	apps/native/Sources/VisionNativeUI/TaxDeductionsView.swift	4
-fire-and-forget-task	apps/native/Sources/VisionNativeUI/TaxOverviewView.swift	9
+fire-and-forget-task	apps/native/Sources/VisionNativeUI/TaxOverviewView.swift	8
 fire-and-forget-task	apps/native/Sources/VisionNativeUI/TaxProfileDeductions.swift	1
 fire-and-forget-task	apps/native/Sources/VisionNativeUI/TaxProfileSheet.swift	4
 fire-and-forget-task	apps/native/Sources/VisionNativeUI/TaxWidgetViews.swift	5
@@ -342,7 +341,7 @@ fire-and-forget-task	apps/native/Sources/VisionNativeUI/TransactionAddSheet.swif
 fire-and-forget-task	apps/native/Sources/VisionNativeUI/TransactionBulkBar.swift	4
 fire-and-forget-task	apps/native/Sources/VisionNativeUI/TransactionInspectorView.swift	14
 fire-and-forget-task	apps/native/Sources/VisionNativeUI/TransactionSplitSheet.swift	1
-fire-and-forget-task	apps/native/Sources/VisionNativeUI/TransactionsTable.swift	12
+fire-and-forget-task	apps/native/Sources/VisionNativeUI/TransactionsTable.swift	11
 fire-and-forget-task	apps/native/Sources/VisionNativeUI/TransactionsView.swift	6
 switch-default	apps/native/Sources/VisionBackend/AI/AiChatRepository.swift	1
 switch-default	apps/native/Sources/VisionBackend/AI/Chat/AiChatPrompts.swift	2
@@ -355,7 +354,6 @@ switch-default	apps/native/Sources/VisionBackend/AI/OllamaClient.swift	1
 switch-default	apps/native/Sources/VisionBackend/Analysis/AnalysisExtensions.swift	8
 switch-default	apps/native/Sources/VisionBackend/Analysis/AnalysisFinancialDatasets.swift	3
 switch-default	apps/native/Sources/VisionBackend/Analysis/AnalysisFormulaEngine.swift	4
-switch-default	apps/native/Sources/VisionBackend/Analysis/AnalysisFormulaSyntax.swift	1
 switch-default	apps/native/Sources/VisionBackend/Analysis/AnalysisFormulaValues.swift	2
 switch-default	apps/native/Sources/VisionBackend/Analysis/AnalysisMonitorChecks.swift	2
 switch-default	apps/native/Sources/VisionBackend/Analysis/AnalysisPivot.swift	1
@@ -386,7 +384,7 @@ switch-default	apps/native/Sources/VisionBackend/Areas/PortfolioImportOverrides.
 switch-default	apps/native/Sources/VisionBackend/Areas/PortfolioImportReconciliation.swift	1
 switch-default	apps/native/Sources/VisionBackend/Areas/PortfolioImportRollback.swift	2
 switch-default	apps/native/Sources/VisionBackend/Areas/PortfolioTransactions.swift	5
-switch-default	apps/native/Sources/VisionBackend/Areas/Prices.swift	2
+switch-default	apps/native/Sources/VisionBackend/Areas/Prices.swift	1
 switch-default	apps/native/Sources/VisionBackend/Areas/RecipientText.swift	2
 switch-default	apps/native/Sources/VisionBackend/Areas/ResearchForecast.swift	2
 switch-default	apps/native/Sources/VisionBackend/Areas/ResearchMappings.swift	2
@@ -400,10 +398,8 @@ switch-default	apps/native/Sources/VisionBackend/HTTP/BackendEnvelope.swift	1
 switch-default	apps/native/Sources/VisionBackend/HTTP/RequestInput.swift	4
 switch-default	apps/native/Sources/VisionBackend/HTTP/ValidationSchema.swift	3
 switch-default	apps/native/Sources/VisionBackend/HTTP/WireValue.swift	8
-switch-default	apps/native/Sources/VisionBackend/Numeric/PrecisionDecimalMath.swift	2
 switch-default	apps/native/Sources/VisionBackend/Persistence/DatabaseError.swift	1
 switch-default	apps/native/Sources/VisionBackend/Persistence/ExactDecimal.swift	2
-switch-default	apps/native/Sources/VisionBackend/Persistence/ExactInteger.swift	1
 switch-default	apps/native/Sources/VisionBackend/Persistence/NumericSQLFunctions.swift	1
 switch-default	apps/native/Sources/VisionBackend/Persistence/SchemaSQLFunctions.swift	2
 switch-default	apps/native/Sources/VisionBackend/Persistence/SQLFullText.swift	2
@@ -450,6 +446,8 @@ switch-default	apps/native/Sources/VisionNativeCore/Navigation/NativePaletteCalc
 switch-default	apps/native/Sources/VisionNativeCore/Navigation/NativeScreen.swift	1
 switch-default	apps/native/Sources/VisionNativeCore/Navigation/NativeShellIntentCoordinator.swift	1
 switch-default	apps/native/Sources/VisionNativeCore/Navigation/NativeShellModel.swift	4
+switch-default	apps/native/Sources/VisionNativeCore/Numeric/ExactInteger.swift	1
+switch-default	apps/native/Sources/VisionNativeCore/Numeric/PrecisionDecimalMath.swift	2
 switch-default	apps/native/Sources/VisionNativeCore/Runtime/JSONValue.swift	1
 switch-default	apps/native/Sources/VisionNativeCore/Runtime/LocalSystem.swift	1
 switch-default	apps/native/Sources/VisionNativeCore/Runtime/RuntimePayload.swift	2
@@ -499,7 +497,6 @@ switch-default	apps/native/Sources/VisionNativeCore/Settings/NativeSettingsAppea
 switch-default	apps/native/Sources/VisionNativeCore/Settings/NativeSettingsDefaults.swift	1
 switch-default	apps/native/Sources/VisionNativeCore/Shell/NativeShellStateStore.swift	1
 switch-default	apps/native/Sources/VisionNativeCore/Shell/NativeShellStorage.swift	1
-switch-default	apps/native/Sources/VisionNativeCore/Shell/SettingsSync.swift	1
 switch-default	apps/native/Sources/VisionNativeCore/Shell/ShellAppearance.swift	2
 switch-default	apps/native/Sources/VisionNativeCore/Shell/WindowFrame.swift	1
 switch-default	apps/native/Sources/VisionNativeUI/AIChatToolChart.swift	1
@@ -563,7 +560,7 @@ public-sendable	apps/native/Sources/VisionBackend/Services/BackendAIChatTurns.sw
 public-sendable	apps/native/Sources/VisionBackend/Services/BackendAIResearchDocumentUploads.swift	1
 public-sendable	apps/native/Sources/VisionBackend/Services/BackendOnboardingService.swift	1
 public-sendable	apps/native/Sources/VisionBackend/Services/BackendPortfolioImportUploads.swift	1
-public-sendable	apps/native/Sources/VisionBackend/Startup/BootJobs.swift	1
+public-sendable	apps/native/Sources/VisionBackend/Startup/BackgroundWork.swift	1
 public-sendable	apps/native/Sources/VisionBackend/Startup/WarmupAdapters.swift	1
 public-sendable	apps/native/Sources/VisionBackend/Startup/WarmupTasks.swift	1
 public-sendable	apps/native/Sources/VisionBackend/Tax/BelgianInflation.swift	1

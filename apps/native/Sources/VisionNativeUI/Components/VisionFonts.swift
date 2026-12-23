@@ -85,7 +85,6 @@ nonisolated enum VisionFonts {
 }
 
 private extension CTFont {
-    var postScriptName: String { CTFontCopyPostScriptName(self) as String }
 }
 
 extension Font {

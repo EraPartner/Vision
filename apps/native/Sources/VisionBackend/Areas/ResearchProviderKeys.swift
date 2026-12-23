@@ -8,9 +8,8 @@ import VisionNativeCore
 /// never returned in full, and never logged.
 ///
 /// The effective key resolves through the Settings-managed override (persisted in
-/// `provider_api_keys`) before the environment variable. The override map lives for the
-/// service's lifetime and hydrates from the table when the backend is built, as the
-/// TypeScript startup's `hydrate` does.
+/// `provider_api_keys`) before the environment variable. The override map hydrates from the table
+/// before its first use on each connection.
 enum ResearchProviderKeysArea {
     /// `ENV_VAR_BY_PROVIDER` in its declared order, with the Settings labels.
     static let providers: [(provider: String, label: String, envVar: String)] = [
@@ -87,32 +86,46 @@ enum ResearchProviderKeysArea {
 }
 
 /// The key service: the override map hydrated from `provider_api_keys`, the effective-key
-/// resolution and the masked statuses. One instance serves the routes and the research
-/// stack, so a Settings change is visible to both in the same process.
+/// resolution and the masked statuses. One instance serves everything that asks a keyed provider
+/// (ADR-286), so a Settings change is visible to all of them.
 final class ResearchProviderKeyService: Sendable {
+    private struct Saved {
+        var keys: [String: String] = [:]
+        /// The connection the keys were read from, nil before the first read.
+        var connection: BackendChangeStamp?
+    }
+
     private let database: BackendDatabase
-    private let overrides = Mutex<[String: String]>([:])
-    private let hydrated = Mutex(false)
+    private let saved = Mutex(Saved())
 
     init(database: BackendDatabase) {
         self.database = database
     }
 
-    /// `hydrate`'s rows, read once before the first answer (the backend is built once per
-    /// launch, as the TypeScript startup is), so a restart keeps its persisted keys.
+    /// `hydrate`, before the keys are used: a failed read is tried again at the next use.
     func hydrateIfNeeded() async {
-        guard hydrated.withLock({ !$0 }) else { return }
-        let rows = (try? await database.run { session -> [(String, String)] in
-            try session.rows("SELECT provider, api_key FROM provider_api_keys", [])
-                .map { (try $0.text("provider"), try $0.text("api_key")) }
-        }) ?? []
-        overrides.withLock { map in
-            map.removeAll()
-            for (provider, key) in rows where !provider.isEmpty && !key.isEmpty {
-                map[provider] = TextWhitespace.trim(key)
-            }
+        do {
+            _ = try await hydrate()
+        } catch is CancellationError {
+        } catch {
+            DiagnosticLog.shared.failure("provider keys", error)
         }
-        hydrated.withLock { $0 = true }
+    }
+
+    /// Reads the saved keys, once per connection: a restore brings its own keys. Returns how many
+    /// there are.
+    func hydrate() async throws -> Int {
+        try await database.run { session in
+            let connection = session.connectionStamp()
+            if let count = saved.withLock({ $0.connection == connection ? $0.keys.count : nil }) { return count }
+            var keys: [String: String] = [:]
+            for row in try session.rows("SELECT provider, api_key FROM provider_api_keys", []) {
+                let (provider, key) = (try row.text("provider"), TextWhitespace.trim(try row.text("api_key")))
+                if !provider.isEmpty, !key.isEmpty { keys[provider] = key }
+            }
+            saved.withLock { $0 = Saved(keys: keys, connection: connection) }
+            return keys.count
+        }
     }
 
     /// `envKey`: the provider's variable from the environment, trimmed, when set.
@@ -124,7 +137,7 @@ final class ResearchProviderKeyService: Sendable {
 
     /// `providerKey`: the Settings override before the environment.
     func providerKey(_ provider: String) -> String? {
-        if let override = overrides.withLock({ $0[provider] }) { return override }
+        if let override = saved.withLock({ $0.keys[provider] }) { return override }
         guard let envVar = ResearchProviderKeysArea.providers.first(where: { $0.provider == provider })?
             .envVar
         else { return nil }
@@ -133,7 +146,7 @@ final class ResearchProviderKeyService: Sendable {
 
     /// `keySource`.
     func keySource(_ provider: String) -> String {
-        if overrides.withLock({ $0[provider] != nil }) { return "settings" }
+        if saved.withLock({ $0.keys[provider] != nil }) { return "settings" }
         if let envVar = ResearchProviderKeysArea.providers.first(where: { $0.provider == provider })?
             .envVar, Self.envKey(envVar) != nil
         {
@@ -173,8 +186,8 @@ final class ResearchProviderKeyService: Sendable {
                 ON CONFLICT (provider) DO UPDATE SET api_key = excluded.api_key, updated_at = now()
                 """,
                 [.text(provider), .text(apiKey)])
+            saved.withLock { $0.keys[provider] = apiKey }
         }
-        overrides.withLock { $0[provider] = apiKey }
     }
 
     /// `clearKey`: the idempotent hard delete and the override clear.
@@ -186,9 +199,9 @@ final class ResearchProviderKeyService: Sendable {
             let row = try session.row(
                 "DELETE FROM provider_api_keys WHERE provider = ? RETURNING provider",
                 [.text(provider)])
+            saved.withLock { $0.keys[provider] = nil }
             return row != nil
         }
-        overrides.withLock { $0[provider] = nil }
         return removed
     }
 }

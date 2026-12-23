@@ -487,8 +487,6 @@ public final class PlannedPaymentsModel {
     }
     /// One filtered array per input, so the row memo compares it in O(1).
     @ObservationIgnored private let tablePaymentsMemo = ChartDerivedMemo<TableInput, [PlannedPayment]>()
-    /// How often the paused rows were filtered out, for tests.
-    var tablePaymentBuilds: Int { tablePaymentsMemo.builds }
 
     /// The rows the table shows: filtered, searched and sorted on the raw fields.
     public var visibleRows: [PlannedPayment] {

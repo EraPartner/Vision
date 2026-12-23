@@ -35,11 +35,6 @@ enum AiResearchDocumentRepository {
         try session.rows("SELECT \(columns) FROM ai_research_documents ORDER BY updated_at DESC")
     }
 
-    /// `getDocument`.
-    static func getDocument(_ session: BackendSession, id: String) throws -> SQLRow? {
-        try session.row("SELECT \(columns) FROM ai_research_documents WHERE id = ?", [.text(id)])
-    }
-
     /// One extracted passage of `ResearchPassageInput`, with its optional embedding.
     struct PassageInput: Sendable {
         var ordinal: Int

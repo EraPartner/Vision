@@ -1,4 +1,5 @@
 import Foundation
+import VisionNativeCore
 
 /// The five keyed research adapters of `services/research/adapters/` (ADR-079, ADR-082):
 /// Twelve Data, Finnhub, Financial Modeling Prep, Alpha Vantage and FRED, ported for Astra
@@ -36,6 +37,8 @@ struct KeyedResearchContext: Sendable {
         let response: ProviderResponse
         do {
             response = try await fetcher.get(url, timeout: Self.timeout)
+        } catch let blocked as NetworkBlockedError {
+            throw blocked
         } catch {
             throw YahooError((error as? any ProviderFailure)?.failureMessage ?? "fetch failed")
         }

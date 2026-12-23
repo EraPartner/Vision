@@ -59,7 +59,7 @@ public actor NativeRuntime: DemoSeedingRuntime, BackupRuntime {
     /// Receives `runtime.env`'s market-data keys at each start (nil value: unset), as the Bun
     /// child received them in its environment; the app exports them to its own process.
     private let exportEnvironment: (@Sendable ([String: String?]) -> Void)?
-    private var appPort: Int
+    private let appPort: Int
     private var payloadVerified = false
     private var shuttingDown = false
     /// The staging generation of an activation whose switch plan is not persisted yet.
@@ -135,10 +135,6 @@ public actor NativeRuntime: DemoSeedingRuntime, BackupRuntime {
         if shuttingDown {
             throw NativeRuntimeError("SHUTTING_DOWN", "Vision Native is quitting.")
         }
-    }
-
-    public func setAppPort(_ port: Int) {
-        appPort = port
     }
 
     // MARK: - Layout and discovery
@@ -636,7 +632,7 @@ public actor NativeRuntime: DemoSeedingRuntime, BackupRuntime {
         do {
             try prunePreviousDatabaseGenerations()
         } catch {
-            fputs("[native] could not prune previous database generations: \(backupErrorMessage(error))\n", stderr)
+            DiagnosticLog.shared.failure("restore cleanup", error)
         }
     }
 

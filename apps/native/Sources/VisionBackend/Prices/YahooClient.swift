@@ -1,8 +1,9 @@
 import Foundation
 
 /// One yahoo-finance2 failure (`new Error(...)` the modules throw).
-struct YahooError: Error, Sendable {
+struct YahooError: Error, Sendable, ProviderFailure {
     let message: String
+    var failureMessage: String { message }
 
     init(_ message: String) { self.message = message }
 }
@@ -80,9 +81,7 @@ struct YahooClient: Sendable {
             .joined(separator: "&")
         let urlString = "https://\(Self.queryHost)/v8/finance/chart/\(symbol)?\(query)"
 
-        guard let url = URL(string: urlString),
-            let response = try? await fetcher.get(url, timeout: Self.fetchTimeout)
-        else { throw YahooError("fetch failed: \(urlString)") }
+        let response = try await fetcher.fetched(urlString, timeout: Self.fetchTimeout)
         guard let body = WireValue.parse(response.body)?.objectValue, let chartBody = body["chart"]?.objectValue else {
             throw YahooError("Unexpected result: undefined")
         }
@@ -134,11 +133,10 @@ struct YahooClient: Sendable {
     /// `quoteType: "NONE"`.
     func quote(symbols: [String], nowMs: Double) async throws -> WireValue {
         let crumb = try await self.crumb()
-        guard let url = URL(
-            string: "https://\(Self.queryHost)/v7/finance/quote?symbols=\(Self.formEncoded(symbols.joined(separator: ",")))"
-                + "&crumb=\(Self.formEncoded(crumb))"
-        ), let response = try? await fetcher.get(url, timeout: Self.fetchTimeout)
-        else { throw YahooError("quote fetch failed") }
+        let response = try await fetcher.fetched(
+            "https://\(Self.queryHost)/v7/finance/quote?symbols=\(Self.formEncoded(symbols.joined(separator: ",")))"
+                + "&crumb=\(Self.formEncoded(crumb))",
+            timeout: Self.fetchTimeout, failure: "quote fetch failed")
         guard let body = WireValue.parse(response.body)?.objectValue else {
             throw YahooError("Unexpected result: undefined")
         }
@@ -152,29 +150,20 @@ struct YahooClient: Sendable {
     /// cookies come from) then the `getcrumb` read, per call — the lib refetches whenever the
     /// jar holds no unexpired cookie, which is every call against a stub without cookies.
     private func crumb() async throws -> String {
-        guard let crumbURL = URL(string: "https://finance.yahoo.com/quote/AAPL") else {
-            throw YahooError("the crumb URL is not a URL")
-        }
         // The screen sets the session's consent cookies; a visit that yields none is the
         // lib's `No set-cookie header present` failure. `getcrumb` answers the crumb for
         // them as plain text, and the quote request must carry it. An unreachable host
         // surfaces as the fetch's own rejection (`fetch failed: <url>`), as it does through
         // the lib.
-        guard let page = try? await fetcher.get(crumbURL, timeout: Self.fetchTimeout) else {
-            throw YahooError("fetch failed: \(crumbURL.absoluteString)")
-        }
+        let page = try await fetcher.fetched("https://finance.yahoo.com/quote/AAPL", timeout: Self.fetchTimeout)
         let hasCookie = page.headers.keys.contains { $0.lowercased() == Self.cookieHeader }
         guard hasCookie else {
             throw YahooError(
                 "No set-cookie header present in Yahoo's response.  Something must have "
                     + "changed, please report.")
         }
-        guard let getCrumbURL = URL(string: "https://query1.finance.yahoo.com/v1/test/getcrumb") else {
-            throw YahooError("the crumb URL is not a URL")
-        }
-        guard let answer = try? await fetcher.get(getCrumbURL, timeout: Self.fetchTimeout) else {
-            throw YahooError("fetch failed: \(getCrumbURL.absoluteString)")
-        }
+        let answer = try await fetcher.fetched(
+            "https://query1.finance.yahoo.com/v1/test/getcrumb", timeout: Self.fetchTimeout)
         let text = answer.text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard answer.ok, !text.isEmpty, !text.contains("<") else { throw YahooError("Could not get crumb") }
         return text
@@ -199,9 +188,7 @@ struct YahooClient: Sendable {
         ]
         let urlString = "https://\(Self.queryHost)/v1/finance/search?"
             + params.map { Self.formEncoded($0.0) + "=" + Self.formEncoded($0.1) }.joined(separator: "&")
-        guard let url = URL(string: urlString),
-            let response = try? await fetcher.get(url, timeout: Self.fetchTimeout)
-        else { throw YahooError("fetch failed: \(urlString)") }
+        let response = try await fetcher.fetched(urlString, timeout: Self.fetchTimeout)
         guard var body = WireValue.parse(response.body)?.objectValue else {
             throw YahooError("Yahoo search returned no result")
         }
@@ -239,20 +226,6 @@ struct YahooClient: Sendable {
         }
     }
 
-    /// The two string shapes the date-time coercion accepts.
-    static func dateTimeText(_ text: String) -> Bool {
-        let bytes = Array(text.utf8)
-        func digits(_ range: Range<Int>) -> Bool {
-            range.allSatisfy { (48...57).contains(bytes[$0]) }
-        }
-        guard bytes.count == 10 || bytes.count == 20, digits(0..<4), bytes[4] == 45,
-            digits(5..<7), bytes[7] == 45, digits(8..<10)
-        else { return false }
-        if bytes.count == 10 { return true }
-        return bytes[10] == 84 && digits(11..<13) && bytes[13] == 58 && digits(14..<16)
-            && bytes[16] == 58 && digits(17..<19) && bytes[19] == 90
-    }
-
     // MARK: - quoteSummary()
 
     /// `yahooFinance.quoteSummary(symbol, { modules }, NO_VALIDATE)`: the crumb chase, the
@@ -266,9 +239,7 @@ struct YahooClient: Sendable {
         ]
         let urlString = "https://\(Self.queryHost)/v10/finance/quoteSummary/\(symbol)?"
             + params.map { Self.formEncoded($0.0) + "=" + Self.formEncoded($0.1) }.joined(separator: "&")
-        guard let url = URL(string: urlString),
-            let response = try? await fetcher.get(url, timeout: Self.fetchTimeout)
-        else { throw YahooError("fetch failed: \(urlString)") }
+        let response = try await fetcher.fetched(urlString, timeout: Self.fetchTimeout)
         guard let body = WireValue.parse(response.body)?.objectValue else {
             throw YahooError("Unexpected result: undefined")
         }

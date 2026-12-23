@@ -93,7 +93,9 @@ public struct WarmupEffects: Sendable {
 }
 
 /// The opaque handle a scheduled timer answers, as the TypeScript's `NodeJS.Timeout`.
-public protocol WarmupTimerHandle: Sendable {}
+public protocol WarmupTimerHandle: Sendable {
+    func cancel()
+}
 
 /// The timers the warmup schedules. The app's adapter starts real repeating tasks; the
 /// parity test's adapter stores the ticks and fires them as the corpus scripts.

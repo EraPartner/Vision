@@ -155,4 +155,19 @@ import VisionNativeCore
             await server.value
         }
     #endif
+
+    /// A generation that stops in the middle is ended; a model that is still loading is not.
+    @Test func aStreamThatGoesSilentIsEnded() async {
+        let silence = StreamSilence()
+        let (ended, end) = AsyncStream.makeStream(of: Void.self)
+        let watch = Task {
+            await silence.watch(limit: .milliseconds(20)) { end.finish() }
+        }
+        try? await Task.sleep(for: .milliseconds(100))
+        #expect(!silence.isTooLong)
+        silence.lineArrived()
+        for await _ in ended {}
+        #expect(silence.isTooLong)
+        await watch.value
+    }
 }

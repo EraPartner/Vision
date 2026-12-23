@@ -271,12 +271,8 @@ extension ButtonStyle where Self == VisionPrimaryButtonStyle {
 }
 
 extension ButtonStyle where Self == VisionButtonStyle {
-    /// `variant="secondary"`.
-    static var visionSecondary: VisionButtonStyle { VisionButtonStyle(variant: .secondary) }
     /// `variant="ghost"`.
     static var visionGhost: VisionButtonStyle { VisionButtonStyle(variant: .ghost) }
-    /// `variant="accent"`.
-    static var visionAccent: VisionButtonStyle { VisionButtonStyle(variant: .accent) }
     /// `variant="destructive"`.
     static var visionDestructive: VisionButtonStyle { VisionButtonStyle(variant: .destructive) }
     /// A variant at an explicit size, including the `icon` squares.

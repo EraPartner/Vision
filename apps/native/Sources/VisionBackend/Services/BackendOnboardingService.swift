@@ -5,7 +5,7 @@ public import VisionNativeCore
 /// first import served from the in-process areas — typed values in and out, `DomainError`
 /// failures, no envelope and no form body.
 public struct BackendOnboardingService: NativeOnboardingService {
-    let database: BackendDatabase
+    let scope: ServiceScope
     private let views: MaterializedViewRefresher
 
     public init(dependencies: InProcessBackend.AppDependencies) {
@@ -13,7 +13,7 @@ public struct BackendOnboardingService: NativeOnboardingService {
     }
 
     init(database: BackendDatabase, views: MaterializedViewRefresher) {
-        self.database = database
+        scope = ServiceScope(database)
         self.views = views
     }
 

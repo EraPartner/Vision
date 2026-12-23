@@ -1,43 +1,46 @@
-import Foundation
 import VisionNativeCore
 
-/// The app's live backend with the dependencies its native screen services share with the
-/// envelope routes (ADR-275): one response-cache set, one view refresher, one follow-ups
-/// funnel, so a native call and an envelope call of the same area see the same caches and
-/// schedule the same refills.
 public extension InProcessBackend {
+    /// The backend's services as one graph (ADR-286). The envelope routes, the native screen
+    /// services, the boot jobs and the warmup all take them from here, so they share one set of
+    /// provider keys, quotas, price and research caches, model state, follow-up timers and
+    /// response caches. A service that builds its own copy would miss the others' changes.
     struct AppDependencies: Sendable {
         public let database: BackendDatabase
-        public let backend: InProcessBackend
-        let followUps: LedgerFollowUps
-        public let caches: BackendResponseCaches
+        let caches: BackendResponseCaches
         let views: MaterializedViewRefresher
-        /// The provider fetcher the AI and market areas share with the envelope routes.
-        let fetcher: any ProviderFetching
+        let followUps: LedgerFollowUps
+        let network: ProviderNetwork
+        let keys: ResearchProviderKeyService
+        let prices: PricesService
+        let quotes: QuoteRefresher
+        let market: MarketLookupService
+        let research: ResearchStack
+        let ai: AiChatStack
+        let chat: AiChatService
+        let investigations: AiInvestigationService
+
+        public init(database: BackendDatabase, fetcher: any ProviderFetching = URLSessionProviderFetcher()) {
+            self.init(database: database, fetcher: fetcher, views: MaterializedViewRefresher(database: database))
+        }
 
         init(
-            database: BackendDatabase, backend: InProcessBackend, followUps: LedgerFollowUps,
-            caches: BackendResponseCaches, views: MaterializedViewRefresher, fetcher: any ProviderFetching
+            database: BackendDatabase, fetcher: any ProviderFetching = URLSessionProviderFetcher(),
+            views: MaterializedViewRefresher, caches: BackendResponseCaches = BackendResponseCaches()
         ) {
             self.database = database
-            self.backend = backend
-            self.followUps = followUps
             self.caches = caches
             self.views = views
-            self.fetcher = fetcher
+            followUps = LedgerFollowUps(database: database, views: views)
+            network = ProviderNetwork(fetcher, database: database)
+            keys = ResearchProviderKeyService(database: database)
+            prices = PricesService(fetcher: network.fetcher(for: .marketData))
+            quotes = QuoteRefresher(database: database, service: prices)
+            market = MarketLookupService(fetcher: network.fetcher(for: .marketData), database: database)
+            research = ResearchStack(database: database, fetcher: network.fetcher(for: .marketData), keys: keys)
+            ai = AiChatStack(fetcher: network.ollama)
+            chat = AiChatService(database: database, stack: ai, research: research)
+            investigations = AiInvestigationService(database: database, stack: ai, research: research)
         }
-    }
-
-    static func liveForApp(
-        database: BackendDatabase, fetcher: (any ProviderFetching)? = nil
-    ) -> AppDependencies {
-        let views = MaterializedViewRefresher(database: database)
-        let followUps = LedgerFollowUps(database: database, views: views)
-        let caches = BackendResponseCaches()
-        let backend = live(
-            database: database, fetcher: fetcher ?? URLSessionProviderFetcher(), views: views, caches: caches)
-        return AppDependencies(
-            database: database, backend: backend, followUps: followUps, caches: caches, views: views,
-            fetcher: fetcher ?? URLSessionProviderFetcher())
     }
 }

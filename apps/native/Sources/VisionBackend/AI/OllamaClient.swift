@@ -1,11 +1,13 @@
 public import Foundation
+import Synchronization
 
 /// An Ollama client failure, as `OllamaError` of `integrations/ollama/client.ts`: the message
 /// the routes and the health answer carry, plus the machine-readable `status` and `code`.
-public struct OllamaError: Error, Sendable, Equatable {
+public struct OllamaError: Error, Sendable, Equatable, ProviderFailure {
     public let message: String
     public let status: Int?
     public let code: String?
+    public var failureMessage: String { message }
 
     public init(_ message: String, status: Int? = nil, code: String? = nil) {
         self.message = message
@@ -14,8 +16,7 @@ public struct OllamaError: Error, Sendable, Equatable {
     }
 }
 
-/// A fetch-layer failure whose text `errorMessage` reads: the parity stub's unreachable URL
-/// answers `fetch failed: <url>`, exactly as the recorder's TypeScript stub does.
+/// A failure with its own text, which `failureText` reads.
 public protocol ProviderFailure: Sendable {
     var failureMessage: String { get }
 }
@@ -44,6 +45,30 @@ extension OllamaFetching {
     }
 }
 
+/// Notices when a stream that already sent something goes silent.
+final class StreamSilence: Sendable {
+    private let state = Mutex((lines: 0, isTooLong: false))
+
+    /// Whether the watch ended the stream.
+    var isTooLong: Bool { state.withLock { $0.isTooLong } }
+
+    func lineArrived() { state.withLock { $0.lines += 1 } }
+
+    /// Calls `end` once no line arrived for `limit` (at most twice that) after the first one.
+    /// Returns then, or when its task is cancelled. The Mac's own sleep does not count.
+    func watch(limit: Duration, end: @Sendable () -> Void) async {
+        var seen = 0
+        while (try? await Task.sleep(for: limit, clock: .suspending)) != nil {
+            let lines = state.withLock { state in
+                state.isTooLong = state.lines > 0 && state.lines == seen
+                return state.lines
+            }
+            if isTooLong { return end() }
+            seen = lines
+        }
+    }
+}
+
 extension URLSessionProviderFetcher: OllamaFetching {
     public func post(_ url: URL, json: Data, timeoutMs: Int) async throws -> ProviderResponse {
         let (data, response) = try await Self.session.data(
@@ -51,23 +76,37 @@ extension URLSessionProviderFetcher: OllamaFetching {
         return Self.answer(response, body: data)
     }
 
-    /// The idle timeout is the request's, as `post`'s is: it starts again with every chunk.
+    /// `timeoutMs` is the wait for the first chunk, which includes loading the model. From then on
+    /// a silence of `OLLAMA_STREAM_IDLE_TIMEOUT_MS` ends the answer: the generation is stuck.
     public func postLines(
         _ url: URL, json: Data, timeoutMs: Int, onLine: (Data) async throws -> Void
     ) async throws -> ProviderResponse {
         let (bytes, response) = try await Self.session.bytes(
             for: Self.jsonPost(url, json: json, timeoutMs: timeoutMs))
+        let request = bytes.task
+        let silence = StreamSilence()
+        let watch = Task {  // lint:allow fire-and-forget-task cancelled when the reading ends
+            await silence.watch(limit: .milliseconds(AiSettings.streamIdleTimeoutMs)) { request.cancel() }
+        }
         // Whatever ends the reading early (a bad line, a cancelled turn) also ends the answer.
-        defer { bytes.task.cancel() }
+        defer {
+            watch.cancel()
+            request.cancel()
+        }
         let answer = Self.answer(response, body: Data())
         var pending = Data()
-        for try await byte in bytes {
-            if answer.ok, byte == UInt8(ascii: "\n") {
-                if !pending.isEmpty { try await onLine(pending) }
-                pending.removeAll(keepingCapacity: true)
-            } else {
-                pending.append(byte)
+        do {
+            for try await byte in bytes {
+                if answer.ok, byte == UInt8(ascii: "\n") {
+                    silence.lineArrived()
+                    if !pending.isEmpty { try await onLine(pending) }
+                    pending.removeAll(keepingCapacity: true)
+                } else {
+                    pending.append(byte)
+                }
             }
+        } catch where silence.isTooLong {
+            throw URLError(.timedOut)
         }
         guard answer.ok else { return Self.answer(response, body: pending) }
         if !pending.isEmpty { try await onLine(pending) }
@@ -91,16 +130,6 @@ extension URLSessionProviderFetcher: OllamaFetching {
             }
         }
         return ProviderResponse(status: http?.statusCode ?? 0, body: body, headers: headers)
-    }
-}
-
-/// `errorMessage` of `lib/errors.ts`: a failure's own message, a `ProviderFailure`'s text
-/// first (the stub's `fetch failed: <url>`), exactly as the TypeScript helper reads `message`.
-enum OllamaErrorMessage {
-    static func text(_ error: any Error) -> String {
-        if let failure = error as? any ProviderFailure { return failure.failureMessage }
-        if let ollama = error as? OllamaError { return ollama.message }
-        return (error as any CustomStringConvertible).description
     }
 }
 
@@ -202,11 +231,6 @@ struct OllamaClient: Sendable {
         entry["details"]?.objectValue
     }
 
-    /// `chatResponseSchema` over a whole response or one NDJSON chunk: an object or nil.
-    private func chatResponse(_ value: WireValue?) -> WireObject? {
-        value?.objectValue
-    }
-
     /// `responseMessageSchema`'s `message` object.
     private func message(_ response: WireObject) -> WireObject? {
         response["message"]?.objectValue
@@ -287,7 +311,7 @@ struct OllamaClient: Sendable {
             throw error
         } catch {
             throw OllamaError(
-                "Ollama \(method) \(path) failed: \(OllamaErrorMessage.text(error))", code: "NETWORK_ERROR")
+                "Ollama \(method) \(path) failed: \(failureText(error))", code: "NETWORK_ERROR")
         }
     }
 
@@ -326,7 +350,7 @@ struct OllamaClient: Sendable {
             throw error
         } catch {
             throw OllamaError(
-                "Ollama \(method) \(path) failed: \(OllamaErrorMessage.text(error))", code: "NETWORK_ERROR")
+                "Ollama \(method) \(path) failed: \(failureText(error))", code: "NETWORK_ERROR")
         }
     }
 
@@ -365,7 +389,7 @@ struct OllamaClient: Sendable {
         } catch let error as OllamaError {
             return (false, baseUrl, nil, error.message, error.code ?? "UNKNOWN")
         } catch {
-            return (false, baseUrl, nil, OllamaErrorMessage.text(error), "UNKNOWN")
+            return (false, baseUrl, nil, failureText(error), "UNKNOWN")
         }
     }
 

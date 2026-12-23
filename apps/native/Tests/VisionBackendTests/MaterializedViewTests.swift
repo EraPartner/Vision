@@ -67,7 +67,7 @@ import VisionNativeCore
         let views = MaterializedViewRefresher(
             database: database, timing: .init(debounce: .milliseconds(20), maxWait: .milliseconds(200)))
         let backend = InProcessBackend.live(
-            database: database, fetcher: ParityTests.StubFetcher(stubs: [:]), views: views)
+            .init(database: database, fetcher: ParityTests.StubFetcher(stubs: [:]), views: views))
         let transport = RoutingAPITransport(backend: backend)
         let url = try #require(URL(string: "http://127.0.0.1:3001/api/categories/tree/4"))
         let response = try await transport.send(

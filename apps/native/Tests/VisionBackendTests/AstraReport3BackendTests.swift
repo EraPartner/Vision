@@ -158,7 +158,7 @@ import VisionNativeCore
             "INSERT INTO exchange_rates (currency_code, rate_to_eur, rate_date, is_latest, fetched_at, updated_at) VALUES"
                 + " ('USD', vision_numeric('0.9', 20, 10), '2026-11-01', 1, \(Self.stamp), \(Self.stamp))",
         ])
-        _ = try await PricesArea.refresh(database: database, service: PricesService(fetcher: KinesisFetcher()))
+        _ = try await PricesArea.refresh(database: database, service: PricesService(fetcher: .open(KinesisFetcher())))
         let stored = try await database.run { session in
             try session.row("SELECT current_price FROM investments WHERE id = 1")?.text("current_price")
         }
@@ -182,7 +182,7 @@ import VisionNativeCore
     /// A redirect is validated before anything is requested from its target.
     @Test func aRedirectToAPrivateAddressIsNeverFollowed() async throws {
         let fetcher = RedirectingFetcher()
-        let service = PricesService(fetcher: fetcher)
+        let service = PricesService(fetcher: .open(fetcher))
         await #expect(throws: URLSafety.Blocked.self) {
             _ = try await PricesArea.fetchJSON("https://example.com/price", service: service)
         }

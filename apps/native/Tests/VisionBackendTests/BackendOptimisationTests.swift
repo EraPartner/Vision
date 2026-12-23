@@ -24,7 +24,7 @@ import VisionNativeCore
         let database = try Self.database([R4.recipients, R4.account(1)], today: "2026-01-08")
         let path = await database.filePath
         let summary = try await BackendShellService(
-            database: database, fetcher: URLSessionProviderFetcher()
+            dependencies: .init(database: database)
         ).databaseSummary()
         let stats = try await database.run { session in
             try AdminDatabaseArea.stats(session, path: path, state: AdminDatabaseArea.State()).data

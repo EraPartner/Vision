@@ -238,9 +238,6 @@ public final class TransactionInspectorModel: Identifiable {
 @MainActor
 @Observable
 public final class TransactionAttachmentsModel {
-    /// `ALLOWED_MIME`.
-    public nonisolated static let allowedTypes = ["image/*", "application/pdf"]
-
     public let transactionId: TransactionID
     /// `nil` until the first answer.
     public private(set) var items: [OpenAPI.Attachment]?

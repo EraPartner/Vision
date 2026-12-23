@@ -4,22 +4,22 @@ public import VisionNativeCore
 /// in-process `TagsArea` — Swift values in and out, `DomainError` failures, no envelope, no
 /// path, no status. The generated client keeps serving the same area for the parity replay.
 public struct NativeTagsService: TagsService, Sendable {
-    private let database: BackendDatabase
+    let scope: ServiceScope
 
     public init(database: BackendDatabase) {
-        self.database = database
+        scope = ServiceScope(database)
     }
 
     /// The active tags, in the picker's order.
     public func tags() async throws -> [OpenAPI.Tag] {
-        try await database.run { session in
+        try await call { session in
             try TagsArea.activeTags(session).map(Self.tag)
         }
     }
 
     /// `createTag({ slug, color })`: the create-or-reactivate of the route, typed.
     public func createTag(slug: String, color: String?) async throws {
-        _ = try await database.run { session in
+        _ = try await call { session in
             try TagsArea.createTag(session, slug: slug, color: color)
         }
     }

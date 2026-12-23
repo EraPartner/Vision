@@ -23,7 +23,7 @@ import VisionNativeCore
     @Test func manifestListsThePortedRoutesInExpressSpelling() async throws {
         let (database, file) = try Self.database()
         defer { try? FileManager.default.removeItem(at: file.deletingLastPathComponent()) }
-        let backend = InProcessBackend.live(database: database)
+        let backend = InProcessBackend.live(.init(database: database))
         let transport = RoutingAPITransport(backend: backend)
         let url = try #require(URL(string: "http://127.0.0.1:3001/api/admin/endpoints"))
         let response = try await transport.send(
@@ -121,7 +121,7 @@ import VisionNativeCore
 
         func answer(_ provider: String) async throws -> JSONValue {
             let result = try await AdminMonitoringArea.probe(
-                provider, database: database, fetcher: fetcher, keys: keys)
+                provider, database: database, network: ProviderNetwork(fetcher, database: database), keys: keys)
             return result.data
         }
 

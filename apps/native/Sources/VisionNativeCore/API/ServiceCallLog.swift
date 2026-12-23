@@ -107,6 +107,7 @@ public final class ServiceCallLog: Sendable {
             case .validation: return "validation"
             case .notFound: return "notFound"
             case .conflict: return "conflict"
+            case .unavailable: return "unavailable"
             case .internal: return "internal"
             }
         case let error as APIError:

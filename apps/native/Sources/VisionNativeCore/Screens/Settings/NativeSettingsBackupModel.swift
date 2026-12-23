@@ -2,7 +2,6 @@ public import Foundation
 import Observation
 
 @MainActor @Observable public final class NativeSettingsBackupModel {
-    public static let reminderKey = "vision.backup.passphrase.reminder.dismissed"
     public private(set) var backupDir = "" {
         didSet {
             if oldValue != backupDir {

@@ -56,7 +56,6 @@ import Observation
     public var canCancel: Bool {
         job.map { ![.completed, .failed, .cancelled, .partial].contains($0.state) } ?? false
     }
-    public var canResume: Bool { job.map { [.partial, .failed].contains($0.state) } ?? false }
     public var settingsSummary: [String] {
         [
             "aiResearch.localModel",

@@ -36,11 +36,8 @@ enum MarketLookupArea {
     }
 
     static func register(
-        _ backend: inout InProcessBackend, database: BackendDatabase, fetcher: any ProviderFetching
+        _ backend: inout InProcessBackend, service: MarketLookupService
     ) {
-        // One service behind every route: the quote cache and the in-flight map are the
-        // service's own module-level singletons in the TypeScript.
-        let service = MarketLookupService(fetcher: fetcher, database: database)
         backend.serve(OpenAPIOperations.MarketSearch.self) { request in
             let q = try text(request, "q")
             guard let q, !q.isEmpty else {
@@ -73,6 +70,8 @@ enum MarketLookupArea {
                 let chart = try await service.getChart(
                     symbol, range: range, interval: interval)
                 return HandlerResult(data: .object(chart))
+            } catch let blocked as NetworkBlockedError {
+                throw blocked
             } catch {
                 throw Self.upstreamError("Market chart unavailable")
             }
@@ -136,7 +135,6 @@ enum MarketLookupArea {
         "1y": (1, 0), "2y": (2, 0), "5y": (5, 0),
     ]
     static let maxRange = "max"
-    static let monthRange = "1mo"
 
     /// `z.enum(CHART_INTERVALS).optional()`: any value outside the vocabulary answers the
     /// enum's own issue.
@@ -210,7 +208,7 @@ final class MarketLookupService: Sendable {
     private let yahoo: YahooClient
     private let instant: @Sendable () async -> SQLTimestamps.Instant
 
-    init(fetcher: any ProviderFetching, database: BackendDatabase) {
+    init(fetcher: NetworkPolicyFetcher, database: BackendDatabase) {
         self.yahoo = YahooClient(fetcher: fetcher)
         self.instant = { @Sendable in
             (try? await database.run { session in session.currentInstant() })
@@ -293,6 +291,8 @@ final class MarketLookupService: Sendable {
         let payload: WireValue
         do {
             payload = try await yahoo.search(query: query, quotesCount: 8, newsCount: 0)
+        } catch let blocked as NetworkBlockedError {
+            throw blocked
         } catch {
             throw MarketLookupArea.upstreamError("Market search unavailable")
         }

@@ -14,11 +14,6 @@ enum Recurrence {
         let amount: Double
     }
 
-    /// `PLANNED_RECURRENCE_PATTERNS`: the named half of the grammar.
-    public static let supportedPatterns = [
-        "daily", "weekly", "biweekly", "monthly", "quarterly", "yearly",
-    ]
-
     /// The named cadences of the grammar, keyed by their normalized form.
     static let named: [String: Step] = [
         "daily": Step(unit: .day, amount: 1), "weekly": Step(unit: .day, amount: 7),
