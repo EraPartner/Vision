@@ -2,8 +2,8 @@
 title: Frontend Component-Integration Tests (RTL + MSW)
 type: testing
 status: active
-date: 2026-10-20
-updated: 2026-10-20
+date: 2026-12-23
+updated: 2026-12-23
 last-updated: 2026-09-24
 last_updated_timestamp: 2026-09-24T00:00:00Z
 added_dashboard_error_state_tests: 2026-05-02
@@ -21,6 +21,12 @@ description: Render full pages with the real provider stack and HTTP mocked at t
 ---
 
 # Frontend Component-Integration Tests
+
+> [!warning] Archived code
+> This page describes the Electron and TypeScript app, which is archived in Git history
+> ([[docs/adr/287-archive-the-javascript-code|ADR-287]]). Its paths and commands do not exist in
+> the current tree. The app in this repository is the Swift app:
+> [[docs/architecture/native-app|Vision Native App Architecture]].
 
 > [!abstract] What this layer is for
 > Render an actual page (or feature surface) with Vision's full provider stack, mock the **network**, drive the UI with `userEvent`, then assert on the DOM. This is the automated equivalent of a developer manually clicking through a flow — fast enough to run in the Vitest fast lane (<60s) and the cheapest layer that can catch broken hooks, broken data flow, and broken render paths.

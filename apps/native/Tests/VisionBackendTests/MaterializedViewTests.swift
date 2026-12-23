@@ -4,30 +4,60 @@ import VisionNativeCore
 
 @testable import VisionBackend
 
-/// The Swift side of `scheduleRefresh` (`services/materializedViewService.ts`): a category
-/// write refills the dashboard aggregate tables with the TypeScript fill SQL.
+/// A category write refills the dashboard aggregate tables from the ledger.
 @Suite struct MaterializedViewTests {
-    static let service = PersistenceTests.migrations.deletingLastPathComponent().deletingLastPathComponent()
-        .appendingPathComponent("apps/node-backend/src/services/materializedViewService.ts")
-
-    /// The TypeScript template literal `const <name> = \`...\`;`, whitespace runs collapsed.
-    static func typeScriptFill(_ name: String, in source: String) -> String? {
-        guard let start = source.range(of: "const \(name) = `"),
-            let end = source.range(of: "`;", range: start.upperBound..<source.endIndex)
-        else { return nil }
-        return collapsed(String(source[start.upperBound..<end.lowerBound]))
-    }
-
-    static func collapsed(_ text: String) -> String {
-        text.split(whereSeparator: { $0.isWhitespace }).joined(separator: " ")
-    }
-
-    @Test func fillSQLMatchesTheTypeScriptService() throws {
-        let source = try String(contentsOf: Self.service, encoding: .utf8)
-        let fills = Dictionary(uniqueKeysWithValues: MaterializedViewRefresher.fills.map { ($0.table, $0.sql) })
-        #expect(fills.count == 2)
-        #expect(Self.typeScriptFill("MONTHLY_SUMMARY_FILL", in: source) == fills["mv_monthly_summary"].map(Self.collapsed))
-        #expect(Self.typeScriptFill("CATEGORY_TOTALS_FILL", in: source) == fills["mv_category_totals"].map(Self.collapsed))
+    /// Both tables hold what the ledger holds: per category over all time, and per month and
+    /// category over the last twelve months. Inactive transactions and transfers count nowhere.
+    @Test func aRefreshFillsBothTables() async throws {
+        let corpus = try JSONDecoder().decode(
+            ParityTests.Corpus.self,
+            from: Data(contentsOf: ParityTests.corpusDirectory.appendingPathComponent("categories.json")))
+        let file = try ParityTests.migratedDatabase(seed: corpus.seed)
+        defer { try? FileManager.default.removeItem(at: file.deletingLastPathComponent()) }
+        let database = BackendDatabase(path: file.path, time: ParityTests.recorderTime)
+        let rows = try await database.run { session in
+            // Payee 1 defaults to category 3; the seed's own row is years old.
+            for (id, amount, category, active, transfer) in [
+                (2, "10.25", "NULL", 1, 0), (3, "-4.1", "NULL", 1, 0), (4, "-7", "4", 1, 0), (5, "-100", "4", 0, 0),
+                (6, "-200", "4", 1, 1),
+            ] {
+                _ = try session.rows(
+                    """
+                    INSERT INTO transactions
+                      (id, date, amount, currency, recipient_id, category_id, is_active, is_transfer, created_at, updated_at)
+                    VALUES (\(id), today(), vision_numeric('\(amount)', 18, 4), 'EUR', 1, \(category), \(active),
+                      \(transfer), now(), now())
+                    """)
+            }
+            return try session.rows("SELECT date_trunc('month', today()) AS month").map { try $0.text("month") }
+        }
+        try await MaterializedViewRefresher(database: database).refresh()
+        let (months, totals) = try await database.run { session in
+            (
+                try session.rows(
+                    """
+                    SELECT month_start, category_name, transaction_count, total_income, total_spending, net_amount
+                    FROM mv_monthly_summary ORDER BY category_name
+                    """
+                ).map { row in
+                    [
+                        try row.text("month_start"), try row.text("category_name"),
+                        String(try row.int64("transaction_count")), try row.text("total_income"),
+                        try row.text("total_spending"), try row.text("net_amount"),
+                    ]
+                },
+                try session.rows("SELECT name, count, total FROM mv_category_totals ORDER BY name").map {
+                    [try $0.text("name"), String(try $0.int64("count")), try $0.text("total")]
+                }
+            )
+        }
+        let month = try #require(rows.first)
+        #expect(
+            months == [
+                [month, "FOOD:GROCERIES", "2", "10.2500", "-4.1000", "6.1500"],
+                [month, "FOOD:RESTAURANTS", "1", "0", "-7.0000", "-7.0000"],
+            ])
+        #expect(totals == [["FOOD:GROCERIES", "2", "6.1500"], ["FOOD:RESTAURANTS", "2", "-19.5000"]])
     }
 
     /// ADR-282: a refresh rewrites derived rows only, so it leaves the response caches' write

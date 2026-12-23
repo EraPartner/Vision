@@ -2,8 +2,8 @@
 title: Agent Sandbox Guide
 type: guide
 status: active
-date: 2026-11-03
-updated: 2026-11-03
+date: 2026-12-23
+updated: 2026-12-23
 tags: [guide, security, claude-code, codex, development]
 description: Use built-in Claude Code and Codex sandboxes with Vision's native development workflow.
 aliases: [devcontainer-guide, devcontainer, dev-container, claude-code-container, agent-sandbox]
@@ -28,30 +28,18 @@ Do not assume those controls are still enforced.
 
 ## Claude Code tooling
 
-`.claude/settings.json` and `.mcp.json` give every Claude Code session the same static-analysis
-aids ([[docs/adr/227-claude-code-static-analysis-aids|ADR-227]]):
+`.claude/settings.json` only allows the repository checks without a prompt. The edit-time hooks, the
+cloud session-start hook, the MCP servers and `search:ast` served the TypeScript code and are
+archived with it ([[docs/adr/287-archive-the-javascript-code|ADR-287]]).
 
-- After each edit of a TypeScript or JavaScript file, a background hook runs the owning `tsc`
-  project, ESLint and dependency-cruiser and wakes Claude only when they report errors. Edits made
-  through `Bash` (`sed`, heredocs, scripts) are checked too, by file mtime since the command
-  started ([[docs/adr/238-edit-check-hook-for-shell-edits|ADR-238]]).
-- Cloud sessions run `bun install --frozen-lockfile` at start and warm the `tsc` caches.
-- The `vision-typescript` MCP server gives local and cloud sessions TypeScript navigation:
-  `find_symbol`, `definition`, `references`, `hover` and `diagnostics`, across the frontend,
-  backend and shared packages. It runs the repository's own `tsserver`, so nothing is installed
-  globally ([[docs/adr/228-typescript-navigation-mcp|ADR-228]]).
-- The `vision-sqlite` MCP server (`apps/node-backend/scripts/sqlite-mcp.ts`) answers one read-only
-  SQL statement at a time against a local migrated SQLite file. Set `VISION_MCP_DATABASE_PATH` to
-  that file before starting Claude Code. The server never reads `VISION_DATABASE_PATH`. It opens the
-  file read-only with `PRAGMA query_only = ON` and returns at most 200 rows. Never point it at the
-  real Vision database ([[docs/adr/263-sqlite-replaces-postgresql|ADR-263]]).
-- `bun run search:ast -l ts -p '<pattern>' <path>` runs ast-grep for structural searches.
+A cloud session has no Swift toolchain. It can run `scripts/check-repository.sh`,
+`scripts/tests/run.sh` and `scripts/commitlint.sh`; CI builds and tests the app on macOS.
 
 ## Development and verification
 
 Use the native source workflow in [[docs/guides/setup|Setup Guide]]. Run checks from the repository
 with the installed toolchain. If sandbox permissions prevent a required check, report that exact
-limit instead of treating the check as passed. Browser review uses the isolated native Vision Demo
+limit instead of treating the check as passed. Visual review uses the isolated Vision Native Demo
 application and synthetic data, as required by `AGENTS.md`.
 
 No agent container build, rebuild, login, or configuration sync is needed. This cleanup removes

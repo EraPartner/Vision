@@ -2,14 +2,20 @@
 title: Diagrams Index
 type: reference
 status: active
-date: 2026-10-20
-updated: 2026-10-20
+date: 2026-12-23
+updated: 2026-12-23
 tags: [diagrams, index, plantuml, uml, reference]
 description: Complete index of all PlantUML diagrams in Vision - organized by category with descriptions and use cases
 aliases: [diagram index, UML diagrams, plantuml diagrams]
 ---
 
 # Diagrams Index
+
+> [!note] Behaviour is current, TypeScript paths are archived
+> These pages were written for the Electron and TypeScript app. The Swift app keeps the behaviour,
+> but paths under `apps/frontend/`, `apps/node-backend/`, `packages/` and `packaging/electron/` are
+> in the archive ([[docs/adr/287-archive-the-javascript-code|ADR-287]]). Swift counterparts are in
+> `apps/native/Sources/`.
 
 > [!abstract] Overview
 > This index provides quick access to all PlantUML diagrams in the Vision knowledge base. Diagrams are organized by system layer and purpose. Use this to find the right diagram for your task.
@@ -75,17 +81,6 @@ aliases: [diagram index, UML diagrams, plantuml diagrams]
 | Diagram                                       | File              | Description                     | Use Case                 |
 | --------------------------------------------- | ----------------- | ------------------------------- | ------------------------ |
 | [[docs/diagrams/recipient-merge-sequence.puml | Recipient Merge]] | `recipient-merge-sequence.puml` | Recipient merge workflow | Understanding merges |
-
-## Interactive Flow Visualizer
-
-A standalone HTML companion to these PlantUML diagrams. Journey view shows ordered handoffs; Architecture map shows the full system. Select a learning path, step through a flow, and expand payload/source details when needed.
-
-- **File:** `docs/flow-visualizer.html` — open it directly in any browser (no build step, no network calls).
-- **Coverage:** 69 components / 43 flows. New journeys cover page requests, dashboard totals, desktop startup, shared expenses, internal transfers, and planned-payment execution. Existing import, recurring, performance, backup, admin-auth and Ollama journeys reflect current source.
-- **Start here:** [[docs/guides/visual-learning|Understand Vision Visually]] has five learning paths and compact conceptual diagrams.
-- **Deep links:** use `flow-visualizer.html#flow-id`, for example [planned payment completion](../flow-visualizer.html#planned-payment-completion).
-- **Extending:** edit the embedded JSON (schema documented inline), then run `node --test scripts/tests/flow-visualizer.test.ts`.
-- **Shortcuts:** ←/→ step, Space play, R restart, A show all, Esc clear.
 
 ## Embedded in Documentation
 

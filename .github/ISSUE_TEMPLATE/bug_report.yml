@@ -39,9 +39,9 @@ body:
         - Belgian tax
         - Planned / recurring transactions
         - Dashboard / Statistics
-        - Electron desktop app
-        - Backend / API
-        - i18n (en/nl)
+        - App window, menus or settings
+        - Backup and restore
+        - Translations (en/nl)
         - Other / not sure
     validations:
       required: true
@@ -50,25 +50,25 @@ body:
     attributes:
       label: How are you running Vision?
       options:
-        - Electron desktop app
-        - Native self-hosted
-        - Local dev (bun run dev)
-        - Other
+        - Vision Native, built from source
+        - Vision Native Demo, built from source
+        - Vision Native from a release
+        - Electron Vision, 2.1.0 or older (archived, gets no more fixes)
     validations:
       required: true
   - type: input
     id: version
     attributes:
       label: Version / commit
-      description: App version (or `git rev-parse --short HEAD`).
-      placeholder: "1.0.2 / bc187c19"
+      description: App version from Settings > About, or `git rev-parse --short HEAD`.
+      placeholder: "2.1.0 / b8b3a7d"
     validations:
       required: true
   - type: textarea
     id: logs
     attributes:
       label: Relevant logs or screenshots
-      description: Paste backend/console logs or attach screenshots. Redact any PII or secrets.
+      description: Paste log lines or attach screenshots. Redact any PII or secrets.
       render: shell
     validations:
       required: false

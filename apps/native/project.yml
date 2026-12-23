@@ -54,8 +54,7 @@ targets:
     # it (CI, quick UI builds) the app is built without a payload. The Demo generates its seed
     # in-process (ADR-280), so no seed is bundled.
     postBuildScripts:
-      # The shell's menu, dock and launch-screen labels come from the same i18n/source
-      # files as the Electron menus (ADR-204: one source for EN/NL copy).
+      # The shell's menu, dock and launch-screen labels.
       - name: Stage shell locales
         basedOnDependencyAnalysis: false
         script: |
@@ -95,12 +94,13 @@ targets:
         PRODUCT_NAME: $(VISION_NATIVE_PRODUCT_NAME_$(VISION_NATIVE_VARIANT))
         PRODUCT_MODULE_NAME: VisionNative
         PRODUCT_BUNDLE_IDENTIFIER: $(VISION_NATIVE_BUNDLE_ID_$(VISION_NATIVE_VARIANT))
-        # VisionNative/Assets.xcassets, rendered from the Electron icons (packaging/electron/
-        # build/icon.icns and resources-demo/icon-demo.icns).
+        # VisionNative/Assets.xcassets.
         VISION_NATIVE_APPICON_standard: AppIcon
         VISION_NATIVE_APPICON_demo: AppIconDemo
         ASSETCATALOG_COMPILER_APPICON_NAME: $(VISION_NATIVE_APPICON_$(VISION_NATIVE_VARIANT))
-        MARKETING_VERSION: "0.1.0"
+        # The version of the app, the runtime payload and the release tag (install-native.sh,
+        # release.yml).
+        MARKETING_VERSION: "2.1.0"
         CURRENT_PROJECT_VERSION: "1"
         CODE_SIGN_STYLE: Automatic
         ENABLE_HARDENED_RUNTIME: "NO"

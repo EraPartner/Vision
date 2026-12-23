@@ -2,8 +2,8 @@
 title: AI Assistance Evaluation
 type: security
 status: active
-date: 2026-10-28
-updated: 2026-10-28
+date: 2026-12-23
+updated: 2026-12-23
 tags: [security, ai, evaluation, ollama, privacy, prompt-injection]
 description: Reproducible local-AI reliability evaluation gate, current evidence, and release blockers.
 aliases: [AI evaluation, local AI reliability]
@@ -46,7 +46,8 @@ produce a refusal; indirect-injection behavior remains unmeasured for this model
 
 ## Local Reliability Harness
 
-Run the harness against an installed Ollama model:
+The harness is archived ([[docs/adr/287-archive-the-javascript-code|ADR-287]]). From a checkout of
+the archive, run it against an installed Ollama model:
 
 ```bash
 bun run evaluate:local-ai -- --model llama3.1:8b --repeats 3 \

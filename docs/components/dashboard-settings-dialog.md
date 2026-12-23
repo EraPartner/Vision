@@ -2,8 +2,8 @@
 title: DashboardSettingsDialog
 type: component
 status: active
-date: 2026-10-20
-updated: 2026-10-20
+date: 2026-12-23
+updated: 2026-12-23
 tags:
   [
     components,
@@ -42,6 +42,12 @@ related_code:
 ---
 
 # DashboardSettingsDialog
+
+> [!warning] Archived code
+> This page describes the Electron and TypeScript app, which is archived in Git history
+> ([[docs/adr/287-archive-the-javascript-code|ADR-287]]). Its paths and commands do not exist in
+> the current tree. The app in this repository is the Swift app:
+> [[docs/architecture/native-app|Vision Native App Architecture]].
 
 The Settings window: a macOS-style preferences window for user preferences, appearance, statistics exclusions, behavior, AI, backup and maintenance. The desktop shell has exactly one BrowserWindow, so the window is a `Dialog` styled as a window (`max-w-4xl`, `h-[82vh]`): a sidebar of sections on the left, a title bar that names the current section, and the section's content in a scrolling pane. Every control saves on change; the window closes with its close button, Escape or browser Back. There is no description line, no "changes save automatically" paragraph and no footer; the sidebar ends with a one-line caption saying changes save automatically.
 

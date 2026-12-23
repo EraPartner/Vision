@@ -2,9 +2,9 @@
 title: Test Inventory
 type: testing
 status: active
-date: 2026-11-03
-last_modified: 2026-11-03
-updated: 2026-11-03
+date: 2026-12-23
+last_modified: 2026-12-23
+updated: 2026-12-23
 last-updated: 2026-11-03
 last_updated_timestamp: 2026-11-03T00:00:00Z
 added_portfolio_tax_pure_module_tests: 2026-05-29
@@ -60,6 +60,12 @@ related_code:
 ---
 
 # Test Inventory
+
+> [!warning] Archived code
+> This page describes the Electron and TypeScript app, which is archived in Git history
+> ([[docs/adr/287-archive-the-javascript-code|ADR-287]]). Its paths and commands do not exist in
+> the current tree. The app in this repository is the Swift app:
+> [[docs/architecture/native-app|Vision Native App Architecture]].
 
 ## Belgian tax engine tests in shared-utils (2026-10-19)
 

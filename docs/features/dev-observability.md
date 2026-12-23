@@ -2,7 +2,7 @@
 title: Observability Layer (API Inspector)
 type: feature
 status: active
-date: 2026-10-25
+date: 2026-12-23
 tags:
   [
     feature,
@@ -28,6 +28,12 @@ aliases:
 ---
 
 # Observability Layer (API Inspector)
+
+> [!warning] Archived code
+> This page describes the Electron and TypeScript app, which is archived in Git history
+> ([[docs/adr/287-archive-the-javascript-code|ADR-287]]). Its paths and commands do not exist in
+> the current tree. The app in this repository is the Swift app:
+> [[docs/architecture/native-app|Vision Native App Architecture]].
 
 > [!abstract] Purpose
 > A comprehensive observability layer for monitoring API requests, query performance metrics, and system health in real-time. Available in dev builds and — via the **Admin Mode** runtime toggle — in any build including the packaged Electron app. Shipped as a lazy chunk that is only fetched once activated, so it costs nothing until enabled.

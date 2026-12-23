@@ -2,9 +2,9 @@
 title: Vision Project Knowledge Base
 type: index
 status: active
-date: 2026-11-03
-updated: 2026-11-03
-last_modified: 2026-11-03
+date: 2026-12-23
+updated: 2026-12-23
+last_modified: 2026-12-23
 tags:
   [
     knowledge-base,
@@ -56,6 +56,10 @@ aliases: [KB, docs, documentation, knowledge base, home]
 
 > [!abstract] About This KB
 > Welcome to the Vision project documentation. This knowledge base contains architectural decisions, API documentation, guides, and all project knowledge designed for **humans**, **AI agents**, and **computer scientists**.
+>
+> **One app:** the repository holds the Swift app ([[docs/architecture/native-app|architecture]]). The
+> Electron and TypeScript app is archived in Git history
+> ([[docs/adr/287-archive-the-javascript-code|ADR-287]]); a page that describes only that app says so.
 >
 > **Quick Open:** Press `Ctrl/Cmd+O` to quick-open any document
 > **Search:** Use the search bar or `Cmd+Shift+F` for full-text search
@@ -119,7 +123,7 @@ LIMIT 5
 > 2. **Use ADRs for decisions** - Document significant design choices in `docs/adr/`
 > 3. **Update relevant docs** - Keep API, features, and guides docs in sync with code
 > 4. **Use templates** - Start new documents from templates in `docs/templates/`
-> 5. **Use wiki-links** - Link to code with `[[apps/node-backend/src/routes/settings.ts]]` format
+> 5. **Use wiki-links** - Link to code with `[[apps/native/Sources/VisionBackend/Routing/RoutingAPITransport.swift]]` format
 > 6. **Search first** - Use repository search to find existing docs
 
 **Start here:** [[AGENTS.md]] → [[docs/guides/ai-agent-kb-usage|AI Agent KB Usage]] → [[docs/guides/kb-maintenance|KB Maintenance]]
@@ -174,10 +178,7 @@ SORT file.name ASC
 LIMIT 20
 ```
 
-**View all diagrams:** [[docs/diagrams/index|Diagrams Index]] | [[docs/architecture/index|Architecture Overview]] | [Interactive Flow Visualizer](flow-visualizer.html)
-
-> [!tip] Interactive Flow Visualizer
-> [Open the visualizer](flow-visualizer.html#api-request) for 69 components and 43 flows. Journey view shows one ordered handoff at a time; Architecture map shows the full system. Five learning paths cover foundations, everyday money, portfolio, research/AI, and backup/trust. Each flow links to its notes and keeps payload/source details folded until needed. Start with [[docs/guides/visual-learning|Understand Vision Visually]] for small conceptual diagrams and a reading order.
+**View all diagrams:** [[docs/diagrams/index|Diagrams Index]] | [[docs/architecture/index|Architecture Overview]]
 
 | Resource                                 | Description                           |
 | ---------------------------------------- | ------------------------------------- |
@@ -191,9 +192,9 @@ LIMIT 20
 | [[docs/reference/environment-variables   | 🔑 Environment Variables]]            | All env vars in one place                                        |
 | [[docs/reference/react-query-keys        | 🔄 React Query Keys]]                 | All frontend query keys                                          |
 | [[docs/reference/frontend-routes         | 🛣️ Frontend Routes]]                  | Complete route table                                             |
-| [[docs/reference/scripts                 | ⚙️ Scripts Reference]]                | All bun/npm commands                                             |
+| [[docs/reference/scripts                 | ⚙️ Scripts Reference]]                | All commands                                                     |
 | [[docs/reference/database-triggers       | 🗄️ Database Triggers]]                | All database triggers                                            |
-| [[docs/guides/migrations                 | 🔗 Migration Workflow]]               | SQLite migration runner; use `bun run db:status` for the chain    |
+| [[docs/guides/migrations                 | 🔗 Migration Workflow]]               | SQLite migration files and the runner that applies them            |
 | [[docs/reference/code-patterns           | 💻 Code Patterns]]                    | Standard code patterns for all layers                            |
 | [[docs/reference/error-codes             | ❌ Error Codes]]                      | All API error responses and status codes                         |
 | [[docs/reference/typescript-types        | 🔢 TypeScript Types]]                 | All frontend type definitions                                    |
@@ -214,6 +215,13 @@ WHERE date AND date >= date(today) - dur(7 days)
 SORT date DESC
 LIMIT 10
 ```
+
+### 2026-12-23 — The JavaScript and TypeScript code is archived (ADR-287)
+
+The Electron app, React frontend, Express backend and Bun tooling left the working tree, CI and the
+release workflow. They stay in Git history at `b8b3a7d`. See
+[[docs/adr/287-archive-the-javascript-code|ADR-287]] for what existed only there and how to bring it
+back.
 
 ### 2026-11-03 — SQLite replaces PostgreSQL (ADR-263)
 
@@ -727,7 +735,7 @@ See [[docs/features/pdf-report-export|PDF Report Feature]] (Phase 3-8), [[docs/a
 
 - [[docs/reference/code-patterns#typescript-type-annotation-best-practices-phase-5|TypeScript Type Annotation Best Practices]] — New section covering explicit annotations, type narrowing, and interface/type guidance.
 - [[docs/reference/code-patterns#frontend-error-handling-phase-5|Frontend Error Handling (Phase 5+)]] — Enhanced error handling section with type-safe catch patterns and error context preservation.
-- [[docs/guides/contributing#typescript-frontend|Contributing Guide TypeScript section]] — Added type-safety rules and examples.
+- [[docs/reference/code-patterns|Contributing Guide TypeScript section]] — Added type-safety rules and examples.
 
 **Linting Status:** 0 type safety errors; tests remain at 1223 passing (no behavior changes).
 

@@ -2,7 +2,7 @@
 title: KB Maintenance Guide
 type: guide
 status: active
-date: 2026-08-17
+date: 2026-12-23
 tags: [guide, maintenance, kb-sync, documentation, workflow]
 description: Decide when implementation changes require Vision knowledge-base updates and synchronize affected docs before commit.
 aliases: [kb maintenance, update docs, sync docs, documentation workflow]
@@ -43,12 +43,12 @@ considered.
 
 | Change | Synchronize |
 |---|---|
-| API | `openapi.yaml`, route page under `docs/api/`, endpoint matrix, generated types |
+| API | `openapi.yaml`, route page under `docs/api/`, endpoint matrix, Swift client |
 | Behavior | Relevant feature, integration, guide, security, performance, testing, or troubleshooting page |
 | Schema | Data-model reference, migration documentation, diagrams, and a new ADR when warranted |
 | Environment or configuration | Environment reference and affected setup, deployment, or troubleshooting guide |
 | Component, hook, service, or repository | Existing docs only when interface, role, ownership, relationship, or location changed |
-| Architecture or end-to-end flow | Relevant PlantUML and `docs/flow-visualizer.html` |
+| Architecture or end-to-end flow | Relevant PlantUML |
 | New document | Relevant index or map-of-content note plus reciprocal related links |
 
 Do not rewrite accepted Architecture Decision Records (ADRs). Add a new ADR that supersedes the
@@ -66,7 +66,7 @@ inside an existing component does not by itself require a diagram update.
 - [ ] Updated claims match code and tests rather than intended future behavior.
 - [ ] Changed notes have current frontmatter dates and valid wikilinks.
 - [ ] New or heavily changed notes have index and reciprocal related links.
-- [ ] API, diagram, and flow-visualizer surfaces were synchronized when applicable.
+- [ ] API and diagram surfaces were synchronized when applicable.
 - [ ] Validation and any skipped checks are reported.
 - [ ] If no docs changed, the completion report gives a specific reason.
 

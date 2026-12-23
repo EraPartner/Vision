@@ -2,8 +2,8 @@
 title: Views & Pages
 type: feature
 status: active
-date: 2026-10-20
-updated: 2026-10-20
+date: 2026-12-23
+updated: 2026-12-23
 tags:
   [
     feature,
@@ -806,7 +806,6 @@ Observability hub shown as the sidebar's Admin section (gated by Settings → Ap
 - [[docs/features/index]] - Feature documentation
 - [[docs/api/index]] - API documentation
 - [[docs/components/index]] - UI Components
-- [Interactive flow visualizer](../flow-visualizer.html#api-request) — 69 components / 43 flows, with Journey and Architecture views and five learning paths
 - [[docs/guides/visual-learning|Understand Vision Visually]] — conceptual diagrams and a suggested reading order
 
 

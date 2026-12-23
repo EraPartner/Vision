@@ -2,8 +2,8 @@
 title: Service Layer Reference
 type: reference
 status: active
-date: 2026-11-03
-last_modified: 2026-11-03
+date: 2026-12-23
+last_modified: 2026-12-23
 tags: [backend, services, reference, business-logic, phase-1, phase-c, import-pipeline, graceful-shutdown, bug-hunt-2026-05-05, error-handling, robustness, route-service-boundary, repo-service-boundary, layering, thin-seams, adr-067]
 description: Reference for backend service responsibilities and route/repository boundaries enforced by the local architecture lint rules.
 aliases: [services, service layer, business logic, backend services]
@@ -11,6 +11,12 @@ related_code: ["apps/node-backend/src/services/"]
 ---
 
 # Service Layer Reference
+
+> [!warning] Archived code
+> This page describes the Electron and TypeScript app, which is archived in Git history
+> ([[docs/adr/287-archive-the-javascript-code|ADR-287]]). Its paths and commands do not exist in
+> the current tree. The app in this repository is the Swift app:
+> [[docs/architecture/native-app|Vision Native App Architecture]].
 
 > [!abstract] Purpose
 > This document describes the backend service boundaries and selected domain responsibilities. The source tree is the authoritative module inventory; the listings below are navigation aids, not an exhaustive count. Designed for **developers** adding features, **AI agents** analyzing code, and **computer scientists** studying implementation patterns.

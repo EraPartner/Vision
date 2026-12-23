@@ -2,7 +2,7 @@
 title: Understand Vision Visually
 type: guide
 status: active
-date: 2026-11-03
+date: 2026-12-23
 tags: [guide, architecture, diagrams, visual-learning, flows]
 description: A visual reading path through request handling, financial records, portfolio history, AI boundaries, and backup recovery.
 aliases: [visual learning, visual documentation, understand Vision]
@@ -10,24 +10,10 @@ aliases: [visual learning, visual documentation, understand Vision]
 
 # Understand Vision Visually
 
-Start with a small diagram, then follow its interactive journey. Open
-[the flow visualizer](../flow-visualizer.html#api-request) in a browser. It works as a standalone
-file, without a build or network calls.
-
-**Journey** shows ordered handoffs between components. Select a card to inspect that step.
-**Architecture map** places the same handoffs in the full system. Payloads and source details
-are folded into the right panel. Each flow links to its fuller notes.
-
-Use the **Learning path** selector to narrow the list and follow its suggested order. The paths
-cover the most important concepts; **All flows** also includes specialist flows.
-
-| Learning path          | Start with                                                                                                                                                                                                                                                                                | What to understand                                                           |
-| ---------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------- |
-| Start here             | [Page request](../flow-visualizer.html#api-request), [dashboard totals](../flow-visualizer.html#dashboard-summary), [desktop startup](../flow-visualizer.html#native-startup)                                                                                                             | Where data lives and which layer does what                                   |
-| Everyday money         | [Import](../flow-visualizer.html#csv-import), [review](../flow-visualizer.html#import-commit), [transfers](../flow-visualizer.html#internal-transfer-reconciliation), [splits](../flow-visualizer.html#split-shared-expense), [plans](../flow-visualizer.html#planned-payment-completion) | Posted records, debt and expectations have different meanings                |
-| Portfolio and planning | [Prices](../flow-visualizer.html#refresh-prices), [performance](../flow-visualizer.html#portfolio-valuation), [cash commitments](../flow-visualizer.html#commitment-aware-cash)                                                                                                           | Current prices, historical snapshots and future projections are separate     |
-| Research and AI        | [Manual analysis](../flow-visualizer.html#manual-analysis), [Ollama chat](../flow-visualizer.html#ai-chat), [investigations](../flow-visualizer.html#ai-research-investigation)                                                                                                           | Which calculations are local and which public queries can leave Vision       |
-| Backup and trust       | [Backup](../flow-visualizer.html#backup-create), [restore](../flow-visualizer.html#backup-restore), [update](../flow-visualizer.html#app-update)                                                                                                                                          | Backup coverage, rollback and update checks                                  |
+These small diagrams show how data moves through Vision. They were drawn for the archived React and
+TypeScript app ([[docs/adr/287-archive-the-javascript-code|ADR-287]]), so component names such as
+React Query and Zustand belong to it. The Swift app keeps the same layers behind the screens:
+routing, services, repositories and one SQLite file.
 
 ## How a page gets data
 
@@ -170,16 +156,6 @@ Automated and quit-time backups omit the current frontend-state snapshot. Restor
 an audit receipt ([[docs/adr/231-remove-audit-history|ADR-231]]). See
 [[docs/features/backup-coverage-audit|Backup Coverage Audit]] and
 [[docs/guides/native-macos-runtime|Native macOS Runtime]].
-
-## Maintaining the visual documentation
-
-The interactive data lives in the HTML's `flow-data` JSON block. Keep component IDs stable,
-learning-path references valid, and source annotations tied to real code. Stable flow IDs allow
-notes to link directly with `flow-visualizer.html#flow-id`. The repository check
-`node --test scripts/tests/flow-visualizer.test.ts` validates data references and interactions in
-a Document Object Model (DOM) test environment. It runs under Node because jsdom 30's window
-is not an event target under Bun. It does not establish browser layout or Obsidian
-diagram rendering.
 
 ## Related
 
