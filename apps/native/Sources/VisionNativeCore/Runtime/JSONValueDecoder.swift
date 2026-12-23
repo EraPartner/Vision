@@ -73,6 +73,36 @@ private struct JSONPathKey: CodingKey {
     }
 }
 
+/// The scalar a value holds, nil for another kind of value or a number that does not fit. The
+/// containers read these first, so that a field costs no path; `JSONNode` names the failure.
+extension JSONValue {
+    fileprivate var scalarBool: Bool? {
+        if case .bool(let flag) = self { return flag }
+        return nil
+    }
+
+    fileprivate var scalarString: String? {
+        if case .string(let text) = self { return text }
+        return nil
+    }
+
+    fileprivate var scalarDouble: Double? {
+        switch self {
+        case .int(let number): return Double(number)
+        case .double(let number): return number
+        case .null, .bool, .string, .array, .object: return nil
+        }
+    }
+
+    fileprivate func scalarInteger<Number: FixedWidthInteger>(_ type: Number.Type) -> Number? {
+        switch self {
+        case .int(let number): return Number(exactly: number)
+        case .double(let number): return Number(exactly: number)
+        case .null, .bool, .string, .array, .object: return nil
+        }
+    }
+}
+
 /// A value with its place in the document.
 private struct JSONNode: Decoder {
     let value: JSONValue
@@ -101,34 +131,24 @@ private struct JSONNode: Decoder {
     // MARK: Scalars
 
     func bool() throws -> Bool {
-        guard case .bool(let flag) = value else { throw mismatch(Bool.self) }
+        guard let flag = value.scalarBool else { throw mismatch(Bool.self) }
         return flag
     }
 
     func string() throws -> String {
-        guard case .string(let text) = value else { throw mismatch(String.self) }
+        guard let text = value.scalarString else { throw mismatch(String.self) }
         return text
     }
 
     func double() throws -> Double {
-        switch value {
-        case .int(let number): return Double(number)
-        case .double(let number): return number
-        case .null, .bool, .string, .array, .object: throw mismatch(Double.self)
-        }
+        guard let number = value.scalarDouble else { throw mismatch(Double.self) }
+        return number
     }
 
     func integer<Number: FixedWidthInteger & Decodable>(_ type: Number.Type) throws -> Number {
-        let result: Number?
-        switch value {
-        case .int(let number): result = Number(exactly: number)
-        case .double(let number): result = Number(exactly: number)
-        case .null, .bool, .string, .array, .object: throw mismatch(type)
-        }
-        guard let result else {
-            throw DecodingError.dataCorrupted(context("The number does not fit in \(type)."))
-        }
-        return result
+        if let result = value.scalarInteger(type) { return result }
+        guard value.scalarDouble != nil else { throw mismatch(type) }
+        throw DecodingError.dataCorrupted(context("The number does not fit in \(type)."))
     }
 
     /// The decimal digits of the number's JSON text, so 0.1 stays exactly 0.1.
@@ -136,6 +156,10 @@ private struct JSONNode: Decoder {
         switch value {
         case .int(let number): return Decimal(number)
         case .double(let number):
+            let (digits, exponent) = number == 0 ? (0, 0) : JavaScriptNumberText.shortestDigits(number.magnitude)
+            if digits > 0, (-20...20).contains(exponent) {
+                return Decimal(sign: number < 0 ? .minus : .plus, exponent: exponent, significand: Decimal(digits))
+            }
             guard let result = Decimal(string: number.description) else {
                 throw DecodingError.dataCorrupted(context("The number does not fit in Decimal."))
             }
@@ -222,44 +246,76 @@ private struct JSONKeyedContainer<Key: CodingKey>: KeyedDecodingContainerProtoco
 
     func contains(_ key: Key) -> Bool { fields[key.stringValue] != nil }
 
-    private func child(_ key: Key) throws -> JSONNode {
-        let name = key.stringValue
-        guard let value = fields[name] else {
-            throw DecodingError.keyNotFound(key, node.context("No value associated with key \"\(name)\"."))
+    private func node(_ value: JSONValue, _ key: Key) -> JSONNode { node.child(value, .key(key.stringValue)) }
+
+    private func value(_ key: Key) throws -> JSONValue {
+        guard let value = fields[key.stringValue] else {
+            throw DecodingError.keyNotFound(
+                key, node.context("No value associated with key \"\(key.stringValue)\"."))
         }
-        return node.child(value, .key(name))
+        return value
     }
 
-    /// `decodeIfPresent`: nil for an absent key or a null, in one lookup.
-    private func present(_ key: Key) -> JSONNode? {
-        let name = key.stringValue
-        guard let value = fields[name], value != .null else { return nil }
-        return node.child(value, .key(name))
+    private func child(_ key: Key) throws -> JSONNode { node(try value(key), key) }
+
+    /// The value of `decodeIfPresent`: nil for an absent key or a null, in one lookup.
+    private func present(_ key: Key) -> JSONValue? {
+        guard let value = fields[key.stringValue], value != .null else { return nil }
+        return value
     }
 
-    func decodeNil(forKey key: Key) throws -> Bool { try child(key).value == .null }
-    func decode(_ type: Bool.Type, forKey key: Key) throws -> Bool { try child(key).bool() }
-    func decode(_ type: String.Type, forKey key: Key) throws -> String { try child(key).string() }
-    func decode(_ type: Double.Type, forKey key: Key) throws -> Double { try child(key).double() }
-    func decode(_ type: Float.Type, forKey key: Key) throws -> Float { Float(try child(key).double()) }
-    func decode(_ type: Int.Type, forKey key: Key) throws -> Int { try child(key).integer(type) }
-    func decode(_ type: Int8.Type, forKey key: Key) throws -> Int8 { try child(key).integer(type) }
-    func decode(_ type: Int16.Type, forKey key: Key) throws -> Int16 { try child(key).integer(type) }
-    func decode(_ type: Int32.Type, forKey key: Key) throws -> Int32 { try child(key).integer(type) }
-    func decode(_ type: Int64.Type, forKey key: Key) throws -> Int64 { try child(key).integer(type) }
-    func decode(_ type: UInt.Type, forKey key: Key) throws -> UInt { try child(key).integer(type) }
-    func decode(_ type: UInt8.Type, forKey key: Key) throws -> UInt8 { try child(key).integer(type) }
-    func decode(_ type: UInt16.Type, forKey key: Key) throws -> UInt16 { try child(key).integer(type) }
-    func decode(_ type: UInt32.Type, forKey key: Key) throws -> UInt32 { try child(key).integer(type) }
-    func decode(_ type: UInt64.Type, forKey key: Key) throws -> UInt64 { try child(key).integer(type) }
+    private func integer<Number: FixedWidthInteger & Decodable>(_ type: Number.Type, _ key: Key) throws -> Number {
+        let value = try value(key)
+        return try value.scalarInteger(type) ?? node(value, key).integer(type)
+    }
+
+    private func double(_ key: Key) throws -> Double {
+        let value = try value(key)
+        return try value.scalarDouble ?? node(value, key).double()
+    }
+
+    func decodeNil(forKey key: Key) throws -> Bool { try value(key) == .null }
+    func decode(_ type: Bool.Type, forKey key: Key) throws -> Bool {
+        let value = try value(key)
+        return try value.scalarBool ?? node(value, key).bool()
+    }
+    func decode(_ type: String.Type, forKey key: Key) throws -> String {
+        let value = try value(key)
+        return try value.scalarString ?? node(value, key).string()
+    }
+    func decode(_ type: Double.Type, forKey key: Key) throws -> Double { try double(key) }
+    func decode(_ type: Float.Type, forKey key: Key) throws -> Float { Float(try double(key)) }
+    func decode(_ type: Int.Type, forKey key: Key) throws -> Int { try integer(type, key) }
+    func decode(_ type: Int8.Type, forKey key: Key) throws -> Int8 { try integer(type, key) }
+    func decode(_ type: Int16.Type, forKey key: Key) throws -> Int16 { try integer(type, key) }
+    func decode(_ type: Int32.Type, forKey key: Key) throws -> Int32 { try integer(type, key) }
+    func decode(_ type: Int64.Type, forKey key: Key) throws -> Int64 { try integer(type, key) }
+    func decode(_ type: UInt.Type, forKey key: Key) throws -> UInt { try integer(type, key) }
+    func decode(_ type: UInt8.Type, forKey key: Key) throws -> UInt8 { try integer(type, key) }
+    func decode(_ type: UInt16.Type, forKey key: Key) throws -> UInt16 { try integer(type, key) }
+    func decode(_ type: UInt32.Type, forKey key: Key) throws -> UInt32 { try integer(type, key) }
+    func decode(_ type: UInt64.Type, forKey key: Key) throws -> UInt64 { try integer(type, key) }
     func decode<T: Decodable>(_ type: T.Type, forKey key: Key) throws -> T { try child(key).decoded(type) }
 
-    func decodeIfPresent(_ type: Bool.Type, forKey key: Key) throws -> Bool? { try present(key)?.bool() }
-    func decodeIfPresent(_ type: String.Type, forKey key: Key) throws -> String? { try present(key)?.string() }
-    func decodeIfPresent(_ type: Double.Type, forKey key: Key) throws -> Double? { try present(key)?.double() }
-    func decodeIfPresent(_ type: Int.Type, forKey key: Key) throws -> Int? { try present(key)?.integer(type) }
+    func decodeIfPresent(_ type: Bool.Type, forKey key: Key) throws -> Bool? {
+        guard let value = present(key) else { return nil }
+        return try value.scalarBool ?? node(value, key).bool()
+    }
+    func decodeIfPresent(_ type: String.Type, forKey key: Key) throws -> String? {
+        guard let value = present(key) else { return nil }
+        return try value.scalarString ?? node(value, key).string()
+    }
+    func decodeIfPresent(_ type: Double.Type, forKey key: Key) throws -> Double? {
+        guard let value = present(key) else { return nil }
+        return try value.scalarDouble ?? node(value, key).double()
+    }
+    func decodeIfPresent(_ type: Int.Type, forKey key: Key) throws -> Int? {
+        guard let value = present(key) else { return nil }
+        return try value.scalarInteger(type) ?? node(value, key).integer(type)
+    }
     func decodeIfPresent<T: Decodable>(_ type: T.Type, forKey key: Key) throws -> T? {
-        try present(key)?.decoded(type)
+        guard let value = present(key) else { return nil }
+        return try node(value, key).decoded(type)
     }
 
     func nestedContainer<NestedKey: CodingKey>(
@@ -301,8 +357,15 @@ private struct JSONListContainer: UnkeyedDecodingContainer {
         return node.child(items[currentIndex], .index(currentIndex))
     }
 
-    /// Reads the current item, and moves on only when that succeeds.
-    private mutating func next<T>(_ type: T.Type, _ read: (JSONNode) throws -> T) throws -> T {
+    /// Reads the current item, and moves on only when that succeeds: the item's `scalar` when it
+    /// has one, else what `read` makes of the item in its place.
+    private mutating func next<T>(
+        _ type: T.Type, scalar: (JSONValue) -> T? = { _ in nil }, _ read: (JSONNode) throws -> T
+    ) throws -> T {
+        if currentIndex < items.count, let result = scalar(items[currentIndex]) {
+            currentIndex += 1
+            return result
+        }
         let result = try read(try current(type))
         currentIndex += 1
         return result
@@ -314,11 +377,15 @@ private struct JSONListContainer: UnkeyedDecodingContainer {
         return true
     }
 
-    mutating func decode(_ type: Bool.Type) throws -> Bool { try next(type) { try $0.bool() } }
-    mutating func decode(_ type: String.Type) throws -> String { try next(type) { try $0.string() } }
-    mutating func decode(_ type: Double.Type) throws -> Double { try next(type) { try $0.double() } }
+    mutating func decode(_ type: Bool.Type) throws -> Bool { try next(type, scalar: \.scalarBool) { try $0.bool() } }
+    mutating func decode(_ type: String.Type) throws -> String { try next(type, scalar: \.scalarString) { try $0.string() } }
+    mutating func decode(_ type: Double.Type) throws -> Double {
+        try next(type, scalar: \.scalarDouble) { try $0.double() }
+    }
     mutating func decode(_ type: Float.Type) throws -> Float { try next(type) { Float(try $0.double()) } }
-    mutating func decode(_ type: Int.Type) throws -> Int { try next(type) { try $0.integer(type) } }
+    mutating func decode(_ type: Int.Type) throws -> Int {
+        try next(type, scalar: { $0.scalarInteger(type) }) { try $0.integer(type) }
+    }
     mutating func decode(_ type: Int8.Type) throws -> Int8 { try next(type) { try $0.integer(type) } }
     mutating func decode(_ type: Int16.Type) throws -> Int16 { try next(type) { try $0.integer(type) } }
     mutating func decode(_ type: Int32.Type) throws -> Int32 { try next(type) { try $0.integer(type) } }

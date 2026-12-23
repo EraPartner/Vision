@@ -66,7 +66,9 @@ package struct PrecisionDecimal: Sendable, Hashable, CustomStringConvertible {
             self.init(whole)
             return
         }
-        try self.init(JavaScriptNumberText.string(number))
+        let (digits, exponent) = JavaScriptNumberText.shortestDigits(number.magnitude)
+        let coefficient = ExactInteger(Int64(digits))
+        self.init(normalizing: number < 0 ? -coefficient : coefficient, exponent: exponent)
     }
 
     /// `toDecimal(value)` of `money.ts`: nullish and the empty string are zero.
@@ -175,13 +177,8 @@ package struct PrecisionDecimal: Sendable, Hashable, CustomStringConvertible {
     /// `toFixed()`: plain notation with every digit and no trailing zeros.
     package var description: String {
         guard !coefficient.isZero else { return "0" }
-        let digits = coefficient.magnitudeDigits
-        let sign = coefficient.signum < 0 ? "-" : ""
-        if exponent >= 0 { return sign + digits + String(repeating: "0", count: exponent) }
-        let scale = -exponent
-        let padded = digits.count <= scale ? String(repeating: "0", count: scale + 1 - digits.count) + digits : digits
-        let split = padded.index(padded.endIndex, offsetBy: -scale)
-        return sign + String(padded[..<split]) + "." + String(padded[split...])
+        if exponent > 0 { return coefficient.description + String(repeating: "0", count: exponent) }
+        return coefficient.decimalText(scale: -exponent)
     }
 
     package var toFixed: String { description }

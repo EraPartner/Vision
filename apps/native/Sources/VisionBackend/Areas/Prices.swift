@@ -844,31 +844,15 @@ enum PricesArea {
             investment.id, converted, "kinesis", cached, from: from, to: to, database: database)
     }
 
-    /// `buildHistoricalRateIndex` + `findRateOnOrBeforeInIndex`: one query's rows, per
-    /// currency in day order, searched for the rate on or before a day.
+    /// `buildHistoricalRateIndex` + `findRateOnOrBeforeInIndex`: the stored rates, per currency in
+    /// day order, searched for the rate on or before a day. One screen asks for the same
+    /// currencies many times, so the session keeps what it read until a rate changes.
     static func historicalRateIndex(
         _ session: BackendSession, currencies: [String]
     ) throws -> [String: [(day: String, rate: Double)]] {
-        let unique = currencies.map { AccountsArea.storedCurrencyCode($0) }.filter { $0 != "EUR" }
+        let unique = Set(currencies.map { AccountsArea.storedCurrencyCode($0) }).subtracting(["EUR"])
         guard !unique.isEmpty else { return [:] }
-        let codes = WireValue.array(unique.map { .string($0) }).jsonText
-        let rows = try session.rows(
-            """
-            SELECT currency_code, CAST(rate_date AS TEXT) AS rate_date, rate_to_eur FROM exchange_rates \
-            WHERE currency_code IN (SELECT value FROM json_each(?)) ORDER BY currency_code ASC, rate_date ASC
-            """,
-            [.text(codes)])
-        var index: [String: [(day: String, rate: Double)]] = [:]
-        for row in rows {
-            guard let currency = try row.optionalText("currency_code")?.uppercased(),
-                let day = try row.optionalText("rate_date"),
-                !day.isEmpty, let text = try row.optionalText("rate_to_eur")
-            else { continue }
-            let rate = NumberText.fromString(text)
-            guard rate.isFinite else { continue }
-            index[currency, default: []].append((day, rate))
-        }
-        return index
+        return try session.historicalRates.index(session, currencies: unique)
     }
 
     /// `findRateOnOrBeforeInIndex`: the rate on or before `day`, nil when none exists. EUR is

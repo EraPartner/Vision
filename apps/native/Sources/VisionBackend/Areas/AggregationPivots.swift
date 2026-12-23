@@ -45,79 +45,10 @@ extension AggregationsArea {
     ) throws -> WireObject {
         let excl = ExclusionClauses.build(
             excludedCategoryIds: excludedCategoryIds, excludedRecipientIds: excludedRecipientIds)
-        let dateWhere = dateRangeClause(startDate, endDate)
-
-        let topRows = try session.rows(
-            """
-            SELECT
-              COALESCE(pr.name, r.name)   AS recipient_name,
-              COALESCE(pr.id, r.id)       AS recipient_id,
-              t.date,
-              t.currency,
-              dec_sum(dec_abs(t.amount))  AS total_abs_amount,
-              count(*)                    AS tx_count,
-              min(t.date)                 AS first_seen,
-              max(t.date)                 AS last_seen
-            FROM transactions t
-            JOIN recipients r ON t.recipient_id = r.id
-            LEFT JOIN recipients pr ON r.primary_recipient_id = pr.id
-            WHERE dec_sign(t.amount) < 0
-              AND t.is_active = true
-              AND t.is_transfer = false
-              \(excl.whereClause)
-              \(dateWhere)
-            GROUP BY COALESCE(pr.id, r.id), COALESCE(pr.name, r.name), t.date, t.currency
-            """)
+        let rows = try dailyRecipientSpending(
+            session, filter: "\(excl.whereClause) \(dateRangeClause(startDate, endDate))")
         var tally = UnconvertedTally()
-        let topConverted = try convert(
-            session, rows: try topRows.map(merchantRow), target: target, tally: &tally)
-
-        struct RecipientAgg {
-            var recipientId: Int  // lint:allow raw-id a pivot row's grouping key, not a stored entity id
-            var name: String
-            var totalSpend = 0.0
-            var transactionCount = 0.0
-            var firstSeen: String?
-            var lastSeen: String?
-        }
-        var recipientAgg: [Int: RecipientAgg] = [:]
-        var recipientOrder: [Int] = []
-        for row in topConverted {
-            guard let eur = row.amountEur else { continue }
-            let rid = Int(row.entityId)
-            if recipientAgg[rid] == nil {
-                recipientOrder.append(rid)
-                recipientAgg[rid] = RecipientAgg(
-                    recipientId: rid, name: row.label,
-                    firstSeen: row.firstSeen, lastSeen: row.lastSeen)
-            }
-            var seen = recipientAgg[rid]!  // lint:allow force-unwrap seeded in the nil check above
-            seen.totalSpend = try PrecisionDecimal(seen.totalSpend).plus(PrecisionDecimal(eur)).toNumber
-            seen.transactionCount += Double(row.count)
-            if let firstSeen = row.firstSeen, firstSeen < (seen.firstSeen ?? "") || seen.firstSeen == nil {
-                seen.firstSeen = firstSeen
-            }
-            if let lastSeen = row.lastSeen, lastSeen > (seen.lastSeen ?? "") || seen.lastSeen == nil {
-                seen.lastSeen = lastSeen
-            }
-            recipientAgg[rid] = seen
-        }
-
-        var topMerchants: [(totalSpend: Double, json: WireValue)] = []
-        for rid in recipientOrder {
-            guard var recipient = recipientAgg[rid] else { continue }
-            recipient.totalSpend = try roundMoney(recipient.totalSpend)
-            topMerchants.append((recipient.totalSpend, .object(WireObject([
-                ("recipientId", .number(Double(recipient.recipientId))),
-                ("name", .string(recipient.name)),
-                ("totalSpend", ForecastJSON.number(recipient.totalSpend)),
-                ("transactionCount", .number(recipient.transactionCount)),
-                ("firstSeen", recipient.firstSeen.map(WireValue.string) ?? .null),
-                ("lastSeen", recipient.lastSeen.map(WireValue.string) ?? .null),
-                ("avgAmount", ForecastJSON.number(try roundMoney(recipient.totalSpend / recipient.transactionCount))),
-            ]))))
-        }
-        topMerchants.sort { $0.totalSpend > $1.totalSpend }
+        let converted = try convert(session, rows: rows, target: target, tally: &tally)
 
         // The month-over-month card: like-for-like windows, capped at the same day-of-month.
         // Both windows are days of the rows grouped above (consolidated-95 #53).
@@ -126,51 +57,56 @@ extension AggregationsArea {
         let previousStart = try CalendarDays.firstOfMonth(todayYmd, monthOffset: -1)
         let previousEnd = try CalendarDays.adding(
             CalendarDays.difference(from: monthStart, to: todayYmd), to: previousStart)
-        let momConverted = topConverted.filter { row in
-            row.date >= previousStart && (row.date >= monthStart || row.date <= previousEnd)
-        }
-        for row in momConverted where row.amountEur == nil { tally.note(row.currency, 1) }
+        let currentPeriod = monthStart.prefix(7)
+        let prevPeriod = previousStart.prefix(7)
 
-        let currentPeriod = String(monthStart.prefix(7))
-        let prevPeriod = String(previousStart.prefix(7))
-
-        struct MomAgg {
-            var name: String
+        var topMerchants: [(totalSpend: Double, json: WireValue)] = []
+        var monthOverMonth: [(currentSpend: Double, json: WireValue)] = []
+        for run in periodRuns(converted, periodLength: 0) {
+            var spend = 0.0
             var current = 0.0
             var previous = 0.0
-        }
-        var momAgg: [Int: MomAgg] = [:]
-        var momOrder: [Int] = []
-        for row in momConverted {
-            guard let eur = row.amountEur else { continue }
-            let rid = row.entityId
-            if momAgg[rid] == nil {
-                momOrder.append(rid)
-                momAgg[rid] = MomAgg(name: row.label)
+            var count = 0
+            var days: (first: String, last: String)?
+            for row in run.rows {
+                let inWindow = row.date >= previousStart && (row.date >= monthStart || row.date <= previousEnd)
+                guard let eur = row.amountEur else {
+                    if inWindow { tally.note(row.currency, 1) }
+                    continue
+                }
+                spend = try PrecisionDecimal(spend).plus(PrecisionDecimal(eur)).toNumber
+                count += row.count
+                days = (days?.first ?? row.date, row.date)
+                guard inWindow else { continue }
+                if row.date.hasPrefix(currentPeriod) {
+                    current = try PrecisionDecimal(current).plus(PrecisionDecimal(eur)).toNumber
+                } else if row.date.hasPrefix(prevPeriod) {
+                    previous = try PrecisionDecimal(previous).plus(PrecisionDecimal(eur)).toNumber
+                }
             }
-            var agg = momAgg[rid]!  // lint:allow force-unwrap seeded in the nil check above
-            let period = row.date.prefix(7)
-            if period == currentPeriod {
-                agg.current = try PrecisionDecimal(agg.current).plus(PrecisionDecimal(eur)).toNumber
-            } else if period == prevPeriod {
-                agg.previous = try PrecisionDecimal(agg.previous).plus(PrecisionDecimal(eur)).toNumber
-            }
-            momAgg[rid] = agg
-        }
-
-        var monthOverMonth: [(currentSpend: Double, json: WireValue)] = []
-        for rid in momOrder {
-            guard let agg = momAgg[rid], agg.previous > 0, agg.current > 0 else { continue }
-            let current = try roundMoney(agg.current)
-            let previous = try roundMoney(agg.previous)
-            monthOverMonth.append((current, .object(WireObject([
-                ("recipientId", .number(Double(rid))),
-                ("name", .string(agg.name)),
-                ("currentSpend", ForecastJSON.number(current)),
-                ("previousSpend", ForecastJSON.number(previous)),
-                ("changePercent", .number((((current - previous) / previous) * 100 * 10).rounded() / 10)),
+            guard let days, let name = run.rows.first?.label else { continue }
+            let totalSpend = try roundMoney(spend)
+            topMerchants.append((totalSpend, .object(WireObject([
+                ("recipientId", .number(Double(run.entityId))),
+                ("name", .string(name)),
+                ("totalSpend", ForecastJSON.number(totalSpend)),
+                ("transactionCount", .number(Double(count))),
+                ("firstSeen", .string(days.first)),
+                ("lastSeen", .string(days.last)),
+                ("avgAmount", ForecastJSON.number(try roundMoney(totalSpend / Double(count)))),
+            ]))))
+            guard previous > 0, current > 0 else { continue }
+            let currentSpend = try roundMoney(current)
+            let previousSpend = try roundMoney(previous)
+            monthOverMonth.append((currentSpend, .object(WireObject([
+                ("recipientId", .number(Double(run.entityId))),
+                ("name", .string(name)),
+                ("currentSpend", ForecastJSON.number(currentSpend)),
+                ("previousSpend", ForecastJSON.number(previousSpend)),
+                ("changePercent", .number((((currentSpend - previousSpend) / previousSpend) * 100 * 10).rounded() / 10)),
             ]))))
         }
+        topMerchants.sort { $0.totalSpend > $1.totalSpend }
         monthOverMonth.sort { $0.currentSpend > $1.currentSpend }
 
         var data = WireObject()
@@ -186,20 +122,6 @@ extension AggregationsArea {
         if let startDate { clause += " AND t.date >= ts_date('\(startDate)')" }
         if let endDate { clause += " AND t.date <= ts_date('\(endDate)')" }
         return clause
-    }
-
-    /// One grouped merchant row of the insights queries.
-    private static func merchantRow(_ row: SQLRow) throws -> ConvertibleRow {
-        var convertible = ConvertibleRow(
-            amount: (try? PrecisionDecimal.from(try row.text("total_abs_amount")).toNumber) ?? 0,
-            currency: AccountsArea.storedCurrencyCode(try row.text("currency")),
-            date: String(try row.text("date").prefix(10)),
-            count: Int(Double((try? row.int64("tx_count")) ?? 0)),
-            entityId: Int((try? row.int64("recipient_id")) ?? 0),  // lint:allow raw-id a pivot row's grouping key, not a stored entity id
-            label: try row.text("recipient_name"))
-        convertible.firstSeen = try row.optionalText("first_seen").map { String($0.prefix(10)) }
-        convertible.lastSeen = try row.optionalText("last_seen").map { String($0.prefix(10)) }
-        return convertible
     }
 
     // MARK: - GET /api/aggregations/recipient-by-year
@@ -230,72 +152,33 @@ extension AggregationsArea {
 
             let excl = ExclusionClauses.build(
                 excludedCategoryIds: excludedCategoryIds, excludedRecipientIds: excludedRecipientIds)
-            let rows = try session.rows(
-                """
-                SELECT
-                  date_part('year', t.date) AS year,
-                  COALESCE(pr.id, r.id) AS recipient_id,
-                  COALESCE(pr.name, r.name) AS name,
-                  t.date, t.currency,
-                  dec_sum(dec_abs(t.amount)) AS abs_amount,
-                  count(*) AS cnt
-                FROM transactions t
-                LEFT JOIN recipients r ON t.recipient_id = r.id
-                LEFT JOIN recipients pr ON r.primary_recipient_id = pr.id
-                WHERE t.is_active = true
-                  AND dec_sign(t.amount) < 0
-                  AND t.is_transfer = false
-                  \(excl.whereClause)
-                  \(dateRangeClause(startDate, endDate))
-                GROUP BY date_part('year', t.date), COALESCE(pr.id, r.id), COALESCE(pr.name, r.name), t.date, t.currency
-                """)
+            let rows = try dailyRecipientSpending(
+                session, filter: "\(excl.whereClause) \(dateRangeClause(startDate, endDate))")
             var tally = UnconvertedTally()
-            let converted = try convert(
-                session, rows: try rows.map { row in
-                    ConvertibleRow(
-                        amount: (try? PrecisionDecimal.from(try row.text("abs_amount")).toNumber) ?? 0,
-                        currency: AccountsArea.storedCurrencyCode(try row.text("currency")),
-                        date: String(try row.text("date").prefix(10)),
-                        count: Int(Double((try? row.int64("cnt")) ?? 0)),
-                        entityId: Int((try? row.int64("recipient_id")) ?? 0),  // lint:allow raw-id a pivot row's grouping key, not a stored entity id
-                        label: try row.text("name"),
-                        year: Int((try? row.optionalDouble("year")) ?? 0))
-                }, target: target, tally: &tally)
+            let converted = try convert(session, rows: rows, target: target, tally: &tally)
 
-            struct YearRecipient {
-                var recipientId: Int  // lint:allow raw-id a pivot row's grouping key, not a stored entity id
-                var name: String
-                var totalSpend = 0.0
-                var transactionCount = 0.0
-            }
-            var byYear: [Int: [Int: YearRecipient]] = [:]
-            var order: [Int: [Int]] = [:]
-            for row in converted {
-                guard let eur = row.amountEur else { continue }
-                let year = row.year
-                let rid = row.entityId
-                if byYear[year]?[rid] == nil { order[year, default: []].append(rid) }
-                var recipient = byYear[year]?[rid] ?? YearRecipient(recipientId: rid, name: row.label)
-                recipient.totalSpend = try PrecisionDecimal(recipient.totalSpend).plus(PrecisionDecimal(abs(eur))).toNumber
-                recipient.transactionCount += Double(row.count)
-                byYear[year, default: [:]][rid] = recipient
-            }
-
-            var recipientsByYear = WireObject()
-            for year in order.keys.sorted() {
-                var list: [(total: Double, json: WireValue)] = []
-                for rid in order[year] ?? [] {
-                    guard var recipient = byYear[year]?[rid] else { continue }
-                    recipient.totalSpend = try roundMoney(recipient.totalSpend)
-                    list.append((recipient.totalSpend, .object(WireObject([
-                        ("recipientId", .number(Double(recipient.recipientId))),
-                        ("name", .string(recipient.name)),
-                        ("totalSpend", ForecastJSON.number(recipient.totalSpend)),
-                        ("transactionCount", .number(recipient.transactionCount)),
-                    ]))))
+            var byYear: [Substring: [(total: Double, json: WireValue)]] = [:]
+            for run in periodRuns(converted, periodLength: 4) {
+                var spend = 0.0
+                var count = 0
+                for row in run.rows {
+                    guard let eur = row.amountEur else { continue }
+                    spend = try PrecisionDecimal(spend).plus(PrecisionDecimal(abs(eur))).toNumber
+                    count += row.count
                 }
-                list.sort { $0.total > $1.total }
-                recipientsByYear[String(year)] = .array(list.prefix(20).map { $0.json })
+                guard count > 0, let name = run.rows.first?.label else { continue }
+                let total = try roundMoney(spend)
+                byYear[run.period, default: []].append((total, .object(WireObject([
+                    ("recipientId", .number(Double(run.entityId))),
+                    ("name", .string(name)),
+                    ("totalSpend", ForecastJSON.number(total)),
+                    ("transactionCount", .number(Double(count))),
+                ]))))
+            }
+            var recipientsByYear = WireObject()
+            for (year, recipients) in byYear.sorted(by: { $0.key < $1.key }) {
+                let top = recipients.sorted { $0.total > $1.total }.prefix(20)
+                recipientsByYear[String(year)] = .array(top.map { $0.json })
             }
 
             var data = WireObject()
@@ -335,45 +218,32 @@ extension AggregationsArea {
     }
 
     /// `buildPeriodPivot`: per period, per entity totals of the absolute converted amounts,
-    /// rounded to cents and sorted ascending by total.
+    /// rounded to cents and sorted ascending by total. The rows come by entity and day.
     static func periodPivot(
-        _ converted: [ConvertibleRow], idKey: String, labelKey: String
+        _ converted: [ConvertibleRow], bucketName: String, idKey: String, labelKey: String
     ) throws -> WireObject {
-        struct Entity {
-            var id: Int
-            var label: String
-            var total = 0.0
-            var transactionCount = 0.0
-        }
-        var periods: [String: [Int: Entity]] = [:]
-        var order: [String: [Int]] = [:]
-        for row in converted {
-            guard let eur = row.amountEur else { continue }
-            if periods[row.period]?[row.entityId] == nil {
-                order[row.period, default: []].append(row.entityId)
+        var periods: [Substring: [(total: Double, json: WireValue)]] = [:]
+        let yearly = bucketName == "yearly"  // lint:allow string-literal-compare the bucket query's two fixed spellings
+        for run in periodRuns(converted, periodLength: yearly ? 4 : 7) {
+            var sum = 0.0
+            var count = 0
+            for row in run.rows {
+                guard let eur = row.amountEur else { continue }
+                sum += abs(eur)
+                count += row.count
             }
-            var entity = periods[row.period]?[row.entityId]
-                ?? Entity(id: row.entityId, label: row.label)
-            entity.total += abs(eur)
-            entity.transactionCount += Double(row.count)
-            periods[row.period, default: [:]][row.entityId] = entity
+            guard count > 0, let label = run.rows.first?.label else { continue }
+            let total = try roundMoney(sum)
+            periods[run.period, default: []].append((total, .object(WireObject([
+                (idKey, .number(Double(run.entityId))),
+                (labelKey, .string(label)),
+                ("total", ForecastJSON.number(total)),
+                ("transactionCount", .number(Double(count))),
+            ]))))
         }
         var pivot = WireObject()
-        for period in periods.keys.sorted(by: { $0.utf16.lexicographicallyPrecedes($1.utf16) }) {
-            var list: [(total: Double, json: WireValue)] = []
-            for id in order[period] ?? [] {
-                guard var entity = periods[period]?[id] else { continue }
-                let total = try roundMoney(entity.total)
-                entity.total = total
-                var json = WireObject()
-                json[idKey] = .number(Double(entity.id))
-                json[labelKey] = .string(entity.label)
-                json["total"] = ForecastJSON.number(total)
-                json["transactionCount"] = .number(entity.transactionCount)
-                list.append((total, .object(json)))
-            }
-            list.sort { $0.total < $1.total }
-            pivot[period] = .array(list.map { $0.json })
+        for (period, entities) in periods.sorted(by: { $0.key < $1.key }) {
+            pivot[String(period)] = .array(entities.sorted { $0.total < $1.total }.map { $0.json })
         }
         return pivot
     }
@@ -404,7 +274,6 @@ extension AggregationsArea {
         let build = { () throws -> HandlerResult in
 
             let excl = ExclusionClauses.build(excludedCategoryIds: [], excludedRecipientIds: excludedRecipientIds)
-            let periodExpr = bucketName == "yearly" ? "to_char(t.date, 'YYYY')" : "to_char(t.date, 'YYYY-MM')"  // lint:allow string-literal-compare the bucket query's two fixed spellings
 
             var recipientInclude = ""
             if !recipientIds.isEmpty {
@@ -433,43 +302,15 @@ extension AggregationsArea {
                 recipientInclude = "AND t.recipient_id IN (SELECT value FROM json_each('[\(members)]'))"
             }
 
-            let rows = try session.rows(
-                """
-                SELECT
-                  COALESCE(pr.id, r.id)       AS recipient_id,
-                  COALESCE(pr.name, r.name)   AS recipient_name,
-                  \(periodExpr)               AS period,
-                  t.date, t.currency,
-                  dec_sum(dec_abs(t.amount))  AS abs_amount,
-                  count(*)                    AS cnt
-                FROM transactions t
-                JOIN recipients r ON t.recipient_id = r.id
-                LEFT JOIN recipients pr ON r.primary_recipient_id = pr.id
-                WHERE t.is_active = true
-                  AND dec_sign(t.amount) < 0
-                  AND t.is_transfer = false
-                  \(excl.whereClause)
-                  \(recipientInclude)
-                  \(dateRangeClause(startDate, endDate))
-                GROUP BY COALESCE(pr.id, r.id), COALESCE(pr.name, r.name), \(periodExpr), t.date, t.currency
-                """)
+            let rows = try dailyRecipientSpending(
+                session, filter: "\(excl.whereClause) \(recipientInclude) \(dateRangeClause(startDate, endDate))")
             var discardedTally = UnconvertedTally()
-            let converted = try convert(
-                session, rows: try rows.map { row in
-                    ConvertibleRow(
-                        amount: (try? PrecisionDecimal.from(try row.text("abs_amount")).toNumber) ?? 0,
-                        currency: AccountsArea.storedCurrencyCode(try row.text("currency")),
-                        date: String(try row.text("date").prefix(10)),
-                        count: Int(Double((try? row.int64("cnt")) ?? 0)),
-                        entityId: Int((try? row.int64("recipient_id")) ?? 0),  // lint:allow raw-id a pivot row's grouping key, not a stored entity id
-                        label: try row.text("recipient_name"),
-                        period: try row.text("period"))
-                }, target: target, tally: &discardedTally)
-            let all = converted
+            let converted = try convert(session, rows: rows, target: target, tally: &discardedTally)
 
             var data = WireObject()
-            data["recipientPivot"] = .object(try periodPivot(all, idKey: "recipientId", labelKey: "name"))
-            data["conversion"] = .object(periodPivotConversion(all))
+            data["recipientPivot"] = .object(
+                try periodPivot(converted, bucketName: bucketName, idKey: "recipientId", labelKey: "name"))
+            data["conversion"] = .object(periodPivotConversion(converted))
             return try envelope(session, data: .object(data), source: "live")
 
         }
@@ -515,7 +356,6 @@ extension AggregationsArea {
                 return try envelope(session, data: .object(empty), source: "live")
             }
 
-            let periodExpr = bucketName == "yearly" ? "to_char(t.date, 'YYYY')" : "to_char(t.date, 'YYYY-MM')"  // lint:allow string-literal-compare the bucket query's two fixed spellings
             var filters = ""
             if !all {
                 let ids = tagIds.map(String.init).joined(separator: ", ")
@@ -523,39 +363,15 @@ extension AggregationsArea {
             }
             filters += dateRangeClause(startDate, endDate)
 
-            let rows = try session.rows(
-                """
-                SELECT
-                  tt.tag_id      AS tag_id,
-                  tg.slug        AS tag_slug,
-                  \(periodExpr)  AS period,
-                  t.date, t.currency,
-                  dec_sum(dec_abs(t.amount)) AS abs_amount,
-                  count(*)           AS cnt
-                FROM transactions t
-                JOIN transaction_tags tt ON tt.transaction_id = t.id
-                JOIN tags tg ON tg.id = tt.tag_id
-                WHERE t.is_active = true
-                  AND dec_sign(t.amount) < 0
-                  AND t.is_transfer = false
-                  \(filters)
-                GROUP BY tt.tag_id, tg.slug, \(periodExpr), t.date, t.currency
-                """)
+            let rows = try dailySpending(
+                session, id: "tt.tag_id", labels: "SELECT id, slug FROM tags",
+                from: "transactions t JOIN transaction_tags tt ON tt.transaction_id = t.id", filter: filters)
             var discardedTally = UnconvertedTally()
-            let converted = try convert(
-                session, rows: try rows.map { row in
-                    ConvertibleRow(
-                        amount: (try? PrecisionDecimal.from(try row.text("abs_amount")).toNumber) ?? 0,
-                        currency: AccountsArea.storedCurrencyCode(try row.text("currency")),
-                        date: String(try row.text("date").prefix(10)),
-                        count: Int(Double((try? row.int64("cnt")) ?? 0)),
-                        entityId: Int((try? row.int64("tag_id")) ?? 0),  // lint:allow raw-id a pivot row's grouping key, not a stored entity id
-                        label: try row.text("tag_slug"),
-                        period: try row.text("period"))
-                }, target: target, tally: &discardedTally)
+            let converted = try convert(session, rows: rows, target: target, tally: &discardedTally)
 
             var data = WireObject()
-            data["tagPivot"] = .object(try periodPivot(converted, idKey: "tagId", labelKey: "slug"))
+            data["tagPivot"] = .object(
+                try periodPivot(converted, bucketName: bucketName, idKey: "tagId", labelKey: "slug"))
             data["conversion"] = .object(periodPivotConversion(converted))
             return try envelope(session, data: .object(data), source: "live")
 
@@ -619,153 +435,31 @@ extension AggregationsArea {
             let excl = ExclusionClauses.build(
                 excludedCategoryIds: excludedCategoryIds, excludedRecipientIds: excludedRecipientIds)
 
-            let pivotRows = try session.rows(
-                """
-                SELECT
-                  COALESCE(t.category_id, r.default_category_id, pr.default_category_id) AS category_id,
-                  CASE WHEN c.legacy_compatible
-                       THEN COALESCE(c.general, '') || ': ' || COALESCE(c.detail, '')
-                       ELSE c.path_name END AS category_name,
-                  path.ids AS category_path_ids,
-                  path.names AS category_path_segments,
-                  to_char(t.date, 'YYYY-MM') AS period,
-                  t.date, t.currency,
-                  dec_sum(t.amount) FILTER (WHERE dec_sign(t.amount) >= 0) AS income,
-                  dec_sum(t.amount) FILTER (WHERE dec_sign(t.amount) < 0) AS expense,
-                  dec_sum(t.amount) FILTER (WHERE dec_sign(t.amount) >= 0 AND acct.owner = 'partner') AS income_partner,
-                  dec_sum(t.amount) FILTER (WHERE dec_sign(t.amount) >= 0 AND acct.owner = 'joint') AS income_joint,
-                  count(*) AS cnt
-                FROM transactions t
-                LEFT JOIN accounts acct ON acct.id = t.account_id
-                LEFT JOIN recipients r ON t.recipient_id = r.id
-                LEFT JOIN recipients pr ON r.primary_recipient_id = pr.id
-                LEFT JOIN categories c ON COALESCE(t.category_id, r.default_category_id, pr.default_category_id) = c.id
-                LEFT JOIN category_paths path ON path.id = c.id
-                WHERE t.is_active = true
-                  \(includeTransfers ? "" : "AND t.is_transfer = false")
-                  AND COALESCE(t.category_id, r.default_category_id, pr.default_category_id) IS NOT NULL
-                  \(excl.whereClause)
-                  \(dateRangeClause(startDate, endDate))
-                GROUP BY COALESCE(t.category_id, r.default_category_id, pr.default_category_id),
-                         c.id, path.ids, path.names, to_char(t.date, 'YYYY-MM'), t.date, t.currency
-                ORDER BY period
-                """)
-
-            struct Cell {
-                var categoryId: Int?  // lint:allow raw-id a pivot cell's grouping key, not a stored entity id
-                var categoryName: String
-                var pathIds: [Int]
-                var pathSegments: [String]
-                var total = 0.0
-                var income = 0.0
-                var expense = 0.0
-                var transactionCount = 0.0
-                var incomeByOwner: [String: Double]?
-            }
-            // Two conversion legs per group (income + expense, plus the owner legs when non-zero),
-            // so each converts at its own date's rate; cnt counts once, on the income leg.
-            var legs: [ConvertibleRow] = []
-            var legMeta: [(period: String, categoryId: Int?, name: String, pathIds: [Int], segments: [String], count: Int, leg: String)] = []  // lint:allow raw-id a pivot cell's grouping key, not a stored entity id
-            for row in pivotRows {
-                let period = try row.text("period")
-                let rawCategoryId = (try? row.optionalInt64("category_id")).flatMap { Int($0) }
-                let name = try row.text("category_name")
-                let pathIdsText: String? = (try? row.optionalText("category_path_ids")) ?? nil
-                let pathIds = pathIdsText.flatMap { text -> [Int]? in
-                    guard case .array(let values)? = WireValue.parse(text) else { return nil }
-                    return values.compactMap { value -> Int? in
-                        guard case .number(let number) = value else { return nil }
-                        return Int(exactly: number)
-                    }
-                } ?? []
-                let segmentsText: String? = (try? row.optionalText("category_path_segments")) ?? nil
-                let segments = segmentsText.flatMap { text -> [String]? in
-                    guard case .array(let values)? = WireValue.parse(text) else { return nil }
-                    return values.compactMap { $0.stringValue }
-                } ?? []
-                let count = Int(Double((try? row.int64("cnt")) ?? 0))
-                let currency = AccountsArea.storedCurrencyCode(try row.text("currency"))
-                let date = String(try row.text("date").prefix(10))
-                func amount(_ column: String) -> Double {
-                    (try? PrecisionDecimal.from(try? row.optionalText(column)).toNumber) ?? 0
-                }
-                func leg(_ column: String, _ legName: String, legCount: Int = 0) {
-                    legs.append(ConvertibleRow(
-                        amount: amount(column), currency: currency, date: date, count: legCount,
-                        entityId: 0, label: "", period: period))
-                    legMeta.append((period, rawCategoryId, name, pathIds, segments, count, legName))
-                }
-                leg("income", "income", legCount: count)
-                leg("expense", "expense")
-                let incomePartner = amount("income_partner")
-                if incomePartner != 0 { leg("income_partner", "income_partner") }
-                let incomeJoint = amount("income_joint")
-                if incomeJoint != 0 { leg("income_joint", "income_joint") }
-            }
+            let categories = try pivotCategories(session)
+            let groups = try dailyCategoryGroups(
+                session,
+                filter: "\(includeTransfers ? "" : "AND t.is_transfer = 0") \(excl.whereClause) \(dateRangeClause(startDate, endDate))")
             var tally = UnconvertedTally()
-            // The income leg alone carries the group's count, so a (category, date, currency)
-            // group without a stored rate is counted exactly once.
-            let converted = try convert(session, rows: legs, target: target, tally: &tally)
+            let converter = try RateConverter(session, target: target, currencies: groups.map { $0.currency })
 
-            var periodCatMap: [String: [String: Cell]] = [:]
-            var periodOrder: [String] = []
-            var cellOrder: [String: [String]] = [:]
-            for (index, row) in converted.enumerated() {
-                guard let eur = row.amountEur else { continue }
-                let meta = legMeta[index]
-                let catKey = meta.categoryId.map(String.init) ?? "null"
-                if periodCatMap[meta.period]?[catKey] == nil {
-                    if periodCatMap[meta.period] == nil { periodOrder.append(meta.period) }
-                    cellOrder[meta.period, default: []].append(catKey)
-                    periodCatMap[meta.period, default: [:]][catKey] = Cell(
-                        categoryId: meta.categoryId,
-                        categoryName: meta.name.isEmpty ? "Uncategorised" : meta.name,
-                        pathIds: meta.pathIds, pathSegments: meta.segments)
+            var periods: [Substring: [(total: Double, json: WireValue)]] = [:]
+            var next = groups.startIndex
+            while next < groups.endIndex {
+                let categoryId = groups[next].categoryId
+                let period = groups[next].date.prefix(7)
+                var cell = PivotCell()
+                // The groups come by category and day, so a category's month is one run.
+                while next < groups.endIndex, groups[next].categoryId == categoryId, groups[next].date.hasPrefix(period) {
+                    if !cell.add(groups[next], converter) { tally.note(groups[next].currency, groups[next].count) }
+                    next += 1
                 }
-                var cell = periodCatMap[meta.period]?[catKey] ?? periodCatMap[meta.period]![catKey]!  // lint:allow force-unwrap seeded in the nil check above
-                if meta.leg == "income_partner" || meta.leg == "income_joint" {  // lint:allow string-literal-compare the conversion legs' fixed names
-                    let owner = meta.leg == "income_partner" ? "partner" : "joint"  // lint:allow string-literal-compare the conversion legs' fixed names
-                    var byOwner = cell.incomeByOwner ?? [:]
-                    byOwner[owner, default: 0] += eur
-                    cell.incomeByOwner = byOwner
-                } else {
-                    cell.total += eur
-                    if meta.leg == "income" {  // lint:allow string-literal-compare the conversion leg's fixed name
-                        cell.income += eur
-                        cell.transactionCount += Double(meta.count)
-                    } else {
-                        cell.expense += eur
-                    }
-                }
-                periodCatMap[meta.period]?[catKey] = cell
+                guard cell.transactionCount > 0, let category = categories[categoryId] else { continue }
+                let total = try roundMoney(cell.total)
+                periods[period, default: []].append((total, .object(try cell.json(categoryId, category, total: total))))
             }
-
             var categoryPivotJson = WireObject()
-            for period in periodOrder {
-                var list: [(total: Double, json: WireValue)] = []
-                for catKey in cellOrder[period] ?? [] {
-                    guard let cell = periodCatMap[period]?[catKey] else { continue }
-                    let total = try roundMoney(cell.total)
-                    var json = WireObject()
-                    json["categoryId"] = cell.categoryId.map { WireValue.number(Double($0)) } ?? .null
-                    json["categoryName"] = .string(cell.categoryName)
-                    json["categoryPathIds"] = .array(cell.pathIds.map { .number(Double($0)) })
-                    json["categoryPathSegments"] = .array(cell.pathSegments.map(WireValue.string))
-                    json["total"] = ForecastJSON.number(total)
-                    json["income"] = ForecastJSON.number(try roundMoney(cell.income))
-                    json["expense"] = ForecastJSON.number(try roundMoney(cell.expense))
-                    json["transactionCount"] = .number(cell.transactionCount)
-                    if let byOwner = cell.incomeByOwner {
-                        var owners = WireObject()
-                        for owner in byOwner.keys.sorted() {
-                            owners[owner] = ForecastJSON.number(try roundMoney(byOwner[owner] ?? 0))
-                        }
-                        json["incomeByOwner"] = .object(owners)
-                    }
-                    list.append((total, .object(json)))
-                }
-                list.sort { $0.total < $1.total }
-                categoryPivotJson[period] = .array(list.map { $0.json })
+            for (period, cells) in periods.sorted(by: { $0.key < $1.key }) {
+                categoryPivotJson[String(period)] = .array(cells.sorted { $0.total < $1.total }.map { $0.json })
             }
 
             var data = WireObject()
@@ -781,4 +475,144 @@ extension AggregationsArea {
             nowMs: session.currentInstant().ms, stamp: session.changeStamp(), build)
     }
 
+    // MARK: - The category pivot's parts
+
+    /// How a category appears in the pivot, ready to be repeated in every month.
+    private struct PivotCategory {
+        let name: WireValue
+        let pathIds: WireValue
+        let pathSegments: WireValue
+    }
+
+    private static func pivotCategories(_ session: BackendSession) throws -> [Int: PivotCategory] {
+        var categories: [Int: PivotCategory] = [:]
+        try session.scan(
+            """
+            SELECT c.id,
+              CASE WHEN c.legacy_compatible
+                   THEN COALESCE(c.general, '') || ': ' || COALESCE(c.detail, '')
+                   ELSE c.path_name END,
+              path.ids, path.names
+            FROM categories c LEFT JOIN category_paths path ON path.id = c.id
+            """, []
+        ) { values in
+            guard case .integer(let id) = values[0], case .text(let name) = values[1] else { return true }
+            func list(_ value: SQLValue) -> WireValue {
+                guard case .text(let text) = value, case .array(let items)? = WireValue.parse(text) else { return .array([]) }
+                return .array(items)
+            }
+            categories[Int(id)] = PivotCategory(
+                name: .string(name.isEmpty ? "Uncategorised" : name), pathIds: list(values[2]), pathSegments: list(values[3]))
+            return true
+        }
+        return categories
+    }
+
+    /// One effective category's income and spending of one day in one currency.
+    private struct CategoryDay {
+        let categoryId: Int  // lint:allow raw-id a pivot cell's grouping key, not a stored entity id
+        let date: String
+        let currency: String
+        var count = 0
+        var income = ExactDecimal(coefficient: .zero, scale: 0)
+        var expense = ExactDecimal(coefficient: .zero, scale: 0)
+        /// The income on partner and joint accounts (ADR-201).
+        var incomePartner = ExactDecimal(coefficient: .zero, scale: 0)
+        var incomeJoint = ExactDecimal(coefficient: .zero, scale: 0)
+
+        mutating func add(_ amount: ExactDecimal, owner: SQLValue) throws {
+            count += 1
+            guard amount.coefficient.signum >= 0 else {
+                expense = try ExactDecimal.add(expense, amount)
+                return
+            }
+            income = try ExactDecimal.add(income, amount)
+            if owner == .text("partner") {
+                incomePartner = try ExactDecimal.add(incomePartner, amount)
+            } else if owner == .text("joint") {
+                incomeJoint = try ExactDecimal.add(incomeJoint, amount)
+            }
+        }
+    }
+
+    /// The active transactions with an effective category, added up by category, day and currency,
+    /// in that order.
+    private static func dailyCategoryGroups(_ session: BackendSession, filter: String) throws -> [CategoryDay] {
+        var groups: [CategoryDay] = []
+        try session.scan(
+            """
+            SELECT COALESCE(t.category_id, r.default_category_id, pr.default_category_id) AS category_id,
+              t.date, t.currency, t.amount, acct.owner
+            FROM transactions t
+            LEFT JOIN accounts acct ON acct.id = t.account_id
+            LEFT JOIN recipients r ON t.recipient_id = r.id
+            LEFT JOIN recipients pr ON r.primary_recipient_id = pr.id
+            WHERE t.is_active = 1
+              AND COALESCE(t.category_id, r.default_category_id, pr.default_category_id) IS NOT NULL
+              \(filter)
+            ORDER BY 1, 2, 3
+            """, []
+        ) { values in
+            guard case .integer(let category) = values[0], case .text(let day) = values[1],
+                case .text(let currency) = values[2], let amount = try SQLArguments.decimal(values[3])
+            else { return true }
+            if groups.last.map({ $0.categoryId != Int(category) || $0.date != day || $0.currency != currency }) ?? true {
+                groups.append(CategoryDay(categoryId: Int(category), date: day, currency: currency))  // lint:allow raw-id a pivot row's grouping key, not a stored entity id
+            }
+            try groups[groups.count - 1].add(amount, owner: values[4])
+            return true
+        }
+        return groups
+    }
+
+    /// One category's converted month.
+    private struct PivotCell {
+        var total = 0.0
+        var income = 0.0
+        var expense = 0.0
+        var transactionCount = 0
+        var incomePartner: Double?
+        var incomeJoint: Double?
+
+        /// Converts the day's sums at the day's rate; false, and nothing added, without a stored
+        /// rate.
+        mutating func add(_ day: CategoryDay, _ converter: RateConverter) -> Bool {
+            func converted(_ amount: ExactDecimal) -> Double? {
+                converter.convert(NumberText.fromDecimal(amount), from: day.currency, on: day.date)
+            }
+            guard let income = converted(day.income), let expense = converted(day.expense) else { return false }
+            total += income
+            self.income += income
+            total += expense
+            self.expense += expense
+            transactionCount += day.count
+            if !day.incomePartner.coefficient.isZero, let partner = converted(day.incomePartner) {
+                incomePartner = (incomePartner ?? 0) + partner
+            }
+            if !day.incomeJoint.coefficient.isZero, let joint = converted(day.incomeJoint) {
+                incomeJoint = (incomeJoint ?? 0) + joint
+            }
+            return true
+        }
+
+        func json(_ categoryId: Int, _ category: PivotCategory, total: Double) throws -> WireObject {  // lint:allow raw-id a pivot cell's grouping key, not a stored entity id
+            var json = WireObject([
+                ("categoryId", .number(Double(categoryId))),
+                ("categoryName", category.name),
+                ("categoryPathIds", category.pathIds),
+                ("categoryPathSegments", category.pathSegments),
+                ("total", ForecastJSON.number(total)),
+                ("income", ForecastJSON.number(try AggregationsArea.roundMoney(income))),
+                ("expense", ForecastJSON.number(try AggregationsArea.roundMoney(expense))),
+                ("transactionCount", .number(Double(transactionCount))),
+            ])
+            if incomePartner != nil || incomeJoint != nil {
+                var owners = WireObject()
+                if let incomeJoint { owners["joint"] = ForecastJSON.number(try AggregationsArea.roundMoney(incomeJoint)) }
+                if let incomePartner { owners["partner"] = ForecastJSON.number(try AggregationsArea.roundMoney(incomePartner)) }
+                json["incomeByOwner"] = .object(owners)
+            }
+            return json
+        }
+    }
 }

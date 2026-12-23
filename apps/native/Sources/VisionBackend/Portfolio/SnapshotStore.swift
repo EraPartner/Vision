@@ -5,108 +5,90 @@ extension SnapshotBuilder {
     /// `BATCH_SIZE`: rows per upsert statement.
     static let batchSize = 500
 
-    /// `SNAPSHOT_DECIMAL_COLUMNS`: NUMERIC(p, s) of each decimal snapshot column; the day
-    /// walk computes plain numbers and each is bound as the text node-postgres sent
-    /// (`String(n)`), stored through `vision_numeric`, which rounds half away from zero as
-    /// the PostgreSQL assignment cast did (ADR-263).
-    static let decimalColumns: [String: (precision: Int, scale: Int)] = [
-        "invested": (18, 6),
-        "value": (18, 6),
-        "stocks_etfs_value": (18, 6),
-        "crypto_value": (18, 6),
-        "metals_value": (18, 6),
-        "cash_value": (18, 6),
-        "gain_loss": (18, 6),
-        "return_pct": (10, 4),
-        "inflation_adjusted_value": (18, 6),
-        "stocks_etfs_invested": (18, 6),
-        "crypto_invested": (18, 6),
-        "metals_invested": (18, 6),
-        "value_fx_neutral": (18, 2),
+    /// `SNAPSHOT_DECIMAL_COLUMNS`: each decimal snapshot column with its NUMERIC(p, s). The day walk
+    /// computes plain numbers; each is stored as the text `vision_numeric` makes of it, which
+    /// rounds half away from zero as the PostgreSQL assignment cast did (ADR-263).
+    private static let decimalColumns: [(name: String, precision: Int, scale: Int, value: @Sendable (Row) -> Double)] = [
+        ("invested", 18, 6, { $0.invested }),
+        ("value", 18, 6, { $0.value }),
+        ("stocks_etfs_value", 18, 6, { $0.stocksEtfsValue }),
+        ("crypto_value", 18, 6, { $0.cryptoValue }),
+        ("metals_value", 18, 6, { $0.metalsValue }),
+        ("cash_value", 18, 6, { $0.cashValue }),
+        ("gain_loss", 18, 6, { $0.gainLoss }),
+        ("return_pct", 10, 4, { $0.returnPct }),
+        ("inflation_adjusted_value", 18, 6, { $0.inflationAdjustedValue }),
+        ("stocks_etfs_invested", 18, 6, { $0.stocksEtfsInvested }),
+        ("crypto_invested", 18, 6, { $0.cryptoInvested }),
+        ("metals_invested", 18, 6, { $0.metalsInvested }),
+        ("value_fx_neutral", 18, 2, { $0.valueFxNeutral }),
     ]
 
-    /// `computeAndStoreSnapshots`: recompute all daily snapshots and persist them — the
-    /// atomic replace (the delete and the batched upserts) in one transaction, so concurrent
-    /// readers (e.g. /api/info/net-worth during startup warmup) see either fully-old or
-    /// fully-new state. The answer is the computed rows.
+    /// `computeAndStoreSnapshots`: recompute all daily snapshots and persist them in one
+    /// transaction, so concurrent readers (e.g. /api/info/net-worth during startup warmup) see
+    /// either fully-old or fully-new state. The answer is the computed rows.
+    ///
+    /// Only the days whose stored values differ are written: at launch that is normally today's.
+    /// Without a change nothing is written, and the answers cached under the write stamp stay.
     public static func computeAndStoreSnapshots(
         _ targetCurrency: String = "EUR", database: BackendDatabase  // lint:allow raw-currency the target currency the service's parameter names
     ) async throws -> [Row] {
         try await database.run { session in
             let snapshots = try computeDailySnapshots(targetCurrency, session)
-            guard !snapshots.isEmpty else { return [] }
+            guard let first = snapshots.first?.snapshotDate, let last = snapshots.last?.snapshotDate else { return [] }
 
             let includeFxNeutral = hasFxNeutralColumn(session)
-            var columns = [
-                "snapshot_date", "invested", "value", "stocks_etfs_value", "crypto_value",
-                "metals_value", "cash_value", "gain_loss", "return_pct", "currency",
-                "inflation_adjusted_value", "stocks_etfs_invested", "crypto_invested",
-                "metals_invested",
-            ]
-            if includeFxNeutral { columns.append("value_fx_neutral") }
+            let columns = decimalColumns.filter { includeFxNeutral || $0.name != "value_fx_neutral" }
+            let names = columns.map(\.name).joined(separator: ", ")
 
-            /// The statement cells of one row, in `columns` order: `snapshot_date`, then each
-            /// decimal column (or plain one when the column is not decimal) and `currency`.
-            func cells(_ snap: Row) -> (cells: [String], arguments: [SQLValue]) {
-                var cells: [String] = []
-                var arguments: [SQLValue] = []
-                cells.append("?")
-                arguments.append(.text(snap.snapshotDate))
-                var numericIndex = 0
-                let numeric: [Double] = [
-                    snap.invested, snap.value, snap.stocksEtfsValue, snap.cryptoValue,
-                    snap.metalsValue, snap.cashValue, snap.gainLoss, snap.returnPct,
-                    snap.inflationAdjustedValue, snap.stocksEtfsInvested, snap.cryptoInvested,
-                    snap.metalsInvested, snap.valueFxNeutral,
-                ]
-                for column in columns {
-                    guard column != "snapshot_date" else { continue }
-                    guard column != "currency" else {
-                        // In the column list's own position, not after the decimals.
-                        cells.append("?")
-                        arguments.append(.text(targetCurrency))
-                        continue
-                    }
-                    let value = numeric[numericIndex]
-                    numericIndex += 1
-                    if let typmod = decimalColumns[column] {
-                        cells.append("vision_numeric(?, \(typmod.precision), \(typmod.scale))")
-                    } else {
-                        cells.append("?")
-                    }
-                    arguments.append(.text(SQLArguments.wireText(value)))
+            var stored: [String: [SQLValue]] = [:]
+            var hasOtherDays = false
+            try session.scan(
+                "SELECT snapshot_date, \(names) FROM portfolio_performance_snapshots WHERE currency = ?",
+                [.text(targetCurrency)]
+            ) { values in
+                guard case .text(let day) = values[0], day >= first, day <= last else {
+                    hasOtherDays = true
+                    return true
                 }
-                return (cells, arguments)
+                stored[day] = Array(values.dropFirst())
+                return true
             }
+            var changed: [SQLValue] = []
+            var changedDays = 0
+            for snapshot in snapshots {
+                let values = try columns.map { column -> SQLValue in
+                    let exact = try ExactDecimal.parse(SQLArguments.wireText(column.value(snapshot)))
+                    return .text(try exact.coerced(precision: column.precision, scale: column.scale).description)
+                }
+                guard stored[snapshot.snapshotDate] != values else { continue }
+                changed += [.text(snapshot.snapshotDate), .text(targetCurrency)] + values
+                changedDays += 1
+            }
+            guard changedDays > 0 || hasOtherDays else { return snapshots }
 
+            let rowCells = "(" + String(repeating: "?, ", count: columns.count + 2) + "NOW())"
+            let width = columns.count + 2
+            let updates = columns.map { "\($0.name) = EXCLUDED.\($0.name)" } + ["computed_at = NOW()"]
             try session.transaction {
-                _ = try session.write(
-                    "DELETE FROM portfolio_performance_snapshots WHERE currency = ?",
-                    [.text(targetCurrency)])
-
-                var start = 0
-                while start < snapshots.count {
-                    let batch = snapshots[start..<min(start + batchSize, snapshots.count)]
-                    var rowCells: [String] = []
-                    var arguments: [SQLValue] = []
-                    for snap in batch {
-                        let row = cells(snap)
-                        rowCells.append("(\(row.cells.joined(separator: ", ")), NOW())")
-                        arguments.append(contentsOf: row.arguments)
-                    }
-                    let updateSet = columns
-                        .filter { $0 != "snapshot_date" && $0 != "currency" }
-                        .map { "\($0) = EXCLUDED.\($0)" }
-                        + ["computed_at = NOW()"]
+                if hasOtherDays {
+                    _ = try session.write(
+                        """
+                        DELETE FROM portfolio_performance_snapshots
+                        WHERE currency = ? AND NOT (snapshot_date BETWEEN ? AND ?)
+                        """,
+                        [.text(targetCurrency), .text(first), .text(last)])
+                }
+                for start in stride(from: 0, to: changedDays, by: batchSize) {
+                    let end = min(start + batchSize, changedDays)
                     _ = try session.write(
                         """
                         INSERT INTO portfolio_performance_snapshots \
-                        (\(columns.joined(separator: ", ")), computed_at) \
-                        VALUES \(rowCells.joined(separator: ", ")) \
-                        ON CONFLICT (snapshot_date, currency) DO UPDATE SET \(updateSet.joined(separator: ", "))
+                        (snapshot_date, currency, \(names), computed_at) \
+                        VALUES \([String](repeating: rowCells, count: end - start).joined(separator: ", ")) \
+                        ON CONFLICT (snapshot_date, currency) DO UPDATE SET \(updates.joined(separator: ", "))
                         """,
-                        arguments)
-                    start += batchSize
+                        Array(changed[(start * width)..<(end * width)]))
                 }
             }
             return snapshots
@@ -426,6 +408,7 @@ extension SnapshotBuilder {
 
     /// The days-from-epoch number of a 'YYYY-MM-DD' day (Howard Hinnant's algorithm).
     static func dayNumber(_ ymd: String) -> Int {
+        if let day = try? CalendarDays.epochDay(ymd) { return day }
         let parts = ymd.split(separator: "-", omittingEmptySubsequences: false).map {
             Int($0) ?? 0
         }
@@ -442,16 +425,7 @@ extension SnapshotBuilder {
 
     /// The 'YYYY-MM-DD' day of a days-from-epoch number.
     static func civilDay(_ dayNumber: Int) -> String {
-        let z = dayNumber + 719_468
-        let era = (z >= 0 ? z : z - 146_096) / 146_097
-        let doe = z - era * 146_097
-        let yoe = (doe - doe / 1460 + doe / 36_524 - doe / 146_096) / 365
-        let year = yoe + era * 400
-        let doy = doe - (365 * yoe + yoe / 4 - yoe / 100)
-        let mp = (5 * doy + 2) / 153
-        let dayOfMonth = doy - (153 * mp + 2) / 5 + 1
-        let month = mp < 10 ? mp + 3 : mp - 9
-        return String(format: "%04d-%02d-%02d", month <= 2 ? year + 1 : year, month, dayOfMonth)
+        FormulaSemantics.CalendarDay(dayNumber: dayNumber).isoPrefix
     }
 
     /// A stable sort over the enumerated elements: equal keys keep their input order, as

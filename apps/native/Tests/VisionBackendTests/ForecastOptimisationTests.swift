@@ -33,6 +33,39 @@ struct ForecastOptimisationTests {
         #expect(!BelgianHolidays.contains(""))
     }
 
+    /// The percentiles read the same values from a partly ordered list as from a sorted one.
+    @Test func partialOrderingPlacesTheValuesPercentilesRead() {
+        let percentiles: [Double] = [0, 5, 10, 25, 50, 75, 90, 95, 100]
+        for count in [1, 2, 15, 16, 17, 100, 1000] {
+            let spread = (0..<count).map { Double(($0 * 7919) % 1009) - 500 }
+            for values in [spread, spread.sorted(), spread.sorted(by: >), spread.map { ($0 / 100).rounded() }] {
+                for asked in [percentiles, [50], [5, 95], []] {
+                    var partial = values
+                    partial.place(ranks: ForecastCalendar.quantileRanks(asked, count: count))
+                    let sorted = values.sorted()
+                    #expect(
+                        asked.map { ForecastCalendar.quantile(partial, $0) }
+                            == asked.map { ForecastCalendar.quantile(sorted, $0) })
+                    #expect(partial.sorted() == sorted)
+                }
+            }
+        }
+    }
+
+    @Test func densifyFillsGapsAndKeepsADenseHistory() throws {
+        let dense = try Self.history(40)
+        #expect(try ForecastCalendar.densify(dense) == dense)
+        #expect(try ForecastCalendar.densify(dense, through: dense[39].date) == dense)
+        var filled = dense
+        filled[3] = DailyNet(date: dense[3].date, net: 0)
+        let gap = Array((dense[..<3] + dense[4...]).reversed())
+        #expect(try ForecastCalendar.densify(gap) == filled)
+        let longer = try ForecastCalendar.densify(dense, through: Self.day(41))
+        #expect(longer == dense + [DailyNet(date: try Self.day(40), net: 0), DailyNet(date: try Self.day(41), net: 0)])
+        #expect(try ForecastCalendar.densify(dense, through: Self.day(10)) == Array(dense[...10]))
+        #expect(try ForecastCalendar.densify([]).isEmpty)
+    }
+
     /// Consolidated-95 #26: a missing date counts as zero and a repeated date keeps its first value.
     @Test func theEnsembleReadsIrregularSeriesByDate() {
         let dates = ["2025-01-01", "2025-01-02", "2025-01-03"]

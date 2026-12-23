@@ -6,7 +6,7 @@ import VisionNativeCore
 /// so a request decodes to what the recorded corpus sent. Its text (`jsonText`) is the
 /// contract's byte form, which matters where the text is stored or compared (settings
 /// baselines are compared as stored JSON text).
-public indirect enum WireValue: Equatable, Sendable {
+public enum WireValue: Equatable, Sendable {
     case null
     case bool(Bool)
     case number(Double)
@@ -20,60 +20,87 @@ public indirect enum WireValue: Equatable, Sendable {
 /// A wire object's properties in the contract's order: array-index keys ascending, then the
 /// other keys in insertion order. Setting an existing key keeps its position.
 public struct WireObject: Equatable, Sendable {
-    private var insertion: [String] = []
-    private var storage: [String: WireValue] = [:]
+    /// In insertion order.
+    private var properties: [(String, WireValue)] = []
+    /// Each key's place in `properties`, kept only above `scanLimit`: comparing a few short keys
+    /// costs less than hashing one.
+    private var places: [String: Int] = [:]
+    private static let scanLimit = 12
 
     public init() {}
 
     public init(_ pairs: [(String, WireValue)]) {
+        properties.reserveCapacity(pairs.count)
         for (key, value) in pairs { self[key] = value }
     }
 
+    private func place(_ key: String) -> Int? {
+        properties.count > Self.scanLimit ? places[key] : properties.firstIndex { $0.0 == key }
+    }
+
+    private mutating func indexPlaces() {
+        places = [:]
+        guard properties.count > Self.scanLimit else { return }
+        for (place, property) in properties.enumerated() { places[property.0] = place }
+    }
+
     public subscript(key: String) -> WireValue? {
-        get { storage[key] }
+        get { place(key).map { properties[$0].1 } }
         set {
-            if let newValue {
-                if storage.updateValue(newValue, forKey: key) == nil { insertion.append(key) }
-            } else if storage.removeValue(forKey: key) != nil {
-                insertion.removeAll { $0 == key }
+            switch (place(key), newValue) {
+            case (let place?, let value?): properties[place].1 = value
+            case (nil, let value?):
+                properties.append((key, value))
+                if places.isEmpty { indexPlaces() } else { places[key] = properties.count - 1 }
+            case (let place?, nil):
+                properties.remove(at: place)
+                indexPlaces()
+            case (nil, nil): break
             }
         }
     }
 
-    public var isEmpty: Bool { storage.isEmpty }
-    public var count: Int { storage.count }
+    public var isEmpty: Bool { properties.isEmpty }
+    public var count: Int { properties.count }
 
-    public func has(_ key: String) -> Bool { storage[key] != nil }
+    public func has(_ key: String) -> Bool { place(key) != nil }
 
     /// `Object.keys`: array indexes (canonical integers below 2^32 − 1) ascending, then the rest.
-    public var keys: [String] {
-        let indexes = insertion.compactMap { key in Self.arrayIndex(key).map { (key, $0) } }
-        guard !indexes.isEmpty else { return insertion }
-        let rest = insertion.filter { Self.arrayIndex($0) == nil }
-        return indexes.sorted { $0.1 < $1.1 }.map(\.0) + rest
-    }
+    public var keys: [String] { entries.map(\.0) }
 
     /// `Object.entries`.
-    public var entries: [(String, WireValue)] { keys.map { ($0, storage[$0] ?? .null) } }
+    public var entries: [(String, WireValue)] {
+        guard properties.contains(where: { Self.arrayIndex($0.0) != nil }) else { return properties }
+        let indexes = properties.compactMap { property in Self.arrayIndex(property.0).map { (property, $0) } }
+        return indexes.sorted { $0.1 < $1.1 }.map(\.0) + properties.filter { Self.arrayIndex($0.0) == nil }
+    }
 
     static func arrayIndex(_ key: String) -> UInt64? {
-        guard let first = key.utf8.first, key.utf8.count <= 10, key.utf8.allSatisfy({ $0 >= 48 && $0 <= 57 }) else {
-            return nil
-        }
+        guard let first = key.utf8.first, (48...57).contains(first), key.utf8.count <= 10,
+            key.utf8.allSatisfy({ $0 >= 48 && $0 <= 57 })
+        else { return nil }
         if first == 48, key.utf8.count > 1 { return nil }
         guard let value = UInt64(key), value < 4_294_967_295 else { return nil }
         return value
     }
 
     public static func == (lhs: WireObject, rhs: WireObject) -> Bool {
-        lhs.storage == rhs.storage && lhs.keys == rhs.keys
+        lhs.count == rhs.count && lhs.entries.elementsEqual(rhs.entries) { $0.0 == $1.0 && $0.1 == $1.1 }
     }
 
     /// The size of `JSON.stringify(object)` in UTF-8.
     var jsonByteCount: Int {
-        storage.reduce(2 + max(0, storage.count - 1)) { count, property in
-            count + WireValue.quotedByteCount(property.key) + 1 + property.value.jsonByteCount
+        properties.reduce(2 + max(0, properties.count - 1)) { count, property in
+            count + WireValue.quotedByteCount(property.0) + 1 + property.1.jsonByteCount
         }
+    }
+
+    /// The properties for the envelope's writer.
+    var envelopeFields: [String: JSONValue] {
+        var fields: [String: JSONValue] = [:]
+        fields.reserveCapacity(properties.count)
+        for (key, value) in properties { fields[key] = value.envelopeValue }
+        return fields
     }
 }
 
@@ -331,7 +358,7 @@ private struct JSONTextParser {
             case 48...57: digit = UInt32(byte - 48)
             case 65...70: digit = UInt32(byte - 55)
             case 97...102: digit = UInt32(byte - 87)
-            default: return nil
+            default: return nil  // lint:allow switch-default any other byte or number, not an enum
             }
             value = value * 16 + digit
             index += 1
@@ -460,7 +487,49 @@ private struct JSONTextParser {
 /// radix prefixes, `Infinity`, an empty text reading 0 and anything else not-a-number) and the
 /// fixed-decimal and significant-digit forms in `NumberText.swift`.
 enum NumberText {
+    /// The powers of ten that are doubles exactly.
+    private static let exactPowers: [Double] = [
+        1, 1e1, 1e2, 1e3, 1e4, 1e5, 1e6, 1e7, 1e8, 1e9, 1e10, 1e11, 1e12, 1e13, 1e14, 1e15,
+    ]
+
+    /// `fromString` of the number's own text, without writing the text for the amounts in use.
+    static func fromDecimal(_ value: ExactDecimal) -> Double {
+        if value.scale < exactPowers.count, let coefficient = value.coefficient.int64Value,
+            coefficient.magnitude < 1 << 53
+        {
+            return Double(coefficient) / exactPowers[value.scale]
+        }
+        return fromString(value.description)
+    }
+
+    /// The value of plain decimal text: an optional minus, digits, and optionally a point and
+    /// more digits. Nil for anything else, and for more digits than a double holds exactly.
+    private static func plainDecimal(_ text: String) -> Double? {
+        var value: Int64 = 0
+        var digits = 0
+        var fraction = -1  // digits after the point; -1 before it
+        var negative = false
+        for byte in text.utf8 {
+            switch byte {
+            case UInt8(ascii: "0")...UInt8(ascii: "9"):
+                value = value * 10 + Int64(byte - UInt8(ascii: "0"))
+                digits += 1
+                if fraction >= 0 { fraction += 1 }
+                if digits > 15 { return nil }
+            case UInt8(ascii: ".") where fraction < 0 && digits > 0: fraction = 0
+            case UInt8(ascii: "-") where digits == 0 && !negative: negative = true
+            default: return nil
+            }
+        }
+        guard digits > 0 else { return nil }
+        // Both operands are exact doubles, so the one division rounds to the nearest double.
+        let magnitude = fraction > 0 ? Double(value) / exactPowers[fraction] : Double(value)
+        return negative ? -magnitude : magnitude
+    }
+
     static func fromString(_ text: String) -> Double {
+        // The stored amounts, rates and prices: no trimming, no literal to normalise.
+        if let value = plainDecimal(text) { return value }
         let trimmed = TextWhitespace.trim(text)
         if trimmed.isEmpty { return 0 }
         let bytes = Array(trimmed.utf8)
@@ -573,8 +642,7 @@ extension WireValue {
             return .double(value)
         case .string(let text): return .string(text)
         case .array(let items): return .array(items.map(\.envelopeValue))
-        case .object(let object):
-            return .object(Dictionary(uniqueKeysWithValues: object.entries.map { ($0.0, $0.1.envelopeValue) }))
+        case .object(let object): return .object(object.envelopeFields)
         }
     }
 }
@@ -583,7 +651,7 @@ extension WireObject {
     /// `JSON.stringify` of the object.
     var jsonText: String { WireValue.object(self).jsonText }
     /// The object for the envelope's writer.
-    var envelopeValue: JSONValue { WireValue.object(self).envelopeValue }
+    var envelopeValue: JSONValue { .object(envelopeFields) }
 }
 
 extension JSONValue {
