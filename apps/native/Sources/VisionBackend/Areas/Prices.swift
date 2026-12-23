@@ -157,43 +157,18 @@ enum PricesArea {
         }
 
         // One instant for the whole refresh, as the recorder's `setSystemTime` pinned it.
-        let now = try await database.run { session -> (text: String, ms: Int64) in
-            let instant = session.currentInstant()
-            return (try SQLTimestamps.formatInstant(instant), instant.ms)
-        }
-        let nowMs = Double(now.ms)
+        let now = try await database.run { session in session.currentInstant() }
         let detailed = await livePricesDetailed(
-            toRefresh, now: nowMs, service: service, database: database,
+            toRefresh, now: Double(now.ms), service: service, database: database,
             cachedPrices: Dictionary(uniqueKeysWithValues: toRefresh.map { ($0.id, $0.currentPrice ?? 0) }))
 
-        // The collection loop: sources for the whole detailed map, one UPDATE for the live tiers.
         var pricesJSON = WireObject()
         var priceSourcesJSON = WireObject()
-        var rowsJSON = ""
-        for entry in detailed.entries {
-            if entry.price.isNaN { continue }
+        for entry in detailed.entries where !entry.price.isNaN {
             pricesJSON[String(entry.id)] = WireValue.number(entry.price)
             priceSourcesJSON[String(entry.id)] = .string(entry.source)
-            if entry.source != "cached" && entry.source != "historical_fallback" {
-                let row = "{\"id\":\(entry.id),\"current_price\":\(WireValue.string(SQLArguments.wireText(entry.price)).jsonText)"
-                    + ",\"price_updated_at\":\(WireValue.string(now.text).jsonText)}"
-                rowsJSON += (rowsJSON.isEmpty ? "" : ",") + row
-            }
         }
-        var updated = 0
-        if !rowsJSON.isEmpty {
-            let rows = "[\(rowsJSON)]"
-            updated = try await database.run { session in
-                _ = try session.rows(
-                    """
-                    UPDATE investments SET current_price = vision_numeric(u.value ->> 'current_price', 18, 6), \
-                    price_updated_at = vision_ts(u.value ->> 'price_updated_at'), updated_at = now() \
-                    FROM json_each(?) AS u WHERE investments.id = u.value ->> 'id'
-                    """,
-                    [.text(rows)])
-                return Int(try session.row("SELECT changes()")?.int64("changes()") ?? 0)
-            }
-        }
+        let updated = try await storeLivePrices(detailed.entries, at: now, database: database)
         let body = WireObject([
             ("updated", .number(Double(updated))),
             ("total", .number(Double(toRefresh.count))),
@@ -201,6 +176,34 @@ enum PricesArea {
             ("priceSources", .object(priceSourcesJSON)),
         ])
         return HandlerResult(data: WireValue.object(body).envelopeValue)
+    }
+
+    /// Writes the prices a provider just answered to their investments, dated `now`, in one
+    /// UPDATE, and answers how many rows it wrote. A stored price or an old close that stood in
+    /// for a missing answer is not written: it would look fresh.
+    static func storeLivePrices(
+        _ entries: [ResolvedEntry], at now: SQLTimestamps.Instant, database: BackendDatabase
+    ) async throws -> Int {
+        let stamp = try SQLTimestamps.formatInstant(now)
+        let rows = entries.filter { !$0.price.isNaN && !["cached", "historical_fallback"].contains($0.source) }
+            .map { entry in
+                WireValue.object(WireObject([
+                    ("id", .number(Double(entry.id))),
+                    ("current_price", .string(SQLArguments.wireText(entry.price))),
+                    ("price_updated_at", .string(stamp)),
+                ]))
+            }
+        guard !rows.isEmpty else { return 0 }
+        return try await database.run { session in
+            _ = try session.rows(
+                """
+                UPDATE investments SET current_price = vision_numeric(u.value ->> 'current_price', 18, 6), \
+                price_updated_at = vision_ts(u.value ->> 'price_updated_at'), updated_at = now() \
+                FROM json_each(?) AS u WHERE investments.id = u.value ->> 'id'
+                """,
+                [.text(WireValue.array(rows).jsonText)])
+            return Int(try session.row("SELECT changes()")?.int64("changes()") ?? 0)
+        }
     }
 
     // MARK: - fetchLivePricesDetailed
@@ -237,92 +240,35 @@ enum PricesArea {
         cachedPrices: [Int: Double]  // lint:allow raw-id investment ids, as above
     ) async -> Resolved {
         var results = Resolved()
-        var staleBinance: [Investment] = []
-        var staleYahoo: [Investment] = []
-        var staleCustom: [Investment] = []
-        var staleKinesis: [Investment] = []
+        var stale: [String: [Investment]] = [:]
         for investment in investments {
-            let provider = investment.providerOrManual
-            if provider == "manual" { continue }  // lint:allow string-literal-compare the recorded provider name, from the investment column
-
-            let providerKey = provider == "yahoo"  // lint:allow string-literal-compare the recorded provider name, from the investment column
-                ? PriceProviders.yahooSymbol(investment.settings)
-                : (investment.providerID ?? "")
-            if providerKey.isEmpty && provider != "custom" && provider != "kinesis" { continue }
-
-            let cacheKey = provider == "custom" || provider == "kinesis"  // lint:allow string-literal-compare the recorded provider name, from the investment column
-                ? "\(provider):\(investment.id)"
-                : "\(provider):\(providerKey)"
-            if let cached = service.cached(cacheKey, now: now), let cachedPrice = cached.price,
-                PriceHistory.isValid(cachedPrice)
-            {
-                results.set(investment.id, price: cachedPrice, source: cached.source ?? "live")
-                continue
-            }
-            switch provider {
-            case "binance": staleBinance.append(investment)  // lint:allow string-literal-compare the recorded provider name, from the investment column
-            case "yahoo": staleYahoo.append(investment)  // lint:allow string-literal-compare the recorded provider name, from the investment column
-            case "custom": staleCustom.append(investment)  // lint:allow string-literal-compare the recorded provider name, from the investment column
-            case "kinesis": staleKinesis.append(investment)  // lint:allow string-literal-compare the recorded provider name, from the investment column
-            default: break
+            guard let key = cacheKey(investment) else { continue }
+            if let cached = service.cached(key, now: now), let price = cached.price, PriceHistory.isValid(price) {
+                results.set(investment.id, price: price, source: cached.source ?? "live")
+            } else {
+                stale[investment.providerOrManual, default: []].append(investment)
             }
         }
 
-        // The task runners' order: the id-based providers first, then the investment-based
-        // ones. Their task bodies never throw (every failure is caught inside), so each one
-        // records a provider-health success exactly as `runProviderTask` does.
-        if !staleBinance.isEmpty {
-            let quotes = await binanceQuotes(over: staleBinance, service: service)
-            for investment in staleBinance {
-                let pid = binanceID(investment)
-                if let quote = quotes[pid] {
-                    results.set(investment.id, price: quote.price, source: (quote.source ?? .live).rawValue)
-                    service.store(
-                        "binance:\(pid)",
-                        PricesService.Payload(
-                            price: quote.price, points: nil, source: (quote.source ?? .live).rawValue),
-                        now: now)
-                }
+        // The task runners' order: the id-based providers first, then the investment-based ones.
+        let providers: [(name: String, ask: ([Investment]) async -> ProviderAnswer)] = [
+            ("binance", { await binanceQuotes(over: $0, service: service) }),
+            ("yahoo", { await yahooQuotes(over: $0, now: now, service: service) }),
+            ("custom", { await customQuotes(over: $0, service: service) }),
+            ("kinesis", { await kinesisQuotes(over: $0, service: service, database: database) }),
+        ]
+        for provider in providers {
+            guard let bucket = stale[provider.name] else { continue }
+            let answer = await provider.ask(bucket)
+            for investment in bucket {
+                guard let quote = answer.quotes[investment.id], PriceHistory.isValid(quote.price),
+                    let key = cacheKey(investment)
+                else { continue }
+                let source = (quote.source ?? .live).rawValue
+                results.set(investment.id, price: quote.price, source: source)
+                service.store(key, PricesService.Payload(price: quote.price, points: nil, source: source), now: now)
             }
-            await recordHealth(database, "binance", succeeded: true, message: "")
-        }
-        if !staleYahoo.isEmpty {
-            let quotes = await yahooQuotes(over: staleYahoo, now: now, service: service)
-            for investment in staleYahoo {
-                let pid = PriceProviders.yahooSymbol(investment.settings)
-                if let quote = quotes[pid] {
-                    results.set(investment.id, price: quote.price, source: (quote.source ?? .live).rawValue)
-                    service.store(
-                        "yahoo:\(pid)",
-                        PricesService.Payload(
-                            price: quote.price, points: nil, source: (quote.source ?? .live).rawValue),
-                        now: now)
-                }
-            }
-            await recordHealth(database, "yahoo", succeeded: true, message: "")
-        }
-        if !staleCustom.isEmpty {
-            let quotes = await customQuotes(over: staleCustom, service: service)
-            for investment in staleCustom {
-                if let price = quotes[investment.id], PriceHistory.isValid(price) {
-                    results.set(investment.id, price: price, source: "live")
-                    service.store(
-                        "custom:\(investment.id)",
-                        PricesService.Payload(price: price, points: nil, source: "live"), now: now)
-                }
-            }
-        }
-        if !staleKinesis.isEmpty {
-            let quotes = await kinesisQuotes(over: staleKinesis, service: service, database: database)
-            for investment in staleKinesis {
-                if let quote = quotes[investment.id], PriceHistory.isValid(quote.price) {
-                    results.set(investment.id, price: quote.price, source: "live")
-                    service.store(
-                        "kinesis:\(investment.id)",
-                        PricesService.Payload(price: quote.price, points: nil, source: "live"), now: now)
-                }
-            }
-            await recordHealth(database, "kinesis", succeeded: true, message: "")
+            await ProviderHealth.record(provider.name, failure: answer.failure, in: database)
         }
 
         // The stored-price tier, then the offline fallback.
@@ -348,105 +294,94 @@ enum PricesArea {
         return results
     }
 
-    /// `runProviderTask`'s `recordProviderSuccess` (kind `price`); a failed write, like a
-    /// failed fetch, is only logged there.
-    static func recordHealth(
-        _ database: BackendDatabase, _ provider: String, succeeded: Bool, message: String
-    ) async {
-        _ = try? await database.run { session in
-            try recordProviderHealth(session, provider, succeeded: succeeded, message: message)
-        }
-    }
-
-    /// `recordSuccess` / `recordError` of `providerHealthService` for a price provider; the
-    /// registry knows no `custom` provider, so that task records nothing.
-    static func recordProviderHealth(
-        _ session: BackendSession, _ provider: String, succeeded: Bool, message: String
-    ) throws {
-        guard provider == "binance" || provider == "yahoo" || provider == "kinesis" else { return }  // lint:allow string-literal-compare the recorded provider name, from the investment column
-        if succeeded {
-            try session.rows(
-                """
-                INSERT INTO provider_health (provider, kind, last_success_at, consecutive_failures, updated_at) \
-                VALUES (?, 'price', now(), 0, now()) ON CONFLICT (provider) DO UPDATE SET \
-                last_success_at = now(), consecutive_failures = 0, updated_at = now()
-                """, [.text(provider)])
-        } else {
-            try session.rows(
-                """
-                INSERT INTO provider_health (provider, kind, last_error_at, last_error, \
-                consecutive_failures, updated_at) VALUES (?, 'price', now(), ?, 1, now()) \
-                ON CONFLICT (provider) DO UPDATE SET last_error_at = now(), last_error = ?, \
-                consecutive_failures = provider_health.consecutive_failures + 1, updated_at = now()
-                """, [.text(provider), .text(message), .text(message)])
-        }
-    }
-
     // MARK: - The live strategies (`PROVIDERS`)
+
+    /// The key of an investment's live quote in the memory cache: one per symbol where holdings can
+    /// share it, else one per investment. Nil for a holding no provider can price.
+    static func cacheKey(_ investment: Investment) -> String? {
+        let symbol: String
+        switch investment.providerOrManual {
+        case "binance": symbol = binanceID(investment)  // lint:allow string-literal-compare the recorded provider name, from the investment column
+        case "yahoo": symbol = PriceProviders.yahooSymbol(investment.settings)  // lint:allow string-literal-compare the recorded provider name, from the investment column
+        case "custom", "kinesis": symbol = String(investment.id)  // lint:allow string-literal-compare the recorded provider name, from the investment column
+        default: return nil  // lint:allow switch-default manual holdings and unknown providers have no live price
+        }
+        return symbol.isEmpty ? nil : "\(investment.providerOrManual):\(symbol)"
+    }
+
+    /// One provider's answer for the holdings it was asked about, by investment id.
+    struct ProviderAnswer: Sendable {
+        var quotes: [Int: PriceProviders.Quote] = [:]  // lint:allow raw-id investment ids, as above
+        /// Why nothing came back, nil when the provider answered.
+        var failure: (any Error)?
+    }
 
     /// The raw Binance id of an investment, uppercased (`(inv.price_provider_id || "").toUpperCase()`).
     static func binanceID(_ investment: Investment) -> String {
         UnicodeCase.uppercased(investment.providerID ?? "")
     }
 
-    /// `PROVIDERS.binance` over one bucket: the batched `/ticker/price` answer. Its internal
-    /// catch answers an empty map, so a fetch failure never surfaces to the task runner.
-    static func binanceQuotes(
-        over bucket: [Investment], service: PricesService
-    ) async -> [String: PriceProviders.Quote] {
-        var ids: [String?] = []
-        for investment in bucket {
-            let symbol = binanceID(investment)
-            if !symbol.isEmpty && !ids.contains(where: { $0 == symbol }) { ids.append(symbol) }
+    /// `PROVIDERS.binance` over one bucket: the batched `/ticker/price` answer.
+    static func binanceQuotes(over bucket: [Investment], service: PricesService) async -> ProviderAnswer {
+        do {
+            let response = try await service.fetcher.fetched(
+                "\(binanceBase)/api/v3/ticker/price", timeout: timeouts.binance)
+            let quotes = PriceProviders.binanceQuotes(try payload(response), ids: bucket.map(binanceID))
+            return bySymbol(Dictionary(quotes.map { ($0.symbol, $0.quote) }) { $1 }, bucket, binanceID)
+        } catch {
+            return ProviderAnswer(failure: error)
         }
-        guard !ids.isEmpty,
-            let url = URL(string: "\(binanceBase)/api/v3/ticker/price"),
-            let response = try? await service.fetcher.get(url, timeout: timeouts.binance),
-            response.ok,
-            let payload = WireValue.parse(response.body)
-        else { return [:] }
-        var quotes: [String: PriceProviders.Quote] = [:]
-        for (symbol, quote) in PriceProviders.binanceQuotes(payload, ids: ids) {
-            quotes[symbol] = quote
-        }
-        return quotes
     }
 
-    /// `PROVIDERS.yahoo` over one bucket: the batched quote (a failure only logs) and the
-    /// per-symbol chart fallback every unresolved symbol gets.
-    static func yahooQuotes(
-        over bucket: [Investment], now: Double, service: PricesService
-    ) async -> [String: PriceProviders.Quote] {
-        var ids: [String?] = []
-        for investment in bucket {
-            let symbol = PriceProviders.yahooSymbol(investment.settings)
-            if !symbol.isEmpty && !ids.contains(symbol) { ids.append(symbol) }
-        }
-        guard !ids.isEmpty else { return [:] }
+    /// `PROVIDERS.yahoo` over one bucket: the batched quote and the per-symbol chart fallback every
+    /// unresolved symbol gets.
+    static func yahooQuotes(over bucket: [Investment], now: Double, service: PricesService) async -> ProviderAnswer {
+        func symbol(_ investment: Investment) -> String { PriceProviders.yahooSymbol(investment.settings) }
+        var symbols: [String] = []
+        for investment in bucket where !symbols.contains(symbol(investment)) { symbols.append(symbol(investment)) }
 
         var quotes: [String: PriceProviders.Quote] = [:]
-        var resolved: Set<String> = []
-        let batch = try? await service.yahoo.quote(symbols: ids.compactMap { $0 }, nowMs: now)
-        for (symbol, quote) in PriceProviders.yahooQuotes(batch, ids: ids).quotes {
-            quotes[symbol] = quote
-            resolved.insert(symbol)
+        var failure: (any Error)?
+        do {
+            let batch = try await service.yahoo.quote(symbols: symbols, nowMs: now)
+            for (symbol, quote) in PriceProviders.yahooQuotes(batch, ids: symbols).quotes { quotes[symbol] = quote }
+        } catch {
+            failure = error
         }
-        let unresolved = ids.compactMap({ $0 }).filter { !resolved.contains($0) }
-        let closes = await forEachConcurrent(unresolved) { symbol -> Found<String, PriceProviders.Quote>? in
+        let closes = await forEachConcurrent(symbols.filter { quotes[$0] == nil }) {
+            symbol -> Found<String, PriceProviders.Quote>? in
             let payload = try? await service.yahoo.chart(
                 symbol: symbol, period1Ms: now - 5 * PriceHistory.dayMs, period2Ms: nil, nowMs: now)
             guard let close = PriceProviders.yahooLatestClose(payload), PriceHistory.isValid(close) else { return nil }
             return Found(key: symbol, value: PriceProviders.Quote(price: close, currency: "USD", source: .close))
         }
         for close in closes { quotes[close.key] = close.value }
-        return quotes
+        var answer = bySymbol(quotes, bucket, symbol)
+        // The chart answers where the crumb-guarded quote does not: Yahoo itself is reachable then.
+        if closes.isEmpty { answer.failure = failure }
+        return answer
+    }
+
+    /// The quotes of `bucket` out of a provider's answer by symbol.
+    private static func bySymbol(
+        _ quotes: [String: PriceProviders.Quote], _ bucket: [Investment], _ symbol: (Investment) -> String
+    ) -> ProviderAnswer {
+        var answer = ProviderAnswer()
+        for investment in bucket { answer.quotes[investment.id] = quotes[symbol(investment)] }
+        return answer
+    }
+
+    /// The JSON of a 2xx answer.
+    private static func payload(_ response: ProviderResponse) throws -> WireValue {
+        guard response.ok else { throw YahooError("HTTP \(response.status)") }
+        guard let payload = WireValue.parse(response.body) else { throw YahooError("JSON parse error") }
+        return payload
     }
 
     /// `PROVIDERS.custom` over one bucket: the SSRF-guarded latest fetch with its history
-    /// fallbacks, keyed by investment id. Every failure is swallowed to the registry's log.
-    static func customQuotes(over bucket: [Investment], service: PricesService) async -> [Int: Double] {
-        var prices: [Int: Double] = [:]  // lint:allow raw-id investment ids, as above
-        let found = await forEachConcurrent(bucket) { investment -> Found<Int, Double>? in  // lint:allow raw-id as above
+    /// fallbacks. The address is the user's own, so nobody's health depends on it.
+    static func customQuotes(over bucket: [Investment], service: PricesService) async -> ProviderAnswer {
+        let found = await forEachConcurrent(bucket) { investment -> Found<Int, Double>? in  // lint:allow raw-id investment ids, as above
             let latest = PriceProviders.customLatest(investment.settings)
             let history = PriceProviders.customHistory(investment.settings)
             var price: Double?
@@ -476,31 +411,35 @@ enum PricesArea {
             guard let price, PriceHistory.isValid(price) else { return nil }
             return Found(key: investment.id, value: price)
         }
-        for entry in found { prices[entry.key] = entry.value }
-        return prices
+        var answer = ProviderAnswer()
+        for entry in found { answer.quotes[entry.key] = PriceProviders.Quote(price: entry.value, source: .live) }
+        return answer
     }
 
     /// `PROVIDERS.kinesis` over one bucket: the trendline answer, converted at the latest
     /// stored rate when a EUR symbol was remapped to its USD one.
     static func kinesisQuotes(
         over bucket: [Investment], service: PricesService, database: BackendDatabase
-    ) async -> [Int: PriceProviders.Quote] {  // lint:allow raw-id investment ids, as above
-        var prices: [Int: PriceProviders.Quote] = [:]  // lint:allow raw-id as above
-        let found = await forEachConcurrent(bucket) { investment -> Found<Int, PriceProviders.Quote>? in  // lint:allow raw-id as above
+    ) async -> ProviderAnswer {
+        typealias Turn = (id: Int, quote: PriceProviders.Quote?, failure: (any Error)?)  // lint:allow raw-id investment ids, as above
+        let turns = await forEachConcurrent(bucket) { investment -> Turn? in
             let config = PriceProviders.kinesis(
                 investment.settings,
                 defaultTimeframe: kinesisDefaultTimeframe, defaultFromDate: kinesisDefaultFromDate)
-            guard !config.symbol.isEmpty,
-                let url = URL(
-                    string: "\(kinesisBase)?symbolIds=\(requestEncoded(config.symbol))&timeFrame=\(SQLArguments.wireText(config.timeframe))&fromDate=\(config.fromDate)")
-            else { return nil }
-            guard let response = try? await service.fetcher.get(url, timeout: timeouts.kinesis),
-                response.ok,
-                let payload = WireValue.parse(response.body)
-            else { return nil }
-            guard let usdPrice = PriceProviders.kinesisLatest(payload, symbol: config.symbol),
+            guard !config.symbol.isEmpty else { return nil }
+            let answered: WireValue
+            do {
+                answered = try payload(
+                    try await service.fetcher.fetched(
+                        "\(kinesisBase)?symbolIds=\(requestEncoded(config.symbol))"
+                            + "&timeFrame=\(SQLArguments.wireText(config.timeframe))&fromDate=\(config.fromDate)",
+                        timeout: timeouts.kinesis))
+            } catch {
+                return (investment.id, nil, error)
+            }
+            guard let usdPrice = PriceProviders.kinesisLatest(answered, symbol: config.symbol),
                 PriceHistory.isValid(usdPrice)
-            else { return nil }
+            else { return (investment.id, nil, nil) }
 
             let currency = AccountsArea.storedCurrencyCode(investment.currency)
             var price = usdPrice
@@ -510,14 +449,18 @@ enum PricesArea {
                     try AccountsArea.latestRatesToEur(session)
                 }) ?? [:]
                 // The quote itself converts; without a stored rate it is skipped, never stored 1:1.
-                guard let converted = latestConvert(usdPrice, "USD", currency, rates) else { return nil }
+                guard let converted = latestConvert(usdPrice, "USD", currency, rates) else {
+                    return (investment.id, nil, nil)
+                }
                 price = converted
             }
-            guard PriceHistory.isValid(price) else { return nil }
-            return Found(key: investment.id, value: PriceProviders.Quote(price: price, currency: currency, source: .live))
+            return (investment.id, PriceProviders.Quote(price: price, currency: currency, source: .live), nil)
         }
-        for entry in found { prices[entry.key] = entry.value }
-        return prices
+        var answer = ProviderAnswer()
+        for turn in turns { answer.quotes[turn.id] = turn.quote }
+        // One answered request shows that Kinesis is there.
+        if turns.allSatisfy({ $0.failure != nil }) { answer.failure = turns.first?.failure }
+        return answer
     }
 
     /// One provider answer, keyed by the investment id or symbol it prices.

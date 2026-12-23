@@ -41,15 +41,6 @@ public enum RuntimeConstants {
         "PATH", "HOME", "USER", "LOGNAME", "TMPDIR", "TEMP", "TMP", "TERM", "LANG", "LC_ALL", "LC_CTYPE", "TZ",
         "HTTP_PROXY", "HTTPS_PROXY", "NO_PROXY",
     ]
-    /// `process.platform` and `process.arch` as the payload metadata records them.
-    public static let payloadPlatform = "darwin"
-    public static var payloadArchitecture: String {
-        #if arch(arm64)
-            return "arm64"
-        #else
-            return "x64"
-        #endif
-    }
 }
 
 /// Vision Native's own identity (ADR-204). It never shares a data directory or runtime id

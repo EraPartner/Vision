@@ -3,11 +3,12 @@ public import VisionNativeCore
 
 /// An error the TypeScript backend raises as an `AppError` subclass
 /// (`middleware/errorHandler.ts`): its status, code and message reach the client.
-public struct BackendHTTPError: Error, Equatable, Sendable {
+public struct BackendHTTPError: Error, Equatable, Sendable, ProviderFailure {
     public let status: Int
     public let code: String
     public let message: String
     public let details: JSONValue?
+    public var failureMessage: String { message }
 
     public init(status: Int, code: String, message: String, details: JSONValue? = nil) {
         self.status = status

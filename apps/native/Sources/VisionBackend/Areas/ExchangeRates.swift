@@ -127,9 +127,11 @@ enum ExchangeRatesArea {
         async let erApi = fetchErApi(fetcher)
         let (ecbRates, erApiRates) = await (ecb, erApi)
         let stored = try? await database.run { session -> Bool in
-            recordProvider(session, "ecb", succeeded: ecbRates != nil, error: "ECB fetch returned no rates")
-            recordProvider(
-                session, "open.er-api", succeeded: erApiRates != nil, error: "open.er-api fetch returned no rates")
+            // A record that cannot be written does not cost the rates.
+            try? ProviderHealth.record(
+                session, "ecb", failure: ecbRates == nil ? "ECB fetch returned no rates" : nil)
+            try? ProviderHealth.record(
+                session, "open.er-api", failure: erApiRates == nil ? "open.er-api fetch returned no rates" : nil)
             guard ecbRates != nil || erApiRates != nil else { return false }
             var fresh = erApiRates ?? WireObject()
             for (currency, rate) in ecbRates?.entries ?? [] { fresh[currency] = rate }
@@ -233,27 +235,6 @@ enum ExchangeRatesArea {
             }
         }
         return stored != nil
-    }
-
-    /// `providerHealthService.recordSuccess` / `recordError` for an FX provider; a failed
-    /// write is only logged.
-    static func recordProvider(_ session: BackendSession, _ provider: String, succeeded: Bool, error: String) {
-        if succeeded {
-            _ = try? session.rows(
-                """
-                INSERT INTO provider_health (provider, kind, last_success_at, consecutive_failures, updated_at) \
-                VALUES (?, 'fx', now(), 0, now()) ON CONFLICT (provider) DO UPDATE SET \
-                last_success_at = now(), consecutive_failures = 0, updated_at = now()
-                """, [.text(provider)])
-        } else {
-            _ = try? session.rows(
-                """
-                INSERT INTO provider_health (provider, kind, last_error_at, last_error, consecutive_failures, \
-                updated_at) VALUES (?, 'fx', now(), ?, 1, now()) ON CONFLICT (provider) DO UPDATE SET \
-                last_error_at = now(), last_error = ?, \
-                consecutive_failures = provider_health.consecutive_failures + 1, updated_at = now()
-                """, [.text(provider), .text(error), .text(error)])
-        }
     }
 }
 

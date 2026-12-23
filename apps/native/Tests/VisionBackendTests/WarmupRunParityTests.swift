@@ -15,7 +15,7 @@ import Testing
         .deletingLastPathComponent().appendingPathComponent("warmup-run.jsonl")
 
     private struct FixtureFailure: Error {}
-    private struct Handle: WarmupTimerHandle {}
+    private struct Handle: WarmupTimerHandle { func cancel() {} }
 
     /// The chain order the recorder writes; the answer object uses the same one.
     private static let chains = [

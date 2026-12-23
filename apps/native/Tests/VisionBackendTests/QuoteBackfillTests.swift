@@ -141,7 +141,7 @@ import VisionNativeCore
         let database = BackendDatabase(
             path: file.path, time: ParityTests.recorderTime,
             wall: { SQLTimestamps.Instant(ms: Int64(nowMs)) })
-        let service = PricesService(fetcher: HistoryFetcher())
+        let service = PricesService(fetcher: .open(HistoryFetcher()))
 
         // The gap walk: both windows trip the threshold (empty and one-close series), so both
         // investments are force-fetched and densified. The savings holding is not priceable.

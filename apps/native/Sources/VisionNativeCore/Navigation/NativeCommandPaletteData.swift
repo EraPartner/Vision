@@ -37,8 +37,6 @@ public struct NativeCommandPaletteGroup: Identifiable, Sendable {
 /// String-only helpers from lib/commandPalette.ts. Money parsing, calculation,
 /// conversion and answer formatting are deliberately delegated to shared TypeScript.
 public enum NativeCommandPaletteQueries {
-    public static let recentsKey = "vision.palette.recents"
-
     /// `query.trim()` in CommandPalette.tsx uses ECMAScript whitespace.
     public static func trim(_ text: String) -> String {
         let scalars = Array(text.unicodeScalars)

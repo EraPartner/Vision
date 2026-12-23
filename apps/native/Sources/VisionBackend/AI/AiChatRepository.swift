@@ -29,27 +29,6 @@ enum AiChatRepository {
         return value.envelopeValue
     }
 
-    /// The message row as `res.json` writes it, with the tool presentation added on the
-    /// outgoing paths (`__presentAiToolMessage`).
-    static func messageJSON(_ row: SQLRow, present: Bool) throws -> JSONValue {
-        let content: String? = try row.optionalText("content")
-        let toolName: String? = try row.optionalText("tool_name")
-        var fields: [String: JSONValue] = [:]
-        fields["id"] = .string(try row.text("id"))
-        fields["conversationId"] = .string(try row.text("conversation_id"))
-        fields["role"] = .string(try row.text("role"))
-        fields["content"] = content.map { JSONValue.string($0) } ?? .null
-        fields["toolName"] = toolName.map { JSONValue.string($0) } ?? .null
-        fields["toolArgs"] = try jsonb(row, "tool_args")
-        fields["toolResult"] = try jsonb(row, "tool_result")
-        fields["status"] = .string(try row.text("status"))
-        fields["createdAt"] = .string(try row.instant("created_at").text)
-        if present, let presentation = try toolPresentation(row) {
-            fields["toolPresentation"] = presentation
-        }
-        return .object(fields)
-    }
-
     /// One persisted message row as the service and the routes read it.
     struct Message: Sendable {
         var id: String

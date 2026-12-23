@@ -10,7 +10,6 @@ public final class PortfolioTaxModel {
     public var isLoading: Bool { isFetching && dashboard == nil }
     public private(set) var isAdjustmentsPresented = false
     public private(set) var isSavingAdjustments = false
-    public var isLoadingAdjustments: Bool { !settingsLoaded && isFetching }
     public private(set) var adjustmentsError: String?
     public private(set) var settingsLoaded = false
     public private(set) var adjustmentYear: Int?

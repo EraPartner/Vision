@@ -521,15 +521,6 @@ extension PortfolioImportRollbackArea {
         """
     }
 
-    /// `financialRepairImage`: the snapshot without its timestamps, as a journal object.
-    static func financialRepairImage(_ data: WireObject) -> [String: WireValue] {
-        var image: [String: WireValue] = [:]
-        for (key, value) in data.entries where key != "created_at" && key != "updated_at" {
-            image[key] = value
-        }
-        return image
-    }
-
     static func repairConflict() -> BackendHTTPError {
         BackendHTTPError.conflict(
             "Duplicate repair history or provenance changed. Review is required.",

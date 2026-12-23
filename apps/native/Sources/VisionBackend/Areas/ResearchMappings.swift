@@ -471,20 +471,14 @@ struct ResearchMappingService: Sendable {
                 }
                 continue
             }
-            guard await stack.reserve(provider) else {
+            switch await stack.ask(provider, { try await $0.search?(query) }) {
+            case .overQuota:
                 proposals.append([
                     "provider": .string(provider), "status": .string("skipped"),
                     "reason": .string("quota"),
                 ])
-                continue
-            }
-            do {
-                guard let adapter = stack.adapter(provider), let search = adapter.search else {
-                    throw YahooError("\(provider) adapter has no search()")
-                }
-                let result = try await search(query)
+            case .answer(let result):
                 let items = result["items"]?.arrayValue ?? []
-                await stack.recordSuccess(provider)
                 guard let top = items.first?.objectValue else {
                     proposals.append(["provider": .string(provider), "status": .string("none")])
                     continue
@@ -498,11 +492,10 @@ struct ResearchMappingService: Sendable {
                 if let exchange = top["exchange"] { proposal["exchange"] = exchange.envelopeValue }
                 proposal["candidates"] = .array(Array(items.prefix(5)).map { $0.envelopeValue })
                 proposals.append(proposal)
-            } catch {
-                await stack.recordError(provider, error)
+            case .failed(let error):
                 proposals.append([
                     "provider": .string(provider), "status": .string("error"),
-                    "error": .string(ResearchStack.errorText(error)),
+                    "error": .string(failureText(error)),
                 ])
             }
         }
@@ -556,27 +549,20 @@ struct ResearchMappingService: Sendable {
         var quotes: [[String: JSONValue]] = []
         for row in mapped {
             guard stack.supports(row.provider, .quote), stack.isKeyed(row.provider) else { continue }
-            guard await stack.reserve(row.provider) else {
+            switch await stack.ask(row.provider, { try await $0.quote?(row.providerSymbol ?? "") }) {
+            case .overQuota:
                 quotes.append([
                     "provider": .string(row.provider), "skipped": .string("quota"),
                 ])
-                continue
-            }
-            do {
-                guard let adapter = stack.adapter(row.provider), let quote = adapter.quote else {
-                    throw YahooError("\(row.provider) adapter has no quote()")
-                }
-                let answer = try await quote(row.providerSymbol ?? "")
-                await stack.recordSuccess(row.provider)
+            case .answer(let answer):
                 var entry: [String: JSONValue] = ["provider": .string(row.provider)]
                 if let currency = answer["currency"] { entry["currency"] = currency.envelopeValue }
                 if let price = answer["price"] { entry["price"] = price.envelopeValue }
                 quotes.append(entry)
-            } catch {
-                await stack.recordError(row.provider, error)
+            case .failed(let error):
                 quotes.append([
                     "provider": .string(row.provider),
-                    "error": .string(ResearchStack.errorText(error)),
+                    "error": .string(failureText(error)),
                 ])
             }
         }

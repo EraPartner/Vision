@@ -15,7 +15,7 @@ import VisionNativeCore
             Seed.trade(id: 3, type: "sell", date: "2025-02-01", amount: "300", units: "15", price: "20"),
             Seed.trade(id: 4, type: "buy", date: "2099-01-02", amount: "100", units: "10", price: "10"),
         ])
-        let service = BackendPortfolioService(dependencies: InProcessBackend.liveForApp(database: live.database))
+        let service = BackendPortfolioService(dependencies: InProcessBackend.AppDependencies(database: live.database))
         let lots = try await service.portfolioOpenLots(id: InvestmentID(1))
         #expect(lots == [
             PortfolioOpenLot(accountId: nil, acquiredDate: "2025-01-02", units: 5),

@@ -277,16 +277,11 @@ enum AiChatTools {
                 ]))),
             ]))
         }
-        let message = (error as? ToolValidationError)?.message
-            ?? (error as? any ProviderFailure).map { $0.failureMessage }
-            ?? (error as? OllamaError).map { $0.message }
-            ?? (error as? BackendHTTPError).map { $0.message }
-            ?? (error as any CustomStringConvertible).description
         return .object(WireObject([
             ("ok", .bool(false)),
             ("error", .object(WireObject([
                 ("code", .string("TOOL_ERROR")),
-                ("message", .string(message)),
+                ("message", .string(failureText(error))),
             ]))),
         ]))
     }

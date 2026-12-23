@@ -69,10 +69,6 @@ public struct VisionTheme: Equatable, Sendable {
     /// `--secondary` and `--secondary-foreground`.
     public var secondary: Color { Color(token: palette.secondary) }
     public var secondaryForeground: Color { Color(token: palette.secondaryForeground) }
-    /// `text-label-primary`: `--foreground` at `--label-primary-alpha`.
-    public var primaryLabel: Color { Color(token: foregroundToken, opacity: DesignTokens.labelPrimaryAlpha) }
-    /// `text-label-quaternary`: disabled text only.
-    public var quaternaryLabel: Color { Color(token: foregroundToken, opacity: palette.labelQuaternaryAlpha) }
     /// `--focus-ring-alpha`: the alpha of the `ring` focus outline (`DesignTokens.FocusRing`).
     public var focusRingAlpha: Double { palette.focusRingAlpha }
     /// The sidebar and detail-column glass of the native shell.

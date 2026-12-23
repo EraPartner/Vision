@@ -70,6 +70,8 @@ enum MarketLookupArea {
                 let chart = try await service.getChart(
                     symbol, range: range, interval: interval)
                 return HandlerResult(data: .object(chart))
+            } catch let blocked as NetworkBlockedError {
+                throw blocked
             } catch {
                 throw Self.upstreamError("Market chart unavailable")
             }
@@ -133,7 +135,6 @@ enum MarketLookupArea {
         "1y": (1, 0), "2y": (2, 0), "5y": (5, 0),
     ]
     static let maxRange = "max"
-    static let monthRange = "1mo"
 
     /// `z.enum(CHART_INTERVALS).optional()`: any value outside the vocabulary answers the
     /// enum's own issue.
@@ -290,6 +291,8 @@ final class MarketLookupService: Sendable {
         let payload: WireValue
         do {
             payload = try await yahoo.search(query: query, quotesCount: 8, newsCount: 0)
+        } catch let blocked as NetworkBlockedError {
+            throw blocked
         } catch {
             throw MarketLookupArea.upstreamError("Market search unavailable")
         }

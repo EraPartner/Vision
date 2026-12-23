@@ -38,8 +38,9 @@ public enum BelgianInflationService {
 
     /// An error whose message the corpus records: the transport failure, the HTTP status
     /// line, the empty-parse line or the network-policy refusal.
-    public struct InflationError: Error, Sendable {
+    public struct InflationError: Error, Sendable, ProviderFailure {
         public let message: String
+        public var failureMessage: String { message }
 
         public init(_ message: String) {
             self.message = message
@@ -390,32 +391,6 @@ public enum BelgianInflationService {
                     arguments)
                 start += insertChunk
             }
-        }
-    }
-
-    /// `recordSuccess` / `recordError` of `providerHealthService` for an inflation provider,
-    /// the same upsert `providerHealthRepository` runs, with its kind `inflation`. A failed
-    /// write, like a failed fetch, is only logged there; the callers pass `try?`.
-    public static func recordProviderHealth(
-        _ session: BackendSession, _ provider: String, succeeded: Bool, message: String
-    ) throws {
-        if succeeded {
-            try session.rows(
-                """
-                INSERT INTO provider_health (provider, kind, last_success_at, consecutive_failures, \
-                updated_at) VALUES (?, 'inflation', now(), 0, now()) ON CONFLICT (provider) DO UPDATE \
-                SET last_success_at = now(), consecutive_failures = 0, updated_at = now()
-                """,
-                [.text(provider)])
-        } else {
-            try session.rows(
-                """
-                INSERT INTO provider_health (provider, kind, last_error_at, last_error, \
-                consecutive_failures, updated_at) VALUES (?, 'inflation', now(), ?, 1, now()) \
-                ON CONFLICT (provider) DO UPDATE SET last_error_at = now(), last_error = ?, \
-                consecutive_failures = provider_health.consecutive_failures + 1, updated_at = now()
-                """,
-                [.text(provider), .text(message), .text(message)])
         }
     }
 }

@@ -48,7 +48,8 @@ public actor BackgroundWork {
         }
     }
 
-    private func stop() {
+    /// Ends the timers; work already in a database body finishes.
+    func stop() {
         monitors?.cancel()
         for timer in [
             warmup?.exchangeRateRefresh, warmup?.quotesRefresh, warmup?.cashflowForecastRefresh,

@@ -322,7 +322,7 @@ import VisionNativeCore
             path: file.path, time: recorderTime, wall: wall,
             attachmentsDirectory: file.deletingLastPathComponent().appendingPathComponent("attachments").path)
         let fetcher = StubFetcher(stubs: corpus.fetch ?? [:])
-        let backend = InProcessBackend.live(database: database, fetcher: fetcher)
+        let backend = InProcessBackend.live(.init(database: database, fetcher: fetcher))
         let transport = RoutingAPITransport(backend: backend)
         let seedTimes = seedTimestamps(corpus.seed)
         // The bodies go out as `JSON.stringify` wrote them: key order decides issue order.
@@ -712,7 +712,7 @@ import VisionNativeCore
         let corpus = try JSONDecoder().decode(
             Corpus.self, from: Data(contentsOf: Self.corpusDirectory.appendingPathComponent("exchange-rates.json")))
         let database = BackendDatabase(path: file.path, time: Self.recorderTime)
-        let backend = InProcessBackend.live(database: database, fetcher: StubFetcher(stubs: corpus.fetch ?? [:]))
+        let backend = InProcessBackend.live(.init(database: database, fetcher: StubFetcher(stubs: corpus.fetch ?? [:])))
         let transport = RoutingAPITransport(backend: backend)
         let url = try #require(URL(string: "http://127.0.0.1:3001/api/info/exchange-rates"))
         let response = try await transport.send(APIRequest(method: .get, url: url, headers: [:], body: nil))

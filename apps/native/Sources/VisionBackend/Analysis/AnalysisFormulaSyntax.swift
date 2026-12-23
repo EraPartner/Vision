@@ -108,10 +108,6 @@ enum FormulaFunction: String, Sendable {
             return false
         }
     }
-
-    var isFinancial: Bool {
-        self == .netPresentValue || self == .presentValue || self == .futureValue || self == .payment
-    }
 }
 
 /// A parsed formula (`FormulaAst`).

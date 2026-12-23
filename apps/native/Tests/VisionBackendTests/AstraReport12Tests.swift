@@ -179,7 +179,7 @@ import VisionNativeCore
 
     static func transactionsService(_ live: Live) -> BackendTransactionsService {
         BackendTransactionsService(
-            dependencies: InProcessBackend.liveForApp(
+            dependencies: InProcessBackend.AppDependencies(
                 database: live.database, fetcher: ParityTests.StubFetcher(stubs: [:])))
     }
 

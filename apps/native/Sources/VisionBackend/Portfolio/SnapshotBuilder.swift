@@ -18,9 +18,6 @@ public enum SnapshotBuilder {
     /// `REAL_ESTATE_ASSET_CLASS`.
     static let realEstateClass = "real_estate"
 
-    /// `NON_UNIT_ASSET_CLASSES`, in the query's parameter order.
-    static let nonUnitClasses = ["savings", "bond", "real_estate"]
-
     /// `SNAPSHOT_SLEEVE_BY_ASSET_CLASS`.
     static let sleeveByAssetClass: [String: String] = [
         "stock": "stocks_etfs",

@@ -21,7 +21,6 @@ public final class NativeSettingsModel {
     public private(set) var categoriesError: String?
     public private(set) var recipientsError: String?
     public var optionsLoading: Bool { categoriesLoading || recipientsLoading }
-    public var optionsError: String? { categoriesError ?? recipientsError }
     public private(set) var includeTransfers = false
     public private(set) var cashRaw: TaxValue?
     public private(set) var cashLoading = false

@@ -49,6 +49,24 @@ public struct NetworkPolicyFetcher: ProviderFetching {
     }
 }
 
+extension ProviderFetching {
+    /// `get` with the TypeScript clients' `fetch failed: <url>` for every request that got no
+    /// answer. A refusal by the Privacy settings and a cancellation keep their own error, so the
+    /// caller can say why nothing was asked.
+    func fetched(_ urlString: String, timeout: TimeInterval, failure: String? = nil) async throws -> ProviderResponse {
+        guard let url = URL(string: urlString) else { throw YahooError(failure ?? "fetch failed: \(urlString)") }
+        do {
+            return try await get(url, timeout: timeout)
+        } catch let blocked as NetworkBlockedError {
+            throw blocked
+        } catch is CancellationError {
+            throw CancellationError()
+        } catch {
+            throw YahooError(failure ?? "fetch failed: \(urlString)")
+        }
+    }
+}
+
 /// `aiEndpointGate(baseUrl)` of networkPolicy.ts in front of the Ollama fetcher: with offline
 /// mode or "Use AI on this Mac only" on, a request to an endpoint that is not loopback is
 /// refused before any byte is sent (Astra report 10 #1). A loopback endpoint (the default

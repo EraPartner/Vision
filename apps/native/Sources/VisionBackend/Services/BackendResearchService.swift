@@ -32,7 +32,7 @@ public struct BackendResearchService: Sendable, ResearchService, ForecastService
 
     public func researchSearch(query: String) async throws -> ResearchSnapshot<ResearchSearchData> {
         try await perform {
-            let result = try Self.respond(
+            let result = try await respond(
                 await stack.fetch(.search, symbol: query), empty: ResearchReadsArea.emptySearch)
             return try Self.snapshot(result, ResearchSearchData.self)
         }
@@ -53,7 +53,9 @@ public struct BackendResearchService: Sendable, ResearchService, ForecastService
                 .map { TextWhitespace.trim($0) }
                 .filter { !$0.isEmpty }
             let quotes = await market.getQuotes(list, basic: basic, nativeObservations: true)
-            return try JSONValue.object(quotes).decode(ItemsCollection<ResearchQuote>.self).items
+            let items = try JSONValue.object(quotes).decode(ItemsCollection<ResearchQuote>.self).items
+            if items.isEmpty { try await explainUnavailable() }
+            return items
         }
     }
 
@@ -63,6 +65,8 @@ public struct BackendResearchService: Sendable, ResearchService, ForecastService
             do {
                 let chart = try await market.getChart(symbol, range: range, interval: interval)
                 return try JSONValue.object(chart).decode(ResearchChartData.self)
+            } catch let blocked as NetworkBlockedError {
+                throw blocked
             } catch {
                 throw MarketLookupArea.upstreamError("Market chart unavailable")
             }
@@ -73,7 +77,9 @@ public struct BackendResearchService: Sendable, ResearchService, ForecastService
         try await perform {
             let news = await market.getNews(
                 symbols.isEmpty ? "" : symbols.joined(separator: ","), count: String(count))
-            return try JSONValue.object(news).decode(ItemsCollection<ResearchNewsArticle>.self).items
+            let items = try JSONValue.object(news).decode(ItemsCollection<ResearchNewsArticle>.self).items
+            if items.isEmpty { try await explainUnavailable() }
+            return items
         }
     }
 
@@ -81,8 +87,8 @@ public struct BackendResearchService: Sendable, ResearchService, ForecastService
         -> ResearchSnapshot<ResearchChartData>
     {
         try await perform {
-            let result = Self.respond(
-                try await stack.fetch(
+            let result = try await respond(
+                await stack.fetch(
                     .chart, symbol: symbol, assetClass: assetClass,
                     range: range.isEmpty ? "1mo" : range),
                 empty: ResearchReadsArea.emptyChart)
@@ -96,6 +102,7 @@ public struct BackendResearchService: Sendable, ResearchService, ForecastService
         try await perform {
             let fetched = await stack.fetchFundamentals(symbol: symbol, assetClass: assetClass)
             if fetched.source == .unavailable {
+                try await explainUnavailable()
                 return .init(data: nil, meta: .init(raw: Self.snapshotMeta(["provider": .null, "source": .string(
                     ResearchStack.Source.unavailable.rawValue)])))
             }
@@ -117,14 +124,16 @@ public struct BackendResearchService: Sendable, ResearchService, ForecastService
 
     public func researchAnalyst(symbol: String) async throws -> ResearchSnapshot<ResearchAnalystData?> {
         try await perform {
-            let result = Self.respond(try await stack.fetch(.analyst, symbol: symbol, assetClass: nil), empty: nil)
+            let result = try await respond(
+                await stack.fetch(.analyst, symbol: symbol, assetClass: nil), empty: nil)
             return try Self.snapshot(result, ResearchAnalystData?.self)
         }
     }
 
     public func researchNews(symbol: String) async throws -> ResearchSnapshot<ResearchNewsData> {
         try await perform {
-            let result = Self.respond(try await stack.fetch(.news, symbol: symbol), empty: ResearchReadsArea.emptyNews)
+            let result = try await respond(
+                await stack.fetch(.news, symbol: symbol), empty: ResearchReadsArea.emptyNews)
             return try Self.snapshot(result, ResearchNewsData.self)
         }
     }
@@ -357,6 +366,7 @@ public struct BackendResearchService: Sendable, ResearchService, ForecastService
                 throw DomainError.validation(ResearchMacroArea.seriesIdMessage)
             }
             let result = await stack.fetchMacroSeries(provider: provider, seriesId: seriesId, range: range.isEmpty ? "5y" : range)
+            if result.source == .unavailable { try await explainUnavailable() }
             let data =
                 result.source == .unavailable
                 ? JSONValue.object([
@@ -620,9 +630,16 @@ public struct BackendResearchService: Sendable, ResearchService, ForecastService
 
     // MARK: - The seam's helpers
 
+    /// Nothing came back. When the Privacy settings are the reason, this throws it, so the screen
+    /// names the switch instead of showing an empty state.
+    private func explainUnavailable() async throws {
+        try await stack.network.preflight()
+    }
+
     /// `respond`: the envelope with the provenance meta; an unavailable fetch answers the
     /// type's stable empty shape (the analyst's is the `undefined` that becomes `null`).
-    private static func respond(_ result: ResearchStack.FetchResult, empty: JSONValue?) -> HandlerResult {
+    private func respond(_ result: ResearchStack.FetchResult, empty: JSONValue?) async throws -> HandlerResult {
+        if result.source == .unavailable { try await explainUnavailable() }
         let data =
             result.source == .unavailable
             ? (empty ?? .null)

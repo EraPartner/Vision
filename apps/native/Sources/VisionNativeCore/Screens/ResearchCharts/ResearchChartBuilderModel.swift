@@ -38,7 +38,6 @@ public enum ResearchChartConfirmation: String, Sendable { case new, share }
     public var presentation: ResearchChartBuilderPresentation? {
         presentationStamp == presentationInput() ? preparedPresentation : nil
     }
-    public var seriesMeta: [String: ResearchMeta] { snapshots.mapValues(\.meta) }
     public var searchText = "" { didSet { if searchText != oldValue { queueSearch() } } }
     public private(set) var tickerResults: [ResearchSearchItem] = []
     public private(set) var macroResults: [ResearchMacroSearchItem] = []

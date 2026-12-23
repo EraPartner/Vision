@@ -14,12 +14,6 @@ public enum SQLText {
         scalar.value >= 65 && scalar.value <= 90 ? Unicode.Scalar(scalar.value + 32) ?? scalar : scalar
     }
 
-    static func asciiUpper(_ text: String) -> String {
-        String(String.UnicodeScalarView(text.unicodeScalars.map { scalar in
-            scalar.value >= 97 && scalar.value <= 122 ? Unicode.Scalar(scalar.value - 32) ?? scalar : scalar
-        }))
-    }
-
     // MARK: LIKE
 
     /// like_escape(): rewrite a pattern with a custom escape character (none when empty) into

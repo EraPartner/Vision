@@ -247,7 +247,6 @@ public struct PortfolioHolding: Decodable, Equatable, Sendable, Identifiable {
     /// Units held but no stored quote: the server reports no value or return for it and
     /// leaves it out of the totals (Astra audit-102 #31).
     public var valuationUnavailable = false
-    public var isClosed: Bool { totalUnits <= 0 && currentValue == 0 && !valuationUnavailable }
     /// The server's overall return also includes realized gains, income and expenses.
     /// Only the open position's percentage belongs beside its unrealized amount.
     package var openPositionPercent: Decimal? {

@@ -214,36 +214,6 @@ public enum WarmupAdapters {
 
     // MARK: - The startup live-price refresh
 
-/// `persistRefreshedPrices`: the resolved prices that rewrite an investment
-    /// (`selectPersistedPrices` — a cached price never rewrites; a zero or negative one
-    /// does), one UPDATE over the rewritten rows, dated now.
-    static func persistRefreshedPrices(
-        _ prices: [PricesArea.ResolvedEntry], database: BackendDatabase
-    ) async throws -> Int {
-        var rowsJSON = ""
-        let stamp = try await database.run { session -> String in
-            try SQLTimestamps.formatInstant(session.currentInstant())
-        }
-        for entry in prices {
-            guard entry.price.isFinite, entry.source != "cached" else { continue }  // lint:allow string-literal-compare a cached price never rewrites
-            let row = "{\"id\":\(entry.id),\"current_price\":\(WireValue.string(SQLArguments.wireText(entry.price)).jsonText)"
-                + ",\"price_updated_at\":\(WireValue.string(stamp).jsonText)"
-            rowsJSON += (rowsJSON.isEmpty ? "" : ",") + row
-        }
-        guard !rowsJSON.isEmpty else { return 0 }
-        let jsonText = "[\(rowsJSON)]"
-        return try await database.run { session in
-            _ = try session.rows(
-                """
-                UPDATE investments SET current_price = vision_numeric(u.value ->> 'current_price', 18, 6), \
-                price_updated_at = vision_ts(u.value ->> 'price_updated_at'), updated_at = now() \
-                FROM json_each(?) AS u WHERE investments.id = u.value ->> 'id'
-                """,
-                [.text(jsonText)])
-            return Int(try session.row("SELECT changes()")?.int64("changes()") ?? 0)
-        }
-    }
-
     /// `refreshInvestmentPricesOnStartup`: the active holdings with a live-price config
     /// split into the immediate refresh and the deferred Kinesis one (a usable stored price
     /// defers), the immediate half refreshed and persisted, the deferred half on a
@@ -268,19 +238,25 @@ public enum WarmupAdapters {
             }
         }
         if !immediate.isEmpty {
-            let now = try await database.run { Double($0.currentInstant().ms) }
+            let now = try await database.run { $0.currentInstant() }
             let prices = await PricesArea.livePricesDetailed(
-                immediate, now: now, service: service, database: database, cachedPrices: cachedPrices)
-            _ = try await persistRefreshedPrices(prices.entries, database: database)
+                immediate, now: Double(now.ms), service: service, database: database,
+                cachedPrices: cachedPrices)
+            _ = try await PricesArea.storeLivePrices(prices.entries, at: now, database: database)
         }
         guard !deferredKinesis.isEmpty else { return }
         let database = database
         let service = service
         _ = Task {
-            let now = Self.systemNow()
-            let prices = await PricesArea.livePricesDetailed(
-                deferredKinesis, now: now, service: service, database: database, cachedPrices: [:])
-            _ = try? await persistRefreshedPrices(prices.entries, database: database)
+            do {
+                let now = try await database.run { $0.currentInstant() }
+                let prices = await PricesArea.livePricesDetailed(
+                    deferredKinesis, now: Double(now.ms), service: service, database: database,
+                    cachedPrices: [:])
+                _ = try await PricesArea.storeLivePrices(prices.entries, at: now, database: database)
+            } catch {
+                DiagnosticLog.shared.failure("deferred price refresh", error)
+            }
         }
     }
 
@@ -305,18 +281,12 @@ public enum WarmupAdapters {
             sleep: { ms in try? await Task.sleep(nanoseconds: UInt64(ms * 1_000_000)) },
             networkAllowed: { try await allowed(inflationFetcher) },
             recordProviderSuccess: { provider in
-                _ = Task<Void, Never> {
-                    _ = try? await database.run { session in
-                        ExchangeRatesArea.recordProvider(session, provider, succeeded: true, error: "")
-                    }
-                }
+                _ = Task { await ProviderHealth.record(provider, in: database) }
             },
             recordProviderError: { provider, message in
-                _ = Task<Void, Never> {
-                    _ = try? await database.run { session in
-                        ExchangeRatesArea.recordProvider(
-                            session, provider, succeeded: false, error: message)
-                    }
+                _ = Task {
+                    await ProviderHealth.record(
+                        provider, failure: BelgianInflationService.InflationError(message), in: database)
                 }
             })
         let fxDeps = FxBackfill.Deps(
@@ -335,7 +305,7 @@ public enum WarmupAdapters {
                     try upsertSetting(session, "fx_full_history_repair_done", .bool(true))
                 }
             })
-        return WarmupEffects(
+        let effects = WarmupEffects(
             hydrateResearchKeys: { try await services.keys.hydrate() },
             createMaterializedViews: {
                 try await database.run { session in try createMaterializedViews(session) }
@@ -393,6 +363,9 @@ public enum WarmupAdapters {
                 let now = try await database.run { Double($0.currentInstant().ms) }
                 _ = try await QuoteBackfill.refreshActiveHoldingQuotes(
                     database: database, service: priceService, now: now)
+                // The holdings' own prices too: "every hour" in Settings means the values the
+                // portfolio shows, not only the stored closes behind the charts.
+                try await refreshInvestmentPricesOnStartup(database: database, service: priceService)
             },
             backfillHoldingGaps: {
                 let now = try await database.run { Double($0.currentInstant().ms) }
@@ -406,6 +379,45 @@ public enum WarmupAdapters {
                 await warmHomeForecast(database: database, caches: caches)
                 return failed
             })
+        return logged(effects)
+    }
+
+    /// `work` with its failure in the diagnostic log.
+    private static func log<Value: Sendable>(
+        _ name: String, _ work: @escaping @Sendable () async throws -> Value
+    ) -> @Sendable () async throws -> Value {
+        {
+            do {
+                return try await work()
+            } catch {
+                DiagnosticLog.shared.failure("warmup \(name)", error)
+                throw error
+            }
+        }
+    }
+
+    /// `effects` with every failure in the diagnostic log: the warmup degrades and goes on, so
+    /// the log is the only place that names what did not run.
+    private static func logged(_ effects: WarmupEffects) -> WarmupEffects {
+        var logged = effects
+        logged.hydrateResearchKeys = log("research keys", effects.hydrateResearchKeys)
+        logged.createMaterializedViews = log("views", effects.createMaterializedViews)
+        logged.ensureMaterializedViewIndexes = log("view indexes", effects.ensureMaterializedViewIndexes)
+        logged.backfillTransfersOnce = log("transfer backfill", effects.backfillTransfersOnce)
+        logged.refreshMaterializedViews = log("view refresh", effects.refreshMaterializedViews)
+        logged.warmExchangeRateCache = log("exchange rates", effects.warmExchangeRateCache)
+        logged.warmInflationCache = { allowExternal in
+            _ = try await log("inflation") { try await effects.warmInflationCache(allowExternal) }()
+        }
+        logged.backfillPortfolioHistoricalRates = log("historical rates", effects.backfillPortfolioHistoricalRates)
+        logged.sanitizePersistedKinesisHistory = log("Kinesis history", effects.sanitizePersistedKinesisHistory)
+        logged.computeAndStoreSnapshots = log("snapshots", effects.computeAndStoreSnapshots)
+        logged.backfillHistoricalAssetQuotes = log("quote history", effects.backfillHistoricalAssetQuotes)
+        logged.refreshInvestmentPricesOnStartup = log("prices", effects.refreshInvestmentPricesOnStartup)
+        logged.refreshActiveHoldingQuotes = log("holding quotes", effects.refreshActiveHoldingQuotes)
+        logged.backfillHoldingGaps = log("holding gaps", effects.backfillHoldingGaps)
+        logged.refreshCashflowForecastMc = log("cash-flow forecast", effects.refreshCashflowForecastMc)
+        return logged
     }
 
     /// Fills the forecast Home opens with, so its first view of the day reads it from memory: the

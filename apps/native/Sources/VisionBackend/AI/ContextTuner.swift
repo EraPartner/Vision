@@ -296,11 +296,6 @@ struct ContextTuner: Sendable {
             maxNumCtx: await ceilingFor(model))
     }
 
-    /// `loadedModels`.
-    func loadedModels() -> [String] {
-        state.resident
-    }
-
     /// `forget`.
     func forget(_ model: String? = nil) {
         state.forget(model)

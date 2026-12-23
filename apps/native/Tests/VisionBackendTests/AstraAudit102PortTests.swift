@@ -278,7 +278,7 @@ import VisionNativeCore
             "INSERT INTO provider_api_keys (provider, api_key) VALUES ('twelve_data', 'k')",
         ])
         let keys = ResearchProviderKeyService(database: database)
-        let research = ResearchStack(database: database, fetcher: fetcher, keys: keys)
+        let research = ResearchStack(database: database, fetcher: .open(fetcher), keys: keys)
         let plan = try Self.object(Self.benchmarkPlan)
         let result = try await AnalysisFinancialDatasets.withBenchmarks([plan], research: research) {
             try await database.run { session in
