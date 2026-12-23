@@ -20,11 +20,6 @@ public struct NetworkPolicyFetcher: ProviderFetching {
         self.policy = policy
     }
 
-    /// The fetcher an area uses: the policy read from `database`'s `app_settings`.
-    init(_ base: any ProviderFetching, source: NetworkPolicy.Source, database: BackendDatabase) {
-        self.init(base, source: source) { await NetworkPolicy.stored(in: database) }
-    }
-
     public func preflight() async throws {
         let current = await policy()
         if current.offlineMode { throw NetworkBlockedError(.offline) }
@@ -65,10 +60,6 @@ struct AiEndpointPolicyFetcher: OllamaFetching {
     init(_ base: any OllamaFetching, policy: @escaping @Sendable () async -> NetworkPolicy) {
         self.base = base
         self.policy = policy
-    }
-
-    init(_ base: any OllamaFetching, database: BackendDatabase) {
-        self.init(base) { await NetworkPolicy.stored(in: database) }
     }
 
     /// `aiBlockFor`: offline mode first, then the local-only switch.

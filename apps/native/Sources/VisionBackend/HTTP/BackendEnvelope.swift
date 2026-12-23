@@ -31,6 +31,17 @@ public struct BackendHTTPError: Error, Equatable, Sendable {
         Self(status: 409, code: "CONFLICT", message: message)
     }
 
+    /// The failure `error` reports to a client, nil for one that is masked.
+    init?(visible error: any Error) {
+        if let error = error as? BackendHTTPError {
+            self = error
+        } else if let error = error as? NetworkBlockedError {
+            self = Self(status: 503, code: "SERVICE_UNAVAILABLE", message: error.failureMessage)
+        } else {
+            return nil
+        }
+    }
+
     /// A typed `DomainError` (ADR-275) in the envelope's failure shape, so the typed core's
     /// errors keep their corpus parity. The masked 500 message matches `BackendEnvelope.failure`.
     public init(_ error: DomainError) {
@@ -38,6 +49,8 @@ public struct BackendHTTPError: Error, Equatable, Sendable {
         case .validation(let message): self = .validation(message)
         case .notFound(let message): self = .notFound(message)
         case .conflict(let message): self = .conflict(message)
+        case .unavailable(let message):
+            self = Self(status: 503, code: "SERVICE_UNAVAILABLE", message: message)
         case .internal:
             self = Self(
                 status: 500, code: "INTERNAL_SERVER_ERROR",
@@ -46,8 +59,8 @@ public struct BackendHTTPError: Error, Equatable, Sendable {
     }
 }
 
-/// A typed `DomainError` (ADR-275) in the envelope's failure shape, so the typed core's
-/// errors keep their corpus parity. The masked 500 message matches `BackendEnvelope.failure`.
+/// The envelope's failure as the typed error a native screen service reports (ADR-275): a
+/// refusal by an upstream or a capacity limit (502 to 504) says why, a 500 does not.
 public extension DomainError {
     init(_ error: BackendHTTPError) {
         if error.status == 400 || error.status == 422 {
@@ -56,6 +69,8 @@ public extension DomainError {
             self = .notFound(error.message)
         } else if error.status == 409 {
             self = .conflict(error.message)
+        } else if (502...504).contains(error.status) {
+            self = .unavailable(error.message)
         } else {
             self = .internal(error.message)
         }
@@ -156,13 +171,12 @@ enum BackendEnvelope {
     static func failure(_ error: any Error, requestId: String) throws -> APIResponse {
         let status: Int
         var fields: [String: JSONValue]
-        if let error = error as? BackendHTTPError {
+        if let error = BackendHTTPError(visible: error) {
             status = error.status
             fields = ["code": .string(error.code), "message": .string(error.message)]
             if let details = error.details { fields["details"] = details }
         } else {
             status = 500
-            print("\u{2718} parity thrown-error body: \(String(describing: error))")
             fields = [
                 "code": .string("INTERNAL_SERVER_ERROR"),
                 "message": .string("An internal server error occurred. Please try again later."),
@@ -193,7 +207,12 @@ extension InProcessBackend {
                 return try BackendEnvelope.success(try await body(request), requestId: requestId)
             } catch let error as APIError {
                 throw error
+            } catch let error as CancellationError {
+                throw error
             } catch {
+                if BackendHTTPError(visible: error) == nil {
+                    DiagnosticLog.shared.failure(Operation.operationId, error)
+                }
                 return try BackendEnvelope.failure(error, requestId: requestId)
             }
         }

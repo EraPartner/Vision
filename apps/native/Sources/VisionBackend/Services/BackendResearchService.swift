@@ -10,7 +10,7 @@ public import VisionNativeCore
 /// parses stay on the parity envelope.
 public struct BackendResearchService: Sendable, ResearchService, ForecastService,
     ResearchChartBuilderService, DossiersService {
-    let database: BackendDatabase
+    let scope: ServiceScope
     private let caches: BackendResponseCaches
     private let stack: ResearchStack
     private let mappings: ResearchMappingService
@@ -19,111 +19,124 @@ public struct BackendResearchService: Sendable, ResearchService, ForecastService
     private let quotes: QuoteRefresher
 
     public init(dependencies: InProcessBackend.AppDependencies) {
-        self.init(
-            database: dependencies.database, caches: dependencies.caches, fetcher: dependencies.fetcher)
-    }
-
-    init(database: BackendDatabase, caches: BackendResponseCaches, fetcher: any ProviderFetching) {
-        self.database = database
-        self.caches = caches
-        let keys = ResearchProviderKeyService(database: database)
-        let stack = ResearchStack(database: database, fetcher: fetcher, keys: keys)
-        self.stack = stack
-        self.mappings = ResearchMappingService(database: database, stack: stack)
-        self.market = MarketLookupService(fetcher: fetcher, database: database)
-        self.prices = PricesArea.gatedService(fetcher: fetcher, database: database)
-        self.quotes = QuoteRefresher(database: database, service: self.prices)
+        scope = ServiceScope(dependencies.database)
+        caches = dependencies.caches
+        stack = dependencies.research
+        mappings = ResearchMappingService(database: dependencies.database, stack: dependencies.research)
+        market = dependencies.market
+        prices = dependencies.prices
+        quotes = dependencies.quotes
     }
 
     // MARK: - ResearchService
 
     public func researchSearch(query: String) async throws -> ResearchSnapshot<ResearchSearchData> {
-        let result = try Self.respond(
-            await stack.fetch(.search, symbol: query), empty: ResearchReadsArea.emptySearch)
-        return try Self.snapshot(result, ResearchSearchData.self)
+        try await perform {
+            let result = try Self.respond(
+                await stack.fetch(.search, symbol: query), empty: ResearchReadsArea.emptySearch)
+            return try Self.snapshot(result, ResearchSearchData.self)
+        }
     }
 
     public func marketSearch(query: String) async throws -> ResearchSearchData {
-        if query.isEmpty { return try ResearchReadsArea.emptySearch.decode(ResearchSearchData.self) }
-        return try JSONValue.object(await market.searchSymbols(query)).decode(ResearchSearchData.self)
+        try await perform {
+            if query.isEmpty { return try ResearchReadsArea.emptySearch.decode(ResearchSearchData.self) }
+            return try JSONValue.object(await market.searchSymbols(query)).decode(ResearchSearchData.self)
+        }
     }
 
     public func marketQuotes(symbols: [String], detail: String) async throws -> [ResearchQuote] {
-        guard !symbols.isEmpty else { throw DomainError.validation("symbols parameter required") }
-        let basic = TextWhitespace.trim(detail) == MarketLookupArea.basicDetail
-        let list = symbols
-            .map { TextWhitespace.trim($0) }
-            .filter { !$0.isEmpty }
-        let quotes = await market.getQuotes(list, basic: basic, nativeObservations: true)
-        return try JSONValue.object(quotes).decode(ItemsCollection<ResearchQuote>.self).items
+        try await perform {
+            guard !symbols.isEmpty else { throw DomainError.validation("symbols parameter required") }
+            let basic = TextWhitespace.trim(detail) == MarketLookupArea.basicDetail
+            let list = symbols
+                .map { TextWhitespace.trim($0) }
+                .filter { !$0.isEmpty }
+            let quotes = await market.getQuotes(list, basic: basic, nativeObservations: true)
+            return try JSONValue.object(quotes).decode(ItemsCollection<ResearchQuote>.self).items
+        }
     }
 
     public func marketChart(symbol: String, range: String, interval: String) async throws -> ResearchChartData {
-        guard !symbol.isEmpty else { throw DomainError.validation("symbol parameter required") }
-        do {
-            let chart = try await market.getChart(symbol, range: range, interval: interval)
-            return try JSONValue.object(chart).decode(ResearchChartData.self)
-        } catch {
-            throw MarketLookupArea.upstreamError("Market chart unavailable")
+        try await perform {
+            guard !symbol.isEmpty else { throw DomainError.validation("symbol parameter required") }
+            do {
+                let chart = try await market.getChart(symbol, range: range, interval: interval)
+                return try JSONValue.object(chart).decode(ResearchChartData.self)
+            } catch {
+                throw MarketLookupArea.upstreamError("Market chart unavailable")
+            }
         }
     }
 
     public func marketNews(symbols: [String], count: Int) async throws -> [ResearchNewsArticle] {
-        let news = await market.getNews(
-            symbols.isEmpty ? "" : symbols.joined(separator: ","), count: String(count))
-        return try JSONValue.object(news).decode(ItemsCollection<ResearchNewsArticle>.self).items
+        try await perform {
+            let news = await market.getNews(
+                symbols.isEmpty ? "" : symbols.joined(separator: ","), count: String(count))
+            return try JSONValue.object(news).decode(ItemsCollection<ResearchNewsArticle>.self).items
+        }
     }
 
     public func researchChart(symbol: String, range: String, assetClass: String?, provider: String?) async throws
         -> ResearchSnapshot<ResearchChartData>
     {
-        let result = Self.respond(
-            try await stack.fetch(
-                .chart, symbol: symbol, assetClass: assetClass,
-                range: range.isEmpty ? "1mo" : range),
-            empty: ResearchReadsArea.emptyChart)
-        return try Self.snapshot(result, ResearchChartData.self)
+        try await perform {
+            let result = Self.respond(
+                try await stack.fetch(
+                    .chart, symbol: symbol, assetClass: assetClass,
+                    range: range.isEmpty ? "1mo" : range),
+                empty: ResearchReadsArea.emptyChart)
+            return try Self.snapshot(result, ResearchChartData.self)
+        }
     }
 
     public func researchScorecard(symbol: String, assetClass: String?) async throws -> ResearchSnapshot<
         ResearchScorecardData?
     > {
-        let fetched = await stack.fetchFundamentals(symbol: symbol, assetClass: assetClass)
-        if fetched.source == .unavailable {
-            return .init(data: nil, meta: .init(raw: Self.snapshotMeta(["provider": .null, "source": .string(
-                ResearchStack.Source.unavailable.rawValue)])))
+        try await perform {
+            let fetched = await stack.fetchFundamentals(symbol: symbol, assetClass: assetClass)
+            if fetched.source == .unavailable {
+                return .init(data: nil, meta: .init(raw: Self.snapshotMeta(["provider": .null, "source": .string(
+                    ResearchStack.Source.unavailable.rawValue)])))
+            }
+            let fundamentals = fetched.data ?? .null
+            let scorecard = FundamentalsScorecard.scorecard(fundamentals.objectValue)
+            let result = HandlerResult(
+                data: .object([
+                    "symbol": .string(symbol),
+                    "fundamentals": fundamentals.envelopeValue,
+                    "scorecard": WireValue.object(scorecard).envelopeValue,
+                ]),
+                meta: [
+                    "provider": fetched.provider.map(JSONValue.string) ?? .null,
+                    "source": .string(fetched.source.rawValue),
+                ])
+            return try Self.snapshot(result, ResearchScorecardData?.self)
         }
-        let fundamentals = fetched.data ?? .null
-        let scorecard = FundamentalsScorecard.scorecard(fundamentals.objectValue)
-        let result = HandlerResult(
-            data: .object([
-                "symbol": .string(symbol),
-                "fundamentals": fundamentals.envelopeValue,
-                "scorecard": WireValue.object(scorecard).envelopeValue,
-            ]),
-            meta: [
-                "provider": fetched.provider.map(JSONValue.string) ?? .null,
-                "source": .string(fetched.source.rawValue),
-            ])
-        return try Self.snapshot(result, ResearchScorecardData?.self)
     }
 
     public func researchAnalyst(symbol: String) async throws -> ResearchSnapshot<ResearchAnalystData?> {
-        let result = Self.respond(try await stack.fetch(.analyst, symbol: symbol, assetClass: nil), empty: nil)
-        return try Self.snapshot(result, ResearchAnalystData?.self)
+        try await perform {
+            let result = Self.respond(try await stack.fetch(.analyst, symbol: symbol, assetClass: nil), empty: nil)
+            return try Self.snapshot(result, ResearchAnalystData?.self)
+        }
     }
 
     public func researchNews(symbol: String) async throws -> ResearchSnapshot<ResearchNewsData> {
-        let result = Self.respond(try await stack.fetch(.news, symbol: symbol), empty: ResearchReadsArea.emptyNews)
-        return try Self.snapshot(result, ResearchNewsData.self)
+        try await perform {
+            let result = Self.respond(try await stack.fetch(.news, symbol: symbol), empty: ResearchReadsArea.emptyNews)
+            return try Self.snapshot(result, ResearchNewsData.self)
+        }
     }
 
     public func researchRatesToEur() async throws -> [CurrencyCode: Decimal] {
-        let listed = try await call { session in try ExchangeRatesArea.list(session) }
-        let rates = try listed.body.envelopeValue.decode(OpenAPI.ExchangeRates.self)
-        var result: [CurrencyCode: Decimal] = [.eur: 1]
-        for rate in rates.rates where rate.rateToEur > 0 { result[rate.currency] = rate.rateToEur }
-        return result
+        try await perform {
+            let listed = try await run { session in try ExchangeRatesArea.list(session) }
+            let rates = try listed.body.envelopeValue.decode(OpenAPI.ExchangeRates.self)
+            var result: [CurrencyCode: Decimal] = [.eur: 1]
+            for rate in rates.rates where rate.rateToEur > 0 { result[rate.currency] = rate.rateToEur }
+            return result
+        }
     }
 
     public func researchWatchlist() async throws -> ResearchWatchlistPage {
@@ -189,72 +202,84 @@ public struct BackendResearchService: Sendable, ResearchService, ForecastService
     public func researchPriceHistory(id: InvestmentID, fromMs: Decimal, dbOnly: Bool) async throws
         -> ResearchPriceHistoryData
     {
-        let result = try await PricesArea.history(
-            id: id, from: NSDecimalNumber(decimal: fromMs).doubleValue, to: nil, dbOnly: dbOnly,
-            database: database, service: prices)
-        return try result.data.decode(ResearchPriceHistoryData.self)
+        try await perform {
+            let result = try await PricesArea.history(
+                id: id, from: NSDecimalNumber(decimal: fromMs).doubleValue, to: nil, dbOnly: dbOnly,
+                database: database, service: prices)
+            return try result.data.decode(ResearchPriceHistoryData.self)
+        }
     }
 
     public func researchMappings(instrumentKey: String, keyType: String) async throws -> ResearchSnapshot<
         ResearchMappingsData
     > {
-        let rows = try await mappings.list(
-            instrumentKey, try ResearchMappingsArea.keyType(keyType))
-        let result = HandlerResult(data: .object([
-            "items": .array(rows.map { .object($0.json) }),
-            "total": .double(Double(rows.count)),
-        ]))
-        return try Self.snapshot(result, ResearchMappingsData.self)
+        try await perform {
+            let rows = try await mappings.list(
+                instrumentKey, try ResearchMappingsArea.keyType(keyType))
+            let result = HandlerResult(data: .object([
+                "items": .array(rows.map { .object($0.json) }),
+                "total": .double(Double(rows.count)),
+            ]))
+            return try Self.snapshot(result, ResearchMappingsData.self)
+        }
     }
 
     public func researchResolveMappings(_ input: TaxValue) async throws -> ResearchSnapshot<ResearchMappingResolveData> {
-        let fields = ResearchMappingsArea.bodyFields(WireValue(input))
-        let instrumentKey = try ResearchMappingsArea.requiredInstrumentKey(fields?["instrument_key"])
-        let keyType = try ResearchMappingsArea.keyType(try ResearchMappingsArea.single(fields?["key_type"]))
-        let query = try ResearchMappingsArea.requiredQuery(fields?["query"])
-        let investmentId = try ResearchMappingsArea.optionalInvestmentId(fields?["investment_id"])
-        let assetClass = ResearchMappingsArea.orNil(try ResearchMappingsArea.single(fields?["asset_class"]))
-        let result = try await mappings.resolve(
-            instrumentKey: instrumentKey, keyType: keyType, assetClass: assetClass,
-            query: query, investmentId: investmentId)
-        let answer = HandlerResult(data: .object([
-            "instrument_key": .string(result.instrumentKey),
-            "key_type": .string(result.keyType),
-            "proposals": .array(result.proposals.map { .object($0) }),
-            "existing": .array(result.existing.map { .object($0.json) }),
-        ]))
-        return try Self.snapshot(answer, ResearchMappingResolveData.self)
+        try await perform {
+            let fields = ResearchMappingsArea.bodyFields(WireValue(input))
+            let instrumentKey = try ResearchMappingsArea.requiredInstrumentKey(fields?["instrument_key"])
+            let keyType = try ResearchMappingsArea.keyType(try ResearchMappingsArea.single(fields?["key_type"]))
+            let query = try ResearchMappingsArea.requiredQuery(fields?["query"])
+            let investmentId = try ResearchMappingsArea.optionalInvestmentId(fields?["investment_id"])
+            let assetClass = ResearchMappingsArea.orNil(try ResearchMappingsArea.single(fields?["asset_class"]))
+            let result = try await mappings.resolve(
+                instrumentKey: instrumentKey, keyType: keyType, assetClass: assetClass,
+                query: query, investmentId: investmentId)
+            let answer = HandlerResult(data: .object([
+                "instrument_key": .string(result.instrumentKey),
+                "key_type": .string(result.keyType),
+                "proposals": .array(result.proposals.map { .object($0) }),
+                "existing": .array(result.existing.map { .object($0.json) }),
+            ]))
+            return try Self.snapshot(answer, ResearchMappingResolveData.self)
+        }
     }
 
     public func researchSaveMappings(_ input: TaxValue) async throws -> ResearchSnapshot<ResearchMappingsData> {
-        let fields = ResearchMappingsArea.bodyFields(WireValue(input))
-        let instrumentKey = try ResearchMappingsArea.requiredInstrumentKey(fields?["instrument_key"])
-        let keyType = try ResearchMappingsArea.keyType(try ResearchMappingsArea.single(fields?["key_type"]))
-        let saved = try await mappings.save(
-            instrumentKey: instrumentKey, keyType: keyType,
-            mappings: try ResearchMappingsArea.mappings(fields?["mappings"]))
-        let answer = HandlerResult(data: .object([
-            "items": .array(saved.map { .object($0.json) }),
-            "total": .double(Double(saved.count)),
-        ]))
-        return try Self.snapshot(answer, ResearchMappingsData.self)
+        try await perform {
+            let fields = ResearchMappingsArea.bodyFields(WireValue(input))
+            let instrumentKey = try ResearchMappingsArea.requiredInstrumentKey(fields?["instrument_key"])
+            let keyType = try ResearchMappingsArea.keyType(try ResearchMappingsArea.single(fields?["key_type"]))
+            let saved = try await mappings.save(
+                instrumentKey: instrumentKey, keyType: keyType,
+                mappings: try ResearchMappingsArea.mappings(fields?["mappings"]))
+            let answer = HandlerResult(data: .object([
+                "items": .array(saved.map { .object($0.json) }),
+                "total": .double(Double(saved.count)),
+            ]))
+            return try Self.snapshot(answer, ResearchMappingsData.self)
+        }
     }
 
     public func researchDeleteMapping(id: InstrumentProviderMappingID) async throws {
-        _ = try await mappings.remove(Int(id.rawValue))
+        try await perform {
+            _ = try await mappings.remove(Int(id.rawValue))
+        }
     }
 
     public func researchAuditMappings(_ input: TaxValue) async throws -> ResearchSnapshot<ResearchMappingAuditData> {
-        let fields = ResearchMappingsArea.bodyFields(WireValue(input))
-        let instrumentKey = try ResearchMappingsArea.requiredInstrumentKey(fields?["instrument_key"])
-        let keyType = try ResearchMappingsArea.keyType(try ResearchMappingsArea.single(fields?["key_type"]))
-        let result = try await mappings.audit(instrumentKey: instrumentKey, keyType: keyType)
-        let answer = HandlerResult(data: .object([
-            "ok": .bool(result.ok),
-            "quotes": .array(result.quotes.map { .object($0) }),
-            "discrepancies": .array(result.discrepancies.map { .object($0) }),
-        ]))
-        return try Self.snapshot(answer, ResearchMappingAuditData.self)
+        try await perform {
+            let fields = ResearchMappingsArea.bodyFields(WireValue(input))
+            let instrumentKey = try ResearchMappingsArea.requiredInstrumentKey(fields?["instrument_key"])
+            let keyType = try ResearchMappingsArea.keyType(try ResearchMappingsArea.single(fields?["key_type"]))
+            let result = try await mappings.audit(instrumentKey: instrumentKey, keyType: keyType)
+            let answer = HandlerResult(data: .object([
+                "ok": .bool(result.ok),
+                "quotes": .array(result.quotes.map { .object($0) }),
+                "discrepancies": .array(result.discrepancies.map { .object($0) }),
+            ]))
+            return try Self.snapshot(answer, ResearchMappingAuditData.self)
+        }
     }
 
     public func researchCreateInvestment(_ input: TaxValue) async throws -> PortfolioInvestment {
@@ -287,60 +312,68 @@ public struct BackendResearchService: Sendable, ResearchService, ForecastService
     /// Runs in the app from the Swift port of the shared TypeScript (`ResearchPresentation`);
     /// there is no `/api/research/presentation` endpoint.
     public func researchPresentation(_ input: TaxValue) async throws -> TaxValue {
-        try ResearchPresentation.compute(input)
+        try await perform {
+            try ResearchPresentation.compute(input)
+        }
     }
 
     // MARK: - ForecastService
 
     public func researchPortfolioForecast(_ input: TaxValue) async throws -> ResearchSnapshot<ResearchForecastData> {
-        let parsed = try ResearchForecastArea.input(WireValue(ResearchForecastWire.body(input)))
-        let body = try await ResearchForecastArea.run(parsed, stack: stack)
-        return try Self.snapshot(
-            HandlerResult(data: WireValue.object(body).envelopeValue), ResearchForecastData.self)
+        try await perform {
+            let parsed = try ResearchForecastArea.input(WireValue(ResearchForecastWire.body(input)))
+            let body = try await ResearchForecastArea.run(parsed, stack: stack)
+            return try Self.snapshot(
+                HandlerResult(data: WireValue.object(body).envelopeValue), ResearchForecastData.self)
+        }
     }
 
     // MARK: - ResearchChartBuilderService
 
     public func researchMacroSearch(query: String) async throws -> ResearchSnapshot<ResearchMacroSearchData> {
-        guard !query.isEmpty else {
-            return .init(
-                data: try JSONValue.object(["items": .array([])]).decode(ResearchMacroSearchData.self),
-                meta: .init(raw: Self.snapshotMeta(["provider": .null, "source": .string(
-                    ResearchStack.Source.live.rawValue)])))
+        try await perform {
+            guard !query.isEmpty else {
+                return .init(
+                    data: try JSONValue.object(["items": .array([])]).decode(ResearchMacroSearchData.self),
+                    meta: .init(raw: Self.snapshotMeta(["provider": .null, "source": .string(
+                        ResearchStack.Source.live.rawValue)])))
+            }
+            let result = await stack.searchMacro(query)
+            let answer = HandlerResult(
+                data: .object(["items": .array(result.items.map { $0.envelopeValue })]),
+                meta: ["provider": .null, "source": .string(result.source.rawValue)])
+            return try Self.snapshot(answer, ResearchMacroSearchData.self)
         }
-        let result = await stack.searchMacro(query)
-        let answer = HandlerResult(
-            data: .object(["items": .array(result.items.map { $0.envelopeValue })]),
-            meta: ["provider": .null, "source": .string(result.source.rawValue)])
-        return try Self.snapshot(answer, ResearchMacroSearchData.self)
     }
 
     public func researchMacroSeries(
         provider: String, seriesId: String, range: String  // lint:allow raw-id macro data series code of the research provider, not a stored entity
     ) async throws -> ResearchSnapshot<ResearchMacroSeriesData> {
-        guard MacroCatalog.providers.contains(provider) else {
-            throw DomainError.validation(ResearchMacroArea.providerMessage)
+        try await perform {
+            guard MacroCatalog.providers.contains(provider) else {
+                throw DomainError.validation(ResearchMacroArea.providerMessage)
+            }
+            guard MacroCatalog.isValidSeriesId(provider, seriesId) else {
+                throw DomainError.validation(ResearchMacroArea.seriesIdMessage)
+            }
+            let result = await stack.fetchMacroSeries(provider: provider, seriesId: seriesId, range: range.isEmpty ? "5y" : range)
+            let data =
+                result.source == .unavailable
+                ? JSONValue.object([
+                    "provider": .string(provider),
+                    "seriesId": .string(seriesId),
+                    "title": .string(seriesId),
+                    "points": .array([]),
+                ])
+                : (result.data.map { $0.envelopeValue } ?? .null)
+            let answer = HandlerResult(
+                data: data,
+                meta: [
+                    "provider": result.provider.map(JSONValue.string) ?? .string(provider),
+                    "source": .string(result.source.rawValue),
+                ])
+            return try Self.snapshot(answer, ResearchMacroSeriesData.self)
         }
-        guard MacroCatalog.isValidSeriesId(provider, seriesId) else {
-            throw DomainError.validation(ResearchMacroArea.seriesIdMessage)
-        }
-        let result = await stack.fetchMacroSeries(provider: provider, seriesId: seriesId, range: range.isEmpty ? "5y" : range)
-        let data =
-            result.source == .unavailable
-            ? JSONValue.object([
-                "provider": .string(provider),
-                "seriesId": .string(seriesId),
-                "title": .string(seriesId),
-                "points": .array([]),
-            ])
-            : (result.data.map { $0.envelopeValue } ?? .null)
-        let answer = HandlerResult(
-            data: data,
-            meta: [
-                "provider": result.provider.map(JSONValue.string) ?? .string(provider),
-                "source": .string(result.source.rawValue),
-            ])
-        return try Self.snapshot(answer, ResearchMacroSeriesData.self)
     }
 
     // MARK: - DossiersService
@@ -536,35 +569,41 @@ public struct BackendResearchService: Sendable, ResearchService, ForecastService
     }
 
     public func dossierCategories() async throws -> [ResearchDossierPickerItem<CategoryID>] {
-        let raw = try await call { session in
-            try CategoriesArea.tree(session).data.decode(TaxValue.self)
-        }
-        return try Self.pickerRows(raw).map { row in
-            .init(
-                id: CategoryID(try ResearchDecode.count(row["id"])),
-                label: try ResearchDecode.required(row["path"], [String].self).joined(separator: " / "))
+        try await perform {
+            let raw = try await run { session in
+                try CategoriesArea.tree(session).data.decode(TaxValue.self)
+            }
+            return try Self.pickerRows(raw).map { row in
+                .init(
+                    id: CategoryID(try ResearchDecode.count(row["id"])),
+                    label: try ResearchDecode.required(row["path"], [String].self).joined(separator: " / "))
+            }
         }
     }
 
     public func dossierInvestments() async throws -> [ResearchDossierPickerItem<InvestmentID>] {
-        let raw = try await call { session in
-            let options = InvestmentsArea.ListOptions(
-                limit: IntegralDouble.clamped("1000", min: 1, max: 1000, fallback: 200),
-                offset: IntegralDouble.clamped(nil, min: 0, fallback: 0),
-                assetClass: nil, active: true)
-            return try InvestmentsArea.list(session, options).data.decode(TaxValue.self)
-        }
-        return try Self.pickerRows(raw).map {
-            .init(id: InvestmentID(try ResearchDecode.count($0["id"])), label: try ResearchDecode.string($0["name"]))
+        try await perform {
+            let raw = try await run { session in
+                let options = InvestmentsArea.ListOptions(
+                    limit: IntegralDouble.clamped("1000", min: 1, max: 1000, fallback: 200),
+                    offset: IntegralDouble.clamped(nil, min: 0, fallback: 0),
+                    assetClass: nil, active: true)
+                return try InvestmentsArea.list(session, options).data.decode(TaxValue.self)
+            }
+            return try Self.pickerRows(raw).map {
+                .init(id: InvestmentID(try ResearchDecode.count($0["id"])), label: try ResearchDecode.string($0["name"]))
+            }
         }
     }
 
     public func dossierAnalyses() async throws -> [ResearchDossierPickerItem<SavedAnalysisID>] {
-        let raw = try await call { session in
-            try SavedAnalysesArea.list(session, workspace: nil).data.decode(TaxValue.self)
-        }
-        return try Self.pickerRows(raw).map {
-            .init(id: SavedAnalysisID(try ResearchDecode.string($0["id"])), label: try ResearchDecode.string($0["name"]))
+        try await perform {
+            let raw = try await run { session in
+                try SavedAnalysesArea.list(session, workspace: nil).data.decode(TaxValue.self)
+            }
+            return try Self.pickerRows(raw).map {
+                .init(id: SavedAnalysisID(try ResearchDecode.string($0["id"])), label: try ResearchDecode.string($0["name"]))
+            }
         }
     }
 

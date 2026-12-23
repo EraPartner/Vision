@@ -193,7 +193,7 @@ enum AdminMonitoringArea {
 
     static func register(
         _ backend: inout InProcessBackend, database: BackendDatabase,
-        fetcher: any ProviderFetching, keys: ResearchProviderKeyService, manifest: AdminRouteManifest
+        network: ProviderNetwork, keys: ResearchProviderKeyService, manifest: AdminRouteManifest
     ) {
         backend.serve(OpenAPIOperations.AdminProvidersHealth.self) { _ in
             try await database.run { session in
@@ -205,7 +205,7 @@ enum AdminMonitoringArea {
                 throw BackendHTTPError(status: 404, code: "NOT_FOUND", message: "Not Found")
             }
             return try await probe(
-                provider, database: database, fetcher: fetcher, keys: keys)
+                provider, database: database, network: network, keys: keys)
         }
         backend.serve(OpenAPIOperations.AdminMetricsRequests.self) { _ in
             // One snapshot, so the total counts exactly the listed routes (consolidated-95 #94).
@@ -337,7 +337,7 @@ enum AdminMonitoringArea {
     /// (`Object.assign(new Error(…), { status: 404 })` keeps only its status; the error
     /// handler answers the generic 4xx message).
     static func probe(
-        _ provider: String, database: BackendDatabase, fetcher: any ProviderFetching,
+        _ provider: String, database: BackendDatabase, network: ProviderNetwork,
         keys: ResearchProviderKeyService
     ) async throws -> HandlerResult {
         // Own keys only: a caller-supplied name such as "constructor" must not resolve to
@@ -347,7 +347,7 @@ enum AdminMonitoringArea {
         }
         // Settings › Privacy (Astra report 10 #6): the probe goes through the same gate as the
         // provider's own requests, so offline mode or a switched-off source refuses it.
-        let gated = NetworkPolicyFetcher(fetcher, source: source(definition), database: database)
+        let gated = network.fetcher(for: source(definition))
         // The saved Settings keys before the keyed check (Astra report 10 #10).
         await keys.hydrateIfNeeded()
         do {

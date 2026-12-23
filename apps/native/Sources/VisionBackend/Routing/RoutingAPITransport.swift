@@ -175,28 +175,37 @@ public struct InProcessBackend: Sendable {
     /// Whether the handlers can run: false while the app has no database file of its own, and
     /// every request then fails as backend-unavailable.
     let isActive: @Sendable () async -> Bool
+    /// The database file a request works on, from its first statement to its last (ADR-286).
+    let epoch: @Sendable () -> DatabaseEpoch?
 
     public init(isActive: @escaping @Sendable () async -> Bool = { true }) {
         self.isActive = isActive
+        epoch = { nil }
+    }
+
+    init(database: BackendDatabase) {
+        isActive = { await database.isConfigured }
+        epoch = { database.epoch }
     }
 
     /// The handlers the app uses: one per id in `PortedOperations.ids`, in inventory order.
     public static func live(
         database: BackendDatabase, fetcher: any ProviderFetching = URLSessionProviderFetcher()
     ) -> InProcessBackend {
-        live(database: database, fetcher: fetcher, views: MaterializedViewRefresher(database: database))
+        live(AppDependencies(database: database, fetcher: fetcher))
     }
 
-    static func live(
-        database: BackendDatabase, fetcher: any ProviderFetching, views: MaterializedViewRefresher,
-        caches: BackendResponseCaches? = nil
-    ) -> InProcessBackend {
-        var backend = InProcessBackend(isActive: { await database.isConfigured })
-        let caches = caches ?? BackendResponseCaches()
-        let followUps = LedgerFollowUps(database: database, views: views)
+    /// The handlers over the services every other part of the backend shares (ADR-286).
+    public static func live(_ services: AppDependencies) -> InProcessBackend {
+        let database = services.database
+        let caches = services.caches
+        let followUps = services.followUps
+        let views = services.views
+        var backend = InProcessBackend(database: database)
         TagsArea.register(&backend, database: database)
         SettingsArea.register(&backend, database: database)
-        ExchangeRatesArea.register(&backend, database: database, fetcher: fetcher)
+        ExchangeRatesArea.register(
+            &backend, database: database, fetcher: services.network.fetcher(for: .exchangeRates))
         AccountsArea.register(&backend, database: database, followUps: followUps)
         SplitsArea.register(&backend, database: database)
         CategoriesArea.register(&backend, database: database, views: views)
@@ -216,10 +225,8 @@ public struct InProcessBackend: Sendable {
         InfoFiguresArea.register(&backend, database: database, caches: caches)
         AggregationsArea.register(&backend, database: database, caches: caches)
         InvestmentsArea.register(&backend, database: database, caches: caches)
-        let prices = PricesArea.gatedService(fetcher: fetcher, database: database)
-        PortfolioTransactionsArea.register(
-            &backend, database: database, quotes: QuoteRefresher(database: database, service: prices))
-        PricesArea.register(&backend, database: database, service: prices)
+        PortfolioTransactionsArea.register(&backend, database: database, quotes: services.quotes)
+        PricesArea.register(&backend, database: database, service: services.prices)
         ExposureArea.register(&backend, database: database)
         ImportParsersArea.registerPortfolio(&backend, database: database)
         PortfolioImportBatchesArea.register(&backend, database: database, followUps: followUps)
@@ -240,32 +247,25 @@ public struct InProcessBackend: Sendable {
         SavedAnalysesArea.register(&backend, database: database)
         AnalysisProposals.register(&backend, database: database)
         WatchlistArea.register(&backend, database: database)
-        MarketLookupArea.register(&backend, database: database, fetcher: fetcher)
-        let providerKeyService = ResearchProviderKeyService(database: database)
-        ResearchProviderKeysArea.register(&backend, service: providerKeyService)
+        MarketLookupArea.register(&backend, service: services.market)
+        ResearchProviderKeysArea.register(&backend, service: services.keys)
         ResearchDossiersArea.register(&backend, database: database)
-        let researchStack = ResearchStack(database: database, fetcher: fetcher, keys: providerKeyService)
-        AnalysisExecutionArea.register(&backend, database: database, research: researchStack)
-        AnalysisMonitors.register(&backend, database: database, research: researchStack)
-        ResearchReadsArea.register(&backend, stack: researchStack)
-        ResearchMacroArea.register(&backend, stack: researchStack)
-        ResearchForecastArea.register(&backend, stack: researchStack)
-        ResearchMappingsArea.register(&backend, stack: researchStack)
-        let aiStack = AiChatStack.live(fetcher: fetcher, database: database)
-        AiModelsArea.register(&backend, stack: aiStack)
-        AnalysisProposals.registerGenerate(&backend, database: database, stack: aiStack)
-        AiChatArea.register(
-            &backend, database: database,
-            service: AiChatService(database: database, stack: aiStack, research: researchStack))
-        AiResearchDocumentsArea.register(&backend, database: database, stack: aiStack)
-        AiInvestigationsArea.register(
-            &backend,
-            service: AiInvestigationService(database: database, stack: aiStack, research: researchStack))
+        AnalysisExecutionArea.register(&backend, database: database, research: services.research)
+        AnalysisMonitors.register(&backend, database: database, research: services.research)
+        ResearchReadsArea.register(&backend, stack: services.research)
+        ResearchMacroArea.register(&backend, stack: services.research)
+        ResearchForecastArea.register(&backend, stack: services.research)
+        ResearchMappingsArea.register(&backend, stack: services.research)
+        AiModelsArea.register(&backend, stack: services.ai)
+        AnalysisProposals.registerGenerate(&backend, database: database, stack: services.ai)
+        AiChatArea.register(&backend, database: database, service: services.chat)
+        AiResearchDocumentsArea.register(&backend, database: database, stack: services.ai)
+        AiInvestigationsArea.register(&backend, service: services.investigations)
         AdminDatabaseArea.register(
             &backend, database: database, state: AdminDatabaseArea.State(), followUps: followUps)
         let manifest = AdminRouteManifest()
         AdminMonitoringArea.register(
-            &backend, database: database, fetcher: fetcher, keys: providerKeyService,
+            &backend, database: database, network: services.network, keys: services.keys,
             manifest: manifest)
         // `buildRouteManifest`: scanned once, after every route is registered.
         manifest.set(backend.routes.map { ($0.method.rawValue, Self.expressPath($0.segments)) })
@@ -365,10 +365,12 @@ public struct RoutingAPITransport: APITransport {
         }
         let query = URLComponents(url: request.url, resolvingAgainstBaseURL: false)?.percentEncodedQuery ?? ""
         let items = WireQueryCodec.parse(query)
-        let response = try await route.handler(
-            InProcessRequest(
-                operationId: route.operationId, method: request.method, pathParameters: parameters,
-                queryItems: items, headers: request.headers, body: request.body))
+        let response = try await DatabaseEpoch.$pinned.withValue(backend.epoch()) {
+            try await route.handler(
+                InProcessRequest(
+                    operationId: route.operationId, method: request.method, pathParameters: parameters,
+                    queryItems: items, headers: request.headers, body: request.body))
+        }
         // The request metrics middleware records what the HTTP plane served itself.
         AdminRequestMetrics.shared.record(
             routeKey: "\(route.method.rawValue) \(InProcessBackend.expressPath(route.segments))",

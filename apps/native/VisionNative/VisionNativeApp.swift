@@ -16,44 +16,24 @@ enum AppRuntime {
     /// the `VISION_NATIVE_VARIANT` build setting writes.
     static let variant = NativeVariant.fromInfoPlist(
         Bundle.main.object(forInfoDictionaryKey: NativeVariant.infoPlistKey))
-    /// The app's in-process backend with the dependencies its native screen services share
-    /// with the envelope routes (ADR-275): one database, one response-cache set, one
-    /// view refresher, one follow-ups funnel.
-    static let appBackend = InProcessBackend.liveForApp(database: AppRuntime.backendDatabase)
+    /// The backend's services, one set for the envelope routes, the native screen services and
+    /// the background work (ADR-286).
+    static let appBackend = InProcessBackend.AppDependencies(database: AppRuntime.backendDatabase)
+    /// The envelope routes over those services, for the calls that still go through `APIClient`.
+    static let routes = InProcessBackend.live(AppRuntime.appBackend)
+    /// The warmup, the analysis monitors and the resumed AI investigations.
+    static let backgroundWork = BackgroundWork(services: AppRuntime.appBackend)
     /// The in-process Swift backend's connection (ADR-270, ADR-272); the runtime suspends it
     /// while the database file is busy (migration, backup, restore) and resumes it afterwards.
     static let backendDatabase = BackendDatabase()
-    /// The warmup's `warmupStatus` record (P27), owned app-side as `main.ts` owns it; the
-    /// health route of the in-process end state will read it.
-    static let warmupStatus = WarmupStatusBox()
     /// Starts and stops Vision Native's backend, which opens the SQLite database in-process.
     static let supervisor = RuntimeSupervisor.live(
         allowPayloadOverride: AppRuntime.isDebugBuild, variant: AppRuntime.variant,
         databaseHolder: AppRuntime.backendDatabase,
         // The database tool's verify, snapshot and create, in-process (P29).
         databaseFiles: DatabaseFile.Operations(),
-        // The background work the Bun entry point started after it listened (ADR-272): the
-        // ported warmup (P27), the analysis monitor scheduler and the resume of recoverable
-        // AI investigations. The launch waits only for the materialized views to settle.
-        inProcessWarmup: { @Sendable in
-            let database = AppRuntime.backendDatabase
-            let status = AppRuntime.warmupStatus
-            // A restore reopens the database: its queued investigations resume then too.
-            await database.setOnReopen {
-                _ = Task.detached(priority: .utility) {
-                    await BootJobs.resumeRecoverableInvestigations(database: database)
-                }
-            }
-            _ = Task.detached(priority: .utility) {
-                _ = await WarmupAdapters.startWarmup(
-                    database: database, status: status, caches: AppRuntime.appBackend.caches)
-            }
-            BootJobs.startAnalysisMonitorScheduler(database: database)
-            _ = Task.detached(priority: .utility) {
-                await BootJobs.resumeRecoverableInvestigations(database: database)
-            }
-            await WarmupAdapters.materializedViewsSettled(status)
-        })
+        // The launch waits only for the materialized views to settle.
+        inProcessWarmup: { @Sendable in await AppRuntime.backgroundWork.start() })
     /// The Vision version the bundled runtime payload was prepared from (`appVersion` in its
     /// manifest), which Electron reports as `app.getVersion()`: the About section, the update
     /// check and backups use it rather than the app bundle's own version. `nil` without a payload.

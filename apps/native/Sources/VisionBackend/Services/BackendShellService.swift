@@ -7,16 +7,14 @@ public import VisionNativeCore
 /// inbox's unread count — Swift values in and out, `DomainError` failures, no envelope, no
 /// path, no status.
 public struct BackendShellService: Sendable, ShellNotificationsService, NativeSidebarBadgeService {
-    let database: BackendDatabase
-    private let ungated: any ProviderFetching
+    let scope: ServiceScope
+    private let caches: BackendResponseCaches
+    private let rates: NetworkPolicyFetcher
 
     public init(dependencies: InProcessBackend.AppDependencies) {
-        self.init(database: dependencies.database, fetcher: URLSessionProviderFetcher())
-    }
-
-    init(database: BackendDatabase, fetcher: any ProviderFetching) {
-        self.database = database
-        self.ungated = fetcher
+        scope = ServiceScope(dependencies.database)
+        caches = dependencies.caches
+        rates = dependencies.network.fetcher(for: .exchangeRates)
     }
 
     // MARK: - ShellNotificationsService
@@ -29,10 +27,7 @@ public struct BackendShellService: Sendable, ShellNotificationsService, NativeSi
     }
 
     public func notificationRefreshExchangeRates() async throws {
-        let fetcher = NetworkPolicyFetcher(ungated, source: .exchangeRates, database: database)
-        guard await ExchangeRatesArea.refresh(database: database, fetcher: fetcher) else {
-            throw DomainError.internal("No exchange-rate provider returned rates")
-        }
+        try await perform { try await ExchangeRatesArea.userRefresh(database: database, fetcher: rates) }
     }
 
     public func notificationUpcoming(start: String, end: String) async throws -> [OpenAPI.PlannedTransaction] {
@@ -72,14 +67,14 @@ public struct BackendShellService: Sendable, ShellNotificationsService, NativeSi
     }
 
     public func sidebarInsightsCount() async throws -> OpenAPI.InsightsCountData {
-        let result = try await call { session in try InsightsArea.count(session) }
-        InsightsCountRefresh.ensure(result, database: database, caches: nil)
-        return try result.data.decode(OpenAPI.InsightsCountData.self)
+        try await perform {
+            let result = try await run { session in try InsightsArea.count(session) }
+            InsightsCountRefresh.ensure(result, database: database, caches: caches)
+            return try result.data.decode(OpenAPI.InsightsCountData.self)
+        }
     }
 
     public func sidebarMonitorUnreadCount() async throws -> Int {
         try await call { session in try AnalysisMonitors.unreadCount(session) }
     }
-
-    // MARK: - The seam's helpers
 }

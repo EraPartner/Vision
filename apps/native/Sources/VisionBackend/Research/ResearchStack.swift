@@ -283,7 +283,7 @@ final class ResearchStack: Sendable {
     private let inFlight = Mutex<[String: Task<FetchResult, Never>]>([:])
 
     init(
-        database: BackendDatabase, fetcher: any ProviderFetching, keys: ResearchProviderKeyService
+        database: BackendDatabase, fetcher: NetworkPolicyFetcher, keys: ResearchProviderKeyService
     ) {
         self.database = database
         self.keys = keys

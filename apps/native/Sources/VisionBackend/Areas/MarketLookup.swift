@@ -36,11 +36,8 @@ enum MarketLookupArea {
     }
 
     static func register(
-        _ backend: inout InProcessBackend, database: BackendDatabase, fetcher: any ProviderFetching
+        _ backend: inout InProcessBackend, service: MarketLookupService
     ) {
-        // One service behind every route: the quote cache and the in-flight map are the
-        // service's own module-level singletons in the TypeScript.
-        let service = MarketLookupService(fetcher: fetcher, database: database)
         backend.serve(OpenAPIOperations.MarketSearch.self) { request in
             let q = try text(request, "q")
             guard let q, !q.isEmpty else {
@@ -210,7 +207,7 @@ final class MarketLookupService: Sendable {
     private let yahoo: YahooClient
     private let instant: @Sendable () async -> SQLTimestamps.Instant
 
-    init(fetcher: any ProviderFetching, database: BackendDatabase) {
+    init(fetcher: NetworkPolicyFetcher, database: BackendDatabase) {
         self.yahoo = YahooClient(fetcher: fetcher)
         self.instant = { @Sendable in
             (try? await database.run { session in session.currentInstant() })

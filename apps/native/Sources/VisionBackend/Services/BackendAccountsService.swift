@@ -8,7 +8,7 @@ public import VisionNativeCore
 /// through the area's JS value schemas until Phase 2 replaces them; the conversions live at
 /// this seam.
 public struct BackendAccountsService: AccountsService, Sendable {
-    let database: BackendDatabase
+    let scope: ServiceScope
     private let followUps: LedgerFollowUps
     private let caches: BackendResponseCaches
 
@@ -18,20 +18,20 @@ public struct BackendAccountsService: AccountsService, Sendable {
     }
 
     init(database: BackendDatabase, followUps: LedgerFollowUps, caches: BackendResponseCaches) {
-        self.database = database
+        scope = ServiceScope(database)
         self.followUps = followUps
         self.caches = caches
     }
 
     public func accounts(active: String) async throws -> [OpenAPI.Account] {
-        try await database.run { session in
+        try await call { session in
             let page = try AccountsArea.list(session, active: QueryInput.activeOrAll(active), page: nil, caches: caches)
             return try Self.items(of: page).decode([OpenAPI.Account].self)
         }
     }
 
     public func portfolioAccountRows(currency: CurrencyCode) async throws -> AccountPortfolioSummary {
-        try await database.run { session in
+        try await call { session in
             let summary = try InfoFiguresArea.portfolioSummary(
                 session, target: currency.rawValue, all: false, caches: caches)
             let rows = try summary.data.decode(PortfolioAccountRowsRequest.Response.self)
@@ -40,14 +40,14 @@ public struct BackendAccountsService: AccountsService, Sendable {
     }
 
     public func accountTotals(currency: CurrencyCode) async throws -> OpenAPI.AccountTotals {
-        try await database.run { session in
+        try await call { session in
             let totals = try AccountsArea.accountTotals(session, target: currency.rawValue, caches: caches)
             return try totals.data.decode(OpenAPI.AccountTotals.self)
         }
     }
 
     public func ledger(accountId: AccountID, offset: Int, limit: Int) async throws -> AccountLedgerPage {
-        try await database.run { session in
+        try await call { session in
             var query = TransactionsArea.ListQuery()
             query.filters.accountId = accountId
             query.filters.active = true
@@ -63,7 +63,7 @@ public struct BackendAccountsService: AccountsService, Sendable {
     }
 
     public func plannedRows(accountId: AccountID) async throws -> AccountPlannedPage {
-        try await database.run { session in
+        try await call { session in
             var filters = PlannedArea.Filters()
             filters.accountId = accountId
             filters.isExecuted = false
@@ -76,17 +76,21 @@ public struct BackendAccountsService: AccountsService, Sendable {
     }
 
     public func createAccount(_ body: OpenAPI.AccountCreate) async throws -> AccountID {
-        let fields = try AccountsArea.sanitize(body)
-        return try await call { session in
-            let created = try AccountsArea.create(session, fields)
-            return try created.data.decode(OpenAPIOperations.CreateAccount.Response.self).id
+        try await perform {
+            let fields = try AccountsArea.sanitize(body)
+            return try await run { session in
+                let created = try AccountsArea.create(session, fields)
+                return try created.data.decode(OpenAPIOperations.CreateAccount.Response.self).id
+            }
         }
     }
 
     public func updateAccount(id: AccountID, patch: AccountPatch) async throws {
-        let fields = try AccountsArea.sanitize(patch)
-        try await call { session in
-            _ = try AccountsArea.update(session, id: id, fields)
+        try await perform {
+            let fields = try AccountsArea.sanitize(patch)
+            try await run { session in
+                _ = try AccountsArea.update(session, id: id, fields)
+            }
         }
     }
 
@@ -110,7 +114,7 @@ public struct BackendAccountsService: AccountsService, Sendable {
     public func statementHistory(
         id: AccountID, currency: CurrencyCode
     ) async throws -> [OpenAPI.Account.StatementBalancesItem]? {
-        try await database.run { session in
+        try await call { session in
             try session.rows(
                 """
                 SELECT balance, balance_date FROM account_statement_history

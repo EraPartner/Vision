@@ -8,97 +8,101 @@ public import VisionNativeCore
 /// take their typed options directly and the dynamic bodies cross as values (ADR-276); the
 /// wire parses stay on the parity envelope.
 public struct BackendAnalysisService: Sendable, AnalysisService, AnalysisMonitorsService {
-    let database: BackendDatabase
+    let scope: ServiceScope
     private let stack: AiChatStack
     /// The chart fetch of benchmark-history analyses (Astra audit-102 #51).
     private let research: ResearchStack
 
     public init(dependencies: InProcessBackend.AppDependencies) {
-        self.init(
-            database: dependencies.database,
-            stack: AiChatStack.live(fetcher: dependencies.fetcher, database: dependencies.database),
-            fetcher: dependencies.fetcher)
-    }
-
-    init(database: BackendDatabase, stack: AiChatStack, fetcher: any ProviderFetching = URLSessionProviderFetcher()) {
-        self.database = database
-        self.stack = stack
-        self.research = ResearchStack(
-            database: database, fetcher: fetcher, keys: ResearchProviderKeyService(database: database))
+        scope = ServiceScope(dependencies.database)
+        stack = dependencies.ai
+        research = dependencies.research
     }
 
     // MARK: - AnalysisService
 
     public func analysisCatalog() async throws -> AnalysisCatalog {
-        try AnalysisCatalogArea.catalog.decode(AnalysisCatalog.self)
+        try await perform {
+            try AnalysisCatalogArea.catalog.decode(AnalysisCatalog.self)
+        }
     }
 
     public func analysisExecute(_ input: TaxValue) async throws -> AnalysisResult {
-        let body = WireValue(input)
-        let result: AnalysisResult = try await AnalysisFinancialDatasets.withBenchmarks(
-            [AnalysisExecutionArea.benchmarkPlan(body)], research: research
-        ) {
-            try await call { session in
-                return try AnalysisExecutionArea.execute(session, body)
-                    .envelopeValue.decode(AnalysisResult.self)
+        try await perform {
+            let body = WireValue(input)
+            let result: AnalysisResult = try await AnalysisFinancialDatasets.withBenchmarks(
+                [AnalysisExecutionArea.benchmarkPlan(body)], research: research
+            ) {
+                try await run { session in
+                    return try AnalysisExecutionArea.execute(session, body)
+                        .envelopeValue.decode(AnalysisResult.self)
+                }
             }
+            if let expected = input["requestId"]?.stringValue, result.requestId != expected {
+                throw AnalysisDecode.failure("Analysis result belongs to a different request")
+            }
+            if result.window.kind == .page, let expected = input["offset"]?.decimalValue,
+                result.window.offset.map({ Decimal($0) }) != expected
+            {
+                throw AnalysisDecode.failure("Analysis result belongs to a different page")
+            }
+            return result
         }
-        if let expected = input["requestId"]?.stringValue, result.requestId != expected {
-            throw AnalysisDecode.failure("Analysis result belongs to a different request")
-        }
-        if result.window.kind == .page, let expected = input["offset"]?.decimalValue,
-            result.window.offset.map({ Decimal($0) }) != expected
-        {
-            throw AnalysisDecode.failure("Analysis result belongs to a different page")
-        }
-        return result
     }
 
     public func analysisCancel(requestId: String) async throws -> TaxValue {  // lint:allow raw-id client-generated correlation token for an in-flight request, not a stored entity
-        return try AnalysisExecutionArea.cancel(try AnalysisExecutionArea.cancelRequestId(requestId))
-            .envelopeValue.decode(TaxValue.self)
+        try await perform {
+            return try AnalysisExecutionArea.cancel(try AnalysisExecutionArea.cancelRequestId(requestId))
+                .envelopeValue.decode(TaxValue.self)
+        }
     }
 
     public func analysisDrill(plan: AnalysisPlan, row: AnalysisRow, requestId: String) async throws -> AnalysisResult {  // lint:allow raw-id client-generated correlation token for an in-flight request, not a stored entity
-        let input: TaxValue = .object([
-            "plan": try TaxValue(encoding: plan), "row": .object(row), "requestId": .string(requestId),
-        ])
-        let body = WireValue(input)
-        let result: AnalysisResult = try await AnalysisFinancialDatasets.withBenchmarks(
-            [AnalysisExecutionArea.benchmarkPlan(body)], research: research
-        ) {
-            try await call { session in
-                return try AnalysisExecutionArea.drill(session, body)
-                    .envelopeValue.decode(AnalysisResult.self)
+        try await perform {
+            let input: TaxValue = .object([
+                "plan": try TaxValue(encoding: plan), "row": .object(row), "requestId": .string(requestId),
+            ])
+            let body = WireValue(input)
+            let result: AnalysisResult = try await AnalysisFinancialDatasets.withBenchmarks(
+                [AnalysisExecutionArea.benchmarkPlan(body)], research: research
+            ) {
+                try await run { session in
+                    return try AnalysisExecutionArea.drill(session, body)
+                        .envelopeValue.decode(AnalysisResult.self)
+                }
             }
+            if result.requestId != requestId {
+                throw AnalysisDecode.failure("Drill result belongs to a different request")
+            }
+            return result
         }
-        if result.requestId != requestId {
-            throw AnalysisDecode.failure("Drill result belongs to a different request")
-        }
-        return result
     }
 
     public func analysisPivot(plan: AnalysisPlan, config: AnalysisPivotConfig, requestId: String) async throws  // lint:allow raw-id client-generated correlation token for an in-flight request, not a stored entity
         -> AnalysisPivotResult
     {
-        let body: TaxValue = .object([
-            "plan": try TaxValue(encoding: plan), "config": try TaxValue(encoding: config),
-            "requestId": .string(requestId),
-        ])
-        let wire = WireValue(body)
-        return try await AnalysisFinancialDatasets.withBenchmarks(
-            [AnalysisExecutionArea.benchmarkPlan(wire)], research: research
-        ) {
-            try await call { session in
-                return try AnalysisExecutionArea.pivot(session, wire)
-                    .envelopeValue.decode(AnalysisPivotResult.self)
+        try await perform {
+            let body: TaxValue = .object([
+                "plan": try TaxValue(encoding: plan), "config": try TaxValue(encoding: config),
+                "requestId": .string(requestId),
+            ])
+            let wire = WireValue(body)
+            return try await AnalysisFinancialDatasets.withBenchmarks(
+                [AnalysisExecutionArea.benchmarkPlan(wire)], research: research
+            ) {
+                try await run { session in
+                    return try AnalysisExecutionArea.pivot(session, wire)
+                        .envelopeValue.decode(AnalysisPivotResult.self)
+                }
             }
         }
     }
 
     public func evaluateExtension(_ input: TaxValue) async throws -> AnalysisExtensionOutput {
-        return try AnalysisExtensionsArea.evaluate(WireValue(input))
-            .envelopeValue.decode(AnalysisExtensionOutput.self)
+        try await perform {
+            return try AnalysisExtensionsArea.evaluate(WireValue(input))
+                .envelopeValue.decode(AnalysisExtensionOutput.self)
+        }
     }
 
     public func analysisSaved(workspace: AnalysisWorkspace?) async throws -> [AnalysisSaved] {
@@ -124,11 +128,13 @@ public struct BackendAnalysisService: Sendable, AnalysisService, AnalysisMonitor
     }
 
     public func analysisRunSaved(id: SavedAnalysisID) async throws -> AnalysisSaved {
-        let plan = try await call { session in SavedAnalysisRuns.financialPlan(session, id: id.rawValue) }
-        return try await AnalysisFinancialDatasets.withBenchmarks([plan], research: research) {
-            try await call { session in
-                return try SavedAnalysisRuns.run(session, id: id.rawValue)
-                    .decode(AnalysisSaved.self)
+        try await perform {
+            let plan = try await run { session in SavedAnalysisRuns.financialPlan(session, id: id.rawValue) }
+            return try await AnalysisFinancialDatasets.withBenchmarks([plan], research: research) {
+                try await run { session in
+                    return try SavedAnalysisRuns.run(session, id: id.rawValue)
+                        .decode(AnalysisSaved.self)
+                }
             }
         }
     }
@@ -176,21 +182,23 @@ public struct BackendAnalysisService: Sendable, AnalysisService, AnalysisMonitor
     public func analysisGenerateProposal(id: SavedAnalysisID, instruction: String, model: String?) async throws
         -> AnalysisProposalPreview
     {
-        var body: TaxValue = .object(["instruction": .string(instruction)])
-        if let model { body["model"] = .string(model) }
-        let (instruction, model) = try AnalysisProposals.generateBody(WireValue(body))
-        let current: AnalysisProposals.EditableSnapshot = try await call { session in
-            guard let saved = try SavedAnalysesArea.savedRow(session, id: id.rawValue) else {
-                throw SavedAnalysesArea.analysisError(404, "Saved analysis not found")
+        try await perform {
+            var body: TaxValue = .object(["instruction": .string(instruction)])
+            if let model { body["model"] = .string(model) }
+            let (instruction, model) = try AnalysisProposals.generateBody(WireValue(body))
+            let current: AnalysisProposals.EditableSnapshot = try await run { session in
+                guard let saved = try SavedAnalysesArea.savedRow(session, id: id.rawValue) else {
+                    throw SavedAnalysesArea.analysisError(404, "Saved analysis not found")
+                }
+                return AnalysisProposals.EditableSnapshot(version: saved.version, editable: AnalysisProposals.editable(saved))
             }
-            return AnalysisProposals.EditableSnapshot(version: saved.version, editable: AnalysisProposals.editable(saved))
-        }
-        let content = try await AnalysisProposals.askModel(
-            stack, instruction: instruction, current: current.editable, model: model)
-        let proposal = try AnalysisProposals.contractProposal(
-            content, savedAnalysisId: id.rawValue, baseVersion: current.version)
-        return try await call { session in
-            try AnalysisProposals.preview(session, proposal).data.decode(AnalysisProposalPreview.self)
+            let content = try await AnalysisProposals.askModel(
+                stack, instruction: instruction, current: current.editable, model: model)
+            let proposal = try AnalysisProposals.contractProposal(
+                content, savedAnalysisId: id.rawValue, baseVersion: current.version)
+            return try await run { session in
+                try AnalysisProposals.preview(session, proposal).data.decode(AnalysisProposalPreview.self)
+            }
         }
     }
 
@@ -199,89 +207,101 @@ public struct BackendAnalysisService: Sendable, AnalysisService, AnalysisMonitor
     public func analysisImport(file: AnalysisInterchangeFile, format: AnalysisInterchangeFormat) async throws
         -> AnalysisAttachment
     {
-        try AnalysisInterchange.importAttachment(file: file, format: format)
+        try await perform {
+            try AnalysisInterchange.importAttachment(file: file, format: format)
+        }
     }
 
     public func analysisExport(result: AnalysisResult, context: TaxValue, format: AnalysisInterchangeFormat)
         async throws -> AnalysisExportFile
     {
-        try AnalysisInterchange.exportFile(result: result, context: context, format: format)
+        try await perform {
+            try AnalysisInterchange.exportFile(result: result, context: context, format: format)
+        }
     }
 
     // MARK: - AnalysisMonitorsService
 
     public func monitorRules(offset: Int) async throws -> AnalysisMonitorPage<AnalysisMonitorRule> {
-        let value = try await call { session in
-            return try AnalysisMonitors.list(session, page: (limit: 200, offset: offset)).data
-                .decode(AnalysisMonitorPage<AnalysisMonitorRule>.self)
+        try await perform {
+            let value = try await run { session in
+                return try AnalysisMonitors.list(session, page: (limit: 200, offset: offset)).data
+                    .decode(AnalysisMonitorPage<AnalysisMonitorRule>.self)
+            }
+            try value.validate(offset: offset, limit: 200)
+            try Self.monitorUnique(value.items.map(\.id))
+            return value
         }
-        try value.validate(offset: offset, limit: 200)
-        try Self.monitorUnique(value.items.map(\.id))
-        return value
     }
 
     public func monitorAnalyses() async throws -> [AnalysisSaved] { try await analysisSaved(workspace: nil) }
 
     public func monitorDossiers(offset: Int) async throws -> AnalysisMonitorPage<AnalysisMonitorDossier> {
-        let value = try await call { session in
-            let page = (limit: 500, offset: offset)
-            let rows = try session.rows(
-                """
-                SELECT id, version, workspace, title,
-                  content_json ->> 'question' AS question,
-                  content_json ->> 'reviewDate' AS review_date,
-                  created_at, updated_at
-                FROM research_dossiers ORDER BY updated_at DESC, id DESC LIMIT ? OFFSET ?
-                """,
-                [.integer(Int64(page.limit)), .integer(Int64(page.offset))])
-            let items: [JSONValue] = try rows.map { row in
-                .object([
-                    "id": .string(try row.text("id")),
-                    "version": .int(try row.integerId("version")),
-                    "workspace": .string(try row.text("workspace")),
-                    "title": .string(try row.text("title")),
-                    "question": (try? row.optionalText("question")).map(JSONValue.string) ?? .null,
-                    "reviewDate": (try? row.optionalText("review_date")).map(JSONValue.string) ?? .null,
-                    "createdAt": .string(try row.instant("created_at").text),
-                    "updatedAt": .string(try row.instant("updated_at").text),
-                ])
+        try await perform {
+            let value = try await run { session in
+                let page = (limit: 500, offset: offset)
+                let rows = try session.rows(
+                    """
+                    SELECT id, version, workspace, title,
+                      content_json ->> 'question' AS question,
+                      content_json ->> 'reviewDate' AS review_date,
+                      created_at, updated_at
+                    FROM research_dossiers ORDER BY updated_at DESC, id DESC LIMIT ? OFFSET ?
+                    """,
+                    [.integer(Int64(page.limit)), .integer(Int64(page.offset))])
+                let items: [JSONValue] = try rows.map { row in
+                    .object([
+                        "id": .string(try row.text("id")),
+                        "version": .int(try row.integerId("version")),
+                        "workspace": .string(try row.text("workspace")),
+                        "title": .string(try row.text("title")),
+                        "question": (try? row.optionalText("question")).map(JSONValue.string) ?? .null,
+                        "reviewDate": (try? row.optionalText("review_date")).map(JSONValue.string) ?? .null,
+                        "createdAt": .string(try row.instant("created_at").text),
+                        "updatedAt": .string(try row.instant("updated_at").text),
+                    ])
+                }
+                let total = try TagsArea.countValue(
+                    try session.row("SELECT CAST(count(*) AS TEXT) AS count FROM research_dossiers"), "dossier count")
+                return try HandlerResult(
+                    data: .object([
+                        "items": .array(items), "total": .int(total),
+                        "limit": .int(page.limit), "offset": .int(page.offset),
+                    ])).data.decode(AnalysisMonitorPage<AnalysisMonitorDossier>.self)
             }
-            let total = try TagsArea.countValue(
-                try session.row("SELECT CAST(count(*) AS TEXT) AS count FROM research_dossiers"), "dossier count")
-            return try HandlerResult(
-                data: .object([
-                    "items": .array(items), "total": .int(total),
-                    "limit": .int(page.limit), "offset": .int(page.offset),
-                ])).data.decode(AnalysisMonitorPage<AnalysisMonitorDossier>.self)
+            try value.validate(offset: offset, limit: 500)
+            try Self.monitorUnique(value.items.map(\.id))
+            return value
         }
-        try value.validate(offset: offset, limit: 500)
-        try Self.monitorUnique(value.items.map(\.id))
-        return value
     }
 
     public func monitorObservations(id: AnalysisMonitorID, offset: Int) async throws -> AnalysisMonitorPage<
         AnalysisMonitorObservation
     > {
-        let value = try await call { session in
-            return try AnalysisMonitors.observations(
-                session, id: id.rawValue, page: (limit: 200, offset: offset)
-            ).data.decode(AnalysisMonitorPage<AnalysisMonitorObservation>.self)
+        try await perform {
+            let value = try await run { session in
+                return try AnalysisMonitors.observations(
+                    session, id: id.rawValue, page: (limit: 200, offset: offset)
+                ).data.decode(AnalysisMonitorPage<AnalysisMonitorObservation>.self)
+            }
+            try value.validate(offset: offset, limit: 200)
+            try Self.monitorUnique(value.items.map(\.id))
+            guard value.items.allSatisfy({ $0.monitorId == id }) else { throw MonitorWire.invalid("monitorId") }
+            return value
         }
-        try value.validate(offset: offset, limit: 200)
-        try Self.monitorUnique(value.items.map(\.id))
-        guard value.items.allSatisfy({ $0.monitorId == id }) else { throw MonitorWire.invalid("monitorId") }
-        return value
     }
 
     public func monitorNotifications(offset: Int) async throws -> AnalysisMonitorPage<AnalysisMonitorNotification> {
-        let value = try await call { session in
-            return try AnalysisMonitors.notifications(
-                session, page: (limit: 200, offset: offset)
-            ).data.decode(AnalysisMonitorPage<AnalysisMonitorNotification>.self)
+        try await perform {
+            let value = try await run { session in
+                return try AnalysisMonitors.notifications(
+                    session, page: (limit: 200, offset: offset)
+                ).data.decode(AnalysisMonitorPage<AnalysisMonitorNotification>.self)
+            }
+            try value.validate(offset: offset, limit: 200, notifications: true)
+            try Self.monitorUnique(value.items.map(\.id))
+            return value
         }
-        try value.validate(offset: offset, limit: 200, notifications: true)
-        try Self.monitorUnique(value.items.map(\.id))
-        return value
     }
 
     public func monitorCreate(_ input: TaxValue) async throws -> AnalysisMonitorRule {
@@ -308,19 +328,21 @@ public struct BackendAnalysisService: Sendable, AnalysisService, AnalysisMonitor
     }
 
     public func monitorCheck(id: AnalysisMonitorID) async throws -> AnalysisMonitorObservation {
-        let plans = try await call { session in
-            AnalysisMonitorChecks.financialPlans(session, monitorIds: [id.rawValue])
-        }
-        let value = try await AnalysisFinancialDatasets.withBenchmarks(plans, research: research) {
-            try await call { session in
-                guard let observation = try AnalysisMonitorChecks.check(
-                    session, id: id.rawValue)
-                else { throw AnalysisMonitors.failure(409) }
-                return try observation.decode(AnalysisMonitorObservation.self)
+        try await perform {
+            let plans = try await run { session in
+                AnalysisMonitorChecks.financialPlans(session, monitorIds: [id.rawValue])
             }
+            let value = try await AnalysisFinancialDatasets.withBenchmarks(plans, research: research) {
+                try await run { session in
+                    guard let observation = try AnalysisMonitorChecks.check(
+                        session, id: id.rawValue)
+                    else { throw AnalysisMonitors.failure(409) }
+                    return try observation.decode(AnalysisMonitorObservation.self)
+                }
+            }
+            guard value.monitorId == id else { throw MonitorWire.invalid("monitorId") }
+            return value
         }
-        guard value.monitorId == id else { throw MonitorWire.invalid("monitorId") }
-        return value
     }
 
     public func monitorReadNotification(id: AnalysisMonitorNotificationID) async throws

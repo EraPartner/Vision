@@ -19,12 +19,14 @@ extension BackendHomeService: TaxComputationService, TaxDashboardService, TaxDed
     public func computeTax(household: OpenAPI.BelgianTaxHouseholdInput) async throws
         -> OpenAPI.BelgianTaxComputation
     {
-        // The tax engine computes over its household object; the typed input crosses at this
-        // seam with one JSON encode (ADR-276).
-        let body = try BelgianTaxArea.computeBody(
-            try RequestBody.parseWire(
-                try APIBody.encode(OpenAPIOperations.ComputeBelgianTax.Body(household: household))))
-        return try BelgianTaxArea.compute(body).decode(OpenAPI.BelgianTaxComputation.self)
+        try await perform {
+            // The tax engine computes over its household object; the typed input crosses at this
+            // seam with one JSON encode (ADR-276).
+            let body = try BelgianTaxArea.computeBody(
+                try RequestBody.parseWire(
+                    try APIBody.encode(OpenAPIOperations.ComputeBelgianTax.Body(household: household))))
+            return try BelgianTaxArea.compute(body).decode(OpenAPI.BelgianTaxComputation.self)
+        }
     }
 
     // MARK: - TaxDashboardService
@@ -45,31 +47,35 @@ extension BackendHomeService: TaxComputationService, TaxDashboardService, TaxDed
     // MARK: - TaxDeductionsService
 
     public func deductionCandidates(year: Int) async throws -> TaxDeductionCandidates {
-        let result: TaxDeductionCandidates = try await call { session in
-            return try DeductionCandidates.deductionCandidates(session, year: year).data
-                .decode(TaxDeductionCandidates.self)
+        try await perform {
+            let result: TaxDeductionCandidates = try await run { session in
+                return try DeductionCandidates.deductionCandidates(session, year: year).data
+                    .decode(TaxDeductionCandidates.self)
+            }
+            guard result.year == year else {
+                throw DomainError.internal("the deduction candidates lost their year or currency")
+            }
+            return result
         }
-        guard result.year == year else {
-            throw DomainError.internal("the deduction candidates lost their year or currency")
-        }
-        return result
     }
 
     // MARK: - TaxSettingsService
 
     public func saveTaxSettings(_ patch: TaxSettingsPatch) async throws {
-        let saved: Int = try await call { session in
-            let (settings, expected) = try SettingsArea.bulkBody(
-                try RequestBody.parseWire(try APIBody.encode(patch)))
-            var validated = WireObject()
-            for (key, value) in settings.entries {
-                validated[key] = try SettingsArea.validate(key: key, value: value)
+        try await perform {
+            let saved: Int = try await run { session in
+                let (settings, expected) = try SettingsArea.bulkBody(
+                    try RequestBody.parseWire(try APIBody.encode(patch)))
+                var validated = WireObject()
+                for (key, value) in settings.entries {
+                    validated[key] = try SettingsArea.validate(key: key, value: value)
+                }
+                try SettingsArea.replaceMany(session, validated, expected: expected)
+                return validated.entries.count
             }
-            try SettingsArea.replaceMany(session, validated, expected: expected)
-            return validated.entries.count
-        }
-        guard saved == patch.settings.count else {
-            throw DomainError.internal("the settings save lost some of its records")
+            guard saved == patch.settings.count else {
+                throw DomainError.internal("the settings save lost some of its records")
+            }
         }
     }
 

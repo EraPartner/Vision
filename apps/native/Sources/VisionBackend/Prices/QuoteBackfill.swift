@@ -258,8 +258,12 @@ final class QuoteRefresher: Sendable {
     func schedule(investment: Int) {  // lint:allow raw-id as above
         let database = database
         let service = service
+        let epoch = database.epoch
         Task {
-            try? await QuoteBackfill.refreshQuotes(forInvestment: investment, database: database, service: service)
+            // The id belongs to today's file: a restore while the provider answers ends the refresh.
+            await epoch.pin {
+                try? await QuoteBackfill.refreshQuotes(forInvestment: investment, database: database, service: service)
+            }
         }
     }
 }

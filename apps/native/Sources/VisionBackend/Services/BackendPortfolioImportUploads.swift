@@ -5,42 +5,37 @@ public import VisionNativeCore
 /// staged run take the typed file and setup directly — no form body, no event-stream text —
 /// and run the upload routes' own checks, so a refused upload fails with the route's message.
 public struct BackendPortfolioImportUploads: PortfolioImportUploading {
-    private let database: BackendDatabase
+    let scope: ServiceScope
 
     public init(dependencies: InProcessBackend.AppDependencies) {
         self.init(database: dependencies.database)
     }
 
     init(database: BackendDatabase) {
-        self.database = database
+        scope = ServiceScope(database)
     }
 
     public func probe(file: PortfolioImportFile, config: PortfolioImportConfig) async throws -> PortfolioImportProbe {
-        do {
+        try await perform {
             let upload = try PortfolioImportUploadsArea.uploadedFile(file)
             let options = try PortfolioImportProbeArea.parseOptions(PortfolioImportUploadsArea.fields(config.probeFields))
             return try PortfolioImportProbeArea.probe(upload.bytes, filename: upload.originalName, options: options)
                 .decode(PortfolioImportProbe.self)
-        } catch let error as BackendHTTPError {
-            throw DomainError(error)
         }
     }
 
     public func stage(file: PortfolioImportFile, config: PortfolioImportConfig, adapterName: String) async throws
         -> [PortfolioImportStreamEvents.Step]
     {
-        let pairs = try config.uploadFields(adapterName: adapterName)
-        let events: [PortfolioImportUploadsArea.StreamEvent]
-        do {
-            events = try await database.run { session in
+        try await perform {
+            let pairs = try config.uploadFields(adapterName: adapterName)
+            let events = try await run { session in
                 try PortfolioImportUploadsArea.streamEvents(
                     session, file: try PortfolioImportUploadsArea.uploadedFile(file),
                     fields: PortfolioImportUploadsArea.fields(pairs))
             }
-        } catch let error as BackendHTTPError {
-            throw DomainError(error)
+            return try events.map(Self.step)
         }
-        return try events.map(Self.step)
     }
 
     /// The screen's step for one run event: the progress panel, or the verified outcome
