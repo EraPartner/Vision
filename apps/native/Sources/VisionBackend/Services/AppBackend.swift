@@ -1,4 +1,4 @@
-public import VisionNativeCore
+import VisionNativeCore
 
 public extension InProcessBackend {
     /// The backend's services as one graph (ADR-286). The envelope routes, the native screen
