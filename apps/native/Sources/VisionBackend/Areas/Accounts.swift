@@ -1442,6 +1442,11 @@ enum AccountsArea {
     static func merge(_ session: BackendSession, target: AccountID, sources: [Int]) throws -> HandlerResult {
         var seen: Set<Int> = []
         let ids = sources.filter { seen.insert($0).inserted }
+        // Here as well as in the route: the screens call this directly, and merging an account
+        // into itself would delete it.
+        if ids.contains(target.rawValue) {
+            throw BackendHTTPError.validation("source_ids must not include the survivor account")
+        }
         if ids.isEmpty {
             throw BackendHTTPError.validation("Provide at least one distinct source account to merge")
         }

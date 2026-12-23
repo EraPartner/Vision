@@ -213,9 +213,13 @@ enum AnalysisSandbox {
             throw SandboxError(message: "Exactly one SQL statement is allowed", code: "42601")
         }
         var statement: OpaquePointer?
-        var tail: UnsafePointer<CChar>?  // lint:allow unsafe-pointer SQLite FFI error message pointer
-        guard sqlite3_prepare_v2(connection.handle, scanned.text, -1, &statement, &tail) == SQLITE_OK,
-            let statement else {
+        // `tail` points into the text SQLite was given, so it is read while that text lives.
+        let (prepared, rest) = scanned.text.withCString { text in
+            var tail: UnsafePointer<CChar>?  // lint:allow unsafe-pointer SQLite FFI tail pointer
+            let code = sqlite3_prepare_v2(connection.handle, text, -1, &statement, &tail)
+            return (code, tail.map { String(cString: $0) } ?? "")
+        }
+        guard prepared == SQLITE_OK, let statement else {
             throw DatabaseError.translate(
                 sqliteCode: sqlite3_extended_errcode(connection.handle),
                 message: String(cString: sqlite3_errmsg(connection.handle)))
@@ -223,7 +227,7 @@ enum AnalysisSandbox {
         defer { sqlite3_finalize(statement) }
         // `prepare()` compiles the first statement and ignores the rest of the text:
         // whatever follows the first one must be blank.
-        if let tail, !isBlank(String(cString: tail)) {
+        if !isBlank(rest) {
             throw SandboxError(message: "Exactly one SQL statement is allowed", code: "42601")
         }
         for (index, value) in request.params.enumerated() {

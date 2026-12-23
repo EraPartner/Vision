@@ -30,9 +30,11 @@ enum ImportCommitArea {
         let bankSequence: String?
         let comment: String?
         let sourceRecordHash: String?
-        let dedupFingerprint: String?
+        var dedupFingerprint: String?
         let fingerprintVersion: Int?
-        let dedupOccurrence: Int?
+        var dedupOccurrence: Int?
+        /// The ledger holds this row, under the fingerprint of either form (`ImportIdentity.Earlier`).
+        var isInLedger = false
         let recipient: RecipientID?
         let matchedPattern: Int?
         let overrideCategory: CategoryID?
@@ -186,7 +188,7 @@ enum ImportCommitArea {
         }
         let adapterName = try claimed.optionalText("adapter_name") ?? ""
 
-        let staged = try session.rows(
+        var staged = try session.rows(
             """
             SELECT isr.id,
                    to_char(isr.tx_date, 'YYYY-MM-DD') AS tx_date,
@@ -213,6 +215,17 @@ enum ImportCommitArea {
              ORDER BY isr.row_index ASC
             """,
             [.integer(Int64(batch))]).map(StagedRow.init)
+        let earlier = try ImportIdentity.earlierFingerprints(session, batchId: batch)
+        let inLedger = try ImportIdentity.importedUnderEitherForm(session, earlier)
+        for index in staged.indices {
+            guard let identity = earlier[staged[index].id] else { continue }
+            // A batch staged before the forms were told apart commits under the current one.
+            if staged[index].dedupFingerprint == identity.earlier {
+                staged[index].dedupFingerprint = identity.fingerprint
+                staged[index].dedupOccurrence = identity.occurrence
+            }
+            staged[index].isInLedger = inLedger.contains(staged[index].id)
+        }
 
         let unresolved = staged.filter { $0.effectiveRecipient == nil }
         let matched = staged.filter { $0.effectiveRecipient != nil }
@@ -416,7 +429,7 @@ enum ImportCommitArea {
             }
             let key = "\(row.fingerprintVersion ?? 0):\(row.dedupFingerprint ?? "")"
             let legacyDuplicate = row.dedupOccurrence.map { $0 <= identity.legacyCount } ?? false
-            if identity.duplicate || legacyDuplicate || seen.contains(key) { continue }
+            if identity.duplicate || row.isInLedger || legacyDuplicate || seen.contains(key) { continue }
             seen.insert(key)
             candidates.append(row)
         }
@@ -521,7 +534,7 @@ enum ImportCommitArea {
                 legacyCount = 0
             }
             let legacyDuplicate = row.dedupOccurrence.map { $0 <= legacyCount } ?? false
-            if modern != nil || legacyDuplicate {
+            if modern != nil || row.isInLedger || legacyDuplicate {
                 result.duplicates += 1
                 _ = try session.row(
                     "UPDATE import_staging_rows SET status = 'duplicate' WHERE id = ? RETURNING id",

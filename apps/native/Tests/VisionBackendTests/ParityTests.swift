@@ -152,7 +152,8 @@ import VisionNativeCore
     static func migratedDatabase(
         seed: [String],
         foreignKeysWhileSeeding: Bool = true,
-        wall: @escaping @Sendable () -> SQLTimestamps.Instant = SQLConnectionClock.systemNow
+        wall: @escaping @Sendable () -> SQLTimestamps.Instant = SQLConnectionClock.systemNow,
+        beforeSeedStatement: (Int) -> Void = { _ in }
     ) throws -> URL {
         let directory = FileManager.default.temporaryDirectory
             .appendingPathComponent("vision-parity-\(UUID().uuidString)", isDirectory: true)
@@ -178,7 +179,10 @@ import VisionNativeCore
         try db.execute("COMMIT")
         // The P27 recorders seed with the foreign keys off, as their partial fixtures need.
         if foreignKeysWhileSeeding { try db.execute("PRAGMA foreign_keys = ON") }
-        for statement in seed { try db.execute(statement) }
+        for (index, statement) in seed.enumerated() {
+            beforeSeedStatement(index)
+            try db.execute(statement)
+        }
         return file
     }
 
@@ -307,9 +311,12 @@ import VisionNativeCore
         let advancesPerStep = corpus.now == nil
         let wall: @Sendable () -> SQLTimestamps.Instant = { clock.instant() }
         // The recorder seeded under `setSystemTime` too, so a frozen corpus's seed triggers
-        // read the same `now()`; a real-clock corpus seeds on the real clock as before.
-        let file = try advancesPerStep
-            ? migratedDatabase(seed: corpus.seed) : migratedDatabase(seed: corpus.seed, wall: wall)
+        // read the same `now()`. A real-clock corpus gives every seed statement its own
+        // millisecond before the first step: two in one millisecond would tie in a list ordered
+        // by a trigger's `updated_at`.
+        let file = try migratedDatabase(seed: corpus.seed, wall: wall) { index in
+            if advancesPerStep { clock.set(now - Int64(corpus.seed.count - index)) }
+        }
         defer { try? FileManager.default.removeItem(at: file.deletingLastPathComponent()) }
         let database = BackendDatabase(
             path: file.path, time: recorderTime, wall: wall,
@@ -624,6 +631,8 @@ import VisionNativeCore
         "analysisProposalGenerate-mutations",
         "aiResearchDocuments-mutations", "aiResearch-mutations", "adminDatabase-mutations",
         "adminProviders-mutations",
+        "aggregations-mutations", "splits-mutations", "crossWorkspace-mutations", "deductions-mutations",
+        "importCommit-mutations", "watchlist-mutations",
     ])
     func mutations(_ area: String) async throws {
         try await Self.replay(area)
@@ -686,6 +695,8 @@ import VisionNativeCore
             "aiResearchDocuments-mutations", "aiResearch-mutations",
             "adminDatabase", "adminDatabase-mutations", "adminProviders",
             "adminProviders-mutations",
+            "aggregations-mutations", "splits-mutations", "crossWorkspace-mutations", "deductions-mutations",
+            "importCommit-mutations", "watchlist-mutations",
         ]
         let recorded = Set(
             try FileManager.default.contentsOfDirectory(atPath: Self.corpusDirectory.path)

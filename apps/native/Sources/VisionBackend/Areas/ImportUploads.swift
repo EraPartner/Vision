@@ -868,13 +868,14 @@ enum ImportUploadsArea {
         var errors: Int
     }
 
-    static func validateBatch(
-        _ session: BackendSession, batchId: Int, onProgress: ((PipelineProgress) -> Void)?  // lint:allow raw-id an import_batches/source id inside one pipeline pass, ADR-252 has no dedicated type
-    ) throws -> ValidatedBatch {
-        _ = try session.row(
-            "UPDATE import_batches SET status = 'validating' WHERE id = ? RETURNING id",
-            [.integer(Int64(batchId))])
-        let batchRows = try session.rows(
+    /// Every staged row of a batch with the columns its identity reads, in file order. The
+    /// counterparty account is left out unless asked for: the TypeScript validate phase never
+    /// selected it, so the fingerprints in the ledger are computed without it.
+    static func stagedIdentityRows(
+        _ session: BackendSession, batchId: Int,  // lint:allow raw-id an import_batches/source id inside one pipeline pass, ADR-252 has no dedicated type
+        withCounterparty: Bool = false
+    ) throws -> [StagedValidateRow] {
+        try session.rows(
             """
             SELECT s.id, s.row_index, s.status, to_char(s.tx_date, 'YYYY-MM-DD') AS tx_date,
                    s.amount, s.recipient_raw, s.memo, s.currency, s.raw_data,
@@ -895,7 +896,7 @@ enum ImportUploadsArea {
                     currency: try row.optionalText("currency"),
                     rawData: try row.optionalText("raw_data"),
                     bankAccount: try row.optionalText("bank_account"),
-                    recipientAccount: try row.optionalText("recipient_account"),
+                    recipientAccount: withCounterparty ? try row.optionalText("recipient_account") : nil,
                     sourceId: try row.optionalText("source_id"),
                     adapterName: try row.text("adapter_name"))
                 // `amount` is stored as canonical decimal text; the TS driver could also
@@ -908,6 +909,15 @@ enum ImportUploadsArea {
                 }
                 return staged
             }
+    }
+
+    static func validateBatch(
+        _ session: BackendSession, batchId: Int, onProgress: ((PipelineProgress) -> Void)?  // lint:allow raw-id an import_batches/source id inside one pipeline pass, ADR-252 has no dedicated type
+    ) throws -> ValidatedBatch {
+        _ = try session.row(
+            "UPDATE import_batches SET status = 'validating' WHERE id = ? RETURNING id",
+            [.integer(Int64(batchId))])
+        let batchRows = try stagedIdentityRows(session, batchId: batchId)
         let pending = batchRows.filter { $0.status == "pending" }  // lint:allow string-literal-compare the staging status the phase reads
         let total = pending.count
         onProgress?(PipelineProgress(phase: "validating", current: 0, total: total, imported: nil, duplicates: nil, errors: nil))
@@ -1892,6 +1902,18 @@ enum ImportIdentity {
     /// `assignImportIdentities`: rows sharing no source id receive stable occurrence
     /// ordinals per canonical identity.
     static func assignIdentities(rows: [ImportUploadsArea.StagedValidateRow]) -> [Value] {
+        zip(rows, fingerprints(rows: rows)).map { row, identity in
+            Value(
+                sourceRecordHash: row.rawData.map { sha256Hex($0) },
+                fingerprint: identity.fingerprint,
+                version: version,
+                occurrence: identity.occurrence)
+        }
+    }
+
+    private static func fingerprints(
+        rows: [ImportUploadsArea.StagedValidateRow]
+    ) -> [(fingerprint: String, occurrence: Int)] {
         var occurrenceByBase: [String: Int] = [:]
         return rows.map { row in
             let base = budgetingIdentityBase(row)
@@ -1903,12 +1925,64 @@ enum ImportIdentity {
                 occurrenceByBase[base.base] = next
                 occurrence = next
             }
-            return Value(
-                sourceRecordHash: row.rawData.map { sha256Hex($0) },
-                fingerprint: sha256Hex(canonicalTuple([.string(base.base), .string("occurrence"), .number(Double(occurrence))])),
-                version: version,
-                occurrence: occurrence)
+            return (
+                sha256Hex(canonicalTuple([.string(base.base), .string("occurrence"), .number(Double(occurrence))])),
+                occurrence
+            )
         }
+    }
+
+    /// The identity of a staged row in both forms the ledger can hold.
+    struct Earlier: Sendable {
+        /// The fingerprint and ordinal every import writes.
+        var fingerprint: String
+        var occurrence: Int
+        /// The fingerprint that also counts the counterparty account.
+        var earlier: String
+    }
+
+    /// The Swift importer first hashed the counterparty account into the fingerprint, so ledger
+    /// rows and unfinished batches from then hold another fingerprint than the same row gets
+    /// now. The rows of a batch where the two differ, by staging id; imports check both, or an
+    /// overlapping statement would be added twice.
+    static func earlierFingerprints(
+        _ session: BackendSession, batchId: Int  // lint:allow raw-id an import_batches/source id inside one pipeline pass, ADR-252 has no dedicated type
+    ) throws -> [Int64: Earlier] {
+        let rows = try ImportUploadsArea.stagedIdentityRows(session, batchId: batchId, withCounterparty: true)
+        guard rows.contains(where: { !normalizeIdentityText($0.recipientAccount ?? "").isEmpty }) else { return [:] }
+        var result: [Int64: Earlier] = [:]
+        let current = fingerprints(rows: rows.map { row in
+            var bare = row
+            bare.recipientAccount = nil
+            return bare
+        })
+        let earlier = fingerprints(rows: rows)
+        for (row, (now, before)) in zip(rows, zip(current, earlier)) where now.fingerprint != before.fingerprint {
+            result[row.id] = Earlier(
+                fingerprint: now.fingerprint, occurrence: now.occurrence, earlier: before.fingerprint)
+        }
+        return result
+    }
+
+    /// The staging ids whose transaction is in the ledger under either form.
+    static func importedUnderEitherForm(
+        _ session: BackendSession, _ identities: [Int64: Earlier]
+    ) throws -> Set<Int64> {
+        guard !identities.isEmpty else { return [] }
+        let probes = identities.flatMap { id, identity in
+            [identity.fingerprint, identity.earlier].map {
+                WireValue.object(WireObject([("id", .number(Double(id))), ("fingerprint", .string($0))]))
+            }
+        }
+        let rows = try session.rows(
+            """
+            SELECT DISTINCT CAST(i.value ->> 'id' AS INTEGER) AS id
+              FROM json_each(?) AS i
+              JOIN transactions t ON t.dedup_fingerprint_version = ?
+               AND t.dedup_fingerprint = i.value ->> 'fingerprint'
+            """,
+            [.text(WireValue.array(probes).jsonText), .integer(Int64(version))])
+        return Set(try rows.map { try $0.int64("id") })
     }
 }
 
