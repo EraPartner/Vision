@@ -120,12 +120,12 @@ public final class CategoriesModel {
     @ObservationIgnored var notices = NoticeCounter()
     private(set) var visible = false
     @ObservationIgnored let now: @Sendable () -> Date
-    @ObservationIgnored private var fetchedAt: Date?
-    @ObservationIgnored private var inFlight: Task<Void, Never>?
+    @ObservationIgnored private let treeRead: ScreenRead<OnlyAnswer>
 
     public init(service: any CategoriesService, now: @escaping @Sendable () -> Date = { Date() }) {
         self.service = service
         self.now = now
+        treeRead = ScreenRead(lifetime: Self.staleAfter, now: now)
     }
 
     func attach(_ shell: NativeShellModel) {
@@ -156,30 +156,20 @@ public final class CategoriesModel {
 
     /// `useCategoryTree`: one request at a time; a fresh answer is reused unless `force`.
     public func load(force: Bool = false) async {
-        if let inFlight {
-            await inFlight.value
-            if !force { return }
+        await treeRead.load(force: force) { [weak self] in await self?.readTree() ?? false }
+    }
+
+    private func readTree() async -> Bool {
+        do {
+            nodes = try await service.categoryTree()
+            error = nil
+            return true
+        } catch is CancellationError {
+            return false
+        } catch {
+            self.error = APIError.wrapping(error)
+            return false
         }
-        if !force, nodes != nil, error == nil, let fetchedAt, now().timeIntervalSince(fetchedAt) < Self.staleAfter {
-            return
-        }
-        let service = service
-        let task = Task { [weak self] in
-            do {
-                let items = try await service.categoryTree()
-                self?.nodes = items
-                self?.error = nil
-                self?.fetchedAt = self?.now()
-            } catch is CancellationError {
-                return
-            } catch {
-                self?.error = APIError.wrapping(error)
-                self?.fetchedAt = nil
-            }
-        }
-        inFlight = task
-        await task.value
-        if inFlight == task { inFlight = nil }
     }
 
     /// The error state's Retry.
@@ -189,7 +179,7 @@ public final class CategoriesModel {
 
     /// Another screen changed the categories.
     public func invalidate() {
-        fetchedAt = nil
+        treeRead.expire()
     }
 
     // MARK: Route state

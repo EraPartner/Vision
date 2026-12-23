@@ -115,16 +115,12 @@ public final class OwesModel {
     @ObservationIgnored private let calendar: Calendar
     @ObservationIgnored private let now: @Sendable () -> Date
     @ObservationIgnored private var notices = NoticeCounter()
-    @ObservationIgnored private var summaryFetchedAt: Date?
-    @ObservationIgnored private var summaryInFlight: Task<Void, Never>?
-    @ObservationIgnored private var splitsFetchedAt: Date?
-    @ObservationIgnored private var splitsInFlight: (id: RecipientID, task: Task<Void, Never>)?
+    @ObservationIgnored private let summaryRead: ScreenRead<CurrencyCode>
+    @ObservationIgnored private let splitsRead: ScreenRead<RecipientID>
     @ObservationIgnored private var recentInFlight: (id: RecipientID, task: Task<Void, Never>)?
     @ObservationIgnored private var recentOffset = 0
     @ObservationIgnored private var recentVersion = 0
     @ObservationIgnored private var isVisible = false
-    /// Bumped by `invalidate()`: a fetch that started before it does not count as fresh.
-    @ObservationIgnored private var cacheGeneration = 0
 
     public init(
         service: any SplitsService, calendar: Calendar = PlannedDates.local,
@@ -133,6 +129,8 @@ public final class OwesModel {
         self.service = service
         self.calendar = calendar
         self.now = now
+        summaryRead = ScreenRead(lifetime: Self.staleAfter, now: now)
+        splitsRead = ScreenRead(lifetime: Self.staleAfter, now: now)
     }
 
     func attach(_ shell: NativeShellModel) {
@@ -171,9 +169,8 @@ public final class OwesModel {
     /// (the Split dialog, Bulk split): the summary and the person detail refetch on their
     /// next load instead of serving a 30 s old answer.
     public func invalidate() {
-        cacheGeneration += 1
-        summaryFetchedAt = nil
-        splitsFetchedAt = nil
+        summaryRead.expire()
+        splitsRead.expire()
     }
 
     public var isLoadingSummary: Bool { summary == nil && summaryError == nil }
@@ -181,44 +178,31 @@ public final class OwesModel {
     /// `useOwedSummary`: one request at a time; a fresh answer (30 s) is reused unless
     /// `force`.
     public func loadSummary(force: Bool = false) async {
-        if let summaryInFlight {
-            await summaryInFlight.value
-            if !force, summaryCurrency == defaultCurrency { return }
-        }
+        let currency = defaultCurrency
         // Amounts in another currency are not relabelled: a currency change drops them and
         // reads again (Astra report 1, finding 50).
-        if summary != nil, summaryCurrency != defaultCurrency {
+        if summary != nil, summaryCurrency != currency {
             summary = nil
             summaryTotals = nil
-            summaryFetchedAt = nil
         }
-        if !force, summary != nil, summaryError == nil, let summaryFetchedAt,
-            now().timeIntervalSince(summaryFetchedAt) < Self.staleAfter
-        {
-            return
+        await summaryRead.load(currency, force: force) { [weak self] in await self?.readSummary(currency) ?? false }
+    }
+
+    private func readSummary(_ currency: CurrencyCode) async -> Bool {
+        do {
+            let page = try await service.owedSummary(currency: currency)
+            guard defaultCurrency == currency else { return false }
+            summaryCurrency = currency
+            summary = page.items
+            summaryTotals = page.summary
+            summaryError = nil
+            return true
+        } catch is CancellationError {
+            return false
+        } catch {
+            if defaultCurrency == currency { summaryError = APIError.wrapping(error) }
+            return false
         }
-        let service = service
-        let currency = defaultCurrency
-        let generation = cacheGeneration
-        let task = Task { [weak self] in
-            do {
-                let page = try await service.owedSummary(currency: currency)
-                guard self?.defaultCurrency == currency else { return }
-                self?.summaryCurrency = currency
-                self?.summary = page.items
-                self?.summaryTotals = page.summary
-                self?.summaryError = nil
-                self?.summaryFetchedAt = self?.cacheGeneration == generation ? self?.now() : nil
-            } catch is CancellationError {
-                return
-            } catch {
-                self?.summaryError = APIError.wrapping(error)
-                self?.summaryFetchedAt = nil
-            }
-        }
-        summaryInFlight = task
-        await task.value
-        if summaryInFlight == task { summaryInFlight = nil }
     }
 
     /// `totalOwed`: `summary.remaining`, converted on the server; the card shows above zero.
@@ -268,7 +252,7 @@ public final class OwesModel {
             person = next
             splits = nil
             splitsError = nil
-            splitsFetchedAt = nil
+            splitsRead.expire()
             resetRecent()
         }
         await loadSplits()
@@ -288,39 +272,24 @@ public final class OwesModel {
 
     /// `useOwedByRecipient`, shared per person like the summary.
     public func loadSplits(force: Bool = false) async {
-        guard let person else { return }
-        let id = person.id
-        if let splitsInFlight, splitsInFlight.id == id {
-            await splitsInFlight.task.value
-            if !force { return }
+        guard let id = person?.id else { return }
+        await splitsRead.load(id, force: force) { [weak self] in await self?.readSplits(id) ?? false }
+    }
+
+    private func readSplits(_ id: RecipientID) async -> Bool {
+        do {
+            let page = try await service.owed(recipientId: id, currency: defaultCurrency)
+            guard person?.id == id else { return false }
+            splits = page.items
+            splitsTotals = page.summary
+            splitsError = nil
+            return true
+        } catch is CancellationError {
+            return false
+        } catch {
+            if person?.id == id { splitsError = APIError.wrapping(error) }
+            return false
         }
-        if !force, splits != nil, splitsError == nil, let splitsFetchedAt,
-            now().timeIntervalSince(splitsFetchedAt) < Self.staleAfter
-        {
-            return
-        }
-        let service = service
-        let currency = defaultCurrency
-        let generation = cacheGeneration
-        let task = Task { [weak self] in
-            do {
-                let page = try await service.owed(recipientId: id, currency: currency)
-                guard self?.person?.id == id else { return }
-                self?.splits = page.items
-                self?.splitsTotals = page.summary
-                self?.splitsError = nil
-                self?.splitsFetchedAt = self?.cacheGeneration == generation ? self?.now() : nil
-            } catch is CancellationError {
-                return
-            } catch {
-                guard self?.person?.id == id else { return }
-                self?.splitsError = APIError.wrapping(error)
-                self?.splitsFetchedAt = nil
-            }
-        }
-        splitsInFlight = (id, task)
-        await task.value
-        if splitsInFlight?.task == task { splitsInFlight = nil }
     }
 
     /// The person's total outstanding: `summary.remaining` of the detail read.

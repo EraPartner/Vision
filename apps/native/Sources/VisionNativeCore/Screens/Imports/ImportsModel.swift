@@ -116,6 +116,7 @@ public final class ImportsModel {
     @ObservationIgnored private var parsersFetchedAt: Date?
     @ObservationIgnored private var historyCache: [Int: (page: ImportBatchPage, fetchedAt: Date)] = [:]
     @ObservationIgnored private var historyInFlight: [Int: Task<Void, Never>] = [:]
+    @ObservationIgnored private var historyRevision = 0
     @ObservationIgnored private var previewCache: (key: PreviewKey, value: CSVPreview?)?
     @ObservationIgnored private var separatorCache: (file: UUID, separator: String)?
 
@@ -753,7 +754,7 @@ public final class ImportsModel {
     /// Refresh, an import or a roll back (`invalidateQueries(batchesAll)`): every cached page
     /// goes stale and the shown one loads again.
     public func refreshHistory(strings: any Localizing) async {
-        historyCache = [:]
+        invalidateHistory()
         await fetchHistory(historyOffset, strings: strings)
     }
 
@@ -761,6 +762,9 @@ public final class ImportsModel {
     /// again.
     func invalidateHistory() {
         historyCache = [:]
+        // A page on its way may be older than the change, so it is dropped.
+        historyRevision += 1
+        historyInFlight = [:]
     }
 
     /// Previous: back ten batches.
@@ -785,9 +789,11 @@ public final class ImportsModel {
             return
         }
         let service = service
+        let revision = historyRevision
         let task = Task {
             do {
                 let page = try await service.importBatches(limit: Self.historyPageSize, offset: offset)
+                guard revision == self.historyRevision else { return }
                 self.historyCache[offset] = (page, self.now())
                 if offset == self.historyOffset {
                     self.historyPage = page
@@ -795,7 +801,7 @@ public final class ImportsModel {
                 }
             } catch is CancellationError {
             } catch {
-                if offset == self.historyOffset {
+                if revision == self.historyRevision, offset == self.historyOffset {
                     self.historyError = APIError.wrapping(error)
                     self.post(.error, "importHistory.loadFailed", detail: ImportErrorText.text(error, strings: strings))
                 }

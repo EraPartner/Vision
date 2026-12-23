@@ -119,15 +119,11 @@ public final class AccountsModel {
     @ObservationIgnored let makeKey: @Sendable () -> String
     @ObservationIgnored var notices = NoticeCounter()
     @ObservationIgnored private(set) var visible: AccountsScreen?
-    @ObservationIgnored private var fetchedAt: Date?
-    @ObservationIgnored private var inFlight: Task<Void, Never>?
-    @ObservationIgnored private var cacheGeneration = 0
-    @ObservationIgnored private var portfolioFetchedAt: Date?
-    @ObservationIgnored private var totalsFetchedAt: Date?
+    @ObservationIgnored private let accountsRead: ScreenRead<OnlyAnswer>
+    @ObservationIgnored private let portfolioRead: ScreenRead<CurrencyCode>
+    @ObservationIgnored private let totalsRead: ScreenRead<CurrencyCode>
     @ObservationIgnored private var totalsCurrency: CurrencyCode?
-    @ObservationIgnored private var totalsInFlight: (currency: CurrencyCode, task: Task<Void, Never>)?
     @ObservationIgnored private var portfolioCurrency: CurrencyCode?
-    @ObservationIgnored private var portfolioInFlight: (currency: CurrencyCode, task: Task<Void, Never>)?
     @ObservationIgnored private(set) var detailId: AccountID?
     @ObservationIgnored private var ledgerVersion = 0
     @ObservationIgnored private var ledgerInFlight: (id: AccountID, task: Task<Void, Never>)?
@@ -142,6 +138,9 @@ public final class AccountsModel {
         self.calendar = calendar
         self.now = now
         self.makeKey = makeKey
+        accountsRead = ScreenRead(lifetime: Self.staleAfter, now: now)
+        portfolioRead = ScreenRead(lifetime: Self.portfolioStaleAfter, now: now)
+        totalsRead = ScreenRead(lifetime: Self.staleAfter, now: now)
     }
 
     func attach(_ shell: NativeShellModel) {
@@ -232,42 +231,28 @@ public final class AccountsModel {
 
     /// The list goes stale (another screen changed an account).
     public func invalidate() {
-        cacheGeneration += 1
-        fetchedAt = nil
-        portfolioFetchedAt = nil
-        totalsFetchedAt = nil
+        accountsRead.expire()
+        portfolioRead.expire()
+        totalsRead.expire()
     }
 
     /// `useAccounts({ active: "all" })`: one request at a time; a fresh answer is reused
     /// unless `force`.
     public func load(force: Bool = false) async {
-        if let inFlight {
-            await inFlight.value
-            if !force { return }
+        await accountsRead.load(force: force) { [weak self] in await self?.readAccounts() ?? false }
+    }
+
+    private func readAccounts() async -> Bool {
+        do {
+            accounts = try await service.accounts(active: "all")
+            accountsError = nil
+            return true
+        } catch is CancellationError {
+            return false
+        } catch {
+            accountsError = APIError.wrapping(error)
+            return false
         }
-        if !force, accounts != nil, accountsError == nil, let fetchedAt,
-            now().timeIntervalSince(fetchedAt) < Self.staleAfter
-        {
-            return
-        }
-        let service = service
-        let generation = cacheGeneration
-        let task = Task { [weak self] in
-            do {
-                let items = try await service.accounts(active: "all")
-                self?.accounts = items
-                self?.accountsError = nil
-                self?.fetchedAt = self?.cacheGeneration == generation ? self?.now() : nil
-            } catch is CancellationError {
-                return
-            } catch {
-                self?.accountsError = APIError.wrapping(error)
-                self?.fetchedAt = nil
-            }
-        }
-        inFlight = task
-        await task.value
-        if inFlight == task { inFlight = nil }
     }
 
     /// The error state's Retry: `refetch()`.
@@ -284,40 +269,27 @@ public final class AccountsModel {
     /// `usePortfolioSummaryQuery(displayCurrency)`.
     public func loadPortfolio(force: Bool = false) async {
         let currency = displayCurrency
-        if let portfolioInFlight, portfolioInFlight.currency == currency {
-            await portfolioInFlight.task.value
-            if !force { return }
-        }
-        if !force, portfolioCurrency == currency, portfolioRows != nil, portfolioError == nil,
-            let portfolioFetchedAt, now().timeIntervalSince(portfolioFetchedAt) < Self.portfolioStaleAfter
-        {
-            return
-        }
         if portfolioCurrency != currency {
             portfolioRows = nil
             portfolioError = nil
         }
         portfolioCurrency = currency
-        let service = service
-        let generation = cacheGeneration
-        let task = Task { [weak self] in
-            do {
-                let rows = try await service.portfolioAccountRows(currency: currency)
-                guard self?.portfolioCurrency == currency else { return }
-                self?.portfolioRows = rows
-                self?.portfolioError = nil
-                self?.portfolioFetchedAt = self?.cacheGeneration == generation ? self?.now() : nil
-            } catch is CancellationError {
-                return
-            } catch {
-                guard self?.portfolioCurrency == currency else { return }
-                self?.portfolioError = APIError.wrapping(error)
-                self?.portfolioFetchedAt = nil
-            }
+        await portfolioRead.load(currency, force: force) { [weak self] in await self?.readPortfolio(currency) ?? false }
+    }
+
+    private func readPortfolio(_ currency: CurrencyCode) async -> Bool {
+        do {
+            let rows = try await service.portfolioAccountRows(currency: currency)
+            guard portfolioCurrency == currency else { return false }
+            portfolioRows = rows
+            portfolioError = nil
+            return true
+        } catch is CancellationError {
+            return false
+        } catch {
+            if portfolioCurrency == currency { portfolioError = APIError.wrapping(error) }
+            return false
         }
-        portfolioInFlight = (currency, task)
-        await task.value
-        if portfolioInFlight?.task == task { portfolioInFlight = nil }
     }
 
     /// The holdings card's Retry.
@@ -334,40 +306,27 @@ public final class AccountsModel {
     /// `useAccountTotals(displayCurrency)`: keyed by the currency, 2 minute stale time.
     public func loadTotals(force: Bool = false) async {
         let currency = displayCurrency
-        if let totalsInFlight, totalsInFlight.currency == currency {
-            await totalsInFlight.task.value
-            if !force { return }
-        }
-        if !force, totalsCurrency == currency, totals != nil, totalsError == nil, let totalsFetchedAt,
-            now().timeIntervalSince(totalsFetchedAt) < Self.staleAfter
-        {
-            return
-        }
         if totalsCurrency != currency {
             totals = nil
             totalsError = nil
         }
         totalsCurrency = currency
-        let service = service
-        let generation = cacheGeneration
-        let task = Task { [weak self] in
-            do {
-                let answer = try await service.accountTotals(currency: currency)
-                guard self?.totalsCurrency == currency else { return }
-                self?.totals = answer
-                self?.totalsError = nil
-                self?.totalsFetchedAt = self?.cacheGeneration == generation ? self?.now() : nil
-            } catch is CancellationError {
-                return
-            } catch {
-                guard self?.totalsCurrency == currency else { return }
-                self?.totalsError = APIError.wrapping(error)
-                self?.totalsFetchedAt = nil
-            }
+        await totalsRead.load(currency, force: force) { [weak self] in await self?.readTotals(currency) ?? false }
+    }
+
+    private func readTotals(_ currency: CurrencyCode) async -> Bool {
+        do {
+            let answer = try await service.accountTotals(currency: currency)
+            guard totalsCurrency == currency else { return false }
+            totals = answer
+            totalsError = nil
+            return true
+        } catch is CancellationError {
+            return false
+        } catch {
+            if totalsCurrency == currency { totalsError = APIError.wrapping(error) }
+            return false
         }
-        totalsInFlight = (currency, task)
-        await task.value
-        if totalsInFlight?.task == task { totalsInFlight = nil }
     }
 
     /// `getBrokerAccountMetrics(portfolioSummary, id)`.

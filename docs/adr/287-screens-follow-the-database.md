@@ -5,7 +5,7 @@ status: accepted
 date: 2026-12-23
 tags: [adr, swift, architecture, cache-invalidation, transactions]
 description: The database reports which data a write changed, one table says which screen shows which data, and one user action is one database transaction.
-related_code: ["apps/native/Sources/VisionNativeCore/Runtime/DataChanges.swift", "apps/native/Sources/VisionBackend/Database/WrittenData.swift", "apps/native/Sources/VisionBackend/Persistence/SQLiteConnection.swift", "apps/native/Sources/VisionBackend/Database/BackendDatabase.swift", "apps/native/Sources/VisionNativeCore/Navigation/ShellDataFollower.swift", "apps/native/Sources/VisionNativeCore/Navigation/NativeShellModel.swift", "apps/native/Sources/VisionBackend/Services/BackendTransactionsService.swift", "apps/native/Sources/VisionBackend/Services/BackendPortfolioService.swift", "apps/native/Sources/VisionBackend/Services/BackendAccountsService.swift"]
+related_code: ["apps/native/Sources/VisionNativeCore/Runtime/DataChanges.swift", "apps/native/Sources/VisionBackend/Database/WrittenData.swift", "apps/native/Sources/VisionBackend/Persistence/SQLiteConnection.swift", "apps/native/Sources/VisionBackend/Database/BackendDatabase.swift", "apps/native/Sources/VisionNativeCore/Navigation/ShellDataFollower.swift", "apps/native/Sources/VisionNativeCore/Screens/Shared/ScreenRead.swift", "apps/native/Sources/VisionNativeCore/Navigation/NativeShellModel.swift", "apps/native/Sources/VisionBackend/Services/BackendTransactionsService.swift", "apps/native/Sources/VisionBackend/Services/BackendPortfolioService.swift", "apps/native/Sources/VisionBackend/Services/BackendAccountsService.swift"]
 ---
 
 # ADR-287 · Screens follow the database
@@ -29,6 +29,11 @@ These lists were copied from the query keys of the React app and were incomplete
 - Work without a screen told nobody: prices and rates stored after launch, and transfers paired
   after a save, showed only after the user left the screen and came back once the cache had expired.
 
+Even a complete list would not have been enough. More than 20 models each had their own copy of
+"one request at a time, reused while fresh", and in eight of them an answer that was read before a change
+and arrived after it counted as fresh. The upcoming-payments banner, for example, is read at launch
+while the database is still being updated, and then kept that answer for 5 minutes.
+
 **Screens put one action together from several requests.** The Add transaction sheet recorded a
 transfer as two payees, two transactions and a link. When a step failed it deleted what it had
 created, and it ignored a failure of that delete. A new holding with a first purchase, and a balance
@@ -51,12 +56,17 @@ The app and its database are now one process, so neither is needed.
    shows. When the user opens another screen, `markStale` drops the cached answers of every model
    that shows something that changed during the visit. A model no longer calls another model after a
    write.
-4. **The screen in front follows work behind it.** Background work runs with
+4. **An answer is fresh only when nothing changed since its read began.** `ScreenRead` holds this
+   rule once: one read of a key at a time, its answer reused for a lifetime, and `expire()` during a
+   read makes everyone who waits for that read, and the next visit, read again. The models with an
+   abandoned-request token (Home, Statistics, Tax, Portfolio) drop the older read instead, also when
+   a new one is forced.
+5. **The screen in front follows work behind it.** Background work runs with
    `DataChanges.behindTheScreen` set. When it changed what the screen in front shows, that screen is
    read again: after 2 seconds of quiet, at most 10 seconds after the first change, and at most once
    in 20 seconds. A screen reads its own writes back itself, as before. A screen with unsaved work is
    left alone.
-5. **One action is one transaction.** A save that touches several records is one operation of a
+6. **One action is one transaction.** A save that touches several records is one operation of a
    backend service and one database transaction: `createTransfer`, `portfolioCreateInvestment` with
    its first purchase, and `reconcile` with its reading. A screen model does not undo a save by
    deleting its parts.

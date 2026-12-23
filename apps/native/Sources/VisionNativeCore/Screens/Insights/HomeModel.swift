@@ -132,10 +132,12 @@ public final class HomeModel {
             if forecastChanged { await loadForecast() }
             return
         }
-        if let inFlight {
+        if let inFlight, !force {
             await inFlight.value
             return
         }
+        // A read on its way may be older than what `force` is for.
+        inFlight?.cancel()
         let token = UUID()
         revision = token
         let task = Task { [weak self] in

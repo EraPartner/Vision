@@ -79,8 +79,7 @@ public final class StatisticsDigestModel {
     public private(set) var dismissing: Set<String> = []
     public var expanded = false
     @ObservationIgnored private let service: any StatisticsDigestService
-    @ObservationIgnored private var loadedAt: Date?
-    @ObservationIgnored private var task: Task<Void, Never>?
+    @ObservationIgnored private let read = ScreenRead<OnlyAnswer>(lifetime: 30, now: { Date() })
     public init(service: any StatisticsDigestService) { self.service = service }
     init(printSnapshot value: NativeStatisticsPrintSnapshot) {
         service = APIClient(baseURL: { nil })
@@ -90,25 +89,18 @@ public final class StatisticsDigestModel {
         isLoading = false
     }
     public func load(force: Bool = false) async {
-        if !force, let loadedAt, Date().timeIntervalSince(loadedAt) < 30 { return }
-        if let task {
-            await task.value
-            return
-        }
-        let task = Task { [weak self] in
-            guard let self else { return }
-            do {
-                self.data = try await self.service.statisticsDigest()
-                self.error = nil
-                self.loadedAt = Date()
-            } catch let error as APIError {
-                if case .contract = error { self.error = error.localizedDescription }
-            } catch {}
-            self.isLoading = false
-        }
-        self.task = task
-        await task.value
-        self.task = nil
+        await read.load(force: force) { [weak self] in await self?.readDigest() ?? false }
+    }
+    private func readDigest() async -> Bool {
+        defer { isLoading = false }
+        do {
+            data = try await service.statisticsDigest()
+            error = nil
+            return true
+        } catch let error as APIError {
+            if case .contract = error { self.error = error.localizedDescription }
+        } catch {}
+        return false
     }
     public func dismiss(_ body: JSONValue, key: String) async {
         guard !dismissing.contains(key) else { return }

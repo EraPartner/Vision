@@ -159,6 +159,25 @@ struct NativeShellNotificationsTests {
         #expect(model.dismissalKeys == ["7:2026-03-29"])
     }
 
+    /// The launch reads the banner while the database may still be writing.
+    @Test func aBannerReadBeforeAPlannedChangeIsReadAgain() async {
+        let service = BannerService()
+        await service.setUpcoming([payment(7, "2026-03-29")])
+        await service.pauseNextUpcoming()
+        let model = ShellUpcomingPaymentsModel(service: service)
+        let first = Task { await model.load() }
+        await service.waitForUpcoming()
+        await service.setUpcoming([payment(7, "2026-03-29"), payment(8, "2026-03-30")])
+        model.invalidate()
+        await model.load()
+        #expect(model.upcoming?.map(\.id) == [7, 8])
+        await service.releaseUpcoming()
+        await first.value
+        #expect(model.upcoming?.map(\.id) == [7, 8] && !model.isFetching)
+        await model.refreshIfStale()
+        #expect(await service.windows.count == 2)
+    }
+
     @Test func upcomingCacheUsesFiveMinutesAndRekeysTheCalendarWindowAtLocalMidnight() async {
         let clock = BannerClock()
         let service = BannerService()

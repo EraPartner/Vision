@@ -534,6 +534,24 @@ enum PlannedFixture {
         #expect(model.payments.count == 2)
     }
 
+    /// Import, a merge or Track change the list while it is being read.
+    @Test func aListReadBeforeAChangeIsReadAgain() async {
+        let service = FakePlannedService(rows: Self.rows)
+        let gate = CallGate()
+        await service.holdLoads(gate)
+        let model = PlannedFixture.model(service)
+        let first = Task { await model.appear(showAll: false, defaultCurrency: "EUR") }
+        while await service.loads.isEmpty { await Task.yield() }
+        let refresh = Task { await model.refreshShownList() }
+        for _ in 0..<10 { await Task.yield() }
+        gate.open()
+        await first.value
+        await refresh.value
+        #expect(await service.loads == [false, false])
+        await model.appear(showAll: false, defaultCurrency: "EUR")
+        #expect(await service.loads == [false, false])
+    }
+
     @Test func aFailedLoadShowsTheErrorUntilRetrySucceeds() async {
         let service = FakePlannedService(rows: Self.rows)
         // `retry: 1`: the error shows only after the second attempt fails too.

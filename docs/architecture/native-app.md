@@ -768,7 +768,9 @@ which ask Settings › Privacy before every request. Since
 opening another screen drops the cached answers of every model that shows changed data
 (`NativeShellModel.areas(shownBy:)`, `markStale`), a change by background work also reads the screen
 in front again, and the upcoming-payments banner, the sidebar counts and the shared pickers follow
-at once. Models do not invalidate each other. The
+at once. Models do not invalidate each other. `ScreenRead` holds the one rule for a cached answer: one
+read of a key at a time, reused for its lifetime, and never fresh when `expire()` came while it was
+on its way. The
 in-process router's query parser is `WireQueryCodec` (formerly `NodeQueryString`); its
 behaviour is unchanged.
 The paragraphs below record the port's order, when unported operations still went to Bun.

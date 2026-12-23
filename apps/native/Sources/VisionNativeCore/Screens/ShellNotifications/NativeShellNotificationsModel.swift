@@ -39,10 +39,6 @@ public import Foundation
         async let upcoming: Void = upcoming.refreshIfStale()
         _ = await (fx, upcoming)
     }
-    public func invalidate() {
-        fx.invalidate()
-        upcoming.invalidate()
-    }
     /// Finish already accepted local writes before a database restore replaces frontend storage.
     public func flushStorage() async {
         async let fx: Void = fx.flushStorage()

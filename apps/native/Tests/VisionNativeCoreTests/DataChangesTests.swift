@@ -5,7 +5,7 @@ import Testing
 @testable import VisionNativeCore
 
 /// The database says what changed and the screens that showed it are read again (ADR-287).
-@Suite(.timeLimit(.minutes(1))) @MainActor struct DataChangesTests {
+@Suite(.timeLimit(hangGuard(minutes: 1))) @MainActor struct DataChangesTests {
     /// No waiting: a burst ends as soon as the main actor comes to it.
     private static let atOnce = ShellDataFollower.Timing(quiet: .zero, maxWait: .zero, spacing: .zero)
 

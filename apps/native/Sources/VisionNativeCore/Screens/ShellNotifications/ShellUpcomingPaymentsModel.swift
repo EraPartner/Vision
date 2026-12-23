@@ -53,7 +53,14 @@ import Observation
         _ = await (stored, rows)
     }
     public func refreshIfStale() async { await load() }
-    public func invalidate() { fetchedAt = nil }
+    /// An answer on its way may be older than the change, so it is dropped.
+    public func invalidate() {
+        fetchedAt = nil
+        readRevision = UUID()
+        readTask?.cancel()
+        readTask = nil
+        isFetching = false
+    }
 
     private func restoreDismissals() async {
         guard active else { return }
@@ -104,14 +111,10 @@ import Observation
         guard active, isOnline else { return }
         let window = ShellNotificationDate.window(now(), timeZone: timeZone)
         if queryDay != window.start {
-            readRevision = UUID()
-            readTask?.cancel()
-            readTask = nil
+            invalidate()
             queryDay = window.start
             upcoming = nil
-            fetchedAt = nil
             readError = nil
-            isFetching = false
         }
         if let readTask {
             await readTask.value
