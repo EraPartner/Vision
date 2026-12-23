@@ -189,13 +189,12 @@ public struct NativeUpdateChecker: Sendable {
     public static func live(currentVersion: String?, isDemo: Bool, appName: String) -> NativeUpdateChecker {
         let agent = "\(appName)-desktop/\(currentVersion ?? "0.0.0")"
         return NativeUpdateChecker(currentVersion: currentVersion, isDemo: isDemo) {
-            // Settings › Privacy (ADR-271): offline mode refuses the GitHub request, the explicit
-            // "Check for updates" included.
-            if NetworkAccess.shared.isOffline { throw NetworkBlockedError(.offline) }
             var request = URLRequest(url: latestReleaseAPI, timeoutInterval: fetchTimeout)
             request.setValue(agent, forHTTPHeaderField: "User-Agent")
             request.setValue("application/vnd.github+json", forHTTPHeaderField: "Accept")
-            let (data, _) = try await URLSession.shared.data(for: request)
+            // Settings › Privacy (ADR-271): offline mode refuses the GitHub request, the explicit
+            // "Check for updates" included.
+            let (data, _) = try await NetworkAccess.shared.data(for: request)
             return try JSONValue.parse(data)
         }
     }

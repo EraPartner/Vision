@@ -281,10 +281,10 @@ public enum WarmupAdapters {
             sleep: { ms in try? await Task.sleep(nanoseconds: UInt64(ms * 1_000_000)) },
             networkAllowed: { try await allowed(inflationFetcher) },
             recordProviderSuccess: { provider in
-                _ = Task { await ProviderHealth.record(provider, in: database) }
+                Task { await ProviderHealth.record(provider, in: database) }  // lint:allow fire-and-forget-task one row write, ends by itself
             },
             recordProviderError: { provider, message in
-                _ = Task {
+                Task {  // lint:allow fire-and-forget-task one row write, ends by itself
                     await ProviderHealth.record(
                         provider, failure: BelgianInflationService.InflationError(message), in: database)
                 }

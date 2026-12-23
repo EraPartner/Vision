@@ -632,7 +632,7 @@ public actor NativeRuntime: DemoSeedingRuntime, BackupRuntime {
         do {
             try prunePreviousDatabaseGenerations()
         } catch {
-            fputs("[native] could not prune previous database generations: \(backupErrorMessage(error))\n", stderr)
+            DiagnosticLog.shared.failure("restore cleanup", error)
         }
     }
 

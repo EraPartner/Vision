@@ -188,14 +188,8 @@ public struct InProcessBackend: Sendable {
         epoch = { database.epoch }
     }
 
-    /// The handlers the app uses: one per id in `PortedOperations.ids`, in inventory order.
-    public static func live(
-        database: BackendDatabase, fetcher: any ProviderFetching = URLSessionProviderFetcher()
-    ) -> InProcessBackend {
-        live(AppDependencies(database: database, fetcher: fetcher))
-    }
-
-    /// The handlers over the services every other part of the backend shares (ADR-286).
+    /// The handlers the app uses: one per id in `PortedOperations.ids`, in inventory order, over
+    /// the services every other part of the backend shares (ADR-286).
     public static func live(_ services: AppDependencies) -> InProcessBackend {
         let database = services.database
         let caches = services.caches

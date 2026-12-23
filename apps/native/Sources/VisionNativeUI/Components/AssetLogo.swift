@@ -68,7 +68,7 @@ final class AssetLogoStore {
             pending[url]
             ?? Task<Data?, Never> {
                 let request = URLRequest(url: url, cachePolicy: .returnCacheDataElseLoad, timeoutInterval: 10)
-                guard let result = try? await URLSession.shared.data(for: request) else { return nil }
+                guard let result = try? await NetworkAccess.shared.data(for: request) else { return nil }
                 let (data, response) = result
                 guard (response as? HTTPURLResponse)?.statusCode == 200, !data.isEmpty else { return nil }
                 return data

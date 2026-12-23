@@ -51,7 +51,7 @@ import VisionNativeCore
             database = BackendDatabase(
                 path: file.path, attachmentsDirectory: file.deletingLastPathComponent().path + "/attachments")
             transport = RoutingAPITransport(
-                backend: .live(database: database, fetcher: ParityTests.StubFetcher(stubs: [:])))
+                backend: .live(.init(database: database, fetcher: ParityTests.StubFetcher(stubs: [:]))))
         }
 
         /// The status and the envelope's `data` of one request.

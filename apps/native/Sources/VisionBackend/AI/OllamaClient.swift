@@ -85,7 +85,7 @@ extension URLSessionProviderFetcher: OllamaFetching {
             for: Self.jsonPost(url, json: json, timeoutMs: timeoutMs))
         let request = bytes.task
         let silence = StreamSilence()
-        let watch = Task {
+        let watch = Task {  // lint:allow fire-and-forget-task cancelled when the reading ends
             await silence.watch(limit: .milliseconds(AiSettings.streamIdleTimeoutMs)) { request.cancel() }
         }
         // Whatever ends the reading early (a bad line, a cancelled turn) also ends the answer.

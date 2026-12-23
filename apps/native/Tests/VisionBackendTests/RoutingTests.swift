@@ -55,7 +55,7 @@ import VisionNativeCore
 
         let database = BackendDatabase()
         await database.resume(databasePath: ":memory:")
-        let transport = RoutingAPITransport(backend: .live(database: database))
+        let transport = RoutingAPITransport(backend: .live(.init(database: database)))
         await #expect(throws: APIError.self) {
             try await transport.send(try Self.request(.get, "/api/recipients/clusters"))
         }
@@ -96,14 +96,14 @@ import VisionNativeCore
     @Test func requestsNoOperationServesFailAsBackendUnavailable() async throws {
         let database = BackendDatabase()
         await database.resume(databasePath: ":memory:")
-        let transport = RoutingAPITransport(backend: .live(database: database))
+        let transport = RoutingAPITransport(backend: .live(.init(database: database)))
         await #expect(throws: APIError.self) {
             try await transport.send(try Self.request(.get, "/api/transactions/transfer-suggestions"))
         }
     }
 
     @Test func portedOperationsFailWithoutADatabaseFile() async throws {
-        let transport = RoutingAPITransport(backend: .live(database: BackendDatabase()))
+        let transport = RoutingAPITransport(backend: .live(.init(database: BackendDatabase())))
         await #expect(throws: APIError.self) { try await transport.send(try Self.request(.get, "/api/tags")) }
     }
 
@@ -111,7 +111,7 @@ import VisionNativeCore
         let database = BackendDatabase()
         await database.resume(databasePath: ":memory:")
         await database.suspend()
-        let transport = RoutingAPITransport(backend: .live(database: database))
+        let transport = RoutingAPITransport(backend: .live(.init(database: database)))
         await #expect(throws: APIError.self) { try await transport.send(try Self.request(.get, "/api/tags")) }
     }
 

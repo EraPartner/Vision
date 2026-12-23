@@ -78,7 +78,7 @@ import VisionNativeCore
         defer { try? FileManager.default.removeItem(at: file.deletingLastPathComponent()) }
         let database = BackendDatabase(
             path: file.path, attachmentsDirectory: file.deletingLastPathComponent().path + "/attachments")
-        let transport = RoutingAPITransport(backend: .live(database: database, fetcher: HistoryFetcher()))
+        let transport = RoutingAPITransport(backend: .live(.init(database: database, fetcher: HistoryFetcher())))
 
         // Create: the open window from 2026-01-15 is backfilled, the spike sanitized, the
         // close outside the window deleted.

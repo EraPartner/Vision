@@ -21,10 +21,10 @@ public actor BackgroundWork {
     /// which the launch waits for. Call it once.
     public func start() async {
         await services.database.setOnReopen { [weak self] replaced in
-            Task { await self?.reopened(replaced: replaced) }
+            Task { await self?.reopened(replaced: replaced) }  // lint:allow fire-and-forget-task the database actor must not wait for the restart
         }
         let status = WarmupStatusBox()
-        Task { await self.run(status) }
+        Task { await self.run(status) }  // lint:allow fire-and-forget-task the launch waits for its views only, below
         await WarmupAdapters.materializedViewsSettled(status)
     }
 

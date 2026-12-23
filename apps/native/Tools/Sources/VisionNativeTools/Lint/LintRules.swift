@@ -110,6 +110,15 @@ private let jsNumberParity = [
     "/VisionBackend/Reports/",
 ]
 
+/// The files that hold a `URLSession`, each behind the Settings › Privacy gate (ADR-271, ADR-286):
+/// the providers' fetcher, which only `ProviderNetwork` hands out; the shell's own requests, which
+/// `NetworkAccess` refuses in offline mode; and the client of the Mac's own loopback services.
+private let networkFiles = [
+    "/VisionBackend/HTTP/ProviderFetcher.swift",
+    "/VisionNativeCore/Settings/NetworkPolicy.swift",
+    "/VisionNativeCore/Runtime/LocalSystem.swift",
+]
+
 private let stringAnyDict = #"\[\s*String\s*:\s*Any\s*\]"#
 /// An implicitly unwrapped optional declaration: `: Type!`, `: Type<T>!`, `: [T]!`.
 private let iuoDeclaration = #":\s*[A-Z][\w.]*(?:<[^>]*>)?(?:\[[^\]]*\])?!(?![=.\w])"#
@@ -132,6 +141,7 @@ public let lintRules: [LintRule] = {
     let defaultClause = Pattern(#"\bdefault\s*:"#)
     let publicType = Pattern(#"\bpublic\s+(?:(?:final|open)\s+)?(?:class|struct|enum|actor)\b"#)
     let sendable = Pattern(#"\bSendable\b"#)
+    let urlSession = Pattern(#"\bURLSession\b"#)
 
     return [
         simple("force-cast", .strict, "as!", needles: ["as!"], #"\bas!"#),
@@ -226,6 +236,18 @@ public let lintRules: [LintRule] = {
                 return !sendable.test(String(code[start...]))
             }
         },
+        // One way out to the network (ADR-286): a request made elsewhere ignores the privacy switches.
+        rule(
+            "raw-url-session", .strict,
+            "URLSession outside the gated network files (use ProviderNetwork or NetworkAccess.data)",
+            needles: ["URLSession"]
+        ) { code, file in
+            !file.contains("/Tests/") && !networkFiles.contains { file.hasSuffix($0) } && urlSession.test(code)
+        },
+        // A Mac app has no terminal: output goes to main.log through DiagnosticLog or RuntimeLogging.
+        simple(
+            "console-output", .strict, "print / debugPrint / fputs / NSLog (use DiagnosticLog)",
+            needles: ["rint(", "fputs(", "NSLog("], #"(?<![.\w])(?:print|debugPrint|fputs|NSLog)\s*\("#),
         // Localization keys (ADR-274): catalog lookups go through the generated key type.
         simple(
             "raw-string-key", .ratchet, #"t("raw key") instead of the generated NativeTextKey"#, needles: ["t("],

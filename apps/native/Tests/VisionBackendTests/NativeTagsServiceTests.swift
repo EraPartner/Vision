@@ -72,7 +72,7 @@ import VisionNativeCore
     @Test func theNativeServiceMatchesTheEnvelopeRoute() async throws {
         let (service, database, file) = try Self.service()
         defer { try? FileManager.default.removeItem(at: file.deletingLastPathComponent()) }
-        let transport = RoutingAPITransport(backend: .live(database: database))
+        let transport = RoutingAPITransport(backend: .live(.init(database: database)))
         try await service.createTag(slug: "Café İstanbul", color: nil)
         let native = try await service.tags().map(\.slug)
         let url = try #require(URL(string: "http://127.0.0.1:3001/api/tags?active=true"))
