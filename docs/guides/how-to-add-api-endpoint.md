@@ -2,8 +2,8 @@
 title: How to Add a New API Endpoint
 type: guide
 status: active
-date: 2026-11-03
-updated: 2026-11-03
+date: 2026-12-23
+updated: 2026-12-23
 tags: [guide, api, how-to, backend, tutorial]
 description: Step-by-step guide for adding a new REST API endpoint to the Vision backend
 aliases: [add api, new endpoint, create endpoint, api tutorial]
@@ -16,6 +16,12 @@ related_code:
 ---
 
 # How to Add a New API Endpoint
+
+> [!warning] Archived code
+> This page describes the Electron and TypeScript app, which is archived in Git history
+> ([[docs/adr/287-archive-the-javascript-code|ADR-287]]). Its paths and commands do not exist in
+> the current tree. The app in this repository is the Swift app:
+> [[docs/architecture/native-app|Vision Native App Architecture]].
 
 > [!abstract] Overview
 > This guide walks through adding a new REST API endpoint to the Vision backend. Covers route creation, repository layer, validation, testing, and documentation.

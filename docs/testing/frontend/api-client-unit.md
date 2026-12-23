@@ -2,8 +2,8 @@
 title: API Client Unit Tests (E10)
 type: testing
 status: active
-date: 2026-09-24
-updated: 2026-09-24
+date: 2026-12-23
+updated: 2026-12-23
 tags:
   - testing
   - frontend
@@ -24,6 +24,12 @@ related_code:
 ---
 
 # API Client Unit Tests (E10)
+
+> [!warning] Archived code
+> This page describes the Electron and TypeScript app, which is archived in Git history
+> ([[docs/adr/287-archive-the-javascript-code|ADR-287]]). Its paths and commands do not exist in
+> the current tree. The app in this repository is the Swift app:
+> [[docs/architecture/native-app|Vision Native App Architecture]].
 
 > [!abstract] Overview
 > Phase E10 adds comprehensive unit test coverage for the frontend API client layer. Tests verify retry logic, error handling, envelope parsing, and query building helpers. Covers 46 test cases with near-complete branch coverage.

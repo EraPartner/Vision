@@ -2,9 +2,9 @@ name: Release
 
 # Triggered when a version tag is pushed, e.g. v1.2.3
 # Workflow:
-#   0. Verify: version tag matches root, frontend, and Electron package manifests; the tagged
-#      commit passed CI ("CI Complete"); secrets and dependency audits on the shipped tree
-#   1. Build mac .app + .dmg via electron-builder (arm64 — Apple Silicon only)
+#   0. Verify: the tag matches MARKETING_VERSION in apps/native/project.yml; the tagged commit
+#      passed CI ("CI Complete"); secrets scan of the shipped tree
+#   1. Build the Swift app as a .dmg and a .zip with install-native.sh (Apple Silicon only)
 #   2. Create a GitHub Release with all artifacts + SHA256 checksums
 
 on:
@@ -33,9 +33,9 @@ jobs:
   # The test suites are NOT re-run here. A release commit must be on main, and
   # every main commit already ran the full CI workflow on push (never
   # cancelled; see ci.yml's concurrency block), so this job requires that
-  # run's "CI Complete" check to have passed. Only the checks whose answer can
-  # change after CI ran stay: the full-tree secrets scan and the dependency
-  # audits (new advisories are published every day).
+  # run's "CI Complete" check to have passed. The full-tree secrets scan stays,
+  # because CI scans only each push's commits. The app has no third-party
+  # dependencies to audit (apps/native/Package.swift).
   # ─────────────────────────────────────────────────────────────────────────────
   verify:
     name: Verify Release
@@ -99,9 +99,8 @@ jobs:
       # ci.yml's Secrets Scan job cannot stand in for this one: gitleaks-action
       # scans the push event's commit RANGE, and a tag push carries no commits,
       # so it would report "no commits to scan" and pass. This scans the whole
-      # tree the tag actually ships — and runs before `bun install`, so vendored
-      # test fixtures under node_modules can never flag. The release is pinned to
-      # a version AND its checksum, like every action SHA in this workflow.
+      # tree the tag actually ships. The release is pinned to a version AND its
+      # checksum, like every action SHA in this workflow.
       - name: Secrets scan (gitleaks, full release tree)
         env:
           GITLEAKS_VERSION: "8.30.0"
@@ -114,55 +113,28 @@ jobs:
           tar -xzf "$RUNNER_TEMP/gitleaks.tar.gz" -C "$RUNNER_TEMP" gitleaks
           "$RUNNER_TEMP/gitleaks" dir . --config config/gitleaks.toml --redact --no-banner
 
-      - name: Setup toolchain
-        uses: ./.github/actions/setup
-
-      - name: Check version tag matches package.json
+      - name: Check that the version tag matches the app
         env:
           TAG: ${{ github.event.inputs.tag || github.ref_name }}
         run: |
-          TAG_VERSION="${TAG#v}"
-          ROOT_VERSION=$(node -p "require('./package.json').version")
-          FRONTEND_VERSION=$(node -p "require('./apps/frontend/package.json').version")
-          PKG_VERSION=$(node -p "require('./packaging/electron/package.json').version")
-          echo "Tag version              : $TAG_VERSION"
-          echo "Root package.json        : $ROOT_VERSION"
-          echo "Frontend package.json    : $FRONTEND_VERSION"
-          echo "Electron package.json    : $PKG_VERSION"
-          if [ "$TAG_VERSION" != "$ROOT_VERSION" ]; then
-            echo "ERROR: git tag ($TAG_VERSION) does not match root package.json version ($ROOT_VERSION)"
+          set -euo pipefail
+          VERSION=$(sed -n 's/^ *MARKETING_VERSION: *"\(.*\)" *$/\1/p' apps/native/project.yml)
+          if [ "${TAG#v}" != "$VERSION" ]; then
+            echo "ERROR: git tag ($TAG) does not match MARKETING_VERSION ($VERSION) in apps/native/project.yml"
             exit 1
           fi
-          if [ "$TAG_VERSION" != "$PKG_VERSION" ]; then
-            echo "ERROR: git tag ($TAG_VERSION) does not match packaging/electron/package.json version ($PKG_VERSION)"
-            exit 1
-          fi
-          if [ "$TAG_VERSION" != "$FRONTEND_VERSION" ]; then
-            echo "ERROR: git tag ($TAG_VERSION) does not match apps/frontend/package.json version ($FRONTEND_VERSION)"
-            exit 1
-          fi
-          if [ "$ROOT_VERSION" != "$FRONTEND_VERSION" ] || [ "$ROOT_VERSION" != "$PKG_VERSION" ]; then
-            echo "ERROR: root ($ROOT_VERSION), frontend ($FRONTEND_VERSION), and Electron ($PKG_VERSION) package versions are out of sync"
-            exit 1
-          fi
-          echo "Version check passed."
-
-      - name: Audit JS dependencies
-        # Shared with ci.yml's Lint job via scripts/audit-js.sh so the
-        # audit command + accepted-risk ignore list can't drift between the two.
-        run: sh scripts/audit-js.sh
+          echo "Version check passed: $VERSION"
 
   # ─────────────────────────────────────────────────────────────────────────────
-  # 1. Build mac .app + .dmg via electron-builder (arm64 — Apple Silicon only)
-  #    Ad-hoc signed (mac.identity=null) so the binary loads on Apple Silicon
-  #    without an Apple Developer ID. Users still see Gatekeeper on first run
-  #    and allow the app once (Privacy & Security → Open Anyway on macOS 15+,
-  #    right-click → Open on macOS 13-14). README explains this.
+  # 1. Build the Swift app (standard variant) as a .dmg and a .zip, Apple Silicon only.
+  #    Ad-hoc signed, so the binary loads on Apple Silicon without an Apple Developer
+  #    ID. Users see Gatekeeper on the first run and allow the app once (Privacy &
+  #    Security → Open Anyway). The release README explains this.
   # ─────────────────────────────────────────────────────────────────────────────
   package-mac:
-    name: Build mac .app + DMG
+    name: Build the app
     needs: [verify]
-    runs-on: macos-15
+    runs-on: macos-26
     timeout-minutes: 60
     permissions:
       contents: read
@@ -175,158 +147,48 @@ jobs:
           persist-credentials: false
           ref: ${{ needs.verify.outputs.release_commit }}
 
-      - name: Setup toolchain
-        uses: ./.github/actions/setup
-
-      - name: Setup Node (for electron-builder native deps)
-        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v4
-        with:
-          # tar 8 (the desktop override under electron-builder) requires Node >= 22.
-          node-version: 22
-
-      - name: Generate locales (writes packaging/electron/i18n)
-        run: CI=1 bun run generate-locales
-
-
-      - name: Install electron deps and build .app + DMG
+      # The same pinned XcodeGen as ci.yml's Swift job.
+      - name: Install XcodeGen
         env:
-          CSC_IDENTITY_AUTO_DISCOVERY: "false"
-          # vision-apple-ai imports FoundationModels, which needs the macOS 26 SDK (ADR-246).
-          # The macos-15 image defaults to Xcode 16.4 (macOS 15.5 SDK); select Xcode 26.
-          DEVELOPER_DIR: /Applications/Xcode_26.3.app/Contents/Developer
+          XCODEGEN_VERSION: "2.46.0"
+          XCODEGEN_SHA256: "4d9e34b62172d645eed6457cac13fc222569974098ef4ee9c3368bedf0196806"
         run: |
           set -euo pipefail
-          bun run build
-          # The database is SQLite through the bundled Bun (ADR-263); no
-          # database server is downloaded or bundled.
-          # setup-bun installs to ~/.bun/bin; prepare-native-runtime only probes Homebrew paths.
-          VISION_BUN_BIN="$(command -v bun)"
-          export VISION_BUN_BIN
-          cd packaging/electron
-          # Hardened install for the shipped artifact: pin to the committed
-          # lockfile (--frozen-lockfile) and block transitive lifecycle scripts
-          # (--ignore-scripts) so no postinstall code runs into the signed .dmg.
-          # electron-builder fetches the Electron binary itself via @electron/get,
-          # independent of any postinstall.
-          # bun, not npm: packaging/electron's package-lock.json was deleted in
-          # 4a671a3 and bun.lock is the only committed lockfile, so `npm ci` here
-          # had no lockfile left to install from.
-          bun install --frozen-lockfile --ignore-scripts
-          bun build.ts
-          node out/scripts/build-native-package.js
+          curl -fsSL -o "$RUNNER_TEMP/xcodegen.zip" \
+            "https://github.com/yonaskolb/XcodeGen/releases/download/${XCODEGEN_VERSION}/xcodegen.zip"
+          echo "${XCODEGEN_SHA256}  $RUNNER_TEMP/xcodegen.zip" | shasum -a 256 -c -
+          unzip -q "$RUNNER_TEMP/xcodegen.zip" -d "$RUNNER_TEMP"
+          echo "$RUNNER_TEMP/xcodegen/bin" >> "$GITHUB_PATH"
 
-      - name: Stage release artifacts
+      - name: Build and package the app
+        env:
+          VISION_NATIVE_VARIANT: standard
+        run: ./install-native.sh --package dist/release
+
+      - name: Stage the release README
         env:
           TAG: ${{ github.event.inputs.tag || github.ref_name }}
         run: |
           set -euo pipefail
-          VER="${TAG#v}"
-          OUT="$GITHUB_WORKSPACE/dist/release"
-          mkdir -p "$OUT"
-          shopt -s nullglob
-          DMG_FILES=(packaging/electron/dist/*.dmg)
-          ZIP_FILES=(packaging/electron/dist/*-arm64-mac.zip)
-          if [ "${#ZIP_FILES[@]}" -eq 0 ]; then
-            ZIP_FILES=(packaging/electron/dist/*-mac.zip)
-          fi
-          if [ "${#DMG_FILES[@]}" -ne 1 ] || [ "${#ZIP_FILES[@]}" -ne 1 ]; then
-            echo "ERROR: expected exactly one DMG and one macOS ZIP"
-            exit 1
-          fi
-          cp "${DMG_FILES[0]}" "$OUT/Vision-${VER}-arm64.dmg"
-          cp "${ZIP_FILES[0]}" "$OUT/Vision-${VER}-arm64-mac.zip"
-          sed "s/__VERSION__/${VER}/g" packaging/release/README.md \
-            > "$OUT/README.md"
-
-      - name: Generate shipped application SBOM
-        env:
-          SYFT_VERSION: "1.52.0"
-          SYFT_SHA256: 014d561b6d13059124155f74a6c5a9a99501f5e209313638dd884f39eb418ee6
-        run: |
-          set -euo pipefail
-          if [ "$(uname -m)" != arm64 ]; then
-            echo "ERROR: the macOS release runner must be Apple Silicon"
-            exit 1
-          fi
-          SYFT_ARCHIVE="$RUNNER_TEMP/syft.tar.gz"
-          curl -sSfL --retry 3 --retry-all-errors -o "$SYFT_ARCHIVE" \
-            "https://github.com/anchore/syft/releases/download/v${SYFT_VERSION}/syft_${SYFT_VERSION}_darwin_arm64.tar.gz"
-          echo "$SYFT_SHA256  $SYFT_ARCHIVE" | shasum -a 256 -c -
-          mkdir -p "$RUNNER_TEMP/syft-bin"
-          tar -xzf "$SYFT_ARCHIVE" -C "$RUNNER_TEMP/syft-bin" syft
-          APP_DIRS=(packaging/electron/dist/mac*/Vision.app)
-          if [ "${#APP_DIRS[@]}" -ne 1 ] || [ ! -d "${APP_DIRS[0]}" ]; then
-            echo "ERROR: expected exactly one packaged Vision.app for the SBOM"
-            exit 1
-          fi
-          # syft cannot see inside app.asar or the Bun-compiled backend, and the
-          # frontend ships as a Vite bundle. Stage what they contain next to an
-          # APFS clone of the app and scan the whole tree:
-          #   app-asar/    the extracted Electron shell (its node_modules)
-          #   bundled-js/  a production-only install of the root workspaces from
-          #                the committed lockfile: the declared runtime
-          #                dependencies the backend binary and frontend bundle
-          #                are built from (a superset of what the bundlers keep)
-          SBOM_SRC="$RUNNER_TEMP/sbom-src"
-          mkdir -p "$SBOM_SRC/bundled-js"
-          cp -cR "${APP_DIRS[0]}" "$SBOM_SRC/Vision.app"
-          (cd packaging/electron && node -e 'require("@electron/asar").extractAll(process.argv[1], process.argv[2])' \
-            "$SBOM_SRC/Vision.app/Contents/Resources/app.asar" "$SBOM_SRC/app-asar")
-          git ls-files package.json bun.lock 'apps/*/package.json' 'packages/*/package.json' |
-            while read -r manifest; do
-              mkdir -p "$SBOM_SRC/bundled-js/$(dirname "$manifest")"
-              cp "$manifest" "$SBOM_SRC/bundled-js/$manifest"
-            done
-          (cd "$SBOM_SRC/bundled-js" && bun install --production --frozen-lockfile --ignore-scripts --linker hoisted)
-          # The lockfile also lists dev dependencies; keep only what was installed.
-          rm "$SBOM_SRC/bundled-js/bun.lock"
-          # Directory scans read lockfiles only by default; add the cataloger
-          # that reads installed node_modules/*/package.json.
-          SYFT_CHECK_FOR_APP_UPDATE=false "$RUNNER_TEMP/syft-bin/syft" \
-            "dir:$SBOM_SRC" --select-catalogers "+javascript-package-cataloger" \
-            -o "cyclonedx-json=dist/release/Vision-app.cdx.json"
-          node - <<'JS'
-          const fs = require("node:fs");
-          const name = "Vision-app.cdx.json";
-          const document = JSON.parse(fs.readFileSync(`dist/release/${name}`, "utf8"));
-          if (document.bomFormat !== "CycloneDX" || !document.components?.length) {
-            console.error(`ERROR: ${name} has no catalogued components`);
-            process.exit(1);
-          }
-          // One sentinel per source: Electron shell, backend, frontend.
-          const names = new Set(document.components.map((component) => component.name));
-          const missing = ["yauzl", "kysely", "react"].filter((entry) => !names.has(entry));
-          if (missing.length) {
-            console.error(`ERROR: ${name} is missing ${missing.join(", ")}`);
-            process.exit(1);
-          }
-          console.log(`${name}: ${document.components.length} components`);
-          JS
+          sed "s/__VERSION__/${TAG#v}/g" packaging/release/README.md > dist/release/README.md
+          ls -l dist/release
 
       - name: Compute SHA256 checksums
         run: |
           set -euo pipefail
           cd dist/release
-          for f in Vision-*.dmg Vision-*.zip Vision-*.cdx.json README.md; do
+          for f in Vision-Native-*.dmg Vision-Native-*.zip README.md; do
             shasum -a 256 "$f" > "${f}.sha256"
             echo "--- ${f} ---"
             cat "${f}.sha256"
           done
 
-      - name: Attest artifacts from the build job
+      - name: Attest the artifacts from the build job
         uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
         with:
           subject-path: |
-            dist/release/Vision-*.dmg
-            dist/release/Vision-*-arm64-mac.zip
-
-      - name: Attest packaged application SBOM
-        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
-        with:
-          subject-path: |
-            dist/release/Vision-*.dmg
-            dist/release/Vision-*-arm64-mac.zip
-          sbom-path: dist/release/Vision-app.cdx.json
+            dist/release/Vision-Native-*.dmg
+            dist/release/Vision-Native-*.zip
 
       - name: Upload mac release artifacts
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v4
@@ -363,7 +225,7 @@ jobs:
           GH_REPO: ${{ github.repository }}
         run: |
           set -euo pipefail
-          for file in dist/mac/Vision-*.dmg dist/mac/Vision-*-arm64-mac.zip; do
+          for file in dist/mac/Vision-Native-*.dmg dist/mac/Vision-Native-*.zip; do
             gh attestation verify "$file" --repo "$GH_REPO" \
               --signer-workflow "$GH_REPO/.github/workflows/release.yml"
           done
@@ -379,10 +241,9 @@ jobs:
           generate_release_notes: true
           fail_on_unmatched_files: true
           files: |
-            dist/mac/Vision-*.dmg
-            dist/mac/Vision-*.zip
+            dist/mac/Vision-Native-*.dmg
+            dist/mac/Vision-Native-*.zip
             dist/mac/README.md
-            dist/mac/Vision-*.cdx.json
             dist/mac/*.sha256
 
       - name: Publish immutable-ready release
@@ -413,61 +274,30 @@ jobs:
             exit 1
           fi
           gh api "repos/${GITHUB_REPOSITORY}/releases/${RELEASE_ID}" > "$RUNNER_TEMP/vision-draft-release.json"
-          node - "$RUNNER_TEMP/vision-draft-release.json" dist/mac "$TAG" <<'JS'
-          const crypto = require("node:crypto");
-          const fs = require("node:fs");
-          const path = require("node:path");
-
-          const fail = (message) => {
-            console.error(`ERROR: ${message}`);
-            process.exit(1);
-          };
-          const sha256File = (filePath) =>
-            crypto.createHash("sha256").update(fs.readFileSync(filePath)).digest("hex");
-
-          const [releasePath, directory, tag] = process.argv.slice(2);
-          const release = JSON.parse(fs.readFileSync(releasePath, "utf8"));
-          const version = tag.replace(/^v/, "");
-          const originals = [
-            `Vision-${version}-arm64.dmg`,
-            `Vision-${version}-arm64-mac.zip`,
-            "Vision-app.cdx.json",
-            "README.md",
-          ];
-          const expected = new Set([...originals, ...originals.map((name) => `${name}.sha256`)]);
-          const items = fs.readdirSync(directory, { withFileTypes: true });
-          const local = new Set(items.map((item) => item.name));
-          if (
-            local.size !== expected.size ||
-            [...expected].some((name) => !local.has(name)) ||
-            items.some((item) => !item.isFile()) ||
-            release.draft !== true ||
-            release.tag_name !== tag
-          )
-            fail("local release inventory, draft state or tag is unexpected");
-
-          for (const name of originals) {
-            const digest = sha256File(path.join(directory, name));
-            if (fs.readFileSync(path.join(directory, `${name}.sha256`), "utf8") !== `${digest}  ${name}\n`)
-              fail(`invalid checksum file for ${name}`);
-          }
-
-          const assets = release.assets;
-          if (!Array.isArray(assets) || assets.length !== expected.size)
-            fail("draft release has missing or extra assets");
-          const names = assets.map((asset) => asset.name);
-          if (new Set(names).size !== names.length || names.some((name) => !expected.has(name)))
-            fail("draft release asset names differ from the verified handoff");
-          for (const asset of assets) {
-            const filePath = path.join(directory, asset.name);
-            if (
-              asset.size !== fs.statSync(filePath).size ||
-              asset.digest !== `sha256:${sha256File(filePath)}` ||
-              asset.state !== "uploaded"
-            )
-              fail(`draft release asset differs from verified handoff: ${asset.name}`);
-          }
-          JS
+          # The draft must hold exactly the attested files: same names, sizes and digests.
+          version="${TAG#v}"
+          app="Vision-Native-${version}-arm64"
+          expected=$(for name in "$app.dmg" "$app.zip" README.md; do printf '%s\n%s.sha256\n' "$name" "$name"; done | LC_ALL=C sort)
+          local_files=$(cd dist/mac && find . -mindepth 1 | sed 's#^\./##' | LC_ALL=C sort)
+          if [ "$local_files" != "$expected" ]; then
+            echo "ERROR: the local release inventory is unexpected:"; echo "$local_files"
+            exit 1
+          fi
+          (cd dist/mac && for sums in *.sha256; do
+            [ "$(cut -c 67- "$sums")" = "${sums%.sha256}" ] || { echo "ERROR: $sums names another file"; exit 1; }
+            sha256sum --strict -c "$sums"
+          done)
+          local_assets=$(cd dist/mac && for name in $expected; do
+            printf '%s %s sha256:%s uploaded\n' "$name" "$(stat -c %s "$name")" "$(sha256sum "$name" | cut -d ' ' -f 1)"
+          done | LC_ALL=C sort)
+          draft_assets=$(jq -r '.assets[] | "\(.name) \(.size) \(.digest) \(.state)"' \
+            "$RUNNER_TEMP/vision-draft-release.json" | LC_ALL=C sort)
+          if [ "$draft_assets" != "$local_assets" ] ||
+            ! jq -e --arg tag "$TAG" '.draft == true and .tag_name == $tag' "$RUNNER_TEMP/vision-draft-release.json" > /dev/null; then
+            echo "ERROR: the draft release differs from the attested files:"
+            diff <(echo "$local_assets") <(echo "$draft_assets") || true
+            exit 1
+          fi
           # The release environment reviewer must confirm that repository
           # immutability is enabled before approving this job. GITHUB_TOKEN
           # cannot read that administration setting. If it drifted, retract

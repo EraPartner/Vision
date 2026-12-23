@@ -2,7 +2,7 @@
 title: {Component Name}
 type: component
 status: active
-date: {YYYY-MM-DD}
+date: 2026-12-23
 tags: [component, frontend, react, {domain}]
 description: {Brief description of what this component does}
 aliases: [component, react, {component-name}]
@@ -10,6 +10,12 @@ related_code: ["apps/frontend/src/components/{path}/{Component}.tsx"]
 ---
 
 # {Component Name}
+
+> [!warning] Archived code
+> This page describes the Electron and TypeScript app, which is archived in Git history
+> ([[docs/adr/287-archive-the-javascript-code|ADR-287]]). Its paths and commands do not exist in
+> the current tree. The app in this repository is the Swift app:
+> [[docs/architecture/native-app|Vision Native App Architecture]].
 
 > [!abstract] Overview
 > {One-sentence description of what this component does}

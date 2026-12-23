@@ -1,4 +1,0 @@
-# Vision is a self-hosted personal-finance app with no public content —
-# every page is one user's private financial data. Disallow indexing entirely.
-User-agent: *
-Disallow: /

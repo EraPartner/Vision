@@ -2,7 +2,7 @@
 title: How to Add a New React Component
 type: guide
 status: active
-date: 2026-10-19
+date: 2026-12-23
 tags: [guide, frontend, react, component, how-to, tutorial]
 description: Step-by-step guide for adding a new React component to the Vision frontend
 aliases: [add component, new component, create component, react tutorial, frontend tutorial]
@@ -10,6 +10,12 @@ related_code: ["apps/frontend/src/components/", "apps/frontend/src/hooks/", "app
 ---
 
 # How to Add a New React Component
+
+> [!warning] Archived code
+> This page describes the Electron and TypeScript app, which is archived in Git history
+> ([[docs/adr/287-archive-the-javascript-code|ADR-287]]). Its paths and commands do not exist in
+> the current tree. The app in this repository is the Swift app:
+> [[docs/architecture/native-app|Vision Native App Architecture]].
 
 > [!abstract] Overview
 > This guide walks through adding a new React component to the Vision frontend. Covers component creation, TypeScript types, hooks, styling, testing, and documentation.

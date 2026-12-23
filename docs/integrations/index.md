@@ -2,14 +2,20 @@
 title: Integrations Documentation Index
 type: integrations-index
 status: active
-date: 2026-03-31
-updated: 2026-05-12
+date: 2026-12-23
+updated: 2026-12-23
 tags: [integrations, index, external-services]
 description: Documentation for external service integrations including bank adapters, price providers, and currency conversion
 aliases: [integrations, external services, third-party]
 ---
 
 # Integrations Documentation
+
+> [!note] Behaviour is current, TypeScript paths are archived
+> These pages were written for the Electron and TypeScript app. The Swift app keeps the behaviour,
+> but paths under `apps/frontend/`, `apps/node-backend/`, `packages/` and `packaging/electron/` are
+> in the archive ([[docs/adr/287-archive-the-javascript-code|ADR-287]]). Swift counterparts are in
+> `apps/native/Sources/`.
 
 > [!abstract] Overview
 > External services and integrations in Vision. This covers all third-party APIs, bank adapters, and data providers.

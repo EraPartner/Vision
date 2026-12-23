@@ -2,13 +2,19 @@
 title: Hook Template
 type: component
 status: template
-date: 2026-04-02
+date: 2026-12-23
 tags: [component, template, hooks, react]
 description: Template for documenting React custom hooks
 aliases: [hook template]
 ---
 
 # Hook Template
+
+> [!warning] Archived code
+> This page describes the Electron and TypeScript app, which is archived in Git history
+> ([[docs/adr/287-archive-the-javascript-code|ADR-287]]). Its paths and commands do not exist in
+> the current tree. The app in this repository is the Swift app:
+> [[docs/architecture/native-app|Vision Native App Architecture]].
 
 > [!abstract] Overview
 > Copy this template to document a new React custom hook

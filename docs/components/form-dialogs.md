@@ -2,8 +2,8 @@
 title: Form Dialogs
 type: component
 status: active
-date: 2026-10-11
-updated: 2026-10-11
+date: 2026-12-23
+updated: 2026-12-23
 tags: [components, forms, dialogs, settings, refactor, phase-3]
 description: Modal dialogs for adding, editing data, and configuring settings throughout the application
 aliases:
@@ -27,6 +27,12 @@ related_code:
 ---
 
 # Form Dialogs
+
+> [!warning] Archived code
+> This page describes the Electron and TypeScript app, which is archived in Git history
+> ([[docs/adr/287-archive-the-javascript-code|ADR-287]]). Its paths and commands do not exist in
+> the current tree. The app in this repository is the Swift app:
+> [[docs/architecture/native-app|Vision Native App Architecture]].
 
 Modal dialog components for creating, editing data, and configuring application settings throughout Vision.
 

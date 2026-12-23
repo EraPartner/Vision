@@ -2,7 +2,7 @@
 title: State Management Deep Dive
 type: component
 status: active
-date: 2026-11-03
+date: 2026-12-23
 tags: [state-management, react-query, context, frontend, patterns, workspace]
 description: Comprehensive guide to Vision's state management architecture — React Query for server state, React Context for global state, and local component state patterns
 aliases:
@@ -17,6 +17,12 @@ related_code:
 ---
 
 # State Management Deep Dive
+
+> [!warning] Archived code
+> This page describes the Electron and TypeScript app, which is archived in Git history
+> ([[docs/adr/287-archive-the-javascript-code|ADR-287]]). Its paths and commands do not exist in
+> the current tree. The app in this repository is the Swift app:
+> [[docs/architecture/native-app|Vision Native App Architecture]].
 
 > [!abstract] Purpose
 > This document provides a comprehensive analysis of Vision's state management architecture. Designed for **developers** building new features, **AI agents** analyzing frontend patterns, and **computer scientists** studying data flow design.

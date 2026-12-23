@@ -2,8 +2,8 @@
 title: How to Add a New Page
 type: guide
 status: active
-date: 2026-10-06
-updated: 2026-10-06
+date: 2026-12-23
+updated: 2026-12-23
 tags: [guide, frontend, react, page, how-to, tutorial, routing]
 description: Step-by-step guide for adding a new page to the Vision frontend
 aliases:
@@ -11,6 +11,12 @@ aliases:
 ---
 
 # How to Add a New Page
+
+> [!warning] Archived code
+> This page describes the Electron and TypeScript app, which is archived in Git history
+> ([[docs/adr/287-archive-the-javascript-code|ADR-287]]). Its paths and commands do not exist in
+> the current tree. The app in this repository is the Swift app:
+> [[docs/architecture/native-app|Vision Native App Architecture]].
 
 > [!abstract] Overview
 > This guide walks through adding a complete new page to the Vision frontend. Covers page creation, routing, sidebar navigation, data fetching, i18n, and documentation.

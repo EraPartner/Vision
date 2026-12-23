@@ -2,8 +2,8 @@
 title: Security Documentation Index
 type: security-index
 status: active
-date: 2026-10-28
-updated: 2026-10-28
+date: 2026-12-23
+updated: 2026-12-23
 tags:
   [
     security,
@@ -29,6 +29,12 @@ aliases:
 ---
 
 # Security Documentation
+
+> [!note] Behaviour is current, TypeScript paths are archived
+> These pages were written for the Electron and TypeScript app. The Swift app keeps the behaviour,
+> but paths under `apps/frontend/`, `apps/node-backend/`, `packages/` and `packaging/electron/` are
+> in the archive ([[docs/adr/287-archive-the-javascript-code|ADR-287]]). Swift counterparts are in
+> `apps/native/Sources/`.
 
 Security practices and policies for Vision.
 

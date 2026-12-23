@@ -2,7 +2,7 @@
 title: Dependency Security Remediation (2026-04)
 type: security
 status: active
-date: 2026-10-28
+date: 2026-12-23
 tags: [security, dependencies, remediation, toolchain, vite, vitest]
 description: Workspace-level dependency hardening with overrides/resolutions, toolchain upgrades, and validation outcomes
 aliases: [dependency remediation april 2026, security hardening dependencies, bun audit remediation]
@@ -10,6 +10,12 @@ related_code: ["package.json", "apps/frontend/package.json", "apps/node-backend/
 ---
 
 # Dependency Security Remediation (2026-04)
+
+> [!warning] Archived code
+> This page describes the Electron and TypeScript app, which is archived in Git history
+> ([[docs/adr/287-archive-the-javascript-code|ADR-287]]). Its paths and commands do not exist in
+> the current tree. The app in this repository is the Swift app:
+> [[docs/architecture/native-app|Vision Native App Architecture]].
 
 ## Scope
 

@@ -2,8 +2,8 @@
 title: AI Data Access Policy
 type: security
 status: active
-date: 2026-11-03
-updated: 2026-11-03
+date: 2026-12-23
+updated: 2026-12-23
 tags:
   [
     security,
@@ -34,7 +34,7 @@ related_code:
 # AI Data Access Policy
 
 > [!tip] Follow the AI boundaries
-> [Open the chat journey](../flow-visualizer.html#ai-chat) or [the investigation flow](../flow-visualizer.html#ai-research-investigation). See [[docs/guides/visual-learning|Understand Vision Visually]] for the reading paths and conceptual diagrams.
+> See [[docs/guides/visual-learning|Understand Vision Visually]] for the conceptual diagrams.
 
 Security policies governing the AI chat feature introduced by [[docs/adr/024-local-llm-chat|ADR-024]]. The feature gives a local LLM (Ollama) indirect access to financial data through a bounded tool registry. This document defines the constraints.
 

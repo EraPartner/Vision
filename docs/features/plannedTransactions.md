@@ -13,7 +13,7 @@ related_code: ["apps/node-backend/src/routes/plannedTransactions.ts", "apps/node
 # Planned Transactions
 
 > [!tip] Recurring suggestions and posted-payment matching
-> [Open the journey](../flow-visualizer.html#recurring-detection) or [the companion flow](../flow-visualizer.html#planned-payment-completion). See [[docs/guides/visual-learning|Understand Vision Visually]] for the reading paths and conceptual diagrams.
+> See [[docs/guides/visual-learning|Understand Vision Visually]] for the conceptual diagrams.
 
 Account detail pages expose active, unexecuted plans in a separate forecast section. The section is informational: planned amounts do not affect the account's current balance, posted ledger, running-balance calculation, or reconciliation when a real posted transaction is linked to the plan. Execution does not create a new ledger row.
 

@@ -2,8 +2,8 @@
 title: UI Components
 type: component
 status: active
-date: 2026-10-28
-updated: 2026-10-28
+date: 2026-12-23
+updated: 2026-12-23
 tags:
   [
     components,
@@ -51,6 +51,12 @@ related_code: ["apps/frontend/src/components/ui"]
 ---
 
 # UI Components
+
+> [!warning] Archived code
+> This page describes the Electron and TypeScript app, which is archived in Git history
+> ([[docs/adr/287-archive-the-javascript-code|ADR-287]]). Its paths and commands do not exist in
+> the current tree. The app in this repository is the Swift app:
+> [[docs/architecture/native-app|Vision Native App Architecture]].
 
 Vision uses a comprehensive set of UI components (45 total, Phase 5 slim-down removed 3 unused wrappers) built on [Radix UI](https://radix-ui.com) primitives, styled with Tailwind CSS and design tokens, and using `cva` from `@/lib/classNames` (a class-variance-authority port; ADR-245) for variant management.
 
