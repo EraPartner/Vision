@@ -19,7 +19,11 @@ public struct PortfolioPriceProvider: Decodable, Equatable, Sendable, Identifiab
 }
 
 public protocol PortfolioEditingService: PortfolioClassificationService {
-    func portfolioCreateInvestment(_ payload: PortfolioEditingPayload) async throws -> PortfolioInvestment
+    /// Adds a holding and, when there is one, its first purchase in one step: a purchase that is
+    /// refused leaves no empty holding.
+    func portfolioCreateInvestment(
+        _ payload: PortfolioEditingPayload, firstPurchase: PortfolioEditingPayload?
+    ) async throws -> PortfolioInvestment
     func portfolioUpdateInvestment(id: InvestmentID, payload: PortfolioEditingPayload) async throws
         -> PortfolioInvestment
     func portfolioDeleteInvestment(id: InvestmentID) async throws
@@ -37,10 +41,14 @@ public protocol PortfolioEditingService: PortfolioClassificationService {
 }
 
 extension APIClient: PortfolioEditingService {
-    public func portfolioCreateInvestment(_ payload: PortfolioEditingPayload) async throws -> PortfolioInvestment {
-        try await send(
+    public func portfolioCreateInvestment(
+        _ payload: PortfolioEditingPayload, firstPurchase: PortfolioEditingPayload?
+    ) async throws -> PortfolioInvestment {
+        let created = try await send(
             PortfolioEditingRequest<OpenAPIOperations.CreateInvestment, PortfolioInvestment>(
                 path: "/api/investments", payload: payload))
+        if let firstPurchase { _ = try await portfolioCreateTransaction(investmentId: created.id, payload: firstPurchase) }
+        return created
     }
     public func portfolioUpdateInvestment(id: InvestmentID, payload: PortfolioEditingPayload) async throws
         -> PortfolioInvestment

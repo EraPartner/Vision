@@ -257,7 +257,9 @@ struct PortfolioEditingModelTests {
         #expect(model.issue?.field == "initialUnits")
         #expect(await service.createdInvestmentCalls == 0)
     }
-    @Test func initialPurchaseRetryReusesTheInvestmentThatWasAlreadyCreated() async {
+    /// The holding and its purchase are one save, so a refused purchase leaves nothing to clean up
+    /// and a retry sends the form as it is then (Astra reports 1 #8 and 11 #12).
+    @Test func aRefusedInitialPurchaseCanBeSentAgain() async {
         let service = EditingFixtureService()
         await service.failFirstTrade()
         let model = PortfolioEditingModel(service: service)
@@ -268,43 +270,13 @@ struct PortfolioEditingModelTests {
         model.investmentDraft?.initialUnits = "2"
         #expect(await model.saveEditor(strings: strings) == false)
         #expect(model.presentation == .investment)
-        #expect(await model.saveEditor(strings: strings))
-        #expect(await service.createdInvestmentCalls == 1)
-        #expect(await service.createdTradeInvestmentIds == [71, 71])
-        #expect(model.presentation == nil)
-    }
-    /// Astra report 11 #12: a name edited after the purchase failed reaches the holding on retry.
-    @Test func aRetryAfterARenameRecreatesTheEmptyHolding() async {
-        let service = EditingFixtureService()
-        await service.failFirstTrade()
-        let model = PortfolioEditingModel(service: service)
-        model.configure(settings: .init(numberFormat: .us))
-        model.beginAddInvestment(allowedAssetClasses: [.stock])
-        model.investmentDraft?.name = "Synthetic holding"
-        model.investmentDraft?.initialAmount = "100"
-        model.investmentDraft?.initialUnits = "2"
-        #expect(await model.saveEditor(strings: strings) == false)
+        #expect(model.notice?.key == "portfolio.createInvestmentFailedTitle")
         model.investmentDraft?.name = "Renamed holding"
         #expect(await model.saveEditor(strings: strings))
-        #expect(await service.deletedInvestmentIds == [71])
-        #expect(await service.createdInvestmentNames == ["Synthetic holding", "Renamed holding"])
-        #expect(await service.createdTradeInvestmentIds == [71, 71])
-    }
-    /// Astra report 1, finding 8: closing the dialog after a rejected purchase removes the holding.
-    @Test func aRejectedInitialPurchaseLeavesNoEmptyHolding() async {
-        let service = EditingFixtureService()
-        await service.failFirstTrade()
-        let model = PortfolioEditingModel(service: service)
-        model.configure(settings: .init(numberFormat: .us))
-        model.beginAddInvestment(allowedAssetClasses: [.stock])
-        model.investmentDraft?.name = "Synthetic holding"
-        model.investmentDraft?.initialAmount = "100"
-        model.investmentDraft?.initialUnits = "2"
-        #expect(await model.saveEditor(strings: strings) == false)
+        #expect(await service.createdInvestmentNames == ["Renamed holding"])
+        #expect(await service.createdTrades.count == 1)
         #expect(await service.deletedInvestmentIds.isEmpty)
-        model.cancelEditor()
-        await model.settleAbandonedInvestment()
-        #expect(await service.deletedInvestmentIds == [71])
+        #expect(model.presentation == nil)
     }
     @Test func dirtyEditAndTradeDraftsSurviveDismissalAndPristineDraftsReseed() throws {
         let model = PortfolioEditingModel(service: EditingFixtureService())
@@ -537,7 +509,7 @@ struct PortfolioEditingModelTests {
         model.investmentDraft?.initialUnits = "2"
         #expect(await model.saveEditor(strings: strings) == false)
         #expect(model.notice?.kind == .error)
-        #expect(model.notice?.key == "portfolio.recordTxnFailedTitle")
+        #expect(model.notice?.key == "portfolio.createInvestmentFailedTitle")
         #expect(model.notice?.detail == "apiError.network")
         #expect(model.error == "apiError.network")
         model.discardDrafts()
@@ -614,11 +586,14 @@ private actor EditingFixtureService: PortfolioEditingService {
     func failDeletes() { deleteFails = true }
     func failFirstCreate() { createFails = true }
     func failExposureImport() { exposureFails = true }
-    func portfolioCreateInvestment(_ payload: PortfolioEditingPayload) async throws -> PortfolioInvestment {
+    func portfolioCreateInvestment(
+        _ payload: PortfolioEditingPayload, firstPurchase: PortfolioEditingPayload?
+    ) async throws -> PortfolioInvestment {
         if createFails {
             createFails = false
             throw APIError.backendUnavailable
         }
+        if let firstPurchase { _ = try await portfolioCreateTransaction(investmentId: 71, payload: firstPurchase) }
         createdInvestmentCalls += 1
         if case .string(let name)? = payload.fields["name"] { createdInvestmentNames.append(name) }
         return try editingInvestment()
@@ -634,12 +609,12 @@ private actor EditingFixtureService: PortfolioEditingService {
     func portfolioCreateTransaction(investmentId: InvestmentID, payload: PortfolioEditingPayload) async throws
         -> PortfolioTransaction
     {
-        createdTradeInvestmentIds.append(investmentId)
-        createdTrades.append(payload)
         if tradeFails {
             tradeFails = false
             throw APIError.backendUnavailable
         }
+        createdTradeInvestmentIds.append(investmentId)
+        createdTrades.append(payload)
         return try editingTransaction()
     }
     func portfolioUpdateTransaction(id: PortfolioTransactionID, payload: PortfolioEditingPayload) async throws -> PortfolioTransaction {

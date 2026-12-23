@@ -133,8 +133,11 @@ actor FakeAccountsService: AccountsService {
         if let statementFailure { throw statementFailure }
     }
 
-    func reconcile(id: AccountID, mode: ReconcileMode, currency: CurrencyCode) async throws {
-        log.append("reconcile \(id) \(mode.rawValue) \(currency)")
+    func reconcile(
+        id: AccountID, mode: ReconcileMode, currency: CurrencyCode, reading: StatementReading?
+    ) async throws {
+        let read = reading.map { " after \($0.balance) on \($0.date)" } ?? ""
+        log.append("reconcile \(id) \(mode.rawValue) \(currency)\(read)")
         if let reconcileFailure { throw reconcileFailure }
     }
 
@@ -783,7 +786,7 @@ enum AccountsFixture {
         #expect(draft.canBackfill)
     }
 
-    @Test func aTypedReadingIsSavedBeforeTheResolution() async throws {
+    @Test func aTypedReadingIsSavedWithTheResolution() async throws {
         let account = Self.drifting()
         let service = FakeAccountsService(list: [account])
         let (model, shell) = try await AccountsFixture.opened(service)
@@ -793,9 +796,8 @@ enum AccountsFixture {
         await model.resolve(.adjustment)
         #expect(model.reconcile == nil)
         let log = await service.log
-        let statement = try #require(log.firstIndex(of: "statement 7 EUR 960 2026-10-12"))
-        let reconcile = try #require(log.firstIndex(of: "reconcile 7 adjustment EUR"))
-        #expect(statement < reconcile)
+        #expect(log.contains("reconcile 7 adjustment EUR after 960 on 2026-10-12"))
+        #expect(!log.contains { $0.hasPrefix("statement") })
         #expect(model.notice?.key == "accounts.reconcile.adjustSaved")
     }
 

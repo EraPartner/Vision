@@ -141,9 +141,18 @@ public struct BackendAccountsService: AccountsService, Sendable {
         }
     }
 
-    public func reconcile(id: AccountID, mode: ReconcileMode, currency: CurrencyCode) async throws {
-        _ = try await call { session in
-            try AccountsArea.reconcile(session, id: id, mode: mode.rawValue, currency: currency.rawValue)
+    public func reconcile(
+        id: AccountID, mode: ReconcileMode, currency: CurrencyCode, reading: StatementReading?
+    ) async throws {
+        try await call { session in
+            try session.transaction {
+                if let reading {
+                    _ = try AccountsArea.setStatementBalance(
+                        session, id: id, currency: currency.rawValue,
+                        balance: NSDecimalNumber(decimal: reading.balance).doubleValue, date: reading.date)
+                }
+                _ = try AccountsArea.reconcile(session, id: id, mode: mode.rawValue, currency: currency.rawValue)
+            }
         }
         followUps.scheduleAggregationRefresh()
     }

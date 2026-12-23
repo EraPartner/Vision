@@ -33,8 +33,6 @@ actor FakeTransactionsService: TransactionsService, TransactionAttachmentsServic
     private var nextId = 1000
     private var createConflicts = false
     private var createFails = false
-    /// Creates beyond this many recorded ones fail.
-    private var createLimit: Int?
     private var runningBalances = false
 
     init(rows: [OpenAPI.Transaction] = []) {
@@ -50,7 +48,6 @@ actor FakeTransactionsService: TransactionsService, TransactionAttachmentsServic
     /// A create without `allow_duplicate` answers 409.
     func conflictCreates(_ conflict: Bool) { createConflicts = conflict }
     func failCreates(_ fail: Bool) { createFails = fail }
-    func failCreates(after count: Int) { createLimit = count }
     func computeRunningBalances(_ on: Bool) { runningBalances = on }
     func setRecipients(_ list: [OpenAPI.Recipient]) {
         recipients = Dictionary(uniqueKeysWithValues: list.map { recipient in (recipient.id, recipient) })
@@ -129,7 +126,6 @@ actor FakeTransactionsService: TransactionsService, TransactionAttachmentsServic
     func createTransaction(_ body: OpenAPI.TransactionCreate) async throws -> OpenAPI.Transaction {
         created.append(body)
         if createFails { throw APIError.network("offline") }
-        if let createLimit, created.count > createLimit { throw APIError.network("offline") }
         if createConflicts && body.allowDuplicate != true {
             throw APIError.client(APIClientError(status: 409, code: .conflict, message: "Duplicate"))
         }

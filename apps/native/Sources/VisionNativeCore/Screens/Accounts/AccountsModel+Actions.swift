@@ -139,25 +139,27 @@ extension AccountsModel {
     public func resolve(_ mode: ReconcileMode) async {
         guard let draft = reconcile, draft.pendingAction == nil, !draft.readingBlocksResolution else { return }
         reconcile?.pendingAction = .resolve(mode)
+        var reading: StatementReading?
+        if draft.canSaveReading, let balance = draft.parsedReading, let date = draft.readingDate {
+            reading = StatementReading(balance: balance, date: date.ymd)
+        }
         do {
-            if draft.canSaveReading, let balance = draft.parsedReading, let date = draft.readingDate {
+            if let reading, draft.previewIsZero {
                 try await service.setStatementBalance(
-                    id: draft.account.id, currency: draft.selectedCurrency, balance: balance, date: date.ymd)
-                if draft.previewIsZero {
-                    post(.success, "accounts.reconcile.readingSaved")
-                    reconcile = nil
-                    await refreshAfterWrite()
-                    return
-                }
+                    id: draft.account.id, currency: draft.selectedCurrency, balance: reading.balance,
+                    date: reading.date)
+                post(.success, "accounts.reconcile.readingSaved")
+            } else {
+                try await service.reconcile(
+                    id: draft.account.id, mode: mode, currency: draft.selectedCurrency, reading: reading)
+                post(.success, mode == .accept ? "accounts.reconcile.acceptSaved" : "accounts.reconcile.adjustSaved")
             }
-            try await service.reconcile(id: draft.account.id, mode: mode, currency: draft.selectedCurrency)
-            post(.success, mode == .accept ? "accounts.reconcile.acceptSaved" : "accounts.reconcile.adjustSaved")
             reconcile = nil
             await refreshAfterWrite()
         } catch {
             reconcile?.pendingAction = nil
             post(.error, "accounts.reconcile.failed", detail: errorText(error))
-            // Two writes: the reading may have landed before the failure.
+            // The balance may have moved since the dialog opened.
             await refreshAfterWrite()
         }
     }

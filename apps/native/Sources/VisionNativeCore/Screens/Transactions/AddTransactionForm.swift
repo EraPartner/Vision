@@ -377,6 +377,17 @@ public final class AddTransactionModel {
             allowDuplicate: allowDuplicate ? true : nil)
     }
 
+    /// The transfer between the two chosen accounts.
+    func transfer(format: NumberFormat) -> NewTransfer? {
+        guard let magnitude = magnitude(format: format), let from = draft.accountId, let to = draft.toAccountId,
+            let currency = currencyOrDefault, let date = CalendarDay(draft.date)
+        else { return nil }
+        return NewTransfer(
+            date: date, from: .init(accountId: from, accountName: draft.accountName),
+            to: .init(accountId: to, accountName: draft.toAccountName), amount: magnitude, currency: currency,
+            memo: Self.trimmedOrNil(draft.memo), comment: Self.trimmedOrNil(draft.comment))
+    }
+
     /// `form.currency || defaultCurrency`; `nil` when the typed text is not a currency code.
     var currencyOrDefault: CurrencyCode? {
         normalizedCodeText.isEmpty ? defaultCurrency : CurrencyCode(rawValue: normalizedCodeText)

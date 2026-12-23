@@ -48,10 +48,6 @@ public final class PortfolioEditingModel {
     @ObservationIgnored private var optionsTask: Task<Void, Never>?
     @ObservationIgnored private var investmentBaseline: PortfolioInvestmentDraft?
     @ObservationIgnored private var tradeBaseline: PortfolioTradeDraft?
-    @ObservationIgnored private var createdInvestmentId: InvestmentID?
-    /// The holding fields `createdInvestmentId` was created with (Astra report 11 #12).
-    @ObservationIgnored private var createdInvestmentBody: PortfolioEditingPayload?
-    @ObservationIgnored private var abandonTask: Task<Void, Never>?
     @ObservationIgnored private var notices = NoticeCounter()
     @ObservationIgnored private var loadedProviders = false
     @ObservationIgnored private var retagKeys: [String: String] = [:]
@@ -103,7 +99,6 @@ public final class PortfolioEditingModel {
         guard !isSaving, !isMutating else { return }
         investmentDraft = .init(settings: settings, today: today, allowedAssetClasses: allowedAssetClasses)
         investmentBaseline = investmentDraft
-        abandonCreatedInvestment()
         open(.investment)
     }
     public func beginEditInvestment(investment: PortfolioInvestment) {
@@ -112,7 +107,6 @@ public final class PortfolioEditingModel {
             investmentDraft = .init(investment: investment, settings: settings)
             investmentBaseline = investmentDraft
         }
-        abandonCreatedInvestment()
         open(.investment)
     }
     public func beginAddTransaction(investment: PortfolioInvestment, bookingCurrency: CurrencyCode) {
@@ -137,7 +131,6 @@ public final class PortfolioEditingModel {
         if investmentDraft?.isEditing == false && presentation == .investment {
             investmentDraft = nil
             investmentBaseline = nil
-            abandonCreatedInvestment()
         }
         presentation = nil
         issue = nil
@@ -157,26 +150,9 @@ public final class PortfolioEditingModel {
         tradeDraft = nil
         investmentBaseline = nil
         tradeBaseline = nil
-        abandonCreatedInvestment()
         issue = nil
         error = nil
     }
-    /// A holding created for an initial purchase that was never recorded is removed when its
-    /// dialog closes, so a rejected purchase leaves no empty holding (Astra report 1, finding 8).
-    private func abandonCreatedInvestment() {
-        guard let id = createdInvestmentId else { return }
-        createdInvestmentId = nil
-        createdInvestmentBody = nil
-        let previous = abandonTask
-        abandonTask = Task { [weak self] in
-            await previous?.value
-            guard let self else { return }
-            try? await service.portfolioDeleteInvestment(id: id)
-            await onChanged?()
-        }
-    }
-    /// Waits for the removal of an abandoned holding to finish.
-    func settleAbandonedInvestment() async { await abandonTask?.value }
     public func attachNotices(_ center: NativeNoticeCenter) {
         notices.attach(center) { [weak self] in self?.clearNotice($0) }
     }
@@ -299,24 +275,8 @@ public final class PortfolioEditingModel {
                     _ = try await service.portfolioUpdateInvestment(id: id, payload: body)
                     post("invEdit.toast.updated", ["name": draft.name.trimmingCharacters(in: .whitespacesAndNewlines)])
                 } else {
-                    // A retry after the purchase failed: holding fields edited since then would be
-                    // lost by reusing the holding, so the empty holding is replaced (Astra report
-                    // 11 #12). It has no transactions, as its purchase was never recorded.
-                    if let id = createdInvestmentId, createdInvestmentBody != body {
-                        failureKey = "portfolio.createInvestmentFailedTitle"
-                        try await service.portfolioDeleteInvestment(id: id)
-                        createdInvestmentId = nil
-                        createdInvestmentBody = nil
-                    }
-                    if createdInvestmentId == nil {
-                        failureKey = "portfolio.createInvestmentFailedTitle"
-                        createdInvestmentId = try await service.portfolioCreateInvestment(body).id
-                        createdInvestmentBody = body
-                    }
-                    if let id = createdInvestmentId, let purchase {
-                        failureKey = "portfolio.recordTxnFailedTitle"
-                        _ = try await service.portfolioCreateTransaction(investmentId: id, payload: purchase)
-                    }
+                    failureKey = "portfolio.createInvestmentFailedTitle"
+                    _ = try await service.portfolioCreateInvestment(body, firstPurchase: purchase)
                     post(
                         "addInv.toast.added",
                         [
@@ -326,8 +286,6 @@ public final class PortfolioEditingModel {
                 }
                 investmentDraft = nil
                 investmentBaseline = nil
-                createdInvestmentId = nil
-                createdInvestmentBody = nil
             case .transaction:
                 guard let draft = tradeDraft else { return false }
                 let body = try draft.payload(format: settings.numberFormat, defaultBroker: defaultBrokerId)

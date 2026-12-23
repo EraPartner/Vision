@@ -64,11 +64,7 @@ public struct BackendTransactionsService: Sendable, TransactionsService, Transac
     }
 
     public func createTransaction(_ body: OpenAPI.TransactionCreate) async throws -> OpenAPI.Transaction {
-        let created = try await call { session in
-            let fields = try TransactionsArea.createFields(WireValue(try JSONValue(encoding: body)))
-            return try TransactionsArea.create(session, fields: fields).data
-                .decode(OpenAPI.Transaction.self)
-        }
+        let created = try await call { session in try Self.create(session, body) }
         followUps.scheduleReconcile()
         return created
     }
@@ -226,12 +222,35 @@ public struct BackendTransactionsService: Sendable, TransactionsService, Transac
     }
 
     public func createRecipient(name: String) async throws -> CreatedRecipient {
-        guard !name.isEmpty else { throw DomainError.validation("Missing required field") }
-        let input = RecipientsArea.CreateInput(name: name)
-        return try await call { session in
-            try RecipientsArea.create(session, input).data
-                .decode(CreatedRecipient.self)
+        try await call { session in try Self.payee(session, name: name) }
+    }
+
+    public func createTransfer(_ transfer: NewTransfer) async throws -> TransactionID {
+        let outflow = try await call { session in
+            try session.transaction {
+                let toPayee = try Self.payee(session, name: transfer.to.accountName).id
+                let fromPayee = try Self.payee(session, name: transfer.from.accountName).id
+                let outflow = try Self.create(session, transfer.outflow(payee: toPayee)).id
+                let inflow = try Self.create(session, transfer.inflow(payee: fromPayee)).id
+                _ = try TransfersArea.mark(session, aId: outflow, bId: inflow)
+                return outflow
+            }
         }
+        followUps.scheduleReconcile()
+        return outflow
+    }
+
+    private static func payee(_ session: BackendSession, name: String) throws -> CreatedRecipient {
+        guard !name.isEmpty else { throw DomainError.validation("Missing required field") }
+        return try RecipientsArea.create(session, RecipientsArea.CreateInput(name: name)).data
+            .decode(CreatedRecipient.self)
+    }
+
+    private static func create(
+        _ session: BackendSession, _ body: OpenAPI.TransactionCreate
+    ) throws -> OpenAPI.Transaction {
+        let fields = try TransactionsArea.createFields(WireValue(try JSONValue(encoding: body)))
+        return try TransactionsArea.create(session, fields: fields).data.decode(OpenAPI.Transaction.self)
     }
 
     // MARK: - TransactionAttachmentsService

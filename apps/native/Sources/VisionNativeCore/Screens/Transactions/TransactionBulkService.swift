@@ -1,7 +1,7 @@
 public import Foundation
 
-/// The bulk bar's calls, the Add transaction sheet's payee creation and transfer link
-/// (apps/frontend/src/lib/api/transactions.ts and recipients.ts), so tests can use a fake.
+/// The bulk bar's calls and the Add transaction sheet's new payee and transfer, so tests can use
+/// a fake.
 public protocol TransactionBulkService: Sendable {
     /// `bulkUpdateTransactions({ ...selector, fields })`.
     func bulkUpdate(_ selector: BulkSelector, fields: BulkUpdateFields) async throws -> BulkUpdateResult
@@ -15,6 +15,55 @@ public protocol TransactionBulkService: Sendable {
     func markTransfer(_ first: TransactionID, _ second: TransactionID) async throws
     /// `createRecipient({ name })`: the existing payee when the name is taken.
     func createRecipient(name: String) async throws -> CreatedRecipient
+    /// Records a transfer in one step: the payees named after the accounts (reused when they
+    /// exist), the outflow, the inflow and the link between them. Returns the outflow.
+    func createTransfer(_ transfer: NewTransfer) async throws -> TransactionID
+}
+
+/// Money moved between two accounts of the user.
+public struct NewTransfer: Equatable, Sendable {
+    /// One side: the account, and the name its counterpart's payee carries.
+    public struct Side: Equatable, Sendable {
+        public var accountId: AccountID
+        public var accountName: String
+
+        public init(accountId: AccountID, accountName: String) {
+            self.accountId = accountId
+            self.accountName = accountName
+        }
+    }
+
+    public var date: CalendarDay
+    public var from: Side
+    public var to: Side
+    /// Above zero.
+    public var amount: Decimal
+    public var currency: CurrencyCode
+    public var memo: String?
+    public var comment: String?
+
+    public init(
+        date: CalendarDay, from: Side, to: Side, amount: Decimal, currency: CurrencyCode, memo: String? = nil,
+        comment: String? = nil
+    ) {
+        self.date = date
+        self.from = from
+        self.to = to
+        self.amount = amount
+        self.currency = currency
+        self.memo = memo
+        self.comment = comment
+    }
+
+    /// The transaction on one side: its payee is named after the other side's account.
+    public func outflow(payee: RecipientID) -> OpenAPI.TransactionCreate { leg(from, payee: payee, amount: -amount) }
+    public func inflow(payee: RecipientID) -> OpenAPI.TransactionCreate { leg(to, payee: payee, amount: amount) }
+
+    private func leg(_ side: Side, payee: RecipientID, amount: Decimal) -> OpenAPI.TransactionCreate {
+        OpenAPI.TransactionCreate(
+            transactionDate: date, accountId: side.accountId, recipientId: payee, memo: memo, amount: amount,
+            currency: currency, comment: comment)
+    }
 }
 
 /// `{ deleted, requested, matched }` of a bulk delete.
@@ -61,6 +110,15 @@ extension APIClient: TransactionBulkService {
 
     public func createRecipient(name: String) async throws -> CreatedRecipient {
         try await send(OpenAPIOperations.CreateRecipient(body: OpenAPI.RecipientCreate(name: name)))
+    }
+
+    public func createTransfer(_ transfer: NewTransfer) async throws -> TransactionID {
+        let toPayee = try await createRecipient(name: transfer.to.accountName).id
+        let fromPayee = try await createRecipient(name: transfer.from.accountName).id
+        let outflow = try await createTransaction(transfer.outflow(payee: toPayee)).id
+        let inflow = try await createTransaction(transfer.inflow(payee: fromPayee)).id
+        try await markTransfer(outflow, inflow)
+        return outflow
     }
 }
 

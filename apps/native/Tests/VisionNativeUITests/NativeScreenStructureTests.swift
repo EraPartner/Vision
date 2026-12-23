@@ -598,6 +598,8 @@ actor StaticSplitsService: TransactionBulkService, SplitsService {
 
     func markTransfer(_ first: TransactionID, _ second: TransactionID) async throws {}
 
+    func createTransfer(_ transfer: NewTransfer) async throws -> TransactionID { 1 }
+
     func createRecipient(name: String) async throws -> CreatedRecipient {
         CreatedRecipient(id: 9, name: name, isActive: true, createdAt: fixtureInstant("2026-10-09T00:00:00.000Z"), links: [], created: true)
     }
@@ -743,7 +745,9 @@ actor StaticAccountsService: AccountsService {
     func deleteAccount(id: AccountID) async throws {}
     func setOpeningBalance(id: AccountID, balance: Decimal, date: String, currency: CurrencyCode) async throws -> String? { nil }
     func setStatementBalance(id: AccountID, currency: CurrencyCode, balance: Decimal, date: String) async throws {}
-    func reconcile(id: AccountID, mode: ReconcileMode, currency: CurrencyCode) async throws {}
+    func reconcile(
+        id: AccountID, mode: ReconcileMode, currency: CurrencyCode, reading: StatementReading?
+    ) async throws {}
 
     func mergePreview(sourceId: AccountID, targetId: AccountID) async throws -> AccountMergePreview {
         AccountMergePreview(
