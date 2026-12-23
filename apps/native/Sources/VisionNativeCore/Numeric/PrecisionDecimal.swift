@@ -25,6 +25,13 @@ package struct PrecisionDecimal: Sendable, Hashable, CustomStringConvertible {
     }
 
     package static let precision = 30
+    /// 2^53: every whole number up to it is a double.
+    private static let exactDoubleLimit: UInt = 9_007_199_254_740_992
+    /// The powers of ten that are doubles exactly.
+    private static let exactPowers: [Double] = [
+        1, 1e1, 1e2, 1e3, 1e4, 1e5, 1e6, 1e7, 1e8, 1e9, 1e10, 1e11, 1e12, 1e13, 1e14, 1e15, 1e16, 1e17, 1e18, 1e19,
+        1e20, 1e21, 1e22,
+    ]
     package static let zero = PrecisionDecimal(normalizing: .zero, exponent: 0)
     package static let one = PrecisionDecimal(normalizing: .one, exponent: 0)
 
@@ -37,13 +44,8 @@ package struct PrecisionDecimal: Sendable, Hashable, CustomStringConvertible {
             self.exponent = 0
             return
         }
-        let digits = coefficient.magnitudeDigits.utf8
-        var trailing = 0
-        for byte in digits.reversed() {
-            guard byte == UInt8(ascii: "0") else { break }
-            trailing += 1
-        }
-        self.coefficient = trailing == 0 ? coefficient : coefficient / ExactInteger.pow10(trailing)
+        let trailing = coefficient.trailingZeroDigits
+        self.coefficient = trailing == 0 ? coefficient : coefficient.droppingDigits(trailing)
         self.exponent = exponent + trailing
     }
 
@@ -60,6 +62,10 @@ package struct PrecisionDecimal: Sendable, Hashable, CustomStringConvertible {
     /// `new Decimal(number)`: the digits of JavaScript's `String(number)`.
     package init(_ number: Double) throws {
         guard number.isFinite else { throw PrecisionDecimalError(input: JavaScriptNumberText.string(number)) }
+        if let whole = Int(exactly: number), whole.magnitude <= Self.exactDoubleLimit {
+            self.init(whole)
+            return
+        }
         try self.init(JavaScriptNumberText.string(number))
     }
 
@@ -77,20 +83,18 @@ package struct PrecisionDecimal: Sendable, Hashable, CustomStringConvertible {
         _ coefficient: ExactInteger, _ count: Int, _ rounding: Rounding, inexact: Bool = false
     ) -> ExactInteger {
         guard count > 0 else { return coefficient }
-        let divisor = ExactInteger.pow10(count)
-        let (quotient, remainder) = coefficient.magnitude.quotientAndRemainder(dividingBy: divisor)
-        let half = ExactInteger(5).timesPow10(count - 1)
+        let quotient = coefficient.magnitude.droppingDigits(count)
+        // The first dropped digit, and whether anything follows it, place the rest against half.
+        let first = coefficient.digit(at: count - 1)
         let roundUp: Bool
-        if remainder > half {
-            roundUp = true
-        } else if remainder < half {
-            roundUp = false
-        } else if inexact {
+        if first != 5 {
+            roundUp = first > 5
+        } else if inexact || coefficient.trailingZeroDigits < count - 1 {
             roundUp = true
         } else {
             switch rounding {
             case .halfUp: roundUp = true
-            case .halfEven: roundUp = quotient.magnitudeRemainder(dividingBy: 2) == 1
+            case .halfEven: roundUp = quotient.isOdd
             }
         }
         let magnitude = roundUp ? quotient + .one : quotient
@@ -120,6 +124,8 @@ package struct PrecisionDecimal: Sendable, Hashable, CustomStringConvertible {
     }
 
     package func plus(_ other: PrecisionDecimal) -> PrecisionDecimal {
+        if other.coefficient.isZero { return Self.finalised(coefficient, exponent) }
+        if coefficient.isZero { return Self.finalised(other.coefficient, other.exponent) }
         let (left, right, exponent) = Self.aligned(self, other)
         return Self.finalised(left + right, exponent)
     }
@@ -148,6 +154,10 @@ package struct PrecisionDecimal: Sendable, Hashable, CustomStringConvertible {
 
     /// `cmp`: -1, 0 or 1.
     package func compared(to other: PrecisionDecimal) -> Int {
+        let sign = coefficient.signum
+        let otherSign = other.coefficient.signum
+        if sign != otherSign { return sign < otherSign ? -1 : 1 }
+        if sign == 0 { return 0 }
         let (left, right, _) = Self.aligned(self, other)
         return left < right ? -1 : (left == right ? 0 : 1)
     }
@@ -179,6 +189,13 @@ package struct PrecisionDecimal: Sendable, Hashable, CustomStringConvertible {
     /// `toNumber()`: the nearest double.
     package var toNumber: Double {
         guard !coefficient.isZero else { return 0 }
+        // Both operands are exact doubles, so the one operation rounds to the nearest double.
+        if let value = coefficient.int64Value, value.magnitude <= Self.exactDoubleLimit,
+            Swift.abs(exponent) < Self.exactPowers.count
+        {
+            let power = Self.exactPowers[Swift.abs(exponent)]
+            return exponent < 0 ? Double(value) / power : Double(value) * power
+        }
         let sign = coefficient.signum < 0 ? "-" : ""
         return Double("\(sign)\(coefficient.magnitudeDigits)e\(exponent)") ?? .nan
     }

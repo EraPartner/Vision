@@ -9,6 +9,7 @@ public import VisionNativeCore
 public struct TransactionsView: View {
     private let model: TransactionsModel
     private let shell: NativeShellModel
+    /// The breakpoint the page width reaches.
     @State private var pageWidth: CGFloat = 1100
     @Environment(\.visionTheme) private var theme
 
@@ -47,7 +48,7 @@ public struct TransactionsView: View {
             content
         }
         .onGeometryChange(for: CGFloat.self) { proxy in
-            proxy.size.width
+            VisionBreakpoint.reached(proxy.size.width, CGFloat(TransactionsModel.dockedInspectorWidth))
         } action: { width in
             pageWidth = width
         }

@@ -372,7 +372,7 @@ enum NetWorthSeries {
         var lastInvestments = 0.0
         var day = try SQLTimestamps.parseDate(first)
         let end = try SQLTimestamps.parseDate(today)
-        while SQLTimestamps.formatDate(day) <= SQLTimestamps.formatDate(end) {
+        while SQLTimestamps.diffDays(end, day) >= 0 {
             let key = SQLTimestamps.formatDate(day)
             let liquid = cents(liquidByDay[key] ?? 0)
             let liabilities = cents(liabilitiesByDay[key] ?? 0)

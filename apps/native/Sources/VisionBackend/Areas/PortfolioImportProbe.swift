@@ -246,10 +246,15 @@ enum PortfolioImportProbeArea {
     /// `String(date)`: `Date.prototype.toString` in the process time zone.
     static func wireDateString(_ milliseconds: Double) -> String {
         guard milliseconds.isFinite else { return "Invalid Date" }
-        let formatter = DateFormatter()
-        formatter.locale = Locale(identifier: "en_US_POSIX")
-        formatter.timeZone = .current
-        formatter.dateFormat = "EEE MMM dd yyyy HH:mm:ss 'GMT'xx (zzzz)"
+        // A workbook has one of these per date cell; the key follows a change of time zone.
+        let zone = TimeZone.current
+        let formatter: DateFormatter = SharedFormatters.shared("portfolio-import-cell|\(zone.identifier)") {
+            let made = DateFormatter()
+            made.locale = Locale(identifier: "en_US_POSIX")
+            made.timeZone = zone
+            made.dateFormat = "EEE MMM dd yyyy HH:mm:ss 'GMT'xx (zzzz)"
+            return made
+        }
         return formatter.string(from: Date(timeIntervalSince1970: milliseconds / 1000))
     }
 

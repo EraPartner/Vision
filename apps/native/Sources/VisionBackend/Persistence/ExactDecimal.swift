@@ -131,7 +131,7 @@ public struct ExactDecimal: Sendable, Hashable, CustomStringConvertible {
             throw invalidSyntax(text)
         }
         var digits: ExactInteger
-        var digitText: Substring = ""
+        var significant = 0
         var fracLength = 0
         var exponent = 0
         let radixMark = at(i) == UInt8(ascii: "0") ? at(i + 1) : nil
@@ -161,6 +161,7 @@ public struct ExactDecimal: Sendable, Hashable, CustomStringConvertible {
             }
             if count == 0 { throw invalidSyntax(text) }
             digits = value
+            significant = value.digitCount
         } else {
             var haveDot = false
             if at(i) == UInt8(ascii: ".") {
@@ -213,8 +214,8 @@ public struct ExactDecimal: Sendable, Hashable, CustomStringConvertible {
                 if expNegative { exponent = -exponent }
             }
             let firstSignificant = collected.firstIndex { $0 != 0x30 } ?? collected.count
-            digitText = Substring(String(decoding: collected[firstSignificant...], as: UTF8.self))
-            digits = digitText.isEmpty ? .zero : ExactInteger(decimalDigits: digitText) ?? .zero
+            significant = collected.count - firstSignificant
+            digits = ExactInteger(validatedDigits: collected[firstSignificant...])
         }
         while isSpace(at(i)) { i += 1 }
         if i < bytes.count { throw invalidSyntax(text) }
@@ -223,7 +224,6 @@ public struct ExactDecimal: Sendable, Hashable, CustomStringConvertible {
         let scale = max(0, fracLength - exponent)
         if scale > dscaleMax { throw formatOverflow() }
         if digits.isZero { return ExactDecimal(coefficient: .zero, scale: scale) }
-        let significant = radix == 10 ? digitText.count : digits.digitCount
         if significant + exponent - fracLength > maxIntegerDigits { throw formatOverflow() }
         let magnitude = digits.timesPow10(scale - fracLength + exponent)
         return ExactDecimal(coefficient: negative ? -magnitude : magnitude, scale: scale)
@@ -255,24 +255,23 @@ public struct ExactDecimal: Sendable, Hashable, CustomStringConvertible {
 
     private func roundedUnchecked(_ target: Int) -> ExactDecimal {
         if target >= scale { return ExactDecimal(coefficient: upscaled(to: target), scale: target) }
-        if target >= 0 {
-            return ExactDecimal(
-                coefficient: Self.divideRoundingHalfAway(coefficient, .pow10(scale - target)), scale: target)
-        }
-        let unit = ExactInteger.pow10(scale - target)
-        let rounded = Self.divideRoundingHalfAway(coefficient, unit).timesPow10(-target)
-        return ExactDecimal(coefficient: rounded, scale: 0)
+        // The first dropped digit alone decides half away from zero.
+        let dropped = scale - target
+        var kept = coefficient.droppingDigits(dropped)
+        if coefficient.digit(at: dropped - 1) >= 5 { kept = kept + (coefficient.isNegative ? -.one : .one) }
+        return target >= 0
+            ? ExactDecimal(coefficient: kept, scale: target)
+            : ExactDecimal(coefficient: kept.timesPow10(-target), scale: 0)
     }
 
     /// trunc(x, s): toward zero.
     public func truncated(toScale requested: Int) -> ExactDecimal {
         let target = Self.clampRoundScale(requested)
         if target >= scale { return ExactDecimal(coefficient: upscaled(to: target), scale: target) }
-        if target >= 0 {
-            return ExactDecimal(coefficient: coefficient / .pow10(scale - target), scale: target)
-        }
-        let unit = ExactInteger.pow10(scale - target)
-        return ExactDecimal(coefficient: (coefficient / unit).timesPow10(-target), scale: 0)
+        let kept = coefficient.droppingDigits(scale - target)
+        return target >= 0
+            ? ExactDecimal(coefficient: kept, scale: target)
+            : ExactDecimal(coefficient: kept.timesPow10(-target), scale: 0)
     }
 
     // MARK: Arithmetic
@@ -300,6 +299,8 @@ public struct ExactDecimal: Sendable, Hashable, CustomStringConvertible {
     public var signum: Int { coefficient.signum }
 
     public static func compare(_ a: ExactDecimal, _ b: ExactDecimal) -> Int {
+        // Different signs need no common scale; most comparisons are with zero.
+        if a.signum != b.signum { return a.signum < b.signum ? -1 : 1 }
         let target = max(a.scale, b.scale)
         let x = a.upscaled(to: target)
         let y = b.upscaled(to: target)
@@ -420,9 +421,8 @@ public struct ExactDecimal: Sendable, Hashable, CustomStringConvertible {
     public var sortKey: String {
         if coefficient.isZero { return "1" }
         let all = coefficient.magnitudeDigits
-        var digits = Substring(all)
-        while digits.last == "0" { digits.removeLast() }
-        let exponent = all.count - 1 - scale
+        let digits = all.dropLast(coefficient.trailingZeroDigits)
+        let exponent = coefficient.digitCount - 1 - scale
         let biased = String(exponent + 500_000)
         let exponentField = String(repeating: "0", count: max(0, 7 - biased.count)) + biased
         if coefficient.signum > 0 { return "2" + exponentField + String(digits) }

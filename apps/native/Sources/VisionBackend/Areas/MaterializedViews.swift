@@ -33,10 +33,12 @@ final class MaterializedViewRefresher: Sendable {
     /// `refreshMaterializedViews`: both tables in one transaction.
     func refresh() async throws {
         try await database.run { session in
-            try session.transaction {
-                for fill in Self.fills {
-                    _ = try session.rows("DELETE FROM \(fill.table)")
-                    _ = try session.rows(fill.sql)
+            try session.connection.rebuildingDerivedTables {
+                try session.transaction {
+                    for fill in Self.fills {
+                        _ = try session.rows("DELETE FROM \(fill.table)")
+                        _ = try session.rows(fill.sql)
+                    }
                 }
             }
         }

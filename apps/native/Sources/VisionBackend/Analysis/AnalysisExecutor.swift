@@ -222,13 +222,7 @@ enum AnalysisExecutor {
                 }
             }
         }
-        var byteLength = WireValue.array(rows.map(WireValue.object)).jsonText.utf8.count
-        var byteTruncated = false
-        while !rows.isEmpty && byteLength > maxResultBytes {
-            rows.removeLast()
-            byteTruncated = true
-            byteLength = WireValue.array(rows.map(WireValue.object)).jsonText.utf8.count
-        }
+        let (byteLength, byteTruncated) = dropRows(&rows, over: maxResultBytes)
         var window = WireObject()
         if byteTruncated {
             window["kind"] = .string("truncated")
@@ -252,6 +246,18 @@ enum AnalysisExecutor {
         result["window"] = .object(window)
         result["byteLength"] = .int(byteLength)
         return result
+    }
+
+    /// Drops rows from the end until their JSON text fits `limit` bytes. Dropping a row takes its
+    /// bytes and its comma off the total; measuring the rest again for each dropped row would
+    /// make a page over the limit quadratic.
+    static func dropRows(_ rows: inout [WireObject], over limit: Int) -> (byteLength: Int, truncated: Bool) {
+        let count = rows.count
+        var byteLength = WireValue.jsonByteCount(of: rows)
+        while byteLength > limit, let dropped = rows.popLast() {
+            byteLength -= dropped.jsonByteCount + (rows.isEmpty ? 0 : 1)
+        }
+        return (byteLength, rows.count < count)
     }
 
     private static func nonZeroOr(_ value: Double?, _ fallback: Double) -> Double {

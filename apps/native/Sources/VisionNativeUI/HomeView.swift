@@ -9,7 +9,8 @@ public struct HomeView: View {
     @State private var customize = false
     @State private var diagnostics = false
     @State private var summaryMonth: String?
-    @State private var windowWidth = InsightsBreakpoint.initialWidth
+    /// Tailwind `lg:`: the multi-column grids of the dashboard. Assumed until measured.
+    @State private var isLarge = true
     /// The dashboard's arrival (rolling figures) plays once per session, like the web's
     /// `DashboardPage`; a routine return shows the settled figures.
     @State private var rollsFigures = !HomeArrival.played
@@ -22,9 +23,6 @@ public struct HomeView: View {
     private var strings: any Localizing { shell.strings }
     private var settings: NativeAppSettings { shell.settings }
     private var currency: CurrencyCode { LedgerCurrency.display(settings) }
-
-    /// Tailwind `lg:`: the multi-column grids of the dashboard.
-    private var isLarge: Bool { windowWidth >= InsightsBreakpoint.lg }
 
     public var body: some View {
         ScrollView {
@@ -71,7 +69,7 @@ public struct HomeView: View {
                 }
             }.visionPageContent(maxWidth: VisionPageLayout.dashboardWidth)
         }
-        .insightsWindowWidth($windowWidth)
+        .insightsWindowIsLarge($isLarge)
         .task(id: DestinationURL.encode(shell.destination) + currency.rawValue + String(shell.settingsRevision)) {
             await reload()
         }
@@ -679,24 +677,28 @@ public struct HomeView: View {
                         Text(drift.label).font(.visionCaption).visionTooltip(strings.t(drift.tooltipKey))
                     }
                 }
-                InsightTimelineChart(
-                    series: balances.history.keys.sorted().filter { key in
-                        balances.history[key]?.contains { abs($0.balance) > Decimal.literal("0.000001") }
-                            == true
-                    }.map { key in
-                        let values = Dictionary(
-                            (balances.history[key] ?? []).map { ($0.date, $0.balance) },
-                            uniquingKeysWith: { _, last in last })
-                        let label = model.accounts.first { $0.name == key }.map(AccountKinds.label) ?? key
-                        return InsightChartSeries(
-                            id: key, label: label,
-                            points: balances.total_history.map {
-                                InsightChartPoint(key: $0.date, value: values[$0.date] ?? 0)
-                            })
-                    }, currency: currency, settings: settings, title: strings.t(.bankWidgetBalanceHistory),
-                    areas: true, rangeComparison: true, legend: .bottomCenter, yAxis: .full,
-                    selection: Binding(get: { model.chartSelection }, set: { model.chartSelection = $0 }),
-                    rangeStart: Binding(get: { model.chartRangeStart }, set: { model.chartRangeStart = $0 }))
+                let series: [InsightChartSeries] = balances.history.keys.sorted().filter { key in
+                    balances.history[key]?.contains { abs($0.balance) > Decimal.literal("0.000001") } == true
+                }.map { key in
+                    let values = Dictionary(
+                        (balances.history[key] ?? []).map { ($0.date, $0.balance) },
+                        uniquingKeysWith: { _, last in last })
+                    let label = model.accounts.first { $0.name == key }.map(AccountKinds.label) ?? key
+                    return InsightChartSeries(
+                        id: key, label: label,
+                        points: balances.total_history.map {
+                            InsightChartPoint(key: $0.date, value: values[$0.date] ?? 0)
+                        })
+                }
+                // The hovered point is read in a scope of its own: a hover keeps the series and rows.
+                ObservationScope {
+                    InsightTimelineChart(
+                        series: series, currency: currency, settings: settings,
+                        title: strings.t(.bankWidgetBalanceHistory),
+                        areas: true, rangeComparison: true, legend: .bottomCenter, yAxis: .full,
+                        selection: Binding(get: { model.chartSelection }, set: { model.chartSelection = $0 }),
+                        rangeStart: Binding(get: { model.chartRangeStart }, set: { model.chartRangeStart = $0 }))
+                }
             } else {
                 widgetFailure("bankBalances")
             }
@@ -845,16 +847,18 @@ public struct HomeView: View {
                     Text(strings.tc("common.fxUnavailableTransactions", forecast.unconvertedCount))
                         .font(.visionFootnote).foregroundStyle(theme.warning)
                 }
-                InsightTimelineChart(
-                    series: forecast.series(
-                        cumulative: model.cumulativeForecast, visible: model.visibleMethods,
-                        actualLabel: strings.t(.cashflowActualThisMonth)),
-                    currency: forecast.currency, settings: settings,
-                    title: strings.t(.dashboardCashFlowComparison), rangeComparison: true,
-                    legend: .hidden, yAxis: .full,
-                    xLabels: model.forecastOptions.mode == .rolling ? .dayMonth : .dayOfMonth, zeroLine: true,
-                    selection: Binding(get: { model.chartSelection }, set: { model.chartSelection = $0 }),
-                    rangeStart: Binding(get: { model.chartRangeStart }, set: { model.chartRangeStart = $0 }))
+                let series = forecast.series(
+                    cumulative: model.cumulativeForecast, visible: model.visibleMethods,
+                    actualLabel: strings.t(.cashflowActualThisMonth))
+                ObservationScope {
+                    InsightTimelineChart(
+                        series: series, currency: forecast.currency, settings: settings,
+                        title: strings.t(.dashboardCashFlowComparison), rangeComparison: true,
+                        legend: .hidden, yAxis: .full,
+                        xLabels: model.forecastOptions.mode == .rolling ? .dayMonth : .dayOfMonth, zeroLine: true,
+                        selection: Binding(get: { model.chartSelection }, set: { model.chartSelection = $0 }),
+                        rangeStart: Binding(get: { model.chartRangeStart }, set: { model.chartRangeStart = $0 }))
+                }
                 DisclosureGroup(strings.t(.cashflowCompareMethods)) {
                     Text(strings.t(.cashflowCompareMethodsHelp)).foregroundStyle(theme.secondaryLabel)
                     LazyVGrid(columns: [GridItem(.adaptive(minimum: 190))]) {

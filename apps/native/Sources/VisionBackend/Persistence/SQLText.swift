@@ -418,7 +418,7 @@ public enum SQLText {
     /// `value ~ pattern`, or `~*` when `insensitive`, in the C locale. An invalid pattern
     /// raises SQLSTATE 2201B.
     public static func regexpMatch(_ pattern: String, _ value: String, insensitive: Bool = false) throws -> Bool {
-        let key = "\(insensitive ? "i" : "s"):\(pattern)"
+        let key = RegexCache.Key(pattern: pattern, insensitive: insensitive)
         let expression: NSRegularExpression
         if let cached = regexCache.get(key) {
             expression = cached
@@ -438,12 +438,8 @@ public enum SQLText {
 
     /// Code-point order: UTF-8 byte order, PostgreSQL's C collation and SQLite's BINARY.
     public static func compareCodePoints(_ a: String, _ b: String) -> Int {
-        let x = Array(a.utf8)
-        let y = Array(b.utf8)
-        for index in 0..<min(x.count, y.count) where x[index] != y[index] {
-            return x[index] < y[index] ? -1 : 1
-        }
-        return x.count == y.count ? 0 : (x.count < y.count ? -1 : 1)
+        for (x, y) in zip(a.utf8, b.utf8) where x != y { return x < y ? -1 : 1 }
+        return (a.utf8.count - b.utf8.count).signum()
     }
 
     // MARK: pg_trgm
@@ -471,6 +467,45 @@ public enum SQLText {
         return out
     }
 
+    /// A string's trigrams packed three bytes to an integer (they are ASCII), in ascending
+    /// order: `similarity` over a prepared set allocates nothing.
+    struct TrigramSet: Sendable {
+        fileprivate let packed: [UInt32]
+
+        init(_ input: String) {
+            var out: [UInt32] = []
+            out.reserveCapacity(input.utf8.count + 2)
+            let space = UInt32(UInt8(ascii: " "))
+            var window: UInt32 = 0
+            var inWord = false
+            func push(_ byte: UInt32) {
+                window = (window << 8 | byte) & 0xFF_FFFF
+                out.append(window)
+            }
+            for byte in input.utf8 {
+                let upper = byte >= UInt8(ascii: "A") && byte <= UInt8(ascii: "Z")
+                let lower = byte >= UInt8(ascii: "a") && byte <= UInt8(ascii: "z")
+                let digit = byte >= UInt8(ascii: "0") && byte <= UInt8(ascii: "9")
+                guard upper || lower || digit else {
+                    if inWord { push(space) }
+                    inWord = false
+                    continue
+                }
+                if !inWord {
+                    window = space << 8 | space
+                    inWord = true
+                }
+                push(UInt32(upper ? byte + 32 : byte))
+            }
+            if inWord { push(space) }
+            out.sort()
+            var unique: [UInt32] = []
+            unique.reserveCapacity(out.count)
+            for value in out where unique.last != value { unique.append(value) }
+            packed = unique
+        }
+    }
+
     /// `show_trgm(s)`: the trigrams in PostgreSQL's byte order.
     public static func showTrgm(_ input: String) -> [String] {
         trigrams(input).sorted { compareCodePoints($0, $1) < 0 }
@@ -480,32 +515,49 @@ public enum SQLText {
     static func float4Value(_ x: Double) -> Double {
         let f = Float(x)
         if f == 0 || !f.isFinite { return Double(f) }
-        for digits in 1...9 {
-            let candidate = Double(String(format: "%.\(digits)g", Double(f))) ?? Double(f)
-            if Float(candidate) == f { return candidate }
-        }
-        return Double(f)
+        // Swift prints a Float with the fewest digits that read back as it.
+        return Double(f.description) ?? Double(f)
     }
 
     /// `similarity(a, b)`: shared trigrams over the union, as a float4.
     public static func similarity(_ a: String, _ b: String) -> Double {
-        let ta = trigrams(a)
-        let tb = trigrams(b)
-        if ta.isEmpty || tb.isEmpty { return 0 }
-        let common = ta.intersection(tb).count
-        return float4Value(Double(common) / Double(ta.count + tb.count - common))
+        similarity(TrigramSet(a), TrigramSet(b))
+    }
+
+    static func similarity(_ a: TrigramSet, _ b: TrigramSet) -> Double {
+        let (x, y) = (a.packed, b.packed)
+        if x.isEmpty || y.isEmpty { return 0 }
+        var common = 0
+        var (i, j) = (0, 0)
+        while i < x.count, j < y.count {
+            if x[i] == y[j] {
+                common += 1
+                i += 1
+                j += 1
+            } else if x[i] < y[j] {
+                i += 1
+            } else {
+                j += 1
+            }
+        }
+        return float4Value(Double(common) / Double(x.count + y.count - common))
     }
 }
 
 /// A bounded cache of compiled patterns, cleared when it grows past 2000 like the original.
 private final class RegexCache: Sendable {
-    private let entries = Mutex<[String: NSRegularExpression]>([:])
+    struct Key: Hashable, Sendable {
+        var pattern: String
+        var insensitive: Bool
+    }
 
-    func get(_ key: String) -> NSRegularExpression? {
+    private let entries = Mutex<[Key: NSRegularExpression]>([:])
+
+    func get(_ key: Key) -> NSRegularExpression? {
         entries.withLock { $0[key] }
     }
 
-    func set(_ key: String, _ value: NSRegularExpression) {
+    func set(_ key: Key, _ value: NSRegularExpression) {
         entries.withLock {
             if $0.count > 2000 { $0.removeAll() }
             $0[key] = value

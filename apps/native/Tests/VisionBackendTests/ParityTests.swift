@@ -290,9 +290,8 @@ import VisionNativeCore
 
     static func replay(_ area: String, relativeTolerance: Double = 0) async throws {
         let data = try Data(contentsOf: corpusDirectory.appendingPathComponent("\(area).json"))
-        // The AI areas' `OLLAMA_URL` (the recorder sets it from the corpus before the backend
-        // loads; the Swift backend reads it live for the same stubbed loopback Ollama).
-        setenv("OLLAMA_URL", "http://127.0.0.1:11434", 1)
+        // The AI corpora were recorded with `OLLAMA_URL` at `AiSettings`' default. It is not set
+        // here: `setenv` can move the environment while a parallel test reads it.
         let corpus = try JSONDecoder().decode(Corpus.self, from: data)
         // The instant the corpus recorded under: a today-dependent area replays on the
         // same wall clock, an ordinary one on the real one.

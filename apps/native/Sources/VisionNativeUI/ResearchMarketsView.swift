@@ -5,6 +5,7 @@ public struct ResearchMarketsView: View {
     let model: ResearchMarketsModel
     let shell: NativeShellModel
     @State private var visible = false
+    /// The breakpoint the page width reaches.
     @State private var width: CGFloat = 0
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.visionTheme) private var theme
@@ -51,7 +52,8 @@ public struct ResearchMarketsView: View {
             }.visionPageContent(maxWidth: VisionPageLayout.dashboardWidth)
         }
         .onGeometryChange(for: CGFloat.self) {
-            $0.size.width
+            VisionBreakpoint.reached(
+                $0.size.width, VisionBreakpoint.sm, VisionBreakpoint.md, VisionBreakpoint.lg)
         } action: {
             width = $0
         }

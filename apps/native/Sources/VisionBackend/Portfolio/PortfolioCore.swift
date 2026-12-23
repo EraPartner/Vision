@@ -281,6 +281,12 @@ enum PortfolioCore {
     /// `Date.UTC(y, m - 1, d)`, with the JS coercion of missing parts;
     /// a missing piece answers the NaN of the whole expression.
     private static func utcMs(_ ymd: String) -> Double {
+        // `Calendar.utc` is Julian before October 1582, so only later dates take the direct route.
+        if let date = SQLTimestamps.plainDate(ymd), date.year >= 1600,
+            SQLTimestamps.validCivil(date.year, date.month, date.day)
+        {
+            return Double(SQLTimestamps.daysFromCivil(date.year, date.month, date.day)) * 86_400_000
+        }
         let text = String(ymd.prefix(10))
         let pieces = text.split(separator: "-", omittingEmptySubsequences: false)
         func number(_ piece: Substring?) -> Double {

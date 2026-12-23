@@ -9,6 +9,13 @@ nonisolated enum VisionBreakpoint {
     static let md: CGFloat = 768
     static let lg: CGFloat = 1024
     static let xl: CGFloat = 1280
+
+    /// The widest of `steps` that `width` reaches, or 0: what a page that only switches on
+    /// breakpoints keeps in its state. The width itself changes on every frame of a window resize
+    /// or a sidebar slide, and each change would re-run the page's body.
+    static func reached(_ width: CGFloat, _ steps: CGFloat...) -> CGFloat {
+        steps.filter { width >= $0 }.max() ?? 0
+    }
 }
 
 /// A CSS grid of weighted columns that collapses to one column below a breakpoint:

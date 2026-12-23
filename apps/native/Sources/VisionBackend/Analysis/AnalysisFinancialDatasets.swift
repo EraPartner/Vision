@@ -611,7 +611,7 @@ enum AnalysisFinancialDatasets {
             }
             source = shared?.filtered == nil ? try localRows(session, plan, currency: currency) : []
         }
-        if source.count > MAX_ROWS || WireValue.array(source.map(WireValue.object)).jsonText.utf8.count > 20 * 1024 * 1024 {
+        if source.count > MAX_ROWS || WireValue.jsonByteCount(of: source) > 20 * 1024 * 1024 {
             throw Failure(message: "Financial source exceeds resource limit")
         }
         let filtered = try shared?.filtered ?? source.filter { row in
@@ -779,7 +779,8 @@ enum AnalysisFinancialDatasets {
         let totalRows = rows.count
         rows = Array(rows.dropFirst(Int(offsetValue)).prefix(Int(limitValue)))
         let rowsJSON = WireValue.array(rows.map(WireValue.object))
-        if rowsJSON.jsonText.utf8.count > 2 * 1024 * 1024 {
+        let byteLength = rowsJSON.jsonByteCount
+        if byteLength > 2 * 1024 * 1024 {
             throw Failure(message: "Financial output exceeds 2 MiB; narrow the query")
         }
         var selectedNumericFields: Set<String> = []
@@ -852,7 +853,7 @@ enum AnalysisFinancialDatasets {
         if let requestId { data["requestId"] = .string(requestId) }
         data["startedAt"] = .string(startedAt)
         data["completedAt"] = .string(Self.nowISO(session))
-        data["byteLength"] = .int(rowsJSON.jsonText.utf8.count)
+        data["byteLength"] = .int(byteLength)
         data["executor"] = .string("canonical-financial-v1")
         data["columns"] = .array(columns.map(WireValue.object))
         data["declaredColumns"] = .array(declaredColumns.map(WireValue.object))

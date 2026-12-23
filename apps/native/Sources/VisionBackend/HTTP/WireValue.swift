@@ -68,6 +68,13 @@ public struct WireObject: Equatable, Sendable {
     public static func == (lhs: WireObject, rhs: WireObject) -> Bool {
         lhs.storage == rhs.storage && lhs.keys == rhs.keys
     }
+
+    /// The size of `JSON.stringify(object)` in UTF-8.
+    var jsonByteCount: Int {
+        storage.reduce(2 + max(0, storage.count - 1)) { count, property in
+            count + WireValue.quotedByteCount(property.key) + 1 + property.value.jsonByteCount
+        }
+    }
 }
 
 extension WireValue {
@@ -168,8 +175,43 @@ extension WireValue {
         }
     }
 
+    /// `Buffer.byteLength(JSON.stringify(value))`: the size of `jsonText`, without building it.
+    var jsonByteCount: Int {
+        switch self {
+        case .null: return 4
+        case .bool(let flag): return flag ? 4 : 5
+        case .number(let value): return value.isFinite ? SQLArguments.wireText(value).utf8.count : 4
+        case .string(let text): return Self.quotedByteCount(text)
+        case .array(let items): return Self.jsonByteCount(of: items)
+        case .object(let object): return object.jsonByteCount
+        }
+    }
+
+    static func jsonByteCount(of items: [WireValue]) -> Int {
+        items.reduce(2 + Swift.max(0, items.count - 1)) { $0 + $1.jsonByteCount }
+    }
+
+    static func jsonByteCount(of rows: [WireObject]) -> Int {
+        rows.reduce(2 + Swift.max(0, rows.count - 1)) { $0 + $1.jsonByteCount }
+    }
+
+    /// The UTF-8 size of `quote`'s output.
+    fileprivate static func quotedByteCount(_ text: String) -> Int {
+        text.utf8.reduce(2) { count, byte in
+            if byte >= 0x20 { return count + (byte == UInt8(ascii: "\"") || byte == UInt8(ascii: "\\") ? 2 : 1) }
+            // \b, \t, \n, \f and \r; the other control bytes take \u00XX.
+            return count + (byte >= 0x08 && byte <= 0x0D && byte != 0x0B ? 2 : 6)
+        }
+    }
+
     /// `QuoteJSONString`.
     static func quote(_ text: String, into out: inout String) {
+        guard text.utf8.contains(where: { $0 < 0x20 || $0 == UInt8(ascii: "\"") || $0 == UInt8(ascii: "\\") }) else {
+            out += "\""
+            out += text
+            out += "\""
+            return
+        }
         out += "\""
         for scalar in text.unicodeScalars {
             switch scalar {
@@ -242,8 +284,8 @@ private struct JSONTextParser {
     }
 
     mutating func literal(_ word: String, _ result: WireValue) -> WireValue? {
-        let utf8 = Array(word.utf8)
-        guard index + utf8.count <= bytes.count, Array(bytes[index..<(index + utf8.count)]) == utf8 else { return nil }
+        let utf8 = word.utf8
+        guard bytes[index...].starts(with: utf8) else { return nil }
         index += utf8.count
         return result
     }
@@ -299,6 +341,14 @@ private struct JSONTextParser {
 
     mutating func string() -> String? {
         index += 1
+        // Most strings hold no escape: the bytes up to the closing quote are the text.
+        if let end = bytes[index...].firstIndex(where: {
+            $0 == UInt8(ascii: "\"") || $0 == UInt8(ascii: "\\") || $0 < 0x20
+        }), bytes[end] == UInt8(ascii: "\"") {
+            guard let text = String(validating: bytes[index..<end], as: UTF8.self) else { return nil }
+            index = end + 1
+            return text
+        }
         var out = String.UnicodeScalarView()
         var runStart = index
         func flushRun(_ end: Int, into out: inout String.UnicodeScalarView) -> Bool {
