@@ -2,7 +2,7 @@
 title: Settings Feature
 type: feature
 status: active
-date: 2026-11-26
+date: 2026-12-22
 updated: 2026-11-26
 tags:
   [
@@ -373,7 +373,8 @@ Admin and Monitors remain sidebar sections of their own (ADR-180) rather than Se
 The Swift app has a Privacy section between AI & research and Backup
 (`apps/native/Sources/VisionNativeUI/Screens/Settings/NativeSettingsPrivacyView.swift`,
 [[docs/adr/271-privacy-settings-network-policy|ADR-271]]). The React app has no Privacy pane, but
-its backend obeys the same fields and its settings store keeps them.
+its backend obeys the same network fields and its settings store keeps them. `hideBalances` and
+`appLock` ([[docs/adr/285-hidden-balances-and-app-lock|ADR-285]]) have no effect outside the Swift app.
 
 | Field (`app_settings`)  | Default  | Effect                                                                                                         |
 | ----------------------- | -------- | -------------------------------------------------------------------------------------------------------------- |
@@ -384,6 +385,8 @@ its backend obeys the same fields and its settings store keeps them.
 | `priceRefresh`          | `hourly` | `hourly`, `daily` or `manual` automatic price fetching; the user's own refresh always works                     |
 | `updateCheck`           | `daily`  | `daily` checks GitHub at launch and once a day; `manual` only from About                                       |
 | `aiLocalOnly`           | `false`  | Refuse an Ollama endpoint that is not on this Mac                                                               |
+| `hideBalances`          | `false`  | Money amounts are drawn as dots; also View › Hide Balances (⇧⌘H)                                               |
+| `appLock`               | `off`    | `launch`, `idle1`, `idle5` or `idle15`: the window asks for Touch ID or the Mac password                       |
 
 Reset Preferences in the Swift app keeps these fields.
 

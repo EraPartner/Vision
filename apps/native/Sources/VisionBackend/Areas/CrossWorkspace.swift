@@ -285,12 +285,15 @@ enum CrossWorkspaceArea {
             if remaining == 0 { continue }
             let lastDate = row.recurrenceEndDate
             let dates = try Recurrence.expandOccurrences(
-                row: (row.plannedDate, row.isRecurring, row.recurrencePattern), horizonYmd: horizonEnd,
+                row: (row.plannedDate, row.isRecurring, row.recurrencePattern),
+                recurrenceDay: row.recurrenceDay, horizonYmd: horizonEnd,
                 maxOccurrences: min(remaining ?? 500, 500))
             var nextDate: String?
             // A row without max_occurrences has Infinity remaining, so it is over 500.
             if row.isRecurring, remaining.map({ $0 > 500 }) ?? true, dates.count == 500, let lastExpanded = dates.last {
-                nextDate = try Recurrence.nextOccurrenceYmd(lastExpanded, row.recurrencePattern)
+                nextDate = try Recurrence.nextOccurrenceYmd(
+                    lastExpanded, row.recurrencePattern,
+                    anchorDay: Recurrence.anchorDay(row.plannedDate, stored: row.recurrenceDay))
             }
             if let nextDate, nextDate <= horizonEnd, lastDate == nil || nextDate <= lastDate ?? nextDate {
                 throw CashEstimateUnavailable(

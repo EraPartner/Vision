@@ -1,9 +1,9 @@
 public import SwiftUI
 public import VisionNativeCore
 
-/// Settings › Privacy (ADR-271): offline mode, the data-source switches, the automatic price
-/// refresh, the update check and AI on this Mac only. Every field lives in `app_settings`; the
-/// Bun backend (`lib/networkPolicy.ts`), the Swift backend (`NetworkPolicyFetcher`) and the shell
+/// Settings › Privacy (ADR-271, ADR-285): offline mode, the data-source switches, the automatic
+/// price refresh, the update check, hidden balances, the app lock and AI on this Mac only. Every
+/// field lives in `app_settings`; the Bun backend (`lib/networkPolicy.ts`), the Swift backend (`NetworkPolicyFetcher`) and the shell
 /// (`NetworkAccess`) read them. Swift app only: the Electron app has no pane for them.
 public struct NativeSettingsPrivacyView: View {
     let model: NativeSettingsModel
@@ -126,6 +126,18 @@ public struct NativeSettingsPrivacyView: View {
                             label: strings.t(.settingsPrivacyUpdateCheckManual)),
                     ])
             }.disabled(offline)
+            NativeSettingsGroup(title: strings.t(.settingsPrivacyScreen)) {
+                toggleRow(
+                    "hideBalances", fallback: false, title: strings.t(.settingsPrivacyHideBalances),
+                    description: strings.t(.settingsPrivacyHideBalancesHint))
+                Divider()
+                NativeSettingsSelectRow(
+                    title: strings.t(.settingsPrivacyAppLock), description: strings.t(.settingsPrivacyAppLockHint),
+                    value: Binding(
+                        get: { model.appString("appLock", fallback: AppLockMode.off.rawValue) },
+                        set: { model.updateApp(["appLock": .string($0)]) }),
+                    options: AppLockMode.allCases.map { .init(value: $0.rawValue, label: lockLabel($0)) })
+            }
             if let palette = shell.commandPalette {
                 NativeSettingsGroup {
                     NativeSettingsRow(
@@ -142,6 +154,15 @@ public struct NativeSettingsPrivacyView: View {
                     "aiLocalOnly", fallback: false, title: strings.t(.settingsPrivacyAiLocalOnly),
                     description: strings.t(.settingsPrivacyAiLocalOnlyHint))
             }
+        }
+    }
+
+    private func lockLabel(_ mode: AppLockMode) -> String {
+        switch mode {
+        case .off: return strings.t(.settingsPrivacyAppLockOff)
+        case .launch: return strings.t(.settingsPrivacyAppLockLaunch)
+        case .idle1, .idle5, .idle15:
+            return strings.t(.settingsPrivacyAppLockIdle, ["minutes": String(Int((mode.idleLimit ?? 0) / 60))])
         }
     }
 

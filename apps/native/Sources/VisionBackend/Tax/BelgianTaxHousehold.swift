@@ -482,7 +482,9 @@ enum HouseholdTax {
         let autonomyFactor = table.regionalAutonomyFactor[household.region] ?? 1
         let surcharge = household.communalSurchargePercent
         let partnerReductions = incomes.map {
-            PersonalIncomeTax.reductions($0.partner.reductions, household.region, donationBaseIncome: $0.netIncome, table)
+            PersonalIncomeTax.reductions(
+                $0.partner.reductions, household.region, donationBaseIncome: $0.netIncome,
+                netProfessionalIncome: $0.netProfessionalIncome, table)
         }
         let fixedCredits = partnerReductions.map { $0.total - $0.donations }
         func otherCredits(_ step: Step, _ index: Int) -> Double {

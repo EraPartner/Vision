@@ -42,7 +42,9 @@ extension RebalanceView {
             ).toggleStyle(.visionSwitch)
             if model.draft.capEnabled {
                 TextField(
-                    VisionFormat.decimal(model.availableCash, fractionDigits: 0, locale: settings.numberFormat.locale),
+                    BalancePrivacy.amount(
+                        VisionFormat.decimal(
+                            model.availableCash, fractionDigits: 0, locale: settings.numberFormat.locale)),
                     text: Binding(
                         get: { model.draft.cap }, set: { value in model.updateDraft { $0.cap = value } })
                 )

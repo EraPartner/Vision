@@ -24,7 +24,10 @@ final class MenuController: NSObject, NSMenuItemValidation {
     }
 
     func validateMenuItem(_ menuItem: NSMenuItem) -> Bool {
-        guard let box = menuItem.representedObject as? MenuCommandBox, box.command == .print else { return true }
+        guard let box = menuItem.representedObject as? MenuCommandBox else { return true }
+        guard !AppLock.shared.isLocked else { return false }
+        if box.command == .action(.toggleBalances) { menuItem.state = shell?.hidesBalances == true ? .on : .off }
+        guard box.command == .print else { return true }
         return shell?.canPrintCurrentPage == true
     }
 

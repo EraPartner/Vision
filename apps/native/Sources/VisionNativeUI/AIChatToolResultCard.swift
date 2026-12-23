@@ -168,9 +168,10 @@ enum AIChatToolDisplay {
         guard let value, value != .null else { return "—" }
         switch value {
         case .number(let number):
-            return number.formatted(
-                Decimal.FormatStyle(locale: locale).precision(.fractionLength(0...2)).rounded(
-                    rule: .toNearestOrAwayFromZero))
+            return BalancePrivacy.amount(
+                number.formatted(
+                    Decimal.FormatStyle(locale: locale).precision(.fractionLength(0...2)).rounded(
+                        rule: .toNearestOrAwayFromZero)))
         case .string(let string): return string
         case .bool(let flag): return flag ? "true" : "false"
         default: return json(value, pretty: false)

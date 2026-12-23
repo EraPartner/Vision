@@ -139,7 +139,7 @@ struct AnalysisResultCharts: View {
     private func widestCells(_ ids: [String], _ points: [Point]) -> [[String]] {
         let key = Preparation.CellKey(
             revision: preparation.revision, dateFormat: shell.settings.dateFormat,
-            numberFormat: shell.settings.numberFormat)
+            numberFormat: shell.settings.numberFormat, hidesBalances: BalancePrivacy.isHidden)
         return preparation.widestCells(key) {
             ids.map { id in LongList.widest(points.map { formatted($0.raw[id], id: id) }) }
         }
@@ -152,7 +152,7 @@ struct AnalysisResultCharts: View {
                 key: .init(
                     revision: preparation.revision, size: geometry.size, theme: theme.selection,
                     isPrintReport: theme.isPrintReport, dateFormat: shell.settings.dateFormat,
-                    numberFormat: shell.settings.numberFormat)
+                    numberFormat: shell.settings.numberFormat, hidesBalances: BalancePrivacy.isHidden)
             ) { context in
                 for step in 0...4 {
                     let value = model.minimum + model.span * Double(step) / 4
@@ -322,6 +322,7 @@ struct AnalysisResultCharts: View {
         return Color(token: colors[index % colors.count])
     }
     private func tick(_ value: Double) -> String {
+        if BalancePrivacy.isHidden { return BalancePrivacy.mask }
         let locale = shell.settings.numberFormat.locale
         let formatter = FormatterCache.shared("analysis.tick|\(locale.identifier)") {
             () -> NumberFormatter in
@@ -373,6 +374,7 @@ struct AnalysisResultCharts: View {
             let revision: Int
             let dateFormat: AppDateFormat
             let numberFormat: NumberFormat
+            let hidesBalances: Bool
         }
         private var cells: (key: CellKey, widest: [[String]])?
 
@@ -534,6 +536,7 @@ private struct AnalysisChartCanvas: View, Equatable {
         let isPrintReport: Bool
         let dateFormat: AppDateFormat
         let numberFormat: NumberFormat
+        let hidesBalances: Bool
     }
     let key: Key
     let draw: (GraphicsContext) -> Void

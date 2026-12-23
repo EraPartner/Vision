@@ -62,7 +62,7 @@ import VisionNativeCore
                         row: (
                             text(1) ?? "", op.count > 2 && op[2] == .bool(true), text(3)
                         ),
-                        horizonYmd: text(4) ?? "", maxOccurrences: op.count > 5 ? integer(5) : 500
+                        recurrenceDay: nil, horizonYmd: text(4) ?? "", maxOccurrences: op.count > 5 ? integer(5) : 500
                     ).map { .string($0) })
             case "match":
                 let planned = like(op[safe: 1]?.objectValue, "recipient_cluster_id", "currency", "amount", "planned_date")

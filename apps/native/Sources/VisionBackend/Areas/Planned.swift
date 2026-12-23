@@ -76,6 +76,8 @@ struct PlannedRow: Sendable {
     let url: String?
     let isRecurring: Bool
     let recurrencePattern: String?
+    /// The day of the month the series belongs on while its date is shortened (ADR-284).
+    let recurrenceDay: Int?
     let recurrenceEndDate: String?
     let maxOccurrences: Int?
     let reminderDaysBefore: Int?
@@ -124,6 +126,7 @@ struct PlannedRow: Sendable {
         url = try row.optionalText("url")
         isRecurring = try row.bool("is_recurring")
         recurrencePattern = try row.optionalText("recurrence_pattern")
+        recurrenceDay = try optionalId("recurrence_day")
         recurrenceEndDate = try row.optionalText("recurrence_end_date")
         maxOccurrences = try optionalId("max_occurrences")
         reminderDaysBefore = try optionalId("reminder_days_before")
@@ -561,6 +564,7 @@ enum PlannedArea {
         let currency: String?
         let isRecurring: Bool
         let recurrencePattern: String?
+        let recurrenceDay: Int?
         let recurrenceEndDate: String?
         let maxOccurrences: Int?
         let executionCount: Int
@@ -575,6 +579,7 @@ enum PlannedArea {
             currency = try row.optionalText("currency")
             isRecurring = try row.bool("is_recurring")
             recurrencePattern = try row.optionalText("recurrence_pattern")
+            recurrenceDay = try row.optionalInt64("recurrence_day").map(Int.init)
             recurrenceEndDate = try row.optionalText("recurrence_end_date")
             if let value = try row.optionalInt64("max_occurrences") { maxOccurrences = Int(value) } else {
                 maxOccurrences = nil
@@ -598,7 +603,7 @@ enum PlannedArea {
             """
             SELECT pt.id, pt.planned_date, pt.amount, pt.currency, pt.is_recurring, \
                    COALESCE(NULLIF(pt.memo, ''), (SELECT name FROM recipients WHERE id = pt.recipient_id)) AS display_label, \
-                   pt.recurrence_pattern, pt.recurrence_end_date, pt.max_occurrences, \
+                   pt.recurrence_pattern, pt.recurrence_day, pt.recurrence_end_date, pt.max_occurrences, \
                    (SELECT COUNT(*) FROM planned_transaction_executions AS "pte" \
                     WHERE "pte"."planned_transaction_id" = "pt"."id") AS "execution_count", \
                    \(loanRemainingColumn) \
@@ -634,8 +639,8 @@ enum PlannedArea {
             let pattern = row.recurrencePattern, Recurrence.parseStep(.string(pattern)) != nil
         else {
             return try Recurrence.expandOccurrences(
-                row: (row.plannedDate, row.isRecurring, row.recurrencePattern), horizonYmd: toYmd,
-                maxOccurrences: remaining
+                row: (row.plannedDate, row.isRecurring, row.recurrencePattern),
+                recurrenceDay: row.recurrenceDay, horizonYmd: toYmd, maxOccurrences: remaining
             ).filter { date in
                 date >= fromYmd && (row.recurrenceEndDate == nil || date <= row.recurrenceEndDate ?? date)
             }
@@ -645,10 +650,12 @@ enum PlannedArea {
         // (Astra report 4, finding 8). A finite plan spends its own budget on the skipped
         // dates instead, so 1,000 daily dates still reach a window 600 days on (Astra
         // audit-102 #22). Swift only.
+        let day = try Recurrence.anchorDay(row.plannedDate, stored: row.recurrenceDay)
         var current = row.plannedDate
         var steps = 0
         while current < fromYmd {
-            guard let next = try Recurrence.nextOccurrenceYmd(current, pattern), next > current else { return [] }
+            guard let next = try Recurrence.nextOccurrenceYmd(current, pattern, anchorDay: day), next > current
+            else { return [] }
             current = next
             steps += 1
             // About 270 years of daily dates: a stored date older than that projects nothing.
@@ -661,7 +668,7 @@ enum PlannedArea {
             windowBudget = min(left, 500)
         }
         return try Recurrence.expandOccurrences(
-            row: (current, true, pattern), horizonYmd: toYmd, maxOccurrences: windowBudget
+            row: (current, true, pattern), recurrenceDay: day, horizonYmd: toYmd, maxOccurrences: windowBudget
         ).filter { date in
             date >= fromYmd && (row.recurrenceEndDate == nil || date <= row.recurrenceEndDate ?? date)
         }
@@ -1818,7 +1825,14 @@ enum PlannedArea {
                     "SELECT id FROM planned_transactions WHERE id = ?", [idValue(id)]) != nil
                 guard exists else { return false }
             } else {
-                let assignments = changes.map { "\($0.0) = ?" }
+                // Another date or cadence is a new series: it repeats on its own day (ADR-284).
+                let changed = Dictionary(changes, uniquingKeysWith: { $1 })
+                let newDate = changed["planned_date"].map { $0.stringValue.map { String($0.prefix(10)) } }
+                let newPattern = changed["recurrence_pattern"].map(\.stringValue)
+                let restarts =
+                    (newDate ?? existing.plannedDate) != existing.plannedDate
+                    || (newPattern ?? existing.recurrencePattern) != existing.recurrencePattern
+                let assignments = changes.map { "\($0.0) = ?" } + (restarts ? ["recurrence_day = NULL"] : [])
                 let arguments = try changes.map { try updateSQL($0.0, $0.1, session.time) }
                 let updated = try session.rows(
                     """
@@ -2065,7 +2079,8 @@ enum PlannedArea {
                     fields[1] = ("is_executed", .integer(1))
                 }
             } else if row.isRecurring, let pattern = row.recurrencePattern,
-                let next = try Recurrence.nextOccurrenceYmd(row.plannedDate, pattern)
+                let day = try? Recurrence.anchorDay(row.plannedDate, stored: row.recurrenceDay),
+                let next = try Recurrence.nextOccurrenceYmd(row.plannedDate, pattern, anchorDay: day)
             {
                 let reachedMax = row.maxOccurrences.map { executionCount + 1 >= $0 } ?? false
                 let pastEnd = row.recurrenceEndDate.map { next > $0 } ?? false
@@ -2074,6 +2089,11 @@ enum PlannedArea {
                 } else {
                     fields[1] = ("is_executed", .integer(0))
                     fields.append(("planned_date", .text(next)))
+                    // A date February shortened remembers its day, so March returns to the
+                    // 31st (ADR-284). Swift only.
+                    let kept = Recurrence.parseStep(.string(pattern))?.unit == .month
+                        ? try Recurrence.shortenedDay(next, anchorDay: day) : nil
+                    fields.append(("recurrence_day", kept.map { .integer(Int64($0)) } ?? .null))
                 }
             }
 

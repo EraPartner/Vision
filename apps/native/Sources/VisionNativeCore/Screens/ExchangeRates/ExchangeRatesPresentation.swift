@@ -72,8 +72,11 @@ public struct ExchangeRatesPresentation: Equatable, Sendable {
                 currency: currency,
                 rate: VisionFormat.decimal(rate, fractionDigits: 6, locale: locale),
                 inverse: VisionFormat.inverse(rate, fractionDigits: 4, locale: locale),
-                hundredInEuro: VisionFormat.currency(
-                    100 * rate, code: LedgerCurrency.eur, locale: locale, fractionDigits: settings.showDecimalPlaces))
+                hundredInEuro: BalancePrivacy.revealed {
+                    VisionFormat.currency(
+                        100 * rate, code: LedgerCurrency.eur, locale: locale,
+                        fractionDigits: settings.showDecimalPlaces)
+                })
         }
 
         if live.isEmpty {

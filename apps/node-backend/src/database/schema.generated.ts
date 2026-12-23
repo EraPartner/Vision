@@ -571,6 +571,7 @@ export interface PlannedTransactions {
   memo: string | null;
   planned_date: Timestamp;
   recipient_id: RecipientId | null;
+  recurrence_day: number | null;
   recurrence_end_date: Timestamp | null;
   recurrence_pattern: string | null;
   reminder_days_before: number | null;

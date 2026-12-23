@@ -435,6 +435,9 @@ enum BelgianTaxDashboard {
                 row("finalTax", "total") { partnerNumber($0, ["totalPIT"]) },
             ]
         let hasStatsData = monthly.contains { $0.income > 0 }
+        let livePartner = try HouseholdTax.compute(TaxHousehold(object(overview["liveHousehold"]))).partners.first {
+            $0.partnerID == .a
+        }
         let marginalRate = liveCalculation.objectValue?["marginalRate"]?.wireNumber ?? 0
 
         let incomeSource: (count: Double, currencies: [String])
@@ -473,7 +476,10 @@ enum BelgianTaxDashboard {
                 ("yearCalculations", .array(yearCalculations)),
                 ("currentInputs", .object(profile)),
                 ("exportProfile", .object(profile)),
-                ("suggestions", .array(try suggestions(liveProfile, marginalRate: marginalRate))),
+                ("suggestions", .array(
+                    try suggestions(
+                        liveProfile, marginalRate: marginalRate,
+                        netProfessionalIncome: livePartner?.netProfessionalIncome ?? 0))),
                 ("householdBreakdownRows", .array(householdBreakdownRows)),
                 ("rules", .array(rules)),
                 ("unconvertedCurrencies", .array(missing.currencies.sorted().map(WireValue.string))),
@@ -481,8 +487,11 @@ enum BelgianTaxDashboard {
             ]))
     }
 
-    /// `buildDashboardSuggestions(profile, marginalRate)`.
-    static func suggestions(_ profile: WireObject, marginalRate: Double) throws -> [WireValue] {
+    /// `buildDashboardSuggestions(profile, marginalRate)`; the income limits the life-insurance
+    /// estimate as it limits the reduction itself.
+    static func suggestions(
+        _ profile: WireObject, marginalRate: Double, netProfessionalIncome: Double
+    ) throws -> [WireValue] {
         func number(_ key: String) -> Double {
             TaxMath.orZero(profile[key]?.wireNumber)
         }
@@ -511,7 +520,8 @@ enum BelgianTaxDashboard {
         let childcareRate = table.childcareRate
         let childcareDailyCap = table.childcareDailyCap
         let lifeInsuranceRate = table.lifeInsuranceRate
-        let lifeInsuranceCap = table.lifeInsuranceCap
+        let lifeInsuranceLimit = PersonalIncomeTax.lifeInsuranceLimit(
+            netProfessionalIncome: netProfessionalIncome, table)
         let groupInsuranceRate = table.groupInsuranceRate
         let domesticHelpRate = table.domesticHelpRate
         let alimonyFraction = table.alimonyDeductibleFraction
@@ -543,11 +553,11 @@ enum BelgianTaxDashboard {
         if profile.flag("lifeInsuranceEligible"), !(number("lifeInsurancePremiums") > 0) {
             item(
                 "life.no_amount", "tax.suggestions.item.life", "tax.suggestions.life.noAmount",
-                estimate: lifeInsuranceCap * lifeInsuranceRate)
+                estimate: lifeInsuranceLimit * lifeInsuranceRate)
         } else if !(profile.flag("lifeInsuranceEligible")), number("lifeInsurancePremiums") > 0 {
             item(
                 "life.not_marked", "tax.suggestions.item.life", "tax.suggestions.life.notMarked",
-                estimate: min(number("lifeInsurancePremiums"), lifeInsuranceCap) * lifeInsuranceRate)
+                estimate: min(number("lifeInsurancePremiums"), lifeInsuranceLimit) * lifeInsuranceRate)
         }
 
         if profile.flag("employeeGroupInsuranceEligible"),

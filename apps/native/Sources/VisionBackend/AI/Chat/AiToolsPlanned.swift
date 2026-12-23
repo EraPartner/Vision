@@ -292,7 +292,7 @@ enum AiToolsPlanned {
                 guard row.isRecurring, let pattern = row.recurrencePattern else { continue }
                 let occurrences = try Recurrence.expandOccurrences(
                     row: (plannedDate: row.plannedDate, isRecurring: row.isRecurring, recurrencePattern: pattern),
-                    horizonYmd: endString)
+                    recurrenceDay: row.recurrenceDay, horizonYmd: endString)
                 for ymd in occurrences.dropFirst() {
                     let amount = AiToolSupport.dec(row.amount)
                     plannedNet = plannedNet.plus(amount)

@@ -156,9 +156,21 @@ enum PersonalIncomeTax {
         return eligible * table.charitableDonationRate
     }
 
+    /// The premiums that count for one partner (WIB 92 art. 145/6): 15% of the first tranche
+    /// of net professional income plus 6% of the rest, at most the cap. Swift only; the
+    /// TypeScript engine applies the cap to every income (tax source audit, finding 3).
+    static func lifeInsuranceLimit(netProfessionalIncome: Double, _ table: BelgianTaxTable) -> Double {
+        let income = TaxMath.max(netProfessionalIncome, 0)
+        let first = TaxMath.min(income, table.lifeInsuranceFirstTranche)
+        return TaxMath.min(
+            first * table.lifeInsuranceFirstRate + (income - first) * table.lifeInsuranceRestRate,
+            table.lifeInsuranceCap)
+    }
+
     /// `computeTaxReductions(inputs, region, donationBaseIncome, table)`.
     static func reductions(
-        _ inputs: TaxHousehold.Reductions, _ region: BelgianRegion, donationBaseIncome: Double, _ table: BelgianTaxTable
+        _ inputs: TaxHousehold.Reductions, _ region: BelgianRegion, donationBaseIncome: Double,
+        netProfessionalIncome: Double, _ table: BelgianTaxTable
     ) -> TaxReductionBreakdown {
         let pensionCap =
             inputs.alternativePensionScheme ? table.pensionSavingsCapAlternative : table.pensionSavingsCapStandard
@@ -170,7 +182,9 @@ enum PersonalIncomeTax {
             ? TaxMath.min(TaxMath.orZero(inputs.personalPensionContributions), pensionCap) * pensionRate : 0
         result.lifeInsurance =
             inputs.lifeInsuranceEligible
-            ? TaxMath.min(TaxMath.orZero(inputs.lifeInsurancePremiums), table.lifeInsuranceCap) * table.lifeInsuranceRate
+            ? TaxMath.min(
+                TaxMath.orZero(inputs.lifeInsurancePremiums),
+                lifeInsuranceLimit(netProfessionalIncome: netProfessionalIncome, table)) * table.lifeInsuranceRate
             : 0
         result.groupInsurance =
             inputs.employeeGroupInsuranceEligible

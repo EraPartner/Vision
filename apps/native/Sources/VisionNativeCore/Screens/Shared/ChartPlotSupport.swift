@@ -64,6 +64,7 @@ public final class ChartLabelMemo {
     public var count: Int { labels.count }
 
     public func label(_ key: String, context: String, make: () -> String) -> String {
+        let context = BalancePrivacy.isHidden ? "hidden|" + context : context
         if self.context != context {
             self.context = context
             labels.removeAll(keepingCapacity: true)
@@ -259,6 +260,7 @@ public final class ChartMarkLabelCache {
 
     /// One `Mark` per point of `line`, in order.
     public func marks(for line: InsightChartSeries, context: String, make: (InsightChartPoint) -> Mark) -> [Mark] {
+        let context = BalancePrivacy.isHidden ? "hidden|" + context : context
         if let entry = entries[line.id], entry.context == context, entry.line == line { return entry.marks }
         let marks = line.points.map(make)
         if entries[line.id] == nil {
@@ -277,6 +279,8 @@ public final class ChartMarkLabelCache {
 /// snapshot list) so a body pass does not rebuild it while the input is unchanged.
 public final class ChartDerivedMemo<Input: Equatable, Output> {
     private var input: Input?
+    /// The output may hold money text, which "Hide balances" changes (ADR-285).
+    private var hidden = false
     private var output: Output?
     /// How often the output was built, for tests.
     public private(set) var builds = 0
@@ -284,8 +288,10 @@ public final class ChartDerivedMemo<Input: Equatable, Output> {
     public init() {}
 
     public func output(for input: Input, make: () -> Output) -> Output {
-        if let output, let last = self.input, last == input { return output }
+        let hidden = BalancePrivacy.isHidden
+        if let output, let last = self.input, self.hidden == hidden, last == input { return output }
         let made = make()
+        self.hidden = hidden
         self.input = input
         output = made
         builds += 1

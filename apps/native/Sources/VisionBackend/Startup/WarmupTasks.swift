@@ -254,7 +254,7 @@ public enum WarmupTasks {
         }
 
         // Prune only terminal import staging; a failure is swallowed and traced.
-        _ = Task<Void, Never> {
+        let importPrune = Task<Void, Never> {
             await effects.pruneOldImportBatches()
             event("prune", "prune")
         }
@@ -284,7 +284,7 @@ public enum WarmupTasks {
         // Belgian inflation cache: external fetches only while the source switch and the
         // internet allow; the cached/DB data still warms offline.
         let allowInflationExternal = online && Warmup.source(policy, "inflation")
-        _ = Task<Void, Never> { () -> Void in
+        let inflationWarm = Task<Void, Never> { () -> Void in
             event("inflation", "warm-inflation:\(allowInflationExternal ? "external" : "default")")
             do {
                 try await effects.warmInflationCache(allowInflationExternal)
@@ -502,6 +502,8 @@ public enum WarmupTasks {
             await materializedViewsReady.value
             await portfolioWarm.value
             await kinesisSanitize.value
+            await inflationWarm.value
+            await importPrune.value
             await catchUpForecast.value
             await catchUpGaps.value
         }

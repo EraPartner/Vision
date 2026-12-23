@@ -36,6 +36,7 @@ public struct NativeShortcutsHelpView: View {
                     shortcut("shortcuts.newTransaction", ["⌘", "N"])
                     shortcut("shortcuts.importCsv", ["⇧", "⌘", "I"])
                     shortcut("aria.toggleSidebar", ["⌃", "⌘", "S"])
+                    shortcut("menu.hideBalances", ["⇧", "⌘", "H"])
                     shortcut("shortcuts.goToSection", ["⌘", "1", "–", "9"])
                     Text(shell.strings.t(.shortcutsChartScrub)).font(.visionFootnote).foregroundStyle(theme.secondaryLabel)
                     Text(shell.strings.t(.shortcutsRowMenu)).font(.visionFootnote).foregroundStyle(theme.secondaryLabel)

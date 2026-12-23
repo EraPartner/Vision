@@ -2,7 +2,7 @@
 title: Planned Transactions
 type: feature
 status: active
-date: 2026-11-03
+date: 2026-12-22
 updated: 2026-12-18
 tags: [feature, planned, recurring, bills, loans, phase-3, phase-12, calculations, immutability, error-handling, toast, atomic-patch, virtual-data-table, i18n-toasts, upcoming-payments-hook, occurrence-key-dismissal, june-2026, auto-link, planned-match, exchange-rates, fx]
 aliases: [planned-payments, scheduled-payments, recurring-payments, bills, subscriptions, loan-amortization]
@@ -336,7 +336,7 @@ The execute endpoint is now **atomic and idempotent**:
 
 - **Database:** A unique index on `planned_transaction_executions (planned_transaction_id, executed_transaction_id)` prevents duplicate execution pairs. The insert uses `ON CONFLICT DO NOTHING`.
 - **Service:** `executePlanned` locks the planned parent row before reading its date, execution count, bounds, and tags. The read, advance calculation, execution insert, inherited tags, and final read share one transaction. Distinct concurrent executions therefore advance from successive states.
-- **Calendar dates:** Execution normalizes `DATE` column values (the driver reads them as local-midnight `Date` objects) with local calendar getters and advances them with `nextOccurrenceYmd`. It does not interpret host-local midnight as an instant in `APP_TIMEZONE`; a July 1 monthly plan advances to August 1 even when the host and application timezones differ. Month-end clamping remains sequential (January 31, February 28, March 28).
+- **Calendar dates:** Execution normalizes `DATE` column values (the driver reads them as local-midnight `Date` objects) with local calendar getters and advances them with `nextOccurrenceYmd`. It does not interpret host-local midnight as an instant in `APP_TIMEZONE`; a July 1 monthly plan advances to August 1 even when the host and application timezones differ. Month-end clamping remains sequential (January 31, February 28, March 28) in the TypeScript backend; the Swift app returns to March 31 ([[docs/adr/284-planned-recurrence-day|ADR-284]]).
 - **Bounds:** A new execution after maximum-count or end-date completion returns `409 CONFLICT` without inserting an execution or copying tags. Replaying an existing pair remains a `200` response with `Idempotent-Replay: true`, even after the series completes.
 - **Result:** Double-clicks, retries, and network replays return the same result without creating duplicate execution rows.
 
@@ -396,6 +396,9 @@ Calculates next occurrence dates for recurring planned transactions. Pure calcul
 Day-based recurrence also advances on the `APP_TIMEZONE` wall-clock calendar rather than by a fixed 24-hour UTC duration. Daily and weekly schedules therefore keep their calendar dates across the autumn daylight-saving transition; daily expansion neither repeats the fall-back day nor drops an inclusive horizon date.
 
 #### Recurrence advancement: sticky month-end clamp (2026-06-11)
+
+> [!important] The Swift app no longer does this (2026-12-22)
+> The Swift app stores the original day in `planned_transactions.recurrence_day` and returns to it: January 31, February 28, March 31. See [[docs/adr/284-planned-recurrence-day|ADR-284]]. The rest of this section describes the deprecated TypeScript backend.
 
 When `POST /:id/execute` advances a recurring planned transaction it calls `calculateNextDate(baseDate, recurrence_pattern)` where `baseDate` is the row's current `planned_date`. The next date is then stored via `toAppDateString(nextDate)`.
 

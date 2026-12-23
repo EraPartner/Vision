@@ -90,7 +90,10 @@ public enum NativePaletteCalculator {
         guard (0...20).contains(decimals), let amount = Decimal(string: coercedText(value)) else {
             return String(format: "%.2f", value) + " " + code.rawValue
         }
-        return VisionFormat.currency(amount, code: code, locale: locale, fractionDigits: decimals)
+        // The user typed this amount: it is not one of their balances.
+        return BalancePrivacy.revealed {
+            VisionFormat.currency(amount, code: code, locale: locale, fractionDigits: decimals)
+        }
     }
 
     /// `String(number)` for the finite values the evaluator produces.

@@ -40,6 +40,8 @@ public enum AnalysisPresentation {
             id.range(of: #"(^|[_.])id$"#, options: .regularExpression) == nil,
             original.range(of: #"^-?[0-9]+(?:\.[0-9]+)?$"#, options: .regularExpression) != nil
         else { return original }
+        // A result column can hold any amount, so "Hide balances" masks every number.
+        if BalancePrivacy.isHidden { return BalancePrivacy.mask }
         let text = mode == .formatted ? round(original, places: max(0, min(20, decimalPlaces))) : original
         let negative = text.hasPrefix("-")
         let pieces = (negative ? String(text.dropFirst()) : text).split(

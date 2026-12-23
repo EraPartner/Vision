@@ -18,7 +18,13 @@ import VisionNativeCore
             }
             observers.append((center, token))
         }
-        observe(distributed, "com.apple.screenIsLocked") { presence.setScreenLocked(true, idleSeconds: Self.idleSeconds) }
+        observe(distributed, "com.apple.screenIsLocked") {
+            presence.setScreenLocked(true, idleSeconds: Self.idleSeconds)
+            AppLock.shared.lock()
+        }
+        // Settings › Privacy "Lock Vision" (ADR-285).
+        observe(workspace, NSWorkspace.willSleepNotification.rawValue) { AppLock.shared.lock() }
+        observe(workspace, NSWorkspace.sessionDidResignActiveNotification.rawValue) { AppLock.shared.lock() }
         observe(distributed, "com.apple.screenIsUnlocked") {
             presence.setScreenLocked(false, idleSeconds: Self.idleSeconds)
         }
@@ -45,7 +51,10 @@ import VisionNativeCore
         while !Task.isCancelled {
             let idle = Self.idleSeconds
             presence.update(idleSeconds: idle)
-            do { try await Task.sleep(for: .seconds(presence.nextCheck(idleSeconds: idle))) } catch { break }
+            AppLock.shared.check(idleSeconds: idle)
+            let wait = min(
+                presence.nextCheck(idleSeconds: idle), AppLock.shared.nextCheck(idleSeconds: idle) ?? .infinity)
+            do { try await Task.sleep(for: .seconds(wait)) } catch { break }
         }
     }
 

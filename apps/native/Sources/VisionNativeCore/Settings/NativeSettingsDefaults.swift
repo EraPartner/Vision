@@ -13,12 +13,14 @@ public enum NativeSettingsDefaults {
         "offlineMode": .bool(false), "networkExchangeRates": .bool(true), "networkInflation": .bool(true),
         "networkMarketData": .bool(true), "priceRefresh": .string(PriceRefresh.hourly.rawValue),
         "updateCheck": .string(UpdateCheck.daily.rawValue), "aiLocalOnly": .bool(false),
+        // Settings › Privacy (ADR-285).
+        "hideBalances": .bool(false), "appLock": .string(AppLockMode.off.rawValue),
     ])
     /// The Privacy pane's fields. Reset Preferences keeps them: resetting the look of the app
     /// must not switch offline mode off or turn data sources back on.
     public static let privacyKeys = [
         "offlineMode", "networkExchangeRates", "networkInflation", "networkMarketData", "priceRefresh",
-        "updateCheck", "aiLocalOnly",
+        "updateCheck", "aiLocalOnly", "hideBalances", "appLock",
     ]
     /// `app` with the privacy fields of `current` carried over.
     public static func resetApp(keepingPrivacyOf current: TaxValue?) -> TaxValue {
@@ -77,6 +79,7 @@ public enum NativeSettingsDefaults {
             "aiAnswerDepth": AIAnswerDepth.allCases.map(\.rawValue),
             "priceRefresh": PriceRefresh.allCases.map(\.rawValue),
             "updateCheck": UpdateCheck.allCases.map(\.rawValue),
+            "appLock": AppLockMode.allCases.map(\.rawValue),
         ]
         if let allowed = choices[key] { return value.stringValue.map(allowed.contains) == true ? value : app[key] }
         switch key {
@@ -87,7 +90,8 @@ public enum NativeSettingsDefaults {
         case "fullEffects":
             return FullEffectsChoice(stored: value).map { .string($0.rawValue) } ?? app[key]
         case "adminMode", "autoAdaptDisplay", "autoClearPlannedOnMatch", "colorblindGainLoss", "assetLogos",
-            "offlineMode", "networkExchangeRates", "networkInflation", "networkMarketData", "aiLocalOnly":
+            "offlineMode", "networkExchangeRates", "networkInflation", "networkMarketData", "aiLocalOnly",
+            "hideBalances":
             return value.boolValue != nil ? value : app[key]
         case "analysisBenchmark":
             guard let raw = value.stringValue, let symbol = ResearchCompareSymbols.normalize(raw),

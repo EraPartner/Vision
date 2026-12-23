@@ -31,6 +31,7 @@ final class MoneyTextCache {
     func text(
         _ amount: Decimal, currency: CurrencyCode, locale: Locale, fractionDigits: Int, signed: Bool
     ) -> String {
+        if BalancePrivacy.isHidden { return BalancePrivacy.mask }
         let key = Key(
             amount: amount, currency: currency, localeIdentifier: locale.identifier,
             fractionDigits: fractionDigits, signed: signed)

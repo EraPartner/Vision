@@ -65,6 +65,10 @@ public struct NativeAppSettings: Equatable, Sendable {
     public var network = NetworkPolicy.defaults
     /// `updateCheck`: look for a new release once a day, or only when asked.
     public var updateCheck: UpdateCheck = .daily
+    /// `hideBalances` (ADR-285): money amounts are drawn as dots until it is turned off.
+    public var hideBalances = false
+    /// `appLock` (ADR-285): when the window asks for Touch ID or the Mac password.
+    public var appLock = AppLockMode.off
 
     /// Logos are fetched only when the user turned them on and offline mode is off.
     public var showsAssetLogos: Bool { assetLogos && !network.offlineMode }
@@ -131,6 +135,8 @@ public struct NativeAppSettings: Equatable, Sendable {
         if let value = knownCase(fields["updateCheck"]?.stringValue, as: UpdateCheck.self) {
             settings.updateCheck = value
         }
+        if let value = fields["hideBalances"]?.boolValue { settings.hideBalances = value }
+        if let value = knownCase(fields["appLock"]?.stringValue, as: AppLockMode.self) { settings.appLock = value }
         if let value = fields["defaultPageSize"]?.intValue, value > 0 { settings.defaultPageSize = value }
         if let value = fields["analysisBenchmark"]?.stringValue {
             let normalized = value.trimmingCharacters(in: .whitespacesAndNewlines).uppercased()
