@@ -305,6 +305,8 @@ See [[docs/adr/template\|the ADR template]] for the format to use when creating 
 
 [[docs/adr/286-one-path-through-the-native-backend|ADR-286]] makes the privacy gate, the shared services, error mapping, logging and the restore fence part of the path every area of the Swift backend uses, and lints it.
 
+[[docs/adr/287-screens-follow-the-database|ADR-287]] lets the database report which data a write changed, so the shell drops the cached answers of the screens that show it, and makes one user action one database transaction.
+
 ### 2026-12-22 · Hidden balances and an app lock
 
 [[docs/adr/285-hidden-balances-and-app-lock|ADR-285]] masks money amounts in the formatter, locks the window with Touch ID, and explains why capture protection is not built.

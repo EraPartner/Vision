@@ -761,7 +761,14 @@ generated operation by its operation id. The admin-mode "Calls" overlay
 arguments, results, error messages or financial values are recorded. The services themselves,
 with their provider keys, quotas and caches, exist once per connection
 (`InProcessBackend.AppDependencies`), and `ProviderNetwork` hands them the only fetchers there are,
-which ask Settings › Privacy before every request. The
+which ask Settings › Privacy before every request. Since
+[[docs/adr/287-screens-follow-the-database|ADR-287]] `BackendDatabase` records in `DataChanges` which
+`DataArea`s each body wrote (`SQLiteConnection` learns the tables from SQLite's authorizer,
+`WrittenData.swift` gives each table its area). The shell follows it through `ShellDataFollower`:
+opening another screen drops the cached answers of every model that shows changed data
+(`NativeShellModel.areas(shownBy:)`, `markStale`), a change by background work also reads the screen
+in front again, and the upcoming-payments banner, the sidebar counts and the shared pickers follow
+at once. Models do not invalidate each other. The
 in-process router's query parser is `WireQueryCodec` (formerly `NodeQueryString`); its
 behaviour is unchanged.
 The paragraphs below record the port's order, when unported operations still went to Bun.
@@ -2398,12 +2405,12 @@ without `new=1` and open it on arrival.
 
 Phase 3e part B adds the rest. The Add transaction sheet (`AddTransactionModel`) records an
 expense, an income or a transfer; a transfer creates a payee for each account name, the outflow and
-inflow legs, and links them with `markTransfer`. A `409` shows the duplicate prompt with Add
+inflow legs and the link between them in one database transaction (`createTransfer`, ADR-287). A `409` shows the duplicate prompt with Add
 anyway, and the form persists across Cancel until a create succeeds, guarded by the leave guard
 while dirty. The payee picker offers "Add {name}" (`POST /api/recipients`). The Split dialog
 (`SplitDialogModel`) splits equally, lets others pay all or takes custom amounts, rounding with
 `DecimalMoney` (banker's rounding, like `ROUND_HALF_EVEN`); a created split, single or bulk,
-invalidates the `/owes` summary and person detail like `splitKeys.all`. The bulk bar (`TransactionsModel+Actions`)
+reaches the `/owes` summary and person detail through `DataChanges`. The bulk bar (`TransactionsModel+Actions`)
 acts on the checked ids or, after "Select all {n} matching filter", on the filter with
 `expected_count`; tag and split stay id-only. `/owes` (`OwesModel`, `OwesView`) shows the total
 outstanding and the people, and a person's detail records payments, settles, settles all, deletes
@@ -2428,9 +2435,8 @@ category is patched at once (`default_category_id: null` clears it). Merge payee
 (`PayeeMergeState`) loads every payee in pages of 1000 and keeps its selection when dismissed;
 while a selection exists the leave guard asks first. A merge with a rule suggestion shows one
 toast with a Create rule action for 10 seconds. Match rules (`MatchRulesState`) previews a pattern
-before saving and drops a preview for a superseded draft. A category write invalidates Transactions,
-Planned and the shared pickers; a payee write resets the pickers, and a merge or unmerge also
-invalidates Transactions and Planned.
+before saving and drops a preview for a superseded draft. Category and payee writes reach the
+other screens and the shared pickers through `DataChanges`.
 
 ### Server-owned totals and unconverted flags
 
