@@ -55,7 +55,7 @@ exploitability in Vision.
 The codebase ships defense-in-depth that is documented and worth reading before reporting:
 
 - **Supply chain:** gitleaks (CI and pre-commit), Dependency Review, SHA-pinned workflow actions
-  and CodeQL for the workflows. CodeQL does not scan the Swift code.
+  and CodeQL, for the workflows on every change and for the Swift code weekly.
 - **No server:** the backend runs inside the app's process and listens on no port
   ([ADR-272](../docs/adr/272-swift-app-drops-bun.md)).
 - **Runtime:** input validation, an SSRF guard for outbound requests, and a separate in-memory

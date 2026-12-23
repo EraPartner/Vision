@@ -56,7 +56,9 @@ only the backend suite ran.
    `db/migrations/` stay: they are data the Swift app reads.
 4. **CI keeps its gates without Bun.** The change classifier, the commit-message check and the
    structure check are shell scripts, and the aggregate check stays `CI Complete`. The Bun lint,
-   type-check and test jobs are gone with the code they covered. CodeQL scans the workflows only.
+   type-check and test jobs are gone with the code they covered. CodeQL scans the workflows
+   on every change. The Swift app takes the place of the TypeScript there with a weekly scan
+   (`codeql-swift.yml`), because the traced macOS build is too slow for every pull request.
 5. **A release builds the Swift app.** `release.yml` runs `install-native.sh --package` and
    publishes `Vision-Native-<version>-arm64.dmg` and `.zip`. The installed Electron app updates
    itself from an asset named `Vision-*-arm64-mac.zip`. No such asset may be published again: it
@@ -89,7 +91,8 @@ The Swift app does not have the following. Nothing here was removed from the Swi
   matrix check, locale synchronization, the local AI evaluation and benchmark scripts, category
   outlier calibration, quote densification, index statistics, the Mac baseline measurements, the
   SQLite and TypeScript MCP servers, the edit-time agent hooks, and the interactive flow visualizer.
-- **CodeQL analysis of application code.** The TypeScript was scanned; the Swift code is not.
+- **CodeQL results on each pull request.** The TypeScript was scanned before a merge; the Swift code
+  is scanned weekly, after it.
 
 ## Bringing it back
 
