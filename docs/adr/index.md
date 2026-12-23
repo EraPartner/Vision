@@ -299,7 +299,7 @@ See [[docs/adr/template\|the ADR template]] for the format to use when creating 
 
 ### 2026-12-23 · Keeping the Swift code rules
 
-[[docs/adr/288-keeping-the-swift-code-rules|ADR-288]] extends the Swift lint to the app target and the tests, counts discarded errors and unused code, and guards the safety settings themselves.
+[[docs/adr/290-keeping-the-swift-code-rules|ADR-290]] extends the Swift lint to the app target and the tests, counts discarded errors and unused code, and guards the safety settings themselves.
 
 ### 2026-12-22 · Hidden balances and an app lock
 

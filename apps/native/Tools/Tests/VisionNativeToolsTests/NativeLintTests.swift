@@ -148,6 +148,7 @@ func ruleFiresAndLintAllowSuppressesIt(_ positive: Positive) {
 
 @Test func appRulesSkipTestsAndTestRulesSkipTheApp() {
     #expect(rulesFor("let a = values[key]!", tests) == [])
+    #expect(rulesFor("Button(title) { }.disabled(isBusy)", tests) == [], "a SwiftUI modifier")
     #expect(rulesFor("try await Task.sleep(for: .seconds(1))") == [])
 }
 

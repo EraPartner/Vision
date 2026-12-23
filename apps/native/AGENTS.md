@@ -1,7 +1,7 @@
 # Vision Swift app rules
 
 Rules for changing `apps/native`. The lint, the compiler and CI enforce most of them; this file says
-which, and lists what they cannot see. Reasons are in ADR-274 (language safety) and ADR-288 (how
+which, and lists what they cannot see. Reasons are in ADR-274 (language safety) and ADR-290 (how
 the rules are kept).
 
 ## Before you push

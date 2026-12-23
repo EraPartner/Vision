@@ -2455,7 +2455,7 @@ and the lint (`swift run --package-path apps/native/Tools vision-native-lint`); 
 share a basename.
 
 The lint also covers the app target, the tests and the tools, reports declarations that nothing uses,
-and checks that no target lost its safety settings (ADR-288). `apps/native/AGENTS.md` lists the rules.
+and checks that no target lost its safety settings (ADR-290). `apps/native/AGENTS.md` lists the rules.
 
 The Swift sources are hand-maintained (ADR-280), so no generated-artifact check covers them. Run
 `swift run --package-path apps/native/Tools vision-native-lint [--update-baseline]` locally; the

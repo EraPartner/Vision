@@ -56,7 +56,7 @@ executables in the separate package `apps/native/Tools`:
 
 | Command                                                                        | Purpose                                                                 |
 | ------------------------------------------------------------------------------ | ----------------------------------------------------------------------- |
-| `swift run --package-path apps/native/Tools vision-native-lint`                | Ban-list and ratchet lint of all Swift code (`--update-baseline`, ADR-288) |
+| `swift run --package-path apps/native/Tools vision-native-lint`                | Ban-list and ratchet lint of all Swift code (`--update-baseline`, ADR-290) |
 | `swift run --package-path apps/native/Tools vision-native-data copy-real`      | Copy Vision's data into Vision Native                                   |
 | `swift run --package-path apps/native/Tools vision-native-data demo-sync`      | Give Vision Demo and Vision Native Demo the same data                   |
 | `swift run --package-path apps/native/Tools vision-native-data compare`        | Compare two apps' databases read-only (names and row keys only)         |

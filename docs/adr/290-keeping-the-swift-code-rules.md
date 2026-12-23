@@ -1,5 +1,5 @@
 ---
-title: "ADR-288: Keeping the Swift code rules"
+title: "ADR-290: Keeping the Swift code rules"
 type: adr
 status: accepted
 date: 2026-12-23
@@ -8,7 +8,7 @@ description: The Swift lint covers the app target and the tests, counts discarde
 related_code: ["apps/native/AGENTS.md", "apps/native/Tools/Sources/VisionNativeTools/Lint/LintRules.swift", "apps/native/Tools/Sources/VisionNativeTools/Lint/DeadDeclarations.swift", "apps/native/Tools/Sources/VisionNativeTools/Lint/RepositoryChecks.swift", "apps/native/lint-baseline.txt"]
 ---
 
-# ADR-288 · Keeping the Swift code rules
+# ADR-290 · Keeping the Swift code rules
 
 ## Status
 
@@ -28,7 +28,7 @@ looked for what those rules do not reach, and compared them with the bugs of the
 - Of the `lint:allow` comments, 180 excused nothing.
 - The compiler reports unused locals, but no unused functions, properties or types.
 - A target could lose `safetySettings`, and two branches could take the same ADR number, without
-  any check failing. Both #583 and #584 took number 286.
+  any check failing. Two open pull requests, #583 and #584, both took number 286.
 - No file told a contributor or a coding agent what the Swift rules are.
 
 ## Decision

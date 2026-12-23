@@ -238,7 +238,7 @@ public let lintRules: [LintRule] = {
             "raw-lock", .ratchet, "NSLock / DispatchSemaphore (use Mutex, which the compiler checks)",
             needles: ["Lock", "lock", "Semaphore", "mutex"],
             #"\b(?:NSLock|NSRecursiveLock|NSCondition|DispatchSemaphore|os_unfair_lock|pthread_mutex_t)\s*\("#),
-        // A failure that nobody sees (ADR-288): the launch price refresh failed on every start for
+        // A failure that nobody sees (ADR-290): the launch price refresh failed on every start for
         // weeks behind `_ = try?`. Closing or deleting what is being thrown away is excepted.
         rule(
             "discarded-error", .ratchet,
@@ -247,7 +247,7 @@ public let lintRules: [LintRule] = {
         ) { code, _ in
             emptyCatch.test(code) || (discardedTry.test(code) && !cleanup.test(code))
         },
-        // Calendar days are Gregorian (ADR-264, ADR-288). The system calendar can be Buddhist or
+        // Calendar days are Gregorian (ADR-264, ADR-290). The system calendar can be Buddhist or
         // Japanese, and then `.year` is 2569 or 8.
         simple(
             "system-calendar", .strict, "Calendar.current for calendar days (use PlannedDates.local)",
@@ -266,7 +266,7 @@ public let lintRules: [LintRule] = {
         simple(
             "disabled-test", .strict, "a disabled, conditional or known-failing test", scope: .tests,
             needles: ["abled(", "withKnownIssue", "XCTSkip"],
-            #"\.disabled\(|\.enabled\(\s*if\b|\bwithKnownIssue\b|\bXCTSkip"#),
+            #"@(?:Test|Suite)\b.*\.(?:disabled\(|enabled\(\s*if\b)|\bwithKnownIssue\b|\bXCTSkip"#),
         simple(
             "test-sleep", .ratchet, "a fixed wait in a test (await the condition or inject the clock)", scope: .tests,
             needles: ["sleep"], #"\b(?:Task|Thread)\.sleep\b|\busleep\s*\("#),
