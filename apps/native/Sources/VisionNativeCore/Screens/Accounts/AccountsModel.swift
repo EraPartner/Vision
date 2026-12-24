@@ -628,10 +628,16 @@ public final class AccountsModel {
         isFetchingMoreLedger = true
         let version = ledgerVersion
         defer { if ledgerVersion == version { isFetchingMoreLedger = false } }
-        guard
-            let page = try? await service.ledger(accountId: id, offset: rows.count, limit: Self.ledgerPageSize),
-            ledgerVersion == version
-        else { return }
+        let page: AccountLedgerPage
+        do {
+            page = try await service.ledger(accountId: id, offset: rows.count, limit: Self.ledgerPageSize)
+        } catch {
+            if ledgerVersion == version, !(error is CancellationError) {
+                post(.error, "txPage.loadMoreFailed", detail: errorText(error))
+            }
+            return
+        }
+        guard ledgerVersion == version else { return }
         let existing = Set((ledger ?? []).map(\.id))
         let added = page.rows.filter { !existing.contains($0.id) }
         ledger = (ledger ?? []) + added

@@ -104,18 +104,18 @@ public final class PickerDataModel {
         self.tagsService = tags ?? service
     }
 
-    /// Loads every list once; a second caller awaits the first.
+    /// Loads every list once; a second caller awaits the first. When a list failed, the lists that
+    /// arrived are shown and the next call reads again.
     public func load() async {
         if isLoaded { return }
         if let loading {
             await loading.value
             return
         }
-        let task = Task { await fetchAll() }
+        let task = Task { isLoaded = await fetchAll() }
         loading = task
         await task.value
         loading = nil
-        isLoaded = true
     }
 
     /// Forgets the lists, so the next visit refetches them.
@@ -124,17 +124,26 @@ public final class PickerDataModel {
         searchedRecipients = [:]
     }
 
-    private func fetchAll() async {
+    /// Whether every list arrived.
+    private func fetchAll() async -> Bool {
         let service = service
         let tagsService = tagsService
-        async let accounts = service.accounts()
-        async let categories = service.categories()
-        async let tags = tagsService.tags()
-        async let recipients = service.recipients(search: nil, limit: Self.baseRecipientLimit)
-        self.accounts = (try? await accounts) ?? []
-        self.categories = (try? await categories) ?? []
-        self.tags = (try? await tags) ?? []
-        baseRecipients = (try? await recipients) ?? []
+        let log = DiagnosticLog.shared
+        async let accounts = log.attempt("picker accounts") { try await service.accounts() }
+        async let categories = log.attempt("picker categories") { try await service.categories() }
+        async let tags = log.attempt("picker tags") { try await tagsService.tags() }
+        async let recipients = log.attempt("picker recipients") {
+            try await service.recipients(search: nil, limit: Self.baseRecipientLimit)
+        }
+        let loadedAccounts = await accounts
+        let loadedCategories = await categories
+        let loadedTags = await tags
+        let loadedRecipients = await recipients
+        self.accounts = loadedAccounts ?? self.accounts
+        self.categories = loadedCategories ?? self.categories
+        self.tags = loadedTags ?? self.tags
+        baseRecipients = loadedRecipients ?? baseRecipients
+        return loadedAccounts != nil && loadedCategories != nil && loadedTags != nil && loadedRecipients != nil
     }
 
     // MARK: Recipients

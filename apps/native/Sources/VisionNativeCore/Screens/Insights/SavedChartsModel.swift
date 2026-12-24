@@ -60,17 +60,18 @@ public final class SavedChartsModel {
         revision = token
         isLoading = charts.isEmpty
         do {
+            let log = DiagnosticLog.shared
             async let charts = service.savedCharts()
-            async let recipients = service.customChartRecipients()
-            async let tags = service.customChartTags()
+            async let recipients = log.attempt("chart recipients") { try await service.customChartRecipients() }
+            async let tags = log.attempt("chart tags") { try await service.customChartTags() }
             let loaded = try await charts
-            let loadedRecipients = (try? await recipients) ?? []
-            let loadedTags = (try? await tags) ?? []
+            let loadedRecipients = await recipients
+            let loadedTags = await tags
             guard token == revision, !Task.isCancelled else { return }
             self.charts = loaded
             error = nil
-            self.recipients = loadedRecipients
-            self.tags = loadedTags
+            self.recipients = loadedRecipients ?? self.recipients
+            self.tags = loadedTags ?? self.tags
             // Charts over the same ids, dates and bucket share one answer.
             let pivots = SharedPivots()
             for chart in loaded {

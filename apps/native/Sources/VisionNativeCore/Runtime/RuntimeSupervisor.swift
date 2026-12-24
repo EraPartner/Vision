@@ -311,26 +311,33 @@ public actor RuntimeSupervisor: BackupSettingsStore {
 
     // MARK: - settings.json
 
-    /// `loadSettings`: a corrupt file is renamed to `settings.json.corrupt-<ms>`.
+    /// `loadSettings` for a caller that only reads: a file that cannot be read is logged and
+    /// answers empty.
     private func loadSettings(_ layout: RuntimeLayout) -> [String: JSONValue] {
-        guard let data = try? fileSystem.readIfPresent(layout.settings) else { return [:] }
-        guard let parsed = try? JSONValue.parse(data) else {
-            let corrupt = "\(layout.settings).corrupt-\(epochMilliseconds(dependencies.clock.now()))"
-            do {
-                try fileSystem.move(layout.settings, corrupt)
-                logger.log("warn", "[settings] Corrupt settings.json renamed to \(corrupt)")
-            } catch {
-                logger.log("error", "[settings] Corrupt settings.json could not be renamed: \(error)")
-            }
+        do {
+            return try readSettings(layout)
+        } catch {
+            logger.log("error", "[settings] settings.json could not be read: \(error)")
             return [:]
         }
-        return parsed.objectValue ?? [:]
+    }
+
+    /// `settings.json`; a corrupt file is renamed to `settings.json.corrupt-<ms>`. Throws when
+    /// the file is there but cannot be read or moved away, so a read-modify-write never
+    /// replaces settings it did not see.
+    private func readSettings(_ layout: RuntimeLayout) throws -> [String: JSONValue] {
+        guard let data = try fileSystem.readIfPresent(layout.settings) else { return [:] }
+        if let parsed = try? JSONValue.parse(data) { return parsed.objectValue ?? [:] }
+        let corrupt = "\(layout.settings).corrupt-\(epochMilliseconds(dependencies.clock.now()))"
+        try fileSystem.move(layout.settings, corrupt)
+        logger.log("warn", "[settings] Corrupt settings.json renamed to \(corrupt)")
+        return [:]
     }
 
     private func persistAppPort(_ port: Int, _ layout: RuntimeLayout) {
-        var settings = loadSettings(layout)
-        settings["appPort"] = .int(port)
         do {
+            var settings = try readSettings(layout)
+            settings["appPort"] = .int(port)
             try fileSystem.writeFile(layout.settings, try JSONValue.object(settings).serialized(), mode: 0o600)
         } catch {
             logger.log("warn", "[port] failed to persist appPort: \(error)")
@@ -362,7 +369,7 @@ public actor RuntimeSupervisor: BackupSettingsStore {
     public func updateSettings(_ update: @Sendable (inout [String: JSONValue]) -> Void) throws {
         let layout = try settingsLayout()
         try fileSystem.createDirectory(layout.userDataDirectory, mode: 0o700)
-        var settings = loadSettings(layout)
+        var settings = try readSettings(layout)
         update(&settings)
         try fileSystem.writeFile(layout.settings, try JSONValue.object(settings).serialized(), mode: 0o600)
     }

@@ -3665,6 +3665,7 @@
  "settings.backup.description": "Maak automatisch een back-up van je gegevens naar een map, bijvoorbeeld een die met iCloud of een NAS synchroniseert.",
  "settings.backup.directory": "Back-upmap",
  "settings.backup.directoryHint": "Kies een map waar back-upbestanden worden opgeslagen, bijvoorbeeld in iCloud Drive of op een NAS.",
+ "settings.backup.displayStateFailed": "De back-up bevat je weergave-instellingen niet",
  "settings.backup.electronOnly": "Back-ups zijn alleen beschikbaar in de desktop-app.",
  "settings.backup.failed": "Kon geen back-up maken",
  "settings.backup.formatNote": "Back-ups zijn .visionbak-bestanden met je gegevens, bijlagen en voorkeuren. Versleutelde back-ups eindigen op .visionbak.enc.",

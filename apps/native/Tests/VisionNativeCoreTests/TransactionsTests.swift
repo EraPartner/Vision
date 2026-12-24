@@ -208,11 +208,14 @@ actor FakeTransactionsService: TransactionsService, TransactionAttachmentsServic
     }
 
     func downloadAttachment(id: AttachmentID) async throws -> Data {
+        if attachmentDownloadsFail { throw APIError.network("offline") }
         attachmentDownloads.append(id)
         return Data("%PDF-1.7".utf8)
     }
 
     private(set) var attachmentDownloads: [AttachmentID] = []
+    private var attachmentDownloadsFail = false
+    func failAttachmentDownloads(_ on: Bool) { attachmentDownloadsFail = on }
 
     func deleteAttachment(id: AttachmentID) async throws {
         attachmentDeletes.append(id)
@@ -880,6 +883,19 @@ extension TransactionPatch {
         #expect(await service.created.isEmpty)
     }
 
+    /// Existing splits that could not be read are not "not split yet": Split waits for a retry.
+    @Test func aSplitWaitsUntilTheExistingSplitsAreRead() async throws {
+        let service = FakeSplitsService()
+        await service.fail(true)
+        let form = SplitDialogModel(row: TransactionRow(TxFixture.wire(id: 1, amount: -10)), service: service)
+        form.setRecipient(form.entries[0].id, to: 1)
+        await form.load()
+        #expect(form.existingFailed && form.isLoadingExisting && !form.canSubmit(format: .eu))
+        await service.fail(false)
+        await form.load()
+        #expect(!form.existingFailed && !form.isLoadingExisting && form.canSubmit(format: .eu))
+    }
+
     @Test func splitPreviewMatchesSubmittedCentsAcrossEmptyCardsAndModes() throws {
         let form = SplitDialogModel(row: TransactionRow(TxFixture.wire(id: 1, amount: -10)), service: FakeSplitsService())
         form.addEntry()
@@ -1129,6 +1145,12 @@ extension TransactionPatch {
         #expect(await service.uploads == ["photo.png"])
         #expect(attachments.items?.count == 2)
         let receipt = try #require(attachments.items?.first)
+        await service.failAttachmentDownloads(true)
+        await attachments.preview(receipt)
+        model.reportAttachmentDownloadFailure()
+        #expect(model.notice?.key == "txPage.downloadAttachmentError")
+        #expect(attachments.previewURL == nil && attachments.downloadError == nil)
+        await service.failAttachmentDownloads(false)
         await attachments.preview(receipt)
         let url = try #require(attachments.previewURL)
         #expect(url.lastPathComponent == "receipt.pdf")

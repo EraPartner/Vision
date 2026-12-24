@@ -6,14 +6,18 @@ import Testing
 
 actor FakeBackupSettings: BackupSettingsStore {
     private var values: [String: JSONValue]
+    private var writesFail = false
 
     init(_ values: [String: JSONValue] = [:]) {
         self.values = values
     }
 
+    func failWrites(_ on: Bool) { writesFail = on }
+
     func currentSettings() async -> [String: JSONValue] { values }
 
     func updateSettings(_ update: @Sendable (inout [String: JSONValue]) -> Void) async throws {
+        if writesFail { throw FileSystemError.failed("settings.json", "unreadable") }
         update(&values)
     }
 }
@@ -246,6 +250,19 @@ private struct ServiceFixture {
         #expect(await reopened.verifyLastBackup(directory: destination).verification == .changed)
         try FileManager.default.removeItem(atPath: path)
         #expect(await reopened.verifyLastBackup(directory: destination).verification == .unavailable)
+    }
+
+    /// Without the device id nobody knows whether a passphrase is stored: nothing is encrypted
+    /// with it, cleared from it or written without it.
+    @Test func anUnknownDeviceIdNeverMeansNoPassphrase() async throws {
+        let fixture = try ServiceFixture(storedPassphrase: "synthetic secret")
+        defer { fixture.remove() }
+        await fixture.settings.failWrites(true)
+        await #expect(throws: FileSystemError.self) { try await fixture.service.encryptingPassphrase() }
+        #expect(await !fixture.service.setPassphrase("").success)
+        #expect(fixture.store.contains())
+        await fixture.settings.failWrites(false)
+        #expect(try await fixture.service.encryptingPassphrase() == "synthetic secret")
     }
 
     @Test func writesAPlainBundleWithAWarningWithoutAPassphrase() async throws {

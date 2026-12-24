@@ -564,10 +564,11 @@ enum AnalysisMonitorChecks {
     /// their benchmark charts can be fetched outside the database session (Astra audit-102 #51).
     static func financialPlans(_ session: BackendSession, monitorIds: [String]) -> [WireObject?] {
         monitorIds.map { id in
-            guard let row = try? session.row(
-                "SELECT saved_analysis_id FROM analysis_monitors WHERE id = ?", [.text(id)]),
-                let savedAnalysisId = try? row.optionalText("saved_analysis_id")
-            else { return nil }
+            let savedAnalysisId = DiagnosticLog.shared.attempt("monitor benchmark") {
+                try session.row("SELECT saved_analysis_id FROM analysis_monitors WHERE id = ?", [.text(id)])?
+                    .optionalText("saved_analysis_id")
+            } ?? nil
+            guard let savedAnalysisId else { return nil }
             return SavedAnalysisRuns.financialPlan(session, id: savedAnalysisId)
         }
     }

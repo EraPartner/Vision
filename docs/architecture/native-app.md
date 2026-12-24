@@ -3,7 +3,7 @@ title: Vision Native App Architecture
 type: architecture-doc
 status: active
 date: 2026-12-24
-updated: 2026-12-23
+updated: 2026-12-24
 tags:
   [
     architecture,

@@ -367,24 +367,27 @@ public final class TransactionAttachmentsModel {
     }
 
     /// The file name or thumbnail: Quick Look over a copy in the temporary folder (the web
-    /// opens the download URL in a new tab).
+    /// opens the download URL in a new tab). A failure is reported through `downloadError`.
     public func preview(_ attachment: OpenAPI.Attachment) async {
         if let copy = previewCopies[attachment.id], copy.isUnchanged {
             previewURL = copy.url
             return
         }
-        guard let data = try? await service.downloadAttachment(id: attachment.id) else { return }
         let folder = FileManager.default.temporaryDirectory
             .appendingPathComponent("VisionAttachments", isDirectory: true)
             .appendingPathComponent(attachment.id.rawValue, isDirectory: true)
         do {
+            let data = try await service.downloadAttachment(id: attachment.id)
             try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
             let file = folder.appendingPathComponent(Self.safeName(attachment.filename))
             try data.write(to: file, options: .atomic)
             previewCopies[attachment.id] = PreviewCopy(file)
             previewURL = file
+        } catch is CancellationError {
+            return
         } catch {
             previewURL = nil
+            downloadError = APIError.wrapping(error)
         }
     }
 

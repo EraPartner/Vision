@@ -106,6 +106,7 @@ struct NativeSettingsBackupTests {
         host.captureFails = true
         await model.runBackup()
         #expect(host.backupCalls.last?.state == nil)
+        #expect(model.notices.contains { $0.key == "settings.backup.displayStateFailed" })
         #expect(!model.backupRunning)
     }
     @Test func encryptionStatusPrecedenceAndRawPassphraseSaveClearAndReminderMatchSource() async throws {

@@ -580,12 +580,19 @@ public final class RecipientsModel {
         rules = nil
     }
 
-    /// `useRecipientPatterns`: the dialog's list (a failed load shows the empty state).
-    func reloadRules() async {
+    /// `useRecipientPatterns`: the dialog's list ; a failed load keeps the rules shown before and offers a
+    /// retry.
+    public func reloadRules() async {
         guard let state = rules else { return }
-        let loaded = (try? await service.matchRules(recipientId: state.recipientId)) ?? []
-        guard isCurrent(state) else { return }
-        rules?.patterns = loaded
+        rules?.loadFailed = false
+        do {
+            let loaded = try await service.matchRules(recipientId: state.recipientId)
+            guard isCurrent(state) else { return }
+            rules?.patterns = loaded
+        } catch {
+            guard isCurrent(state) else { return }
+            rules?.loadFailed = true
+        }
     }
 
     /// Add pattern: an empty form.

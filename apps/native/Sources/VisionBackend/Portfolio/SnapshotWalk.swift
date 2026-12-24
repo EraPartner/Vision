@@ -9,7 +9,7 @@ extension SnapshotBuilder {
     static func computeDailySnapshots(
         _ targetCurrency: String, _ session: BackendSession  // lint:allow raw-currency the target currency the walk converts to, from the service's parameter
     ) throws -> [Row] {
-        guard let firstDateYmd = firstDataDate(session) else { return [] }
+        guard let firstDateYmd = try firstDataDate(session) else { return [] }
 
         // The walk and the queries both end on the app-zone calendar day (ADR-009).
         let todayYmd = session.today()

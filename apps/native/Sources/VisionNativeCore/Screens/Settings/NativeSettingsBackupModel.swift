@@ -190,7 +190,14 @@ import Observation
         backupRunning = true
         defer { backupRunning = false }
         do {
-            let snapshot = try? await service.captureFrontendState()
+            // A backup without the display settings still holds every record, so it runs and says so.
+            let snapshot: String?
+            do {
+                snapshot = try await service.captureFrontendState()
+            } catch {
+                snapshot = nil
+                enqueue("settings.backup.displayStateFailed", kind: .error, detail: error.localizedDescription)
+            }
             guard let result = try await service.runBackup(directory: directory, frontendStateJSON: snapshot) else {
                 return
             }

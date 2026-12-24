@@ -282,8 +282,8 @@ enum PricesArea {
             results[$0.id] == nil && $0.providerOrManual != "manual"
         }.map { $0.id }
         if !fallbackIDs.isEmpty {
-            let latest = try? await database.run { session in
-                try latestStoredPoints(session, fallbackIDs)
+            let latest = await DiagnosticLog.shared.attempt("stored prices") {
+                try await database.run { session in try latestStoredPoints(session, fallbackIDs) }
             }
             for id in fallbackIDs {
                 if let entry = latest?[id], let price = entry.price, PriceHistory.isValid(price) {
@@ -445,9 +445,10 @@ enum PricesArea {
             var price = usdPrice
             if config.needsUsdToEur && currency != "USD" {
                 // `loadLatestRatesToEur()` at the moment of conversion, as the TypeScript reads it.
-                let rates = (try? await database.run { session in
-                    try AccountsArea.latestRatesToEur(session)
-                }) ?? [:]
+                let rates =
+                    await DiagnosticLog.shared.attempt("metal price rates") {
+                        try await database.run { session in try AccountsArea.latestRatesToEur(session) }
+                    } ?? [:]
                 // The quote itself converts; without a stored rate it is skipped, never stored 1:1.
                 guard let converted = latestConvert(usdPrice, "USD", currency, rates) else {
                     return (investment.id, nil, nil)

@@ -12,6 +12,7 @@ actor FakeRecipientsService: RecipientsService {
     /// Pages from these offsets fail (the load-more alert).
     var failingOffsets: Set<Int> = []
     var writeFailure: APIError?
+    var rulesFailure: APIError?
     var createdNew = true
     var mergeResult = PayeeMergeResult(primary: .init(id: 1, name: "KBC"), mergedIds: [2, 3])
     var rules: [OpenAPI.RecipientPattern] = []
@@ -34,6 +35,7 @@ actor FakeRecipientsService: RecipientsService {
     func set(createdNew: Bool) { self.createdNew = createdNew }
     func set(mergeResult: PayeeMergeResult) { self.mergeResult = mergeResult }
     func set(rules: [OpenAPI.RecipientPattern]) { self.rules = rules }
+    func set(rulesFailure: APIError?) { self.rulesFailure = rulesFailure }
     func holdNextPreview(_ gate: CallGate) { previewGate = gate }
     func holdNextRuleWrite(_ gate: CallGate) { ruleWriteGate = gate }
     func holdNextRules(_ gate: CallGate) { rulesGate = gate }
@@ -78,6 +80,7 @@ actor FakeRecipientsService: RecipientsService {
 
     func matchRules(recipientId: RecipientID) async throws -> [OpenAPI.RecipientPattern] {
         log.append("rules \(recipientId)")
+        if let rulesFailure { throw rulesFailure }
         let answer = rules
         if let gate = rulesGate {
             rulesGate = nil
@@ -588,6 +591,23 @@ enum RecipientsFixture {
         #expect(model.merge.hasSelection)
         guardHook.discard()
         #expect(!model.merge.hasSelection)
+    }
+
+    /// Rules that could not be read are not "no rules yet".
+    @Test func matchRulesThatFailToLoadOfferARetry() async throws {
+        let service = FakeRecipientsService(payees: RecipientsFixture.payees())
+        await service.set(rules: [RecipientsFixture.rule(10, "KBC ")])
+        await service.set(rulesFailure: .network("offline"))
+        let (model, shell) = try await RecipientsFixture.opened(service)
+        defer { withExtendedLifetime(shell) {} }
+        await model.openRules(try #require(model.rows?.first))
+        #expect(model.rules?.loadFailed == true && model.rules?.showsEmpty == false)
+        await service.set(rulesFailure: nil)
+        await model.reloadRules()
+        #expect(model.rules?.loadFailed == false && model.rules?.patterns?.count == 1)
+        await service.set(rulesFailure: .network("offline"))
+        await model.reloadRules()
+        #expect(model.rules?.loadFailed == true && model.rules?.patterns?.count == 1)
     }
 
     @Test func matchRulesPreviewSaveToggleAndDelete() async throws {

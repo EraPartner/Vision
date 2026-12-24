@@ -37,7 +37,7 @@ extension SnapshotBuilder {
             let snapshots = try computeDailySnapshots(targetCurrency, session)
             guard let first = snapshots.first?.snapshotDate, let last = snapshots.last?.snapshotDate else { return [] }
 
-            let includeFxNeutral = hasFxNeutralColumn(session)
+            let includeFxNeutral = try hasFxNeutralColumn(session)
             let columns = decimalColumns.filter { includeFxNeutral || $0.name != "value_fx_neutral" }
             let names = columns.map(\.name).joined(separator: ", ")
 
@@ -97,12 +97,12 @@ extension SnapshotBuilder {
 
     /// `hasFxNeutralColumn`: migrations are user-applied, so the writer degrades gracefully
     /// on databases that haven't run 0039 yet — the FX-neutral series is not persisted.
-    static func hasFxNeutralColumn(_ session: BackendSession) -> Bool {
-        ((try? session.rows(
+    static func hasFxNeutralColumn(_ session: BackendSession) throws -> Bool {
+        try session.row(
             """
             SELECT 1 FROM pragma_table_info('portfolio_performance_snapshots') \
             WHERE name = 'value_fx_neutral' LIMIT 1
-            """)) ?? []).isEmpty == false
+            """) != nil
     }
 
     // MARK: - The spike sanitiser (`sanitizeSnapshotSpikes`)
@@ -216,19 +216,16 @@ extension SnapshotBuilder {
 
     /// `getFirstDataDate`: the earliest of the first transaction date and the active
     /// investments' created_at day, or nil over an empty database.
-    static func firstDataDate(_ session: BackendSession) -> String? {
-        guard
-            let row = try? session.row(
-                """
-                SELECT MIN(first_date) AS "first_data_date::date" FROM (
-                  SELECT MIN(date) AS first_date FROM portfolio_transactions
-                  UNION ALL
-                  SELECT MIN(COALESCE(ts_date(created_at), today())) AS first_date
-                  FROM investments WHERE is_active = 1
-                ) seed
-                """)
-        else { return nil }
-        return try? row.text("first_data_date::date")
+    static func firstDataDate(_ session: BackendSession) throws -> String? {
+        try session.row(
+            """
+            SELECT MIN(first_date) AS "first_data_date::date" FROM (
+              SELECT MIN(date) AS first_date FROM portfolio_transactions
+              UNION ALL
+              SELECT MIN(COALESCE(ts_date(created_at), today())) AS first_date
+              FROM investments WHERE is_active = 1
+            ) seed
+            """)?.optionalText("first_data_date::date")
     }
 
     /// The three-way UNION of `getRowsForPortfolioMath` (`sellsLastWithinDay: true`), its

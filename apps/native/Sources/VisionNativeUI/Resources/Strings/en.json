@@ -3665,6 +3665,7 @@
  "settings.backup.description": "Back up your data automatically to a folder, for example one synced to iCloud or a NAS.",
  "settings.backup.directory": "Backup folder",
  "settings.backup.directoryHint": "Choose a folder where backup files will be written, for example inside iCloud Drive or on a NAS.",
+ "settings.backup.displayStateFailed": "The backup doesn't include your display settings",
  "settings.backup.electronOnly": "Backups are only available in the desktop app.",
  "settings.backup.failed": "Couldn't back up",
  "settings.backup.formatNote": "Backups are .visionbak files with your data, attachments and preferences. Encrypted backups end in .visionbak.enc.",

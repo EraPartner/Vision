@@ -201,7 +201,9 @@ public final class ResearchWatchlistAddModel {
         error = nil
         // The initial price is saved in the target's currency (Astra report 11 #9).
         if let current = quote?.price, current > 0, !current.isNaN, let code = CurrencyCode(rawValue: draft.currency) {
-            let rates = (try? await service.researchRatesToEur()) ?? [.eur: 1]
+            let rates = 
+                await DiagnosticLog.shared.attempt("watchlist price rates") { try await service.researchRatesToEur() }
+                ?? [.eur: 1]
             if let converted = ResearchMoney.converted(current, unit: quote?.currency, to: code, rates: rates) {
                 body["added_price"] = .number(converted)
             }

@@ -586,11 +586,16 @@ struct TransactionAttachmentsPanel: View {
         }
     }
 
+    private func preview(_ item: OpenAPI.Attachment) async {
+        await attachments.preview(item)
+        model.reportAttachmentDownloadFailure()
+    }
+
     private func attachmentRow(_ item: OpenAPI.Attachment) -> some View {
         HStack(spacing: 8) {
             if TransactionAttachmentsModel.isImage(item) {
                 Button {
-                    Task { await attachments.preview(item) }
+                    Task { await preview(item) }
                 } label: {
                     thumbnail(item)
                 }
@@ -604,7 +609,7 @@ struct TransactionAttachmentsPanel: View {
             }
             VStack(alignment: .leading, spacing: 2) {
                 Button(item.filename) {
-                    Task { await attachments.preview(item) }
+                    Task { await preview(item) }
                 }
                 .buttonStyle(.visionLink)
                 .lineLimit(1)

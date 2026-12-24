@@ -3696,6 +3696,7 @@ public enum NativeTextKey: String, Sendable, Hashable {
     case settingsBackupDescription = "settings.backup.description"
     case settingsBackupDirectory = "settings.backup.directory"
     case settingsBackupDirectoryHint = "settings.backup.directoryHint"
+    case settingsBackupDisplayStateFailed = "settings.backup.displayStateFailed"
     case settingsBackupElectronOnly = "settings.backup.electronOnly"
     case settingsBackupFailed = "settings.backup.failed"
     case settingsBackupFormatNote = "settings.backup.formatNote"
