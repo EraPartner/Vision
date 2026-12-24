@@ -1477,7 +1477,8 @@ tuner of ADR-248 (the 4k/8k/16k/32k buckets, the RAM-share ceiling with the weig
 f16 KV-cache bytes from `/api/show`, the loaded window that never steps down, the 10m/2m
 residency with the quarter-of-RAM unload), and the Apple Foundation wrapper of ADR-246 (the
 helper that speaks the Ollama chat format over stdin/stdout, with the 4,096-token trimming of
-`fitForAppleModel`). `getAiStatus` answers the normalized health probe (never throwing),
+`fitForAppleModel`, and one model session per chat, see
+[[docs/adr/291-one-apple-model-session-per-chat|ADR-291]]). `getAiStatus` answers the normalized health probe (never throwing),
 `getAiModels` the installed models, and `warm`/`release` the best-effort residency hints that
 answer 204 whatever happens — registered before the enabled check, so a disabled chat is a
 no-op. `getAiModelFit` reports the machine's total memory, which no corpus can pin across
