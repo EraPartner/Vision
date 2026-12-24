@@ -4,7 +4,7 @@ type: adr
 status: accepted
 date: 2026-12-23
 tags: [adr, architecture, deprecation, electron, swift, ci-cd, release, archive, adr-272, adr-280]
-description: "Accepted on 2026-12-23. The Electron app, the React frontend, the Express backend, the shared TypeScript packages and the Bun tooling leave the working tree, CI and the release workflow. Git history keeps them; the last main commit that holds them is b8b3a7d. Lists what existed only there and how to bring it back. Carries out the later-removal clause of ADR-272 decision 7."
+description: "Accepted on 2026-12-23. The Electron app, the React frontend, the Express backend, the shared TypeScript packages and the Bun tooling leave the working tree, CI and the release workflow. Git history keeps them; the last main commit that holds them is da7f14e. Lists what existed only there and how to bring it back. Carries out the later-removal clause of ADR-272 decision 7."
 aliases: [adr-287, archive javascript, retire typescript, retire electron]
 related_code:
   [
@@ -47,7 +47,7 @@ only the backend suite ran.
    edit-time agent hooks and MCP servers, and `docs/flow-visualizer.html` are deleted.
    `scripts/check-repository.sh` refuses a tracked JavaScript or TypeScript file.
 2. **Git history is the archive.** No archive folder, branch or second repository. The last commit
-   on `main` that holds everything is `b8b3a7d43be04357c694ff1b643d4cd550f7c218`. The signed tag
+   on `main` that holds everything is `da7f14eec78ef203a9c31d7cfa32396333ad7ebc`. The signed tag
    `archive/javascript` names it once the owner has pushed it.
 3. **The Swift app owns what it used.** The Apple AI helper moved to `apps/native/AppleAI/`, the
    golden vectors to `apps/native/parity/sql/`, the version is `MARKETING_VERSION` in
@@ -99,7 +99,7 @@ The Swift app does not have the following. Nothing here was removed from the Swi
 To read or run the archived app beside the current tree:
 
 ```bash
-git worktree add ../vision-javascript b8b3a7d43be04357c694ff1b643d4cd550f7c218
+git worktree add ../vision-javascript da7f14eec78ef203a9c31d7cfa32396333ad7ebc
 cd ../vision-javascript
 bun install --frozen-lockfile
 ```
@@ -111,7 +111,7 @@ suites and the Electron packaging were not run again.
 To put a part back into `main`, restore its paths and relax the rule that keeps them out:
 
 ```bash
-git checkout b8b3a7d43be04357c694ff1b643d4cd550f7c218 -- apps/node-backend packages package.json bun.lock
+git checkout da7f14eec78ef203a9c31d7cfa32396333ad7ebc -- apps/node-backend packages package.json bun.lock
 ```
 
 Reverting the commit that removed the code restores everything, with conflicts where later work
