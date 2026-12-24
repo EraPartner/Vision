@@ -259,8 +259,19 @@ actor StaticDatabaseService: DatabaseAdminService {
     {
         OpenAPI.DbEditorMutationResult(
             dryRun: dryRun, count: changes.count,
-            statements: changes.map { OpenAPI.DbEditorStatement(op: $0.op.rawValue, preview: "\($0.op.rawValue.uppercased()) …") },
+            statements: changes.map { change in
+                let op = Self.operation(of: change)
+                return OpenAPI.DbEditorStatement(op: op, preview: "\(op.uppercased()) …")
+            },
             applied: dryRun ? nil : changes.count)
+    }
+
+    private static func operation(of change: TableChange) -> String {
+        switch change {
+        case .insert: "insert"
+        case .update: "update"
+        case .delete: "delete"
+        }
     }
 }
 
