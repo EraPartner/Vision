@@ -17,7 +17,7 @@ public struct BackendExchangeRatesService: ExchangeRatesService, Sendable {
     /// The stored rates (`dbOnly: true`): the screens never ask a read to warm the cache.
     public func exchangeRates() async throws -> OpenAPI.ExchangeRates {
         try await call { session in
-            try ExchangeRatesArea.list(session).body.envelopeValue.decode(OpenAPI.ExchangeRates.self)
+            try ExchangeRatesArea.list(session).screenValue()
         }
     }
 

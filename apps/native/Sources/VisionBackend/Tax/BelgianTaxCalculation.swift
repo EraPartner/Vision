@@ -1,7 +1,70 @@
 import Foundation
+import VisionNativeCore
 
-/// The flat calculation the screens and reports read (`BelgianTaxCalculation`), as its JSON.
-enum BelgianTaxCalculation {
+/// The flat calculation the screens and reports read (`BelgianTaxCalculation`).
+struct BelgianTaxCalculation: Sendable {
+    /// One line of the calculation's breakdown.
+    struct Row: Sendable {
+        let label: String
+        let amount: Double
+        let rate: Double?
+        let bracket: String?
+        let bracketNumber: Int?
+
+        func screenValue() throws -> OpenAPI.BelgianTaxCalculation.BreakdownItem {
+            .init(
+                label: label, amount: try ScreenValue.decimal(amount), rate: try ScreenValue.decimal(ifPresent: rate),
+                bracket: bracket, bracketNumber: bracketNumber.map { Decimal($0) })
+        }
+
+        var jsonValue: WireValue {
+            TaxJSON.object([
+                ("label", .string(label)), ("bracketNumber", bracketNumber.map(WireValue.int)),
+                ("amount", TaxJSON.number(amount)), ("rate", rate.map(TaxJSON.number)),
+                ("bracket", bracket.map(WireValue.string)),
+            ])
+        }
+    }
+
+    let grossIncome: Double
+    let spouseProfessionalIncome: Double
+    let householdGrossIncome: Double
+    let employeeSocialSecurity: Double
+    let specialSocialSecurityContribution: Double
+    let personalExemptionAmount: Double
+    let netIncomeAfterSS: Double
+    let professionalExpenses: Double
+    let otherDeductionsTotal: Double
+    let taxableIncome: Double
+    let federalPITBracket1: Double
+    let federalPITBracket2: Double
+    let federalPITBracket3: Double
+    let federalPITBracket4: Double
+    let federalPITBeforeExemption: Double
+    let personalExemptionBenefit: Double
+    let federalTaxCredits: Double
+    let ownHomeCredit: Double
+    let taxReductions: Double
+    let pensionReduction: Double
+    let federalPITAfterReductions: Double
+    let communalSurcharge: Double
+    let totalPIT: Double
+    let totalTaxBurden: Double
+    let effectiveRate: Double
+    let marginalRate: Double
+    let netTakeHome: Double
+    let monthlyTaxReserve: Double
+    let propertyTaxEstimate: Double
+    let dividendWhtReclaim: Double
+    let savingsInterestTax: Double
+    let maritalQuotientTransfer: Double
+    let maritalQuotientBenefit: Double
+    let serviceVoucherCredit: Double
+    let mortgageInterestPaid: Double
+    let unionDues: Double
+    let ownHomeCreditRegime: MortgageCreditRegime
+    let breakdown: [Row]
+
     private static func isIncomeLine(_ partner: PartnerTaxResult) -> Bool {
         partner.partnerID == .a || partner.activities.contains { $0.kind != .netProfessionalAmount }
             || partner.otherTaxableIncome > 0 || partner.alimonyDeduction > 0
@@ -9,11 +72,8 @@ enum BelgianTaxCalculation {
 
     private static func row(
         _ label: String, _ amount: Double, rate: Double? = nil, bracket: String? = nil, bracketNumber: Int? = nil
-    ) -> WireValue {
-        TaxJSON.object([
-            ("label", .string(label)), ("bracketNumber", bracketNumber.map(WireValue.int)),
-            ("amount", TaxJSON.number(amount)), ("rate", rate.map(TaxJSON.number)), ("bracket", bracket.map(WireValue.string)),
-        ])
+    ) -> Row {
+        Row(label: label, amount: amount, rate: rate, bracket: bracket, bracketNumber: bracketNumber)
     }
 
     /// The calculation's `totalPIT` alone: federal tax after reductions and the communal surcharge.
@@ -22,16 +82,15 @@ enum BelgianTaxCalculation {
     }
 
     /// `toBelgianTaxCalculation(result, household)`.
-    static func json(_ result: HouseholdTaxResult, _ household: TaxHousehold) -> WireValue {
-        let number = TaxJSON.number
+    init(_ result: HouseholdTaxResult, _ household: TaxHousehold) {
         let text = NumberText.text
         let table = BelgianTaxTable.table(for: result.incomeYear)
         let all = result.partners
-        let lines = all.filter(isIncomeLine)
+        let lines = all.filter(Self.isIncomeLine)
         var gross = 0.0
         for partner in lines { gross += partner.grossIncome + partner.otherTaxableIncome }
         var spouseIncome = 0.0
-        for partner in all where !isIncomeLine(partner) {
+        for partner in all where !Self.isIncomeLine(partner) {
             spouseIncome += TaxMath.sum(partner.activities, \.netProfessionalIncome) + partner.otherTaxableIncome
         }
         // Net professional amounts of a partner on an income line count toward household income
@@ -87,75 +146,171 @@ enum BelgianTaxCalculation {
         }
 
         // `buildCalculationBreakdown`
-        var breakdown: [WireValue] = [row("Gross Income", gross)]
-        if spouseIncome > 0 { breakdown.append(row("Spouse professional income", spouseIncome)) }
-        if lineNetAmounts > 0 { breakdown.append(row("Net professional amount", lineNetAmounts)) }
-        breakdown.append(row("Employee Social Security", -employeeSS, rate: table.employeeSSRate * 100))
-        breakdown.append(row("Net after Social Security", netAfterSS))
-        breakdown.append(row("Professional Expenses Deduction", -expenses))
+        var breakdown: [Row] = [Self.row("Gross Income", gross)]
+        if spouseIncome > 0 { breakdown.append(Self.row("Spouse professional income", spouseIncome)) }
+        if lineNetAmounts > 0 { breakdown.append(Self.row("Net professional amount", lineNetAmounts)) }
+        breakdown.append(Self.row("Employee Social Security", -employeeSS, rate: table.employeeSSRate * 100))
+        breakdown.append(Self.row("Net after Social Security", netAfterSS))
+        breakdown.append(Self.row("Professional Expenses Deduction", -expenses))
         if household.partners.contains(where: { TaxMath.isNonZero($0.alimonyPaid) }) {
             let percent = text(NumberText.round(table.alimonyDeductibleFraction * 100))
-            breakdown.append(row("Alimony paid (\(percent)% deductible)", -otherDeductions))
+            breakdown.append(Self.row("Alimony paid (\(percent)% deductible)", -otherDeductions))
         }
         if unionDues > 0 {
-            breakdown.append(row("Union dues (within actual professional expenses)", -unionDues))
+            breakdown.append(Self.row("Union dues (within actual professional expenses)", -unionDues))
         }
-        breakdown.append(row("Taxable Income", taxableIncome))
+        breakdown.append(Self.row("Taxable Income", taxableIncome))
         for (index, bracket) in table.brackets.enumerated() {
             let amount = index < 4 ? bracketTax.bands[index] : .nan
             if amount <= 0 { continue }
             let isTop = index == table.brackets.count - 1
             breakdown.append(
-                row(
+                Self.row(
                     "Bracket \(index + 1) (\(text(bracket.rate * 100))%)", -amount, rate: bracket.rate * 100,
                     bracket: isTop ? "€\(text(bracket.from))+" : "€\(text(bracket.from)) – €\(text(bracket.to))",
                     bracketNumber: index + 1))
         }
-        if quotientTransfer > 0 { breakdown.append(row("Marital quotient transferred to spouse", -quotientTransfer)) }
-        if quotientBenefit > 0 { breakdown.append(row("Marital quotient tax saving", -quotientBenefit)) }
-        if exemptionBenefit > 0 { breakdown.append(row("Personal exemption benefit", -exemptionBenefit)) }
-        if credits.pension > 0 { breakdown.append(row("Pension reduction (arts 147-153)", -credits.pension)) }
+        if quotientTransfer > 0 { breakdown.append(Self.row("Marital quotient transferred to spouse", -quotientTransfer)) }
+        if quotientBenefit > 0 { breakdown.append(Self.row("Marital quotient tax saving", -quotientBenefit)) }
+        if exemptionBenefit > 0 { breakdown.append(Self.row("Personal exemption benefit", -exemptionBenefit)) }
+        if credits.pension > 0 { breakdown.append(Self.row("Pension reduction (arts 147-153)", -credits.pension)) }
         if credits.serviceVouchers > 0 {
-            breakdown.append(row("Service-voucher credit (dienstencheques)", -credits.serviceVouchers))
+            breakdown.append(Self.row("Service-voucher credit (dienstencheques)", -credits.serviceVouchers))
         }
-        if credits.otherReductions > 0 { breakdown.append(row("Other tax reductions", -credits.otherReductions)) }
-        if credits.ownHome > 0 { breakdown.append(row("Own-home credit", -credits.ownHome)) }
-        breakdown.append(row("Federal PIT (before exemption)", -bracketTax.total))
-        breakdown.append(row("Federal PIT (after credits)", -federalAfter))
+        if credits.otherReductions > 0 { breakdown.append(Self.row("Other tax reductions", -credits.otherReductions)) }
+        if credits.ownHome > 0 { breakdown.append(Self.row("Own-home credit", -credits.ownHome)) }
+        breakdown.append(Self.row("Federal PIT (before exemption)", -bracketTax.total))
+        breakdown.append(Self.row("Federal PIT (after credits)", -federalAfter))
         let surcharge = household.communalSurchargePercent
-        breakdown.append(row("Communal Surcharge (\(text(surcharge))%)", -communal, rate: surcharge))
-        if specialSS > 0 { breakdown.append(row("Special Social Security Contribution", -specialSS)) }
-        if propertyTax > 0 { breakdown.append(row("Property Tax (estimate)", -propertyTax)) }
-        breakdown.append(row("Net Take-Home", netTakeHome))
+        breakdown.append(Self.row("Communal Surcharge (\(text(surcharge))%)", -communal, rate: surcharge))
+        if specialSS > 0 { breakdown.append(Self.row("Special Social Security Contribution", -specialSS)) }
+        if propertyTax > 0 { breakdown.append(Self.row("Property Tax (estimate)", -propertyTax)) }
+        breakdown.append(Self.row("Net Take-Home", netTakeHome))
 
-        let deductions = TaxJSON.object([
-            ("alimonyPaid", number(otherDeductions)), ("personalPensionContributions", .int(0)),
-            ("lifeInsurancePremiums", .int(0)),
-            ("mortgageInterestPaid", number(TaxMath.amount(household.home.mortgageInterestPaid))),
-            ("charitableDonations", .int(0)), ("childcareCosts", .int(0)), ("unionDues", number(unionDues)),
-            ("medicalExpenses", .int(0)),
-        ])
+        mortgageInterestPaid = TaxMath.amount(household.home.mortgageInterestPaid)
+        self.unionDues = unionDues
+        ownHomeCreditRegime = regime
+        self.breakdown = breakdown
+        self.grossIncome = gross
+        self.spouseProfessionalIncome = spouseIncome
+        self.householdGrossIncome = householdGross
+        self.employeeSocialSecurity = employeeSS
+        self.specialSocialSecurityContribution = specialSS
+        self.personalExemptionAmount = TaxMath.sum(lines) { $0.exemption.ownTotal }
+        self.netIncomeAfterSS = netAfterSS
+        self.professionalExpenses = expenses
+        self.otherDeductionsTotal = otherDeductions
+        self.taxableIncome = taxableIncome
+        self.federalPITBracket1 = bracketTax.b1
+        self.federalPITBracket2 = bracketTax.b2
+        self.federalPITBracket3 = bracketTax.b3
+        self.federalPITBracket4 = bracketTax.b4
+        self.federalPITBeforeExemption = bracketTax.total
+        self.personalExemptionBenefit = exemptionBenefit
+        self.federalTaxCredits = appliedCredits
+        self.ownHomeCredit = ownHomeCredit
+        self.taxReductions = exemptionBenefit + appliedCredits
+        self.pensionReduction = pensionReduction
+        self.federalPITAfterReductions = federalAfter
+        self.communalSurcharge = communal
+        self.totalPIT = totalPIT
+        self.totalTaxBurden = burden
+        self.effectiveRate = effectiveRate
+        self.marginalRate = marginalRate
+        self.netTakeHome = netTakeHome
+        self.monthlyTaxReserve = totalPIT / 12
+        self.propertyTaxEstimate = propertyTax
+        self.dividendWhtReclaim = TaxMath.sum(all, \.dividendWhtReclaim)
+        self.savingsInterestTax = TaxMath.sum(all, \.savingsInterestTax)
+        self.maritalQuotientTransfer = quotientTransfer
+        self.maritalQuotientBenefit = quotientBenefit
+        self.serviceVoucherCredit = serviceVouchers
+    }
+
+    /// The deductions the calculation keeps apart; only three are ever filled.
+    private var deductions: [(String, Double)] {
+        [
+            ("alimonyPaid", otherDeductionsTotal), ("personalPensionContributions", 0), ("lifeInsurancePremiums", 0),
+            ("mortgageInterestPaid", mortgageInterestPaid), ("charitableDonations", 0), ("childcareCosts", 0),
+            ("unionDues", unionDues), ("medicalExpenses", 0),
+        ]
+    }
+
+    /// The calculation as the tax screens hold it.
+    func screenValue() throws -> OpenAPI.BelgianTaxCalculation {
+        OpenAPI.BelgianTaxCalculation(
+            grossIncome: try ScreenValue.decimal(grossIncome),
+            spouseProfessionalIncome: try ScreenValue.decimal(spouseProfessionalIncome),
+            householdGrossIncome: try ScreenValue.decimal(householdGrossIncome),
+            employeeSocialSecurity: try ScreenValue.decimal(employeeSocialSecurity),
+            specialSocialSecurityContribution: try ScreenValue.decimal(specialSocialSecurityContribution),
+            personalExemptionAmount: try ScreenValue.decimal(personalExemptionAmount),
+            netIncomeAfterSS: try ScreenValue.decimal(netIncomeAfterSS),
+            professionalExpenses: try ScreenValue.decimal(professionalExpenses),
+            otherDeductionsTotal: try ScreenValue.decimal(otherDeductionsTotal),
+            deductions: try Dictionary(uniqueKeysWithValues: deductions.map { ($0, try ScreenValue.decimal($1)) }),
+            taxableIncome: try ScreenValue.decimal(taxableIncome),
+            federalPITBracket1: try ScreenValue.decimal(federalPITBracket1),
+            federalPITBracket2: try ScreenValue.decimal(federalPITBracket2),
+            federalPITBracket3: try ScreenValue.decimal(federalPITBracket3),
+            federalPITBracket4: try ScreenValue.decimal(federalPITBracket4),
+            federalPITBeforeExemption: try ScreenValue.decimal(federalPITBeforeExemption),
+            personalExemptionBenefit: try ScreenValue.decimal(personalExemptionBenefit),
+            federalTaxCredits: try ScreenValue.decimal(federalTaxCredits),
+            ownHomeCreditRegime: .init(rawValue: ownHomeCreditRegime.rawValue),
+            ownHomeCredit: try ScreenValue.decimal(ownHomeCredit),
+            taxReductions: try ScreenValue.decimal(taxReductions),
+            pensionReduction: try ScreenValue.decimal(pensionReduction),
+            federalPITAfterReductions: try ScreenValue.decimal(federalPITAfterReductions),
+            communalSurcharge: try ScreenValue.decimal(communalSurcharge),
+            totalPIT: try ScreenValue.decimal(totalPIT), totalTaxBurden: try ScreenValue.decimal(totalTaxBurden),
+            effectiveRate: try ScreenValue.decimal(effectiveRate),
+            marginalRate: try ScreenValue.decimal(marginalRate),
+            netTakeHome: try ScreenValue.decimal(netTakeHome),
+            monthlyTaxReserve: try ScreenValue.decimal(monthlyTaxReserve),
+            propertyTaxEstimate: try ScreenValue.decimal(propertyTaxEstimate),
+            dividendWhtReclaim: try ScreenValue.decimal(dividendWhtReclaim),
+            savingsInterestTax: try ScreenValue.decimal(savingsInterestTax),
+            maritalQuotientTransfer: try ScreenValue.decimal(maritalQuotientTransfer),
+            maritalQuotientBenefit: try ScreenValue.decimal(maritalQuotientBenefit),
+            serviceVoucherCredit: try ScreenValue.decimal(serviceVoucherCredit),
+            breakdown: try breakdown.map { try $0.screenValue() })
+    }
+
+    var jsonValue: WireValue {
+        let number = TaxJSON.number
         return TaxJSON.object([
-            ("grossIncome", number(gross)), ("spouseProfessionalIncome", number(spouseIncome)),
-            ("householdGrossIncome", number(householdGross)), ("employeeSocialSecurity", number(employeeSS)),
-            ("specialSocialSecurityContribution", number(specialSS)),
-            ("personalExemptionAmount", number(TaxMath.sum(lines) { $0.exemption.ownTotal })),
-            ("netIncomeAfterSS", number(netAfterSS)), ("professionalExpenses", number(expenses)),
-            ("otherDeductionsTotal", number(otherDeductions)), ("deductions", deductions),
-            ("taxableIncome", number(taxableIncome)), ("federalPITBracket1", number(bracketTax.b1)),
-            ("federalPITBracket2", number(bracketTax.b2)), ("federalPITBracket3", number(bracketTax.b3)),
-            ("federalPITBracket4", number(bracketTax.b4)), ("federalPITBeforeExemption", number(bracketTax.total)),
-            ("personalExemptionBenefit", number(exemptionBenefit)), ("federalTaxCredits", number(appliedCredits)),
-            ("ownHomeCreditRegime", .string(regime.rawValue)), ("ownHomeCredit", number(ownHomeCredit)),
-            ("taxReductions", number(exemptionBenefit + appliedCredits)), ("pensionReduction", number(pensionReduction)),
-            ("federalPITAfterReductions", number(federalAfter)), ("communalSurcharge", number(communal)),
-            ("totalPIT", number(totalPIT)), ("totalTaxBurden", number(burden)), ("effectiveRate", number(effectiveRate)),
+            ("grossIncome", number(grossIncome)), ("spouseProfessionalIncome", number(spouseProfessionalIncome)),
+            ("householdGrossIncome", number(householdGrossIncome)),
+            ("employeeSocialSecurity", number(employeeSocialSecurity)),
+            ("specialSocialSecurityContribution", number(specialSocialSecurityContribution)),
+            ("personalExemptionAmount", number(personalExemptionAmount)),
+            ("netIncomeAfterSS", number(netIncomeAfterSS)),
+            ("professionalExpenses", number(professionalExpenses)),
+            ("otherDeductionsTotal", number(otherDeductionsTotal)),
+            ("deductions", TaxJSON.object(deductions.map { ($0, number($1)) })),
+            ("taxableIncome", number(taxableIncome)), ("federalPITBracket1", number(federalPITBracket1)),
+            ("federalPITBracket2", number(federalPITBracket2)),
+            ("federalPITBracket3", number(federalPITBracket3)),
+            ("federalPITBracket4", number(federalPITBracket4)),
+            ("federalPITBeforeExemption", number(federalPITBeforeExemption)),
+            ("personalExemptionBenefit", number(personalExemptionBenefit)),
+            ("federalTaxCredits", number(federalTaxCredits)),
+            ("ownHomeCreditRegime", .string(ownHomeCreditRegime.rawValue)),
+            ("ownHomeCredit", number(ownHomeCredit)), ("taxReductions", number(taxReductions)),
+            ("pensionReduction", number(pensionReduction)),
+            ("federalPITAfterReductions", number(federalPITAfterReductions)),
+            ("communalSurcharge", number(communalSurcharge)), ("totalPIT", number(totalPIT)),
+            ("totalTaxBurden", number(totalTaxBurden)), ("effectiveRate", number(effectiveRate)),
             ("marginalRate", number(marginalRate)), ("netTakeHome", number(netTakeHome)),
-            ("monthlyTaxReserve", number(totalPIT / 12)), ("propertyTaxEstimate", number(propertyTax)),
-            ("dividendWhtReclaim", number(TaxMath.sum(all, \.dividendWhtReclaim))),
-            ("savingsInterestTax", number(TaxMath.sum(all, \.savingsInterestTax))),
-            ("maritalQuotientTransfer", number(quotientTransfer)), ("maritalQuotientBenefit", number(quotientBenefit)),
-            ("serviceVoucherCredit", number(serviceVouchers)), ("breakdown", .array(breakdown)),
+            ("monthlyTaxReserve", number(monthlyTaxReserve)),
+            ("propertyTaxEstimate", number(propertyTaxEstimate)),
+            ("dividendWhtReclaim", number(dividendWhtReclaim)),
+            ("savingsInterestTax", number(savingsInterestTax)),
+            ("maritalQuotientTransfer", number(maritalQuotientTransfer)),
+            ("maritalQuotientBenefit", number(maritalQuotientBenefit)),
+            ("serviceVoucherCredit", number(serviceVoucherCredit)),
+            ("breakdown", .array(breakdown.map(\.jsonValue))),
         ])
     }
 }

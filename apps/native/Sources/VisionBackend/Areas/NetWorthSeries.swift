@@ -180,7 +180,7 @@ enum NetWorthSeries {
     }
 
     static func build(_ session: BackendSession, target: String, liveInvestments: Double?) throws
-        -> [String: JSONValue]
+        -> OpenAPI.NetWorthResponse
     {
         let today = session.today()
         let firstRow = try session.row(
@@ -199,16 +199,13 @@ enum NetWorthSeries {
             // worth, where Bun answered 0 for a portfolio-only user (Astra audit-102 #97, Swift
             // only). The series stays empty until there is history.
             let live = liveInvestments.flatMap { $0.isFinite && $0 != 0 ? cents($0) : nil }
-            return [
-                "current": .object([
-                    "liquid": .int(0), "liabilities": .int(0),
-                    "investments": live.map(number) ?? .int(0), "netWorth": live.map(number) ?? .int(0),
-                    "currency": .string(target),
-                ]),
-                "monthlyChange": .int(0),
-                "monthlyChangePercent": .int(0),
-                "snapshots": .array([]),
-            ]
+            let investments = try ScreenValue.decimal(live ?? 0)
+            return OpenAPI.NetWorthResponse(
+                unconvertedCurrencies: [],
+                current: .init(
+                    liquid: 0, liabilities: 0, investments: investments, netWorth: investments,
+                    currency: try ScreenValue.currency(target)),
+                monthlyChange: 0, monthlyChangePercent: 0, snapshots: [])
         }
         let first = SQLTimestamps.formatDate(try SQLTimestamps.parseDate(String(firstText.prefix(10))))
 
@@ -427,24 +424,20 @@ enum NetWorthSeries {
             monthlyChangePercent = 0
         }
 
-        return [
-            "current": .object([
-                "liquid": number(latest.liquid), "liabilities": number(latest.liabilities),
-                "investments": number(latest.investments), "netWorth": number(latest.netWorth),
-                "currency": .string(target),
-            ]),
-            "monthlyChange": number(cents(monthlyChange)),
-            "monthlyChangePercent": number(cents(monthlyChangePercent)),
-            "snapshots": .array(
-                points.map { point in
-                    .object([
-                        "date": .string(point.date), "liquid": number(point.liquid),
-                        "liabilities": number(point.liabilities), "investments": number(point.investments),
-                        "netWorth": number(point.netWorth),
-                    ])
-                }),
-            "unconvertedCurrencies": .array(converter.unconverted.sorted().map(JSONValue.string)),
-        ]
+        func money(_ value: Double) throws -> Decimal { try ScreenValue.decimal(value) }
+        return OpenAPI.NetWorthResponse(
+            unconvertedCurrencies: try converter.unconverted.sorted().map { try ScreenValue.currency($0) },
+            current: .init(
+                liquid: try money(latest.liquid), liabilities: try money(latest.liabilities),
+                investments: try money(latest.investments), netWorth: try money(latest.netWorth),
+                currency: try ScreenValue.currency(target)),
+            monthlyChange: try money(cents(monthlyChange)), monthlyChangePercent: try money(cents(monthlyChangePercent)),
+            snapshots: try points.map { point in
+                .init(
+                    date: try ScreenValue.day(point.date), liquid: try money(point.liquid),
+                    liabilities: try money(point.liabilities), investments: try money(point.investments),
+                    netWorth: try money(point.netWorth))
+            })
     }
 
     // MARK: - Conversion
@@ -548,8 +541,6 @@ enum NetWorthSeries {
     static func cents(_ value: Double) -> Double { PortfolioSummaryResponse.round(decimal(value)) }
 
     static func decimal(_ value: Double) -> PrecisionDecimal { PortfolioSummaryResponse.decimal(value) }
-
-    static func number(_ value: Double) -> JSONValue { InfoArea.number(value) }
 
     /// `toNumber(toDecimal(text ?? 0))`.
     static func amountNumber(_ text: String?) -> Double { PortfolioSummaryResponse.decimal(text).toNumber }

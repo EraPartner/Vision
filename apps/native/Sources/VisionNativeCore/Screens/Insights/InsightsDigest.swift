@@ -9,6 +9,18 @@ public struct StatisticsDigest: Decodable, Equatable, Sendable {
         public let currency: CurrencyCode
         public let detectedPattern: String
         public let predictedNext: String
+
+        public init(
+            recipientId: RecipientID, recipientName: String, latestAmount: Decimal, currency: CurrencyCode,
+            detectedPattern: String, predictedNext: String
+        ) {
+            self.recipientId = recipientId
+            self.recipientName = recipientName
+            self.latestAmount = latestAmount
+            self.currency = currency
+            self.detectedPattern = detectedPattern
+            self.predictedNext = predictedNext
+        }
         public var id: RecipientID { recipientId }
         public var dismissal: JSONValue {
             .object(["kind": .string("subscription_new"), "recipient_id": .int(recipientId.rawValue)])
@@ -22,6 +34,19 @@ public struct StatisticsDigest: Decodable, Equatable, Sendable {
         public let percentChange: Decimal
         public let direction: String
         public let currency: CurrencyCode
+
+        public init(
+            recipientId: RecipientID, recipientName: String, previousAmount: Decimal, newAmount: Decimal,
+            percentChange: Decimal, direction: String, currency: CurrencyCode
+        ) {
+            self.recipientId = recipientId
+            self.recipientName = recipientName
+            self.previousAmount = previousAmount
+            self.newAmount = newAmount
+            self.percentChange = percentChange
+            self.direction = direction
+            self.currency = currency
+        }
         public var id: RecipientID { recipientId }
         public var dismissal: JSONValue {
             .object(["kind": .string("subscription_price_change"), "recipient_id": .int(recipientId.rawValue)])
@@ -36,6 +61,20 @@ public struct StatisticsDigest: Decodable, Equatable, Sendable {
         public let baselineMedian: Decimal
         public let deviation: Decimal
         public let direction: String
+
+        public init(
+            categoryId: CategoryID, categoryName: String, monthKey: String, comparisonEndDay: Int,
+            currentAmount: Decimal, baselineMedian: Decimal, deviation: Decimal, direction: String
+        ) {
+            self.categoryId = categoryId
+            self.categoryName = categoryName
+            self.monthKey = monthKey
+            self.comparisonEndDay = comparisonEndDay
+            self.currentAmount = currentAmount
+            self.baselineMedian = baselineMedian
+            self.deviation = deviation
+            self.direction = direction
+        }
         public var id: String { "\(categoryId.rawValue):\(monthKey)" }
         public var dismissal: JSONValue {
             .object([
@@ -46,10 +85,24 @@ public struct StatisticsDigest: Decodable, Equatable, Sendable {
     public struct Subscriptions: Decodable, Equatable, Sendable {
         public let new: [NewSubscription]
         public let priceChanges: [PriceChange]
+
+        public init(new: [NewSubscription], priceChanges: [PriceChange]) {
+            self.new = new
+            self.priceChanges = priceChanges
+        }
     }
     public let subscriptionCreep: Subscriptions
     public let categoryOutliers: [Outlier]
     public let cashForecast: OpenAPI.CashForecastInsight?
+
+    public init(
+        subscriptionCreep: Subscriptions, categoryOutliers: [Outlier],
+        cashForecast: OpenAPI.CashForecastInsight? = nil
+    ) {
+        self.subscriptionCreep = subscriptionCreep
+        self.categoryOutliers = categoryOutliers
+        self.cashForecast = cashForecast
+    }
     public var findingCount: Int {
         subscriptionCreep.new.count + subscriptionCreep.priceChanges.count + categoryOutliers.count
     }

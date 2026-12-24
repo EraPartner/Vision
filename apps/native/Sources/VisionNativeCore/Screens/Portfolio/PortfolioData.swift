@@ -33,6 +33,47 @@ public struct PortfolioInvestment: Codable, Equatable, Sendable, Identifiable {
     public let showInTicker: Bool?
     public let createdAt: String
     public let updatedAt: String
+
+    public init(
+        id: InvestmentID, name: String, symbol: String? = nil, assetClass: OpenAPI.AssetClass,
+        currency: CurrencyCode, currentPrice: Decimal? = nil, interestRate: Decimal? = nil,
+        maturityDate: String? = nil, location: String? = nil, municipality: String? = nil,
+        cadastralIncome: Decimal? = nil, municipalityTaxRate: Decimal? = nil, notes: String? = nil,
+        isActive: Bool, priceProvider: OpenAPI.PriceProvider, priceProviderId: String? = nil,  // lint:allow raw-id provider symbol, not a Vision entity (UNTYPED_IDS)
+        priceProviderUrl: String? = nil, priceProviderLatestUrl: String? = nil,
+        priceProviderLatestPath: String? = nil, priceProviderHistoryUrl: String? = nil,
+        priceProviderHistoryPath: String? = nil, priceProviderHistoryTsPath: String? = nil,
+        priceProviderHistoryPricePath: String? = nil, priceUpdatedAt: String? = nil, showInTicker: Bool? = nil,
+        createdAt: String, updatedAt: String
+    ) {
+        self.id = id
+        self.name = name
+        self.symbol = symbol
+        self.assetClass = assetClass
+        self.currency = currency
+        self.currentPrice = currentPrice
+        self.interestRate = interestRate
+        self.maturityDate = maturityDate
+        self.location = location
+        self.municipality = municipality
+        self.cadastralIncome = cadastralIncome
+        self.municipalityTaxRate = municipalityTaxRate
+        self.notes = notes
+        self.isActive = isActive
+        self.priceProvider = priceProvider
+        self.priceProviderId = priceProviderId
+        self.priceProviderUrl = priceProviderUrl
+        self.priceProviderLatestUrl = priceProviderLatestUrl
+        self.priceProviderLatestPath = priceProviderLatestPath
+        self.priceProviderHistoryUrl = priceProviderHistoryUrl
+        self.priceProviderHistoryPath = priceProviderHistoryPath
+        self.priceProviderHistoryTsPath = priceProviderHistoryTsPath
+        self.priceProviderHistoryPricePath = priceProviderHistoryPricePath
+        self.priceUpdatedAt = priceUpdatedAt
+        self.showInTicker = showInTicker
+        self.createdAt = createdAt
+        self.updatedAt = updatedAt
+    }
     enum CodingKeys: String, CodingKey {
         case id = "id"
         case name = "name"
@@ -116,6 +157,38 @@ public struct PortfolioTransaction: Codable, Equatable, Sendable, Identifiable {
     public let updatedAt: String
     public let incomeRecognitionRole: OpenAPI.PortfolioTransaction.IncomeRecognitionRole
     public let dividendAmountConvention: OpenAPI.PortfolioTransaction.DividendAmountConvention
+
+    public init(
+        id: PortfolioTransactionID, investmentId: InvestmentID, type: OpenAPI.PortfolioTxnType, date: String,
+        amount: Decimal, units: Decimal? = nil, pricePerUnit: Decimal? = nil, fees: Decimal? = nil,
+        taxes: Decimal? = nil, currency: CurrencyCode, fxRateToEur: Decimal? = nil, note: String? = nil,
+        accountId: AccountID? = nil, isRecurring: Bool, recurrenceInterval: OpenAPI.RecurrenceInterval? = nil,
+        recurrenceEndDate: String? = nil, importBatchId: PortfolioImportBatchID? = nil, createdAt: String,
+        updatedAt: String, incomeRecognitionRole: OpenAPI.PortfolioTransaction.IncomeRecognitionRole,
+        dividendAmountConvention: OpenAPI.PortfolioTransaction.DividendAmountConvention
+    ) {
+        self.id = id
+        self.investmentId = investmentId
+        self.type = type
+        self.date = date
+        self.amount = amount
+        self.units = units
+        self.pricePerUnit = pricePerUnit
+        self.fees = fees
+        self.taxes = taxes
+        self.currency = currency
+        self.fxRateToEur = fxRateToEur
+        self.note = note
+        self.accountId = accountId
+        self.isRecurring = isRecurring
+        self.recurrenceInterval = recurrenceInterval
+        self.recurrenceEndDate = recurrenceEndDate
+        self.importBatchId = importBatchId
+        self.createdAt = createdAt
+        self.updatedAt = updatedAt
+        self.incomeRecognitionRole = incomeRecognitionRole
+        self.dividendAmountConvention = dividendAmountConvention
+    }
     enum CodingKeys: String, CodingKey {
         case id = "id"
         case investmentId = "investment_id"
@@ -244,6 +317,84 @@ public struct PortfolioHolding: Decodable, Equatable, Sendable, Identifiable {
     /// This holding's figures per broker account, every contribution kind summed on the server.
     /// The broker filter reads these instead of adding `byAccount` rows.
     public let accountTotals: [OpenAPI.PortfolioSummaryAccountTotals]
+
+    public init(
+        id: InvestmentID, name: String, symbol: String? = nil, assetClass: OpenAPI.AssetClass, isActive: Bool,
+        currency: CurrencyCode, originalCurrency: CurrencyCode, createdAt: String, updatedAt: String,
+        notes: String? = nil, location: String? = nil, municipality: String? = nil,
+        cadastralIncome: Decimal? = nil, municipalityTaxRate: Decimal? = nil, maturityDate: String? = nil,
+        priceProvider: OpenAPI.PriceProvider? = nil, priceProviderId: String? = nil,  // lint:allow raw-id provider symbol, not a Vision entity (UNTYPED_IDS)
+        priceUpdatedAt: String? = nil, totalUnits: Decimal, currentPrice: Decimal, interestRate: Decimal,
+        totalInvested: Decimal, totalBuyCost: Decimal, totalSellProceeds: Decimal, currentValue: Decimal,
+        totalFees: Decimal, totalTaxes: Decimal, totalDividends: Decimal, totalIncome: Decimal,
+        avgCostBasis: Decimal, realizedGain: Decimal, unrealizedGain: Decimal, totalGain: Decimal,
+        gainLoss: Decimal, gainLossPercent: Decimal, assetGain: Decimal? = nil, fxGain: Decimal? = nil,
+        nativeCurrentValue: Decimal? = nil, accruedInterest: Decimal, projectedAnnualInterest: Decimal,
+        totalAppreciation: Decimal, totalInKindIncome: Decimal? = nil, usedFallbackRate: Bool? = nil,
+        fullyAssigned: Bool, oversold: Bool, byAccount: [PortfolioPartition], transactionCount: Int? = nil,
+        summarySource: String? = nil, nativeCurrentPrice: Decimal? = nil, nativeAvgCostBasis: Decimal? = nil,
+        unrealizedGainPercent: Decimal? = nil, estimatedMonthlyRent: Decimal? = nil, monthlyRent: Decimal? = nil,
+        feesAndTaxes: Decimal? = nil, propertyReturn: Decimal? = nil,
+        accountTotals: [OpenAPI.PortfolioSummaryAccountTotals], valuationUnavailable: Bool
+    ) {
+        self.id = id
+        self.name = name
+        self.symbol = symbol
+        self.assetClass = assetClass
+        self.isActive = isActive
+        self.currency = currency
+        self.originalCurrency = originalCurrency
+        self.createdAt = createdAt
+        self.updatedAt = updatedAt
+        self.notes = notes
+        self.location = location
+        self.municipality = municipality
+        self.cadastralIncome = cadastralIncome
+        self.municipalityTaxRate = municipalityTaxRate
+        self.maturityDate = maturityDate
+        self.priceProvider = priceProvider
+        self.priceProviderId = priceProviderId
+        self.priceUpdatedAt = priceUpdatedAt
+        self.totalUnits = totalUnits
+        self.currentPrice = currentPrice
+        self.interestRate = interestRate
+        self.totalInvested = totalInvested
+        self.totalBuyCost = totalBuyCost
+        self.totalSellProceeds = totalSellProceeds
+        self.currentValue = currentValue
+        self.totalFees = totalFees
+        self.totalTaxes = totalTaxes
+        self.totalDividends = totalDividends
+        self.totalIncome = totalIncome
+        self.avgCostBasis = avgCostBasis
+        self.realizedGain = realizedGain
+        self.unrealizedGain = unrealizedGain
+        self.totalGain = totalGain
+        self.gainLoss = gainLoss
+        self.gainLossPercent = gainLossPercent
+        self.assetGain = assetGain
+        self.fxGain = fxGain
+        self.nativeCurrentValue = nativeCurrentValue
+        self.accruedInterest = accruedInterest
+        self.projectedAnnualInterest = projectedAnnualInterest
+        self.totalAppreciation = totalAppreciation
+        self.totalInKindIncome = totalInKindIncome
+        self.usedFallbackRate = usedFallbackRate
+        self.fullyAssigned = fullyAssigned
+        self.oversold = oversold
+        self.byAccount = byAccount
+        self.transactionCount = transactionCount
+        self.summarySource = summarySource
+        self.nativeCurrentPrice = nativeCurrentPrice
+        self.nativeAvgCostBasis = nativeAvgCostBasis
+        self.unrealizedGainPercent = unrealizedGainPercent
+        self.estimatedMonthlyRent = estimatedMonthlyRent
+        self.monthlyRent = monthlyRent
+        self.feesAndTaxes = feesAndTaxes
+        self.propertyReturn = propertyReturn
+        self.accountTotals = accountTotals
+        self.valuationUnavailable = valuationUnavailable
+    }
     /// Units held but no stored quote: the server reports no value or return for it and
     /// leaves it out of the totals (Astra audit-102 #31).
     public var valuationUnavailable = false
@@ -401,6 +552,23 @@ public struct PortfolioPartition: Codable, Equatable, Sendable {
     public let realizedGain: Decimal
     public let unrealizedGain: Decimal
     public let gainLoss: Decimal
+
+    public init(
+        accountId: AccountID? = nil, assignment: PortfolioAssignment,
+        contributionKind: OpenAPI.PortfolioSummaryByAccountItem.ContributionKind, oversold: Bool,
+        currentValue: Decimal, totalInvested: Decimal, realizedGain: Decimal, unrealizedGain: Decimal,
+        gainLoss: Decimal
+    ) {
+        self.accountId = accountId
+        self.assignment = assignment
+        self.contributionKind = contributionKind
+        self.oversold = oversold
+        self.currentValue = currentValue
+        self.totalInvested = totalInvested
+        self.realizedGain = realizedGain
+        self.unrealizedGain = unrealizedGain
+        self.gainLoss = gainLoss
+    }
     enum CodingKeys: String, CodingKey {
         case accountId = "account_id"
         case assignment = "assignment"
@@ -429,6 +597,28 @@ public struct PortfolioTotals: Codable, Equatable, Sendable {
     public let totalReturnPct: Decimal
     public let totalInKindIncome: Decimal?
     public let usedFallbackRate: Bool
+
+    public init(
+        totalPortfolioValue: Decimal, totalInvested: Decimal, totalGainLoss: Decimal, totalRealizedGain: Decimal,
+        totalUnrealizedGain: Decimal, totalGain: Decimal, totalIncome: Decimal, totalFees: Decimal,
+        totalTaxes: Decimal, totalAssetGain: Decimal, totalFxGain: Decimal, totalReturnPct: Decimal,
+        totalInKindIncome: Decimal? = nil, usedFallbackRate: Bool
+    ) {
+        self.totalPortfolioValue = totalPortfolioValue
+        self.totalInvested = totalInvested
+        self.totalGainLoss = totalGainLoss
+        self.totalRealizedGain = totalRealizedGain
+        self.totalUnrealizedGain = totalUnrealizedGain
+        self.totalGain = totalGain
+        self.totalIncome = totalIncome
+        self.totalFees = totalFees
+        self.totalTaxes = totalTaxes
+        self.totalAssetGain = totalAssetGain
+        self.totalFxGain = totalFxGain
+        self.totalReturnPct = totalReturnPct
+        self.totalInKindIncome = totalInKindIncome
+        self.usedFallbackRate = usedFallbackRate
+    }
     enum CodingKeys: String, CodingKey {
         case totalPortfolioValue = "totalPortfolioValue"
         case totalInvested = "totalInvested"
@@ -452,6 +642,15 @@ public struct PortfolioCashFees: Codable, Equatable, Sendable {
     public let gainAfterFees: Decimal
     public let usedFallbackRate: Bool
     public let byAccount: [PortfolioCashFeeAccount]
+
+    public init(
+        total: Decimal, gainAfterFees: Decimal, usedFallbackRate: Bool, byAccount: [PortfolioCashFeeAccount]
+    ) {
+        self.total = total
+        self.gainAfterFees = gainAfterFees
+        self.usedFallbackRate = usedFallbackRate
+        self.byAccount = byAccount
+    }
     enum CodingKeys: String, CodingKey {
         case total = "total"
         case gainAfterFees = "gainAfterFees"
@@ -463,6 +662,11 @@ public struct PortfolioCashFees: Codable, Equatable, Sendable {
 public struct PortfolioCashFeeAccount: Codable, Equatable, Sendable {
     public let accountId: AccountID
     public let total: Decimal
+
+    public init(accountId: AccountID, total: Decimal) {
+        self.accountId = accountId
+        self.total = total
+    }
     enum CodingKeys: String, CodingKey {
         case accountId = "account_id"
         case total = "total"
@@ -487,6 +691,25 @@ public struct PortfolioSummaryData: Decodable, Equatable, Sendable {
     public let byAssetClass: [OpenAPI.PortfolioAssetClassTotals]
     public let byAssetGroup: [OpenAPI.PortfolioAssetGroupTotals]
     public let firstInvestmentDate: String?
+
+    public init(
+        currency: CurrencyCode, computedAt: String, totals: PortfolioTotals, summaries: [PortfolioHolding],
+        byAccount: [PortfolioPartition], brokerageCashFees: PortfolioCashFees? = nil,
+        accountTotals: [OpenAPI.PortfolioSummaryAccountTotals],
+        byAssetClass: [OpenAPI.PortfolioAssetClassTotals], byAssetGroup: [OpenAPI.PortfolioAssetGroupTotals],
+        firstInvestmentDate: String? = nil
+    ) {
+        self.currency = currency
+        self.computedAt = computedAt
+        self.totals = totals
+        self.summaries = summaries
+        self.byAccount = byAccount
+        self.brokerageCashFees = brokerageCashFees
+        self.accountTotals = accountTotals
+        self.byAssetClass = byAssetClass
+        self.byAssetGroup = byAssetGroup
+        self.firstInvestmentDate = firstInvestmentDate
+    }
     enum CodingKeys: String, CodingKey {
         case currency = "currency"
         case computedAt = "computed_at"
@@ -607,6 +830,28 @@ public struct PortfolioPerformanceSnapshot: Codable, Equatable, Sendable, Identi
     public let returnPct: Decimal
     public let isProvisional: Bool
     public let valueFxNeutral: Decimal?
+
+    public init(
+        date: String, invested: Decimal, value: Decimal, stocksEtfsValue: Decimal, cryptoValue: Decimal,
+        metalsValue: Decimal, stocksEtfsInvested: Decimal, cryptoInvested: Decimal, metalsInvested: Decimal,
+        inflationAdjustedValue: Decimal, gainLoss: Decimal, returnPct: Decimal, isProvisional: Bool,
+        valueFxNeutral: Decimal? = nil
+    ) {
+        self.date = date
+        self.invested = invested
+        self.value = value
+        self.stocksEtfsValue = stocksEtfsValue
+        self.cryptoValue = cryptoValue
+        self.metalsValue = metalsValue
+        self.stocksEtfsInvested = stocksEtfsInvested
+        self.cryptoInvested = cryptoInvested
+        self.metalsInvested = metalsInvested
+        self.inflationAdjustedValue = inflationAdjustedValue
+        self.gainLoss = gainLoss
+        self.returnPct = returnPct
+        self.isProvisional = isProvisional
+        self.valueFxNeutral = valueFxNeutral
+    }
     public var id: String { date }
     enum CodingKeys: String, CodingKey {
         case date = "date"
@@ -634,6 +879,19 @@ public struct PortfolioPerformanceMetrics: Codable, Equatable, Sendable {
     public let annualizedReturn: Decimal
     public let realReturnPct: Decimal
     public let cumulativeInflation: Decimal
+
+    public init(
+        currentValue: Decimal, totalInvested: Decimal, totalGainLoss: Decimal, totalReturnPct: Decimal,
+        annualizedReturn: Decimal, realReturnPct: Decimal, cumulativeInflation: Decimal
+    ) {
+        self.currentValue = currentValue
+        self.totalInvested = totalInvested
+        self.totalGainLoss = totalGainLoss
+        self.totalReturnPct = totalReturnPct
+        self.annualizedReturn = annualizedReturn
+        self.realReturnPct = realReturnPct
+        self.cumulativeInflation = cumulativeInflation
+    }
     enum CodingKeys: String, CodingKey {
         case currentValue = "currentValue"
         case totalInvested = "totalInvested"
@@ -649,6 +907,12 @@ public struct PortfolioHeatmap: Codable, Equatable, Sendable {
     public let years: [Int]
     public let data: [String: [Decimal?]]
     public let maxAbsPct: Decimal
+
+    public init(years: [Int], data: [String: [Decimal?]], maxAbsPct: Decimal) {
+        self.years = years
+        self.data = data
+        self.maxAbsPct = maxAbsPct
+    }
     enum CodingKeys: String, CodingKey {
         case years = "years"
         case data = "data"
@@ -670,6 +934,27 @@ public struct PortfolioPerformanceBreakdown: Codable, Equatable, Sendable, Ident
     public let fxGain: Decimal?
     public let nativeCurrentValue: Decimal?
     public let usedFallbackRate: Bool?
+
+    public init(
+        id: InvestmentID, name: String, symbol: String? = nil, assetClass: OpenAPI.AssetClass,
+        currency: CurrencyCode, currentValue: Decimal, totalInvested: Decimal, gainLoss: Decimal,
+        gainLossPercent: Decimal, assetGain: Decimal? = nil, fxGain: Decimal? = nil,
+        nativeCurrentValue: Decimal? = nil, usedFallbackRate: Bool? = nil
+    ) {
+        self.id = id
+        self.name = name
+        self.symbol = symbol
+        self.assetClass = assetClass
+        self.currency = currency
+        self.currentValue = currentValue
+        self.totalInvested = totalInvested
+        self.gainLoss = gainLoss
+        self.gainLossPercent = gainLossPercent
+        self.assetGain = assetGain
+        self.fxGain = fxGain
+        self.nativeCurrentValue = nativeCurrentValue
+        self.usedFallbackRate = usedFallbackRate
+    }
     enum CodingKeys: String, CodingKey {
         case id = "id"
         case name = "name"
@@ -703,6 +988,21 @@ public struct PortfolioPerformanceData: Codable, Equatable, Sendable {
     public let heatmap: PortfolioHeatmap
     public let breakdownSummary: [PortfolioPerformanceBreakdown]
     public let totals: PortfolioTotals?
+
+    public init(
+        currency: CurrencyCode, startDate: String, endDate: String, snapshots: [PortfolioPerformanceSnapshot],
+        metrics: PortfolioPerformanceMetrics? = nil, heatmap: PortfolioHeatmap,
+        breakdownSummary: [PortfolioPerformanceBreakdown], totals: PortfolioTotals? = nil
+    ) {
+        self.currency = currency
+        self.startDate = startDate
+        self.endDate = endDate
+        self.snapshots = snapshots
+        self.metrics = metrics
+        self.heatmap = heatmap
+        self.breakdownSummary = breakdownSummary
+        self.totals = totals
+    }
     enum CodingKeys: String, CodingKey {
         case currency = "currency"
         case startDate = "start_date"
@@ -720,6 +1020,15 @@ public struct PortfolioBrokerSeries: Codable, Equatable, Sendable, Identifiable 
     public let accountId: AccountID?
     public let accountName: String
     public let assignment: PortfolioAssignment
+
+    public init(
+        accountKey: String, accountId: AccountID? = nil, accountName: String, assignment: PortfolioAssignment
+    ) {
+        self.accountKey = accountKey
+        self.accountId = accountId
+        self.accountName = accountName
+        self.assignment = assignment
+    }
     public var id: String { accountKey }
     enum CodingKeys: String, CodingKey {
         case accountKey = "accountKey"
@@ -740,6 +1049,23 @@ public struct PortfolioBrokerRow: Codable, Equatable, Sendable, Identifiable {
     public let invested: Decimal
     public let gainLoss: Decimal
     public let computedAt: String
+
+    public init(
+        date: String, currency: CurrencyCode, accountKey: String, accountId: AccountID? = nil,
+        accountName: String, assignment: PortfolioAssignment, value: Decimal, invested: Decimal,
+        gainLoss: Decimal, computedAt: String
+    ) {
+        self.date = date
+        self.currency = currency
+        self.accountKey = accountKey
+        self.accountId = accountId
+        self.accountName = accountName
+        self.assignment = assignment
+        self.value = value
+        self.invested = invested
+        self.gainLoss = gainLoss
+        self.computedAt = computedAt
+    }
     public var id: String { date + "|" + accountKey }
     enum CodingKeys: String, CodingKey {
         case date = "date"
@@ -762,6 +1088,18 @@ public struct PortfolioBrokerPerformance: Codable, Equatable, Sendable {
     public let dates: [String]
     public let series: [PortfolioBrokerSeries]
     public let rows: [PortfolioBrokerRow]
+
+    public init(
+        currency: CurrencyCode, startDate: String, endDate: String, dates: [String],
+        series: [PortfolioBrokerSeries], rows: [PortfolioBrokerRow]
+    ) {
+        self.currency = currency
+        self.startDate = startDate
+        self.endDate = endDate
+        self.dates = dates
+        self.series = series
+        self.rows = rows
+    }
     enum CodingKeys: String, CodingKey {
         case currency = "currency"
         case startDate = "startDate"
@@ -817,6 +1155,20 @@ public struct PortfolioExposureContribution: Codable, Equatable, Sendable {
     public let amount: Decimal
     public let sourceAsOfDate: String?
     public let stale: Bool
+
+    public init(
+        sourceType: OpenAPI.PortfolioExposureContribution.SourceType, investmentId: InvestmentID,
+        investmentName: String, sourceFundName: String? = nil, amount: Decimal, sourceAsOfDate: String? = nil,
+        stale: Bool
+    ) {
+        self.sourceType = sourceType
+        self.investmentId = investmentId
+        self.investmentName = investmentName
+        self.sourceFundName = sourceFundName
+        self.amount = amount
+        self.sourceAsOfDate = sourceAsOfDate
+        self.stale = stale
+    }
     enum CodingKeys: String, CodingKey {
         case sourceType = "sourceType"
         case investmentId = "investmentId"
@@ -834,6 +1186,17 @@ public struct PortfolioExposureRow: Codable, Equatable, Sendable, Identifiable {
     public let amount: Decimal
     public let weightPercent: Decimal
     public let contributions: [PortfolioExposureContribution]
+
+    public init(
+        id: String, label: String, amount: Decimal, weightPercent: Decimal,
+        contributions: [PortfolioExposureContribution]
+    ) {
+        self.id = id
+        self.label = label
+        self.amount = amount
+        self.weightPercent = weightPercent
+        self.contributions = contributions
+    }
     enum CodingKeys: String, CodingKey {
         case id = "id"
         case label = "label"
@@ -849,6 +1212,17 @@ public struct PortfolioExposureDimension: Codable, Equatable, Sendable {
     public let classifiedWeightPercent: Decimal
     public let unclassifiedValue: Decimal
     public let unclassifiedWeightPercent: Decimal
+
+    public init(
+        rows: [PortfolioExposureRow], classifiedValue: Decimal, classifiedWeightPercent: Decimal,
+        unclassifiedValue: Decimal, unclassifiedWeightPercent: Decimal
+    ) {
+        self.rows = rows
+        self.classifiedValue = classifiedValue
+        self.classifiedWeightPercent = classifiedWeightPercent
+        self.unclassifiedValue = unclassifiedValue
+        self.unclassifiedWeightPercent = unclassifiedWeightPercent
+    }
     enum CodingKeys: String, CodingKey {
         case rows = "rows"
         case classifiedValue = "classifiedValue"
@@ -867,6 +1241,20 @@ public struct PortfolioExposureFund: Codable, Equatable, Sendable, Identifiable 
     public let maximumAgeDays: Int
     public let stale: Bool
     public let coverageStatus: OpenAPI.PortfolioExposureFundSource.CoverageStatus
+
+    public init(
+        investmentId: InvestmentID, investmentName: String, asOfDate: String, evaluatedAt: String, ageDays: Int,
+        maximumAgeDays: Int, stale: Bool, coverageStatus: OpenAPI.PortfolioExposureFundSource.CoverageStatus
+    ) {
+        self.investmentId = investmentId
+        self.investmentName = investmentName
+        self.asOfDate = asOfDate
+        self.evaluatedAt = evaluatedAt
+        self.ageDays = ageDays
+        self.maximumAgeDays = maximumAgeDays
+        self.stale = stale
+        self.coverageStatus = coverageStatus
+    }
     public var id: InvestmentID { investmentId }
     enum CodingKeys: String, CodingKey {
         case investmentId = "investmentId"
@@ -882,6 +1270,10 @@ public struct PortfolioExposureFund: Codable, Equatable, Sendable, Identifiable 
 
 public struct PortfolioExposureWarning: Codable, Equatable, Sendable {
     public let code: String
+
+    public init(code: String) {
+        self.code = code
+    }
     enum CodingKeys: String, CodingKey {
         case code = "code"
     }
@@ -901,6 +1293,28 @@ public struct PortfolioExposureData: Codable, Equatable, Sendable {
     public let issuerCountry: PortfolioExposureDimension
     public let warnings: [PortfolioExposureWarning]
     public let scopeNotes: [String]
+
+    public init(
+        currency: CurrencyCode, computedAt: String, totalValue: Decimal, uncoveredValue: Decimal,
+        uncoveredWeightPercent: Decimal, coveredCashValue: Decimal, coveredCashWeightPercent: Decimal,
+        fundSources: [PortfolioExposureFund], issuer: PortfolioExposureDimension,
+        sector: PortfolioExposureDimension, issuerCountry: PortfolioExposureDimension,
+        warnings: [PortfolioExposureWarning], scopeNotes: [String]
+    ) {
+        self.currency = currency
+        self.computedAt = computedAt
+        self.totalValue = totalValue
+        self.uncoveredValue = uncoveredValue
+        self.uncoveredWeightPercent = uncoveredWeightPercent
+        self.coveredCashValue = coveredCashValue
+        self.coveredCashWeightPercent = coveredCashWeightPercent
+        self.fundSources = fundSources
+        self.issuer = issuer
+        self.sector = sector
+        self.issuerCountry = issuerCountry
+        self.warnings = warnings
+        self.scopeNotes = scopeNotes
+    }
     enum CodingKeys: String, CodingKey {
         case currency = "currency"
         case computedAt = "computedAt"
@@ -924,6 +1338,17 @@ public struct PortfolioPriceRefresh: Codable, Equatable, Sendable {
     public let message: String?
     public let prices: [String: Decimal?]?
     public let priceSources: [String: String]?
+
+    public init(
+        updated: Int, total: Int? = nil, message: String? = nil, prices: [String: Decimal?]? = nil,
+        priceSources: [String: String]? = nil
+    ) {
+        self.updated = updated
+        self.total = total
+        self.message = message
+        self.prices = prices
+        self.priceSources = priceSources
+    }
     public var staleCount: Int {
         priceSources?.values.filter { $0 == "cached" || $0 == "historical_fallback" }.count ?? 0
     }
@@ -936,11 +1361,18 @@ public struct PortfolioPriceRefresh: Codable, Equatable, Sendable {
     }
 }
 
-public struct PortfolioPage<Value: Decodable & Sendable>: Decodable, Sendable {
+public struct PortfolioPage<Value: Codable & Equatable & Sendable>: Codable, Equatable, Sendable {
     public let items: [Value]
     public let total: Int
     public let limit: Int?
     public let offset: Int?
+
+    public init(items: [Value], total: Int, limit: Int? = nil, offset: Int? = nil) {
+        self.items = items
+        self.total = total
+        self.limit = limit
+        self.offset = offset
+    }
 }
 
 public enum PortfolioPriceFreshness: Equatable, Sendable {

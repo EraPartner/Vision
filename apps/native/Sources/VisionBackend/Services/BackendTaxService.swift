@@ -25,7 +25,7 @@ extension BackendHomeService: TaxComputationService, TaxDashboardService, TaxDed
             let body = try BelgianTaxArea.computeBody(
                 try RequestBody.parseWire(
                     try APIBody.encode(OpenAPIOperations.ComputeBelgianTax.Body(household: household))))
-            return try BelgianTaxArea.compute(body).decode(OpenAPI.BelgianTaxComputation.self)
+            return try BelgianTaxArea.compute(body).value
         }
     }
 
@@ -49,8 +49,7 @@ extension BackendHomeService: TaxComputationService, TaxDashboardService, TaxDed
     public func deductionCandidates(year: Int) async throws -> TaxDeductionCandidates {
         try await perform {
             let result: TaxDeductionCandidates = try await run { session in
-                return try DeductionCandidates.deductionCandidates(session, year: year).data
-                    .decode(TaxDeductionCandidates.self)
+                return try DeductionCandidates.deductionCandidates(session, year: year).value
             }
             guard result.year == year else {
                 throw DomainError.internal("the deduction candidates lost their year or currency")
@@ -83,8 +82,8 @@ extension BackendHomeService: TaxComputationService, TaxDashboardService, TaxDed
 
     public func readTaxWidgets() async throws -> OpenAPI.Setting {
         try await call { session in
-            try SettingsArea.get(session, key: TaxWidgetsModel.settingsKey.rawValue).envelopeValue
-                .decode(OpenAPI.Setting.self)
+            try SettingsArea.screenRecord(
+                try SettingsArea.get(session, key: TaxWidgetsModel.settingsKey.rawValue))
         }
     }
 
@@ -96,8 +95,8 @@ extension BackendHomeService: TaxComputationService, TaxDashboardService, TaxDed
                 value: value, expected: try OpenAPI.SettingBaseline(json: expected))
             let (value, baseline) = try SettingsArea.putBody(try RequestBody.parseWire(try APIBody.encode(body)))
             let validated = try SettingsArea.validate(key: key, value: value)
-            return try SettingsArea.replace(session, key: key, value: validated, expected: baseline)
-                .envelopeValue.decode(OpenAPI.Setting.self)
+            return try SettingsArea.screenRecord(
+                try SettingsArea.replace(session, key: key, value: validated, expected: baseline))
         }
     }
 }

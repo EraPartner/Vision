@@ -16,18 +16,20 @@ public struct APIRequest: Equatable, Sendable {
 }
 
 public struct APIResponse: Equatable, Sendable {
+    private enum Content: Sendable {
+        case bytes(Data)
+        case json(JSONValue)
+        case answer(any InProcessAnswer)
+    }
+
     public var status: Int
-    /// The body as the backend built it, when the answer is JSON made in this process. The
-    /// client decodes it directly, so no JSON text is written for it (ADR-283).
-    public let json: JSONValue?
-    private let bytes: Data
+    private let content: Content
     /// The response headers, names lowercased (a bulk export's `x-exported-count`).
     public var headers: [String: String]
 
     public init(status: Int, body: Data, headers: [String: String] = [:]) {
         self.status = status
-        bytes = body
-        json = nil
+        content = .bytes(body)
         self.headers = headers
     }
 
@@ -35,9 +37,40 @@ public struct APIResponse: Equatable, Sendable {
     public init(status: Int, json: JSONValue, headers: [String: String] = [:]) throws {
         try JSONValueDecoder.requireFinite(json)
         self.status = status
-        bytes = Data()
-        self.json = json
+        content = .json(json)
         self.headers = headers
+    }
+
+    /// A success answer held as a Swift value (ADR-292).
+    public init(status: Int, answer: any InProcessAnswer, headers: [String: String] = [:]) {
+        self.status = status
+        content = .answer(answer)
+        self.headers = headers
+    }
+
+    public static func == (lhs: APIResponse, rhs: APIResponse) -> Bool {
+        lhs.status == rhs.status && lhs.headers == rhs.headers && lhs.json == rhs.json && lhs.bytes == rhs.bytes
+    }
+
+    /// The answer when the backend made it as a Swift value.
+    public var answer: (any InProcessAnswer)? {
+        if case .answer(let answer) = content { return answer }
+        return nil
+    }
+
+    /// The body as a JSON value, when the answer was made in this process (ADR-283). A typed
+    /// answer builds it on each read.
+    public var json: JSONValue? {
+        switch content {
+        case .bytes: return nil
+        case .json(let value): return value
+        case .answer(let answer): return answer.envelope
+        }
+    }
+
+    private var bytes: Data {
+        if case .bytes(let data) = content { return data }
+        return Data()
     }
 
     /// The body's bytes. A JSON value is written out on each read.
@@ -49,7 +82,10 @@ public struct APIResponse: Equatable, Sendable {
     }
 
     /// Whether the answer has no body at all.
-    var isEmpty: Bool { json == nil && bytes.isEmpty }
+    var isEmpty: Bool {
+        if case .bytes(let data) = content { return data.isEmpty }
+        return false
+    }
 
     /// Decodes the body, from the value when there is one.
     func decodeBody<T: Decodable>(_ type: T.Type, userInfo: [CodingUserInfoKey: any Sendable] = [:]) throws -> T {
@@ -358,6 +394,11 @@ public struct APIClient: Sendable {
         }
         if response.status == 204 || response.isEmpty && Value.self == APIEmpty.self {
             return decodeNull(as: type, label: label).map { APIDataSnapshot(data: $0) }
+        }
+        // A typed answer is the value itself. One of another type, or one the screen type
+        // refuses, is decoded from its JSON form below and fails as that fails.
+        if let answer = response.answer, let value = answer.screenValue as? Value {
+            return .success(APIDataSnapshot(data: value, meta: preservingMeta ? .object(answer.meta) : nil))
         }
         let endpoint = label.split(separator: "?").first.map(String.init) ?? label
         // `unwrapEnvelope`: `{ ok: true, data }` yields `data`; any other body is used as is.

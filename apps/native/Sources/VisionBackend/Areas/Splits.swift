@@ -17,34 +17,39 @@ enum SplitsArea {
         "ts.id, ts.transaction_id, ts.recipient_id, ts.amount, ts.note, ts.is_settled, ts.created_at, ts.updated_at"
 
     /// A `transaction_splits` row shaped as `formatSplit` wires it.
-    static func splitFields(_ row: SQLRow) throws -> [String: JSONValue] {
-        [
-            "id": .int(try row.integerId("id")),
-            "transaction_id": .int(try row.integerId("transaction_id")),
-            "recipient_id": .int(try row.integerId("recipient_id")),
-            "recipient_name": try row.optionalText("recipient_name").flatMap {
-                $0.isEmpty ? nil : JSONValue.string($0)
-            } ?? .null,
-            "amount": AccountsArea.number(try PrecisionDecimal.from(try row.text("amount")).toNumber),
-            "amount_paid": AccountsArea.number(
-                try PrecisionDecimal.from(try row.text("amount_paid")).toNumber),
-            "note": try row.optionalText("note").map(JSONValue.string) ?? .null,
-            "is_settled": .bool(try row.bool("is_settled")),
-            "created_at": .string(try row.instant("created_at").text),
-            "updated_at": .string(try row.instant("updated_at").text),
-        ]
+    static func split(_ row: SQLRow) throws -> OpenAPI.Split {
+        OpenAPI.Split(
+            id: SplitID(rawValue: try row.integerId("id")),
+            transactionId: TransactionID(rawValue: try row.integerId("transaction_id")),
+            recipientId: RecipientID(rawValue: try row.integerId("recipient_id")),
+            recipientName: try row.optionalText("recipient_name").flatMap { $0.isEmpty ? nil : $0 },
+            amount: try amount(row, "amount"), amountPaid: try amount(row, "amount_paid"),
+            note: try row.optionalText("note"), isSettled: try row.bool("is_settled"),
+            createdAt: try row.instant("created_at"), updatedAt: try row.instant("updated_at"))
+    }
+
+    private static func amount(_ row: SQLRow, _ column: String) throws -> Decimal {
+        try ScreenValue.decimal(try PrecisionDecimal.from(try row.text(column)))
     }
 
     /// A `split_payments` row shaped as `formatPayment` wires it.
-    static func paymentJSON(_ row: SQLRow) throws -> JSONValue {
-        .object([
-            "id": .int(try row.integerId("id")),
-            "split_id": .int(try row.integerId("split_id")),
-            "amount": AccountsArea.number(try PrecisionDecimal.from(try row.text("amount")).toNumber),
-            "paid_at": .string(try row.text("paid_at")),
-            "note": try row.optionalText("note").map(JSONValue.string) ?? .null,
-            "created_at": .string(try row.instant("created_at").text),
-        ])
+    static func payment(_ row: SQLRow) throws -> OpenAPI.SplitPayment {
+        OpenAPI.SplitPayment(
+            id: SplitPaymentID(rawValue: try row.integerId("id")), splitId: SplitID(rawValue: try row.integerId("split_id")),
+            amount: try amount(row, "amount"), note: try row.optionalText("note"),
+            paidAt: try ScreenValue.day(try row.text("paid_at")), createdAt: try row.instant("created_at"))
+    }
+
+    /// The answer of a write the screens read back in full.
+    struct SplitItems: Codable, Equatable {
+        let items: [OpenAPI.Split]
+        let total: Int
+    }
+
+    struct SettledCount: Codable, Equatable {
+        let count: Int
+
+        private enum CodingKeys: String, CodingKey { case count = "settled_count" }
     }
 
     // MARK: - Validation helpers
@@ -160,7 +165,7 @@ enum SplitsArea {
     /// recipient's name — the same re-select idiom `insertSplitInTransaction` uses.
     static func insertSplit(
         _ session: BackendSession, transaction: TransactionID, recipient: RecipientID, amount: Double, note: String?
-    ) throws -> JSONValue {
+    ) throws -> OpenAPI.Split {
         guard
             let key = try session.row(
                 """
@@ -182,7 +187,7 @@ enum SplitsArea {
                 """,
                 [.integer(Int64(try key.integerId("id")))])
         else { throw SQLRowDecodingError(column: "transaction_splits", problem: "inserted split not found") }
-        return .object(try splitFields(row))
+        return try split(row)
     }
 
     // MARK: - The owed reads
@@ -199,7 +204,7 @@ enum SplitsArea {
 
     /// `getOwedSummary`: per-recipient sums in the target currency; currencies without
     /// a rate are counted per recipient, never added 1:1.
-    static func owedSummary(_ session: BackendSession, target: String) throws -> (items: [[String: JSONValue]], summary: JSONValue) {
+    static func owedSummary(_ session: BackendSession, target: String) throws -> (items: [OpenAPI.SplitOwed], summary: OpenAPI.OwedTotals) {
         let rows = try session.rows(
             """
             SELECT COALESCE(r.primary_recipient_id, r.id) AS recipient_id,
@@ -257,7 +262,7 @@ enum SplitsArea {
         }
         // `computeOwedSummary`: cents-rounded figures, zero-remaining groups dropped,
         // remaining descending (JS sort is stable — the SQL order breaks ties).
-        var projected: [(recipientId: RecipientID, fields: [String: JSONValue], remaining: Double)] = []
+        var projected: [(recipientId: RecipientID, owed: Double, paid: Double, remaining: Double)] = []
         for (offset, id) in order.enumerated() {
             let entry = recipients[offset]
             let exactOwed = entry.owed.reduce(PrecisionDecimal.zero) { $0.plus($1) }
@@ -269,33 +274,14 @@ enum SplitsArea {
             // finding 11, Tor's choice). Swift only.
             let remaining = DecimalMoney.roundToCents(PrecisionDecimal.max(.zero, exactOwed.minus(exactPaid))).toNumber
             guard remaining > 0 else { continue }
-            projected.append((
-                id,
-                [
-                    "recipient_id": .int(id.rawValue), "recipient_name": .string(entry.name),
-                    "total_owed": AccountsArea.number(totalOwed),
-                    "total_paid": AccountsArea.number(totalPaid),
-                    "remaining": AccountsArea.number(remaining),
-                    "split_count": .int(entry.splitCount),
-                ],
-                remaining
-            ))
+            projected.append((id, totalOwed, totalPaid, remaining))
         }
         // A recipient whose only open splits lack a rate still owes money: keep the row
         // (with zero converted figures) after the convertible ones.
         let converted = Set(projected.map(\.recipientId))
         for (offset, id) in order.enumerated() where !converted.contains(id) {
-            let entry = recipients[offset]
-            guard entry.unconvertedCount > 0 else { continue }
-            projected.append((
-                id,
-                [
-                    "recipient_id": .int(id.rawValue), "recipient_name": .string(entry.name),
-                    "total_owed": AccountsArea.number(0), "total_paid": AccountsArea.number(0),
-                    "remaining": AccountsArea.number(0), "split_count": .int(entry.splitCount),
-                ],
-                0
-            ))
+            guard recipients[offset].unconvertedCount > 0 else { continue }
+            projected.append((id, 0, 0, 0))
         }
         let sorted = projected.enumerated().sorted {
             $0.element.remaining == $1.element.remaining
@@ -307,26 +293,29 @@ enum SplitsArea {
             allUnconvertedCount += entry.unconvertedCount
             allUnconvertedCurrencies.formUnion(entry.unconvertedCurrencies)
         }
-        let items: [[String: JSONValue]] = sorted.map { pair in
+        let items = try sorted.map { pair in
             let entry = recipients[position[pair.element.recipientId] ?? 0]
-            return pair.element.fields.merging([
-                "unconverted_count": .int(entry.unconvertedCount),
-                "unconverted_currencies": .array(entry.unconvertedCurrencies.sorted().map(JSONValue.string)),
-            ]) { _, new in new }
+            return OpenAPI.SplitOwed(
+                recipientId: pair.element.recipientId, recipientName: entry.name,
+                totalOwed: try ScreenValue.decimal(pair.element.owed), totalPaid: try ScreenValue.decimal(pair.element.paid),
+                remaining: try ScreenValue.decimal(pair.element.remaining), splitCount: entry.splitCount,
+                unconvertedCount: entry.unconvertedCount,
+                unconvertedCurrencies: try entry.unconvertedCurrencies.sorted().map { try ScreenValue.currency($0) })
         }
         let remaining = DecimalMoney.roundToCents(
             try sorted.map { try PrecisionDecimal.from(SQLArguments.wireText($0.element.remaining)) }
                 .reduce(PrecisionDecimal.zero) { $0.plus($1) })
-        let summary = JSONValue.object([
-            "currency": .string(target), "remaining": AccountsArea.number(remaining.toNumber),
-            "unconverted_count": .int(allUnconvertedCount),
-            "unconverted_currencies": .array(allUnconvertedCurrencies.sorted().map(JSONValue.string)),
-        ])
+        let summary = OpenAPI.OwedTotals(
+            currency: try ScreenValue.currency(target), remaining: try ScreenValue.decimal(remaining),
+            unconvertedCount: allUnconvertedCount,
+            unconvertedCurrencies: try allUnconvertedCurrencies.sorted().map { try ScreenValue.currency($0) })
         return (items, summary)
     }
 
     /// `getOwedRecipientSummary`: the group's outstanding per currency, converted.
-    static func owedRecipientSummary(_ session: BackendSession, recipient: RecipientID, target: String) throws -> JSONValue {
+    static func owedRecipientSummary(_ session: BackendSession, recipient: RecipientID, target: String) throws
+        -> OpenAPI.OwedTotals
+    {
         let rows = try session.rows(
             """
             \(recipientGroup())
@@ -355,17 +344,16 @@ enum SplitsArea {
             }
         }
         let remaining = DecimalMoney.roundToCents(amounts.reduce(PrecisionDecimal.zero) { $0.plus($1) })
-        return .object([
-            "currency": .string(target), "remaining": AccountsArea.number(remaining.toNumber),
-            "unconverted_count": .int(unconvertedCount),
-            "unconverted_currencies": .array(unconvertedCurrencies.sorted().map(JSONValue.string)),
-        ])
+        return OpenAPI.OwedTotals(
+            currency: try ScreenValue.currency(target), remaining: try ScreenValue.decimal(remaining),
+            unconvertedCount: unconvertedCount,
+            unconvertedCurrencies: try unconvertedCurrencies.sorted().map { try ScreenValue.currency($0) })
     }
 
     /// `getOwedByRecipient`: the group's unsettled splits, newest transaction first.
     static func owedByRecipient(
         _ session: BackendSession, recipient: RecipientID, page: PageParams?
-    ) throws -> [[String: JSONValue]] {
+    ) throws -> [OpenAPI.SplitOwedDetail] {
         var pageClause = ""
         var arguments: [SQLValue] = [.integer(Int64(recipient.rawValue))]
         if let page {
@@ -392,21 +380,22 @@ enum SplitsArea {
             """,
             arguments)
         return try rows.map { row in
-            var fields = try splitFields(row)
+            let split = try split(row)
             let owed = try PrecisionDecimal.from(try row.text("amount"))
             let paidAmount = try PrecisionDecimal.from(try row.text("amount_paid"))
             let remaining = owed.minus(paidAmount)
-            fields["transaction_date"] = .string(try row.text("transaction_date"))
-            fields["transaction_memo"] = try row.optionalText("transaction_memo").map(JSONValue.string) ?? .null
-            fields["transaction_amount"] = AccountsArea.number(
-                try PrecisionDecimal.from(try row.text("transaction_amount")).toNumber)
-            fields["transaction_currency"] = .string(try row.text("transaction_currency"))
-            fields["bank_account"] = try row.optionalText("bank_account").map(JSONValue.string) ?? .null
-            fields["transaction_recipient_name"] =
-                try row.optionalText("transaction_recipient_name").map(JSONValue.string) ?? .null
-            fields["remaining"] = AccountsArea.number(
-                DecimalMoney.roundToCents(remaining.lt(.zero) ? PrecisionDecimal.zero : remaining).toNumber)
-            return fields
+            return OpenAPI.SplitOwedDetail(
+                id: split.id, transactionId: split.transactionId, recipientId: split.recipientId,
+                recipientName: split.recipientName, amount: split.amount, amountPaid: split.amountPaid, note: split.note,
+                isSettled: split.isSettled, createdAt: split.createdAt, updatedAt: split.updatedAt,
+                transactionDate: try ScreenValue.day(try row.text("transaction_date")),
+                transactionMemo: try row.optionalText("transaction_memo"),
+                transactionAmount: try amount(row, "transaction_amount"),
+                transactionCurrency: try ScreenValue.currency(try row.text("transaction_currency")),
+                bankAccount: try row.optionalText("bank_account"),
+                transactionRecipientName: try row.optionalText("transaction_recipient_name"),
+                remaining: try ScreenValue.decimal(
+                    DecimalMoney.roundToCents(remaining.lt(.zero) ? PrecisionDecimal.zero : remaining)))
         }
     }
 
@@ -423,26 +412,32 @@ enum SplitsArea {
 
     // MARK: - Read handlers
 
-    static func owedSummaryResult(_ session: BackendSession, request: InProcessRequest) throws -> HandlerResult {
+    static func owedSummaryResult(_ session: BackendSession, request: InProcessRequest) throws
+        -> Answer<OpenAPIOperations.GetSplitsOwed.Response>
+    {
         try owedSummaryResult(session, target: try owedCurrency(request), page: page(request))
     }
 
     /// The typed core (ADR-276); the request parse stays for the parity envelope.
     static func owedSummaryResult(_ session: BackendSession, target: String, page: PageParams?) throws
-        -> HandlerResult
+        -> Answer<OpenAPIOperations.GetSplitsOwed.Response>
     {
         let (all, summary) = try owedSummary(session, target: target)
-        let items = page.map { page -> [[String: JSONValue]] in
+        let items = page.map { page in
             let first = min(page.offset.intValue, all.count)
             let last = first + min(page.limit.intValue, all.count - first)
             return Array(all[first..<last])
         } ?? all
-        var body = listBody(items.map(JSONValue.object), total: all.count, page: page)
-        body["summary"] = summary
-        return HandlerResult(data: .object(body))
+        return Answer(
+            .init(
+                total: all.count, limit: try page?.limit.screenValue(), offset: try page?.offset.screenValue(), items: items,
+                summary: summary),
+            omitting: ["limit", "offset"])
     }
 
-    static func owedByRecipientResult(_ session: BackendSession, request: InProcessRequest) throws -> HandlerResult {
+    static func owedByRecipientResult(_ session: BackendSession, request: InProcessRequest) throws
+        -> Answer<OpenAPIOperations.GetSplitOwedByRecipient.Response>
+    {
         try owedByRecipientResult(
             session, recipient: RecipientID(rawValue: try pathId(request)),
             target: try owedCurrency(request), page: page(request))
@@ -451,26 +446,26 @@ enum SplitsArea {
     /// The typed core (ADR-276); the request parse stays for the parity envelope.
     static func owedByRecipientResult(
         _ session: BackendSession, recipient: RecipientID, target: String, page: PageParams?
-    ) throws -> HandlerResult {
+    ) throws -> Answer<OpenAPIOperations.GetSplitOwedByRecipient.Response> {
         let splits = try owedByRecipient(session, recipient: recipient, page: page)
         let total = (try page.map { _ in try countOwed(session, recipient: recipient) }) ?? splits.count
-        var body: [String: JSONValue] = ["items": .array(splits.map(JSONValue.object)), "total": .int(total)]
-        if let page {
-            body["limit"] = page.limit.json
-            body["offset"] = page.offset.json
-        }
-        body["summary"] = try owedRecipientSummary(session, recipient: recipient, target: target)
-        return HandlerResult(data: .object(body))
+        return Answer(
+            .init(
+                total: total, limit: try page?.limit.screenValue(), offset: try page?.offset.screenValue(), items: splits,
+                summary: try owedRecipientSummary(session, recipient: recipient, target: target)),
+            omitting: ["limit", "offset"])
     }
 
-    static func splitsByTransaction(_ session: BackendSession, request: InProcessRequest) throws -> HandlerResult {
+    static func splitsByTransaction(_ session: BackendSession, request: InProcessRequest) throws
+        -> Answer<OpenAPI.SplitList>
+    {
         try splitsByTransaction(session, transaction: TransactionID(rawValue: try pathId(request)), page: page(request))
     }
 
     /// The typed core (ADR-276); the request parse stays for the parity envelope.
     static func splitsByTransaction(
         _ session: BackendSession, transaction: TransactionID, page: PageParams?
-    ) throws -> HandlerResult {
+    ) throws -> Answer<OpenAPI.SplitList> {
         var pageClause = ""
         var arguments: [SQLValue] = [.integer(Int64(transaction.rawValue))]
         if let page {
@@ -489,7 +484,7 @@ enum SplitsArea {
              ORDER BY ts.created_at\(pageClause)
             """,
             arguments)
-        let items = try rows.map { JSONValue.object(try splitFields($0)) }
+        let items = try rows.map(split)
         let total = try page.map { _ -> Int in
             guard
                 let count = try session.row(
@@ -498,14 +493,21 @@ enum SplitsArea {
             else { return 0 }
             return Int(try count.text("n")) ?? 0
         } ?? items.count
-        return HandlerResult(data: .object(listBody(items, total: total, page: page)))
+        return Answer(
+            .init(
+                total: total, limit: try page?.limit.screenValue(), offset: try page?.offset.screenValue(), items: items),
+            omitting: ["limit", "offset"])
     }
 
-    static func payments(_ session: BackendSession, request: InProcessRequest) throws -> HandlerResult {
+    static func payments(_ session: BackendSession, request: InProcessRequest) throws
+        -> Answer<OpenAPIOperations.GetSplitPayments.Response>
+    {
         try payments(session, split: SplitID(rawValue: try pathId(request)), page: page(request))
     }
 
-    static func payments(_ session: BackendSession, split: SplitID, page: PageParams?) throws -> HandlerResult {
+    static func payments(_ session: BackendSession, split: SplitID, page: PageParams?) throws
+        -> Answer<OpenAPIOperations.GetSplitPayments.Response>
+    {
         var pageClause = ""
         var arguments: [SQLValue] = [.integer(Int64(split.rawValue))]
         if let page {
@@ -520,7 +522,7 @@ enum SplitsArea {
              ORDER BY paid_at DESC\(pageClause)
             """,
             arguments)
-        let items = try rows.map(paymentJSON)
+        let items = try rows.map(payment)
         let total = try page.map { _ -> Int in
             guard
                 let count = try session.row(
@@ -529,7 +531,10 @@ enum SplitsArea {
             else { return 0 }
             return Int(try count.text("n")) ?? 0
         } ?? items.count
-        return HandlerResult(data: .object(listBody(items, total: total, page: page)))
+        return Answer(
+            .init(
+                total: total, limit: try page?.limit.screenValue(), offset: try page?.offset.screenValue(), items: items),
+            omitting: ["limit", "offset"])
     }
 
     /// `getOwedExportRowsByRecipient` + the route's CSV grid: only `amount` is recomputed
@@ -633,8 +638,8 @@ enum SplitsArea {
         )
     }
 
-    static func createSplit(_ session: BackendSession, body: WireValue?) throws -> HandlerResult {
-        let split = try session.transaction { () throws -> JSONValue in
+    static func createSplit(_ session: BackendSession, body: WireValue?) throws -> Answer<OpenAPI.Split> {
+        let split = try session.transaction { () throws -> OpenAPI.Split in
             let input = try createSplitFields(body)
             guard let totals = try splitTotals(session, input.transaction) else {
                 throw BackendHTTPError.notFound("Transaction not found")
@@ -646,7 +651,7 @@ enum SplitsArea {
                 session, transaction: input.transaction, recipient: input.recipient,
                 amount: input.amount, note: input.note)
         }
-        return HandlerResult(status: 201, data: split)
+        return Answer(status: 201, split)
     }
 
     /// A candidate split row, prepared for the batch writer.
@@ -699,7 +704,7 @@ enum SplitsArea {
         return (TransactionID(rawValue: transaction), prepared)
     }
 
-    static func createBatch(_ session: BackendSession, body: WireValue?) throws -> HandlerResult {
+    static func createBatch(_ session: BackendSession, body: WireValue?) throws -> Answer<SplitItems> {
         let (transaction, prepared) = try batchFields(body)
         return try createBatch(session, transaction: transaction, splits: prepared)
     }
@@ -707,8 +712,8 @@ enum SplitsArea {
     /// The typed core (ADR-276); the wire schema's checks stay on the parity envelope.
     static func createBatch(
         _ session: BackendSession, transaction: TransactionID, splits: [PreparedSplit]
-    ) throws -> HandlerResult {
-        let items = try session.transaction { () throws -> [JSONValue] in
+    ) throws -> Answer<SplitItems> {
+        let items = try session.transaction { () throws -> [OpenAPI.Split] in
             guard let totals = try splitTotals(session, transaction) else {
                 throw BackendHTTPError.notFound("Transaction not found")
             }
@@ -747,11 +752,9 @@ enum SplitsArea {
                  ORDER BY ts.id
                 """,
                 [.text(ids)])
-            return try rows.map { .object(try splitFields($0)) }
+            return try rows.map(split)
         }
-        return HandlerResult(
-            status: 201,
-            data: .object(["items": .array(items), "total": .int(items.count)]))
+        return Answer(status: 201, SplitItems(items: items, total: items.count))
     }
 
     /// `bulkSplitSchema`: ids all-or-nothing (each entry named), the mode a fixed
@@ -802,7 +805,7 @@ enum SplitsArea {
         return (transactions, RecipientID(rawValue: recipient), mode, note)
     }
 
-    static func createBulk(_ session: BackendSession, body: WireValue?) throws -> HandlerResult {
+    static func createBulk(_ session: BackendSession, body: WireValue?) throws -> Answer<OpenAPI.BulkSplitResult> {
         let (ids, recipient, mode, note) = try bulkFields(body)
         return try createBulk(session, transactions: ids, recipient: recipient, mode: mode, note: note)
     }
@@ -810,15 +813,14 @@ enum SplitsArea {
     /// The typed core (ADR-276); the wire schema's checks stay on the parity envelope.
     static func createBulk(
         _ session: BackendSession, transactions: [TransactionID], recipient: RecipientID, mode: String, note: String?
-    ) throws -> HandlerResult {
-        let result = try session.transaction { () throws -> [String: JSONValue] in
+    ) throws -> Answer<OpenAPI.BulkSplitResult> {
+        let result = try session.transaction { () throws -> OpenAPI.BulkSplitResult in
             guard
                 try session.row("SELECT id FROM recipients WHERE id = ?", [.integer(Int64(recipient.rawValue))]) != nil
             else { throw BackendHTTPError.notFound("Recipient not found") }
             var seen: Set<TransactionID> = []
             let ordered = transactions.filter { seen.insert($0).inserted }.sorted { $0.rawValue < $1.rawValue }
-            var items: [JSONValue] = []
-            var split = 0
+            var items: [OpenAPI.Split] = []
             var skippedAlready = 0
             var skippedZero = 0
             var skippedMissing = 0
@@ -848,15 +850,12 @@ enum SplitsArea {
                     try insertSplit(
                         session, transaction: transaction, recipient: recipient,
                         amount: share.toNumber, note: note))
-                split += 1
             }
-            return [
-                "requested": .int(transactions.count), "split": .int(split),
-                "skipped_already_split": .int(skippedAlready), "skipped_zero_amount": .int(skippedZero),
-                "skipped_missing": .int(skippedMissing), "items": .array(items),
-            ]
+            return .init(
+                requested: transactions.count, split: items.count, skippedAlreadySplit: skippedAlready,
+                skippedZeroAmount: skippedZero, skippedMissing: skippedMissing, items: items)
         }
-        return HandlerResult(status: 201, data: .object(result))
+        return Answer(status: 201, result)
     }
 
     /// `payBodySchema`: a positive amount; `paid_at` forwarded raw, today's day when unset.
@@ -871,7 +870,7 @@ enum SplitsArea {
         return (number, rawNote(object["note"]), rawNote(object["paid_at"]))
     }
 
-    static func pay(_ session: BackendSession, id: SplitID, body: WireValue?) throws -> HandlerResult {
+    static func pay(_ session: BackendSession, id: SplitID, body: WireValue?) throws -> Answer<OpenAPI.SplitPayment> {
         let input = try payFields(body)
         return try pay(session, id: id, amount: input.amount, note: input.note, paidAt: input.paidAt)
     }
@@ -879,11 +878,11 @@ enum SplitsArea {
     /// The typed core (ADR-276); the wire schema's checks stay on the parity envelope.
     static func pay(
         _ session: BackendSession, id: SplitID, amount: Double, note: String?, paidAt: String?
-    ) throws -> HandlerResult {
+    ) throws -> Answer<OpenAPI.SplitPayment> {
         guard amount.isFinite, amount > 0 else {
             throw BackendHTTPError.validation("Payment amount must be a positive number")
         }
-        let payment = try session.transaction { () throws -> JSONValue in
+        let paid = try session.transaction { () throws -> OpenAPI.SplitPayment in
             guard
                 let split = try session.row(
                     "SELECT id, amount, is_settled FROM transaction_splits WHERE id = ?",
@@ -926,13 +925,13 @@ enum SplitsArea {
                  RETURNING id
                 """,
                 [.integer(Int64(id.rawValue))])
-            return try paymentJSON(row)
+            return try payment(row)
         }
-        return HandlerResult(status: 201, data: payment)
+        return Answer(status: 201, paid)
     }
 
-    static func settle(_ session: BackendSession, id: SplitID) throws -> HandlerResult {
-        let split = try session.transaction { () throws -> JSONValue? in
+    static func settle(_ session: BackendSession, id: SplitID) throws -> Answer<OpenAPI.Split> {
+        let settled = try session.transaction { () throws -> OpenAPI.Split? in
             guard
                 try session.row(
                     "UPDATE transaction_splits SET is_settled = 1 WHERE id = ? RETURNING id",
@@ -949,13 +948,13 @@ enum SplitsArea {
                     """,
                     [.integer(Int64(id.rawValue))])
             else { return nil }
-            return .object(try splitFields(row))
+            return try split(row)
         }
-        guard let split else { throw BackendHTTPError.notFound("Split not found") }
-        return HandlerResult(data: split)
+        guard let settled else { throw BackendHTTPError.notFound("Split not found") }
+        return Answer(settled)
     }
 
-    static func settleAll(_ session: BackendSession, recipient: RecipientID) throws -> HandlerResult {
+    static func settleAll(_ session: BackendSession, recipient: RecipientID) throws -> Answer<SettledCount> {
         let settled = try session.rows(
             """
             \(recipientGroup())
@@ -964,7 +963,7 @@ enum SplitsArea {
              RETURNING id
             """,
             [.integer(Int64(recipient.rawValue))]).count
-        return HandlerResult(data: .object(["settled_count": .int(settled)]))
+        return Answer(SettledCount(count: settled))
     }
 
     static func delete(_ session: BackendSession, id: SplitID) throws -> HandlerResult {

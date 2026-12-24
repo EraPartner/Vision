@@ -72,15 +72,37 @@ enum AggregationsArea {
         return SQLRow.isoMilliseconds(fromCanonical: canonical) ?? canonical
     }
 
-    /// The response envelope `res.ok({ data, meta })` of every aggregations route.
-    static func envelope(_ session: BackendSession, data: JSONValue) throws -> HandlerResult {
-        HandlerResult(data: .object([
-            "data": data,
-            "meta": .object([
-                "computedAt": .string(try computedAt(session)),
-                "source": .string("live"),  // lint:allow string-literal-compare buildEnvelope's source labels
-            ]),
-        ]))
+    /// What an aggregation answers with: the payload the screens hold inside its `{ data, meta }`.
+    typealias Enveloped<Value: Decodable & Equatable & Sendable> = Answer<AggregationEnvelope<Value>>
+
+    /// The response envelope `res.ok({ data, meta })` of every aggregations route, with its own
+    /// `meta.source` (`buildEnvelope`).
+    static func envelope<Value>(
+        _ session: BackendSession, _ value: Value, source: String = "live", computedAt cached: String? = nil,
+        data: @escaping @autoclosure @Sendable () throws -> WireObject
+    ) throws -> Enveloped<Value> {
+        let computed = try cached ?? computedAt(session)
+        return Answer(
+            value: AggregationEnvelope(data: value),
+            data: envelope(try data(), source: source, computedAt: computed))
+    }
+
+    /// The envelope of an answer that is a stored JSON document: the forecast payload, which
+    /// the forecast tables keep as JSON (ADR-292).
+    static func envelope(
+        _ session: BackendSession, document: WireObject, source: String, computedAt cached: String?
+    ) throws -> HandlerResult {
+        HandlerResult(data: envelope(document, source: source, computedAt: try cached ?? computedAt(session)))
+    }
+
+    private static func envelope(_ data: WireObject, source: String, computedAt: String) -> JSONValue {
+        WireValue.object(WireObject([
+            ("data", .object(data)),
+            ("meta", .object(WireObject([
+                ("computedAt", .string(computedAt)),
+                ("source", .string(source)),  // lint:allow string-literal-compare buildEnvelope's source labels
+            ]))),
+        ])).envelopeValue
     }
 
     // MARK: - GET /api/aggregations/bank-balances
@@ -119,6 +141,36 @@ enum AggregationsArea {
         var lastTransaction: String?
         var unconvertedCurrencies: [String] = []
         var drift: Double?
+
+        /// The account as the screens hold it.
+        var screenValue: HomeBankBalances.Account {
+            get throws {
+                // Only accounts with transactions are listed, so each has a last one.
+                guard let lastTransaction else { throw ScreenValue.refused(bankAccount) }
+                return .init(
+                    account_id: accountId, bank_account: bankAccount, display_name: displayName,
+                    balance: try ScreenValue.decimal(balance), drift: try ScreenValue.decimal(ifPresent: drift),
+                    anchor_date: anchorDate, post_anchor_count: try postAnchorCount.map { try ScreenValue.integer($0) },
+                    transaction_count: try ScreenValue.integer(transactionCount), last_transaction: lastTransaction)
+            }
+        }
+
+        var json: WireValue {
+            var json = WireObject([
+                ("account_id", .int(accountId.rawValue)),
+                ("bank_account", .string(bankAccount)),
+                ("display_name", .string(displayName)),
+                ("balance", ForecastJSON.number(balance.toNumber)),
+                ("transaction_count", .number(transactionCount)),
+                ("first_transaction", firstTransaction.map(WireValue.string) ?? .null),
+                ("last_transaction", lastTransaction.map(WireValue.string) ?? .null),
+                ("unconverted_currencies", .array(unconvertedCurrencies.map(WireValue.string))),
+            ])
+            if let anchorDate { json["anchor_date"] = .string(anchorDate) }
+            if let postAnchorCount { json["post_anchor_count"] = .number(postAnchorCount) }
+            if let drift { json["drift"] = ForecastJSON.number(drift) }
+            return .object(json)
+        }
     }
 
     /// `statementPartition` of `accountBalanceSql.ts` over the raw partition rows: the account's
@@ -180,7 +232,7 @@ enum AggregationsArea {
     static func bankBalances(
         _ session: BackendSession, request: InProcessRequest, caches: BackendResponseCaches? = nil,
         includeHistory: Bool = true
-    ) throws -> HandlerResult {
+    ) throws -> Enveloped<HomeBankBalances> {
         try bankBalances(session, target: targetCurrency(request), caches: caches, includeHistory: includeHistory)
     }
 
@@ -190,8 +242,8 @@ enum AggregationsArea {
     static func bankBalances(
         _ session: BackendSession, target: String, caches: BackendResponseCaches? = nil,  // lint:allow raw-currency the normalized target currency of the route
         includeHistory: Bool = true
-    ) throws -> HandlerResult {
-        let build = { () throws -> HandlerResult in
+    ) throws -> Enveloped<HomeBankBalances> {
+        let build = { () throws -> Enveloped<HomeBankBalances> in
             let todayYmd = session.today()
             let asOf = "'\(todayYmd)'"
             let holdingsOnly = "'crypto_exchange', 'wallet'"
@@ -371,50 +423,32 @@ enum AggregationsArea {
                 historyByDay[bankAccount, default: [:]][day] = previous.plus(PortfolioSummaryResponse.decimal(value))
             }
 
-            var history: [String: [[String: JSONValue]]] = [:]
+            var history: [String: [HomeBankBalances.Point]] = [:]
             var totalsByDate: [String: PrecisionDecimal] = [:]
             for (bankAccount, dayTotals) in historyByDay {
                 let days = dayTotals.keys.sorted { $0.utf16.lexicographicallyPrecedes($1.utf16) }
-                let points: [[String: JSONValue]] = days.map { day in
+                history[bankAccount] = try days.map { day in
                     let balance = PortfolioSummaryResponse.round(dayTotals[day] ?? PrecisionDecimal.zero)
                     totalsByDate[day] = (totalsByDate[day] ?? PrecisionDecimal.zero).plus(PortfolioSummaryResponse.decimal(balance))
-                    return ["date": .string(day), "balance": AccountsArea.number(balance)]
+                    return .init(date: day, balance: try ScreenValue.decimal(balance))
                 }
-                history[bankAccount] = points
             }
 
-            let totalHistory: [[String: JSONValue]] = totalsByDate.keys.sorted { $0.utf16.lexicographicallyPrecedes($1.utf16) }.map { day in
-                ["date": .string(day), "balance": AccountsArea.number(PortfolioSummaryResponse.round(totalsByDate[day] ?? PrecisionDecimal.zero))]
+            let totalHistory = try totalsByDate.keys.sorted { $0.utf16.lexicographicallyPrecedes($1.utf16) }.map { day in
+                HomeBankBalances.Point(
+                    date: day,
+                    balance: try ScreenValue.decimal(
+                        PortfolioSummaryResponse.round(totalsByDate[day] ?? PrecisionDecimal.zero)))
             }
 
             let unconvertedCurrencies = unconverted.currencies.sorted { $0.utf16.lexicographicallyPrecedes($1.utf16) }
-            var accountsJSON: [JSONValue] = []
-            for account in accounts {
-                var json: [String: JSONValue] = [
-                    "account_id": .int(account.accountId.rawValue),
-                    "bank_account": .string(account.bankAccount),
-                    "display_name": .string(account.displayName),
-                    "balance": AccountsArea.number(account.balance.toNumber),
-                    "transaction_count": WireValue.number(account.transactionCount).envelopeValue,
-                    "first_transaction": account.firstTransaction.map(JSONValue.string) ?? .null,
-                    "last_transaction": account.lastTransaction.map(JSONValue.string) ?? .null,
-                    "unconverted_currencies": .array(account.unconvertedCurrencies.map(JSONValue.string)),
-                ]
-                if let anchorDate = account.anchorDate { json["anchor_date"] = .string(anchorDate) }
-                if let postAnchorCount = account.postAnchorCount { json["post_anchor_count"] = WireValue.number(postAnchorCount).envelopeValue }
-                if let drift = account.drift { json["drift"] = AccountsArea.number(drift) }
-                accountsJSON.append(.object(json))
-            }
-
-            return try envelope(session, data: .object([
-                "accounts": .array(accountsJSON),
-                "total_net_position": AccountsArea.number(PortfolioSummaryResponse.round(totalNetPosition)),
-                "history": .object(history.mapValues { .array($0.map(JSONValue.object)) }),
-                "total_history": .array(totalHistory.map(JSONValue.object)),
-                "unconverted_count": .int(unconverted.count),
-                "unconverted_currencies": .array(unconvertedCurrencies.map(JSONValue.string)),
-            ]))
-
+            let answer = HomeBankBalances(
+                accounts: try accounts.map { try $0.screenValue },
+                total_net_position: try ScreenValue.decimal(PortfolioSummaryResponse.round(totalNetPosition)),
+                history: history, total_history: totalHistory, unconverted_count: unconverted.count)
+            let entries = accounts
+            return try envelope(
+                session, answer, data: answer.wire(entries, unconvertedCurrencies: unconvertedCurrencies))
         }
         guard let caches else { return try build() }
         return try caches.bankBalances.resolve(
@@ -440,5 +474,28 @@ enum AggregationsArea {
             readings.append((currency, balance, date))
         }
         return readings
+    }
+}
+
+extension HomeBankBalances {
+    /// The route's payload, whose accounts carry more than the screens show.
+    fileprivate func wire(
+        _ accounts: [AggregationsArea.BankAccountEntry], unconvertedCurrencies: [String]
+    ) -> WireObject {
+        func points(_ points: [Point]) -> WireValue {
+            .array(points.map { point in
+                .object(WireObject([
+                    ("date", .string(point.date)), ("balance", .decimal(point.balance)),
+                ]))
+            })
+        }
+        return WireObject([
+            ("accounts", .array(accounts.map(\.json))),
+            ("total_net_position", .decimal(total_net_position)),
+            ("history", .object(WireObject(history.map { ($0.key, points($0.value)) }))),
+            ("total_history", points(total_history)),
+            ("unconverted_count", .int(unconvertedCount)),
+            ("unconverted_currencies", .array(unconvertedCurrencies.map(WireValue.string))),
+        ])
     }
 }

@@ -19,8 +19,7 @@ public struct BackendPortfolioImportUploads: PortfolioImportUploading {
         try await perform {
             let upload = try PortfolioImportUploadsArea.uploadedFile(file)
             let options = try PortfolioImportProbeArea.parseOptions(PortfolioImportUploadsArea.fields(config.probeFields))
-            return try PortfolioImportProbeArea.probe(upload.bytes, filename: upload.originalName, options: options)
-                .decode(PortfolioImportProbe.self)
+            return try PortfolioImportProbeArea.probe(upload.bytes, filename: upload.originalName, options: options).value
         }
     }
 

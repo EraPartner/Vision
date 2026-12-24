@@ -205,7 +205,7 @@ enum CrossWorkspaceArea {
         backend.serve(OpenAPIOperations.ComputeRebalance.self) { request in
             let body = try rebalanceBody(RequestBody.parseWire(request.body) ?? WireValue.object(WireObject()))
             return try await database.run { session in
-                try CrossWorkspaceArea.rebalance(session, body)
+                try HandlerResult(try CrossWorkspaceArea.rebalance(session, body))
             }
         }
     }
@@ -263,7 +263,7 @@ enum CrossWorkspaceArea {
     /// `computeCommitmentAwareCash`.
     static func commitmentAwareCash(
         _ session: BackendSession, _ input: (reserveFloor: Double, currency: String?)
-    ) throws -> HandlerResult {
+    ) throws -> Answer<RebalanceCashProjection> {
         let today = session.today()
         let horizonEnd = try CalendarDays.adding(horizonDays, to: today)
         let target = (input.currency ?? "EUR").uppercased()
@@ -339,26 +339,18 @@ enum CrossWorkspaceArea {
         let projection = try CommitmentAwareCashCore.project(
             currentCash: assembled.availableCash, reserveFloor: input.reserveFloor, today: today,
             horizonEnd: horizonEnd, occurrences: convertedOccurrences)
-        return HandlerResult(
-            data: .object([
-                "currency": .string(target),
-                "today": .string(today),
-                "horizonEnd": .string(horizonEnd),
-                "horizonDays": .int(horizonDays),
-                "currentCash": WireValue.number(projection.currentCash).envelopeValue,
-                "reserveFloor": WireValue.number(projection.reserveFloor).envelopeValue,
-                "minimumProjectedBalance": WireValue.number(projection.minimumProjectedBalance).envelopeValue,
-                "minimumDate": .string(projection.minimumDate),
-                "candidateCashCap": WireValue.number(projection.candidateCashCap).envelopeValue,
-                "occurrenceCount": .int(projection.occurrenceCount),
-                "assumptions": .object([
-                    "plannedOnly": .bool(true),
-                    "excludesStatisticalForecast": .bool(true),
-                    "excludesFutureIncome": .bool(true),
-                    "excludesUnplannedExpenses": .bool(true),
-                    "currencyConversionAtRecentRates": .bool(true),
-                ]),
-            ]))
+        return Answer(
+            RebalanceCashProjection(
+                currency: try ScreenValue.currency(target), today: today, horizonEnd: horizonEnd,
+                horizonDays: horizonDays, currentCash: try ScreenValue.decimal(projection.currentCash),
+                reserveFloor: try ScreenValue.decimal(projection.reserveFloor),
+                minimumProjectedBalance: try ScreenValue.decimal(projection.minimumProjectedBalance),
+                minimumDate: projection.minimumDate,
+                candidateCashCap: try ScreenValue.decimal(projection.candidateCashCap),
+                occurrenceCount: projection.occurrenceCount,
+                assumptions: .init(
+                    plannedOnly: true, excludesStatisticalForecast: true, excludesFutureIncome: true,
+                    excludesUnplannedExpenses: true, currencyConversionAtRecentRates: true)))
     }
 
     // MARK: - POST /api/cross-workspace/rebalance
@@ -449,7 +441,7 @@ enum CrossWorkspaceArea {
     /// `assembleRebalanceInputs`, `resolveDeployableCash` and `rebalanceDeployment`.
     static func rebalance(
         _ session: BackendSession, _ body: (currency: String, availableCash: Double?, body: WireObject)
-    ) throws -> HandlerResult {
+    ) throws -> Rebalance {
         let targetWeights = try resolveTargetWeights(body.body)
         let target = body.currency
 
@@ -459,29 +451,61 @@ enum CrossWorkspaceArea {
         let deployment = try CrossWorkspaceAnalytics.rebalanceDeployment(
             actualValues: assembled.actualValues, targetWeights: targetWeights, availableCash: cash)
 
-        return HandlerResult(
-            data: .object([
-                "currency": .string(target),
-                "targetWeights": WireValue.object(
-                    WireObject(targetWeights.map { ($0.0, WireValue.number($0.1)) })).envelopeValue,
-                "actualValues": WireValue.object(
-                    WireObject(assembled.actualValues.map { ($0.0, WireValue.number($0.1)) })).envelopeValue,
-                "availableCash": WireValue.number(cash).envelopeValue,
+        return Rebalance(
+            currency: target, targetWeights: targetWeights, actualValues: assembled.actualValues, availableCash: cash,
+            cashAccounts: assembled.cashAccounts, unconvertedCurrencies: assembled.unconvertedCurrencies,
+            deployment: deployment)
+    }
+
+    struct Rebalance: WireOnlyAnswerable {
+        let currency: String
+        let targetWeights: [(String, Double)]
+        let actualValues: [(String, Double)]
+        let availableCash: Double
+        let cashAccounts: [CashAccount]
+        let unconvertedCurrencies: [String]
+        let deployment: [(String, Double)]
+
+        func screenValue() throws -> RebalanceResult {
+            func figures(_ values: [(String, Double)]) throws -> [String: Decimal] {
+                try values.reduce(into: [:]) { $0[$1.0] = try ScreenValue.decimal($1.1) }
+            }
+            return RebalanceResult(
+                currency: try ScreenValue.currency(currency), targetWeights: try figures(targetWeights),
+                actualValues: try figures(actualValues), availableCash: try ScreenValue.decimal(availableCash),
+                cashAccounts: try cashAccounts.map { account in
+                    .init(
+                        id: AccountID(account.id), name: account.name,
+                        accountCurrency: try ScreenValue.currency(account.accountCurrency),
+                        balance: try ScreenValue.decimal(account.balance),
+                        balanceCurrency: try ScreenValue.currency(account.balanceCurrency))
+                },
+                deployment: try figures(deployment),
+                unconvertedCurrencies: try unconvertedCurrencies.map { try ScreenValue.currency($0) })
+        }
+
+        func wireForm() -> JSONValue {
+            func number(_ value: Double) -> JSONValue { WireValue.number(value).envelopeValue }
+            func figures(_ values: [(String, Double)]) -> JSONValue {
+                .object(values.reduce(into: [:]) { $0[$1.0] = number($1.1) })
+            }
+            func texts(_ values: [String]) -> JSONValue { .array(values.map(JSONValue.string)) }
+            return .object([
+                "currency": .string(currency), "targetWeights": figures(targetWeights),
+                "actualValues": figures(actualValues), "availableCash": number(availableCash),
                 "cashAccounts": .array(
-                    assembled.cashAccounts.map { account in
+                    cashAccounts.map { account in
                         .object([
-                            "id": .int(account.id),
-                            "name": .string(account.name),
-                            "accountCurrency": .string(account.accountCurrency),
-                            "balance": WireValue.number(account.balance).envelopeValue,
+                            "id": .int(account.id), "name": .string(account.name),
+                            "accountCurrency": .string(account.accountCurrency), "balance": number(account.balance),
                             "balanceCurrency": .string(account.balanceCurrency),
-                            "unconvertedCurrencies": .array(account.unconvertedCurrencies.map(JSONValue.string)),
+                            "unconvertedCurrencies": texts(account.unconvertedCurrencies),
                         ])
                     }),
-                "unconvertedCurrencies": .array(assembled.unconvertedCurrencies.map(JSONValue.string)),
-                "deployment": WireValue.object(WireObject(deployment.map { ($0.0, WireValue.number($0.1)) })).envelopeValue,
+                "unconvertedCurrencies": texts(unconvertedCurrencies), "deployment": figures(deployment),
                 "links": .array([]),
-            ]))
+            ])
+        }
     }
 
     // MARK: - Shared data assembly

@@ -92,6 +92,14 @@ import VisionNativeCore
         #expect(written[0] != shared[0] && written[1] != shared[1] && written[4] != shared[4])
     }
 
+    private static func number(_ value: JSONValue) -> Double? {
+        switch value {
+        case .int(let number): Double(number)
+        case .double(let number): number
+        default: nil
+        }
+    }
+
     /// Consolidated-95 #4 and #70: replays through several dates over one read of the rows, and
     /// the figures alone, equal separate full summaries.
     @Test(arguments: [nil, "2023-12-31", "2024-12-31", "2025-12-31", "2026-12-31"])
@@ -106,10 +114,10 @@ import VisionNativeCore
             let alone = try PortfolioSummaryResponse.build(
                 session, target: "EUR", activeInvestmentsOnly: false, throughDate: through)
             #expect(shared.summaries.count == 4)
-            #expect(shared.summaries.map(\.json) == alone.summaries.map(\.json))
+            #expect(try shared.summaries.map { try $0.json } == alone.summaries.map { try $0.json })
             #expect(shared.totals == alone.totals)
             #expect(shared.byAccount == alone.byAccount)
-            #expect(shared.json.isEmpty && alone.json["brokerageCashFees"] != nil)
+            #expect(shared.presentation == nil && alone.presentation != nil)
         }
     }
 
@@ -126,7 +134,7 @@ import VisionNativeCore
             }
             let expected = try realized("\(year)-12-31") - realized("\(year - 1)-12-31")
             let dashboard = try BelgianTaxArea.portfolioTaxDashboard(session, year: year, currency: "EUR")
-            let shown = dashboard["totals"]?["totalRealizedGain"].flatMap(PortfolioSummaryResponse.numberOf)
+            let shown = dashboard["totals"]?["totalRealizedGain"].flatMap(Self.number)
             #expect(abs((shown ?? .nan) - expected) < 0.001 && (expected > 0) == (year > 2023))
         }
     }
@@ -140,8 +148,8 @@ import VisionNativeCore
         let archived = (summary["archivedPresentation"]?.arrayValue ?? []).compactMap(\.objectValue)
         #expect(archived.map { $0["id"]?.intValue } == [3, 4])
         #expect(archived.map { $0["transactionCount"]?.intValue } == [2, 1])
-        #expect(archived.map { PortfolioSummaryResponse.numberOf($0["realizedGain"] ?? .null) } == [20, 0])
-        #expect(archived.map { PortfolioSummaryResponse.numberOf($0["totalUnits"] ?? .null) } == [0, 7])
+        #expect(archived.map { Self.number($0["realizedGain"] ?? .null) } == [20, 0])
+        #expect(archived.map { Self.number($0["totalUnits"] ?? .null) } == [0, 7])
     }
 
     /// Consolidated-95 #5: a lot put at its place lands where the stable sort put it.
@@ -195,7 +203,7 @@ import VisionNativeCore
             try HouseholdMigration.upgrade(
                 WireObject([("grossAnnualIncome", .number(gross)), ("taxYear", .number(2025))])))
         let result = try HouseholdTax.compute(household)
-        let calculation = BelgianTaxCalculation.json(result, household).objectValue
+        let calculation = BelgianTaxCalculation(result, household).jsonValue.objectValue
         #expect(calculation?["totalPIT"] == TaxJSON.number(BelgianTaxCalculation.totalPIT(result)))
     }
 

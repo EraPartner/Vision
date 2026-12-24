@@ -309,7 +309,7 @@ import VisionNativeCore
             #expect(try session.row("SELECT id FROM transactions") == nil)
             _ = try session.rows("UPDATE accounts SET is_active = 1, closed_at = NULL WHERE id = 1")
             let result = try ImportCommitArea.commit(session, batch: 30)
-            #expect(result.data.objectValue?["imported"] == .int(1))
+            #expect(result.value.imported == 1)
         }
     }
 
@@ -421,13 +421,13 @@ import VisionNativeCore
         ])
         let built = try await live.database.run { session in try PortfolioSummaryResponse.build(session) }
         #expect(built.totalPortfolioValue == 100)
-        #expect(built.totals["totalInvested"].flatMap(PortfolioSummaryResponse.numberOf) == 100)
-        #expect(built.totals["totalGainLoss"].flatMap(PortfolioSummaryResponse.numberOf) == 0)
-        #expect(built.totals["valuationUnavailableCount"] == .int(1))
+        #expect(built.totals.totalInvested == 100)
+        #expect(built.totals.totalGainLoss == 0)
+        #expect(built.totals.valuationUnavailableCount == 1)
         let unpriced = try #require(built.summaries.first { $0.id == 2 })
         #expect(unpriced.valuationUnavailable)
-        #expect(unpriced.json["valuationUnavailable"] == .bool(true))
-        #expect(unpriced.json["gainLossPercent"].flatMap(PortfolioSummaryResponse.numberOf) == 0)
+        #expect(try unpriced.json["valuationUnavailable"] == .bool(true))
+        #expect(try unpriced.screenValue.gainLossPercent == 0)
         #expect(built.summaries.first { $0.id == 1 }?.valuationUnavailable == false)
     }
 
@@ -489,9 +489,9 @@ import VisionNativeCore
                 id: 1, type: "buy", date: "2025-01-02", amount: "200", units: "100000", price: "0.002"),
         ])
         let built = try await live.database.run { session in try PortfolioSummaryResponse.build(session) }
-        let json = try #require(built.summaries.first?.json)
-        #expect(json["unrealizedGain"].flatMap(PortfolioSummaryResponse.numberOf) == 200)
-        #expect(json["unrealizedGainPercent"].flatMap(PortfolioSummaryResponse.numberOf) == 100)
+        let summary = try #require(built.summaries.first)
+        #expect(summary.unrealizedGain == 200)
+        #expect(summary.unrealizedGainPercent == 100)
     }
 
     /// Audit-102 #33: a fully sold holding needs no current rate: its €40 realized gain and €0

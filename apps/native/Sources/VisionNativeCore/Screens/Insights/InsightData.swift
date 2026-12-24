@@ -11,6 +11,20 @@ public struct InsightMonth: Decodable, Equatable, Sendable, Identifiable {
     public let total_income: Decimal
     public let net_amount: Decimal
     public let transaction_count: Int
+
+    public init(
+        month: Int, year: Int, period_start: String, period_end: String, total_spending: Decimal,
+        total_income: Decimal, net_amount: Decimal, transaction_count: Int
+    ) {
+        self.month = month
+        self.year = year
+        self.period_start = period_start
+        self.period_end = period_end
+        self.total_spending = total_spending
+        self.total_income = total_income
+        self.net_amount = net_amount
+        self.transaction_count = transaction_count
+    }
     public var id: String { String(format: "%04d-%02d", year, month) }
 }
 
@@ -18,6 +32,11 @@ public struct InsightMonthlySummary: Decodable, Equatable, Sendable {
     public let months: [InsightMonth]
     /// Transactions left out of the figures for want of a stored rate (ADR-216).
     public let unconverted_count: Int?
+
+    public init(months: [InsightMonth], unconverted_count: Int? = nil) {
+        self.months = months
+        self.unconverted_count = unconverted_count
+    }
     public var unconvertedCount: Int { unconverted_count ?? 0 }
     public var orderedMonths: [InsightMonth] { months.sorted { $0.id < $1.id } }
     public var latest: InsightMonth? { orderedMonths.last { $0.transaction_count > 0 } }
@@ -27,28 +46,62 @@ public struct InsightDailyAmount: Decodable, Equatable, Sendable {
     public let date: String
     public let spending: Decimal
     public let income: Decimal
+
+    public init(date: String, spending: Decimal, income: Decimal) {
+        self.date = date
+        self.spending = spending
+        self.income = income
+    }
 }
 
 public struct HomeSpendingPace: Decodable, Equatable, Sendable {
     public struct History: Decodable, Equatable, Sendable {
         public let avg_monthly_spending: Decimal
         public let months_counted: Int
+
+        public init(avg_monthly_spending: Decimal, months_counted: Int) {
+            self.avg_monthly_spending = avg_monthly_spending
+            self.months_counted = months_counted
+        }
     }
     public struct Current: Decodable, Equatable, Sendable {
         public let daily_data: [InsightDailyAmount]
         public let total_spending: Decimal
         public let days_elapsed: Int
         public let days_in_month: Int
+
+        public init(
+            daily_data: [InsightDailyAmount], total_spending: Decimal, days_elapsed: Int, days_in_month: Int
+        ) {
+            self.daily_data = daily_data
+            self.total_spending = total_spending
+            self.days_elapsed = days_elapsed
+            self.days_in_month = days_in_month
+        }
     }
     public struct Comparison: Decodable, Equatable, Sendable {
         public let projected_monthly_total: Decimal
         public let avg_monthly_spending: Decimal
+
+        public init(projected_monthly_total: Decimal, avg_monthly_spending: Decimal) {
+            self.projected_monthly_total = projected_monthly_total
+            self.avg_monthly_spending = avg_monthly_spending
+        }
     }
     public let past_6_months: History
     public let current_month: Current
     public let comparison: Comparison
     /// Transactions left out of the figures for want of a stored rate (ADR-216).
     public let unconverted_count: Int?
+
+    public init(
+        past_6_months: History, current_month: Current, comparison: Comparison, unconverted_count: Int? = nil
+    ) {
+        self.past_6_months = past_6_months
+        self.current_month = current_month
+        self.comparison = comparison
+        self.unconverted_count = unconverted_count
+    }
     public var unconvertedCount: Int { unconverted_count ?? 0 }
     public var income: Decimal { current_month.daily_data.reduce(0) { $0 + $1.income } }
 
@@ -84,12 +137,33 @@ public struct HomeBankBalances: Decodable, Equatable, Sendable {
         public let post_anchor_count: Int?
         public let transaction_count: Int
         public let last_transaction: String
+
+        public init(
+            account_id: AccountID, bank_account: String, display_name: String? = nil, balance: Decimal,
+            drift: Decimal? = nil, anchor_date: String? = nil, post_anchor_count: Int? = nil,
+            transaction_count: Int, last_transaction: String
+        ) {
+            self.account_id = account_id
+            self.bank_account = bank_account
+            self.display_name = display_name
+            self.balance = balance
+            self.drift = drift
+            self.anchor_date = anchor_date
+            self.post_anchor_count = post_anchor_count
+            self.transaction_count = transaction_count
+            self.last_transaction = last_transaction
+        }
         public var id: AccountID { account_id }
         public var name: String { display_name.flatMap { $0.isEmpty ? nil : $0 } ?? bank_account }
     }
     public struct Point: Decodable, Equatable, Sendable {
         public let date: String
         public let balance: Decimal
+
+        public init(date: String, balance: Decimal) {
+            self.date = date
+            self.balance = balance
+        }
     }
     public let accounts: [Account]
     public let total_net_position: Decimal
@@ -97,6 +171,17 @@ public struct HomeBankBalances: Decodable, Equatable, Sendable {
     public let total_history: [Point]
     /// Currency partitions left out for want of a stored rate (ADR-216).
     public let unconverted_count: Int?
+
+    public init(
+        accounts: [Account], total_net_position: Decimal, history: [String: [Point]], total_history: [Point],
+        unconverted_count: Int? = nil
+    ) {
+        self.accounts = accounts
+        self.total_net_position = total_net_position
+        self.history = history
+        self.total_history = total_history
+        self.unconverted_count = unconverted_count
+    }
     public var unconvertedCount: Int { unconverted_count ?? 0 }
 }
 
@@ -106,6 +191,13 @@ public struct HomeNetWorth: Decodable, Equatable, Sendable {
         public let liabilities: Decimal
         public let investments: Decimal
         public let netWorth: Decimal
+
+        public init(liquid: Decimal, liabilities: Decimal, investments: Decimal, netWorth: Decimal) {
+            self.liquid = liquid
+            self.liabilities = liabilities
+            self.investments = investments
+            self.netWorth = netWorth
+        }
     }
     public let current: Current
     public let monthlyChange: Decimal
@@ -113,9 +205,25 @@ public struct HomeNetWorth: Decodable, Equatable, Sendable {
     public let snapshots: [Snapshot]
     /// Currencies of balances left out because no stored rate converts them (ADR-216).
     public let unconvertedCurrencies: [CurrencyCode]?
+
+    public init(
+        current: Current, monthlyChange: Decimal, monthlyChangePercent: Decimal, snapshots: [Snapshot],
+        unconvertedCurrencies: [CurrencyCode]? = nil
+    ) {
+        self.current = current
+        self.monthlyChange = monthlyChange
+        self.monthlyChangePercent = monthlyChangePercent
+        self.snapshots = snapshots
+        self.unconvertedCurrencies = unconvertedCurrencies
+    }
     public struct Snapshot: Decodable, Equatable, Sendable {
         public let date: String
         public let netWorth: Decimal
+
+        public init(date: String, netWorth: Decimal) {
+            self.date = date
+            self.netWorth = netWorth
+        }
     }
     public var assets: Decimal { current.liquid + current.investments }
     public var debt: Decimal { abs(current.liabilities) }

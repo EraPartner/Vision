@@ -255,7 +255,7 @@ enum AiToolsPlanned {
 
             let bank = try AggregationsArea.bankBalances(
                 session, request: AiToolsInsights.request([URLQueryItem(name: "currency", value: "EUR")]))
-            let payload = AiToolsInsights.envelopeData(bank) ?? WireObject()
+            let payload = try AiToolsInsights.envelopeData(bank) ?? WireObject()
             let currentBalance: Double
             switch payload["total_net_position"] {
             case .number(let value):
@@ -389,17 +389,10 @@ enum AiToolsTax {
                 context.cache, session, throughDate: to, activeInvestmentsOnly: false)
             let beforeYear = try AiToolsPortfolio.canonicalSummary(
                 context.cache, session, throughDate: "\(year - 1)-12-31", activeInvestmentsOnly: false)
-            func total(_ totals: [String: JSONValue], _ key: String) -> PrecisionDecimal {
-                switch totals[key] {
-                case .int(let value)?: return AiToolSupport.dec(Double(value))
-                case .double(let value)?: return AiToolSupport.dec(value)
-                default: return .zero
-                }
-            }
-            let dividends = total(throughYear.totals, "totalDividends")
-                .minus(total(beforeYear.totals, "totalDividends"))
-            let portfolioIncome = total(throughYear.totals, "totalIncome")
-                .minus(total(beforeYear.totals, "totalIncome"))
+            let dividends = AiToolSupport.dec(throughYear.totals.totalDividends)
+                .minus(AiToolSupport.dec(beforeYear.totals.totalDividends))
+            let portfolioIncome = AiToolSupport.dec(throughYear.totals.totalIncome)
+                .minus(AiToolSupport.dec(beforeYear.totals.totalIncome))
             let interestAndRent = portfolioIncome.minus(dividends)
 
             let rows: [WireValue] = [
@@ -417,8 +410,8 @@ enum AiToolsTax {
                 ])),
             ]
             let grossTotal = AiToolSupport.addAll(rows.map { $0.objectValue?["amount"]?.wireNumber ?? 0 })
-            let inKindDelta = total(throughYear.totals, "totalInKindIncome")
-                .minus(total(beforeYear.totals, "totalInKindIncome"))
+            let inKindDelta = AiToolSupport.dec(throughYear.totals.totalInKindIncome)
+                .minus(AiToolSupport.dec(beforeYear.totals.totalInKindIncome))
 
             return .object(WireObject([
                 ("ok", .bool(true)),
@@ -548,7 +541,7 @@ enum AiToolsTax {
         let year = try AiChatTools.requirePositiveInt(args["year"], "year", min: 1970, max: 3000)
 
         return try await AiToolSupport.withSession(context) { session in
-            let payload = AiToolSupport.js(try DeductionCandidates.compute(session, year: year)).objectValue ?? WireObject()
+            let payload = AiToolSupport.js(try DeductionCandidates.compute(session, year: year).data).objectValue ?? WireObject()
             let groups = (payload["byDeductionType"]?.arrayValue ?? []).compactMap { $0.objectValue }
 
             var data: [WireValue] = []

@@ -133,7 +133,7 @@ enum ImportCommitArea {
     /// The route: the batch must exist and be reviewable, then `commitImport` runs.
     static func commit(
         _ session: BackendSession, batch: Int, views: MaterializedViewRefresher? = nil
-    ) throws -> HandlerResult {
+    ) throws -> Answer<ImportCommitResult> {
         guard let row = try session.row("SELECT status FROM import_batches WHERE id = ?", [.integer(Int64(batch))]),
             let status = try row.optionalText("status")
         else { throw BackendHTTPError.notFound("Import batch \(batch) not found") }
@@ -152,7 +152,10 @@ enum ImportCommitArea {
             """,
             [.integer(Int64(batch))])
         if let views { LedgerFollowUps.afterImportCommit(session, imported: result.imported, views: views) }
-        return HandlerResult(
+        return Answer(
+            value: ImportCommitResult(
+                imported: result.imported, duplicates: result.duplicates, errors: result.errors,
+                autoLinkedCount: result.autoLinked),
             data: .object([
                 "batch_id": .int(batch),
                 "total": .int(result.imported + result.duplicates + result.errors),

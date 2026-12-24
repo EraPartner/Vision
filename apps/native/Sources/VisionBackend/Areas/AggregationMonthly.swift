@@ -39,6 +39,43 @@ extension AggregationsArea {
         return rounded
     }
 
+    /// The monthly summary: its rounded months, what no stored rate converts, and where the
+    /// route says the figures come from.
+    struct MonthlySummary {
+        let months: [MonthTotals]
+        let tally: UnconvertedTally
+        let source: String
+
+        /// The summary as the screens hold it.
+        var screenValue: InsightMonthlySummary {
+            get throws {
+                InsightMonthlySummary(
+                    months: try months.map { month in
+                        guard let start = month.periodStart, let end = month.periodEnd else {
+                            throw ScreenValue.refused(yearMonthKey(month.year, month.month))
+                        }
+                        return InsightMonth(
+                            month: month.month, year: month.year, period_start: start, period_end: end,
+                            total_spending: try ScreenValue.decimal(month.totalSpending),
+                            total_income: try ScreenValue.decimal(month.totalIncome),
+                            net_amount: try ScreenValue.decimal(month.netAmount),
+                            transaction_count: try ScreenValue.integer(month.transactionCount))
+                    },
+                    unconverted_count: tally.count)
+            }
+        }
+
+        var json: WireObject {
+            get throws {
+                var data = WireObject()
+                data["months"] = .array(months.map(monthJson))
+                data["summary"] = .object(try monthlySummaryTotals(months))
+                tally.fields(&data)
+                return data
+            }
+        }
+    }
+
     /// `buildMonthlySummary`: the whole window's totals over the rounded months.
     static func monthlySummaryTotals(_ months: [MonthTotals]) throws -> WireObject {
         var spending = PrecisionDecimal.zero
@@ -59,19 +96,6 @@ extension AggregationsArea {
         return summary
     }
 
-    /// The route's envelope with its own `meta.source` (`buildEnvelope`).
-    static func envelope(
-        _ session: BackendSession, data: WireValue, source: String, computedAt cached: String? = nil
-    ) throws -> HandlerResult {
-        HandlerResult(data: WireValue.object(WireObject([
-            ("data", data),
-            ("meta", .object(WireObject([
-                ("computedAt", .string(try cached ?? computedAt(session))),
-                ("source", .string(source)),  // lint:allow string-literal-compare buildEnvelope's source labels
-            ]))),
-        ])).envelopeValue)
-    }
-
     /// `mvAvailable("mv_monthly_summary")` (ADR-263: the views are ordinary tables, empty until
     /// the warmup fills them). The Bun 60 s probe cache only reuses what the same data gives
     /// again, so Swift probes on every request.
@@ -83,7 +107,9 @@ extension AggregationsArea {
     /// month's total at the 1st-of-month rate only matches the live per-day conversion when no
     /// conversion happens, so a heterogeneous view falls through to the live path), else the
     /// live month series with canonical exclusions and per-date conversion.
-    static func monthlySummary(_ session: BackendSession, request: InProcessRequest) throws -> HandlerResult {
+    static func monthlySummary(_ session: BackendSession, request: InProcessRequest) throws
+        -> Enveloped<InsightMonthlySummary>
+    {
         var issues: [String] = []
         let target = targetCurrency(request)
         let excludedCategoryIds = idList(request, "excluded_category_ids", &issues)
@@ -101,16 +127,16 @@ extension AggregationsArea {
     static func monthlySummary(
         _ session: BackendSession, target: String, excludedCategoryIds: [Int], excludedRecipientIds: [Int],  // lint:allow raw-currency the normalized target currency of the route
         startDate: String?, endDate: String?, allTime: Bool
-    ) throws -> HandlerResult {
-        let (data, source) = try monthlySummaryData(
+    ) throws -> Enveloped<InsightMonthlySummary> {
+        let summary = try monthlySummaryData(
             session, target: target, excludedCategoryIds: excludedCategoryIds,
             excludedRecipientIds: excludedRecipientIds, startDate: startDate, endDate: endDate, allTime: allTime)
-        return try envelope(session, data: .object(data), source: source)
+        return try envelope(session, summary.screenValue, source: summary.source, data: summary.json)
     }
 
     /// The route's data alone, for the tax dashboard's in-process call with the options the
     /// tax route already validated.
-    static func monthlySummaryData(_ session: BackendSession, request: InProcessRequest) throws -> (data: WireObject, source: String) {
+    static func monthlySummaryData(_ session: BackendSession, request: InProcessRequest) throws -> MonthlySummary {
         var issues: [String] = []
         let target = targetCurrency(request)
         let excludedCategoryIds = idList(request, "excluded_category_ids", &issues)
@@ -130,7 +156,7 @@ extension AggregationsArea {
     static func monthlySummaryData(
         _ session: BackendSession, target: String, excludedCategoryIds: [Int], excludedRecipientIds: [Int],  // lint:allow raw-currency the normalized target currency of the route
         startDate: String?, endDate: String?, allTime: Bool, accountIds: [Int] = []  // lint:allow raw-id the AI tool scope's account ids
-    ) throws -> (data: WireObject, source: String) {
+    ) throws -> MonthlySummary {
         let todayYmd = session.today()
         let includeTransfers = try InsightsArea.settingIncludeTransfers(session)
         let hasExplicitRange = startDate != nil || endDate != nil
@@ -153,11 +179,7 @@ extension AggregationsArea {
                 let months = try monthlySummaryMv(
                     session, todayYmd: todayYmd, target: target, tally: &tally)
                     .map { try roundMonthTotals($0) }
-                var data = WireObject()
-                data["months"] = .array(months.map(monthJson))
-                data["summary"] = .object(try monthlySummaryTotals(months))
-                tally.fields(&data)
-                return (data, "mv")
+                return MonthlySummary(months: months, tally: tally, source: "mv")
             }
         }
 
@@ -301,11 +323,7 @@ extension AggregationsArea {
             .sorted { $0.year != $1.year ? $0.year < $1.year : $0.month < $1.month }
             .map { try roundMonthTotals($0) }
 
-        var data = WireObject()
-        data["months"] = .array(sorted.map(monthJson))
-        data["summary"] = .object(try monthlySummaryTotals(sorted))
-        tally.fields(&data)
-        return (data, source)
+        return MonthlySummary(months: sorted, tally: tally, source: source)
     }
 
     /// The MV path's grouped read and fold. The zero-fill keeps the same 6-month key set as the
@@ -429,13 +447,13 @@ extension AggregationsArea {
     /// daily spending, over SQL-grouped (date, currency, sign) rows. The divisor is the
     /// observed calendar span (`countObservedMonths`), never the count of months that carry a
     /// row, and both averages divide the same numerator.
-    static func averageVsCurrent(_ session: BackendSession, request: InProcessRequest) throws -> HandlerResult {
+    static func averageVsCurrent(_ session: BackendSession, request: InProcessRequest) throws -> Enveloped<HomeSpendingPace> {
         try averageVsCurrent(session, target: targetCurrency(request))
     }
 
     /// The pace over a typed target currency (ADR-276): the native service passes the code
     /// directly; the parity envelope keeps the query parse above.
-    static func averageVsCurrent(_ session: BackendSession, target: String) throws -> HandlerResult {  // lint:allow raw-currency the normalized target currency of the route
+    static func averageVsCurrent(_ session: BackendSession, target: String) throws -> Enveloped<HomeSpendingPace> {  // lint:allow raw-currency the normalized target currency of the route
         let todayYmd = session.today()
         let nowYear = Int(todayYmd.prefix(4)) ?? 1970
         let nowMonth = Int(todayYmd.dropFirst(5).prefix(2)) ?? 1
@@ -530,47 +548,71 @@ extension AggregationsArea {
             }
             dailyMap[row.date] = day
         }
-        var dailyData: [WireValue] = []
+        var dailyData: [InsightDailyAmount] = []
         var totalCurrentSpending = PrecisionDecimal.zero
         for date in dayOrder.sorted(by: { $0.utf16.lexicographicallyPrecedes($1.utf16) }) {
             let day = dailyMap[date] ?? (0, 0)
             let spending = try roundMoney(day.spending)
             let income = try roundMoney(day.income)
             totalCurrentSpending = try totalCurrentSpending.plus(PrecisionDecimal(spending))
-            dailyData.append(.object(WireObject([
-                ("date", .string(date)),
-                ("spending", ForecastJSON.number(spending)),
-                ("income", ForecastJSON.number(income)),
-            ])))
+            dailyData.append(
+                .init(
+                    date: date, spending: try ScreenValue.decimal(spending), income: try ScreenValue.decimal(income)))
         }
 
-        let daysElapsed = Double(nowDay)
         let daysInMonth = try CalendarDays.difference(
             from: currentMonthStart, to: try CalendarDays.firstOfMonth(todayYmd, monthOffset: 1))
-        let projectedTotal = (totalCurrentSpending.toNumber / daysElapsed) * Double(daysInMonth)
+        let projectedTotal = (totalCurrentSpending.toNumber / Double(nowDay)) * Double(daysInMonth)
 
+        let averageMonth = try ScreenValue.decimal(roundMoney(avgMonthlySpending))
+        let pace = HomeSpendingPace(
+            past_6_months: .init(avg_monthly_spending: averageMonth, months_counted: monthsCount),
+            current_month: .init(
+                daily_data: dailyData, total_spending: try ScreenValue.decimal(DecimalMoney.roundMoney(totalCurrentSpending)),
+                days_elapsed: nowDay, days_in_month: daysInMonth),
+            comparison: .init(
+                projected_monthly_total: try ScreenValue.decimal(roundMoney(projectedTotal)),
+                avg_monthly_spending: averageMonth),
+            unconverted_count: tally.count)
+        // What only the wire form shows.
+        let average = try roundMoney(avgDailySpending)
+        let variance = try roundMoney(projectedTotal - avgMonthlySpending)
+        let ratio = avgDailySpending > 0
+            ? try roundMoney((totalCurrentSpending.toNumber / Double(nowDay)) / avgDailySpending) : nil
+        let unconverted = tally
+        return try envelope(
+            session, pace,
+            data: pace.wire(averageDay: average, variance: variance, pace: ratio, unconverted: unconverted))
+    }
+}
+
+extension HomeSpendingPace {
+    fileprivate func wire(
+        averageDay: Double, variance: Double, pace: Double?, unconverted: AggregationsArea.UnconvertedTally
+    ) -> WireObject {
         var data = WireObject()
         data["past_6_months"] = .object(WireObject([
-            ("avg_daily_spending", ForecastJSON.number(try roundMoney(avgDailySpending))),
-            ("avg_monthly_spending", ForecastJSON.number(try roundMoney(avgMonthlySpending))),
-            ("months_counted", .number(Double(monthsCount))),
+            ("avg_daily_spending", ForecastJSON.number(averageDay)),
+            ("avg_monthly_spending", .decimal(past_6_months.avg_monthly_spending)),
+            ("months_counted", .int(past_6_months.months_counted)),
         ]))
         data["current_month"] = .object(WireObject([
-            ("daily_data", .array(dailyData)),
-            ("total_spending", ForecastJSON.number(DecimalMoney.roundMoney(totalCurrentSpending))),
-            ("days_elapsed", .number(daysElapsed)),
-            ("days_in_month", .number(Double(daysInMonth))),
+            ("daily_data", .array(current_month.daily_data.map { day in
+                .object(WireObject([
+                    ("date", .string(day.date)), ("spending", .decimal(day.spending)), ("income", .decimal(day.income)),
+                ]))
+            })),
+            ("total_spending", .decimal(current_month.total_spending)),
+            ("days_elapsed", .int(current_month.days_elapsed)),
+            ("days_in_month", .int(current_month.days_in_month)),
         ]))
         data["comparison"] = .object(WireObject([
-            ("projected_monthly_total", ForecastJSON.number(try roundMoney(projectedTotal))),
-            ("avg_monthly_spending", ForecastJSON.number(try roundMoney(avgMonthlySpending))),
-            ("variance", ForecastJSON.number(try roundMoney(projectedTotal - avgMonthlySpending))),
-            ("pace", avgDailySpending > 0
-                ? ForecastJSON.number(try roundMoney(
-                    (totalCurrentSpending.toNumber / daysElapsed) / avgDailySpending))
-                : .null),
+            ("projected_monthly_total", .decimal(comparison.projected_monthly_total)),
+            ("avg_monthly_spending", .decimal(comparison.avg_monthly_spending)),
+            ("variance", ForecastJSON.number(variance)),
+            ("pace", pace.map(ForecastJSON.number) ?? .null),
         ]))
-        tally.fields(&data)
-        return try envelope(session, data: .object(data), source: "live")
+        unconverted.fields(&data)
+        return data
     }
 }

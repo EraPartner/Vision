@@ -25,15 +25,15 @@ enum AiToolsInsights {
     }
 
     /// The data of a handler result, as the tools read it: the `WireValue` shape.
-    static func data(_ result: HandlerResult) -> WireObject? {
-        AiToolSupport.js(result.data).objectValue
+    static func data(_ result: some BackendAnswer) throws -> WireObject? {
+        AiToolSupport.js(try result.data).objectValue
     }
 
     /// The `data` of an aggregations answer, which wraps its payload as `{ data, meta }`
     /// (`buildEnvelope`). The TypeScript tools call the service, which returns the payload
     /// itself; reading the outer object found no accounts and a zero pace (Astra report 10 #3).
-    static func envelopeData(_ result: HandlerResult) -> WireObject? {
-        data(result)?["data"]?.objectValue
+    static func envelopeData(_ result: some BackendAnswer) throws -> WireObject? {
+        try data(result)?["data"]?.objectValue
     }
 
     // MARK: - getBankBalances
@@ -51,7 +51,7 @@ enum AiToolsInsights {
             let currency = context.scope?.currency ?? "EUR"
             let answer = try AggregationsArea.bankBalances(
                 session, request: request([URLQueryItem(name: "currency", value: currency)]))
-            let payload = envelopeData(answer) ?? WireObject()
+            let payload = try envelopeData(answer) ?? WireObject()
             let loose = payload["accounts"]?.arrayValue ?? []
             let allowed = Set(context.scope?.accountIds ?? [])
             let scoped = loose.compactMap { $0.objectValue }.filter { account in
@@ -132,7 +132,7 @@ enum AiToolsInsights {
         return try await AiToolSupport.withSession(context) { session in
             let answer = try AggregationsArea.averageVsCurrent(
                 session, request: request([URLQueryItem(name: "currency", value: "EUR")]))
-            let payload = envelopeData(answer) ?? WireObject()
+            let payload = try envelopeData(answer) ?? WireObject()
             let p6 = payload["past_6_months"]?.objectValue ?? WireObject()
             let cm = payload["current_month"]?.objectValue ?? WireObject()
             let cmp = payload["comparison"]?.objectValue ?? WireObject()
@@ -305,7 +305,7 @@ enum AiToolsInsights {
                 session, assetClass: assetClass,
                 page: PageParams(
                     limit: IntegralDouble(value: 500), offset: IntegralDouble(value: 0)))
-            let payload = data(answer) ?? WireObject()
+            let payload = try data(answer) ?? WireObject()
             let count = payload["total"]?.wireNumber ?? 0
             let items = (payload["items"]?.arrayValue ?? []).compactMap { item -> Item? in
                 guard let object = item.objectValue else { return nil }
@@ -390,7 +390,7 @@ enum AiToolsInsights {
                 general: nil, detail: nil, search: search.isEmpty ? nil : search, active: true,
                 page: PageParams(limit: IntegralDouble(value: 500), offset: IntegralDouble(value: 0)))
             let answer = try CategoriesArea.list(session, filters)
-            let items = (data(answer)?["items"]?.arrayValue ?? []).compactMap { item -> WireValue? in
+            let items = (try data(answer)?["items"]?.arrayValue ?? []).compactMap { item -> WireValue? in
                 guard let object = item.objectValue else { return nil }
                 let id = Int(object["id"]?.wireNumber ?? 0)
                 let general = object["general"]?.stringValue
@@ -437,9 +437,9 @@ enum AiToolsInsights {
             args["minOccurrences"], "minOccurrences", min: 2, max: 20, defaultValue: 3) ?? 3
 
         return try await AiToolSupport.withSession(context) { session in
-            let answer = try InfoArea.detectRecurringPatterns(session)
-            let patterns = (data(answer)?["patterns"]?.arrayValue ?? []).compactMap { pattern -> WireValue? in
-                guard let object = pattern.objectValue else { return nil }
+            let detected = try InfoArea.detectRecurringPatterns(session)
+            let patterns = detected.compactMap { pattern -> WireValue? in
+                guard let object = WireValue(pattern.json).objectValue else { return nil }
                 guard (object["occurrences"]?.wireNumber ?? 0) >= Double(minOccurrences) else { return nil }
                 return .object(WireObject([
                     ("recipient", object["recipientName"] ?? .null),
@@ -484,7 +484,7 @@ enum AiToolsInsights {
     ) { _, context in
         try await AiToolSupport.withSession(context) { session in
             let answer = try InsightsArea.digest(session)
-            let digest = data(answer) ?? WireObject()
+            let digest = try data(answer) ?? WireObject()
             let cap = maxRows(context)
             let creep = digest["subscriptionCreep"]?.objectValue ?? WireObject()
             let newSubscriptions = (creep["new"]?.arrayValue ?? []).prefix(cap)

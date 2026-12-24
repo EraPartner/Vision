@@ -83,28 +83,30 @@ public final class ResponseMemo<Value: Sendable>: Sendable {
 /// filled them, like the Bun module-scoped caches they port.
 public final class BackendResponseCaches: Sendable {
     /// `/portfolio-summary` (`PORTFOLIO_SUMMARY_CACHE_TTL_MS`, 1 minute).
-    public let portfolioSummary = ResponseMemo<HandlerResult>()
+    let portfolioSummary = ResponseMemo<Answer<PortfolioSummaryData>>()
     /// The active holdings' summary behind the portfolio, net-worth and account-total reads.
     let activePortfolio = ResponseMemo<PortfolioSummaryResponse.Result>(maxEntries: 4)
     /// The account rows with their balances, for the account list and the account totals.
     let accountRows = ResponseMemo<[SQLRow]>(maxEntries: 1)
     /// `/portfolio-performance` (`PERF_CACHE_TTL_MS`, 5 minutes).
-    public let performance = ResponseMemo<HandlerResult>()
+    let performance = ResponseMemo<Answer<PortfolioPerformanceData>>()
     /// `/net-worth` (`NET_WORTH_CACHE_TTL_MS`, 5 minutes), the unpaged series.
-    public let netWorth = ResponseMemo<[String: JSONValue]>()
+    let netWorth = ResponseMemo<OpenAPI.NetWorthResponse>()
     /// `/api/aggregations/bank-balances` (`BANK_BALANCES_CACHE_TTL_MS`, 1 minute).
-    public let bankBalances = ResponseMemo<HandlerResult>()
+    let bankBalances = ResponseMemo<AggregationsArea.Enveloped<HomeBankBalances>>()
     /// The statistics pivots (`STATISTICS_CACHE_TTL_MS`, a 5 minute safety net).
-    public let statistics = ResponseMemo<HandlerResult>()
+    let recipientYears = ResponseMemo<AggregationsArea.Enveloped<StatisticsRecipientYears>>()
+    let recipientPivots = ResponseMemo<AggregationsArea.Enveloped<CustomRecipientPivot>>()
+    let tagPivots = ResponseMemo<AggregationsArea.Enveloped<CustomTagPivot>>()
     /// The category pivot's data (`STATISTICS_CACHE_TTL_MS`), for the tax dashboard's call too.
-    let categoryPivotData = ResponseMemo<WireObject>()
+    let categoryPivotData = ResponseMemo<AggregationsArea.Tallied<StatisticsCategoryPivot>>()
     /// The investments list's default request (`INVESTMENTS_CACHE_TTL_MS`, 1 minute).
-    public let investmentsList = ResponseMemo<HandlerResult>()
+    let investmentsList = ResponseMemo<PortfolioPage<PortfolioInvestment>>()
     /// The bulk transactions answer of one composed key (`bulkTxnCache`, 1 minute).
-    public let bulkTransactions = ResponseMemo<HandlerResult>()
+    let bulkTransactions = ResponseMemo<PortfolioPage<PortfolioTransaction>>()
     /// The recurring-pattern detector's answer (`RECURRING_CACHE_TTL_MS`, 3 minutes),
     /// a single entry like the TypeScript's.
-    public let recurringPatterns = ResponseMemo<HandlerResult>()
+    let recurringPatterns = ResponseMemo<[InfoArea.RecurringPattern]>()
     /// The category-outlier detector's raw pre-suppression findings
     /// (`CATEGORY_OUTLIER_CACHE_TTL_MS`, 3 minutes), a single entry.
     let outlierFindings = ResponseMemo<[InsightsArea.OutlierFinding]>()

@@ -22,7 +22,7 @@ import Testing
                 let result = try HouseholdTax.compute(household)
                 return .object(
                     WireObject([
-                        ("result", result.jsonValue), ("calculation", BelgianTaxCalculation.json(result, household)),
+                        ("result", result.jsonValue), ("calculation", BelgianTaxCalculation(result, household).jsonValue),
                     ]))
             } catch is BelgianTaxError {
                 return .string("error: TypeError")

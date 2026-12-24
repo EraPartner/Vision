@@ -19,6 +19,11 @@ struct TagRow: Equatable, Sendable {
         updatedAt = try row.instant("updated_at")
     }
 
+    /// The row as the screens hold it.
+    var screenValue: OpenAPI.Tag {
+        OpenAPI.Tag(id: id, slug: slug, color: color, isActive: isActive, createdAt: createdAt, updatedAt: updatedAt)
+    }
+
     /// The row as `res.json` writes it.
     var json: [String: JSONValue] {
         [
@@ -110,7 +115,7 @@ enum TagsArea {
 
     // MARK: - GET /api/tags
 
-    static func list(_ session: BackendSession, active: Bool?, page: PageParams?) throws -> HandlerResult {
+    static func list(_ session: BackendSession, active: Bool?, page: PageParams?) throws -> Answer<OpenAPI.TagList> {
         var filter = ""
         var arguments: [SQLValue] = []
         if let active {
@@ -132,9 +137,11 @@ enum TagsArea {
             let count = try session.row("SELECT CAST(COUNT(*) AS TEXT) AS count FROM tags\(filter)", arguments)
             total = try countValue(count, "tag count")
         }
-        var body = listBody(items.map { .object($0.json) }, total: total, page: page)
-        body["links"] = .array([])
-        return HandlerResult(data: .object(body))
+        return Answer(
+            OpenAPI.TagList(
+                total: total, limit: try page?.limit.screenValue(), offset: try page?.offset.screenValue(),
+                items: items.map(\.screenValue)),
+            omitting: ["limit", "offset"], links: true)
     }
 
     // MARK: - POST /api/tags

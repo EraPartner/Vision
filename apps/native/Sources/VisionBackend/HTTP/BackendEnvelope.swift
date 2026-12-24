@@ -78,9 +78,11 @@ public extension DomainError {
     }
 }
 
-public struct HandlerResult: Sendable, Equatable {
+public struct HandlerResult: Sendable {
     public let status: Int
     public let data: JSONValue
+    /// The typed answer; `data` does not apply.
+    let answer: (any InProcessAnswer)?
     /// Headers the route sets beside the envelope's, such as `Idempotent-Replay`.
     public let headers: [String: String]
     /// `res.sendFile`: the raw bytes of a file answer, served with `headers`; the
@@ -99,6 +101,16 @@ public struct HandlerResult: Sendable, Equatable {
         self.headers = headers
         self.file = file
         self.meta = meta
+        answer = nil
+    }
+
+    init(status: Int, headers: [String: String], meta: [String: JSONValue], answer: any InProcessAnswer) {
+        self.status = status
+        data = .null
+        self.headers = headers
+        file = nil
+        self.meta = meta
+        self.answer = answer
     }
 
     /// `res.status(204).send()`: no envelope and no body.
@@ -155,6 +167,13 @@ enum BackendEnvelope {
         }
         var meta: [String: JSONValue] = ["requestId": .string(requestId)]
         for (key, value) in result.meta { meta[key] = value }
+        if let answer = result.answer {
+            return APIResponse(
+                status: result.status, answer: EnvelopedAnswer(answer: answer, meta: meta),
+                headers: [
+                    "content-type": "application/json; charset=utf-8", "x-request-id": requestId,
+                ].merging(result.headers) { _, route in route })
+        }
         let body: JSONValue = .object(["ok": .bool(true), "data": result.data, "meta": .object(meta)])
         var response = try response(status: result.status, body: body, requestId: requestId)
         if !result.headers.isEmpty {
@@ -192,20 +211,26 @@ enum BackendEnvelope {
     }
 }
 
-/// The body of a ported operation: the request in, the status and `data` out.
-public typealias BackendOperationBody = @Sendable (InProcessRequest) async throws -> HandlerResult
+/// A typed answer with the envelope's own metadata.
+private struct EnvelopedAnswer: InProcessAnswer {
+    let answer: any InProcessAnswer
+    let meta: [String: JSONValue]
+
+    var screenValue: any Sendable { answer.screenValue }
+    func wireData() throws -> JSONValue { try answer.wireData() }
+}
 
 extension InProcessBackend {
     /// Serves `Operation` behind the data plane's envelope: a thrown `BackendHTTPError`
     /// becomes its failure envelope and any other error a masked 500. `APIError` passes
     /// through, so a suspended database fails the way a stopped Bun backend does.
-    public mutating func serve<Operation: APIOperation>(
-        _ operation: Operation.Type, _ body: @escaping BackendOperationBody
+    mutating func serve<Operation: APIOperation, Body: BackendAnswer>(
+        _ operation: Operation.Type, _ body: @escaping @Sendable (InProcessRequest) async throws -> Body
     ) {
         register(operation) { request in
             let requestId = BackendEnvelope.requestId(request.headers)
             do {
-                return try BackendEnvelope.success(try await body(request), requestId: requestId)
+                return try BackendEnvelope.success(try await body(request).handlerResult(), requestId: requestId)
             } catch let error as APIError {
                 throw error
             } catch let error as CancellationError {

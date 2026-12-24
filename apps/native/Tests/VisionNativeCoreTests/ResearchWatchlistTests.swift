@@ -26,7 +26,6 @@ import Testing
         #expect(model.quotes["BBB"]?.currency == "USD")
         #expect(model.metrics[2]?.distancePercent == 77)
         #expect(model.metrics[2]?.sinceAddedPercent == Decimal(string: "0.1234567890123456789"))
-        #expect(model.page?.items.first?.raw["future"] == .string("retained"))
         let requests = await transport.requests
         #expect(requests.first?.url.query == nil)
         #expect(await transport.presentationCalls == 1)
@@ -407,7 +406,6 @@ private func watchlistItem(_ id: Int, _ symbol: String, target: Decimal) -> TaxV
         "asset_class": .string("stock"), "target_price": .number(target), "added_price": .number(80),
         "currency": .string("EUR"), "notes": .null, "price_provider_id": .string(symbol),
         "created_at": .string("2026-01-02T12:30:00Z"), "updated_at": .string("2026-01-02T12:30:00Z"),
-        "future": .string("retained"),
     ])
 }
 

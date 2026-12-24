@@ -50,25 +50,15 @@ struct SavedChartRow: Equatable, Sendable {
         }
     }
 
-    /// The row as `res.json` writes it (`mapRow` keeps the order).
-    var json: [String: JSONValue] {
-        [
-            "id": .int(id),
-            "name": .string(name),
-            "chart_type": .string(chartType),
-            "category_ids": .array(categoryIds.map { .int($0) }),
-            "recipient_ids": .array(recipientIds.map { .int($0) }),
-            "tag_ids": .array(tagIds.map { .int($0) }),
-            "all_categories": .bool(allCategories),
-            "all_recipients": .bool(allRecipients),
-            "all_tags": .bool(allTags),
-            "chart_variant": .string(chartVariant),
-            "time_bucket": .string(timeBucket),
-            "date_range_start": dateRangeStart.map(JSONValue.string) ?? .null,
-            "date_range_end": dateRangeEnd.map(JSONValue.string) ?? .null,
-            "created_at": .string(createdAt.text),
-            "updated_at": .string(updatedAt.text),
-        ]
+    /// The chart as the screens hold it.
+    func screenValue() throws -> OpenAPI.SavedChart {
+        OpenAPI.SavedChart(
+            id: SavedChartID(rawValue: id), name: name, chartType: .init(rawValue: chartType),
+            chartVariant: .init(rawValue: chartVariant), timeBucket: .init(rawValue: timeBucket),
+            categoryIds: categoryIds, recipientIds: recipientIds.map(RecipientID.init(rawValue:)),
+            tagIds: tagIds.map(TagID.init(rawValue:)), allCategories: allCategories, allRecipients: allRecipients,
+            allTags: allTags, dateRangeStart: try ScreenValue.day(ifPresent: dateRangeStart),
+            dateRangeEnd: try ScreenValue.day(ifPresent: dateRangeEnd), createdAt: createdAt, updatedAt: updatedAt)
     }
 }
 
@@ -123,7 +113,7 @@ enum SavedChartsArea {
 
     /// `getAll`: created_at ascending, pagination opt-in (`parseOptionalPagination`
     /// with `maxLimit: 1000`), and `total` from `getCount` only when it paginated.
-    static func list(_ session: BackendSession, page: PageParams?) throws -> HandlerResult {
+    static func list(_ session: BackendSession, page: PageParams?) throws -> Answer<OpenAPIOperations.GetSavedCharts.ResponseData> {
         var clause = ""
         var arguments: [SQLValue] = []
         if let page {
@@ -153,8 +143,11 @@ enum SavedChartsArea {
             let count = try session.row("SELECT CAST(count(*) AS TEXT) AS count FROM saved_charts")
             total = try TagsArea.countValue(count, "saved chart count")
         }
-        let body = listBody(items.map { .object($0.json) }, total: total, page: page)
-        return HandlerResult(data: .object(body))
+        return Answer(
+            .init(
+                total: total, limit: try page?.limit.screenValue(), offset: try page?.offset.screenValue(),
+                items: try items.map { try $0.screenValue() }),
+            omitting: ["limit", "offset"])
     }
 
     // MARK: - POST /api/saved-charts
@@ -388,7 +381,7 @@ enum SavedChartsArea {
 
     /// `create`: one transaction around the insert and the membership writes, answering
     /// the chart `readById` returns.
-    static func create(_ session: BackendSession, _ input: ChartInput) throws -> HandlerResult {
+    static func create(_ session: BackendSession, _ input: ChartInput) throws -> Answer<OpenAPI.SavedChart> {
         guard let name = input.name else {
             throw BackendHTTPError.validation("saved chart insert needs a name")
         }
@@ -421,7 +414,7 @@ enum SavedChartsArea {
         guard let chart = row else {
             throw BackendHTTPError.validation("saved chart insert needs a name")
         }
-        return HandlerResult(status: 201, data: .object(chart.json))
+        return Answer(status: 201, try chart.screenValue())
     }
 
     /// `translateMembershipError`: a dangling membership id is the service's 400, whatever
@@ -440,7 +433,7 @@ enum SavedChartsArea {
 
     /// `update`: undefined fields left unchanged, null clearing a date bound, membership
     /// sets replaced only when present.
-    static func update(_ session: BackendSession, id: Int, input: ChartInput) throws -> HandlerResult {
+    static func update(_ session: BackendSession, id: Int, input: ChartInput) throws -> Answer<OpenAPI.SavedChart> {
         let row = try session.transaction { () throws -> SavedChartRow? in
             let locked = try session.row("SELECT id FROM saved_charts WHERE id = ?", [.integer(Int64(id))])
             guard locked != nil else { return nil }
@@ -492,7 +485,7 @@ enum SavedChartsArea {
             return try readById(session, id: id)
         }
         guard let chart = row else { throw BackendHTTPError.notFound("Saved chart not found") }
-        return HandlerResult(data: .object(chart.json))
+        return Answer(try chart.screenValue())
     }
 
     // MARK: - DELETE /api/saved-charts/:id

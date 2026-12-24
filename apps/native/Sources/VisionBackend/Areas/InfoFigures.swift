@@ -56,7 +56,7 @@ enum InfoFiguresArea {
 
     static func portfolioSummary(
         _ session: BackendSession, request: InProcessRequest, caches: BackendResponseCaches? = nil
-    ) throws -> HandlerResult {
+    ) throws -> Answer<PortfolioSummaryData> {
         let target = try targetCurrency(request)
         let active = try single(request, "active") ?? "true"
         guard active == "true" || active == "false" else {  // lint:allow string-literal-compare the zod enum values of the route
@@ -70,13 +70,13 @@ enum InfoFiguresArea {
     /// accounts join (`active=false` of the route).
     static func portfolioSummary(
         _ session: BackendSession, target: String, all: Bool, caches: BackendResponseCaches? = nil
-    ) throws -> HandlerResult {
-        let build = { () throws -> HandlerResult in
+    ) throws -> Answer<PortfolioSummaryData> {
+        let build = { () throws -> Answer<PortfolioSummaryData> in
             let summary = try !all && caches != nil
                 ? PortfolioSummaryResponse.active(session, target: target, caches: caches)
                 : PortfolioSummaryResponse.build(
                     session, target: target, activeInvestmentsOnly: !all, includeArchivedPresentation: all)
-            return HandlerResult(data: .object(summary.json))
+            return try summary.answer()
         }
         guard let caches else { return try build() }
         return try caches.portfolioSummary.resolve(
@@ -117,7 +117,7 @@ enum InfoFiguresArea {
 
     static func performance(
         _ session: BackendSession, request: InProcessRequest, caches: BackendResponseCaches? = nil
-    ) throws -> HandlerResult {
+    ) throws -> Answer<PortfolioPerformanceData> {
         let target = try targetCurrency(request)
         let raw = try single(request, "period")
         if let raw, !raw.isEmpty, !performancePeriods.contains(raw) {
@@ -131,9 +131,9 @@ enum InfoFiguresArea {
     /// target currency and period directly; the parity envelope keeps the query parse above.
     static func performance(
         _ session: BackendSession, target: String, period: String, caches: BackendResponseCaches? = nil  // lint:allow raw-currency the normalized target currency of the route
-    ) throws -> HandlerResult {
+    ) throws -> Answer<PortfolioPerformanceData> {
         let startDate = "2000-01-01"
-        let build = { () throws -> HandlerResult in
+        let build = { () throws -> Answer<PortfolioPerformanceData> in
             let endDate = session.today()
             let rows = try session.rows(
                 """
@@ -164,40 +164,30 @@ enum InfoFiguresArea {
                 snapshots.append(snapshot)
             }
 
-            let snapshotMetrics = metrics(snapshots)
-            let heatmapJSON = heatmap(snapshots)
             var filtered = snapshots
             if let days = periodOffsets.first(where: { $0.0 == period })?.1 {
                 let cutoff = SQLTimestamps.formatDate(
                     try SQLTimestamps.addDays(try SQLTimestamps.parseDate(session.today()), -days))
                 filtered = snapshots.filter { $0.date >= cutoff }
             }
-            let series: [JSONValue] = filtered.enumerated().map { index, snapshot in
-                var row = mapSnapshot(snapshot)
-                row["is_provisional"] = .bool(index == filtered.count - 1)
-                return .object(row)
-            }
-
             let live = try PortfolioSummaryResponse.active(session, target: target, caches: caches)
-            var metricsJSON: JSONValue = .null
-            if var snapshotMetrics {
-                for key in ["totalPortfolioValue", "totalInvested", "totalGainLoss", "totalReturnPct"] {
-                    guard let value = live.totals[key] else { continue }
-                    let field = key == "totalPortfolioValue" ? "currentValue" : key  // lint:allow string-literal-compare the totals field the metrics rename
-                    snapshotMetrics[field] = value
-                }
-                metricsJSON = .object(snapshotMetrics)
-            }
-            return HandlerResult(data: .object([
-                "currency": .string(target),
-                "start_date": .string(startDate),
-                "end_date": .string(endDate),
-                "snapshots": .array(series),
-                "metrics": metricsJSON,
-                "heatmap": heatmapJSON,
-                "breakdownSummary": .array(breakdownSummary(live)),
-                "totals": .object(live.totals),
-            ]))
+            let data = PortfolioPerformanceData(
+                currency: try ScreenValue.currency(target), startDate: startDate, endDate: endDate,
+                snapshots: try filtered.enumerated().map { index, snapshot in
+                    try mapSnapshot(snapshot, isProvisional: index == filtered.count - 1)
+                },
+                metrics: try metrics(snapshots, live: live.totals), heatmap: try heatmap(snapshots),
+                breakdownSummary: try breakdownSummary(live), totals: try live.totals.screenValue)
+            return Answer(
+                value: data,
+                data: try {
+                    // The wire's totals carry the dividends and the count of unpriced holdings.
+                    guard case .object(var body) = try JSONValue.wire(data, omitting: ["value_fx_neutral"]) else {
+                        return .null
+                    }
+                    body["totals"] = .object(live.totals.json)
+                    return .object(body)
+                }())
         }
         guard let caches else { return try build() }
         return try caches.performance.resolve(
@@ -206,48 +196,38 @@ enum InfoFiguresArea {
     }
 
     /// `getBreakdownSummary`: the narrow per-investment shape of the live portfolio summary.
-    static func breakdownSummary(_ live: PortfolioSummaryResponse.Result) -> [JSONValue] {
-        live.summaries.map { summary in
-            let s = summary.json
-            return .object([
-                "id": .int(summary.id),
-                "name": s["name"] ?? .null,
-                "symbol": s["symbol"] ?? .null,
-                "assetClass": .string(summary.assetClass),
-                "currency": .string(summary.originalCurrency),
-                "currentValue": number(summary.currentValue),
-                "totalInvested": number(summary.totalInvested),
-                "gainLoss": number(summary.gainLoss),
-                "gainLossPercent": number(summary.gainLossPercent),
-                "assetGain": number(summary.assetGain),
-                "fxGain": number(summary.fxGain),
-                "nativeCurrentValue": number(summary.nativeCurrentValue),
-                "usedFallbackRate": .bool(summary.usedFallbackRate),
-            ])
+    static func breakdownSummary(_ live: PortfolioSummaryResponse.Result) throws -> [PortfolioPerformanceBreakdown] {
+        try live.summaries.map { summary in
+            PortfolioPerformanceBreakdown(
+                id: summary.identity.id, name: summary.identity.name, symbol: summary.identity.symbol,
+                assetClass: .init(rawValue: summary.assetClass),
+                currency: try ScreenValue.currency(summary.originalCurrency),
+                currentValue: try ScreenValue.decimal(summary.currentValue),
+                totalInvested: try ScreenValue.decimal(summary.totalInvested),
+                gainLoss: try ScreenValue.decimal(summary.gainLoss),
+                gainLossPercent: try ScreenValue.decimal(summary.gainLossPercent),
+                assetGain: try ScreenValue.decimal(summary.assetGain), fxGain: try ScreenValue.decimal(summary.fxGain),
+                nativeCurrentValue: try ScreenValue.decimal(summary.nativeCurrentValue),
+                usedFallbackRate: summary.usedFallbackRate)
         }
     }
 
     /// `mapPortfolioPerformanceSnapshot`.
-    static func mapSnapshot(_ s: PerformanceSnapshot) -> [String: JSONValue] {
-        let value = snapshotNumber(s.value)
+    static func mapSnapshot(
+        _ s: PerformanceSnapshot, isProvisional: Bool
+    ) throws -> PortfolioPerformanceSnapshot {
+        func stored(_ text: String?) throws -> Decimal { try ScreenValue.decimal(snapshotNumber(text)) }
         let inflation = snapshotNumber(s.inflationAdjustedValue)
-        var row: [String: JSONValue] = [
-            "date": .string(s.date),
-            "invested": number(snapshotNumber(s.invested)),
-            "value": number(value),
-            "stocks_etfs_value": number(snapshotNumber(s.stocksEtfsValue)),
-            "crypto_value": number(snapshotNumber(s.cryptoValue)),
-            "metals_value": number(snapshotNumber(s.metalsValue)),
-            "stocks_etfs_invested": number(snapshotNumber(s.stocksEtfsInvested)),
-            "crypto_invested": number(snapshotNumber(s.cryptoInvested)),
-            "metals_invested": number(snapshotNumber(s.metalsInvested)),
+        return PortfolioPerformanceSnapshot(
+            date: s.date, invested: try stored(s.invested), value: try stored(s.value),
+            stocksEtfsValue: try stored(s.stocksEtfsValue), cryptoValue: try stored(s.cryptoValue),
+            metalsValue: try stored(s.metalsValue), stocksEtfsInvested: try stored(s.stocksEtfsInvested),
+            cryptoInvested: try stored(s.cryptoInvested), metalsInvested: try stored(s.metalsInvested),
             // `nonZeroOr(inflation, nanToZero(value))`.
-            "inflation_adjusted_value": number(inflation != 0 && !inflation.isNaN ? inflation : value),
-            "gain_loss": number(s.gainLoss),
-            "return_pct": number(s.returnPct),
-        ]
-        if let fx = s.valueFxNeutral { row["value_fx_neutral"] = number(snapshotNumber(fx)) }
-        return row
+            inflationAdjustedValue: try stored(
+                inflation != 0 && !inflation.isNaN ? s.inflationAdjustedValue : s.value),
+            gainLoss: try ScreenValue.decimal(s.gainLoss), returnPct: try ScreenValue.decimal(s.returnPct),
+            isProvisional: isProvisional, valueFxNeutral: try s.valueFxNeutral.map { try stored($0) })
     }
 
     /// Days since 1970-01-01 of a `YYYY-MM-DD` day (the proleptic Gregorian calendar).
@@ -265,15 +245,16 @@ enum InfoFiguresArea {
         return era * 146_097 + doe - 719_468
     }
 
-    /// `computeMetrics` of `portfolioMath.ts`, in JavaScript numbers.
-    static func metrics(_ snapshots: [PerformanceSnapshot]) -> [String: JSONValue]? {
+    /// `computeMetrics` of `portfolioMath.ts`, in JavaScript numbers, with the live portfolio's
+    /// value, invested amount, gain and return in place of the last snapshot's.
+    static func metrics(
+        _ snapshots: [PerformanceSnapshot], live: PortfolioSummaryResponse.Totals
+    ) throws -> PortfolioPerformanceMetrics? {
         guard let first = snapshots.first, let last = snapshots.last else { return nil }
         let days = Double(max(1, dayNumber(last.date) - dayNumber(first.date)))
         let totalInvested = snapshotNumber(last.invested)
         let currentValue = snapshotNumber(last.value)
-        let totalGainLoss = last.gainLoss
         let inflationAdjusted = snapshotNumber(last.inflationAdjustedValue)
-        let totalReturnPct = totalInvested > 0 ? (totalGainLoss / totalInvested) * 100 : 0
         var cagr: Double = 0
         if totalInvested > 0, days > 0, currentValue > 0 {
             let years = days / 365.25
@@ -284,21 +265,20 @@ enum InfoFiguresArea {
         let cumulativeInflation = currentValue > 0 && inflationAdjusted > 0
             ? (currentValue / inflationAdjusted - 1) * 100 : 0
         func round2(_ v: Double) -> Double { roundHalfUp(v * 100) / 100 }
-        return [
-            "currentValue": number(round2(currentValue)),
-            "totalInvested": number(round2(totalInvested)),
-            "totalGainLoss": number(round2(totalGainLoss)),
-            "totalReturnPct": number(round2(totalReturnPct)),
-            "annualizedReturn": number(round2(cagr)),
-            "realReturnPct": number(round2(realReturnPct)),
-            "cumulativeInflation": number(roundHalfUp(cumulativeInflation * 10) / 10),
-        ]
+        return PortfolioPerformanceMetrics(
+            currentValue: try ScreenValue.decimal(live.totalPortfolioValue),
+            totalInvested: try ScreenValue.decimal(live.totalInvested),
+            totalGainLoss: try ScreenValue.decimal(live.totalGainLoss),
+            totalReturnPct: try ScreenValue.decimal(live.totalReturnPct),
+            annualizedReturn: try ScreenValue.decimal(round2(cagr)),
+            realReturnPct: try ScreenValue.decimal(round2(realReturnPct)),
+            cumulativeInflation: try ScreenValue.decimal(roundHalfUp(cumulativeInflation * 10) / 10))
     }
 
     /// `computeHeatmap`: contribution-adjusted returns between consecutive calendar months.
-    static func heatmap(_ snapshots: [PerformanceSnapshot]) -> JSONValue {
+    static func heatmap(_ snapshots: [PerformanceSnapshot]) throws -> PortfolioHeatmap {
         guard snapshots.count >= 2 else {
-            return .object(["years": .array([]), "data": .object([:]), "maxAbsPct": .int(0)])
+            return PortfolioHeatmap(years: [], data: [:], maxAbsPct: 0)
         }
         let sorted = PortfolioSummaryResponse.stableSorted(snapshots) { $0.date < $1.date }
         var byMonth: [String: PerformanceSnapshot] = [:]
@@ -336,22 +316,20 @@ enum InfoFiguresArea {
                 if let rounded { monthly.append(abs(rounded)) }
             }
         }
-        var dataJSON: [String: JSONValue] = [:]
-        for (year, months) in data {
-            dataJSON[String(year)] = .array(months.map { $0.map(number) ?? .null })
-        }
-        return .object([
-            "years": .array(years.map { .int($0) }),
-            "data": .object(dataJSON),
-            "maxAbsPct": number(monthly.max() ?? 0),
-        ])
+        return PortfolioHeatmap(
+            years: years,
+            data: Dictionary(
+                uniqueKeysWithValues: try data.map { year, months in
+                    (String(year), try months.map { try ScreenValue.decimal(ifPresent: $0) })
+                }),
+            maxAbsPct: try ScreenValue.decimal(monthly.max() ?? 0))
     }
 
     // MARK: - GET /net-worth
 
     static func netWorth(
         _ session: BackendSession, request: InProcessRequest, caches: BackendResponseCaches? = nil
-    ) throws -> HandlerResult {
+    ) throws -> Answer<OpenAPI.NetWorthResponse> {
         try netWorth(
             session, target: try targetCurrency(request),
             page: PageParams.optional(
@@ -363,13 +341,13 @@ enum InfoFiguresArea {
     /// service passes the values directly; the parity envelope keeps the query parse above.
     static func netWorth(
         _ session: BackendSession, target: String, page: PageParams?, caches: BackendResponseCaches? = nil  // lint:allow raw-currency the normalized display currency
-    ) throws -> HandlerResult {
+    ) throws -> Answer<OpenAPI.NetWorthResponse> {
         // `resolveLivePortfolioValue`: a failing summary leaves the stored value.
-        let build = { () throws -> [String: JSONValue] in
+        let build = { () throws -> OpenAPI.NetWorthResponse in
             let live = try? PortfolioSummaryResponse.active(session, target: target, caches: caches)
             return try NetWorthSeries.build(session, target: target, liveInvestments: live?.totalPortfolioValue)
         }
-        let data: [String: JSONValue]
+        let data: OpenAPI.NetWorthResponse
         if let caches {
             data = try caches.netWorth.resolve(
                 key: target, ttlMs: 300_000,
@@ -377,62 +355,58 @@ enum InfoFiguresArea {
         } else {
             data = try build()
         }
-        guard let page else { return HandlerResult(data: .object(data)) }
-        let all = data["snapshots"]?.arrayValue ?? []
-        let limit = page.limit.intValue
-        let offset = page.offset.intValue
-        let start = min(offset, all.count)
-        let end = min(offset + limit, all.count)
-        var slice: [JSONValue] = []
-        if start < end {
-            for i in start..<end { slice.append(all[all.count - 1 - i]) }
-        }
-        var paged = data
-        paged["snapshots"] = .array(slice)
-        paged["snapshotsTotal"] = .int(all.count)
-        paged["snapshotsLimit"] = page.limit.json
-        paged["snapshotsOffset"] = page.offset.json
-        return HandlerResult(data: .object(paged))
+        let optional: Set = ["snapshotsTotal", "snapshotsLimit", "snapshotsOffset"]
+        guard let page else { return Answer(data, omitting: optional) }
+        let all = data.snapshots
+        let start = min(page.offset.intValue, all.count)
+        let end = min(page.offset.intValue + page.limit.intValue, all.count)
+        return Answer(
+            .init(
+                unconvertedCurrencies: data.unconvertedCurrencies, current: data.current, monthlyChange: data.monthlyChange,
+                monthlyChangePercent: data.monthlyChangePercent,
+                snapshots: start < end ? Array(all.reversed()[start..<end]) : [], snapshotsTotal: all.count,
+                snapshotsLimit: try page.limit.screenValue(), snapshotsOffset: try page.offset.screenValue()),
+            omitting: optional)
     }
 
     // MARK: - GET /net-worth/by-account
 
-    static func netWorthByAccount(_ session: BackendSession, request: InProcessRequest) throws -> HandlerResult {
+    static func netWorthByAccount(_ session: BackendSession, request: InProcessRequest) throws
+        -> Answer<OpenAPI.NetWorthByAccountResponse>
+    {
         try netWorthByAccount(session, target: AccountsArea.storedCurrencyCode(try targetCurrency(request)))
     }
 
     /// The per-account net worth over a typed target currency (ADR-276): the native service
     /// passes the code directly; the parity envelope keeps the query parse above.
-    static func netWorthByAccount(_ session: BackendSession, target: String) throws -> HandlerResult {  // lint:allow raw-currency the normalized target currency of the route
-        let listed = try AccountsArea.list(session, active: nil, page: nil)
-        let accounts = listed.data["items"]?.arrayValue ?? []
+    static func netWorthByAccount(_ session: BackendSession, target: String) throws  // lint:allow raw-currency the normalized target currency of the route
+        -> Answer<OpenAPI.NetWorthByAccountResponse>
+    {
+        let accounts = try AccountsArea.list(session, active: nil, page: nil).value.items
         let summary = try PortfolioSummaryResponse.build(session, target: target, figuresOnly: true)
         let rates = try AccountsArea.latestRatesToEur(session)
 
-        var accountsById: [Int: [String: JSONValue]] = [:]  // lint:allow raw-id account ids of the response rows
+        var accountsById: [Int: OpenAPI.Account] = [:]  // lint:allow raw-id account ids of the response rows
         var cashById: [Int: Double?] = [:]  // lint:allow raw-id account ids of the response rows
         var ids: [Int?] = []  // lint:allow raw-id account ids of the response rows
-        for item in accounts {
-            guard let fields = item.objectValue, let id = fields["id"]?.intValue else { continue }
-            accountsById[id] = fields
-            guard fields["in_net_worth"]?.boolValue == true else { continue }
+        for account in accounts {
+            let id = account.id.rawValue
+            accountsById[id] = account
+            guard account.inNetWorth else { continue }
             if !ids.contains(id) { ids.append(id) }
-            let type = fields["type"]?.stringValue ?? ""
-            if type == "crypto_exchange" || type == "wallet" {  // lint:allow string-literal-compare the holdings-only account types
+            if account.type == .cryptoExchange || account.type == .wallet {
                 cashById[id] = .some(0)
                 continue
             }
-            let balance = PortfolioSummaryResponse.decimal(
-                fields["computed_balance"].flatMap(PortfolioSummaryResponse.numberOf) ?? 0)
-            let currency = AccountsArea.storedCurrencyCode(fields["currency"]?.stringValue)
-            let converted = (try? AccountsArea.convert(balance, from: currency, to: target, rates: rates)) ?? nil
+            let balance = PortfolioSummaryResponse.decimal((account.computedBalance ?? 0).description)
+            let converted = (try? AccountsArea.convert(
+                balance, from: account.currency.rawValue, to: target, rates: rates)) ?? nil
             cashById[id] = .some(converted.map { PortfolioSummaryResponse.round($0) })
         }
         var holdingsById: [Int?: [Double]] = [:]  // lint:allow raw-id account ids of the response rows
         for partition in summary.byAccount {
-            let id = partition["account_id"]?.intValue
-            holdingsById[id, default: []].append(
-                partition["currentValue"].flatMap(PortfolioSummaryResponse.numberOf) ?? 0)
+            let id = partition.accountId?.rawValue
+            holdingsById[id, default: []].append(NumberText.fromString(partition.currentValue.description))
             if !ids.contains(id) { ids.append(id) }
         }
         let sortedIds = ids.sorted { a, b in
@@ -440,39 +414,30 @@ enum InfoFiguresArea {
             guard let b else { return true }
             return a < b
         }
-        var rows: [JSONValue] = []
+        var rows: [OpenAPI.NetWorthByAccountRow] = []
         var totals: [Double] = []
-        var unconverted: [JSONValue] = []
+        var unconverted: [AccountID] = []
         for accountId in sortedIds {
             let account = accountId.flatMap { accountsById[$0] }
             var cash: Double? = 0
             if let accountId, let stored = cashById[accountId] { cash = stored }
             let holdings = PortfolioSummaryResponse.round(PortfolioSummaryResponse.addAll(holdingsById[accountId] ?? []))
             let total = cash.map { PortfolioSummaryResponse.round(PortfolioSummaryResponse.addAll([$0, holdings])) }
-            var name: JSONValue = .null
-            if let account {
-                let display = account["display_name"]?.stringValue ?? ""
-                name = .string(display.isEmpty ? account["name"]?.stringValue ?? "" : display)
-            }
-            rows.append(.object([
-                "accountId": accountId.map { .int($0) } ?? .null,
-                "name": name,
-                "type": account?["type"] ?? .null,
-                "cashCurrency": account.map { .string(AccountsArea.storedCurrencyCode($0["currency"]?.stringValue)) } ?? .null,
-                "cash": cash.map(number) ?? .null,
-                "holdings": number(holdings),
-                "total": total.map(number) ?? .null,
-                "unconverted": .bool(cash == nil),
-            ]))
+            let name = account.map { ($0.displayName ?? "").isEmpty ? $0.name : $0.displayName ?? "" }
+            rows.append(
+                .init(
+                    accountId: accountId.map { AccountID(rawValue: $0) }, name: name, type: account?.type.rawValue,
+                    cashCurrency: account?.currency, cash: try ScreenValue.decimal(ifPresent: cash),
+                    holdings: try ScreenValue.decimal(holdings), total: try ScreenValue.decimal(ifPresent: total),
+                    unconverted: cash == nil))
             if let total { totals.append(total) }
-            if cash == nil { unconverted.append(accountId.map { .int($0) } ?? .null) }
+            if cash == nil, let accountId { unconverted.append(AccountID(rawValue: accountId)) }
         }
-        return HandlerResult(data: .object([
-            "currency": .string(target),
-            "rows": .array(rows),
-            "total": unconverted.isEmpty
-                ? number(PortfolioSummaryResponse.round(PortfolioSummaryResponse.addAll(totals))) : .null,
-            "unconvertedAccountIds": .array(unconverted),
-        ]))
+        return Answer(
+            .init(
+                currency: try ScreenValue.currency(target), rows: rows,
+                total: unconverted.isEmpty
+                    ? try ScreenValue.decimal(PortfolioSummaryResponse.round(PortfolioSummaryResponse.addAll(totals))) : nil,
+                unconvertedAccountIds: unconverted))
     }
 }

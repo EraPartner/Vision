@@ -209,7 +209,7 @@ enum HouseholdTaxSettings {
             computed = result
             return result
         }
-        let calculation = try frozenCalculation ?? BelgianTaxCalculation.json(try current(), model)
+        let calculation = try frozenCalculation ?? BelgianTaxCalculation(try current(), model).jsonValue
         let result = try frozenResult ?? (try current()).jsonValue
         var overview = WireObject()
         overview["year"] = year

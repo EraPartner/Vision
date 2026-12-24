@@ -54,6 +54,10 @@ struct PlannedRow: Sendable {
             isActive = try row.bool("is_active")
         }
 
+        var screenValue: OpenAPI.TransactionTagRef {
+            OpenAPI.TransactionTagRef(id: TagID(rawValue: id), slug: slug, color: color, isActive: isActive)
+        }
+
         var json: JSONValue {
             .object([
                 "id": .int(id), "slug": .string(slug), "color": color.map(JSONValue.string) ?? .null,
@@ -159,6 +163,37 @@ struct PlannedRow: Sendable {
     /// `parseInt(String(value), 10)` of an INTEGER column.
     static func integer(_ value: Int?) -> JSONValue { value.map(JSONValue.int) ?? .null }
 
+    /// The row as the screens hold it.
+    func screenValue() throws -> OpenAPI.PlannedTransaction {
+        func nonEmpty(_ value: String?) -> String? { value.flatMap { $0.isEmpty ? nil : $0 } }
+        func amount(_ text: String) throws -> Decimal { try ScreenValue.decimal(try PrecisionDecimal.from(text)) }
+        return OpenAPI.PlannedTransaction(
+            id: id, plannedDate: try ScreenValue.day(plannedDate), bankAccount: bankAccount, accountId: accountId,
+            recipientId: recipientId, recipientName: nonEmpty(recipientName), memo: memo, amount: try amount(self.amount),
+            currency: try ScreenValue.currency(ifPresent: currency), categoryId: categoryId, categoryName: nonEmpty(categoryName),
+            comment: comment, url: nonEmpty(url), isRecurring: isRecurring, recurrencePattern: recurrencePattern,
+            recurrenceEndDate: try ScreenValue.day(ifPresent: recurrenceEndDate), maxOccurrences: maxOccurrences, isLoan: isLoan,
+            loanType: nonEmpty(loanType).map { .init(rawValue: $0) }, loanPrincipal: try loanPrincipal.map(amount),
+            loanAnnualInterestRate: try loanAnnualInterestRate.map(amount), loanTermMonths: loanTermMonths,
+            loanStartDate: try ScreenValue.day(ifPresent: nonEmpty(loanStartDate)), loanPaymentDay: loanPaymentDay,
+            loanRegularPaymentAmount: try loanRegularPaymentAmount.map(amount),
+            loanFirstPaymentDate: try ScreenValue.day(ifPresent: nonEmpty(loanFirstPaymentDate)),
+            loanSchedule: try loanSchedule.map {
+                .init(
+                    installmentNumber: $0.installmentNumber, dueDate: try ScreenValue.day($0.dueDate),
+                    paymentAmount: try amount($0.paymentAmount), principalAmount: try amount($0.principalAmount),
+                    interestAmount: try amount($0.interestAmount), remainingPrincipal: try amount($0.remainingPrincipal))
+            },
+            isExecuted: isExecuted, lastExecutedDate: try ScreenValue.day(ifPresent: lastExecutedDate),
+            executedTransactionId: executedTransactionId, executionCount: executionCount ?? 0,
+            executions: try executions.map {
+                .init(
+                    id: PlannedTransactionExecutionID(rawValue: $0.id), executedTransactionId: $0.executedTransactionId,
+                    executionDate: try ScreenValue.day($0.executionDate), createdAt: $0.createdAt)
+            },
+            tags: tags.map(\.screenValue), isActive: isActive, createdAt: createdAt, updatedAt: updatedAt, links: [])
+    }
+
     /// `formatPlannedTransaction` at the end of `routes/plannedTransactions.ts`.
     var json: JSONValue {
         func text(_ value: String?) -> JSONValue { value.map(JSONValue.string) ?? .null }
@@ -241,7 +276,10 @@ enum PlannedArea {
             return try await database.run { session in
                 let page = try PlannedArea.getAll(
                     session, query, limit: limit.intValue, offset: offset.intValue)
-                return HandlerResult(
+                return Answer(
+                    value: OpenAPI.PlannedTransactionList(
+                        total: page.1, limit: try limit.screenValue(), offset: try offset.screenValue(),
+                        items: try page.0.map { try $0.screenValue() }, links: []),
                     data: .object([
                         "items": .array(page.0.map(\.json)),
                         "total": .int(page.1),
@@ -729,12 +767,14 @@ enum PlannedArea {
         }
     }
 
-    static func totals(_ session: BackendSession, currency: String) throws -> HandlerResult {
+    static func totals(_ session: BackendSession, currency: String) throws -> Answer<OpenAPI.PlannedTotals> {
         var omitted: Contributions?
         return try totals(session, currency: currency, contributions: &omitted)
     }
 
-    static func totals(_ session: BackendSession, currency: String, contributions: inout Contributions?) throws -> HandlerResult {
+    static func totals(_ session: BackendSession, currency: String, contributions: inout Contributions?) throws
+        -> Answer<OpenAPI.PlannedTotals>
+    {
         let rows = try commitments(session, horizonEnd: "9999-12-31")
         if contributions != nil {
             contributions?.records = rows.map {
@@ -842,38 +882,27 @@ enum PlannedArea {
         let windowIncoming = sum(dates.flatMap { days[$0]?.incoming ?? [] })
         let windowOutgoing = sum(dates.flatMap { days[$0]?.outgoing ?? [] })
 
-        return HandlerResult(
-            data: .object([
-                "currency": .string(currency),
-                "today": .string(today),
-                "month_end": .string(monthEnd),
-                "rest_of_month": .object([
-                    "incoming": WireValue.number(roundedSum(restIncoming)).envelopeValue,
-                    "outgoing": WireValue.number(roundedSum(restOutgoing)).envelopeValue,
-                    "unconverted_count": .int(restUnconverted),
-                ]),
-                "monthly_equivalent": .object([
-                    "total": WireValue.number(roundedSum(equivalents)).envelopeValue,
-                    "unconverted_count": .int(equivalentsUnconverted),
-                ]),
-                "next_days": .array(dates.map { date in
+        func money(_ value: Double) throws -> Decimal { try ScreenValue.decimal(value) }
+        return Answer(
+            OpenAPI.PlannedTotals(
+                currency: try ScreenValue.currency(currency), today: try ScreenValue.day(today),
+                monthEnd: try ScreenValue.day(monthEnd),
+                restOfMonth: .init(
+                    incoming: try money(roundedSum(restIncoming)), outgoing: try money(roundedSum(restOutgoing)),
+                    unconvertedCount: restUnconverted),
+                monthlyEquivalent: .init(
+                    total: try money(roundedSum(equivalents)), unconvertedCount: equivalentsUnconverted),
+                nextDays: try dates.map { date in
                     let bucket = days[date] ?? DayBucket()
-                    return .object([
-                        "date": .string(date),
-                        "incoming": WireValue.number(roundedSum(bucket.incoming)).envelopeValue,
-                        "outgoing": WireValue.number(roundedSum(bucket.outgoing)).envelopeValue,
-                        "unconverted_count": .int(bucket.unconverted),
-                    ])
-                }),
-                "next_days_total": .object([
-                    "from": .string(today),
-                    "to": .string(lastDate),
-                    "incoming": WireValue.number(roundMoney(windowIncoming)).envelopeValue,
-                    "outgoing": WireValue.number(roundMoney(windowOutgoing)).envelopeValue,
-                    "net": WireValue.number(roundMoney(windowIncoming.plus(windowOutgoing))).envelopeValue,
-                    "unconverted_count": .int(unconvertedRows.count),
-                ]),
-            ]))
+                    return .init(
+                        date: try ScreenValue.day(date), incoming: try money(roundedSum(bucket.incoming)),
+                        outgoing: try money(roundedSum(bucket.outgoing)), unconvertedCount: bucket.unconverted)
+                },
+                nextDaysTotal: .init(
+                    from: try ScreenValue.day(today), to: try ScreenValue.day(lastDate),
+                    incoming: try money(roundMoney(windowIncoming)), outgoing: try money(roundMoney(windowOutgoing)),
+                    net: try money(roundMoney(windowIncoming.plus(windowOutgoing))),
+                    unconvertedCount: unconvertedRows.count)))
     }
 
     // MARK: - GET /match-suggestions
@@ -964,8 +993,10 @@ enum PlannedArea {
     }
 
     /// GET /match-suggestions: `getMatchSuggestions`.
-    static func matchSuggestions(_ session: BackendSession) throws -> HandlerResult {
-        var suggestions: [JSONValue] = []
+    static func matchSuggestions(_ session: BackendSession) throws
+        -> Answer<OpenAPIOperations.GetPlannedMatchSuggestions.Response>
+    {
+        var suggestions: [PlannedMatchSuggestion] = []
         let active = try activeUnexecuted(session)
         if !active.isEmpty {
             let sinceDate = try CalendarDays.adding(-45, to: session.today())
@@ -1003,33 +1034,23 @@ enum PlannedArea {
                 }
                 if candidates.isEmpty { continue }
                 let plannedAmount = try PrecisionDecimal.from(planned.amount).toNumber
-                let plannedFields: [String: JSONValue] = [
-                    "id": .int(planned.id),
-                    "recipient_id": planned.recipientId.map { JSONValue.int($0.rawValue) } ?? .null,
-                    "recipient_name": planned.recipientName.map(JSONValue.string) ?? .null,
-                    "amount": .double(plannedAmount),
-                    "planned_date": .string(planned.plannedDate),
-                    "currency": planned.currency.map(JSONValue.string) ?? .null,
-                    "is_recurring": .bool(planned.isRecurring),
-                ]
-                let candidateFields: [JSONValue] = try candidates.map { transaction in
-                    .object([
-                        "id": .int(transaction.id.rawValue),
-                        "recipient_name": transaction.recipientName.map(JSONValue.string) ?? .null,
-                        "amount": .double(try PrecisionDecimal.from(transaction.amount).toNumber),
-                        "transaction_date": .string(transaction.transactionDate),
-                        "currency": transaction.currency.map(JSONValue.string) ?? .null,
-                        "memo": transaction.memo.map(JSONValue.string) ?? .null,
-                    ])
-                }
                 suggestions.append(
-                    .object([
-                        "planned": .object(plannedFields),
-                        "candidates": .array(candidateFields),
-                    ]))
+                    .init(
+                        planned: .init(
+                            id: PlannedTransactionID(rawValue: planned.id), recipientId: planned.recipientId,
+                            recipientName: planned.recipientName, amount: try ScreenValue.decimal(plannedAmount),
+                            plannedDate: planned.plannedDate, currency: try ScreenValue.currency(ifPresent: planned.currency),
+                            isRecurring: planned.isRecurring),
+                        candidates: try candidates.map { transaction in
+                            .init(
+                                id: transaction.id, recipientName: transaction.recipientName,
+                                amount: try ScreenValue.decimal(try PrecisionDecimal.from(transaction.amount)),
+                                transactionDate: transaction.transactionDate,
+                                currency: try ScreenValue.currency(ifPresent: transaction.currency), memo: transaction.memo)
+                        }))
             }
         }
-        return HandlerResult(data: .object(["items": .array(suggestions), "total": .int(suggestions.count)]))
+        return Answer(.init(total: suggestions.count, items: suggestions))
     }
 
     // MARK: - POST /:id/execute
@@ -1225,7 +1246,7 @@ enum PlannedArea {
     }
 
     /// POST "/": the loan schedule branch of the route, then `plannedTransactionService.create`.
-    static func create(_ session: BackendSession, fields input: WireObject) throws -> HandlerResult {
+    static func create(_ session: BackendSession, fields input: WireObject) throws -> Answer<OpenAPI.PlannedTransaction> {
         var data = input
         var schedule: [LoanSchedule.Installment] = []
         if truthy(data["is_loan"] ?? .null) {
@@ -1345,7 +1366,7 @@ enum PlannedArea {
             return id
         }
         let created = try getById(session, id: PlannedTransactionID(rawValue: plannedId))
-        return HandlerResult(status: 201, data: created?.json ?? .null)
+        return try written(created, id: PlannedTransactionID(rawValue: plannedId), status: 201)
     }
 
     /// `insertLoanScheduleBatch`: the installment rows of a generated schedule.
@@ -1624,7 +1645,7 @@ enum PlannedArea {
     /// service's update in one transaction.
     static func update(
         _ session: BackendSession, id: PlannedTransactionID, request: InProcessRequest
-    ) throws -> HandlerResult {
+    ) throws -> Answer<OpenAPI.PlannedTransaction> {
         // The route's own order: the row must exist before the body is validated.
         guard try getById(session, id: id) != nil else {
             throw BackendHTTPError.notFound("Planned transaction \(id.rawValue) not found")
@@ -1635,7 +1656,7 @@ enum PlannedArea {
     /// The typed update core (ADR-276): the normalized patch fields without the request parse;
     /// the parity envelope keeps the request version above.
     static func update(_ session: BackendSession, id: PlannedTransactionID, fields patch: WireObject) throws
-        -> HandlerResult
+        -> Answer<OpenAPI.PlannedTransaction>
     {
         guard let existing = try getById(session, id: id) else {
             throw BackendHTTPError.notFound("Planned transaction \(id.rawValue) not found")
@@ -1853,7 +1874,15 @@ enum PlannedArea {
             return true
         }
         guard found else { throw BackendHTTPError.notFound("Planned transaction \(id.rawValue) not found") }
-        return HandlerResult(data: try getById(session, id: id)?.json ?? .null)
+        return try written(try getById(session, id: id), id: id)
+    }
+
+    /// The answer of a write: the row read back.
+    private static func written(
+        _ row: PlannedRow?, id: PlannedTransactionID, status: Int = 200, headers: [String: String] = [:]
+    ) throws -> Answer<OpenAPI.PlannedTransaction> {
+        guard let row else { throw BackendHTTPError.notFound("Planned transaction \(id.rawValue) not found") }
+        return Answer(status: status, headers: headers, value: try row.screenValue(), data: row.json)
     }
 
     /// `executeBodySchema`: the executed transaction id and the optional execution date.
@@ -1954,11 +1983,9 @@ enum PlannedArea {
 
     static func execute(
         _ session: BackendSession, id: PlannedTransactionID, body: ExecuteBody
-    ) throws -> HandlerResult {
+    ) throws -> Answer<OpenAPI.PlannedTransaction> {
         let replay = try executeRow(session, id: id, body: body, expectedOccurrence: nil)
-        return HandlerResult(
-            data: replay.1?.json ?? .null,
-            headers: replay.0 ? ["Idempotent-Replay": "true"] : [:])
+        return try written(replay.1, id: id, headers: replay.0 ? ["Idempotent-Replay": "true"] : [:])
     }
 
     /// `executePlanned` with its write transaction; a create's auto-link passes the

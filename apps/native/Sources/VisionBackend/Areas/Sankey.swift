@@ -19,13 +19,14 @@ enum SankeyArea {
     static func register(_ backend: inout InProcessBackend, database: BackendDatabase) {
         backend.serve(OpenAPIOperations.GetSankey.self) { request in
             try await database.run { session in
-                try AggregationsArea.envelope(session, data: .object(try SankeyArea.sankey(session, request: request)), source: "live")
+                let flow = try SankeyArea.sankey(session, request: request)
+                return try AggregationsArea.envelope(session, flow.value, data: flow.json)
             }
         }
     }
 
     /// The route: `sankeyQuery` (currency, the year filter, canonical exclusions) and the graph.
-    static func sankey(_ session: BackendSession, request: InProcessRequest) throws -> WireObject {
+    static func sankey(_ session: BackendSession, request: InProcessRequest) throws -> AggregationsArea.Tallied<StatisticsFlow> {
         var issues: [String] = []
         let target = AggregationsArea.targetCurrency(request)
         let excludedCategoryIds = AggregationsArea.idList(request, "excluded_category_ids", &issues)
@@ -45,7 +46,7 @@ enum SankeyArea {
     static func sankey(
         _ session: BackendSession, target: String, excludedCategoryIds: [Int], excludedRecipientIds: [Int],  // lint:allow raw-currency the normalized target currency of the route
         yearFilter: Int?
-    ) throws -> WireObject {
+    ) throws -> AggregationsArea.Tallied<StatisticsFlow> {
         let year = yearFilter ?? (Int(session.today().prefix(4)) ?? 1970)
 
         let includeTransfers = try InsightsArea.settingIncludeTransfers(session)
@@ -75,14 +76,14 @@ enum SankeyArea {
             [.text("\(year)-01-01"), .text("\(year)-12-31")])
 
         var tally = AggregationsArea.UnconvertedTally()
-        var data = WireObject()
-        data["year"] = .number(Double(year))
-        guard !rows.isEmpty else {
-            data["nodes"] = .array([])
-            data["links"] = .array([])
-            tally.fields(&data)
-            return data
+        func flow(
+            _ nodes: [StatisticsFlow.Node], _ links: [StatisticsFlow.Link]
+        ) -> AggregationsArea.Tallied<StatisticsFlow> {
+            .init(
+                value: StatisticsFlow(nodes: nodes, links: links, year: year, unconverted_count: tally.count),
+                tally: tally)
         }
+        guard !rows.isEmpty else { return flow([], []) }
 
         // The latest-rate conversion: `amount` is `Math.abs(parseFloat(...))` of the grouped sum.
         var latest: [String: Double] = [:]
@@ -116,13 +117,8 @@ enum SankeyArea {
                 spendingByCategory[id] = (id, label, (current?.value ?? 0) + eur)
             }
         }
-        tally.fields(&data)
 
-        if totalIncome == 0 && spendingByCategory.isEmpty {
-            data["nodes"] = .array([])
-            data["links"] = .array([])
-            return data
-        }
+        if totalIncome == 0 && spendingByCategory.isEmpty { return flow([], []) }
 
         var sortedCategories = categoryOrder.compactMap { spendingByCategory[$0] }
             .sorted { $0.value > $1.value }
@@ -145,7 +141,7 @@ enum SankeyArea {
         let fundingGapCents = Swift.max(0, spendingCents - incomeCents)
         let incomeAppliedCents = Swift.min(incomeCents, spendingCents)
 
-        var nodes: [WireValue] = [
+        var nodes: [StatisticsFlow.Node] = [
             try node(SankeyArea.incomeNode, fromCents(incomeCents)),
         ]
         if fundingGapCents > 0 { nodes.append(try node(SankeyArea.fundingGapNode, fromCents(fundingGapCents))) }
@@ -153,7 +149,7 @@ enum SankeyArea {
         for category in categoriesInCents { nodes.append(try node(category.id, fromCents(category.cents), label: category.label)) }
         if savingsCents > 0 { nodes.append(try node(SankeyArea.savingsNode, fromCents(savingsCents))) }
 
-        var links: [WireValue] = []
+        var links: [StatisticsFlow.Link] = []
         if incomeAppliedCents > 0 {
             links.append(try link(SankeyArea.incomeNode, SankeyArea.spendingNode, fromCents(incomeAppliedCents)))
         }
@@ -167,24 +163,14 @@ enum SankeyArea {
             links.append(try link(SankeyArea.incomeNode, SankeyArea.savingsNode, fromCents(savingsCents)))
         }
 
-        data["nodes"] = .array(nodes)
-        data["links"] = .array(links)
-        return data
+        return flow(nodes, links)
     }
 
-    private static func node(_ id: String, _ value: Double, label: String? = nil) -> WireValue {
-        .object(WireObject([
-            ("id", .string(id)),
-            ("label", .string(label ?? id)),
-            ("value", ForecastJSON.number(value)),
-        ]))
+    private static func node(_ id: String, _ value: Double, label: String? = nil) throws -> StatisticsFlow.Node {
+        .init(id: id, label: label ?? id, value: try ScreenValue.decimal(value))
     }
 
-    private static func link(_ source: String, _ target: String, _ value: Double) -> WireValue {
-        .object(WireObject([
-            ("source", .string(source)),
-            ("target", .string(target)),
-            ("value", ForecastJSON.number(value)),
-        ]))
+    private static func link(_ source: String, _ target: String, _ value: Double) throws -> StatisticsFlow.Link {
+        .init(source: source, target: target, value: try ScreenValue.decimal(value))
     }
 }

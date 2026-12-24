@@ -344,15 +344,31 @@ public struct PortfolioImportOutcome: Decodable, Equatable, Sendable {
     }
 }
 
-public struct PortfolioImportProbe: Decodable, Equatable, Sendable {
+public struct PortfolioImportProbe: Codable, Equatable, Sendable {
     public let detected: PortfolioImportDetected?
     public let detectionError: String?
     public let preview: Preview?
     public let previewError: String?
     public let separator: String
-    public struct Preview: Decodable, Equatable, Sendable {
+
+    public init(
+        detected: PortfolioImportDetected? = nil, detectionError: String? = nil, preview: Preview? = nil,
+        previewError: String? = nil, separator: String
+    ) {
+        self.detected = detected
+        self.detectionError = detectionError
+        self.preview = preview
+        self.previewError = previewError
+        self.separator = separator
+    }
+    public struct Preview: Codable, Equatable, Sendable {
         public let headers: [String]
         public let rows: [[String]]
+
+        public init(headers: [String], rows: [[String]]) {
+            self.headers = headers
+            self.rows = rows
+        }
     }
 }
 

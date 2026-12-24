@@ -379,8 +379,7 @@ public struct ResearchAnalystData: Codable, Equatable, Sendable {
     public func encode(to encoder: any Encoder) throws { try raw.encode(to: encoder) }
 }
 
-public struct ResearchWatchlistItem: Codable, Equatable, Sendable, Identifiable {
-    public let raw: TaxValue
+public struct ResearchWatchlistItem: Decodable, Equatable, Sendable, Identifiable {
     public let id: WatchlistItemID
     public let name: String
     public let symbol: String?
@@ -393,9 +392,26 @@ public struct ResearchWatchlistItem: Codable, Equatable, Sendable, Identifiable 
     public let createdAt: String
     public let updatedAt: String
 
+    public init(
+        id: WatchlistItemID, name: String, symbol: String? = nil, assetClass: String, targetPrice: Decimal,
+        addedPrice: Decimal? = nil, currency: CurrencyCode, notes: String? = nil, priceProviderId: String? = nil,  // lint:allow raw-id provider symbol, not a Vision entity (UNTYPED_IDS)
+        createdAt: String, updatedAt: String
+    ) {
+        self.id = id
+        self.name = name
+        self.symbol = symbol
+        self.assetClass = assetClass
+        self.targetPrice = targetPrice
+        self.addedPrice = addedPrice
+        self.currency = currency
+        self.notes = notes
+        self.priceProviderId = priceProviderId
+        self.createdAt = createdAt
+        self.updatedAt = updatedAt
+    }
+
     public init(raw: TaxValue) throws {
         try ResearchDecode.requireObject(raw)
-        self.raw = raw
         id = WatchlistItemID(try ResearchDecode.count(raw["id"]))
         name = try ResearchDecode.string(raw["name"])
         symbol = try ResearchDecode.optionalString(raw["symbol"])
@@ -412,62 +428,69 @@ public struct ResearchWatchlistItem: Codable, Equatable, Sendable, Identifiable 
         updatedAt = try ResearchDecode.string(raw["updated_at"])
     }
     public init(from decoder: any Decoder) throws { try self.init(raw: TaxValue(from: decoder)) }
-    public func encode(to encoder: any Encoder) throws { try raw.encode(to: encoder) }
 }
 
-public struct ResearchWatchlistPage: Codable, Equatable, Sendable {
-    public let raw: TaxValue
+public struct ResearchWatchlistPage: Decodable, Equatable, Sendable {
     public let items: [ResearchWatchlistItem]
     public let total: Int
     public let limit: Int
     public let offset: Int
 
+    public init(items: [ResearchWatchlistItem], total: Int, limit: Int, offset: Int) {
+        self.items = items
+        self.total = total
+        self.limit = limit
+        self.offset = offset
+    }
+
     public init(raw: TaxValue) throws {
         try ResearchDecode.requireObject(raw)
-        self.raw = raw
         items = try ResearchDecode.required(raw["items"], [ResearchWatchlistItem].self)
         total = try ResearchDecode.count(raw["total"])
         limit = try ResearchDecode.count(raw["limit"])
         offset = try ResearchDecode.count(raw["offset"])
     }
     public init(from decoder: any Decoder) throws { try self.init(raw: TaxValue(from: decoder)) }
-    public func encode(to encoder: any Encoder) throws { try raw.encode(to: encoder) }
 }
 
-public struct ResearchPriceHistoryPoint: Codable, Equatable, Sendable {
-    public let raw: TaxValue
+public struct ResearchPriceHistoryPoint: Decodable, Equatable, Sendable {
     public let timestampMs: Decimal
     public let price: Decimal
 
+    public init(timestampMs: Decimal, price: Decimal) {
+        self.timestampMs = timestampMs
+        self.price = price
+    }
+
     public init(raw: TaxValue) throws {
         try ResearchDecode.requireObject(raw)
-        self.raw = raw
         timestampMs = try ResearchDecode.decimal(raw["timestampMs"])
         price = try ResearchDecode.decimal(raw["price"])
     }
     public init(from decoder: any Decoder) throws { try self.init(raw: TaxValue(from: decoder)) }
-    public func encode(to encoder: any Encoder) throws { try raw.encode(to: encoder) }
 }
 
-public struct ResearchPriceHistoryData: Codable, Equatable, Sendable {
-    public let raw: TaxValue
+public struct ResearchPriceHistoryData: Decodable, Equatable, Sendable {
     public let investmentId: InvestmentID
     public let provider: String
     public let points: [ResearchPriceHistoryPoint]
 
+    public init(investmentId: InvestmentID, provider: String, points: [ResearchPriceHistoryPoint]) {
+        self.investmentId = investmentId
+        self.provider = provider
+        self.points = points
+    }
+
     public init(raw: TaxValue) throws {
         try ResearchDecode.requireObject(raw)
-        self.raw = raw
         investmentId = InvestmentID(try ResearchDecode.count(raw["investment_id"]))
         provider = try ResearchDecode.string(raw["provider"])
         points = try ResearchDecode.required(raw["points"], [ResearchPriceHistoryPoint].self)
     }
     public init(from decoder: any Decoder) throws { try self.init(raw: TaxValue(from: decoder)) }
-    public func encode(to encoder: any Encoder) throws { try raw.encode(to: encoder) }
 }
 
-public struct ResearchMapping: Codable, Equatable, Sendable, Identifiable {
-    public let raw: TaxValue
+public struct ResearchMapping: Decodable, Equatable, Sendable, Identifiable {
     public let id: InstrumentProviderMappingID
     public let instrumentKey: String
     public let keyType: String
@@ -481,9 +504,27 @@ public struct ResearchMapping: Codable, Equatable, Sendable, Identifiable {
     public let createdAt: String
     public let updatedAt: String
 
+    public init(
+        id: InstrumentProviderMappingID, instrumentKey: String, keyType: String, provider: String,
+        providerSymbol: String? = nil, resolvedName: String? = nil, exchange: String? = nil,
+        currency: String? = nil, verifiedAt: String? = nil, status: String, createdAt: String, updatedAt: String
+    ) {
+        self.id = id
+        self.instrumentKey = instrumentKey
+        self.keyType = keyType
+        self.provider = provider
+        self.providerSymbol = providerSymbol
+        self.resolvedName = resolvedName
+        self.exchange = exchange
+        self.currency = currency
+        self.verifiedAt = verifiedAt
+        self.status = status
+        self.createdAt = createdAt
+        self.updatedAt = updatedAt
+    }
+
     public init(raw: TaxValue) throws {
         try ResearchDecode.requireObject(raw)
-        self.raw = raw
         id = InstrumentProviderMappingID(try ResearchDecode.count(raw["id"]))
         instrumentKey = try ResearchDecode.string(raw["instrument_key"])
         keyType = try ResearchDecode.string(raw["key_type"])
@@ -498,7 +539,6 @@ public struct ResearchMapping: Codable, Equatable, Sendable, Identifiable {
         updatedAt = try ResearchDecode.string(raw["updated_at"])
     }
     public init(from decoder: any Decoder) throws { try self.init(raw: TaxValue(from: decoder)) }
-    public func encode(to encoder: any Encoder) throws { try raw.encode(to: encoder) }
 }
 
 public struct ResearchMappingProposal: Codable, Equatable, Sendable {
@@ -537,19 +577,21 @@ public struct ResearchMappingProposal: Codable, Equatable, Sendable {
     public func encode(to encoder: any Encoder) throws { try raw.encode(to: encoder) }
 }
 
-public struct ResearchMappingsData: Codable, Equatable, Sendable {
-    public let raw: TaxValue
+public struct ResearchMappingsData: Decodable, Equatable, Sendable {
     public let items: [ResearchMapping]
     public let total: Int
 
+    public init(items: [ResearchMapping], total: Int) {
+        self.items = items
+        self.total = total
+    }
+
     public init(raw: TaxValue) throws {
         try ResearchDecode.requireObject(raw)
-        self.raw = raw
         items = try ResearchDecode.required(raw["items"], [ResearchMapping].self)
         total = try ResearchDecode.count(raw["total"])
     }
     public init(from decoder: any Decoder) throws { try self.init(raw: TaxValue(from: decoder)) }
-    public func encode(to encoder: any Encoder) throws { try raw.encode(to: encoder) }
 }
 
 public struct ResearchMappingResolveData: Codable, Equatable, Sendable {

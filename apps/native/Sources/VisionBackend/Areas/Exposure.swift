@@ -21,7 +21,7 @@ enum ExposureArea {
             return try await database.run { session in
                 let summary = try PortfolioSummaryService.summary(session, target: currency)
                 let stored = try sources(session)
-                return HandlerResult(data: .object(try aggregate(summary, stored)))
+                return try aggregate(summary, stored)
             }
         }
         backend.serve(OpenAPIOperations.UpsertPortfolioExposureSources.self) { request in
@@ -33,7 +33,7 @@ enum ExposureArea {
         }
         backend.serve(OpenAPIOperations.GetPortfolioExposureClassifications.self) { _ in
             try await database.run { session in
-                HandlerResult(data: .object(try classifications(session)))
+                Answer(try classifications(session))
             }
         }
         backend.serve(OpenAPIOperations.SavePortfolioExposureClassifications.self) { request in
@@ -56,7 +56,7 @@ enum ExposureArea {
                 guard let row = rows.first else {
                     throw BackendHTTPError.notFound("Investment not found")
                 }
-                return HandlerResult(data: .object(try InvestmentsArea.investmentJson(row)))
+                return InvestmentsArea.answer(try InvestmentsArea.investment(row))
             }
         }
     }
@@ -819,6 +819,12 @@ extension ExposureArea {
     }
 
     /// The stored state `res.ok(...)` answers with, plus the ADR-267 kept-manual report.
+    /// What an import reports to the screen: the holdings whose classification was set by hand,
+    /// which it skips (ADR-267).
+    struct Imported: Decodable, Equatable, Sendable {
+        let keptManualInvestmentIds: [InvestmentID]
+    }
+
     private static func sourceObject(
         _ stored: (classifications: [ExposureClassification], documents: [ExposureDocument]),
         keptManualInvestmentIds: [Int]  // lint:allow raw-id the ids imports must not touch
@@ -835,7 +841,7 @@ extension ExposureArea {
     static func upsert(
         _ session: BackendSession,
         _ bundle: (classifications: [ClassificationInput], fundDocuments: [ClassificationInput])
-    ) throws -> HandlerResult {
+    ) throws -> Answer<Imported> {
         var investmentTargets: Set<String> = []
         var identifierTargets: Set<String> = []
         for item in bundle.classifications {
@@ -874,8 +880,10 @@ extension ExposureArea {
         let keptManualInvestmentIds = try manualClassificationIds(
             session, bundle.classifications.compactMap { $0.investmentId })
         try storeBundle(session, classifications: bundle.classifications, documents: bundle.fundDocuments)
-        return HandlerResult(data: .object(sourceObject(
-            try sources(session), keptManualInvestmentIds: keptManualInvestmentIds)))
+        let stored = try sources(session)
+        return Answer(
+            value: Imported(keptManualInvestmentIds: keptManualInvestmentIds.map { InvestmentID($0) }),
+            data: .object(sourceObject(stored, keptManualInvestmentIds: keptManualInvestmentIds)))
     }
 
     /// `normalizedName`: trim, collapse whitespace, `toLocaleLowerCase("en")`.
@@ -900,7 +908,7 @@ extension ExposureArea {
     }
 
     /// `getExposureClassifications`: the classifiable holdings, the issuers and sectors in use.
-    static func classifications(_ session: BackendSession) throws -> [String: JSONValue] {
+    static func classifications(_ session: BackendSession) throws -> OpenAPI.PortfolioExposureClassifications {
         let investments = try classifiableInvestments(session)
         let (storedClassifications, storedDocuments) = try sources(session)
         var direct: [Int: ExposureClassification] = [:]  // lint:allow raw-id holding ids
@@ -921,37 +929,27 @@ extension ExposureArea {
             }
             if let sector = item.sector { sectors.insert(sector) }
         }
-        return [
-            "items": .array(investments.map { investment -> JSONValue in
-                let classification = direct[investment.id]
-                return .object([
-                    "investmentId": .int(investment.id),
-                    "name": .string(investment.name),
-                    "symbol": investment.symbol.map(JSONValue.string) ?? .null,
-                    "assetClass": .string(investment.assetClass),
-                    "hasFundDocument": .bool(withFundDocument.contains(investment.id)),
-                    "classification": classification.map { item -> JSONValue in
-                        .object([
-                            "issuerId": .string(item.issuerId),
-                            "issuerName": .string(item.issuerName),
-                            "sector": item.sector.map(JSONValue.string) ?? .null,
-                            "issuerCountryCode": item.issuerCountryCode.map(JSONValue.string) ?? .null,
-                            "origin": .string(item.origin),
-                            "sourceLabel": .string(item.sourceLabel),
-                            "updatedAt": .string(item.updatedAt.text),
-                        ])
-                    } ?? .null,
-                ])
-            }),
-            "issuers": .array(issuers.sorted { englishPrecedes($0.1, $1.1) }.map { value -> JSONValue in
-                .object(["issuerId": .string(value.issuerId), "issuerName": .string(value.issuerName)])
-            }),
-            "sectors": .array(sectors.sorted { englishPrecedes($0, $1) }.map { .string($0) }),
-        ]
+        return OpenAPI.PortfolioExposureClassifications(
+            items: investments.map { investment in
+                .init(
+                    investmentId: InvestmentID(investment.id), name: investment.name, symbol: investment.symbol,
+                    assetClass: investment.assetClass, hasFundDocument: withFundDocument.contains(investment.id),
+                    classification: direct[investment.id].map { item in
+                        .init(
+                            issuerId: item.issuerId, issuerName: item.issuerName, sector: item.sector,
+                            issuerCountryCode: item.issuerCountryCode, origin: .init(rawValue: item.origin),
+                            sourceLabel: item.sourceLabel, updatedAt: item.updatedAt)
+                    })
+            },
+            issuers: issuers.sorted { englishPrecedes($0.1, $1.1) }
+                .map { .init(issuerId: $0.issuerId, issuerName: $0.issuerName) },
+            sectors: sectors.sorted { englishPrecedes($0, $1) })
     }
 
     /// `saveExposureClassifications`: existence, the manual ids, the write, the fresh list.
-    static func save(_ session: BackendSession, _ changes: ChangesInput) throws -> HandlerResult {
+    static func save(_ session: BackendSession, _ changes: ChangesInput) throws
+        -> Answer<OpenAPI.PortfolioExposureClassifications>
+    {
         var known: [Int] = []  // lint:allow raw-id the request's investment targets
         var seen: Set<Int> = []  // as above
         for id in changes.set.map({ $0.investmentId }) + changes.clear {
@@ -978,7 +976,7 @@ extension ExposureArea {
                 item.sector, item.country))
         }
         try storeManual(session, set: set, clear: changes.clear)
-        return HandlerResult(data: .object(try classifications(session)))
+        return Answer(try classifications(session))
     }
 }
 
@@ -988,7 +986,7 @@ extension ExposureArea {
     /// One holding's (or fund constituent's) share of the portfolio value.
     private struct Contribution: Sendable {
         var amount: PrecisionDecimal
-        var sourceType: String
+        var sourceType: OpenAPI.PortfolioExposureContribution.SourceType
         var investmentId: Int  // lint:allow raw-id the fund's or holding's id
         var investmentName: String
         var sourceFundName: String?
@@ -998,17 +996,16 @@ extension ExposureArea {
     }
 
     /// `emit`: `Number(toString(2dp half-even))`.
-    private static func emitAmount(_ value: PrecisionDecimal) -> JSONValue {
-        WireValue.number(NumberText.fromString(
-            value.toDecimalPlaces(2, .halfEven).wireString)).envelopeValue
+    private static func emitAmount(_ value: PrecisionDecimal) throws -> Decimal {
+        try ScreenValue.decimal(NumberText.fromString(value.toDecimalPlaces(2, .halfEven).wireString))
     }
 
     /// `weight`: `total.isZero() ? 0 : emit(amount * 100 / total)`.
-    private static func weight(_ amount: PrecisionDecimal, _ total: PrecisionDecimal) -> JSONValue {
+    private static func weight(_ amount: PrecisionDecimal, _ total: PrecisionDecimal) throws -> Decimal {
         guard !total.isZero, let divided = try? amount.times(PrecisionDecimal(100)).dividedBy(total) else {
-            return .int(0)
+            return 0
         }
-        return emitAmount(divided)
+        return try emitAmount(divided)
     }
 
     /// A document amount (a weight is text or a number) as `Decimal`.
@@ -1041,12 +1038,12 @@ extension ExposureArea {
     /// `aggregateDimension`: one dimension's rows and totals.
     private static func dimension(
         _ contributions: [Contribution], _ grouping: Grouping, _ totalValue: PrecisionDecimal
-    ) -> [String: JSONValue] {
+    ) throws -> PortfolioExposureDimension {
         struct Row {
             var id: String
             var label: String
             var amount: PrecisionDecimal
-            var contributions: [JSONValue] = []
+            var contributions: [PortfolioExposureContribution] = []
         }
         var rows: [String: Row] = [:]
         var rowOrder: [String] = []
@@ -1064,15 +1061,12 @@ extension ExposureArea {
                 amount: .zero)
             if rows[key] == nil { rowOrder.append(key) }
             current.amount = current.amount.plus(contribution.amount)
-            current.contributions.append(.object([
-                "sourceType": .string(contribution.sourceType),
-                "investmentId": .int(contribution.investmentId),
-                "investmentName": .string(contribution.investmentName),
-                "sourceFundName": contribution.sourceFundName.map(JSONValue.string) ?? .null,
-                "amount": emitAmount(contribution.amount),
-                "sourceAsOfDate": contribution.sourceAsOfDate.map(JSONValue.string) ?? .null,
-                "stale": .bool(contribution.stale),
-            ]))
+            current.contributions.append(
+                PortfolioExposureContribution(
+                    sourceType: contribution.sourceType, investmentId: InvestmentID(contribution.investmentId),
+                    investmentName: contribution.investmentName, sourceFundName: contribution.sourceFundName,
+                    amount: try emitAmount(contribution.amount), sourceAsOfDate: contribution.sourceAsOfDate,
+                    stale: contribution.stale))
             rows[key] = current
         }
         let classified = rowOrder.reduce(PrecisionDecimal.zero) { total, key in total.plus(rows[key]!.amount) }  // lint:allow force-unwrap rowOrder holds inserted keys
@@ -1082,28 +1076,23 @@ extension ExposureArea {
                 .compared(to: right.amount.toDecimalPlaces(2, .halfEven))
             return comparison > 0
         }
-        return [
-            "rows": .array(sorted.map { row -> JSONValue in
-                .object([
-                    "id": .string(row.id),
-                    "label": .string(row.label),
-                    "amount": emitAmount(row.amount),
-                    "contributions": .array(row.contributions),
-                    "weightPercent": weight(row.amount, totalValue),
-                ])
-            }),
-            "classifiedValue": emitAmount(classified),
-            "classifiedWeightPercent": weight(classified, totalValue),
-            "unclassifiedValue": emitAmount(unclassified),
-            "unclassifiedWeightPercent": weight(unclassified, totalValue),
-        ]
+        return PortfolioExposureDimension(
+            rows: try sorted.map { row in
+                PortfolioExposureRow(
+                    id: row.id, label: row.label, amount: try emitAmount(row.amount),
+                    weightPercent: try weight(row.amount, totalValue), contributions: row.contributions)
+            },
+            classifiedValue: try emitAmount(classified),
+            classifiedWeightPercent: try weight(classified, totalValue),
+            unclassifiedValue: try emitAmount(unclassified),
+            unclassifiedWeightPercent: try weight(unclassified, totalValue))
     }
 
     /// `aggregatePortfolioExposure`: the look-through over the summary and the sources.
     static func aggregate(
         _ summary: PortfolioSummaryService.Summary,
         _ stored: (classifications: [ExposureClassification], documents: [ExposureDocument])
-    ) throws -> [String: JSONValue] {
+    ) throws -> Answer<PortfolioExposureData> {
         let evaluationDate = String(summary.computedAt.prefix(10))
         var direct: [Int: ExposureClassification] = [:]  // lint:allow raw-id holding ids
         var byIdentifier: [String: ExposureClassification] = [:]
@@ -1120,8 +1109,9 @@ extension ExposureArea {
         var contributions: [Contribution] = []
         var uncovered = PrecisionDecimal.zero
         var coveredCash = PrecisionDecimal.zero
-        var warnings: [JSONValue] = []
-        var fundSources: [JSONValue] = []
+        // The wire's warnings name the row and the ages; the screens read only the code.
+        var warnings: [(code: String, wire: [String: JSONValue])] = []
+        var fundSources: [PortfolioExposureFund] = []
 
         for holding in summary.holdings {
             let value = try PrecisionDecimal(holding.currentValue)
@@ -1131,7 +1121,7 @@ extension ExposureArea {
                     uncovered = uncovered.plus(value)
                 } else {
                     contributions.append(Contribution(
-                        amount: value, sourceType: "direct", investmentId: holding.id,
+                        amount: value, sourceType: .direct, investmentId: holding.id,
                         investmentName: holding.name, sourceFundName: nil, sourceAsOfDate: nil,
                         stale: false, classification: direct[holding.id]))
                 }
@@ -1146,19 +1136,13 @@ extension ExposureArea {
             let maximumAgeDays = IntegralDouble.saturating(staleness["maximumAgeDays"]?.wireNumber ?? 0)
             let ageDays = Int(max(0, PortfolioCore.daysBetweenYmd(asOfDate, evaluationDate).rounded(.down)))
             let stale = ageDays > maximumAgeDays
-            fundSources.append(.object([
-                "investmentId": .int(holding.id),
-                "investmentName": .string(holding.name),
-                "asOfDate": .string(asOfDate),
-                "evaluatedAt": .string(evaluationDate),
-                "ageDays": .int(ageDays),
-                "maximumAgeDays": .int(maximumAgeDays),
-                "stale": .bool(stale),
-                "coverageStatus": .string(coverage["status"]?.stringValue ?? ""),
-            ]))
+            fundSources.append(
+                PortfolioExposureFund(
+                    investmentId: InvestmentID(holding.id), investmentName: holding.name, asOfDate: asOfDate,
+                    evaluatedAt: evaluationDate, ageDays: ageDays, maximumAgeDays: maximumAgeDays, stale: stale,
+                    coverageStatus: .init(rawValue: coverage["status"]?.stringValue ?? "")))
             if stale {
-                warnings.append(.object([
-                    "code": .string("STALE_FUND_SOURCE"),
+                warnings.append(("STALE_FUND_SOURCE", [
                     "investmentId": .int(holding.id),
                     "asOfDate": .string(asOfDate),
                     "evaluatedAt": .string(evaluationDate),
@@ -1194,15 +1178,14 @@ extension ExposureArea {
                         rowNumber = IntegralDouble.saturating(number)
                     }
                     uncovered = uncovered.plus(amount)
-                    warnings.append(.object([
-                        "code": .string("AMBIGUOUS_CONSTITUENT_MAPPING"),
+                    warnings.append(("AMBIGUOUS_CONSTITUENT_MAPPING", [
                         "investmentId": .int(holding.id),
                         "rowNumber": .int(rowNumber),
                     ]))
                     continue
                 }
                 contributions.append(Contribution(
-                    amount: amount, sourceType: "fund", investmentId: holding.id,
+                    amount: amount, sourceType: .fund, investmentId: holding.id,
                     investmentName: row["name"]?.stringValue ?? "", sourceFundName: holding.name,
                     sourceAsOfDate: asOfDate, stale: stale, classification: matches.first))
             }
@@ -1212,23 +1195,32 @@ extension ExposureArea {
         }
 
         let totalValue = try PrecisionDecimal(summary.totalPortfolioValue)
-        return [
-            "currency": .string(summary.currency),
-            "computedAt": .string(summary.computedAt),
-            "totalValue": emitAmount(totalValue),
-            "uncoveredValue": emitAmount(uncovered),
-            "uncoveredWeightPercent": weight(uncovered, totalValue),
-            "coveredCashValue": emitAmount(coveredCash),
-            "coveredCashWeightPercent": weight(coveredCash, totalValue),
-            "fundSources": .array(fundSources),
-            "issuer": .object(dimension(contributions, .issuer, totalValue)),
-            "sector": .object(dimension(contributions, .sector, totalValue)),
-            "issuerCountry": .object(dimension(contributions, .country, totalValue)),
-            "warnings": .array(warnings),
-            "scopeNotes": .array([
-                .string("Issuer country is explicit source metadata, not listing or revenue geography."),
-                .string("No economic foreign-exchange exposure is inferred."),
-            ]),
-        ]
+        let data = PortfolioExposureData(
+            currency: try ScreenValue.currency(summary.currency), computedAt: summary.computedAt,
+            totalValue: try emitAmount(totalValue), uncoveredValue: try emitAmount(uncovered),
+            uncoveredWeightPercent: try weight(uncovered, totalValue),
+            coveredCashValue: try emitAmount(coveredCash),
+            coveredCashWeightPercent: try weight(coveredCash, totalValue), fundSources: fundSources,
+            issuer: try dimension(contributions, .issuer, totalValue),
+            sector: try dimension(contributions, .sector, totalValue),
+            issuerCountry: try dimension(contributions, .country, totalValue),
+            warnings: warnings.map { PortfolioExposureWarning(code: $0.code) },
+            scopeNotes: [
+                "Issuer country is explicit source metadata, not listing or revenue geography.",
+                "No economic foreign-exchange exposure is inferred.",
+            ])
+        let recorded = warnings
+        return Answer(value: data, data: try wire(data, warnings: recorded))
+    }
+
+    private static func wire(
+        _ data: PortfolioExposureData, warnings: [(code: String, wire: [String: JSONValue])]
+    ) throws -> JSONValue {
+        guard case .object(var body) = try JSONValue.wire(data) else { return .null }
+        body["warnings"] = .array(
+            warnings.map { warning in
+                .object(warning.wire.merging(["code": .string(warning.code)]) { _, code in code })
+            })
+        return .object(body)
     }
 }

@@ -35,7 +35,7 @@ enum PortfolioTransactionsArea {
                 try Self.updatedRow(session, txnId, body)
             }
             quotes.schedule(investment: row.investmentId.rawValue)
-            return HandlerResult(data: .object(row.json))
+            return Answer(try row.screenValue)
         }
         backend.serve(OpenAPIOperations.DeletePortfolioTransaction.self) { request in
             let txnId = try Self.txnPathId(request)
@@ -950,7 +950,7 @@ extension PortfolioTransactionsArea {
     /// `createTransaction`: the investment must exist, the body's vocabulary must validate,
     /// and the service's rules and unit-history guards must accept the row. The answer is the
     /// inserted row (`returningAll`), or null when a uniqueness conflict skipped it.
-    static func create(_ session: BackendSession, _ investmentId: Int, _ body: WireValue?) throws -> HandlerResult {  // lint:allow raw-id business table ids of the TypeScript route and repository reads
+    static func create(_ session: BackendSession, _ investmentId: Int, _ body: WireValue?) throws -> Answer<PortfolioTransaction?> {  // lint:allow raw-id business table ids of the TypeScript route and repository reads
         guard let assetClass = try assetClass(session, investmentId) else {
             throw BackendHTTPError.notFound("Investment not found")
         }
@@ -1004,7 +1004,7 @@ extension PortfolioTransactionsArea {
                 checkProjectedHistory: type == "split"))  // lint:allow string-literal-compare the stored wire value the TypeScript service dispatches on
             return try insert(session, fields, txn, normalized)
         }
-        return HandlerResult(status: 201, data: inserted.map { .object($0.json) } ?? .null)
+        return Answer(status: 201, try inserted?.screenValue)
     }
 
     /// The body's parsed `recurrence_end_date`, kept beside its presence in the TxnBody.
@@ -1037,15 +1037,8 @@ extension PortfolioTransactionsArea {
         value.map { SQLValue.text(SQLArguments.wireText($0)) } ?? .null
     }
 
-    /// `updatePeriod` over one PATCH, in the order the service builds `normalizedFields`.
-    static func update(
-        _ session: BackendSession, _ id: Int, _ body: WireValue?
-    ) throws -> HandlerResult {
-        let row = try updatedRow(session, id, body)
-        return HandlerResult(data: .object(row.json))
-    }
-
-    /// `update`'s row: the updated transaction, whose investment the route refreshes.
+    /// `updatePeriod` over one PATCH, in the order the service builds `normalizedFields`: the
+    /// updated transaction, whose investment the route refreshes.
     static func updatedRow(
         _ session: BackendSession, _ id: Int, _ body: WireValue?
     ) throws -> PortfolioTxRow {
@@ -1574,14 +1567,18 @@ extension PortfolioTransactionsArea {
     }
 
     /// `retagPortfolioTransactions`: the compare-and-set write with both history guards.
-    static func retag(_ session: BackendSession, _ body: WireValue?) throws -> HandlerResult {
+    static func retag(_ session: BackendSession, _ body: WireValue?) throws
+        -> Answer<OpenAPI.PortfolioBrokerRetagReceipt>
+    {
         try retag(session, try parseRetagBody(body))
     }
 
     /// The re-tag over its typed request (ADR-276): the native service passes the ids and
     /// accounts directly; the parity envelope keeps the body parse above.
-    static func retag(_ session: BackendSession, _ request: RetagRequest) throws -> HandlerResult {
-        let receipt = try session.transaction { () throws -> JSONValue in
+    static func retag(_ session: BackendSession, _ request: RetagRequest) throws
+        -> Answer<OpenAPI.PortfolioBrokerRetagReceipt>
+    {
+        let receipt = try session.transaction { () throws -> OpenAPI.PortfolioBrokerRetagReceipt in
             let ids = request.transactionIds.sorted()
             // The destination must be an active portfolio account.
             if let to = request.toAccountId {
@@ -1614,7 +1611,7 @@ extension PortfolioTransactionsArea {
             if request.fromAccountId != request.toAccountId,
                 ids.allSatisfy({ isOn($0, request.toAccountId) })
             {
-                return receiptJson(request, ids, request.toAccountId, 0, true)
+                return Self.receipt(request, ids, request.toAccountId, 0, true)
             }
             let staleIds = ids.filter { !isOn($0, request.fromAccountId) }
             if !staleIds.isEmpty {
@@ -1661,30 +1658,22 @@ extension PortfolioTransactionsArea {
                         "broker assignments changed while the re-tag was being applied")
                 }
             }
-            return receiptJson(request, ids, request.fromAccountId, changedIds.count, false)
+            return Self.receipt(request, ids, request.fromAccountId, changedIds.count, false)
         }
-        return HandlerResult(data: receipt)
+        return Answer(receipt)
     }
 
-    static func receiptJson(
+    static func receipt(
         _ request: RetagRequest, _ ids: [Int], _ previousAccountId: Int?,  // lint:allow raw-id business table ids of the TypeScript route and repository reads
         _ changedCount: Int, _ replayed: Bool
-    ) -> JSONValue {
-        .object([
-            "idempotency_key": .string(request.idempotencyKey),
-            "from_account_id": request.fromAccountId.map { JSONValue.int($0) } ?? .null,
-            "to_account_id": request.toAccountId.map { JSONValue.int($0) } ?? .null,
-            "transaction_ids": .array(ids.map { JSONValue.int($0) }),
-            "previous_assignments": .array(ids.map { id in
-                .object([
-                    "transaction_id": .int(id),
-                    "account_id": previousAccountId.map { JSONValue.int($0) } ?? .null,
-                ])
-            }),
-            "selected_count": .int(ids.count),
-            "changed_count": .int(changedCount),
-            "replayed": .bool(replayed),
-        ])
+    ) -> OpenAPI.PortfolioBrokerRetagReceipt {
+        OpenAPI.PortfolioBrokerRetagReceipt(
+            idempotencyKey: request.idempotencyKey, fromAccountId: request.fromAccountId.map { AccountID($0) },
+            toAccountId: request.toAccountId.map { AccountID($0) }, transactionIds: ids.map { TransactionID($0) },
+            previousAssignments: ids.map {
+                .init(transactionId: TransactionID($0), accountId: previousAccountId.map { AccountID($0) })
+            },
+            selectedCount: ids.count, changedCount: changedCount, replayed: replayed)
     }
 }
 
@@ -1929,5 +1918,17 @@ extension PortfolioTransactionsArea {
                 try driftedConverted(afterTarget.realizedGain, beforeTarget.realizedGain, "realizedGain")
             }
         }
+    }
+}
+
+extension Answer where Value == PortfolioTransaction? {
+    /// The written row. An insert that a uniqueness conflict skipped answers `null`, which a
+    /// screen refuses.
+    func inserted() throws -> PortfolioTransaction {
+        guard let value else {
+            throw DecodingError.valueNotFound(
+                PortfolioTransaction.self, .init(codingPath: [], debugDescription: "No transaction was written"))
+        }
+        return value
     }
 }

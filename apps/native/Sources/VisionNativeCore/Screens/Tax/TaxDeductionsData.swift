@@ -9,15 +9,23 @@ public struct TaxDeductionSuggestion: Decodable, Equatable, Sendable, Identifiab
     public let noteKey: String?
 }
 
-public struct TaxDeductionCandidates: Decodable, Equatable, Sendable {
+public struct TaxDeductionCandidates: Codable, Equatable, Sendable {
     public let year: Int
     public let from: String
     public let to: String
     public let currency: CurrencyCode
     public let byDeductionType: [TaxDeductionGroup]
+
+    public init(year: Int, from: String, to: String, currency: CurrencyCode, byDeductionType: [TaxDeductionGroup]) {
+        self.year = year
+        self.from = from
+        self.to = to
+        self.currency = currency
+        self.byDeductionType = byDeductionType
+    }
 }
 
-public struct TaxDeductionGroup: Decodable, Equatable, Sendable, Identifiable {
+public struct TaxDeductionGroup: Codable, Equatable, Sendable, Identifiable {
     public var id: String { deductionType }
     public let deductionType: String
     public let total: Decimal
@@ -25,10 +33,28 @@ public struct TaxDeductionGroup: Decodable, Equatable, Sendable, Identifiable {
     public let partnerShares: [String: Decimal]?
     public let categoryCount: Int
     public let categories: [Category]
-    public struct Category: Decodable, Equatable, Sendable {
+
+    public init(
+        deductionType: String, total: Decimal, byOwner: [String: Decimal]? = nil,
+        partnerShares: [String: Decimal]? = nil, categoryCount: Int, categories: [Category]
+    ) {
+        self.deductionType = deductionType
+        self.total = total
+        self.byOwner = byOwner
+        self.partnerShares = partnerShares
+        self.categoryCount = categoryCount
+        self.categories = categories
+    }
+    public struct Category: Codable, Equatable, Sendable {
         public let category: String
         public let total: Decimal
         public let count: Int
+
+        public init(category: String, total: Decimal, count: Int) {
+            self.category = category
+            self.total = total
+            self.count = count
+        }
     }
     public var mapping: TaxDeductionMapping? { TaxDeductionMapping.forType(deductionType) }
 }

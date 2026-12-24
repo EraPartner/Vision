@@ -2,8 +2,8 @@
 title: Vision Native App Architecture
 type: architecture-doc
 status: active
-date: 2026-12-23
-updated: 2026-12-23
+date: 2026-12-24
+updated: 2026-12-24
 tags:
   [
     architecture,
@@ -895,6 +895,10 @@ health; a stale list without `db_only` starts it in the background, as `warmCach
 Handlers live in `VisionBackend/Areas/` and answer the data plane's envelope
 (`HTTP/BackendEnvelope.swift`): `meta.requestId` from a safe `X-Request-Id` or a new UUID, a
 `BackendHTTPError` as its status, code and message, and any other error as the production-masked 500.
+Most areas return an `Answer` (`HTTP/Answer.swift`,
+[[docs/adr/292-areas-answer-screen-values|ADR-292]]): the value the screen holds, with a JSON form
+that is built only for the parity replay and the AI tools. Stored JSON documents, analysis results
+and provider answers stay JSON.
 `HTTP/RequestInput.swift` holds the JavaScript semantics the routes depend on: zod 4's issue
 messages, `parseInt`, `parseBooleanQueryParam`, opt-in pagination and `slugify`. A malformed JSON
 body is a 400 `VALIDATION_ERROR` whose message differs from the JavaScript engine's.

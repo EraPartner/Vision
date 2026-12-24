@@ -42,27 +42,17 @@ enum ImportBatchesArea {
     // MARK: - Rows
 
     /// A batch as the list row schema shapes it: BIGINT columns travel as text.
-    static func batchJSON(_ row: SQLRow) throws -> [String: JSONValue] {
-        var json: [String: JSONValue] = [
-            "id": .string(String(try row.int64("id"))),
-            "adapter_name": .string(try row.text("adapter_name")),
-            "source_filename": try row.optionalText("source_filename").map(JSONValue.string) ?? .null,
-            "source_size_bytes": try row.optionalInt64("source_size_bytes").map { .string(String($0)) } ?? .null,
-            "status": .string(try row.text("status")),
-            "rows_total": .int(Int(try row.int64("rows_total"))),
-            "rows_imported": .int(Int(try row.int64("rows_imported"))),
-            "rows_duplicate": .int(Int(try row.int64("rows_duplicate"))),
-            "rows_error": .int(Int(try row.int64("rows_error"))),
-            "error_summary": try row.optionalText("error_summary").map(JSONValue.string) ?? .null,
-            "started_at": .string(try row.instant("started_at").text),
-            "transactions_remaining": .int(Int(try row.int64("transactions_remaining"))),
-        ]
-        if try row.optionalText("completed_at") != nil {
-            json["completed_at"] = .string(try row.instant("completed_at").text)
-        } else {
-            json["completed_at"] = .null
-        }
-        return json
+    static func batch(_ row: SQLRow) throws -> OpenAPI.ImportBatch {
+        OpenAPI.ImportBatch(
+            id: ImportBatchID(rawValue: String(try row.int64("id"))), adapterName: try row.text("adapter_name"),
+            sourceFilename: try row.optionalText("source_filename"),
+            sourceSizeBytes: try row.optionalInt64("source_size_bytes").map { String($0) },
+            status: .init(rawValue: try row.text("status")), rowsTotal: Int(try row.int64("rows_total")),
+            rowsImported: Int(try row.int64("rows_imported")), rowsDuplicate: Int(try row.int64("rows_duplicate")),
+            rowsError: Int(try row.int64("rows_error")), errorSummary: try row.optionalText("error_summary"),
+            startedAt: try row.instant("started_at"),
+            completedAt: try row.optionalText("completed_at") == nil ? nil : try row.instant("completed_at"),
+            transactionsRemaining: Int(try row.int64("transactions_remaining")))
     }
 
     /// The batch's status, for the delete's advisory read.
@@ -74,7 +64,7 @@ enum ImportBatchesArea {
     // MARK: - Handlers
 
     /// `GET /batches` (`listBatches`): the batches newest first, always paginated.
-    static func list(_ session: BackendSession, limit: Double, offset: Double) throws -> HandlerResult {
+    static func list(_ session: BackendSession, limit: Double, offset: Double) throws -> Answer<ImportBatchPage> {
         let page = PageParams(
             limit: IntegralDouble(value: limit),
             offset: IntegralDouble(value: offset))
@@ -89,15 +79,20 @@ enum ImportBatchesArea {
              LIMIT ? OFFSET ?
             """,
             [page.limit.sqlValue, page.offset.sqlValue])
-            .map { row -> JSONValue in .object(try batchJSON(row)) }
+            .map(batch)
         let count = try session.row("SELECT COUNT(*) AS n FROM import_batches")
         let total = (try count.map { Int(try $0.int64("n")) }) ?? 0
-        return HandlerResult(data: .object(listBody(rows, total: total, page: page)))
+        return Answer(
+            .init(
+                total: total, limit: try page.limit.screenValue(), offset: try page.offset.screenValue(), items: rows),
+            omitting: ["customConfig", "custom_config"])
     }
 
     /// `DELETE /batches/:id` (`rollbackBatch`): delete the batch's transactions, drop
     /// the orphaned auto-created recipients, abort the batch.
-    static func delete(_ session: BackendSession, id: Int) throws -> HandlerResult {
+    static func delete(_ session: BackendSession, id: Int) throws
+        -> Answer<OpenAPIOperations.DeleteImportBatch.Response>
+    {
         guard let advisory = try status(session, id: id) else {
             throw BackendHTTPError.notFound("Import batch \(id) not found")
         }
@@ -157,11 +152,7 @@ enum ImportBatchesArea {
                  WHERE id = ? RETURNING id
                 """,
                 [.integer(Int64(id))])
-            return HandlerResult(
-                data: .object([
-                    "deleted": .int(deleted),
-                    "recipientsRemoved": .int(recipientsRemoved),
-                ]))
+            return Answer(.init(deleted: deleted, recipientsRemoved: recipientsRemoved))
         }
     }
 
@@ -208,8 +199,7 @@ enum ImportBatchesArea {
             return try await database.run { session in
                 let result = try ImportBatchesArea.delete(session, id: id)
                 // The rollback route's tail when rows or recipients went.
-                let changed = TransactionBulkArea.count(result, "deleted") > 0
-                    || TransactionBulkArea.count(result, "recipientsRemoved") > 0
+                let changed = result.value.deleted > 0 || result.value.recipientsRemoved > 0
                 LedgerFollowUps.afterImportRollback(session, changed: changed, views: followUps.views)
                 return result
             }

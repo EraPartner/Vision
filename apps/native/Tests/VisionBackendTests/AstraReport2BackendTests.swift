@@ -159,7 +159,7 @@ import VisionNativeCore
         let result = try await database.run { session throws in
             try ImportCommitArea.commit(session, batch: 30)
         }
-        let body = result.data.objectValue
+        let body = try result.data.objectValue
         #expect(body?["imported"] == .int(1))
         #expect(body?["errors"] == .int(1))
         try await database.run { session throws in
@@ -176,8 +176,8 @@ import VisionNativeCore
         let result = try await database.run { session throws in
             try ImportCommitArea.commit(session, batch: 30)
         }
-        #expect(result.data.objectValue?["imported"] == .int(1))
-        #expect(result.data.objectValue?["auto_linked_count"] == .int(0))
+        #expect(result.value.imported == 1)
+        #expect(result.value.autoLinkedCount == 0)
     }
 
     /// Finding 7: `import_batch_id` is the decimal string the client schema requires.
@@ -191,7 +191,7 @@ import VisionNativeCore
                 + " 9, \(Self.stamp), \(Self.stamp))",
         ])
         let json = try await database.run { session throws in
-            try PortfolioTxRow(try #require(try session.row("SELECT * FROM portfolio_transactions WHERE id = 1"))).json
+            try JSONValue.wire(PortfolioTxRow(try #require(try session.row("SELECT * FROM portfolio_transactions WHERE id = 1"))).screenValue)
         }
         #expect(json["import_batch_id"] == .string("9"))
     }
@@ -294,7 +294,7 @@ import VisionNativeCore
                     operationId: "getRecurringPatterns", method: .get, pathParameters: [:], queryItems: [], headers: [:],
                     body: nil))
         }
-        #expect(result.data == .object(["patterns": .array([]), "total": .int(0)]))
+        #expect(try result.data == .object(["patterns": .array([]), "total": .int(0)]))
     }
 
     /// Finding 25: a transfer fee keeps the per-lot history the transfer service stores.

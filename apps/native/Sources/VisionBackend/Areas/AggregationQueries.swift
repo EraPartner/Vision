@@ -160,6 +160,24 @@ extension AggregationsArea {
         }
     }
 
+    /// An aggregation's value and the rows left out of it for want of a stored rate.
+    struct Tallied<Value: Codable & Equatable & Sendable>: Sendable {
+        let value: Value
+        let tally: UnconvertedTally
+        /// The fields the wire form leaves out when they have no value.
+        var omitting: Set<String> = []
+
+        var json: WireObject {
+            get throws {
+                guard var data = WireValue(try JSONValue.wire(value, omitting: omitting)).objectValue else {
+                    return WireObject()
+                }
+                tally.fields(&data)
+                return data
+            }
+        }
+    }
+
     // MARK: - Row conversion
 
     /// One grouped row the aggregation reads convert: a signed amount in a currency observed

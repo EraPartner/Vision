@@ -40,6 +40,13 @@ struct CategoryRow: Equatable, Sendable {
         return CategoryID(rawValue: try row.integerId(column))
     }
 
+    /// The row as the screens hold it.
+    var screenValue: OpenAPI.Category {
+        OpenAPI.Category(
+            id: id, general: general, detail: detail, description: description, isActive: isActive, createdAt: createdAt,
+            updatedAt: updatedAt, links: [])
+    }
+
     /// `enrichCategory`: the row as `res.json` writes it, plus `category_name`.
     var json: [String: JSONValue] {
         [
@@ -104,15 +111,11 @@ struct CategoryNode: Equatable, Sendable {
         legacyCompatible = try row.bool("legacy_compatible")
     }
 
-    /// `mapNode` as `res.json` writes it.
-    var json: JSONValue {
-        .object([
-            "id": .int(id.rawValue), "name": .string(name), "parentId": parentId.map { JSONValue.int($0.rawValue) } ?? .null,
-            "pathIds": .array(pathIds.map { JSONValue.int($0.rawValue) }), "path": .array(path.map(JSONValue.string)),
-            "category_name": .string(pathName), "depth": .int(depth),
-            "description": description.map(JSONValue.string) ?? .null, "is_active": .bool(isActive),
-            "hierarchyOnly": .bool(hierarchyOnly), "legacyCompatible": .bool(legacyCompatible),
-        ])
+    /// The node as the screens hold it.
+    var screenValue: OpenAPI.CategoryNode {
+        OpenAPI.CategoryNode(
+            id: id, name: name, parentId: parentId, pathIds: pathIds, path: path, categoryName: pathName, depth: depth,
+            description: description, isActive: isActive, hierarchyOnly: hierarchyOnly, legacyCompatible: legacyCompatible)
     }
 
     /// `compareNamePaths`: PostgreSQL's text[] order in the C collation, code point by code
@@ -271,16 +274,13 @@ enum CategoriesArea {
         try session.row("\(CategoryNode.select) WHERE c.id = ?", [id.sqlValue]).map(CategoryNode.init)
     }
 
-    /// The route answers `res.ok(node)`; a node that vanished is `null`.
-    static func nodeData(_ node: CategoryNode?) -> JSONValue { node?.json ?? .null }
-
     /// `listCategoryNodes`: sorted by name path, then id.
-    static func tree(_ session: BackendSession) throws -> HandlerResult {
+    static func tree(_ session: BackendSession) throws -> Answer<OpenAPI.CategoryTreeEnvelope.Data> {
         let nodes = try session.rows(CategoryNode.select).map(CategoryNode.init).sorted { a, b in
             let byPath = CategoryNode.comparePaths(a.path, b.path)
             return byPath != 0 ? byPath < 0 : a.id.rawValue < b.id.rawValue
         }
-        return HandlerResult(data: .object(["items": .array(nodes.map(\.json)), "total": .int(nodes.count)]))
+        return Answer(.init(items: nodes.map(\.screenValue), total: nodes.count))
     }
 
     static func requireActiveParent(_ session: BackendSession, _ parent: CategoryID) throws {
@@ -338,7 +338,9 @@ enum CategoriesArea {
             isActive: isActive)
     }
 
-    static func createNode(_ session: BackendSession, _ input: OpenAPI.CategoryNodeCreate) throws -> HandlerResult {
+    static func createNode(_ session: BackendSession, _ input: OpenAPI.CategoryNodeCreate) throws
+        -> Answer<OpenAPI.CategoryNode?>
+    {
         let normalized = try normalizedName(input.name)
         let parent = input.parentId
         let description = input.description
@@ -377,13 +379,13 @@ enum CategoriesArea {
             }
             return try readNode(session, id)
         }
-        return HandlerResult(status: 201, data: nodeData(node))
+        return Answer(status: 201, node?.screenValue)
     }
 
     /// `updateCategoryNode`: 404 when absent, else the changed node.
     static func updateNode(
         _ session: BackendSession, id: CategoryID, segment: String, _ input: OpenAPI.CategoryNodeUpdate
-    ) throws -> HandlerResult {
+    ) throws -> Answer<OpenAPI.CategoryNode> {
         let name = input.name
         let parentPatch = input.parentId
         let descriptionPatch = input.description
@@ -456,7 +458,7 @@ enum CategoriesArea {
             return try readNode(session, id)
         }
         guard let node else { throw BackendHTTPError.notFound("Category \(segment) not found") }
-        return HandlerResult(data: node.json)
+        return Answer(node.screenValue)
     }
 
     /// `deleteCategoryNode`: 204, 404 when absent, 409 with children or references.
@@ -486,7 +488,7 @@ enum CategoriesArea {
     /// `mergeCategoryNodes`: move every child and direct reference of the source to the target,
     /// keep the redirects, delete the source, and answer the target node.
     static func mergeNodes(_ session: BackendSession, source sourceId: CategoryID, target targetId: CategoryID) throws
-        -> HandlerResult
+        -> Answer<OpenAPI.CategoryNode>
     {
         let node = try session.transaction { () throws -> CategoryNode? in
             let nodes = try session.rows(
@@ -565,7 +567,7 @@ enum CategoriesArea {
             return try readNode(session, targetId)
         }
         guard let node else { throw BackendHTTPError.notFound("Source or target category not found") }
-        return HandlerResult(data: node.json)
+        return Answer(node.screenValue)
     }
 
     // MARK: - GET /api/categories
@@ -619,7 +621,7 @@ enum CategoriesArea {
     }
 
     /// `categoryService.getAll` (and `getCount` when paginated), each item with `links`.
-    static func list(_ session: BackendSession, _ filters: ListFilters) throws -> HandlerResult {
+    static func list(_ session: BackendSession, _ filters: ListFilters) throws -> Answer<OpenAPI.CategoryList> {
         let (clause, arguments) = filterClause(filters)
         var pageClause = ""
         var pageArguments: [SQLValue] = []
@@ -639,14 +641,13 @@ enum CategoriesArea {
             }
             total = Int(try count.int64("count"))
         }
-        let items = rows.map { row -> JSONValue in
-            var item = row.json
-            item["links"] = .array([])
-            return .object(item)
-        }
-        var body = listBody(items, total: total, page: filters.page)
-        body["links"] = .array([])
-        return HandlerResult(data: .object(body))
+        return Answer(
+            value: OpenAPI.CategoryList(
+                total: total, limit: try filters.page?.limit.screenValue(), offset: try filters.page?.offset.screenValue(),
+                items: rows.map(\.screenValue), links: []),
+            data: JSONValue.object(
+                listBody(rows.map { JSONValue.object($0.json).linked() }, total: total, page: filters.page)
+            ).linked())
     }
 
     // MARK: - POST /api/categories

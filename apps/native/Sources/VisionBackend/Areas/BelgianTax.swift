@@ -42,7 +42,7 @@ enum BelgianTaxArea {
         }
         backend.serve(OpenAPIOperations.ComputeBelgianTax.self) { request in
             let household = try computeBody(try RequestBody.parseWire(request.body))
-            return HandlerResult(data: try compute(household))
+            return try compute(household)
         }
         backend.serve(OpenAPIOperations.GetBelgianTaxDashboard.self) { request in
             let options = try dashboardOptions(request)
@@ -272,13 +272,16 @@ enum BelgianTaxArea {
     }
 
     /// `POST /compute`: the stateless preview of an unsaved household.
-    static func compute(_ household: WireObject) throws -> JSONValue {
+    static func compute(_ household: WireObject) throws -> Answer<OpenAPI.BelgianTaxComputation> {
         let model = TaxHousehold(household)
         let result = try HouseholdTax.compute(model)
-        let calculation = BelgianTaxCalculation.json(result, model)
-        return WireValue.object(
-            WireObject([("result", result.jsonValue), ("calculation", calculation)])
-        ).envelopeValue
+        let calculation = BelgianTaxCalculation(result, model)
+        return Answer(
+            value: OpenAPI.BelgianTaxComputation(
+                result: try result.screenValue(), calculation: try calculation.screenValue()),
+            data: WireValue.object(
+                WireObject([("result", result.jsonValue), ("calculation", calculation.jsonValue)])
+            ).envelopeValue)
     }
 
     /// `convertCodeAtLatestRates` over the latest stored rates, the two routes' converter.
@@ -322,11 +325,11 @@ enum BelgianTaxArea {
             queryItems: queryItems, headers: [:], body: nil)
 
         let overviewObject = try Self.toWireObject(taxOverview(session, year: options.year))
-        let monthly = try AggregationsArea.monthlySummaryData(session, request: request).data
+        let monthly = try AggregationsArea.monthlySummaryData(session, request: request).json
         // Without income sources the dashboard reads nothing from the pivot (consolidated-95 #90).
         let pivot =
             try BelgianTaxDashboard.readsPivot(overview: overviewObject)
-            ? AggregationsArea.categoryPivotData(session, request: request) : WireObject()
+            ? AggregationsArea.categoryPivotData(session, request: request).json : WireObject()
 
         // One pseudo-investment over every portfolio transaction (`getRowsForPortfolioMath`
         // with `activeInvestmentsOnly: false`), restated at its own date's rate.
@@ -521,7 +524,7 @@ enum BelgianTaxArea {
                     message: "Portfolio tax summary missing for listed investment")
             }
             var json = WireObject()
-            for (key, value) in summary.json { json[key] = WireValue(from: value) }
+            for (key, value) in try summary.json { json[key] = WireValue(from: value) }
             json["realizedGain"] = TaxJSON.number(realizedInYear[investment.id] ?? 0)
             json["assetClass"] = .string(investment.assetClass)
             json["transactions"] = .array(

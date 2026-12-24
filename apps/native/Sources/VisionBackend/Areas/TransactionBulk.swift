@@ -23,7 +23,7 @@ enum TransactionBulkArea {
         }
         backend.serve(OpenAPIOperations.BulkUpdateTransactions.self) { request in
             let result = try await database.run { session in try TransactionBulkArea.update(session, request: request) }
-            if Self.count(result, "updated") > 0 { followUps.scheduleReconcile() }
+            if result.value.updated > 0 { followUps.scheduleReconcile() }
             return result
         }
         backend.serve(OpenAPIOperations.BulkDeleteTransactions.self) { request in
@@ -31,16 +31,11 @@ enum TransactionBulkArea {
             let result = try await database.run { session in
                 try TransactionBulkArea.delete(session, request: request, root: root)
             }
-            if Self.count(result, "deleted") > 0 { followUps.scheduleReconcile() }
+            if result.value.deleted > 0 { followUps.scheduleReconcile() }
             return result
         }
     }
 
-    /// A count field of an answer's object body; 0 when absent.
-    static func count(_ result: HandlerResult, _ key: String) -> Int {
-        guard case .object(let body) = result.data, case .int(let value)? = body[key] else { return 0 }
-        return value
-    }
 
     // MARK: - Request input
 
@@ -110,14 +105,14 @@ enum TransactionBulkArea {
 
     /// `bulkTagTransactions`: slug resolution, then the add and the remove in one write
     /// transaction, with the junction counts the route answers.
-    static func tag(_ session: BackendSession, request: InProcessRequest) throws -> HandlerResult {
+    static func tag(_ session: BackendSession, request: InProcessRequest) throws -> Answer<OpenAPI.BulkTagResult> {
         let (idValues, addSlugs, removeSlugs) = try tagBody(request)
         return try tag(session, ids: idValues, add: addSlugs, remove: removeSlugs)
     }
 
     /// The bulk tag over its typed lists (ADR-276): the native service hands the ids and
     /// slugs as values; the parity envelope keeps the body parse above.
-    static func tag(_ session: BackendSession, ids: [WireValue], add: [WireValue], remove: [WireValue]) throws -> HandlerResult {
+    static func tag(_ session: BackendSession, ids: [WireValue], add: [WireValue], remove: [WireValue]) throws -> Answer<OpenAPI.BulkTagResult> {
         let idValues = ids
         let addSlugs = add
         let removeSlugs = remove
@@ -197,11 +192,11 @@ enum TransactionBulkArea {
             }
             return (added, removed, affected.count)
         }
-        return HandlerResult(data: .object([
-            "added": .int(outcome.0),
-            "removed": .int(outcome.1),
-            "transactions_affected": .int(outcome.2),
-        ]))
+        return Answer(
+            value: OpenAPI.BulkTagResult(added: outcome.0, removed: outcome.1, transactionsAffected: outcome.2),
+            data: .object([
+                "added": .int(outcome.0), "removed": .int(outcome.1), "transactions_affected": .int(outcome.2),
+            ]))
     }
 
     // MARK: - The shared selector body
@@ -300,14 +295,14 @@ enum TransactionBulkArea {
     }
 
     /// `bulkUpdateTransactions`: FK checks up front, one shared SET in one write transaction.
-    static func update(_ session: BackendSession, request: InProcessRequest) throws -> HandlerResult {
+    static func update(_ session: BackendSession, request: InProcessRequest) throws -> Answer<BulkUpdateResult> {
         try update(session, body: try RequestBody.parseWire(request.body))
     }
 
     /// The bulk update over the typed selector's value (ADR-276): the native service hands
     /// the encoded body directly — no JSON text; the parity envelope keeps the byte parse
     /// above.
-    static func update(_ session: BackendSession, body: WireValue?) throws -> HandlerResult {
+    static func update(_ session: BackendSession, body: WireValue?) throws -> Answer<BulkUpdateResult> {
         let body = try bulkBody(body)
         let fields = try updateFields(body.raw["fields"])
         let expected = try BulkSelection.expectedCount(body.expected, filter: body.filter)
@@ -359,25 +354,24 @@ enum TransactionBulkArea {
                 WHERE id IN (SELECT value FROM json_each(?)) RETURNING id
                 """, arguments + [.text(txText)]).count
         }
-        return HandlerResult(data: .object([
-            "updated": .int(updated),
-            "requested": .int(expected ?? txIds.count),
-            "matched": .int(txIds.count),
-        ]))
+        let requested = expected ?? txIds.count
+        return Answer(
+            value: BulkUpdateResult(updated: updated, requested: requested, matched: txIds.count),
+            data: .object(["updated": .int(updated), "requested": .int(requested), "matched": .int(txIds.count)]))
     }
 
     // MARK: - The bulk delete
 
     /// `bulkDeleteTransactions`: the planned-execution guard and the hard delete in one write
     /// transaction, with the attachment files removed best-effort after the commit.
-    static func delete(_ session: BackendSession, request: InProcessRequest, root: String?) throws -> HandlerResult {
+    static func delete(_ session: BackendSession, request: InProcessRequest, root: String?) throws -> Answer<BulkDeleteResult> {
         try delete(session, body: try RequestBody.parseWire(request.body), root: root)
     }
 
     /// The bulk delete over the typed selector's value (ADR-276): the native service hands
     /// the encoded body directly — no JSON text; the parity envelope keeps the byte parse
     /// above.
-    static func delete(_ session: BackendSession, body: WireValue?, root: String?) throws -> HandlerResult {
+    static func delete(_ session: BackendSession, body: WireValue?, root: String?) throws -> Answer<BulkDeleteResult> {
         let body = try bulkBody(body)
         let expected = try BulkSelection.expectedCount(body.expected, filter: body.filter)
         let txIds = try BulkSelection.resolve(
@@ -405,10 +399,9 @@ enum TransactionBulkArea {
                 [.text(txText)]).count
         }
         AttachmentsArea.removeStoredFiles(paths, root: root)
-        return HandlerResult(data: .object([
-            "deleted": .int(deleted),
-            "requested": .int(expected ?? txIds.count),
-            "matched": .int(txIds.count),
-        ]))
+        let requested = expected ?? txIds.count
+        return Answer(
+            value: BulkDeleteResult(deleted: deleted, requested: requested, matched: txIds.count),
+            data: .object(["deleted": .int(deleted), "requested": .int(requested), "matched": .int(txIds.count)]))
     }
 }

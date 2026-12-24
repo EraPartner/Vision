@@ -395,11 +395,9 @@ import VisionNativeCore
         let data = try await database.run { session in
             try AggregationsArea.monthlySummaryData(
                 session, target: "EUR", excludedCategoryIds: [], excludedRecipientIds: [], startDate: nil, endDate: nil,
-                allTime: false, accountIds: [1]).data
+                allTime: false, accountIds: [1])
         }
-        let months = (data["months"]?.arrayValue ?? []).compactMap(\.objectValue)
-        #expect(months.count == 6)
-        #expect(months.map { $0["transaction_count"]?.wireNumber ?? $0["transactionCount"]?.wireNumber } == [1, 0, 0, 0, 1, 1])
+        #expect(data.months.map(\.transactionCount) == [1, 0, 0, 0, 1, 1])
     }
 
     /// Consolidated-95 #53: the month comparison reads the same days as before: this month so far
@@ -415,11 +413,10 @@ import VisionNativeCore
             today: today)
         let data = try await database.run { session in
             try AggregationsArea.recipientInsightsData(
-                session, target: "EUR", excludedCategoryIds: [], excludedRecipientIds: [], startDate: nil, endDate: nil)
+                session, target: "EUR", excludedCategoryIds: [], excludedRecipientIds: [], startDate: nil, endDate: nil).value
         }
-        let comparison = (data["monthOverMonth"]?.arrayValue ?? []).first?.objectValue
-        #expect(comparison?["currentSpend"]?.wireNumber == current)
-        #expect(comparison?["previousSpend"]?.wireNumber == previous)
+        #expect(data.monthOverMonth.first?.currentSpend == Decimal(current))
+        #expect(data.monthOverMonth.first?.previousSpend == Decimal(previous))
     }
 
     // MARK: - Research documents

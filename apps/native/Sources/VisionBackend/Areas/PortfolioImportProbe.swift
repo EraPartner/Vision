@@ -23,6 +23,15 @@ enum PortfolioImportProbeArea {
         var sourceAccountIdentities: [String]
         /// Set when the statement has a parser of its own beside its source's usual one.
         var preset: PortfolioParserConfig.Format?
+
+        func screenValue() throws -> PortfolioImportDetected {
+            guard let source = PortfolioImportSource(rawValue: source),
+                preset == nil || preset?.rawValue == PortfolioImportFormat.ibkrFundingHistory.rawValue
+            else { throw PortfolioImportFailure.unverified("Unsupported detected portfolio source") }
+            return PortfolioImportDetected(
+                source: source, sourceAccountIdentities: sourceAccountIdentities,
+                presetKey: preset.flatMap { PortfolioImportFormat(rawValue: $0.rawValue) })
+        }
     }
 
     struct Preview: Equatable {
@@ -35,7 +44,7 @@ enum PortfolioImportProbeArea {
             let form = try PortfolioImportUploadsArea.form(request)
             let file = try PortfolioImportUploadsArea.requireFile(form.file)
             let options = try parseOptions(form.fields)
-            return HandlerResult(data: probe(file.bytes, filename: file.originalName, options: options))
+            return try probe(file.bytes, filename: file.originalName, options: options)
         }
     }
 
@@ -78,7 +87,7 @@ enum PortfolioImportProbeArea {
 
     /// `probePortfolioImport(filePath, filename, options)`: detection and preview fail apart,
     /// each as `parse_error`.
-    static func probe(_ bytes: [UInt8], filename: String, options: Options) -> JSONValue {
+    static func probe(_ bytes: [UInt8], filename: String, options: Options) throws -> Answer<PortfolioImportProbe> {
         var detected: Detected?
         var detectionError: String?
         do {
@@ -104,26 +113,12 @@ enum PortfolioImportProbeArea {
         } catch {
             previewError = "parse_error"
         }
-        func string(_ value: String?) -> JSONValue { value.map(JSONValue.string) ?? .null }
-        return .object([
-            "detected": detected.map { found -> JSONValue in
-                var fields: [String: JSONValue] = [
-                    "source": .string(found.source),
-                    "sourceAccountIdentities": .array(found.sourceAccountIdentities.map(JSONValue.string)),
-                ]
-                fields["presetKey"] = found.preset.map { .string($0.rawValue) }
-                return .object(fields)
-            } ?? .null,
-            "detectionError": string(detectionError),
-            "preview": preview.map { found in
-                .object([
-                    "headers": .array(found.headers.map(JSONValue.string)),
-                    "rows": .array(found.rows.map { .array($0.map(JSONValue.string)) }),
-                ])
-            } ?? .null,
-            "previewError": string(previewError),
-            "separator": .string(separator),
-        ])
+        return Answer(
+            PortfolioImportProbe(
+                detected: try detected?.screenValue(), detectionError: detectionError,
+                preview: preview.map { .init(headers: $0.headers, rows: $0.rows) }, previewError: previewError,
+                separator: separator),
+            omitting: ["presetKey"])
     }
 
     /// `detect(bytes, filename)`: a workbook by its name and signature, anything else as CSV.

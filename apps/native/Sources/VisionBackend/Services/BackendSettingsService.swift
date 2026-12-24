@@ -59,18 +59,14 @@ public struct BackendSettingsService: NativeSettingsService, Sendable {
     /// The category tree the settings screens offer (the picker's list, every node).
     public func nativeSettingsCategories() async throws -> [OpenAPI.CategoryNode] {
         try await call { session in
-            let tree = try CategoriesArea.tree(session)
-            guard let items = tree.data["items"] else {
-                throw DomainError.internal("the category tree lost its shape")
-            }
-            return try items.decode([OpenAPI.CategoryNode].self)
+            try CategoriesArea.tree(session).value.items
         }
     }
 
     /// The recipients the settings screens offer: every active one (Astra report 11 #20).
     public func nativeSettingsRecipients() async throws -> [OpenAPI.Recipient] {
         try await call { session in
-            try RecipientsArea.allActive(session).decode([OpenAPI.Recipient].self)
+            try RecipientsArea.allActive(session)
         }
     }
 

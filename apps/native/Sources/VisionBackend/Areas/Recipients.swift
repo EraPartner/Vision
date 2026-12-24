@@ -41,6 +41,15 @@ struct RecipientRow: Equatable, Sendable {
         aliasCount = Int(try row.int64("alias_count"))
     }
 
+    /// The row as the screens hold it.
+    var screenValue: OpenAPI.Recipient {
+        OpenAPI.Recipient(
+            id: id, name: name, primaryBankAccount: primaryBankAccount, defaultCategoryId: defaultCategoryId,
+            defaultCategoryName: defaultCategoryName, primaryRecipientId: primaryRecipientId,
+            primaryRecipientName: primaryRecipientName, aliasCount: aliasCount, notes: notes, isActive: isActive,
+            createdAt: createdAt, updatedAt: updatedAt, links: [])
+    }
+
     var json: [String: JSONValue] {
         func text(_ value: String?) -> JSONValue { value.map(JSONValue.string) ?? .null }
         return [
@@ -79,7 +88,7 @@ enum RecipientsArea {
                 guard let recipient = try RecipientsArea.getById(session, id) else {
                     throw BackendHTTPError.notFound("Recipient not found")
                 }
-                return HandlerResult(data: .object(RecipientsArea.withLinks(recipient.json)))
+                return Answer(value: recipient.screenValue, data: .object(RecipientsArea.withLinks(recipient.json)))
             }
         }
         backend.serve(OpenAPIOperations.CreateRecipient.self) { request in
@@ -93,7 +102,7 @@ enum RecipientsArea {
                 guard let updated = try RecipientsArea.update(session, id, RecipientsArea.changes(body)) else {
                     throw BackendHTTPError.notFound("Recipient not found")
                 }
-                return HandlerResult(data: .object(RecipientsArea.withLinks(updated.json)))
+                return Answer(value: updated.screenValue, data: .object(RecipientsArea.withLinks(updated.json)))
             }
             views.schedule()
             return result
@@ -360,7 +369,7 @@ enum RecipientsArea {
     }
 
     /// `getAll` and `getCount`.
-    static func list(_ session: BackendSession, _ filters: ListFilters) throws -> HandlerResult {
+    static func list(_ session: BackendSession, _ filters: ListFilters) throws -> Answer<OpenAPI.RecipientList> {
         let (clause, arguments) = whereClause(filters)
         var orderBy = "r.name ASC"
         if let sortBy = filters.sortBy {
@@ -382,29 +391,31 @@ enum RecipientsArea {
                       \(clause)
                 """, arguments)
         else { throw SQLRowDecodingError(column: "count", problem: "no recipient count row") }
-        return HandlerResult(
+        let total = Int(try count.int64("count"))
+        return Answer(
+            value: OpenAPI.RecipientList(
+                total: total, limit: try filters.limit.screenValue(), offset: try filters.offset.screenValue(),
+                items: rows.map(\.screenValue), links: []),
             data: .object([
-                "items": .array(rows.map { .object(withLinks($0.json)) }), "total": .int(Int(try count.int64("count"))),
+                "items": .array(rows.map { .object(withLinks($0.json)) }), "total": .int(total),
                 "limit": filters.limit.json, "offset": filters.offset.json, "links": .array([]),
             ]))
     }
 
     /// Every active recipient by name, read a page at a time: the native pickers search them
     /// locally, so a fixed first page hid later payees (Astra report 11 #19, #20).
-    static func allActive(_ session: BackendSession) throws -> JSONValue {
-        var items: [JSONValue] = []
+    static func allActive(_ session: BackendSession) throws -> [OpenAPI.Recipient] {
+        var items: [OpenAPI.Recipient] = []
         while true {
             let filters = ListFilters(
                 limit: IntegralDouble(value: 1000), offset: IntegralDouble(value: Double(items.count)),
                 name: nil, search: nil, sortBy: nil, sortDir: nil, defaultCategoryId: nil,
                 active: true, uncategorized: false)
-            let data = try list(session, filters).data
-            let batch = data["items"]?.arrayValue ?? []
-            items += batch
-            let total = data["total"]?.intValue ?? 0
-            if batch.isEmpty || items.count >= total { break }
+            let page = try list(session, filters).value
+            items += page.items
+            if page.items.isEmpty || items.count >= page.total { break }
         }
-        return .array(items)
+        return items
     }
 
     static func getById(_ session: BackendSession, _ id: RecipientID) throws -> RecipientRow? {
@@ -457,14 +468,16 @@ enum RecipientsArea {
     }
 
     /// The wire-parsed object, as the routes read it (the parity path).
-    static func create(_ session: BackendSession, _ body: WireObject) throws -> HandlerResult {
+    static func create(_ session: BackendSession, _ body: WireObject) throws -> Answer<OpenAPIOperations.CreateRecipient.Response> {
         try create(session, createInput(body))
     }
 
     /// `createOrGet`, then the default category and notes; 201 when created. One transaction,
     /// so a refused category leaves no payee behind (finding 14); an existing payee only has
     /// an empty category or note filled, never overwritten (finding 53).
-    static func create(_ session: BackendSession, _ input: CreateInput) throws -> HandlerResult {
+    static func create(_ session: BackendSession, _ input: CreateInput) throws
+        -> Answer<OpenAPIOperations.CreateRecipient.Response>
+    {
         let name = input.name
         let upperName = TextWhitespace.trim(name.uppercased())
         let normalized = RecipientText.normalizeForMatching(name)
@@ -476,13 +489,13 @@ enum RecipientsArea {
                 throw BackendHTTPError.validation("Default category not found")
             }
         }
-        return try session.transaction { () throws -> HandlerResult in
+        return try session.transaction { () throws -> Answer<OpenAPIOperations.CreateRecipient.Response> in
             let (recipientId, created) = try createOrGetId(session, upperName: upperName, normalized: normalized)
             // Only nil if the row vanished between the upsert and the read.
             guard let recipient = try getById(session, recipientId) else {
                 throw BackendHTTPError.notFound("Recipient not found")
             }
-            var final: RecipientRow? = recipient
+            var final = recipient
             var changes: [(String, SQLValue)] = []
             if created {
                 if (category.map { $0 != nil } ?? false) || (notes.map { $0 != nil } ?? false) {
@@ -497,11 +510,18 @@ enum RecipientsArea {
                     changes.append(("notes", .text(notes)))
                 }
             }
-            if !changes.isEmpty { final = try update(session, recipient.id, changes) }
-            var data = final?.json ?? [:]
-            data["created"] = .bool(created)
-            data["links"] = .array([])
-            return HandlerResult(status: created ? 201 : 200, data: .object(data))
+            if !changes.isEmpty { final = try update(session, recipient.id, changes) ?? recipient }
+            let shown = final.screenValue
+            let wire = final.json
+            return Answer(
+                status: created ? 201 : 200,
+                value: .init(
+                    id: shown.id, name: shown.name, primaryBankAccount: shown.primaryBankAccount,
+                    defaultCategoryId: shown.defaultCategoryId, defaultCategoryName: shown.defaultCategoryName,
+                    primaryRecipientId: shown.primaryRecipientId, primaryRecipientName: shown.primaryRecipientName,
+                    aliasCount: shown.aliasCount, notes: shown.notes, isActive: shown.isActive, createdAt: shown.createdAt,
+                    updatedAt: shown.updatedAt, links: [], created: created),
+                data: .object(withLinks(wire).merging(["created": .bool(created)]) { $1 }))
         }
     }
 
@@ -723,7 +743,7 @@ enum RecipientsArea {
     /// The merge route: the primary must exist and not be an alias; the answer carries the
     /// primary, the merged ids, the reassigned counts, its aliases and a pattern suggestion.
     static func merge(_ session: BackendSession, _ primaryId: RecipientID, _ aliasIds: [RecipientID]) throws
-        -> HandlerResult
+        -> Answer<PayeeMergeResult>
     {
         guard let primary = try getById(session, primaryId) else {
             throw BackendHTTPError.notFound("Primary recipient not found")
@@ -738,29 +758,38 @@ enum RecipientsArea {
         }
         let aliases = try session.rows(
             "SELECT id, name FROM recipients r WHERE r.primary_recipient_id = ? ORDER BY r.name", [primaryId.sqlValue])
-        var aliasItems: [JSONValue] = []
+        var aliasItems: [(id: Int, name: String)] = []
         var mergedNames: [String] = []
         let mergedSet = Set(merged)
         for alias in aliases {
             let id = try alias.integerId("id")
             let name = try alias.text("name")
-            aliasItems.append(.object(["id": .int(id), "name": .string(name)]))
+            aliasItems.append((id, name))
             if mergedSet.contains(RecipientID(rawValue: id)) { mergedNames.append(name) }
         }
-        var suggestion = JSONValue.null
+        var suggestion: PayeeMergeResult.Suggestion?
+        var confidence = ""
         if let suggested = RecipientText.suggestPattern([updated.name] + mergedNames),
             let preview = try? RecipientPatterns.preview(
                 session, pattern: suggested.pattern, kind: RecipientPatternKind.literalPrefix, caseSensitive: false)
         {
-            suggestion = .object([
-                "pattern": .string(suggested.pattern), "kind": .string(RecipientPatternKind.literalPrefix),
-                "matchCount": .int(preview.ids.count), "confidence": .string(suggested.confidence),
-            ])
+            suggestion = .init(
+                pattern: suggested.pattern, kind: RecipientPatternKind.literalPrefix, matchCount: preview.matchCount)
+            confidence = suggested.confidence
         }
-        return HandlerResult(
+        let (aliasRows, shown, shownConfidence) = (aliasItems, suggestion, confidence)
+        return Answer(
+            value: PayeeMergeResult(
+                primary: .init(id: updated.id, name: updated.name), mergedIds: merged, suggestion: suggestion),
             data: .object([
                 "primary": .object(withLinks(updated.json)), "merged_ids": .array(merged.map { .int($0.rawValue) }),
-                "reassigned": reassigned.json, "aliases": .array(aliasItems), "patternSuggestion": suggestion,
+                "reassigned": reassigned.json, "aliases": .array(aliasRows.map { .object(["id": .int($0.id), "name": .string($0.name)]) }),
+                "patternSuggestion": shown.map {
+                    .object([
+                        "pattern": .string($0.pattern), "kind": .string($0.kind), "matchCount": .int($0.matchCount),
+                        "confidence": .string(shownConfidence),
+                    ])
+                } ?? .null,
             ]))
     }
 }
