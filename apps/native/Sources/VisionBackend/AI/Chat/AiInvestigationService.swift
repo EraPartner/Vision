@@ -1106,7 +1106,7 @@ struct AiInvestigationService {
                         // Together, so a resumed run never finds steps its stored plan does not have.
                         try await database.run { session in
                             try session.transaction {
-                                try AiInvestigationRepository.setPlan(session, id: id, plan: revised)
+                                _ = try AiInvestigationRepository.setPlan(session, id: id, plan: revised)
                                 try AiInvestigationRepository.seedSteps(
                                     session, id: id, stepIds: retrySteps.compactMap {
                                         $0.objectValue?["id"]?.stringValue
