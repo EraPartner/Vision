@@ -3,7 +3,7 @@ title: Vision Native App Architecture
 type: architecture-doc
 status: active
 date: 2026-12-24
-updated: 2026-12-24
+updated: 2026-12-26
 tags:
   [
     architecture,
@@ -2029,7 +2029,7 @@ The backend's `Areas/LoanSchedule.swift` validates the request and writes the an
 calculator; the planned-payment form calls it directly to preview an unsaved schedule.
 `VisionBackend/Numeric/` and `VisionBackend/Time/` hold the remaining helpers those ports and later
 ones build on: the money helpers (`DecimalMoney`, `MoneyAmount`), number text
-(`NumberText.toFixed`, `toPrecision`, `round`), request-text whitespace and whole numbers
+(`NumberText.toFixed`, `round`), request-text whitespace and whole numbers
 (`TextWhitespace`, `IntegralDouble`), Unicode case mapping (`UnicodeCase`), `lib/math.ts`
 (`RobustStatistics`) and `lib/timezone.ts` (`AppTimeZone`, `CalendarDays`). Under ADR-276 the
 time layer is typed over `Date`: `AppTimeZone` takes and returns instants as `Date`, and epoch
