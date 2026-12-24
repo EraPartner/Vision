@@ -57,7 +57,7 @@ struct NativeSettingsAIReadTests {
     @Test func failedFlightIsRemovedForTheNextAttempt() async throws {
         let flights = NativeSettingsAIReadFlights()
         do {
-            let _: Int = try await flights.value(origin: "a", key: "status") { throw APIError.network("fixture") }
+            let _: Int = try await flights.value(origin: "a", key: "status") { throw DomainError.unavailable("fixture") }
             Issue.record("Failure not returned")
         } catch {}
         let next: Int = try await flights.value(origin: "a", key: "status") { 42 }
@@ -104,7 +104,7 @@ private actor AIReadGate {
 private func waitForSubscribers(_ flights: NativeSettingsAIReadFlights, count: Int) async throws {
     let deadline = ContinuousClock.now.advanced(by: .seconds(10))
     while await flights.pendingWaiterCount(origin: "a", key: "status") < count {
-        guard ContinuousClock.now < deadline else { throw APIError.network("waitForSubscribers timed out") }
+        guard ContinuousClock.now < deadline else { throw DomainError.unavailable("waitForSubscribers timed out") }
         await Task.yield()
     }
 }

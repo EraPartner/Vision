@@ -97,9 +97,8 @@ public final class StatisticsDigestModel {
             data = try await service.statisticsDigest()
             error = nil
             return true
-        } catch let error as APIError {
-            if case .contract = error { self.error = error.localizedDescription }
-        } catch {}
+        } catch is CancellationError {
+        } catch { self.error = error.localizedDescription }
         return false
     }
     public func dismiss(_ body: JSONValue, key: String) async {

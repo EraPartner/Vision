@@ -180,7 +180,7 @@ enum TransferReconciliation {
 /// logs it and moves on.
 ///
 /// The totals need no follow-up: they are read from the ledger, and a stored forecast is dropped
-/// with the write that outdates it (ADR-288).
+/// with the write that outdates it (ADR-297).
 final class LedgerFollowUps: Sendable {
     struct Timing: Sendable {
         /// `RECONCILE_DEBOUNCE_MS` and `RECONCILE_MAX_WAIT_MS`.

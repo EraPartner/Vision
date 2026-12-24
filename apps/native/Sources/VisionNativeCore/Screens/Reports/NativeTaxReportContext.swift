@@ -91,8 +91,8 @@ public enum NativeTaxReportContext {
         case .array?, .object?: return true
         }
     }
-    private static func invalid(_ issue: String) -> APIError {
-        .contract(APIContractError(endpoint: "/api/belgian-tax/overview", issues: [issue]))
+    private static func invalid(_ issue: String) -> DomainError {
+        .defect(issue)
     }
 }
 
@@ -108,8 +108,7 @@ public enum NativeTaxReportProfile {
 
     public static func project(_ household: TaxValue, jointFiling: Bool? = nil) throws -> TaxValue {
         guard household.objectValue != nil, let partners = household["partners"]?.arrayValue else {
-            throw APIError.contract(
-                APIContractError(endpoint: "/api/belgian-tax/overview", issues: ["household: invalid source household"]))
+            throw DomainError.defect("household: invalid source household")
         }
         let partnerA = partners.first { $0["id"] == .string("A") } ?? partners.first
         let activities = partnerA?["activities"]?.arrayValue ?? []
@@ -163,11 +162,11 @@ public enum NativeTaxReportProfile {
     /// Every four-digit report year reads the overview: years outside the storable 1900–2200
     /// range are the year-pinned live estimate the web report's fallback computes.
     public func context(year: Int) async throws -> TaxValue {
-        guard (0...9999).contains(year) else { throw APIError.invalidRequest("Report tax year") }
+        guard (0...9999).contains(year) else { throw DomainError.defect("Report tax year") }
         let overview = try await self.overview(year)
         let profile: TaxValue?
         if overview["hasProfile"]?.boolValue == true {
-            guard let household = overview["household"] else { throw APIError.invalidRequest("Report household") }
+            guard let household = overview["household"] else { throw DomainError.defect("Report household") }
             if let projectProfile {
                 profile = try await projectProfile(household, year)
             } else {

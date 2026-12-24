@@ -32,7 +32,7 @@ import Observation
         restartingOnboarding = true
         defer { restartingOnboarding = false }
         do {
-            guard let onRestartOnboarding else { throw APIError.backendUnavailable }
+            guard let onRestartOnboarding else { throw DomainError.notReady }
             try await onRestartOnboarding()
             enqueue("settings.app.onboardingRestarted")
             // Closing Settings is part of restart; the delayed reload must survive that close.

@@ -250,7 +250,7 @@ import Observation
     public func pollStatus() async { await loadStatus(force: true) }
     private func checkPage(_ page: AIChatConversationPage, offset: Int) throws {
         guard page.offset == offset, page.limit == 50, page.total >= 0, page.items.count <= 50 else {
-            throw APIError.invalidRequest("Unexpected conversation page")
+            throw DomainError.defect("Unexpected conversation page")
         }
     }
     public func loadConversations(force: Bool = false) async {
@@ -337,7 +337,7 @@ import Observation
         }
         do {
             let result = try await service.chatConversation(id: id)
-            guard result.conversation.id == id else { throw APIError.invalidRequest("Wrong conversation identity") }
+            guard result.conversation.id == id else { throw DomainError.defect("Wrong conversation identity") }
             guard revision == selectionRevision, selectedID == id, isActive else { return }
             guard sourceRevision == streams.revision(id: id) else {
                 detailRefreshNeeded = true
@@ -389,7 +389,7 @@ import Observation
         defer { isRenaming = false }
         do {
             let result = try await service.chatRename(id: id, title: title)
-            guard result.id == id else { throw APIError.invalidRequest("Wrong renamed conversation identity") }
+            guard result.id == id else { throw DomainError.defect("Wrong renamed conversation identity") }
             if let previous = streams.details[id] {
                 streams.cache(.init(conversation: result, messages: previous.messages))
             }

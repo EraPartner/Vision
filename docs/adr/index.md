@@ -301,6 +301,8 @@ See [[docs/adr/template\|the ADR template]] for the format to use when creating 
 
 [[docs/adr/289-the-app-has-no-request-client|ADR-289]] completes ADR-275: every screen of the Swift app calls a typed service, the admin page about endpoints counts backend operations, and an AI investigation runs beside the screen that started it.
 
+[[docs/adr/298-one-error-for-the-screens|ADR-298]] gives every screen of the Swift app one error type that says its own text, logs what Vision's own code got wrong, and drops the "outcome uncertain" states: a failed write changed nothing and can be tried again.
+
 ### 2026-12-23 · One Apple model session per chat
 
 [[docs/adr/291-one-apple-model-session-per-chat|ADR-291]] gives every chat its own Apple model session in its own helper process, so a turn sends only new messages and no text passes between chats.
@@ -309,9 +311,9 @@ See [[docs/adr/template\|the ADR template]] for the format to use when creating 
 
 [[docs/adr/286-one-path-through-the-native-backend|ADR-286]] makes the privacy gate, the shared services, error mapping, logging and the restore fence part of the path every area of the Swift backend uses, and lints it.
 
-[[docs/adr/287-screens-follow-the-database|ADR-287]] lets the database report which data a write changed, so the shell drops the cached answers of the screens that show it, and makes one user action one database transaction.
+[[docs/adr/296-screens-follow-the-database|ADR-296]] lets the database report which data a write changed, so the shell drops the cached answers of the screens that show it, and makes one user action one database transaction.
 
-[[docs/adr/288-totals-come-from-the-ledger|ADR-288]] reads the totals from the ledger instead of the summary tables that replaced the materialized views, and drops a stored forecast with the write that outdates it. It supersedes ADR-282.
+[[docs/adr/297-totals-come-from-the-ledger|ADR-297]] reads the totals from the ledger instead of the summary tables that replaced the materialized views, and drops a stored forecast with the write that outdates it. It supersedes ADR-282.
 
 ### 2026-12-22 · Hidden balances and an app lock
 

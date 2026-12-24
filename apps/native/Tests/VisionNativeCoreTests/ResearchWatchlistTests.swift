@@ -155,9 +155,9 @@ import Testing
         #expect(await transport.createBody?["added_price"] == .number(100))
     }
 
-    @Test func unacknowledgedCreateReadsBackAndNeverAutomaticallyRepeatsPOST() async throws {
+    @Test func aFailedCreateKeepsTheFormAndCanBeTriedAgain() async throws {
         let transport = WatchlistTransport()
-        await transport.loseCreateAcknowledgement()
+        await transport.failCreates(true)
         let model = ResearchWatchlistAddModel(
             service: APIClient(
                 baseURL: { URL(string: "http://fixture.test") }, transport: transport))
@@ -166,11 +166,13 @@ import Testing
         model.begin(prefill: .init(symbol: "AAA", name: "Alpha", price: 100), numberFormat: .us)
         await eventually { !model.isQuoteLoading }
         #expect(await model.submit() == false)
-        #expect(model.hasUncertainCreate && model.isPresented && model.draft.targetPrice == "100" && callbacks == 1)
-        #expect(await model.submit() == false)
+        #expect(model.error == "Synthetic create failure" && model.notice?.key == "addWatchlist.error")
+        #expect(model.isPresented && model.draft.targetPrice == "100" && callbacks == 0)
+        await transport.failCreates(false)
+        #expect(await model.submit())
+        #expect(!model.isPresented && callbacks == 1 && model.notice?.key == "addWatchlist.success")
         let requests = await transport.requests
-        #expect(requests.filter { $0.method == .post && $0.url.path == "/api/watchlist" }.count == 1)
-        #expect(requests.contains { $0.method == .get && $0.url.path == "/api/watchlist" })
+        #expect(requests.filter { $0.method == .post && $0.url.path == "/api/watchlist" }.count == 2)
     }
 
     @Test func missingQuoteDoesNotInventAddedSnapshotAndInvalidAddNeverWrites() async throws {
@@ -425,13 +427,13 @@ private actor WatchlistTransport: APITransport {
             items[index]["added_price"] = .null
         }
     }
-    private var quotesFail = false, listFail = false, loseCreate = false
+    private var quotesFail = false, listFail = false, createFails = false
     private var quoteGate: WatchlistGate?, chartGate: WatchlistGate?, writeGate: WatchlistGate?,
         listGate: WatchlistGate?
     private var searchGate: WatchlistGate?
     func failQuotes(_ value: Bool) { quotesFail = value }
     func failList(_ value: Bool) { listFail = value }
-    func loseCreateAcknowledgement() { loseCreate = true }
+    func failCreates(_ value: Bool) { createFails = value }
     func replaceItems(_ value: [TaxValue]) { items = value }
     func setQuoteGate(_ gate: WatchlistGate) { quoteGate = gate }
     func setChartGate(_ gate: WatchlistGate) { chartGate = gate }
@@ -511,10 +513,10 @@ private actor WatchlistTransport: APITransport {
         }
         if path == "/api/watchlist", request.method == .post {
             createBody = try requestBody(request)
+            if createFails { throw APIError.network("Synthetic create failure") }
             var item = watchlistItem(3, "NEW", target: createBody?["target_price"]?.decimalValue ?? 100)
             for (key, value) in createBody?.objectValue ?? [:] { item[key] = value }
             items.insert(item, at: 0)
-            if loseCreate { throw APIError.network("connection lost after commit") }
             return try response(item, status: 201)
         }
         if path.hasPrefix("/api/watchlist/"), request.method == .patch {

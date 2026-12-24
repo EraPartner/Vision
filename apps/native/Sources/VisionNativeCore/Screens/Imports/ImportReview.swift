@@ -493,7 +493,7 @@ public final class ImportReviewModel {
     public private(set) var batchId: ImportBatchID?
     public private(set) var preview: ImportPreview?
     /// The preview failed to load; the screen shows the error state with Retry.
-    public private(set) var error: APIError?
+    public private(set) var error: DomainError?
     public private(set) var isFetching = false
     /// `useAccounts({ active: "all" })`; `nil` until loaded.
     public private(set) var accounts: [OpenAPI.Account]?
@@ -589,7 +589,7 @@ public final class ImportReviewModel {
                 }
             } catch is CancellationError {
             } catch {
-                if self.batchId == batchId { self.error = APIError.wrapping(error) }
+                if self.batchId == batchId { self.error = DomainError.wrapping(error) }
             }
             self.isFetching = false
         }
@@ -648,7 +648,7 @@ public final class ImportReviewModel {
     public var isBusy: Bool { isCommitting || isDiscarding || isSavingEdits }
 
     private func edit(_ key: String, _ work: @escaping @MainActor () async throws -> Void) async throws {
-        guard !isCommitting else { throw APIError.invalidRequest("Import review edits are being committed") }
+        guard !isCommitting else { throw DomainError.conflict("Import review edits are being committed") }
         pendingEdits += 1
         let previous = editTail
         let operation = Task { @MainActor [weak self] () throws -> Void in
@@ -731,10 +731,7 @@ public final class ImportReviewModel {
 
     /// A payee pick (or No payee): one override per staged row, then the preview again. A
     /// failure notices and drops the group's local state.
-    public func setRecipient(
-        _ recipientId: RecipientID?, name: String?, for group: ImportPreviewGroup, strings: any Localizing
-    ) async
-    {
+    public func setRecipient(_ recipientId: RecipientID?, name: String?, for group: ImportPreviewGroup) async {
         guard let batchId else { return }
         update(group) { state in
             state.recipientId = recipientId
@@ -751,7 +748,7 @@ public final class ImportReviewModel {
             }
             update(group) { $0.recipientSaving = false }
         } catch {
-            importNotices.post(.error, "importReview.toast.overrideFailed", detail: ImportErrorText.text(error, strings: strings))
+            importNotices.post(.error, "importReview.toast.overrideFailed", detail: error.localizedDescription)
             groupStates[group.key] = nil
         }
     }
@@ -760,10 +757,7 @@ public final class ImportReviewModel {
 
     /// A category pick (or No category): one override per staged row; with Save as default
     /// on and a payee, a picked category also becomes the payee's default.
-    public func setCategory(
-        _ categoryId: CategoryID?, label: String?, for group: ImportPreviewGroup, strings: any Localizing
-    ) async
-    {
+    public func setCategory(_ categoryId: CategoryID?, label: String?, for group: ImportPreviewGroup) async {
         guard let batchId else { return }
         let before = state(for: group)
         update(group) { state in
@@ -781,7 +775,7 @@ public final class ImportReviewModel {
             }
         } catch {
             importNotices.post(
-                .error, "importReview.toast.categoryOverrideFailed", detail: ImportErrorText.text(error, strings: strings))
+                .error, "importReview.toast.categoryOverrideFailed", detail: error.localizedDescription)
             groupStates[group.key] = nil
             return
         }
@@ -793,7 +787,7 @@ public final class ImportReviewModel {
                 }
             } catch {
                 importNotices.post(
-                    .error, "importReview.toast.persistDefaultFailed", detail: ImportErrorText.text(error, strings: strings))
+                    .error, "importReview.toast.persistDefaultFailed", detail: error.localizedDescription)
             }
         }
     }
@@ -817,7 +811,7 @@ public final class ImportReviewModel {
 
     /// Discard import: the staged rows go, Import history refreshes and the screen returns to
     /// `/import` (replacing this entry).
-    public func confirmDiscard(strings: any Localizing) async {
+    public func confirmDiscard() async {
         guard isDiscardConfirmationPresented, let batchId else { return }
         isDiscardConfirmationPresented = false
         isDiscarding = true
@@ -829,7 +823,7 @@ public final class ImportReviewModel {
             forget(batchId)
             navigationRequest = .replace(ImportRoutes.path)
         } catch {
-            importNotices.post(.error, "importReview.toast.discardFailed", detail: ImportErrorText.text(error, strings: strings))
+            importNotices.post(.error, "importReview.toast.discardFailed", detail: error.localizedDescription)
         }
     }
 
@@ -846,7 +840,7 @@ public final class ImportReviewModel {
         do {
             // Queued edits land first; a failed one must be reviewed before committing.
             await editTail?.value
-            guard editFailures.isEmpty else { throw APIError.invalidRequest(strings.t(.importReviewEditsFailed)) }
+            guard editFailures.isEmpty else { throw DomainError.validation(strings.t(.importReviewEditsFailed)) }
             let result = try await service.commitImportBatch(batchId: batchId)
             importNotices.post(
                 .success, "importReview.toast.success",
@@ -875,7 +869,7 @@ public final class ImportReviewModel {
             navigationRequest = .replace(ImportRoutes.path)
             await didMutateData()
         } catch {
-            importNotices.post(.error, "importReview.toast.commitFailed", detail: ImportErrorText.text(error, strings: strings))
+            importNotices.post(.error, "importReview.toast.commitFailed", detail: error.localizedDescription)
         }
     }
 

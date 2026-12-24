@@ -1,14 +1,4 @@
-public import Foundation
-
-public struct SettingsWriteError: Error, Equatable, LocalizedError, Sendable {
-    public let message: String
-
-    public init(_ message: String) {
-        self.message = message
-    }
-
-    public var errorDescription: String? { message }
-}
+import Foundation
 
 /// Where backups go and whether quitting makes one.
 public struct BackupSettingsValue: Equatable, Sendable {
@@ -77,7 +67,7 @@ public enum BackupSettings {
         _ settings: BackupSettingsValue, to persistence: NativeSettingsPersistence?,
         mirror: @Sendable (BackupSettingsValue) async throws -> Void
     ) async throws {
-        guard let persistence else { throw SettingsWriteError("The Vision backend is not running.") }
+        guard let persistence else { throw DomainError.notReady }
         _ = try await persistence.save(
             key,
             value: .object(["backupDir": .string(settings.backupDir), "backupOnQuit": .bool(settings.backupOnQuit)]))

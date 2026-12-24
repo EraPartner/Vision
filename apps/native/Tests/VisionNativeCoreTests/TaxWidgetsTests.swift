@@ -189,7 +189,7 @@ private actor TaxWidgetFixtureService: TaxWidgetSettingsService {
     func delayNextSave() { shouldDelaySave = true }
     func readTaxWidgets() async throws -> OpenAPI.Setting {
         readCount += 1
-        if readsFail { throw APIError.network("Read failed") }
+        if readsFail { throw DomainError.unavailable("Read failed") }
         if shouldDelayRead {
             shouldDelayRead = false
             blockedReadValue = record
@@ -222,7 +222,7 @@ private actor TaxWidgetFixtureService: TaxWidgetSettingsService {
         }
         if nextSaveFails {
             nextSaveFails = false
-            throw APIError.client(APIClientError(status: 409, code: .conflict, message: "Setting changed"))
+            throw DomainError.conflict("Setting changed")
         }
         record = OpenAPI.Setting(
             key: "widget_visibility", value: value,

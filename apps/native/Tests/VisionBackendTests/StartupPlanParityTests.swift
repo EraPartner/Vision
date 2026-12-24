@@ -119,7 +119,7 @@ import VisionNativeCore
         for (index, line) in lines.enumerated() {
             let recorded = try PlanFixture.object(String(line))
             guard case .array(let op)? = recorded["op"] else { continue }
-            // The preparation of the materialized views, which the Swift backend does not have (ADR-288).
+            // The preparation of the materialized views, which the Swift backend does not have (ADR-297).
             if op.first == .string("prepare") { continue }
             let got: WireValue
             do { got = try await Self.evaluate(op) } catch is UnknownOperation {

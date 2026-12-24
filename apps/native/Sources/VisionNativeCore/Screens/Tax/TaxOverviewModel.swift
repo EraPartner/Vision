@@ -60,9 +60,7 @@ public final class TaxOverviewModel {
                 let value = try await service.taxOverview(year: year)
                 guard token == revision, !Task.isCancelled else { return }
                 guard value.year == (year ?? value.liveYear) else {
-                    throw APIError.contract(
-                        APIContractError(
-                            endpoint: "/api/belgian-tax/overview", issues: ["year: does not match the requested year"]))
+                    throw DomainError.defect("year: does not match the requested year")
                 }
                 overview = value
                 error = nil

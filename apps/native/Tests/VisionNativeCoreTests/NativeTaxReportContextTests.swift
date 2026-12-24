@@ -141,13 +141,13 @@ private final class OverviewReads: Sendable {
     @Test func missingOrDifferentYearAuthorityDoesNotFallBackToLiveData() {
         var source = overview()
         source["year"] = .number(2026)
-        #expect(throws: APIError.self) { try make(source) }
+        #expect(throws: DomainError.self) { try make(source) }
         source = overview()
         source["household"]?["taxYear"] = .number(2026)
-        #expect(throws: APIError.self) { try make(source) }
+        #expect(throws: DomainError.self) { try make(source) }
         source = overview()
         source["calculation"]?["breakdown"] = nil
-        #expect(throws: APIError.self) { try make(source) }
+        #expect(throws: DomainError.self) { try make(source) }
     }
     @Test func serviceReadsOneRawYearAndPassesSameHouseholdToSharedProjection() async throws {
         let source = overview(frozen: true, frozenHousehold: true)
@@ -187,7 +187,7 @@ private final class OverviewReads: Sendable {
     func yearsWithoutFourDigitsAreRejectedBeforeAnyRead(_ year: Int) async {
         let reads = OverviewReads(.null)
         let service = NativeTaxReportContextService(overview: reads.read, localize: { $0 })
-        await #expect(throws: APIError.self) { try await service.context(year: year) }
+        await #expect(throws: DomainError.self) { try await service.context(year: year) }
         #expect(reads.years.isEmpty)
     }
     @Test func theDefaultProjectionFeedsTheReportProfile() async throws {
@@ -244,7 +244,7 @@ private final class OverviewReads: Sendable {
         #expect(try NativeTaxReportProfile.project(noActivities)["employmentType"] == .string("employee"))
         let noPartnerA = household([partner("B", [("act_B_1", "civil_servant")])])
         #expect(try NativeTaxReportProfile.project(noPartnerA)["employmentType"] == .string("civil_servant"))
-        #expect(throws: APIError.self) { try NativeTaxReportProfile.project(.object([:])) }
+        #expect(throws: DomainError.self) { try NativeTaxReportProfile.project(.object([:])) }
     }
     @Test(arguments: [
         ("employee", "employee"), ("civil_servant", "civil_servant"), ("director", "director"),

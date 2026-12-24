@@ -181,7 +181,7 @@ public final class DatabaseMaintenanceModel {
     /// `AdminErrorState` with `dbMaintenance.loadError`.
     public func errorState(strings: any Localizing) -> AdminErrorState? {
         stats.error.map {
-            AdminErrorState(error: $0, fallbackTitle: strings.t(.dbMaintenanceLoadError), strings: strings)
+            AdminErrorState(error: $0, title: strings.t(.dbMaintenanceLoadError))
         }
     }
 
@@ -211,7 +211,7 @@ public final class DatabaseMaintenanceModel {
             onStatsChanged?()
             await stats.invalidateAndRefetch()
         } catch {
-            let message = APIErrorMessage.text(APIError.wrapping(error), strings: strings)
+            let message = error.localizedDescription
             notice = notices.make(.error, "dbMaintenance.vacuumFailed", detail: "\(label): \(message)")
             vacuuming = nil
         }
@@ -223,37 +223,6 @@ public final class DatabaseMaintenanceModel {
 
     public func clearNotice(_ id: Int) {
         if notice?.id == id { notice = nil }
-    }
-}
-
-extension APIError {
-    /// Any thrown error as an `APIError`, as `ScreenQuery` records it.
-    static func wrapping(_ error: any Error) -> APIError {
-        if let error = error as? APIError { return error }
-        if let domain = error as? DomainError { return APIError(domain) }
-        if error is CancellationError { return .network("Request failed") }
-        return .network(error.localizedDescription)
-    }
-
-    /// A typed `DomainError` (ADR-275) in the legacy error surface's terms, so the screens'
-    /// message mapping is unchanged while an area migrates onto its native service. The
-    /// adapter goes when the screen's whole service is native.
-    init(_ domain: DomainError) {
-        switch domain {
-        case .validation(let message):
-            self = .client(APIClientError(status: 400, code: .validationError, message: message))
-        case .notFound(let message):
-            self = .client(APIClientError(status: 404, code: .notFound, message: message))
-        case .conflict(let message):
-            self = .client(APIClientError(status: 409, code: .conflict, message: message))
-        case .unavailable(let message):
-            self = .client(APIClientError(status: 409, code: .appError, message: message))
-        case .internal:
-            self = .client(
-                APIClientError(
-                    status: 500, code: .internalServerError,
-                    message: "An internal server error occurred. Please try again later."))
-        }
     }
 }
 

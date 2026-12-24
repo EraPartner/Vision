@@ -15,8 +15,7 @@ public protocol ImportService: Sendable {
     /// `deleteCustomParserConfig(id)`.
     func deleteCustomParser(id: CustomParserConfigID) async throws
     /// The streamed import of a built-in bank: each progress panel (and the final complete or
-    /// review-required panel) goes to `onProgress`, in order; a failed run throws
-    /// `ImportStreamFailure`.
+    /// review-required panel) goes to `onProgress` while the import runs, in order.
     func importStream(
         file: ImportFile, bankName: String, onProgress: @escaping @Sendable (ImportProgress) async -> Void
     ) async throws -> ImportOutcome

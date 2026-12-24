@@ -4,7 +4,7 @@ import VisionNativeCore
 
 @testable import VisionBackend
 
-/// The database names the data each body wrote (ADR-287).
+/// The database names the data each body wrote (ADR-296).
 @Suite struct WrittenDataTests {
     private static let stamp = AstraReportBackendTests.stamp
 

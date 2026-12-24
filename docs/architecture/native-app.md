@@ -729,6 +729,11 @@ app. `APIClient` and `RoutingAPITransport`, which carry the operations of `opena
 ADR-026 envelope, are what the parity replay and older tests send with; a frozen print shell holds a
 client without a backend, because it must never ask for anything.
 
+A screen holds that `DomainError` and shows its `localizedDescription`
+([[docs/adr/298-one-error-for-the-screens|ADR-298]]). `internal` carries a diagnostic: `DomainError.defect`
+writes it to the log and the screen shows one general text. A call that throws has changed nothing, so a
+screen has no "outcome uncertain" state and lets the user try again.
+
 Since phase 3 the client has no stream transport, no event-stream reader and no form encoder
 (`ServerSentEvents.swift` and `MultipartFormData.swift` are deleted). The AI chat turn is an
 `AsyncThrowingStream` of typed `AIChatEvent`s (`AIChatTurnStreaming`, served by
@@ -753,7 +758,7 @@ arguments, results, error messages or financial values are recorded. The service
 with their provider keys, quotas and caches, exist once per connection
 (`InProcessBackend.AppDependencies`), and `ProviderNetwork` hands them the only fetchers there are,
 which ask Settings › Privacy before every request. Since
-[[docs/adr/287-screens-follow-the-database|ADR-287]] `BackendDatabase` records in `DataChanges` which
+[[docs/adr/296-screens-follow-the-database|ADR-296]] `BackendDatabase` records in `DataChanges` which
 `DataArea`s each body wrote (`SQLiteConnection` learns the tables from SQLite's authorizer,
 `WrittenData.swift` gives each table its area). The shell follows it through `ShellDataFollower`:
 opening another screen drops the cached answers of every model that shows changed data
@@ -778,7 +783,7 @@ with those areas: opening balance and reconcile (transactions), close, merge and
 `mergeCategoryNode`, `getCategories` and `createCategory` follow (the reads and writes of one
 category by id and the recipient assignment are not in the client and stay on Bun). The
 summary tables `mv_monthly_summary` and `mv_category_totals` are neither filled nor read: the totals
-come from the ledger ([[docs/adr/288-totals-come-from-the-ledger|ADR-288]]). The recipients
+come from the ledger ([[docs/adr/297-totals-come-from-the-ledger|ADR-297]]). The recipients
 area's `getRecipients`, `getRecipient`, `createRecipient`, `updateRecipient`, `deleteRecipient`,
 `mergeRecipient`, `unmergeRecipient` and the match-pattern operations (`getRecipientPatterns`,
 `createRecipientPattern`, `previewRecipientPattern`, `updateRecipientPattern`,
@@ -964,7 +969,7 @@ provider-answer map so a missing historical rate stays missing on both sides.
 The remaining P20 aggregation reads run in-process too (`Areas/AggregationMonthly.swift`,
 `Areas/AggregationPivots.swift`, `Areas/AggregationQueries.swift`, `Areas/Sankey.swift`): the
 dashboard's 6-month history (`GET /api/aggregations/monthly-summary`, always the live
-per-(date, currency) path, [[docs/adr/288-totals-come-from-the-ledger|ADR-288]]), the rolling
+per-(date, currency) path, [[docs/adr/297-totals-come-from-the-ledger|ADR-297]]), the rolling
 statistics card
 (`average-vs-current`, the observed-month divisor of `countObservedMonths`), the merchant lens
 (`recipient-insights`, `recipient-by-year` — transfers always excluded, per-date conversion), the
@@ -1844,7 +1849,7 @@ class:
 - **Debounces**: the transfer reconcile (5 s trailing, 10 s max wait) is `LedgerFollowUps` with the
   TypeScript timings. The materialized-view refresh and the forecast-cache clear are gone: the
   totals come from the ledger, and the connection drops a stored forecast with the write that
-  outdates it (ADR-288).
+  outdates it (ADR-297).
 - **Table-data caches** (ADR-270 decision 4): the exchange-rate latest/historical caches
   revalidate on `PRAGMA data_version` in Bun and Swift reads fresh
   (`Areas/ExchangeRates.swift` keeps none, the P27 `clearExchangeRateCache` no-op); the
@@ -2355,8 +2360,8 @@ with one request in flight. The Bank source starts on Detect automatically (ADR-
 built-in signatures and each saved parser's header row, and the card uses a single recognised
 source and waits for a choice on none or an ambiguous fit. A built-in bank runs the import
 pipeline through `BackendImportsService.importStream`: the typed file and bank name go in, the
-area's typed run events come back as progress panels and one terminal outcome (a failure throws
-`ImportStreamFailure`), and Cancel cancels the task. A custom or saved parser runs
+panels arrive while it runs (`ImportRunPanels`, shared with the portfolio import), then one outcome or a
+thrown `DomainError`, and Cancel cancels the task. A custom or saved parser runs
 `importCustom` the same way. The payee and category imports also take the typed file. The
 review's preview, override and commit requests stay hand-written (the override body sends an
 explicit `null`).
@@ -2397,7 +2402,7 @@ without `new=1` and open it on arrival.
 
 Phase 3e part B adds the rest. The Add transaction sheet (`AddTransactionModel`) records an
 expense, an income or a transfer; a transfer creates a payee for each account name, the outflow and
-inflow legs and the link between them in one database transaction (`createTransfer`, ADR-287). A `409` shows the duplicate prompt with Add
+inflow legs and the link between them in one database transaction (`createTransfer`, ADR-296). A `409` shows the duplicate prompt with Add
 anyway, and the form persists across Cancel until a create succeeds, guarded by the leave guard
 while dirty. The payee picker offers "Add {name}" (`POST /api/recipients`). The Split dialog
 (`SplitDialogModel`) splits equally, lets others pay all or takes custom amounts, rounding with
@@ -2690,9 +2695,8 @@ cannot leave an older pagination spinner active or restore a period selected bef
 price refresh. Cached/historical quote notices retain the refresh metadata.
 
 Completed price refreshes invalidate the other wealth screens through the shared coordinator's
-data revision, including when navigation happens during the request. A lost acknowledgement
-still triggers authoritative reads and retains the request error; cached values cannot imply
-that the mutation succeeded.
+data revision, including when navigation happens during the request. The totals are read
+again whatever the providers answered, and a refresh that failed keeps its error on the screen.
 
 Phase 3p mounts the shared native PDF sheet on overview and asset routes. `export=pdf` preserves
 all other parameters, and closing removes only that key with replace. The legacy performance redirect
@@ -2736,9 +2740,9 @@ in the review, the plan must echo the request, and Commit stays disabled while a
 policy-required action is open. Server proof, lot/custody, correction, income/cash and immutable
 receipt logic is reused without a new migration or import writer. The native wallet receipt
 preset is gone, as in React. Batch history retains
-pagination and guarded rollback. Uncertain acknowledgements refresh retained batches/previews and
-block blind repeats; coordinated invalidation refreshes affected wealth screens and any visible
-Home, Insights, transaction or account view after cash/ledger writes, including lost responses. See
+pagination and guarded rollback. A failed commit, upload or rollback shows its text and can be tried
+again; a commit needs a new preview first. Coordinated invalidation refreshes affected wealth screens
+and any visible Home, Insights, transaction or account view after cash/ledger writes. See
 [[docs/api/portfolio-imports|Portfolio Import API]] and
 [[docs/reference/fund-holdings-import-contract|the evidence contract]].
 
@@ -2886,15 +2890,14 @@ supplies effective/derived unit fields and consistency; the existing trade write
 responsible for persistence and validation. Scope/selection guards keep previous-symbol replies
 from replacing a new draft. A changed mapping instrument/investment identity resets proposal, audit
 and selection state rather than attaching the previous context to a new holding. The quote-native
-price seed can differ from the default booking currency; this existing source behavior is retained. Writes retain explicit failed/uncertain acknowledgement state and
-coordinate portfolio/watchlist invalidation rather than blindly replaying a create.
+price seed can differ from the default booking currency; this existing source behavior is retained. A failed write keeps the form and its text, so the user can try
+again, and a successful one invalidates the portfolio and the watchlist.
 
 Watchlist batches list metrics after the existing list and quote reads, computes chart/add facts
 from their matching source values, and displays the existing item currency without adding FX.
 Target edits PATCH only `target_price`; the added-price snapshot is immutable. Mutations retire
 reads before and after callbacks and refresh authority on success or failure. A selected chart stays
-selected until its actual row is removed. Add requests retain quote/selection scope and guard a lost
-acknowledgement from an unverified repeat. Compare preserves repeated-symbol URL normalization,
+selected until its actual row is removed. Add requests retain quote/selection scope. Compare preserves repeated-symbol URL normalization,
 maximum six symbols, eager chart plus scorecard reads even on the other tab, provider/source notes,
 fundamental ordering and first/last available history hints. Its presentation result is accepted
 only for the current input/generation; undefined or constant correlations remain unavailable.
@@ -3049,8 +3052,8 @@ CAS baselines. App and dashboard envelopes are migrated into editable defaults w
 unknown fields; optional AI model/depth/benchmark absence stays absent. Initial hydration does not
 save. Theme writes retain the source four known fields (`mode`, `schedule`, `variant`,
 `systemAccent`). Each preference key has its own 500 ms debounce and serialized write lane. Only
-acknowledged receipts advance its baseline; a rejected or uncertain save keeps the failed lane
-sticky rather than blessing a later draft with a fresh background read. App/dashboard failures
+a stored value advances its baseline. A failed save does not stop the next save of the same key, which
+is still compared with the last stored value. App/dashboard failures
 retain the existing save feedback, while theme persistence retains the source silent-failure policy.
 Server-only transfer and cash-category controls keep their existing operations. No new backend
 endpoint or financial calculation accompanies this screen port.

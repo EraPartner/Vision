@@ -426,8 +426,8 @@ enum ImportUploadsArea {
 
     /// One event of a streamed import run, in the order the run produces it: the
     /// phase-banded progress, then exactly one terminal event (complete, parked for
-    /// review, or failed). The in-process service reads these values directly; the
-    /// route's SSE text is only their wire codec (`wireFrame`), which the corpus records.
+    /// review, or failed). `wireFrame` is the route's SSE codec, which the corpus records; the
+    /// Import screen's service runs the pipeline itself (`BackendImportsService`).
     enum StreamEvent: Sendable {
         case progress(PipelineProgress, percent: Int)
         case reviewRequired(batchId: Int, matchSourceCounts: MatchSourceCounts, percent: Int)  // lint:allow raw-id an import_batches id inside the pipeline's own result, ADR-252 has no dedicated type
@@ -483,12 +483,7 @@ enum ImportUploadsArea {
 
     /// One synchronous pipeline run as typed events: each progress step, then the
     /// terminal event. A failure after some progress keeps the progress before it.
-    /// `onProgress` receives each progress event as the pipeline reports it, before the
-    /// whole run returns (Astra report 9 #25).
-    static func streamEvents(
-        _ session: BackendSession, file: UploadedFile, bankName: String,
-        onProgress: ((StreamEvent) -> Void)? = nil
-    ) -> [StreamEvent] {
+    static func streamEvents(_ session: BackendSession, file: UploadedFile, bankName: String) -> [StreamEvent] {
         var events: [StreamEvent] = []
         var percent = 0
         let result: PipelineResult
@@ -496,11 +491,8 @@ enum ImportUploadsArea {
             result = try runPipeline(
                 session, file: file, adapterName: bankName, customConfig: nil,
                 filename: file.originalName, size: file.size, onProgress: { progress in
-                    let next = progressToPercent(progress).percent
-                    percent = next
-                    let event = StreamEvent.progress(progress, percent: next)
-                    events.append(event)
-                    onProgress?(event)
+                    percent = progressToPercent(progress).percent
+                    events.append(.progress(progress, percent: percent))
                 })
         } catch let error as BackendHTTPError {
             events.append(failureEvent(error))

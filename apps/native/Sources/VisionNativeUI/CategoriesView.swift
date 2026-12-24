@@ -93,7 +93,7 @@ public struct CategoriesView: View {
             .accessibilityLabel(strings.t(.commonLoading))
         } else if let error = model.error {
             AccountsErrorCard(
-                message: strings.t(.categoriesPageError, ["msg": APIErrorMessage.text(error, strings: strings)]),
+                message: strings.t(.categoriesPageError, ["msg": error.localizedDescription]),
                 strings: strings
             ) {
                 Task { await model.retry() }

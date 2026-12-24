@@ -293,7 +293,7 @@ struct TagPopover: View {
     private func create(_ slug: String) async {
         guard state.canCreate(existing: pickers.tags) else { return }
         let failure = await pickers.createTag(slug: slug, color: pendingColor)
-        createError = failure.map { APIErrorMessage.text($0, strings: strings) }
+        createError = failure.map { $0.localizedDescription }
         state.add(slug)
         state.typed = ""
         pendingColor = PickerDataModel.tagPalette.randomElement()?.color ?? pendingColor

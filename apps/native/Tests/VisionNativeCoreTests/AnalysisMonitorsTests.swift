@@ -482,7 +482,7 @@ private actor MonitorTestService: AnalysisMonitorsService {
     func monitorRules(offset: Int) async throws -> AnalysisMonitorPage<AnalysisMonitorRule> {
         let values = try ruleValues.map { try $0.decode(AnalysisMonitorRule.self) }
         await wait("rules")
-        if readFailure { throw APIError.network("Synthetic rules failure") }
+        if readFailure { throw DomainError.unavailable("Synthetic rules failure") }
         return .init(items: offset == 0 ? values : [], total: values.count, limit: 200, offset: offset)
     }
     func monitorAnalyses() async throws -> [AnalysisSaved] { [try monitorAnalysisValue().decode(AnalysisSaved.self)] }
@@ -493,14 +493,14 @@ private actor MonitorTestService: AnalysisMonitorsService {
         let value = try monitorObservationValue(monitorID: id, status: checks > 0 ? .failed : .baseline).decode(
             AnalysisMonitorObservation.self)
         await wait("observations")
-        if readFailure { throw APIError.network("Synthetic observations failure") }
+        if readFailure { throw DomainError.unavailable("Synthetic observations failure") }
         return .init(items: [value], total: 1, limit: 200, offset: offset)
     }
     func monitorNotifications(offset: Int) async throws -> AnalysisMonitorPage<AnalysisMonitorNotification> {
         let value = try monitorNotificationValue(read: read).decode(AnalysisMonitorNotification.self)
         let unread = read ? 16 : 17
         await wait("notifications")
-        if readFailure { throw APIError.network("Synthetic inbox failure") }
+        if readFailure { throw DomainError.unavailable("Synthetic inbox failure") }
         return .init(items: [value], total: 17, limit: 200, offset: offset, unreadCount: unread)
     }
     func monitorCreate(_ input: TaxValue) async throws -> AnalysisMonitorRule {
@@ -520,7 +520,7 @@ private actor MonitorTestService: AnalysisMonitorsService {
         ruleValues[index]["updatedAt"] = .string("2026-10-13T12:01:00.000Z")
         if lostUpdate {
             lostUpdate = false
-            throw APIError.network("Synthetic lost update acknowledgement")
+            throw DomainError.unavailable("Synthetic lost update acknowledgement")
         }
         return try ruleValues[index].decode(AnalysisMonitorRule.self)
     }

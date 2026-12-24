@@ -72,7 +72,7 @@ actor FakeTransactionsService: TransactionsService, TransactionAttachmentsServic
     func transactionPage(_ query: TransactionListQuery, offset: Int) async throws -> TransactionPage {
         queries.append(query)
         offsets.append(offset)
-        if pageFailures.contains(offset) { throw APIError.network("offline") }
+        if pageFailures.contains(offset) { throw DomainError.unavailable("offline") }
         if let pageGate { await pageGate.wait() }
         var all = matching(query)
         if runningBalances {
@@ -101,8 +101,8 @@ actor FakeTransactionsService: TransactionsService, TransactionAttachmentsServic
     func updateTransaction(id: TransactionID, patch: TransactionPatch) async throws -> OpenAPI.Transaction {
         patches.append(patch)
         if let updateGate { await updateGate.wait() }
-        if updateFails { throw APIError.network("offline") }
-        guard let index = rows.firstIndex(where: { row in row.id == id }) else { throw APIError.network("missing") }
+        if updateFails { throw DomainError.unavailable("offline") }
+        guard let index = rows.firstIndex(where: { row in row.id == id }) else { throw DomainError.unavailable("missing") }
         let row = rows[index]
         var categoryId = row.categoryId
         if let change = patch.categoryId { categoryId = change }
@@ -125,9 +125,9 @@ actor FakeTransactionsService: TransactionsService, TransactionAttachmentsServic
 
     func createTransaction(_ body: OpenAPI.TransactionCreate) async throws -> OpenAPI.Transaction {
         created.append(body)
-        if createFails { throw APIError.network("offline") }
+        if createFails { throw DomainError.unavailable("offline") }
         if createConflicts && body.allowDuplicate != true {
-            throw APIError.client(APIClientError(status: 409, code: .conflict, message: "Duplicate"))
+            throw DomainError.conflict("Duplicate")
         }
         nextId += 1
         let row = TxFixture.wire(
@@ -140,7 +140,7 @@ actor FakeTransactionsService: TransactionsService, TransactionAttachmentsServic
 
     func deleteTransaction(id: TransactionID) async throws {
         deleted.append(id)
-        if deleteFails { throw APIError.network("offline") }
+        if deleteFails { throw DomainError.unavailable("offline") }
         rows.removeAll { row in row.id == id }
     }
 
@@ -167,7 +167,7 @@ actor FakeTransactionsService: TransactionsService, TransactionAttachmentsServic
 
     func recipient(id: RecipientID) async throws -> OpenAPI.Recipient {
         guard let found = recipients[id] else {
-            throw APIError.client(APIClientError(status: 404, code: .notFound, message: "Recipient not found"))
+            throw DomainError.notFound("Recipient not found")
         }
         return found
     }
@@ -183,7 +183,7 @@ actor FakeTransactionsService: TransactionsService, TransactionAttachmentsServic
 
     func setting(key: SettingKey) async throws -> OpenAPI.Setting {
         guard let stored else {
-            throw APIError.client(APIClientError(status: 404, code: .notFound, message: "Setting not found"))
+            throw DomainError.notFound("Setting not found")
         }
         return stored
     }
@@ -216,7 +216,7 @@ actor FakeTransactionsService: TransactionsService, TransactionAttachmentsServic
 
     func deleteAttachment(id: AttachmentID) async throws {
         attachmentDeletes.append(id)
-        if deleteAttachmentFails { throw APIError.network("offline") }
+        if deleteAttachmentFails { throw DomainError.unavailable("offline") }
         attachmentList.removeAll { item in item.id == id }
     }
 }

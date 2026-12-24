@@ -5,7 +5,6 @@ struct PortfolioImportAdvancedView: View {
     let model: PortfolioImportParserModel
     let shell: NativeShellModel
     var isLocked = false
-    let onReviewHistory: () -> Void
     @State private var expanded = false
     @State private var deleting = false
     @State private var fileError = false
@@ -116,16 +115,6 @@ struct PortfolioImportAdvancedView: View {
                     if let skipped = model.outcome?.skipped, skipped > 0 {
                         Text(strings.t(.portfolioImportToastRowsSkipped, ["n": String(skipped)])).foregroundStyle(
                             theme.warning)
-                    }
-                    if model.outcomeUncertain {
-                        Text(strings.t(.portfolioImportSessionResponseUnverified)).foregroundStyle(theme.warning)
-                        Button(strings.t(.portfolioImportSessionHistoryTitle), action: onReviewHistory)
-                            .buttonStyle(.visionOutline)
-                        Button(strings.t(.commonRetry)) {
-                            Task {
-                                await model.recoverUncertainOutcome()
-                            }
-                        }.buttonStyle(.visionOutline).disabled(model.isBusy || isLocked)
                     }
                     HStack {
                         Spacer()

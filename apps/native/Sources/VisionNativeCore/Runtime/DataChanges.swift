@@ -2,7 +2,7 @@ import Foundation
 import Synchronization
 
 /// A part of the data that screens show and that changes as one: what a screen names when it says
-/// what it read, and the database when it says what it wrote (ADR-287).
+/// what it read, and the database when it says what it wrote (ADR-296).
 public enum DataArea: CaseIterable, Sendable {
     /// Transactions, their tags, attachments and transfer links.
     case ledger
@@ -25,7 +25,7 @@ public enum DataArea: CaseIterable, Sendable {
     case analysis
 }
 
-/// What the database changed since the screens last looked (ADR-287). The backend records every
+/// What the database changed since the screens last looked (ADR-296). The backend records every
 /// committed write; the shell drops the answers that were read from it. One value belongs to one
 /// database connection.
 public final class DataChanges: Sendable {

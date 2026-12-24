@@ -72,7 +72,7 @@ public final class TaxProfileModel {
             year = overview.year
             editingHistorical = overview.year != overview.liveYear && overview.hasSnapshot
             let source = editingHistorical ? snapshots[String(year)] : live
-            guard let source, source.objectValue != nil else { throw APIError.invalidRequest("Missing tax household") }
+            guard let source, source.objectValue != nil else { throw DomainError.defect("Missing tax household") }
             draft = TaxProfileDraft(value: source)
             committed = source
             initialValue = source
@@ -113,7 +113,7 @@ public final class TaxProfileModel {
             guard updatedSource == committed else {
                 // Do not accept a newer household baseline while retaining an older form. Pending
                 // edits stay available, and their original CAS token still prevents overwriting it.
-                throw APIError.invalidRequest(
+                throw DomainError.conflict(
                     "Tax profile changed while unfiling; your current edits have been retained")
             }
             live = refreshedLive
@@ -243,12 +243,12 @@ public final class TaxProfileModel {
         if editingHistorical {
             nextSnapshots[String(year)] = writing
             var meta = nextMetadata[String(year)] ?? .object([:])
-            guard meta.objectValue != nil else { throw APIError.invalidRequest("Invalid tax year metadata") }
+            guard meta.objectValue != nil else { throw DomainError.defect("Invalid tax year metadata") }
             var changes: [String: TaxValue] = [:]
             for (key, value) in writing.objectValue ?? [:] where committed[key] != value { changes[key] = value }
             var history = meta["history"]?.arrayValue ?? []
             if let stored = meta["history"], stored.arrayValue == nil {
-                throw APIError.invalidRequest("Invalid tax snapshot history")
+                throw DomainError.defect("Invalid tax snapshot history")
             }
             let formatter = ISO8601DateFormatter()
             formatter.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
@@ -282,10 +282,7 @@ public final class TaxProfileModel {
                 let household = try value.decode(OpenAPI.BelgianTaxHouseholdInput.self)
                 let result = try await service.computeTax(household: household)
                 guard result.result.incomeYear == household.taxYear else {
-                    throw APIError.contract(
-                        APIContractError(
-                            endpoint: "/api/belgian-tax/compute",
-                            issues: ["incomeYear: does not match the edited household"]))
+                    throw DomainError.defect("incomeYear: does not match the edited household")
                 }
                 guard !Task.isCancelled, token == revision, draft.value == value else { return }
                 preview = result
@@ -304,7 +301,7 @@ public final class TaxProfileModel {
         if replaceInvalid { return fallback }
         guard let stored = records.first(where: { $0.key == key }), stored.value != .null else { return fallback }
         let raw = try TaxValue(encoding: stored.value)
-        guard raw.objectValue != nil else { throw APIError.invalidRequest("\(key): expected object") }
+        guard raw.objectValue != nil else { throw DomainError.defect("\(key): expected object") }
         return Self.merge(raw, canonical: fallback)
     }
     private static func merge(_ raw: TaxValue, canonical: TaxValue) -> TaxValue {

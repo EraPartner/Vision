@@ -33,10 +33,7 @@ public struct PortfolioTaxDashboard: Codable, Equatable, Sendable {
             dividend.unknownDividendConventionCount == 0
                 || (dividend.dividendWhtReclaim == nil && dividend.dividendWhtNetCost == nil)
         else {
-            throw APIError.contract(
-                APIContractError(
-                    endpoint: "/api/belgian-tax/portfolio-dashboard",
-                    issues: ["Invalid year, currency, investment identity or dividend completeness"]))
+            throw DomainError.defect("Invalid year, currency, investment identity or dividend completeness")
         }
     }
 }
@@ -138,10 +135,7 @@ public struct PortfolioTaxSetting: Codable, Equatable, Sendable {
             let fields = expected.objectValue, let exists = fields["exists"]?.boolValue,
             Set(fields.keys) == (exists ? ["exists", "value"] : ["exists"])
         else {
-            throw APIError.contract(
-                APIContractError(
-                    endpoint: "/api/settings/\(key)", issues: ["Invalid setting value or complete concurrency baseline"]
-                ))
+            throw DomainError.defect("Invalid setting value or complete concurrency baseline")
         }
     }
 }

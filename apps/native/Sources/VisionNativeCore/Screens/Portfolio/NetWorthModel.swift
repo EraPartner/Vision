@@ -216,8 +216,8 @@ public final class NetWorthModel {
                 notice = notices.make(.error, "portfolio.refreshPricesFailedTitle", detail: error.localizedDescription)
             }
         }
-        // A missing acknowledgement can follow successful provider writes. Read the
-        // authoritative financial state on either outcome, retaining the refresh error.
+        // The button reads the totals again whatever the providers answered; a refresh that
+        // failed keeps its error on the screen.
         invalidate()
         await load(currency: currency, pageSize: pageSize, period: period, force: true)
         if let refreshFailure { pricesError = refreshFailure }
@@ -231,7 +231,7 @@ public final class NetWorthModel {
         do {
             let value = try await service.netWorth(currency: currency, limit: nil, offset: nil)
             guard token == revision, !Task.isCancelled else { return }
-            guard value.current.currency == currency else { throw APIError.invalidRequest("Wrong net worth currency") }
+            guard value.current.currency == currency else { throw DomainError.defect("Wrong net worth currency") }
             data = value
             snapshots = value.snapshots
             error = nil
@@ -242,11 +242,11 @@ public final class NetWorthModel {
             let response = try await service.netWorthByAccount(currency: currency)
             guard token == revision, !Task.isCancelled else { return }
             guard response.currency == currency else {
-                throw APIError.invalidRequest("Wrong net worth breakdown currency")
+                throw DomainError.defect("Wrong net worth breakdown currency")
             }
             // A cash balance without a stored rate leaves the breakdown unavailable (ADR-216).
             guard let breakdown = NetWorthAccountRow.rows(from: response) else {
-                throw APIError.invalidRequest("Unavailable exchange rate for net worth breakdown")
+                throw DomainError.unavailable("No exchange rate for part of the net worth breakdown")
             }
             accountRows = breakdown.rows
             accountsTotal = breakdown.total
@@ -281,7 +281,7 @@ public final class NetWorthModel {
                 total >= offset + value.snapshots.count,
                 value.snapshotsOffset == offset, let limit = value.snapshotsLimit, limit > 0,
                 !value.snapshots.isEmpty || offset >= total
-            else { throw APIError.invalidRequest("Incomplete net worth snapshot page") }
+            else { throw DomainError.defect("Incomplete net worth snapshot page") }
             let rows = value.snapshots
             if initial { tableSnapshots = [] }
             var known = Set(tableSnapshots.map(\.date))

@@ -700,7 +700,7 @@ public final class NativeShellModel {
     /// Import cash and trades can become durable after the user has opened another screen.
     public func portfolioImportDidMutate() async { await portfolioDataDidMutate() }
 
-    /// Portfolio/import/research writes retire sibling reads even when their acknowledgement is lost.
+    /// A portfolio, import or research write outdates what the other wealth screens read.
     public func portfolioDataDidMutate() async {
         markStale([.ledger, .accounts, .portfolio])
         await readScreenInFront()
@@ -708,7 +708,7 @@ public final class NativeShellModel {
 
     // MARK: - What the screens read
 
-    /// Follows the changes of the database this shell shows (ADR-287): an answer that was read
+    /// Follows the changes of the database this shell shows (ADR-296): an answer that was read
     /// before a write is read again when its screen opens next, and the screen in front is read
     /// again after a change that did not come from it.
     public func follow(_ changes: DataChanges) { follow(changes, timing: .init()) }

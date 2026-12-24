@@ -80,7 +80,7 @@ public struct NativeNetWorthPrintSnapshot: Sendable {
 
     @MainActor public static func capture(shell: NativeShellModel) throws -> Self {
         guard case .netWorth = shell.destination, let model = shell.portfolio?.netWorth else {
-            throw APIError.invalidRequest("Net worth print requires the currently displayed page")
+            throw DomainError.defect("Net worth print requires the currently displayed page")
         }
         return try capture(model: model, settings: shell.settings, strings: shell.strings, theme: shell.theme)
     }
@@ -91,7 +91,7 @@ public struct NativeNetWorthPrintSnapshot: Sendable {
         guard !model.isLoading, model.error == nil, let data = model.data,
             NativeReportCurrency.matches(model.currency, settings.defaultCurrency),
             NativeReportCurrency.matches(data.current.currency, settings.defaultCurrency)
-        else { throw APIError.invalidRequest("Net worth print requires loaded values in the displayed currency") }
+        else { throw DomainError.defect("Net worth print requires loaded values in the displayed currency") }
         let display = model.displaySnapshots
         let accounts = model.accountRows?.map {
             NativeNetWorthPrintAccount(

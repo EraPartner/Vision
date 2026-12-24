@@ -278,12 +278,12 @@ public final class PickerDataModel {
     /// `createTag`, then the tag list again. A failure (the tag may already exist) does not
     /// stop the caller adding the slug, as on the web; it is returned for `tags.createFailed`.
     @discardableResult
-    public func createTag(slug: String, color: String?) async -> APIError? {
-        var failure: APIError?
+    public func createTag(slug: String, color: String?) async -> DomainError? {
+        var failure: DomainError?
         do {
             try await tagsService.createTag(slug: slug, color: color)
         } catch {
-            failure = APIError.wrapping(error)
+            failure = DomainError.wrapping(error)
         }
         if let refreshed = try? await tagsService.tags() {
             tags = refreshed

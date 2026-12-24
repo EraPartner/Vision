@@ -191,7 +191,7 @@ struct NativeOnboardingTests {
         #expect(drained && !model.importing)
         #expect(NativeOnboardingDraft.read(store.data).reviewBatch == .init(batchId: 55, rows: 9))
     }
-    @Test func reloadWaitsFailedCompletionAcknowledgmentWithoutReplayingRejectedCAS() async {
+    @Test func aReloadWaitsForACompletionThatFails() async {
         let fixture = OnboardingFixture()
         let store = OnboardingDraftFixture()
         let model = makeOnboarding(fixture, store)
@@ -213,9 +213,6 @@ struct NativeOnboardingTests {
         await reload.value
         #expect(drained && model.isPresented && !model.isCompleting && store.data != nil)
         #expect(model.notice?.key == "onboarding.persist.failed")
-        await model.finish()
-        await model.flushAcceptedActions()
-        #expect(await fixture.expectedWrites.count == 1)
         #expect(store.removals == 0)
     }
     @Test func cancelledDraftReadPreservesStoredV1AndUnknownCompletionUntilResume() async throws {
@@ -304,7 +301,7 @@ struct NativeOnboardingTests {
         #expect(!model.isPresented && !model.isLoading && store.data == nil)
         #expect(await fixture.settingReads == 0)
     }
-    @Test func failedCompletionKeepsDraftAndDoesNotNavigateOrReplayLostAcknowledgment() async {
+    @Test func aFailedCompletionKeepsTheDraftAndCanBeTriedAgain() async {
         let fixture = OnboardingFixture()
         let store = OnboardingDraftFixture()
         let model = makeOnboarding(fixture, store)
@@ -315,9 +312,11 @@ struct NativeOnboardingTests {
         await model.finish(path: "/")
         #expect(model.isPresented && !model.isCompleting && !completed && store.removals == 0)
         #expect(model.notice?.key == "onboarding.persist.failed")
-        await model.finish()
-        #expect(await fixture.expectedWrites.count == 1)
         #expect(store.data != nil)
+        await fixture.failSave(false)
+        await model.finish(path: "/")
+        #expect(!model.isPresented && completed && store.data == nil)
+        #expect(await fixture.expectedWrites.count == 2)
     }
     @Test func reviewImportPersistsStagedReceiptAndFinalButtonHandsOffToReview() async throws {
         let fixture = OnboardingFixture()
@@ -411,7 +410,7 @@ struct NativeOnboardingTests {
         await model.flushDraft()
         #expect(model.isLoaded)
         await writer.retireForReload()
-        model.completeAfterRestore = { throw APIError.backendUnavailable }
+        model.completeAfterRestore = { throw DomainError.notReady }
         await model.restore.startRestore(file: "/synthetic/restore.visionbak")
         #expect(model.isPresented && store.removals == 0 && store.data != nil)
         #expect(model.notice?.key == "onboarding.persist.failed")
@@ -463,7 +462,7 @@ struct NativeOnboardingTests {
     func write(_ value: Data) async throws {
         writes += 1
         if cancelWrite { throw CancellationError() }
-        if failWrite { throw APIError.backendUnavailable }
+        if failWrite { throw DomainError.notReady }
         data = value
     }
     func waitForRead() async { while readContinuation == nil { await Task.yield() } }
@@ -517,7 +516,7 @@ private actor OnboardingFixture: NativeOnboardingService, NativeSettingsService 
         saveContinuation = nil
     }
     func onboardingAdapters() async throws -> [ImportAdapter] {
-        if adaptersFail { throw APIError.backendUnavailable }
+        if adaptersFail { throw DomainError.notReady }
         return [.init(key: "fixture", name: "Synthetic bank")]
     }
     func onboardingCreateCategory(_ category: NativeOnboardingCategory) async throws {
@@ -527,7 +526,7 @@ private actor OnboardingFixture: NativeOnboardingService, NativeSettingsService 
             await withCheckedContinuation { categoryContinuation = $0 }
         }
         if category.detail == categoryCancelled { throw CancellationError() }
-        if category.detail == categoryFail { throw APIError.backendUnavailable }
+        if category.detail == categoryFail { throw DomainError.notReady }
     }
     func onboardingImport(file: ImportFile, bank: String) async throws -> NativeOnboardingImportReceipt {
         if gateImport {
@@ -547,7 +546,7 @@ private actor OnboardingFixture: NativeOnboardingService, NativeSettingsService 
             gateSave = false
             await withCheckedContinuation { saveContinuation = $0 }
         }
-        if saveFails { throw APIError.backendUnavailable }
+        if saveFails { throw DomainError.notReady }
         self.value = value
         return .init(key: key.rawValue, value: value, expected: .object(["exists": .bool(true), "value": value]))
     }

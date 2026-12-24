@@ -5,11 +5,11 @@ import Testing
 
 actor ReportTestService: NativeReportService {
     private(set) var requests: [NativeReportRequest] = []
-    var failure: APIError?
+    var failure: DomainError?
     private var hold = false
     private var release: CheckedContinuation<NativeReportFile, any Error>?
     private var observers: [CheckedContinuation<Void, Never>] = []
-    init(failure: APIError? = nil, hold: Bool = false) {
+    init(failure: DomainError? = nil, hold: Bool = false) {
         self.failure = failure
         self.hold = hold
     }
@@ -55,14 +55,14 @@ actor ReportTestTransport: APITransport {
     var saves: [(Data, String)] = []
     var prints: [(Data, String)] = []
     var saved = true
-    var saveFailure: APIError?
+    var saveFailure: DomainError?
     var closes = 0
     var notices: [ScreenNotice] = []
     var duringTheme: (@MainActor () -> Void)?
     var duringSave: (@MainActor () -> Void)?
     /// Non-nil wires the submit-time exclusions resolver (the host's Statistics resolution).
     var resolved: InsightExclusions?
-    var resolveFailure: APIError?
+    var resolveFailure: DomainError?
     var resolveCount = 0
     func callbacks() -> NativeReportCallbacks {
         var resolver: (@MainActor () async throws -> InsightExclusions)?
@@ -220,7 +220,7 @@ actor ReportTestTransport: APITransport {
     @Test func unresolvedExclusionsFailTheReportInsteadOfSendingAPartialSet() async throws {
         let service = ReportTestService()
         let recorder = ReportCallbackRecorder()
-        recorder.resolveFailure = .invalidRequest("categories")
+        recorder.resolveFailure = .internal("categories")
         let model = model(service, recorder)
         model.configure(type: .financial)
         await model.submit()
@@ -304,7 +304,7 @@ actor ReportTestTransport: APITransport {
         #expect(recorder.saves.count == 1 && recorder.notices.isEmpty && recorder.closes == 0)
     }
     @Test func receiptFailureKeepsDialogAndShowsSourceFailure() async {
-        let service = ReportTestService(failure: .network("Synthetic report failure"))
+        let service = ReportTestService(failure: .unavailable("Synthetic report failure"))
         let recorder = ReportCallbackRecorder()
         let model = model(service, recorder)
         model.configure(type: .financial)
@@ -316,7 +316,7 @@ actor ReportTestTransport: APITransport {
     @Test func saveFailureDoesNotCloseOrClaimSuccess() async {
         let service = ReportTestService()
         let recorder = ReportCallbackRecorder()
-        recorder.saveFailure = .network("Synthetic save failure")
+        recorder.saveFailure = .unavailable("Synthetic save failure")
         let model = model(service, recorder)
         model.configure(type: .financial)
         await model.submit()
@@ -443,11 +443,11 @@ actor ReportTestTransport: APITransport {
         let body = #"{"ok":true,"data":{"filename":"vision-financial-2026-09-22.pdf","html":"<!DOCTYPE html>","footerTemplate":""}}"#
         let transport = ReportTestTransport(APIResponse(status: 200, body: Data(body.utf8)))
         let client = APIClient(baseURL: { URL(string: "http://127.0.0.1:54331") }, transport: transport)
-        let service = NativeReportsAPIService(client: client, render: { _ in throw APIError.network("Synthetic print failure") })
+        let service = NativeReportsAPIService(client: client, render: { _ in throw DomainError.unavailable("Synthetic print failure") })
         do {
             _ = try await service.generate(.init(type: .financial, body: .object([:])))
             Issue.record("A failed print must fail the report")
-        } catch { #expect(error as? APIError == .network("Synthetic print failure")) }
+        } catch { #expect(error as? DomainError == .unavailable("Synthetic print failure")) }
     }
     @Test func binaryServiceFailsAServiceUnavailableAnswer() async {
         let transport = ReportTestTransport(

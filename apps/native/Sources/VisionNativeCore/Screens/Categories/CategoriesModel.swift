@@ -99,7 +99,7 @@ public final class CategoriesModel {
 
     /// The tree's nodes; `nil` until the first answer.
     public private(set) var nodes: [OpenAPI.CategoryNode]?
-    public private(set) var error: APIError?
+    public private(set) var error: DomainError?
 
     public var form: CategoryNodeDraft?
     public internal(set) var isSavingForm = false
@@ -167,7 +167,7 @@ public final class CategoriesModel {
         } catch is CancellationError {
             return false
         } catch {
-            self.error = APIError.wrapping(error)
+            self.error = DomainError.wrapping(error)
             return false
         }
     }
@@ -300,7 +300,7 @@ public final class CategoriesModel {
             do {
                 try await service.createCategoryNode(body)
             } catch {
-                post(.error, "categories.createFailedTitle", detail: errorText(error))
+                post(.error, "categories.createFailedTitle", detail: error.localizedDescription)
                 return
             }
             post(.success, "categories.created")
@@ -308,7 +308,7 @@ public final class CategoriesModel {
             do {
                 try await service.updateCategoryNode(id: id, body: body)
             } catch {
-                post(.error, "categories.updateFailedTitle", detail: errorText(error))
+                post(.error, "categories.updateFailedTitle", detail: error.localizedDescription)
                 return
             }
             post(.success, "categories.updated")
@@ -352,7 +352,7 @@ public final class CategoriesModel {
             try await service.mergeCategoryNode(sourceId: draft.source.id, targetId: targetId)
         } catch {
             merge?.isMerging = false
-            post(.error, "categories.updateFailedTitle", detail: errorText(error))
+            post(.error, "categories.updateFailedTitle", detail: error.localizedDescription)
             return
         }
         post(.success, "categories.updated")
@@ -453,7 +453,7 @@ public final class CategoriesModel {
         do {
             try await service.deleteCategoryNode(id: node.id)
         } catch {
-            post(.error, "categories.deleteFailedTitle", detail: errorText(error))
+            post(.error, "categories.deleteFailedTitle", detail: error.localizedDescription)
             return
         }
         post(.success, "categories.deleted")
@@ -480,7 +480,4 @@ public final class CategoriesModel {
         notice = notices.make(kind, key, variables, detail: detail)
     }
 
-    func errorText(_ error: any Error) -> String {
-        APIErrorMessage.text(APIError.wrapping(error), strings: strings)
-    }
 }

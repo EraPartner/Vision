@@ -1,5 +1,5 @@
 ---
-title: "ADR-287: Screens follow the database"
+title: "ADR-296: Screens follow the database"
 type: adr
 status: accepted
 date: 2026-12-23
@@ -8,7 +8,7 @@ description: The database reports which data a write changed, one table says whi
 related_code: ["apps/native/Sources/VisionNativeCore/Runtime/DataChanges.swift", "apps/native/Sources/VisionBackend/Database/WrittenData.swift", "apps/native/Sources/VisionBackend/Persistence/SQLiteConnection.swift", "apps/native/Sources/VisionBackend/Database/BackendDatabase.swift", "apps/native/Sources/VisionNativeCore/Navigation/ShellDataFollower.swift", "apps/native/Sources/VisionNativeCore/Screens/Shared/ScreenRead.swift", "apps/native/Sources/VisionNativeCore/Navigation/NativeShellModel.swift", "apps/native/Sources/VisionBackend/Services/BackendTransactionsService.swift", "apps/native/Sources/VisionBackend/Services/BackendPortfolioService.swift", "apps/native/Sources/VisionBackend/Services/BackendAccountsService.swift"]
 ---
 
-# ADR-287 · Screens follow the database
+# ADR-296 · Screens follow the database
 
 ## Status
 

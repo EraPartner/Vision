@@ -29,7 +29,7 @@ public struct AdminDatabaseSummary: Equatable, Sendable {
 @Observable
 public final class ScreenQuery<Value: Sendable & Equatable> {
     public private(set) var data: Value?
-    public private(set) var error: APIError?
+    public private(set) var error: DomainError?
     /// A request is in flight (`isFetching`).
     public private(set) var isFetching = false
 
@@ -111,81 +111,8 @@ public final class ScreenQuery<Value: Sendable & Equatable> {
     }
 }
 
-/// `apiErrorToMessage` (apps/frontend/src/lib/api/errorMessage.ts) for `APIError`.
-public enum APIErrorMessage {
-    /// `MACHINE_MESSAGE_PATTERNS`: transport sentences that are never shown verbatim.
-    static let machinePatterns = [
-        "^Validation error:", "\\(status \\d{3}\\)$", "^Server returned \\d{3}$", "^Request failed$",
-        "^Request timed out$", "^Failed to fetch$", "^Load failed$", "^NetworkError", "^Network request failed$",
-        "^The user aborted a request", "^signal is aborted", "^Too many requests\\.",
-    ]
-
-    /// `isAuthoredMessage`.
-    public static func isAuthored(_ message: String) -> Bool {
-        let trimmed = message.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmed.isEmpty else { return false }
-        return !machinePatterns.contains { pattern in
-            trimmed.range(of: pattern, options: [.regularExpression, .caseInsensitive]) != nil
-        }
-    }
-
-    static func key(for code: APIErrorCode) -> String? {
-        switch code {
-        case .rateLimited: return "apiError.rateLimited"
-        case .internalServerError, .badGateway, .serviceUnavailable: return "apiError.server"
-        case .validationError: return "apiError.validation"
-        case .notFound: return "apiError.notFound"
-        case .conflict: return "apiError.conflict"
-        case .unauthorized: return "apiError.unauthorized"
-        case .forbidden: return "apiError.forbidden"
-        case .appError: return "apiError.unknown"
-        case .gatewayTimeout: return nil
-        }
-    }
-
-    /// The text to show for an error.
-    public static func text(_ error: APIError, strings: any Localizing) -> String {
-        switch error {
-        case .client(let failure):
-            if failure.code == .rateLimited, let seconds = retryAfter(failure.details) {
-                return strings.t(.apiErrorRateLimitedIn, ["seconds": String(seconds)])
-            }
-            let neverPassThrough: Set<APIErrorCode> = [
-                .rateLimited, .internalServerError, .badGateway, .serviceUnavailable,
-            ]
-            let passThrough = !neverPassThrough.contains(failure.code) && (400..<500).contains(failure.status)
-            if passThrough && isAuthored(failure.message) {
-                return failure.message.trimmingCharacters(in: .whitespacesAndNewlines)
-            }
-            return strings.t(key(for: failure.code) ?? (failure.status >= 500 ? "apiError.server" : "apiError.unknown"))
-        case .contract:
-            return strings.t(.apiErrorServer)
-        case .network:
-            return strings.t(.apiErrorNetwork)
-        case .backendUnavailable:
-            return strings.t(.apiErrorNetwork)
-        case .invalidRequest:
-            return strings.t(.apiErrorUnknown)
-        }
-    }
-
-    /// `readRetryAfter`: a positive `retry_after` in seconds, rounded up.
-    static func retryAfter(_ details: JSONValue?) -> Int? {
-        guard let raw = details?["retry_after"] else { return nil }
-        let seconds: Double?
-        switch raw {
-        case .int(let value): seconds = Double(value)
-        case .double(let value): seconds = value
-        case .string(let text): seconds = Double(text.trimmingCharacters(in: .whitespaces))
-        default: seconds = nil
-        }
-        guard let seconds, seconds.isFinite, seconds > 0 else { return nil }
-        return Int(seconds.rounded(.up))
-    }
-}
-
 /// `AdminErrorState` (apps/frontend/src/components/shared/AdminErrorState.tsx): the screen's title
-/// over the humanized error. The admin token alert (`admin.authError.*`) is gone with ADR-233.
+/// over the text of the error. The admin token alert (`admin.authError.*`) is gone with ADR-233.
 public struct AdminErrorState: Equatable, Sendable {
     public let title: String
     public let body: String
@@ -195,9 +122,9 @@ public struct AdminErrorState: Equatable, Sendable {
         self.body = body
     }
 
-    public init(error: APIError, fallbackTitle: String, strings: any Localizing) {
-        title = fallbackTitle
-        body = APIErrorMessage.text(error, strings: strings)
+    public init(error: DomainError, title: String) {
+        self.title = title
+        body = error.localizedDescription
     }
 }
 

@@ -213,28 +213,28 @@ final class ShellController: NSObject, NSWindowDelegate {
         let commandPalette = NativeCommandPaletteModel(
             service: Self.pickerService(),
             answers: NativeCommandPaletteAnswerProvider { [weak self] query, format, currency, decimals in
-                guard let self else { throw APIError.backendUnavailable }
+                guard let self else { throw DomainError.notReady }
                 return try await self.nativePaletteAnswer(
                     query: query, format: format, currency: currency, decimals: decimals, rates: paletteRates,
                     generation: settingsGeneration)
             },
             readRecents: { [weak self] in
-                guard let self else { throw APIError.backendUnavailable }
+                guard let self else { throw DomainError.notReady }
                 return try await self.nativeText(.paletteRecents, generation: settingsGeneration)
             },
             writeRecents: { [weak self] value in
-                guard let self else { throw APIError.backendUnavailable }
+                guard let self else { throw DomainError.notReady }
                 try await self.writeNativeText(value, field: .paletteRecents, generation: settingsGeneration)
             })
         let notifications = NativeShellNotificationsModel(
             service: Self.shellService(),
             storage: NativeShellNotificationStorage(
                 read: { [weak self] key in
-                    guard let self else { throw APIError.backendUnavailable }
+                    guard let self else { throw DomainError.notReady }
                     return try await self.nativeText(key, generation: settingsGeneration)
                 },
                 write: { [weak self] key, value in
-                    guard let self else { throw APIError.backendUnavailable }
+                    guard let self else { throw DomainError.notReady }
                     try await self.writeNativeText(value, field: key, generation: settingsGeneration)
                 }))
         let onboarding = NativeOnboardingModel(
@@ -242,23 +242,23 @@ final class ShellController: NSObject, NSWindowDelegate {
             persistence: nativeSettings.persistence,
             store: NativeOnboardingDraftCallbacks(
                 read: { [weak self] in
-                    guard let self else { throw APIError.backendUnavailable }
+                    guard let self else { throw DomainError.notReady }
                     return try await self.nativeText(.onboardingDraft, generation: settingsGeneration)
                         .map { Data($0.utf8) }
                 },
                 write: { [weak self] data in
-                    guard let self else { throw APIError.backendUnavailable }
+                    guard let self else { throw DomainError.notReady }
                     try await self.writeNativeText(
                         String(decoding: data, as: UTF8.self), field: .onboardingDraft,
                         generation: settingsGeneration)
                 },
                 remove: { [weak self] in
-                    guard let self else { throw APIError.backendUnavailable }
+                    guard let self else { throw DomainError.notReady }
                     try await self.writeNativeText(nil, field: .onboardingDraft, generation: settingsGeneration)
                 }), desktop: makeNativeSettingsDesktopCallbacks(generation: settingsGeneration, onboardingRestore: true)
         )
         onboarding.completeAfterRestore = { [weak self] in
-            guard let self else { throw APIError.backendUnavailable }
+            guard let self else { throw DomainError.notReady }
             try await self.completeNativeOnboardingAfterRestore(generation: settingsGeneration)
         }
         let reportNoticeSource = UUID()
@@ -353,7 +353,7 @@ final class ShellController: NSObject, NSWindowDelegate {
         settingsAbout.onOpenExternal = { url in NSWorkspace.shared.open(url) }
         settingsAbout.onRestartOnboarding = { [weak self, weak nativeSettings] in
             guard let self, let nativeSettings, self.nativeSettingsGeneration == settingsGeneration else {
-                throw APIError.backendUnavailable
+                throw DomainError.notReady
             }
             _ = try await nativeSettings.persistence.save(.onboardingComplete, value: .bool(false))
             try await self.writeNativeText(nil, field: .onboardingDraft, generation: settingsGeneration)
@@ -414,7 +414,7 @@ final class ShellController: NSObject, NSWindowDelegate {
             service: Self.researchService(),
             store: ResearchChartLayoutClosureStore(
                 read: { [weak self] in
-                    guard let self else { throw APIError.backendUnavailable }
+                    guard let self else { throw DomainError.notReady }
                     return try await self.readChartLayouts(generation: settingsGeneration)
                 },
                 write: { [weak self] data in
@@ -425,7 +425,7 @@ final class ShellController: NSObject, NSWindowDelegate {
         researchCharts.copyText = { value in
             NSPasteboard.general.clearContents()
             guard NSPasteboard.general.setString(value, forType: .string) else {
-                throw APIError.invalidRequest("Clipboard write failed")
+                throw DomainError.defect("Clipboard write failed")
             }
         }
         researchCharts.didReplaceDestination = { [weak self] destination in
@@ -516,8 +516,10 @@ final class ShellController: NSObject, NSWindowDelegate {
                 _ = await self?.componentDocument(key, value: value, generation: settingsGeneration)
             })
         let adminService = BackendAdminService(dependencies: AppRuntime.appBackend)
+        let texts = CatalogStrings(language: strings.language)
+        DomainError.useTexts(of: texts)
         let model = NativeShellModel(
-            strings: CatalogStrings(language: strings.language),
+            strings: texts,
             theme: ThemeSelection.resolve(
                 splashTheme: LaunchAppearance.theme(fromSettings: initialSettings), systemIsDark: systemIsDark),
             exchangeRates: rates,
@@ -565,7 +567,7 @@ final class ShellController: NSObject, NSWindowDelegate {
             loadSettings: {
                 await nativeSettings.load()
                 return try await MainActor.run {
-                    guard nativeSettings.isLoaded else { throw APIError.backendUnavailable }
+                    guard nativeSettings.isLoaded else { throw DomainError.notReady }
                     return NativeAppSettings.migrate(try JSONValue(encoding: nativeSettings.appRaw ?? .object([:])))
                 }
             },
@@ -659,7 +661,7 @@ final class ShellController: NSObject, NSWindowDelegate {
         generation: UUID, allowRestored: Bool = false, _ write: @Sendable (NativeShellStorage) async throws -> Void
     ) async throws {
         try requireNativeGeneration(generation, allowRestored: allowRestored)
-        guard isDocumentReady, let storage = nativeStorage else { throw APIError.backendUnavailable }
+        guard isDocumentReady, let storage = nativeStorage else { throw DomainError.notReady }
         let session: NativeLocalStateSession?
         if allowRestored {
             // A restored backup's draft clear runs on the restore-only session; the old graph's
@@ -678,7 +680,7 @@ final class ShellController: NSObject, NSWindowDelegate {
                 if allowRestored, pendingRestoreReload != generation { throw CancellationError() }
             }
         ) {
-            do { try await write(storage) } catch { throw APIError.backendUnavailable }
+            do { try await write(storage) } catch { throw DomainError.notReady }
         }
         try requireNativeGeneration(generation, allowRestored: allowRestored)
     }
@@ -707,8 +709,8 @@ final class ShellController: NSObject, NSWindowDelegate {
 
     /// The backup's `{ keys }` over the backup registry, from the raw-state store.
     private func captureBackupState() async throws -> String? {
-        guard isDocumentReady, let storage = nativeStorage else { throw APIError.backendUnavailable }
-        do { return try await storage.backupStateJSON() } catch { throw APIError.backendUnavailable }
+        guard isDocumentReady, let storage = nativeStorage else { throw DomainError.notReady }
+        do { return try await storage.backupStateJSON() } catch { throw DomainError.notReady }
     }
 
     /// A restored backup's local values, written on the restore-only session.
@@ -726,7 +728,7 @@ final class ShellController: NSObject, NSWindowDelegate {
         ) {
             await storage.restore(state)
         }
-        guard applied else { throw APIError.backendUnavailable }
+        guard applied else { throw DomainError.notReady }
     }
 
     /// Onboarding completion resets the dashboard's arrival flag.
@@ -816,11 +818,11 @@ final class ShellController: NSObject, NSWindowDelegate {
     ) -> NativeSettingsDesktopCallbacks {
         NativeSettingsDesktopCallbacks(
             loadBackupSettings: { [weak self] in
-                guard let self else { throw APIError.backendUnavailable }
+                guard let self else { throw DomainError.notReady }
                 return await self.loadBackupSettings()
             },
             saveBackupSettings: { [weak self] value in
-                guard let self else { throw APIError.backendUnavailable }
+                guard let self else { throw DomainError.notReady }
                 try await self.saveBackupSettings(value)
             },
             selectBackupDirectory: { [weak self] in await self?.selectBackupDirectory() },
@@ -842,17 +844,17 @@ final class ShellController: NSObject, NSWindowDelegate {
                     path, passphrase: passphrase, onboardingRestore: onboardingRestore)
             },
             applyRestoredFrontendState: { [weak self] state in
-                guard let self else { throw APIError.backendUnavailable }
+                guard let self else { throw DomainError.notReady }
                 try await self.applyRestoredBackupState(state, generation: generation)
             },
             reloadFrontend: { [weak self] in
-                guard let self else { throw APIError.backendUnavailable }
+                guard let self else { throw DomainError.notReady }
                 guard generation == self.nativeSettingsGeneration else { throw CancellationError() }
                 if restoreReload {
                     try await self.reloadNativeSettingsFrontend(expectedGeneration: generation, restoreReload: true)
                 } else {
                     guard let reload = self.reloadCurrentGraph() else { throw CancellationError() }
-                    guard await reload.value else { throw APIError.backendUnavailable }
+                    guard await reload.value else { throw DomainError.notReady }
                 }
             },
             readBackupReminder: { [weak self] in
@@ -860,7 +862,7 @@ final class ShellController: NSObject, NSWindowDelegate {
                 return try await self.readNativeSetting(generation: generation) { await $0.backupReminderDismissed() }
             },
             writeBackupReminder: { [weak self] dismissed in
-                guard let self else { throw APIError.backendUnavailable }
+                guard let self else { throw DomainError.notReady }
                 try await self.writeNativeSetting(generation: generation) {
                     try await $0.setBackupReminderDismissed(dismissed)
                 }
@@ -1009,7 +1011,7 @@ final class ShellController: NSObject, NSWindowDelegate {
             try await running.value
             return
         }
-        guard nativeStorage != nil else { throw APIError.backendUnavailable }
+        guard nativeStorage != nil else { throw DomainError.notReady }
         if let session = restoredFrontendSession {
             // Accepted restore writes drain before the session retires.
             await session.suspendAndDrain()
@@ -1030,7 +1032,7 @@ final class ShellController: NSObject, NSWindowDelegate {
         }
         guard expectedGeneration == nativeSettingsGeneration else { return }
         let task = Task { [weak self] in
-            guard let self else { throw APIError.backendUnavailable }
+            guard let self else { throw DomainError.notReady }
             try await self.performNativeSettingsGraphRebuild(expectedGeneration: expectedGeneration)
         }
         nativeSettingsRebuildTask = task
@@ -1040,7 +1042,7 @@ final class ShellController: NSObject, NSWindowDelegate {
 
     private func performNativeSettingsGraphRebuild(expectedGeneration: UUID) async throws {
         guard expectedGeneration == nativeSettingsGeneration else { return }
-        guard nativeStorage != nil else { throw APIError.backendUnavailable }
+        guard nativeStorage != nil else { throw DomainError.notReady }
         let old = shellModel
         holdNativeGraphInput(old)
         await localStateSession.suspendAndDrain()
@@ -1129,7 +1131,7 @@ final class ShellController: NSObject, NSWindowDelegate {
 
     private func chartLayoutStorage(writing value: String?, generation: UUID) async throws -> String? {
         try requireNativeGeneration(generation)
-        guard isDocumentReady, let storage = nativeStorage else { throw APIError.backendUnavailable }
+        guard isDocumentReady, let storage = nativeStorage else { throw DomainError.notReady }
         if let value {
             let stored = try await performStorageWrite(validate: { try requireNativeGeneration(generation) }) {
                 try await storage.chartLayouts(writing: value)
@@ -1984,6 +1986,7 @@ final class ShellController: NSObject, NSWindowDelegate {
         strings = loaded
         launchModel.strings = loaded
         shellModel.strings = CatalogStrings(language: language)
+        DomainError.useTexts(of: shellModel.strings)
         shellModel.onboarding?.strings = shellModel.strings
         do {
             try await supervisor.updateSettings { $0["nativeLanguage"] = .string(language.rawValue) }
@@ -2260,11 +2263,11 @@ final class ShellController: NSObject, NSWindowDelegate {
         let values = try url.resourceValues(forKeys: [.fileSizeKey, .contentTypeKey])
         let maximumBytes = 5 * 1024 * 1024
         guard (values.fileSize ?? 0) <= maximumBytes else {
-            throw APIError.invalidRequest("Document exceeds the 5 MiB upload limit")
+            throw DomainError.validation("Document exceeds the 5 MiB upload limit")
         }
         let data = try Data(contentsOf: url, options: .mappedIfSafe)
         guard data.count <= maximumBytes else {
-            throw APIError.invalidRequest("Document exceeds the 5 MiB upload limit")
+            throw DomainError.validation("Document exceeds the 5 MiB upload limit")
         }
         return AIResearchDocumentFile(
             name: url.lastPathComponent, contentType: values.contentType?.preferredMIMEType ?? "text/plain", data: data)

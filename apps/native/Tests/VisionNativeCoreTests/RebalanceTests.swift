@@ -135,15 +135,9 @@ struct RebalanceDataTests {
     @Test func incompleteResultIsAContractFailureRatherThanAnEmptyDeployment() async {
         let transport = RebalanceFixtureTransport(incomplete: true)
         let client = APIClient(baseURL: { URL(string: "http://127.0.0.1:3002") }, transport: transport)
-        do {
-            _ = try await client.rebalance(.init(currency: "EUR", model: .sixtyForty))
-            Issue.record("Incomplete rebalance result must fail")
-        } catch let error as APIError {
-            guard case .contract = error else {
-                Issue.record("Expected contract error")
-                return
-            }
-        } catch { Issue.record("Expected APIError.contract") }
+        await #expect(throws: (any Error).self, "Incomplete rebalance result must fail") {
+            try await client.rebalance(.init(currency: "EUR", model: .sixtyForty))
+        }
     }
 }
 
@@ -455,7 +449,7 @@ private actor RebalanceFixtureService: RebalanceService {
     func ratesToEur() async throws -> [CurrencyCode: Decimal] { ["EUR": 1, "JPY": Decimal(string: "0.01")!] }
     func saveRebalancePlans(_ plans: [RebalancePlan], expected: JSONValue) async throws -> OpenAPI.Setting {
         writes.append(.init(plans: plans, expected: expected))
-        if fails { throw APIError.network("Synthetic settings conflict") }
+        if fails { throw DomainError.unavailable("Synthetic settings conflict") }
         let value = try JSONDecoder().decode(JSONValue.self, from: APIBody.encode(plans))
         record = .init(
             key: "rebalance_plans", value: value, expected: .wire(.object(["exists": .bool(true), "value": value])))

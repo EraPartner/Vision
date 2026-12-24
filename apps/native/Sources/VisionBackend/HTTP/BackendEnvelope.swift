@@ -197,8 +197,8 @@ public typealias BackendOperationBody = @Sendable (InProcessRequest) async throw
 
 extension InProcessBackend {
     /// Serves `Operation` behind the data plane's envelope: a thrown `BackendHTTPError`
-    /// becomes its failure envelope and any other error a masked 500. `APIError` passes
-    /// through, so a suspended database fails the way a stopped Bun backend does.
+    /// becomes its failure envelope and any other error a masked 500. A suspended database
+    /// fails the way a stopped Bun backend did.
     public mutating func serve<Operation: APIOperation>(
         _ operation: Operation.Type, _ body: @escaping BackendOperationBody
     ) {
@@ -206,8 +206,8 @@ extension InProcessBackend {
             let requestId = BackendEnvelope.requestId(request.headers)
             do {
                 return try BackendEnvelope.success(try await body(request), requestId: requestId)
-            } catch let error as APIError {
-                throw error
+            } catch let error as DomainError where error == .notReady {
+                throw APIError.backendUnavailable
             } catch let error as CancellationError {
                 throw error
             } catch {

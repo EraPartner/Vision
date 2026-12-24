@@ -117,7 +117,7 @@ public struct ResearchWatchlistAddSheet: View {
                         if model.isSubmitting { ProgressView().controlSize(.small) }
                         Text(strings.t(.addWatchlistSubmit))
                     }.buttonStyle(.visionPrimary)
-                        .disabled(model.draft.targetPrice.isEmpty || model.isSubmitting || model.hasUncertainCreate)
+                        .disabled(model.draft.targetPrice.isEmpty || model.isSubmitting)
                 }
             } else {
                 VStack(alignment: .leading, spacing: 8) {

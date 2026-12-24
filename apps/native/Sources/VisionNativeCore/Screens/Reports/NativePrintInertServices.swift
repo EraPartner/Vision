@@ -5,62 +5,62 @@ import Foundation
 struct NativePrintInertServices: ImportService, ImportExportService, TransactionAttachmentsService, AdminService,
     DatabaseAdminService
 {
-    func supportedAdapters() async throws -> [ImportAdapter] { throw APIError.backendUnavailable }
-    func customParsers() async throws -> [OpenAPI.CustomParserConfig] { throw APIError.backendUnavailable }
+    func supportedAdapters() async throws -> [ImportAdapter] { throw DomainError.notReady }
+    func customParsers() async throws -> [OpenAPI.CustomParserConfig] { throw DomainError.notReady }
     func createCustomParser(name: String, config: CSVParserConfig) async throws -> OpenAPI.CustomParserConfig {
-        throw APIError.backendUnavailable
+        throw DomainError.notReady
     }
     func updateCustomParser(id: CustomParserConfigID, name: String, config: CSVParserConfig) async throws
         -> OpenAPI.CustomParserConfig
     {
-        throw APIError.backendUnavailable
+        throw DomainError.notReady
     }
-    func deleteCustomParser(id: CustomParserConfigID) async throws { throw APIError.backendUnavailable }
+    func deleteCustomParser(id: CustomParserConfigID) async throws { throw DomainError.notReady }
     func importStream(
         file: ImportFile, bankName: String, onProgress: @escaping @Sendable (ImportProgress) async -> Void
     ) async throws -> ImportOutcome {
-        throw APIError.backendUnavailable
+        throw DomainError.notReady
     }
     func importCustom(file: ImportFile, bankName: String, config: CSVParserConfig) async throws -> ImportOutcome {
-        throw APIError.backendUnavailable
+        throw DomainError.notReady
     }
-    func importBatches(limit: Int, offset: Int) async throws -> ImportBatchPage { throw APIError.backendUnavailable }
-    func rollbackImportBatch(id: ImportBatchID) async throws -> Int { throw APIError.backendUnavailable }
+    func importBatches(limit: Int, offset: Int) async throws -> ImportBatchPage { throw DomainError.notReady }
+    func rollbackImportBatch(id: ImportBatchID) async throws -> Int { throw DomainError.notReady }
 
     func exportTransactions(_ format: ExportFormat, filters: ExportFilters) async throws -> Data {
-        throw APIError.backendUnavailable
+        throw DomainError.notReady
     }
-    func bankAccountLabels() async throws -> [String] { throw APIError.backendUnavailable }
+    func bankAccountLabels() async throws -> [String] { throw DomainError.notReady }
     func importRecipientsCSV(file: ImportFile, separator: String, encoding: String) async throws -> SimpleImportResult {
-        throw APIError.backendUnavailable
+        throw DomainError.notReady
     }
     func importCategoriesCSV(file: ImportFile, separator: String, encoding: String) async throws -> SimpleImportResult {
-        throw APIError.backendUnavailable
+        throw DomainError.notReady
     }
 
     func attachments(transactionId: TransactionID) async throws -> [OpenAPI.Attachment] {
-        throw APIError.backendUnavailable
+        throw DomainError.notReady
     }
     func uploadAttachment(transactionId: TransactionID, file: AttachmentUpload) async throws -> OpenAPI.Attachment {
-        throw APIError.backendUnavailable
+        throw DomainError.notReady
     }
-    func downloadAttachment(id: AttachmentID) async throws -> Data { throw APIError.backendUnavailable }
-    func deleteAttachment(id: AttachmentID) async throws { throw APIError.backendUnavailable }
+    func downloadAttachment(id: AttachmentID) async throws -> Data { throw DomainError.notReady }
+    func deleteAttachment(id: AttachmentID) async throws { throw DomainError.notReady }
 
-    func databaseSummary() async throws -> AdminDatabaseSummary { throw APIError.backendUnavailable }
-    func providerHealth() async throws -> [OpenAPI.ProviderHealth] { throw APIError.backendUnavailable }
-    func probeProvider(_ provider: String) async throws -> OpenAPI.ProbeResult { throw APIError.backendUnavailable }
-    func operationMetrics() async throws -> [OperationMetric] { throw APIError.backendUnavailable }
+    func databaseSummary() async throws -> AdminDatabaseSummary { throw DomainError.notReady }
+    func providerHealth() async throws -> [OpenAPI.ProviderHealth] { throw DomainError.notReady }
+    func probeProvider(_ provider: String) async throws -> OpenAPI.ProbeResult { throw DomainError.notReady }
+    func operationMetrics() async throws -> [OperationMetric] { throw DomainError.notReady }
 
-    func databaseStats() async throws -> OpenAPI.DbStats { throw APIError.backendUnavailable }
-    func vacuum(table: String?) async throws -> OpenAPI.DbVacuumResult { throw APIError.backendUnavailable }
-    func tableSchema(_ table: String) async throws -> OpenAPI.DbEditorTableSchema { throw APIError.backendUnavailable }
+    func databaseStats() async throws -> OpenAPI.DbStats { throw DomainError.notReady }
+    func vacuum(table: String?) async throws -> OpenAPI.DbVacuumResult { throw DomainError.notReady }
+    func tableSchema(_ table: String) async throws -> OpenAPI.DbEditorTableSchema { throw DomainError.notReady }
     func tableRows(_ table: String, _ query: TableRowsQuery) async throws -> OpenAPI.DbEditorRows {
-        throw APIError.backendUnavailable
+        throw DomainError.notReady
     }
     func mutateTable(_ table: String, changes: [TableChange], dryRun: Bool) async throws
         -> OpenAPI.DbEditorMutationResult
     {
-        throw APIError.backendUnavailable
+        throw DomainError.notReady
     }
 }

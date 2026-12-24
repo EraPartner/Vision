@@ -42,12 +42,12 @@ public protocol PortfolioImportUploading: Sendable {
 public struct UnavailablePortfolioImportUploads: PortfolioImportUploading {
     public init() {}
     public func probe(file: PortfolioImportFile, config: PortfolioImportConfig) async throws -> PortfolioImportProbe {
-        throw APIError.backendUnavailable
+        throw DomainError.notReady
     }
     public func stage(file: PortfolioImportFile, config: PortfolioImportConfig, adapterName: String) async throws
         -> [PortfolioImportStreamEvents.Step]
     {
-        throw APIError.backendUnavailable
+        throw DomainError.notReady
     }
 }
 
@@ -81,7 +81,7 @@ public struct PortfolioImportClientService: PortfolioImportService {
         onProgress: @escaping @Sendable (ImportProgress) async -> Void
     ) async throws -> PortfolioImportOutcome {
         guard file.data.count <= PortfolioImportFile.maximumBytes else {
-            throw PortfolioImportFailure.unverified("Portfolio statement exceeds the upload limit")
+            throw DomainError.validation("Portfolio statement exceeds the upload limit")
         }
         let steps = try await uploads.stage(file: file, config: config, adapterName: adapterName)
         return try await PortfolioImportStreamEvents.outcome(of: steps, onProgress: onProgress)
@@ -160,7 +160,7 @@ extension APIClient {
                 rows.count + page.items.count <= page.total, !page.items.isEmpty || rows.count == page.total,
                 page.items.allSatisfy(\.isActive),
                 Set((rows + page.items).map(\.id)).count == rows.count + page.items.count
-            else { throw PortfolioImportFailure.unverified("Unverified investment picker source") }
+            else { throw DomainError.defect("Unverified investment picker source") }
             total = page.total
             rows += page.items
         }
@@ -186,7 +186,7 @@ extension APIClient {
         guard !rowIds.isEmpty, Set(rowIds).count == rowIds.count,
             rowIds.allSatisfy({ $0.range(of: "^[1-9][0-9]*$", options: .regularExpression) != nil }),
             createNew || (investmentId?.rawValue ?? 0) > 0
-        else { throw PortfolioImportFailure.unverified("Invalid investment resolution request") }
+        else { throw DomainError.defect("Invalid investment resolution request") }
         var body: TaxValue = .object(["row_ids": .array(rowIds.map(TaxValue.string))])
         if createNew {
             body["create_new"] = .bool(true)
@@ -200,11 +200,11 @@ extension APIClient {
         guard let resolved = result["resolved"]?.importIntValue, resolved == rowIds.count,
             let returned = result["investment_id"]?.importIntValue, returned > 0,
             result["created"]?.boolValue == createNew, createNew || returned == investmentId?.rawValue
-        else { throw PortfolioImportFailure.unverified("Unverified investment resolution response") }
+        else { throw DomainError.defect("Unverified investment resolution response") }
         if createNew {
             _ =
                 try result["investment"]?.decode(PortfolioInvestment.self)
-                ?? { throw PortfolioImportFailure.unverified("Missing created investment") }()
+                ?? { throw DomainError.defect("Missing created investment") }()
         }
     }
     public func importCommit(batchId: PortfolioImportBatchNumericID, accountId: AccountID?) async throws
@@ -217,14 +217,14 @@ extension APIClient {
         )
         guard result.batchId == batchId,
             [result.total, result.imported, result.duplicates, result.errors].allSatisfy({ $0 >= 0 })
-        else { throw PortfolioImportFailure.unverified("Unverified portfolio commit response") }
+        else { throw DomainError.defect("Unverified portfolio commit response") }
         return result
     }
     public func importRollback(batchId: PortfolioImportBatchNumericID) async throws -> Int {
         let result: TaxValue = try await send(
             InsightRequest(OpenAPIOperations.DeletePortfolioImportBatch(id: batchId.pathID), query: []))
         guard let deleted = result["deleted"]?.importIntValue else {
-            throw PortfolioImportFailure.unverified("Unverified portfolio rollback response")
+            throw DomainError.defect("Unverified portfolio rollback response")
         }
         return deleted
     }
@@ -266,14 +266,14 @@ public enum PortfolioImportStreamEvents {
                 await onProgress(progress)
             case .finished(let result, let progress):
                 guard outcome == nil else {
-                    throw PortfolioImportFailure.unverified("Multiple portfolio import terminal events")
+                    throw DomainError.defect("Multiple portfolio import terminal events")
                 }
                 outcome = result
                 await onProgress(progress)
             }
         }
         guard let outcome else {
-            throw PortfolioImportFailure.ambiguous(
+            throw DomainError.defect(
                 "Portfolio import ended without a verified result; refresh retained batches before retrying")
         }
         return outcome

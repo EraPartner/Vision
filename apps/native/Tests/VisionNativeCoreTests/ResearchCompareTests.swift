@@ -34,10 +34,10 @@ struct ResearchCompareTests {
         let presentation = try ResearchComparePresentation(raw: raw, symbols: ["AAPL", "MSFT"])
         #expect(presentation.stats[0].totalReturn == nil && presentation.correlation[0][1] == nil)
         #expect(presentation.rows[0].values["AAPL"] == nil)
-        #expect(throws: APIError.self) { try ResearchComparePresentation(raw: raw, symbols: ["MSFT", "AAPL"]) }
+        #expect(throws: DomainError.self) { try ResearchComparePresentation(raw: raw, symbols: ["MSFT", "AAPL"]) }
         var invalid = raw
         invalid["result"]?["correlation"]?["matrix"] = .array([.array([.number(1)])])
-        #expect(throws: APIError.self) { try ResearchComparePresentation(raw: invalid, symbols: ["AAPL", "MSFT"]) }
+        #expect(throws: DomainError.self) { try ResearchComparePresentation(raw: invalid, symbols: ["AAPL", "MSFT"]) }
     }
     @Test func bothTabsFetchChartAndScorecardOnceAndPreserveRawMetaAndDecimals() async throws {
         let transport = CompareTransport()

@@ -90,10 +90,7 @@ public final class PortfolioTaxWidgetsModel {
             let fields = record.expected.json.objectValue, let exists = fields["exists"]?.boolValue,
             Set(fields.keys) == (exists ? ["exists", "value"] : ["exists"])
         else {
-            throw APIError.contract(
-                APIContractError(
-                    endpoint: "/api/settings/widget_visibility",
-                    issues: ["Invalid setting value or complete concurrency baseline"]))
+            throw DomainError.defect("Invalid setting value or complete concurrency baseline")
         }
     }
 }

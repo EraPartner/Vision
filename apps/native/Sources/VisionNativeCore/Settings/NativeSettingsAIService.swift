@@ -13,7 +13,7 @@ public protocol NativeSettingsAIService: Sendable {
 extension NativeSettingsAIService {
     public func settingsAIInvalidateReads(_ keys: [String]) async {}
     public func settingsAIModelFit(model: String) async throws -> OpenAPI.AiModelFit {
-        throw APIError.backendUnavailable
+        throw DomainError.notReady
     }
 }
 extension APIClient: NativeSettingsAIService {

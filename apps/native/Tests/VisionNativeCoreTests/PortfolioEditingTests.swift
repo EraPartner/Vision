@@ -467,8 +467,8 @@ struct PortfolioEditingModelTests {
         #expect(reloads == 0)
         #expect(model.notice?.kind == .error)
         #expect(model.notice?.key == "portfolio.updateInvestmentFailedTitle")
-        #expect(model.notice?.detail == "apiError.network")
-        #expect(model.error == "apiError.network")
+        #expect(model.notice?.detail == DomainError.notReady.message)
+        #expect(model.error == DomainError.notReady.message)
         #expect(await model.setTicker(id: 71, visible: false) == false)
         #expect(model.notice?.key == "portfolio.updateInvestmentFailedTitle")
     }
@@ -479,7 +479,7 @@ struct PortfolioEditingModelTests {
         model.configure(settings: .init(numberFormat: .us), strings: strings)
         #expect(await model.deleteInvestment(id: 71) == false)
         #expect(model.notice?.key == "portfolio.deleteInvestmentFailedTitle")
-        #expect(model.notice?.detail == "apiError.network")
+        #expect(model.notice?.detail == DomainError.notReady.message)
         #expect(await model.deleteTransaction(id: 9) == false)
         #expect(model.notice?.key == "portfolio.deleteTxnFailedTitle")
         await model.loadOptions()
@@ -496,7 +496,7 @@ struct PortfolioEditingModelTests {
         let model = PortfolioEditingModel(service: service)
         #expect(await model.importExposure(data: Data("{}".utf8)) == false)
         #expect(model.notice == nil)
-        #expect(model.error == "apiError.network")
+        #expect(model.error == DomainError.notReady.message)
     }
     @Test func formSaveFailuresToastTheFailedStepAndKeepTheInlineError() async throws {
         let service = EditingFixtureService()
@@ -510,8 +510,8 @@ struct PortfolioEditingModelTests {
         #expect(await model.saveEditor(strings: strings) == false)
         #expect(model.notice?.kind == .error)
         #expect(model.notice?.key == "portfolio.createInvestmentFailedTitle")
-        #expect(model.notice?.detail == "apiError.network")
-        #expect(model.error == "apiError.network")
+        #expect(model.notice?.detail == DomainError.notReady.message)
+        #expect(model.error == DomainError.notReady.message)
         model.discardDrafts()
         await service.failUpdates()
         let investment = try editingInvestment()
@@ -591,7 +591,7 @@ private actor EditingFixtureService: PortfolioEditingService {
     ) async throws -> PortfolioInvestment {
         if createFails {
             createFails = false
-            throw APIError.backendUnavailable
+            throw DomainError.notReady
         }
         if let firstPurchase { _ = try await portfolioCreateTransaction(investmentId: 71, payload: firstPurchase) }
         createdInvestmentCalls += 1
@@ -599,11 +599,11 @@ private actor EditingFixtureService: PortfolioEditingService {
         return try editingInvestment()
     }
     func portfolioUpdateInvestment(id: InvestmentID, payload: PortfolioEditingPayload) async throws -> PortfolioInvestment {
-        if updateFails { throw APIError.backendUnavailable }
+        if updateFails { throw DomainError.notReady }
         return try editingInvestment()
     }
     func portfolioDeleteInvestment(id: InvestmentID) async throws {
-        if deleteFails { throw APIError.backendUnavailable }
+        if deleteFails { throw DomainError.notReady }
         deletedInvestmentIds.append(id)
     }
     func portfolioCreateTransaction(investmentId: InvestmentID, payload: PortfolioEditingPayload) async throws
@@ -611,7 +611,7 @@ private actor EditingFixtureService: PortfolioEditingService {
     {
         if tradeFails {
             tradeFails = false
-            throw APIError.backendUnavailable
+            throw DomainError.notReady
         }
         createdTradeInvestmentIds.append(investmentId)
         createdTrades.append(payload)
@@ -621,7 +621,7 @@ private actor EditingFixtureService: PortfolioEditingService {
         try editingTransaction()
     }
     func portfolioDeleteTransaction(id: PortfolioTransactionID) async throws {
-        if deleteFails { throw APIError.backendUnavailable }
+        if deleteFails { throw DomainError.notReady }
     }
     func portfolioPriceProviders() async throws -> [PortfolioPriceProvider] { PortfolioPriceProvider.fallback }
     func portfolioEditingTransactions(investmentIds: [InvestmentID]) async throws -> [PortfolioTransaction] {
@@ -635,7 +635,7 @@ private actor EditingFixtureService: PortfolioEditingService {
                 enteredBulk = nil
             }
         }
-        if bulkFails { throw APIError.backendUnavailable }
+        if bulkFails { throw DomainError.notReady }
         return snapshot
     }
     func portfolioEditingAccounts() async throws -> [OpenAPI.Account] {
@@ -645,14 +645,14 @@ private actor EditingFixtureService: PortfolioEditingService {
         retags.append(payload)
         if retagFails {
             retagFails = false
-            throw APIError.backendUnavailable
+            throw DomainError.notReady
         }
         return .init(
             idempotencyKey: "synthetic", transactionIds: [9], previousAssignments: [], selectedCount: 1,
             changedCount: 1, replayed: false)
     }
     func portfolioImportExposure(_ data: Data) async throws -> Int {
-        if exposureFails { throw APIError.backendUnavailable }
+        if exposureFails { throw DomainError.notReady }
         return 0
     }
     func portfolioClassifications() async throws -> OpenAPI.PortfolioExposureClassifications {

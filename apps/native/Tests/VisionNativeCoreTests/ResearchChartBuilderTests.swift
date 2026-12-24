@@ -10,18 +10,18 @@ struct ResearchChartBuilderTests {
         #expect(try ResearchChartBuilderState(raw: original.raw) == original)
         var unknown = original.raw
         unknown["rows"] = .array([])
-        #expect(throws: APIError.self) { try ResearchChartBuilderState(raw: unknown) }
+        #expect(throws: DomainError.self) { try ResearchChartBuilderState(raw: unknown) }
         var duplicate = original
         duplicate.series.append(duplicate.series[0])
-        #expect(throws: APIError.self) { try duplicate.validate() }
+        #expect(throws: DomainError.self) { try duplicate.validate() }
         var dangling = original
         dangling.indicators = [.init(id: "i", type: .sma, period: 1, seriesId: "absent")]
-        #expect(throws: APIError.self) { try dangling.validate() }
+        #expect(throws: DomainError.self) { try dangling.validate() }
         var legal = original
         legal.indicators = [.init(id: "i", type: .sma, period: 1, seriesId: original.series[0].id)]
         #expect(try ResearchChartBuilderState(raw: legal.raw).indicators[0].period == 1)
         legal.indicators[0].period = 501
-        #expect(throws: APIError.self) { try legal.validate() }
+        #expect(throws: DomainError.self) { try legal.validate() }
         for range in ["1d", "5d", "2y", "max"] {
             var state = original
             state.range = range
@@ -44,10 +44,10 @@ struct ResearchChartBuilderTests {
         other.id = "other"
         other.name = "SYNTHETIC"
         duplicate.layouts.append(other)
-        #expect(throws: APIError.self) { try duplicate.validate() }
+        #expect(throws: DomainError.self) { try duplicate.validate() }
         var missing = library
         missing.activeLayoutId = "missing"
-        #expect(throws: APIError.self) { try missing.validate() }
+        #expect(throws: DomainError.self) { try missing.validate() }
         var unknown = library.raw
         unknown["legacy"] = .bool(true)
         #expect(ResearchChartLayoutCodec.load(try APIBody.encode(unknown)) == .empty)
@@ -64,8 +64,8 @@ struct ResearchChartBuilderTests {
         #expect(bytes.count > 250_000)
         #expect(String(decoding: bytes, as: UTF8.self).utf16.count <= 250_000)
         #expect(ResearchChartLayoutCodec.load(bytes).layouts.count == 20)
-        #expect(throws: APIError.self) { try ResearchChartLayoutCodec.save(library) }
-        #expect(throws: APIError.self) { try ResearchChartLayoutCodec.encodeShared(state) }
+        #expect(throws: DomainError.self) { try ResearchChartLayoutCodec.save(library) }
+        #expect(throws: DomainError.self) { try ResearchChartLayoutCodec.encodeShared(state) }
         #expect(!String(decoding: bytes, as: UTF8.self).contains("\"points\""))
         #expect(!String(decoding: bytes, as: UTF8.self).contains("\"rows\""))
     }
@@ -577,7 +577,7 @@ private final class ChartTestClock: @unchecked Sendable {
             readWaiter = nil
             await withCheckedContinuation { readGate = $0 }
         }
-        if readFails { throw APIError.backendUnavailable }
+        if readFails { throw DomainError.notReady }
         return snapshot
     }
     func write(_ data: Data) async -> Bool {

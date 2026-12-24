@@ -189,8 +189,8 @@ public struct TransactionsView: View {
     }
 
     /// `PageError`: `txPage.error` with the reason, and Retry.
-    private func errorState(_ error: APIError) -> some View {
-        let message = strings.t(.txPageError, ["msg": APIErrorMessage.text(error, strings: strings)])
+    private func errorState(_ error: DomainError) -> some View {
+        let message = strings.t(.txPageError, ["msg": error.localizedDescription])
         return VStack(spacing: 10) {
             Image(systemName: "exclamationmark.triangle")
                 .font(.title)

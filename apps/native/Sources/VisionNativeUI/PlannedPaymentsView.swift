@@ -285,8 +285,8 @@ public struct PlannedPaymentsView: View {
     }
 
     /// `PageError`: `common.error`, the message and Retry.
-    private func errorState(_ error: APIError) -> some View {
-        let message = APIErrorMessage.text(error, strings: strings)
+    private func errorState(_ error: DomainError) -> some View {
+        let message = error.localizedDescription
         return VStack(spacing: 10) {
             Image(systemName: "exclamationmark.triangle")
                 .font(.title)

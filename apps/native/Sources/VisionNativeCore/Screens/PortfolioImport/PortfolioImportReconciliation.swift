@@ -65,7 +65,7 @@ public struct PortfolioImportReconciliationScope: Equatable, Sendable {
                 $0.batchId.rawValue > 0 && $0.rowId.rawValue > 0 && Decimal($0.batchId.rawValue) <= safe
                     && Decimal($0.rowId.rawValue) <= safe && batchIds.contains($0.batchId)
             })
-        else { throw APIError.invalidRequest("Invalid selected statements, statement policies or row choices") }
+        else { throw DomainError.defect("Invalid selected statements, statement policies or row choices") }
         let policies = sortedBatchPolicies.map {
             OpenAPI.PortfolioImportReconciliationRequest.BatchPoliciesItem(
                 batchId: $0.batchId, adoptPolicy: .init(rawValue: $0.adoptPolicy.rawValue))
@@ -248,9 +248,8 @@ public struct PortfolioImportReconciliationResult: Decodable, Equatable, Sendabl
 /// These checks verify the server's evidence and scope; they do not derive financial facts.
 private enum ImportProof {
     static let safeInteger = Decimal(9_007_199_254_740_991)
-    static func failure() -> APIError {
-        .contract(
-            .init(endpoint: "/api/portfolio/import/reconciliation", issues: ["Unverified portfolio import response"]))
+    static func failure() -> DomainError {
+        .defect("Unverified portfolio import response")
     }
     static func require(_ value: @autoclosure () throws -> Bool) throws { if try !value() { throw failure() } }
     static func object(_ value: TaxValue) throws { try require(value.objectValue != nil) }

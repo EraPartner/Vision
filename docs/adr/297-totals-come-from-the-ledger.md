@@ -1,5 +1,5 @@
 ---
-title: "ADR-288: Totals come from the ledger"
+title: "ADR-297: Totals come from the ledger"
 type: adr
 status: accepted
 date: 2026-12-23
@@ -8,7 +8,7 @@ description: The Swift backend neither fills nor reads the two summary tables th
 related_code: ["apps/native/Sources/VisionBackend/Areas/AggregationMonthly.swift", "apps/native/Sources/VisionBackend/Database/WrittenData.swift", "apps/native/Sources/VisionBackend/Database/BackendDatabase.swift", "apps/native/Sources/VisionBackend/Areas/TransferReconciliation.swift", "apps/native/Sources/VisionBackend/Startup/WarmupTasks.swift", "apps/native/Sources/VisionBackend/Startup/BackgroundWork.swift"]
 ---
 
-# ADR-288 · Totals come from the ledger
+# ADR-297 · Totals come from the ledger
 
 ## Status
 

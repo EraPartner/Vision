@@ -218,14 +218,14 @@ struct NativeNetWorthPrintTests {
     @Test func captureRejectsMissingOrWrongCurrencyDataWithoutStartingAQuery() async throws {
         let service = NetWorthFake()
         let model = NetWorthModel(service: service)
-        #expect(throws: APIError.self) {
+        #expect(throws: DomainError.self) {
             try NativeNetWorthPrintSnapshot.capture(model: model, settings: .defaults, strings: strings, theme: theme)
         }
         #expect(await service.calls.isEmpty)
         await model.load(currency: "EUR", pageSize: 2, route: DestinationURL.Link(raw: "/portfolio/net-worth")!)
         let calls = await service.calls.count
         let usd = NativeAppSettings(defaultCurrency: "USD")
-        #expect(throws: APIError.self) {
+        #expect(throws: DomainError.self) {
             try NativeNetWorthPrintSnapshot.capture(model: model, settings: usd, strings: strings, theme: theme)
         }
         #expect(await service.calls.count == calls)
@@ -306,7 +306,7 @@ private actor NetWorthFake: NetWorthService {
     }
     func netWorthByAccount(currency: CurrencyCode) async throws -> OpenAPI.NetWorthByAccountResponse {
         byAccountCurrencies.append(currency)
-        if failingBreakdown { throw APIError.network("synthetic breakdown failure") }
+        if failingBreakdown { throw DomainError.unavailable("synthetic breakdown failure") }
         return .init(
             currency: currency,
             rows: [

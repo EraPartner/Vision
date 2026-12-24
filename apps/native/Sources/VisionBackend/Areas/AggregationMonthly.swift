@@ -75,7 +75,7 @@ extension AggregationsArea {
     /// `getMonthlyFinancialSummary` and its route: the month series from the ledger, with canonical
     /// exclusions and per-date conversion. The TypeScript read its last six months from a
     /// materialized view that was up to ten seconds old; here it is never older than the ledger
-    /// (ADR-288).
+    /// (ADR-297).
     static func monthlySummary(_ session: BackendSession, request: InProcessRequest) throws -> HandlerResult {
         var issues: [String] = []
         let target = targetCurrency(request)

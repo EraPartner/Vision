@@ -54,7 +54,7 @@ public struct ImportReviewView: View {
         ) {
             VisionDialogAction(strings.t(.commonCancel), role: .cancel) { model.cancelDiscard() }
             VisionDialogAction(strings.t(.importReviewDiscardConfirm), role: .destructive) {
-                Task { await model.confirmDiscard(strings: strings) }
+                Task { await model.confirmDiscard() }
             }
         }
     }
@@ -83,8 +83,8 @@ public struct ImportReviewView: View {
     }
 
     /// `PageError`: `common.error`, the message and Retry.
-    private func errorState(_ error: APIError) -> some View {
-        let message = APIErrorMessage.text(error, strings: strings)
+    private func errorState(_ error: DomainError) -> some View {
+        let message = error.localizedDescription
         return VStack(spacing: 10) {
             Image(systemName: "exclamationmark.triangle")
                 .font(.title)
@@ -425,7 +425,7 @@ struct ImportReviewGroupView: View {
                     accessibilityName: strings.t(.importReviewRecipientPickerLabel, ["name": heading]),
                     disabled: state.recipientSaving, strings: strings
                 ) { id, name in
-                    Task { await model.setRecipient(id, name: name, for: group, strings: strings) }
+                    Task { await model.setRecipient(id, name: name, for: group) }
                 }
                 .frame(maxWidth: 200)
             }
@@ -459,7 +459,7 @@ struct ImportReviewGroupView: View {
                     disabled: model.isBusy || state.categorySaving || state.recipientId == nil, strings: strings
                 ) { id in
                     let label = model.pickers.categoryLabel(id)
-                    Task { await model.setCategory(id, label: label, for: group, strings: strings) }
+                    Task { await model.setCategory(id, label: label, for: group) }
                 }
                 .frame(width: 260)
                 .accessibilityLabel(strings.t(.importReviewCategory))

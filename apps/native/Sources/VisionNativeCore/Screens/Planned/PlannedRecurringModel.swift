@@ -168,7 +168,7 @@ public final class PlannedRecurringModel {
             dismissed = Set(merged)
             store.save(merged)
         } catch {
-            if case .client(let failure) = APIError.wrapping(error), failure.status == 404 {
+            if case .notFound = error as? DomainError {
                 baseline = .object(["exists": .bool(false)])
             }
             dismissed = Set(local)

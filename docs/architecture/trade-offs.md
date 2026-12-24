@@ -71,7 +71,7 @@ runtime fork and restore enforceable foreign keys. See
 
 ## 4. Materialized Views vs. Real-Time Aggregation
 
-**Decision:** Materialized views for dashboard aggregations, refreshed on data changes. Since [[docs/adr/263-sqlite-replaces-postgresql|ADR-263]] they are SQLite summary tables that the TypeScript backend refills. The Swift app reads the ledger instead ([[docs/adr/288-totals-come-from-the-ledger|ADR-288]]).
+**Decision:** Materialized views for dashboard aggregations, refreshed on data changes. Since [[docs/adr/263-sqlite-replaces-postgresql|ADR-263]] they are SQLite summary tables that the TypeScript backend refills. The Swift app reads the ledger instead ([[docs/adr/297-totals-come-from-the-ledger|ADR-297]]).
 
 | Aspect           | Materialized Views (Chosen)         | Real-Time Queries                  | Redis Cache            |
 | ---------------- | ----------------------------------- | ---------------------------------- | ---------------------- |

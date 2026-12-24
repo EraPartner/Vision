@@ -275,7 +275,7 @@ struct ImportCustomSetup: View {
                 .foregroundStyle(theme.secondaryLabel)
             HStack(spacing: 8) {
                 Button(strings.t(model.isSaved ? "importPage.customParser.saveChanges" : "importPage.customParser.save")) {
-                    Task { await model.saveParser(strings: strings) }
+                    Task { await model.saveParser() }
                 }
                 .buttonStyle(.vision(.default, size: .sm))
                 .disabled(!model.canSaveParser)
@@ -526,7 +526,7 @@ struct ImportHistoryCard: View {
                         .foregroundStyle(theme.secondaryLabel)
                     Spacer()
                     Button {
-                        Task { await model.refreshHistory(strings: strings) }
+                        Task { await model.refreshHistory() }
                     } label: {
                         Image(systemName: "arrow.clockwise")
                             .symbolEffect(.rotate, isActive: model.isHistoryFetching)
@@ -569,11 +569,11 @@ struct ImportHistoryCard: View {
                     .foregroundStyle(theme.secondaryLabel)
                     Spacer()
                     Button(strings.t(.commonPrevious)) {
-                        Task { await model.showPreviousPage(strings: strings) }
+                        Task { await model.showPreviousPage() }
                     }
                     .disabled(!model.canShowPreviousPage)
                     Button(strings.t(.commonNext)) {
-                        Task { await model.showNextPage(strings: strings) }
+                        Task { await model.showNextPage() }
                     }
                     .disabled(!model.canShowNextPage)
                 }

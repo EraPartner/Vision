@@ -476,20 +476,21 @@ public final class AnalysisModel {
         let value = try JSONDecoder().decode(
             TaxValue.self, from: Data((text.isEmpty ? shape == "array" ? "[]" : "{}" : text).utf8))
         guard shape == "array" ? value.arrayValue != nil : value.objectValue != nil else {
-            throw APIError.invalidRequest("Invalid analysis input JSON")
+            throw DomainError.defect("Invalid analysis input JSON")
         }
         return value
     }
     private func sqlParameterValues() throws -> TaxValue {
-        let value = try parse(sqlValues, shape: "array")
-        guard
-            (value.arrayValue ?? []).allSatisfy({
+        let text = sqlValues.isEmpty ? "[]" : sqlValues
+        guard let value = try? JSONDecoder().decode(TaxValue.self, from: Data(text.utf8)),
+            let items = value.arrayValue,
+            items.allSatisfy({
                 switch $0 {
                 case .array, .object: false
                 default: true
                 }
             })
-        else { throw APIError.invalidRequest("analysis.sqlParametersInvalid") }
+        else { throw DomainError.validation("analysis.sqlParametersInvalid") }
         return value
     }
     public func executionInput(requestId: String, offset: Int = 0) throws -> TaxValue {  // lint:allow raw-id client-generated correlation token for an in-flight request, not a stored entity
@@ -763,7 +764,7 @@ public final class AnalysisModel {
     }
     public func saveInput() throws -> TaxValue {
         guard !name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
-            throw APIError.invalidRequest("analysis.nameRequired")
+            throw DomainError.validation("analysis.nameRequired")
         }
         let query: TaxValue
         if mode == .visual {
@@ -927,10 +928,9 @@ public final class AnalysisModel {
         proposalPreview = nil
         defer { if generation == proposalRevision { isProposalLoading = false } }
         do {
-            let proposal = try JSONDecoder().decode(AnalysisEditProposal.self, from: Data(text.utf8))
-            guard proposal.savedAnalysisId == selected.id, proposal.baseVersion == selected.version else {
-                throw APIError.invalidRequest("analysis.proposalInvalid")
-            }
+            guard let proposal = try? JSONDecoder().decode(AnalysisEditProposal.self, from: Data(text.utf8)),
+                proposal.savedAnalysisId == selected.id, proposal.baseVersion == selected.version
+            else { throw DomainError.validation("analysis.proposalInvalid") }
             let value = try await service.analysisPreviewProposal(proposal)
             guard generation == proposalRevision, epoch == selectedEpoch, text == proposalJson else { return }
             guard value.baseVersion == selected.version, value.proposal == proposal else {
@@ -1068,7 +1068,7 @@ public final class AnalysisModel {
             ])
             raw["formulas"] = try parse(resultInputs.formulasJson, shape: "array")
             let file = try await service.analysisExport(result: result, context: raw, format: format)
-            guard let saveExport else { throw APIError.invalidRequest("Analysis export destination unavailable") }
+            guard let saveExport else { throw DomainError.defect("Analysis export destination unavailable") }
             _ = try await saveExport(file.data, file.filename)
         } catch { interchangeError = error.localizedDescription }
     }

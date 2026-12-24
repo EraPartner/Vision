@@ -36,7 +36,7 @@ import Foundation
         let dashboard = TaxDashboardModel(service: NativeTaxPrintDashboard(data: snapshot.dashboard))
         await dashboard.load(year: snapshot.year, currency: snapshot.dashboard.currency)
         guard dashboard.data?.year == snapshot.year, dashboard.error == nil else {
-            throw APIError.invalidRequest("Frozen Tax print data unavailable")
+            throw DomainError.defect("Frozen Tax print data unavailable")
         }
         let deductions = TaxDeductionsModel(service: NativeTaxPrintDeductions(snapshot: snapshot))
         if let data = snapshot.deductionData {
@@ -60,8 +60,8 @@ private struct NativeTaxPrintDashboard: TaxDashboardService {
 private struct NativeTaxPrintDeductions: TaxDeductionsService {
     let snapshot: NativeTaxPrintSnapshot
     func deductionCandidates(year: Int) async throws -> TaxDeductionCandidates {
-        if let error = snapshot.deductionError { throw APIError.network(error) }
-        guard let data = snapshot.deductionData else { throw APIError.backendUnavailable }
+        if let error = snapshot.deductionError { throw DomainError.unavailable(error) }
+        guard let data = snapshot.deductionData else { throw DomainError.notReady }
         return TaxDeductionCandidates(
             year: data.year, from: data.from, to: data.to, currency: data.currency,
             byDeductionType: snapshot.deductionGroups)

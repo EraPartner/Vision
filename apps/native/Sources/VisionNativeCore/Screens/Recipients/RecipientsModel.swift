@@ -74,7 +74,7 @@ public final class RecipientsModel {
     /// The loaded payees; `nil` until the first page.
     public private(set) var rows: [OpenAPI.Recipient]? { didSet { shownRowsCache = nil } }
     public private(set) var total = 0
-    public private(set) var error: APIError?
+    public private(set) var error: DomainError?
     public private(set) var isFetchingMore = false
     /// `recipientsPage.loadMoreFailed` with Retry.
     public private(set) var loadMoreFailed = false
@@ -338,7 +338,7 @@ public final class RecipientsModel {
         } catch is CancellationError {
             return false
         } catch {
-            if tableKey == key || !visible { self.error = APIError.wrapping(error) }
+            if tableKey == key || !visible { self.error = DomainError.wrapping(error) }
             return false
         }
     }
@@ -439,7 +439,7 @@ public final class RecipientsModel {
         do {
             try await service.updatePayee(id: id, patch: patch)
         } catch {
-            post(.error, "recipients.updateFailedTitle", detail: errorText(error))
+            post(.error, "recipients.updateFailedTitle", detail: error.localizedDescription)
             return
         }
         post(.success, "recipients.updated")
@@ -477,7 +477,7 @@ public final class RecipientsModel {
         do {
             try await service.unmergePayee(id: payee.id)
         } catch {
-            post(.error, "recipients.unmergeFailedTitle", detail: errorText(error))
+            post(.error, "recipients.unmergeFailedTitle", detail: error.localizedDescription)
             return
         }
         post(.success, "recipients.unmerged")
@@ -514,7 +514,7 @@ public final class RecipientsModel {
         do {
             try await service.deletePayee(id: payee.id)
         } catch {
-            post(.error, "recipients.deleteFailedTitle", detail: errorText(error))
+            post(.error, "recipients.deleteFailedTitle", detail: error.localizedDescription)
             return
         }
         post(.success, "recipients.deleted")
@@ -549,7 +549,7 @@ public final class RecipientsModel {
             created = try await service.createPayee(name: name, notes: notes.isEmpty ? nil : notes)
         } catch {
             add?.isSaving = false
-            post(.error, "recipients.createFailedTitle", detail: errorText(error))
+            post(.error, "recipients.createFailedTitle", detail: error.localizedDescription)
             return
         }
         if created {
@@ -732,7 +732,7 @@ public final class RecipientsModel {
     }
 
     func mergeFailed(_ error: any Error) {
-        post(.error, "recipients.mergeFailedTitle", detail: errorText(error))
+        post(.error, "recipients.mergeFailedTitle", detail: error.localizedDescription)
     }
 
     // MARK: Notices
@@ -819,9 +819,6 @@ public final class RecipientsModel {
         notice = notices.make(kind, key, variables, detail: detail)
     }
 
-    func errorText(_ error: any Error) -> String {
-        APIErrorMessage.text(APIError.wrapping(error), strings: strings)
-    }
 }
 
 /// The first page's inputs.

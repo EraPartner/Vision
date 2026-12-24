@@ -427,9 +427,7 @@ public final class RebalanceModel {
     private func decodePlans(_ value: JSONValue) throws -> [RebalancePlan] {
         guard value.arrayValue != nil else { return [] }
         do { return try JSONDecoder().decode([RebalancePlan].self, from: APIBody.encode(value)) } catch {
-            throw APIError.contract(
-                APIContractError(endpoint: "/api/settings/rebalance_plans", issues: ["value: invalid saved plan array"])
-            )
+            throw DomainError.defect("value: invalid saved plan array")
         }
     }
 }

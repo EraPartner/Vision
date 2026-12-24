@@ -589,8 +589,8 @@ public struct ResearchMappingAuditData: Codable, Equatable, Sendable {
 }
 
 public enum ResearchDecode {
-    public static func failure(_ message: String) -> APIError {
-        .contract(.init(endpoint: "research", issues: [message]))
+    public static func failure(_ message: String) -> DomainError {
+        .defect(message)
     }
     static func requireObject(_ value: TaxValue) throws {
         guard value.objectValue != nil else { throw failure("Expected research object") }

@@ -16,7 +16,7 @@ public actor BackendDatabase: InProcessDatabaseHolder {
     private nonisolated let queue = DatabaseQueue()
     public nonisolated var unownedExecutor: UnownedSerialExecutor { queue.asUnownedSerialExecutor() }
 
-    /// What this connection's writes changed, for the screens (ADR-287).
+    /// What this connection's writes changed, for the screens (ADR-296).
     public nonisolated let changes = DataChanges()
 
     private var path: String?
@@ -108,8 +108,7 @@ public actor BackendDatabase: InProcessDatabaseHolder {
     /// The zone business dates are computed in.
     public var timeZoneIdentifier: String { time.timeZone.identifier }
 
-    /// Runs `body` on the connection. Throws `APIError.backendUnavailable` while suspended,
-    /// as a request to the stopped Bun backend fails.
+    /// Runs `body` on the connection. Throws `DomainError.notReady` while suspended.
     @discardableResult
     public func run<T: Sendable>(_ body: @Sendable (BackendSession) throws -> T) throws -> T {
         let session = try openSession()
@@ -138,7 +137,7 @@ public actor BackendDatabase: InProcessDatabaseHolder {
 
     private func openSession() throws -> BackendSession {
         if let pinned = DatabaseEpoch.pinned, !pinned.allows(epoch) { throw CancellationError() }
-        guard !suspended, let path else { throw APIError.backendUnavailable }
+        guard !suspended, let path else { throw DomainError.notReady }
         if let session { return session }
         let clock = SQLConnectionClock(wall: wall)
         let connection = try VisionDatabase.open(path: path, role: .writer, time: time, clock: clock)

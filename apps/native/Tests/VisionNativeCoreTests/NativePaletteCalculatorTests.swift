@@ -140,7 +140,7 @@ private actor PaletteRatesLoads {
     var fail = false
     func next() throws -> Decimal {
         count += 1
-        if fail { throw APIError.network("offline") }
+        if fail { throw DomainError.unavailable("offline") }
         return Decimal(count)
     }
     func failing(_ value: Bool) { fail = value }

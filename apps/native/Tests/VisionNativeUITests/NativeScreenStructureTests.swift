@@ -36,7 +36,7 @@ actor StaticImportService: ImportService {
         "Datum;Naam;Bedrag;Omschrijving\n2026-10-01;Bakkerij;-4,50;Brood\n2026-10-02;Werkgever;2500,00;Loon\n".utf8)
 
     func supportedAdapters() async throws -> [ImportAdapter] {
-        if failing { throw APIError.network("offline") }
+        if failing { throw DomainError.unavailable("offline") }
         return [ImportAdapter(key: "kbc", name: "KBC"), ImportAdapter(key: "belfius", name: "Belfius")]
     }
 
@@ -61,12 +61,12 @@ actor StaticImportService: ImportService {
     }
 
     func importCustom(file: ImportFile, bankName: String, config: CSVParserConfig) async throws -> ImportOutcome {
-        if failing { throw APIError.network("offline") }
+        if failing { throw DomainError.unavailable("offline") }
         return .completed(ImportCompletion(total: 2, imported: 2, duplicates: 0, errors: 0))
     }
 
     func importBatches(limit: Int, offset: Int) async throws -> ImportBatchPage {
-        if failing { throw APIError.network("offline") }
+        if failing { throw DomainError.unavailable("offline") }
         return ImportBatchPage(total: batches.count + 20, limit: limit, offset: offset, items: batches)
     }
 
@@ -75,14 +75,14 @@ actor StaticImportService: ImportService {
 
 extension StaticImportService: ImportExportService {
     func exportTransactions(_ format: ExportFormat, filters: ExportFilters) async throws -> Data {
-        if failing { throw APIError.network("offline") }
+        if failing { throw DomainError.unavailable("offline") }
         return Data("Date,Amount\n".utf8)
     }
 
     func bankAccountLabels() async throws -> [String] { ["BE00 1234 5678 9012", "Spaarrekening"] }
 
     func importRecipientsCSV(file: ImportFile, separator: String, encoding: String) async throws -> SimpleImportResult {
-        if failing { throw APIError.network("offline") }
+        if failing { throw DomainError.unavailable("offline") }
         return SimpleImportResult(totalProcessed: 12, imported: 10, skipped: 1, errors: 1)
     }
 
@@ -124,7 +124,7 @@ extension StaticImportService: ImportReviewService {
         totals: ["exact": 1, "fuzzy": 1, "pattern": 1, "new": 0, "unresolved": 1])
 
     func importPreview(batchId: ImportBatchID) async throws -> ImportPreview {
-        if failing { throw APIError.client(APIClientError(status: 404, code: .notFound, message: "Batch not found")) }
+        if failing { throw DomainError.notFound("Batch not found") }
         return Self.preview
     }
 
@@ -167,7 +167,7 @@ actor StaticAdminService: AdminService {
         updatedAt: nil)
 
     private func check() throws {
-        if failing { throw APIError.client(APIClientError(status: 401, code: .unauthorized, message: "Unauthorized")) }
+        if failing { throw DomainError.unavailable("Unauthorized") }
     }
 
     func databaseSummary() async throws -> AdminDatabaseSummary {
@@ -275,12 +275,12 @@ actor StaticPlannedService: PlannedPaymentsService {
     }
 
     func plannedPayments(includePaused: Bool) async throws -> [OpenAPI.PlannedTransaction] {
-        if failing { throw APIError.network("The network connection was lost.") }
+        if failing { throw DomainError.unavailable("The network connection was lost.") }
         return includePaused ? rows : rows.filter { row in row.isActive }
     }
 
     func setPlannedPaymentActive(id: PlannedTransactionID, isActive: Bool) async throws -> OpenAPI.PlannedTransaction {
-        guard let row = rows.first(where: { candidate in candidate.id == id }) else { throw APIError.network("missing") }
+        guard let row = rows.first(where: { candidate in candidate.id == id }) else { throw DomainError.unavailable("missing") }
         return OpenAPI.PlannedTransaction(
             id: row.id, plannedDate: row.plannedDate, recipientName: row.recipientName, memo: row.memo,
             amount: row.amount, currency: row.currency, categoryName: row.categoryName, url: row.url,
@@ -351,14 +351,14 @@ extension StaticPlannedService: PlannedEditingService {
     }
 
     func updatePlannedPayment(id: PlannedTransactionID, patch: PlannedPaymentPatch) async throws -> OpenAPI.PlannedTransaction {
-        guard let row = rows.first(where: { candidate in candidate.id == id }) else { throw APIError.network("missing") }
+        guard let row = rows.first(where: { candidate in candidate.id == id }) else { throw DomainError.unavailable("missing") }
         return row
     }
 
     func executePlannedPayment(id: PlannedTransactionID, transactionId: TransactionID, executionDate: String?) async throws
         -> OpenAPI.PlannedTransaction
     {
-        guard let row = rows.first(where: { candidate in candidate.id == id }) else { throw APIError.network("missing") }
+        guard let row = rows.first(where: { candidate in candidate.id == id }) else { throw DomainError.unavailable("missing") }
         return row
     }
 
@@ -400,7 +400,7 @@ extension StaticPlannedService: PlannedEditingService {
     }
 
     func setting(key: SettingKey) async throws -> OpenAPI.Setting {
-        throw APIError.client(APIClientError(status: 404, code: .notFound, message: "Setting not found"))
+        throw DomainError.notFound("Setting not found")
     }
 
     func saveSetting(key: SettingKey, value: JSONValue, expected: JSONValue) async throws -> OpenAPI.Setting {
@@ -474,7 +474,7 @@ actor StaticTransactionsService: TransactionsService, TransactionAttachmentsServ
     ]
 
     func transactionPage(_ query: TransactionListQuery, offset: Int) async throws -> TransactionPage {
-        if failing { throw APIError.network("The network connection was lost.") }
+        if failing { throw DomainError.unavailable("The network connection was lost.") }
         let shown = query.includeExcluded ? rows : rows.filter { row in row.isActive != false }
         return TransactionPage(items: offset == 0 ? shown : [], total: shown.count)
     }
@@ -482,12 +482,12 @@ actor StaticTransactionsService: TransactionsService, TransactionAttachmentsServ
     func uncategorisedCount(recipientId: RecipientID?) async throws -> Int { 2 }
 
     func updateTransaction(id: TransactionID, patch: TransactionPatch) async throws -> OpenAPI.Transaction {
-        guard let row = rows.first(where: { candidate in candidate.id == id }) else { throw APIError.network("missing") }
+        guard let row = rows.first(where: { candidate in candidate.id == id }) else { throw DomainError.unavailable("missing") }
         return row
     }
 
     func createTransaction(_ body: OpenAPI.TransactionCreate) async throws -> OpenAPI.Transaction {
-        throw APIError.network("unsupported")
+        throw DomainError.unavailable("unsupported")
     }
 
     func deleteTransaction(id: TransactionID) async throws {}
@@ -519,7 +519,7 @@ actor StaticTransactionsService: TransactionsService, TransactionAttachmentsServ
     }
 
     func setting(key: SettingKey) async throws -> OpenAPI.Setting {
-        throw APIError.client(APIClientError(status: 404, code: .notFound, message: "Setting not found"))
+        throw DomainError.notFound("Setting not found")
     }
 
     func saveSetting(key: SettingKey, value: JSONValue, expected: JSONValue) async throws -> OpenAPI.Setting {
@@ -615,7 +615,7 @@ actor StaticSplitsService: TransactionBulkService, SplitsService {
     }
 
     func owedSummary(currency: CurrencyCode) async throws -> OwedSummaryPage {
-        if failing { throw APIError.network("The network connection was lost.") }
+        if failing { throw DomainError.unavailable("The network connection was lost.") }
         let totals = OpenAPI.OwedTotals(
             currency: currency, remaining: owedSplits.reduce(Decimal(0)) { sum, split in sum + split.remaining },
             unconvertedCount: 0, unconvertedCurrencies: [])
@@ -689,7 +689,7 @@ actor StaticAccountsService: AccountsService {
     ]
 
     func accounts(active: String) async throws -> [OpenAPI.Account] {
-        if failing { throw APIError.network("offline") }
+        if failing { throw DomainError.unavailable("offline") }
         return active == "true" ? rows.filter(\.isActive) : rows
     }
 
@@ -888,7 +888,7 @@ actor StaticAccountsService: AccountsService {
         #expect(model.hasPending)
         #expect(layOut(TableDataEditorView(model: model, shell: shell).environment(\.visionTheme, theme)).fittingSize.height > 0)
         // The Review pending changes sheet, with the delete warning.
-        await model.preview(strings: shell.strings)
+        await model.preview()
         #expect(model.isReviewPresented)
         #expect(model.previewStatements.count == 3)
         #expect(layOut(ReviewChangesSheet(model: model, strings: shell.strings).environment(\.visionTheme, theme)).fittingSize.height > 0)
@@ -1009,7 +1009,7 @@ actor StaticAccountsService: AccountsService {
         model.openEditor(for: nil, settings: shell.settings)
         let form = try #require(model.editor)
         #expect(layOut(PlannedPaymentFormSheet(model: model, form: form, shell: shell).environment(\.visionTheme, theme)).fittingSize.height > 0)
-        await model.saveEditor(strings: shell.strings)
+        await model.saveEditor()
         #expect(form.errorsRevealed)
         #expect(form.focusField == .name)
         #expect(layOut(PlannedPaymentFormSheet(model: model, form: form, shell: shell).environment(\.visionTheme, theme)).fittingSize.height > 0)
@@ -1314,7 +1314,7 @@ actor StaticAccountsService: AccountsService {
         #expect(model.isHistoryLoading)
         #expect(layOutImports(shell).fittingSize.width > 0)
         // Idle with the adapters, the saved parser and a history page.
-        await model.appear(strings: shell.strings)
+        await model.appear()
         #expect(model.adapters?.count == 2)
         #expect(model.historyBatches.count == 2)
         #expect(model.historyTotalPages == 3)
@@ -1355,7 +1355,7 @@ actor StaticAccountsService: AccountsService {
         model.config.recipientColumn = "Naam"
         model.config.amountColumn = "Bedrag"
         model.config.separator = ";"
-        await model.startImport(strings: shell.strings)
+        await model.startImport()
         #expect(model.progress?.phase == .complete)
         #expect(layOutImports(shell).fittingSize.height > 0)
         model.showCommitReceipt(try #require(ImportCommitReceipt(imported: 37, duplicates: 2, errors: 1, dateFrom: "2026-10-01", dateTo: "2026-10-09")))
@@ -1369,11 +1369,11 @@ actor StaticAccountsService: AccountsService {
     {
         let shell = makeShell(language: language, appearance: appearance, imports: StaticImportService(hangs: true))
         let model = shell.imports
-        await model.appear(strings: shell.strings)
+        await model.appear()
         model.chooseFile(ImportFile(name: "afschrift.csv", data: StaticImportService.csv, mimeType: "text/csv"))
         model.selectSource(.adapter("kbc"))
         // Importing: the progress panel with its counts, and Cancel.
-        let running = Task { await model.startImport(strings: shell.strings) }
+        let running = Task { await model.startImport() }
         while model.progress?.phase != .importing { await Task.yield() }
         #expect(model.isImporting)
         #expect(model.progress?.showsCounts == true)
@@ -1385,13 +1385,13 @@ actor StaticAccountsService: AccountsService {
         #expect(layOutImports(shell).fittingSize.height > 0)
         // An empty history.
         let empty = makeShell(language: language, appearance: appearance, imports: StaticImportService(batches: []))
-        await empty.imports.appear(strings: empty.strings)
+        await empty.imports.appear()
         #expect(empty.imports.historyBatches.isEmpty)
         #expect(!empty.imports.isHistoryLoading)
         #expect(layOutImports(empty).fittingSize.height > 0)
         // Failing lists and a failed import: the error notice and panel, unreadable columns.
         let failing = makeShell(language: language, appearance: appearance, imports: StaticImportService(failing: true))
-        await failing.imports.appear(strings: failing.strings)
+        await failing.imports.appear()
         #expect(failing.imports.historyError != nil)
         #expect(failing.imports.adaptersFailed)
         #expect(layOutImports(failing).fittingSize.height > 0)
@@ -1402,7 +1402,7 @@ actor StaticAccountsService: AccountsService {
         failing.imports.config.amountColumn = "Bedrag"
         failing.imports.config.encoding = "utf-16"
         #expect(failing.imports.headersPanel == .unreadable)
-        await failing.imports.startImport(strings: failing.strings)
+        await failing.imports.startImport()
         #expect(failing.imports.progress?.phase == .error)
         #expect(failing.imports.notice?.key == "importPage.toast.serverError")
         #expect(layOutImports(failing).fittingSize.height > 0)
@@ -1416,7 +1416,7 @@ actor StaticAccountsService: AccountsService {
         let shell = makeShell(language: language, appearance: appearance)
         let model = shell.imports
         shell.show("/import")
-        await model.appear(strings: shell.strings)
+        await model.appear()
         // The export card with its filters open and some picked, then exporting.
         await model.export.toggleFilters()
         #expect(model.export.showsFilters)
@@ -1433,7 +1433,7 @@ actor StaticAccountsService: AccountsService {
         #expect(layOutImports(shell).fittingSize.height > 0)
         // The hosting view's `onDisappear` may have reset the card: choose the file again.
         model.recipientsCSV.chooseFile(ImportFile(name: "begunstigden.csv", data: StaticImportService.csv, mimeType: "text/csv"))
-        await model.recipientsCSV.startImport(strings: shell.strings)
+        await model.recipientsCSV.startImport()
         #expect(model.recipientsCSV.result?.imported == 10)
         model.categoriesCSV.chooseFile(ImportFile(name: "categorieen.csv", data: StaticImportService.csv, mimeType: "text/csv"))
         #expect(layOutImports(shell).fittingSize.height > 0)

@@ -1459,8 +1459,8 @@ enum PortfolioImportUploadsArea {
     }
 
     /// One event of a staged portfolio run, in order: the phase-banded progress, then the
-    /// one terminal result. The in-process uploads read these values; `wireFrame` is the
-    /// stream route's SSE codec, which the corpus records.
+    /// one terminal result. `wireFrame` is the stream route's SSE codec, which the corpus records;
+    /// the import screen's service calls `run`.
     enum StreamEvent: Sendable {
         case progress(PipelineProgress, percent: Int)
         case finished(PipelineResult)
@@ -1495,19 +1495,26 @@ enum PortfolioImportUploadsArea {
     }
 
     /// The staged run over the form's text fields: the setup, the brokerage guards and the
-    /// format check answer as failures before anything runs; then the pipeline's progress
-    /// and its terminal result.
-    static func streamEvents(_ session: BackendSession, file: UploadedFile, fields: WireObject) throws -> [StreamEvent] {
+    /// format check answer as failures before anything runs; then the pipeline, which reports
+    /// its progress as it goes.
+    static func run(
+        _ session: BackendSession, file: UploadedFile, fields: WireObject,
+        onProgress: ((PipelineProgress) -> Void)?
+    ) throws -> PipelineResult {
         let built = try buildConfig(fields)
         let brokerage = try guards(session, fields, built)
         try assertUploadSupported(file.bytes, built.parser.format)
-        var events: [StreamEvent] = []
-        let result = try runPipeline(
+        return try runPipeline(
             session, file: file, built: built,
-            isBrokerage: brokerage.isBrokerage, accountId: brokerage.accountId,
-            onProgress: { progress in
-                events.append(.progress(progress, percent: ImportUploadsArea.progressToPercent(progress).percent))
-            })
+            isBrokerage: brokerage.isBrokerage, accountId: brokerage.accountId, onProgress: onProgress)
+    }
+
+    /// The stream route's events of one run, in order.
+    static func streamEvents(_ session: BackendSession, file: UploadedFile, fields: WireObject) throws -> [StreamEvent] {
+        var events: [StreamEvent] = []
+        let result = try run(session, file: file, fields: fields) { progress in
+            events.append(.progress(progress, percent: ImportUploadsArea.progressToPercent(progress).percent))
+        }
         events.append(.finished(result))
         return events
     }

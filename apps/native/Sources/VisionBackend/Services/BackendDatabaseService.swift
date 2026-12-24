@@ -87,16 +87,9 @@ enum ServiceFailure {
             DiagnosticLog.shared.failure(origin, error)
             return DomainError.unavailable(text)
         }
-        if hasOwnText(error) { return error }
+        if DomainError.hasOwnText(error) { return error }
         DiagnosticLog.shared.failure(origin, error)
         return DomainError.internal("\(type(of: error))")
-    }
-
-    /// Whether `localizedDescription` says something: a Swift error without it reads
-    /// "The operation couldn't be completed. (Module.Type error 1.)".
-    private static func hasOwnText(_ error: any Error) -> Bool {
-        error is CancellationError || error is any LocalizedError || error is any CustomNSError
-            || type(of: error) is NSError.Type
     }
 
     /// The database failures the user can do something about, by SQLite's primary result code.

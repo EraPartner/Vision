@@ -303,14 +303,14 @@ private actor SettingsAIFixtureService: NativeSettingsAIService {
         await pausePrivateReadIfNeeded(.providers)
         if providerFailures > 0 {
             providerFailures -= 1
-            throw APIError.network("synthetic provider status failure")
+            throw DomainError.unavailable("synthetic provider status failure")
         }
         return try settingsAIProviders()
     }
     func settingsAISetProviderKey(provider: String, input: String) async throws -> NativeSettingsAIProviderStatuses {
         self.input = input
         await gatedWrite()
-        if saveFailure { throw APIError.network("Do not display this synthetic response") }
+        if saveFailure { throw DomainError.unavailable("Do not display this synthetic response") }
         return try settingsAIProviders()
     }
     func settingsAIClearProviderKey(provider: String) { clears += 1 }

@@ -454,7 +454,7 @@ public final class NativeSettingsModel {
         await drain.value
         for task in Array(writes.values) { await task.value }
     }
-    /// Failed/cancelled restore resumes precisely the same opaque baselines and poisoned queues.
+    /// Failed/cancelled restore resumes with the same baselines and queues.
     public func resumeAfterFailedRestore() {
         guard !retired, isSuspendedForRestore else { return }
         isSuspendedForRestore = false

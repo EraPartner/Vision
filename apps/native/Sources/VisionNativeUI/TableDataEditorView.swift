@@ -163,7 +163,7 @@ public struct TableDataEditorView: View {
                 .buttonStyle(.visionGhost)
                 .disabled(locked)
                 Button {
-                    Task { await model.preview(strings: strings) }
+                    Task { await model.preview() }
                 } label: {
                     Label(strings.t(.dbEditorPreview), systemImage: "eye")
                 }

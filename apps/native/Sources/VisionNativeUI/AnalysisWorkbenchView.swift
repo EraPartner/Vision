@@ -56,7 +56,9 @@ public struct AnalysisWorkbenchView: View {
             VStack(alignment: .leading, spacing: 14) {
                 Text(strings.t(.analysisWorkflowCalculate)).font(Font.visionTitle3).accessibilityAddTraits(.isHeader)
                 if !model.complete { Text(t("complete")).font(.visionCallout).foregroundStyle(theme.secondaryLabel) }
-                if let error = model.error { Text(error).foregroundStyle(theme.destructive).textSelection(.enabled) }
+                if let error = model.error {
+                    Text(strings.t(error)).foregroundStyle(theme.destructive).textSelection(.enabled)
+                }
                 AnalysisPanel {
                     DisclosureGroup(t("formulas"), isExpanded: $formulasOpen) {
                         AnalysisFormulaEditorView(model: model, shell: shell).padding(.top, 12)

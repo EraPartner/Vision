@@ -73,7 +73,7 @@ private actor NativeTaxPrintTransport: APITransport {
         let value = try snapshot()
         var settings = value.settings
         settings.defaultCurrency = "USD"
-        #expect(throws: APIError.self) {
+        #expect(throws: DomainError.self) {
             try NativeTaxPrintSnapshot(
                 overview: value.overview, dashboard: value.dashboard,
                 settings: settings, strings: value.strings, theme: value.theme, visibleWidgets: [])
@@ -114,12 +114,12 @@ private actor NativeTaxPrintTransport: APITransport {
         tax.dashboard.invalidate()
         tax.printLocalState = .init()
         #expect(presentation.dashboard.data?.year == 2025 && presentation.snapshot.localState.rulesExpanded)
-        #expect(throws: APIError.self) { try NativeTaxPrintSnapshot.capture(shell: shell) }
+        #expect(throws: DomainError.self) { try NativeTaxPrintSnapshot.capture(shell: shell) }
     }
     @Test func missingOrDifferentRouteDataCannotBePrintedAsCurrent() {
         let shell = NativeShellModelTests().makeModel(recorder: ShellRecorder())
-        #expect(throws: APIError.self) { try NativeTaxPrintSnapshot.capture(shell: shell) }
+        #expect(throws: DomainError.self) { try NativeTaxPrintSnapshot.capture(shell: shell) }
         shell.show(DestinationURL.Link(raw: "/tax?year=2020")!)
-        #expect(throws: APIError.self) { try NativeTaxPrintSnapshot.capture(shell: shell) }
+        #expect(throws: DomainError.self) { try NativeTaxPrintSnapshot.capture(shell: shell) }
     }
 }

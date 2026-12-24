@@ -133,7 +133,7 @@ enum AdminDatabaseArea {
     static let internalTables: Set<String> = ["vision_sequences"]
 
     /// `DERIVED_TABLES`: the former materialized views, browsable and read-only. The Swift backend
-    /// neither fills nor reads them (ADR-288).
+    /// neither fills nor reads them (ADR-297).
     static let derivedTables: Set<String> = ["mv_monthly_summary", "mv_category_totals"]
 
     /// The TS editor's user_settings domain guard (its table and setting key).
@@ -144,7 +144,7 @@ enum AdminDatabaseArea {
     static let accountTables: Set<String> = ["accounts"]
 
     /// `MATVIEW_BASE_TABLES`: the dashboard totals follow an edit of these. The answer still says
-    /// so; the totals are read from the ledger and need no refresh (ADR-288).
+    /// so; the totals are read from the ledger and need no refresh (ADR-297).
     static let matviewBaseTables: Set<String> = ["transactions", "recipients", "categories"]
 
     /// `FILTER_OPS`.

@@ -85,11 +85,11 @@ extension TransactionsModel {
         do {
             await finishAdd(try await service.createTransaction(body).id)
         } catch {
-            if case .client(let failure) = APIError.wrapping(error), failure.code == .conflict {
+            if case .conflict = error as? DomainError {
                 form.markDuplicate()
                 post(.error, "addTxn.duplicateError")
             } else {
-                post(.error, "transactions.createFailedTitle", detail: errorText(error))
+                post(.error, "transactions.createFailedTitle", detail: error.localizedDescription)
             }
         }
     }
@@ -99,7 +99,7 @@ extension TransactionsModel {
         do {
             await finishAdd(try await bulkService.createTransfer(transfer))
         } catch {
-            post(.error, "transactions.createFailedTitle", detail: errorText(error))
+            post(.error, "transactions.createFailedTitle", detail: error.localizedDescription)
         }
     }
 
@@ -132,7 +132,7 @@ extension TransactionsModel {
             }
             return created.id
         } catch {
-            post(.error, "recipients.createFailedTitle", detail: errorText(error))
+            post(.error, "recipients.createFailedTitle", detail: error.localizedDescription)
             return nil
         }
     }
@@ -161,7 +161,7 @@ extension TransactionsModel {
             post(.success, "splits.created")
             if splitForm === form { dismissSplit() }
         } catch {
-            post(.error, "splits.createFailed", detail: errorText(error))
+            post(.error, "splits.createFailed", detail: error.localizedDescription)
         }
     }
 }
@@ -376,7 +376,7 @@ extension TransactionsModel {
             selection.clear()
             await reloadAfterBulk()
         } catch {
-            post(.error, "txPage.bulk.failed", detail: errorText(error))
+            post(.error, "txPage.bulk.failed", detail: error.localizedDescription)
         }
     }
 
@@ -391,7 +391,7 @@ extension TransactionsModel {
             selection.clear()
             await reloadAfterBulk()
         } catch {
-            post(.error, "txPage.bulk.failed", detail: errorText(error))
+            post(.error, "txPage.bulk.failed", detail: error.localizedDescription)
         }
     }
 
@@ -447,7 +447,7 @@ extension TransactionsModel {
         } catch is CancellationError {
             return
         } catch {
-            post(.error, "txPage.bulk.failed", detail: errorText(error))
+            post(.error, "txPage.bulk.failed", detail: error.localizedDescription)
         }
     }
 
@@ -467,7 +467,7 @@ extension TransactionsModel {
             selection.clear()
             await reloadAfterBulk()
         } catch {
-            post(.error, "tags.bulkFailed", detail: errorText(error))
+            post(.error, "tags.bulkFailed", detail: error.localizedDescription)
         }
     }
 
@@ -490,7 +490,7 @@ extension TransactionsModel {
             selection.clear()
             await reloadAfterBulk()
         } catch {
-            post(.error, "splits.bulkCreateFailed", detail: errorText(error))
+            post(.error, "splits.bulkCreateFailed", detail: error.localizedDescription)
         }
     }
 
@@ -515,7 +515,7 @@ extension TransactionsModel {
             selection.clear()
             await reloadAfterBulk()
         } catch {
-            post(.error, "txPage.bulk.failed", detail: errorText(error))
+            post(.error, "txPage.bulk.failed", detail: error.localizedDescription)
         }
     }
 

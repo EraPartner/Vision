@@ -4,7 +4,7 @@ import VisionNativeCore
 
 @testable import VisionBackend
 
-/// What the app shows of the ledger is never older than the ledger (ADR-288).
+/// What the app shows of the ledger is never older than the ledger (ADR-297).
 @Suite struct LedgerAnswerTests {
     private static func database(_ extra: [String] = []) throws -> BackendDatabase {
         try AstraReportBackendTests.database(extra)

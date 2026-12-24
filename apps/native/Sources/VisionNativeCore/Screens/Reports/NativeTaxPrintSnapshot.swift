@@ -68,7 +68,7 @@ public struct NativeTaxPrintSnapshot: Sendable {
     ) throws {
         guard dashboard.year == overview.year, NativeReportCurrency.matches(dashboard.currency, settings.defaultCurrency)
         else {
-            throw APIError.invalidRequest("Tax print year/currency does not match the displayed page")
+            throw DomainError.defect("Tax print year/currency does not match the displayed page")
         }
         self.overview = overview
         self.dashboard = dashboard
@@ -90,7 +90,7 @@ public struct NativeTaxPrintSnapshot: Sendable {
             let overview = screens.overview.overview,
             overview.year == (requestedYear ?? overview.liveYear),
             let dashboard = screens.dashboard.data
-        else { throw APIError.invalidRequest("Tax print requires the currently loaded page") }
+        else { throw DomainError.defect("Tax print requires the currently loaded page") }
         return try NativeTaxPrintSnapshot(
             overview: overview, dashboard: dashboard, settings: shell.settings, strings: shell.strings,
             theme: shell.theme,

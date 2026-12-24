@@ -15,12 +15,7 @@ extension APIClient: RebalanceService {
         guard result.currency == request.currency,
             result.cashAccounts.allSatisfy({ $0.id.rawValue > 0 && $0.balanceCurrency == result.currency })
         else {
-            throw APIError.contract(
-                APIContractError(
-                    endpoint: RebalanceComputeOperation.pathTemplate,
-                    issues: [
-                        "currency: rebalance values or converted cash accounts do not match the requested currency"
-                    ]))
+            throw DomainError.defect("currency: rebalance values or converted cash accounts do not match the requested currency")
         }
         return result
     }
@@ -31,10 +26,7 @@ extension APIClient: RebalanceService {
         guard result.currency == currency, result.horizonDays > 0,
             result.occurrenceCount >= 0, result.candidateCashCap >= 0, result.reserveFloor == reserveFloor
         else {
-            throw APIError.contract(
-                APIContractError(
-                    endpoint: RebalanceCashOperation.pathTemplate,
-                    issues: ["projection: invalid currency, reserve floor, cap or horizon"]))
+            throw DomainError.defect("projection: invalid currency, reserve floor, cap or horizon")
         }
         return result
     }

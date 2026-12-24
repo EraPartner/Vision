@@ -27,7 +27,7 @@ public protocol AIChatService: Sendable {
 extension AIChatService {
     public func chatInvalidateSharedReads(_ keys: [String]) async {}
     public func chatModelFit(model: String) async throws -> OpenAPI.AiModelFit {
-        throw APIError.backendUnavailable
+        throw DomainError.notReady
     }
     public func chatWarm(model: String) async throws {}
     public func chatRelease(model: String) async throws {}

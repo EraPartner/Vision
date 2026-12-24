@@ -23,7 +23,7 @@ import Testing
         "fx", "kinesis", "portfolio", "price", "dailyPrice", "quotes", "forecast", "gaps",
     ]
 
-    /// The recorded chains of the materialized views, which the Swift backend does not have (ADR-288).
+    /// The recorded chains of the materialized views, which the Swift backend does not have (ADR-297).
     private static let retiredChains = ["viewsPrepare", "views"]
 
     /// One recorded scenario, answered by the Swift composition the same scripted way.

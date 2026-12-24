@@ -9,34 +9,34 @@ actor UnansweredInvestigations: AIInvestigationService {
         documentReads += 1
         return []
     }
-    func investigationCreate(_ input: TaxValue) throws -> AIInvestigation { throw APIError.backendUnavailable }
-    func investigationGet(id: AiInvestigationID) throws -> AIInvestigation { throw APIError.backendUnavailable }
-    func investigationDelete(id: AiInvestigationID) throws { throw APIError.backendUnavailable }
-    func investigationCancel(id: AiInvestigationID) throws -> AIInvestigation { throw APIError.backendUnavailable }
+    func investigationCreate(_ input: TaxValue) throws -> AIInvestigation { throw DomainError.notReady }
+    func investigationGet(id: AiInvestigationID) throws -> AIInvestigation { throw DomainError.notReady }
+    func investigationDelete(id: AiInvestigationID) throws { throw DomainError.notReady }
+    func investigationCancel(id: AiInvestigationID) throws -> AIInvestigation { throw DomainError.notReady }
     func investigationResume(id: AiInvestigationID, clarification: String, scope: TaxValue) throws -> AIInvestigation {
-        throw APIError.backendUnavailable
+        throw DomainError.notReady
     }
     func investigationUpload(_ file: AIResearchDocumentFile) throws -> AIResearchDocument {
-        throw APIError.backendUnavailable
+        throw DomainError.notReady
     }
-    func investigationDeleteDocument(id: ResearchDocumentID) throws { throw APIError.backendUnavailable }
+    func investigationDeleteDocument(id: ResearchDocumentID) throws { throw DomainError.notReady }
 }
 
 /// A chat service that answers nothing.
 struct UnansweredChat: AIChatService {
-    func chatStatus() throws -> AIChatOllamaStatus { throw APIError.backendUnavailable }
-    func chatModels() throws -> [AIChatOllamaModel] { throw APIError.backendUnavailable }
-    func chatConversations(offset: Int) throws -> AIChatConversationPage { throw APIError.backendUnavailable }
-    func chatConversation(id: AiConversationID) throws -> AIChatConversationDetail { throw APIError.backendUnavailable }
-    func chatCreate(model: String?) throws -> AIChatConversationDetail { throw APIError.backendUnavailable }
+    func chatStatus() throws -> AIChatOllamaStatus { throw DomainError.notReady }
+    func chatModels() throws -> [AIChatOllamaModel] { throw DomainError.notReady }
+    func chatConversations(offset: Int) throws -> AIChatConversationPage { throw DomainError.notReady }
+    func chatConversation(id: AiConversationID) throws -> AIChatConversationDetail { throw DomainError.notReady }
+    func chatCreate(model: String?) throws -> AIChatConversationDetail { throw DomainError.notReady }
     func chatRename(id: AiConversationID, title: String) throws -> AIChatConversation {
-        throw APIError.backendUnavailable
+        throw DomainError.notReady
     }
-    func chatDelete(id: AiConversationID) throws { throw APIError.backendUnavailable }
+    func chatDelete(id: AiConversationID) throws { throw DomainError.notReady }
     func chatStream(_ request: AIChatSendRequest, onEvent: @escaping @Sendable (AIChatEvent) async -> Void) throws
         -> AIChatComplete
     {
-        throw APIError.backendUnavailable
+        throw DomainError.notReady
     }
 }
 

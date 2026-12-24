@@ -27,7 +27,7 @@ public final class PortfolioEditingModel {
     public private(set) var brokerHistoryError: String?
     public private(set) var retagReceipt: OpenAPI.PortfolioBrokerRetagReceipt?
     public var settings = NativeAppSettings.defaults
-    /// Humanizes failures (`apiErrorToMessage`) for the notices of mutations without a `strings` argument.
+    /// For the notices of mutations without a `strings` argument.
     public var strings: any Localizing = DictionaryStrings(language: .en, table: [:])
     public var hasUnsavedChanges: Bool {
         (investmentDraft?.isEditing == true && investmentDraft != investmentBaseline) || tradeDraft != tradeBaseline
@@ -61,7 +61,6 @@ public final class PortfolioEditingModel {
         self.settings = settings
         if let strings {
             self.strings = strings
-            classification.strings = strings
         }
     }
     public func bindChanged(_ action: @escaping @MainActor () async -> Void) { onChanged = action }
@@ -235,7 +234,7 @@ public final class PortfolioEditingModel {
                 let values = ids.isEmpty ? [] : try await service.portfolioEditingTransactions(investmentIds: ids)
                 guard token == brokerHistoryRevision, !Task.isCancelled else { return }
                 guard values.allSatisfy({ ids.contains($0.investmentId) }) else {
-                    throw APIError.invalidRequest("Unexpected investment in broker history")
+                    throw DomainError.defect("Unexpected investment in broker history")
                 }
                 bulkTransactions = values
                 rebuildBrokerHistory()
@@ -310,7 +309,7 @@ public final class PortfolioEditingModel {
             issue = value
             return false
         } catch {
-            let text = Self.message(error, strings: strings)
+            let text = error.localizedDescription
             self.error = text
             notice = notices.make(.error, failureKey, detail: text)
             return false
@@ -397,15 +396,11 @@ public final class PortfolioEditingModel {
             await onChanged?()
             return true
         } catch {
-            let text = Self.message(error, strings: strings)
+            let text = error.localizedDescription
             self.error = text
             if let failureKey { notice = notices.make(.error, failureKey, detail: text) }
             return false
         }
-    }
-    /// `apiErrorToMessage`.
-    static func message(_ error: any Error, strings: any Localizing) -> String {
-        APIErrorMessage.text(APIError.wrapping(error), strings: strings)
     }
     /// The caller supplies a reviewed complete history; never assign a partial page.
     @discardableResult public func assignUnassignedLots(

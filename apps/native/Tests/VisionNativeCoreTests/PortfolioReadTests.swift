@@ -10,7 +10,7 @@ struct PortfolioReadTests {
     @Test func zeroInflationAndBreakEvenSalesAreNotMissingData() throws {
         func performance(inflationAdjusted: Decimal) throws -> PortfolioPerformanceData {
             guard case .object(var wire) = portfolioPerformanceWire(currency: "EUR", period: "all") else {
-                throw APIError.network("Synthetic fixture")
+                throw DomainError.unavailable("Synthetic fixture")
             }
             var snapshot: [String: TaxValue] = ["date": .string("2026-10-13"), "is_provisional": .bool(false)]
             for key in [

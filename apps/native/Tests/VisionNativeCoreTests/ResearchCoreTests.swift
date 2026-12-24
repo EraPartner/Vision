@@ -21,7 +21,7 @@ struct ResearchCoreTests {
             raw: .object(["items": .array([.object(["symbol": .null, "name": .string("Unknown provider row")])])]))
         #expect(search.items[0].symbol == nil)
         #expect(search.items[0].exchange == nil)
-        #expect(throws: APIError.self) {
+        #expect(throws: DomainError.self) {
             try ResearchQuote(
                 raw: .object(["symbol": .string("SYNTH"), "currency": .string("EUR"), "price": .string("12.50")]))
         }

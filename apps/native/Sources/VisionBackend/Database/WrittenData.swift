@@ -1,6 +1,6 @@
 import VisionNativeCore
 
-/// Which part of the screens' data each table holds (ADR-287).
+/// Which part of the screens' data each table holds (ADR-296).
 extension DataArea {
     static func holding(table: String) -> DataArea? { tables[table] }
 
@@ -56,7 +56,7 @@ extension DataArea {
 
 /// The forecasts kept in the database for the next reader: the nightly one and those the digest
 /// computed. One is right only as long as nothing it was computed from changes, so the connection
-/// drops them after a write to any of these (ADR-288).
+/// drops them after a write to any of these (ADR-297).
 enum StoredForecasts {
     static let tables = ["cashflow_forecast_mc", "cashflow_forecast_mc_rolling"]
     static let inputs: Set<String> = [

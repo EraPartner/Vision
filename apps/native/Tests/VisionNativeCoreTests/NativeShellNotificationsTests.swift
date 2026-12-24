@@ -335,7 +335,7 @@ private final class BannerClock: @unchecked Sendable {
             },
             write: { [self] key, value in
                 writes.append((key, value))
-                if failWrites { throw APIError.network("Synthetic storage failure") }
+                if failWrites { throw DomainError.unavailable("Synthetic storage failure") }
                 values[key] = value
             })
     }
@@ -383,7 +383,7 @@ actor BannerService: ShellNotificationsService {
         fxReads += 1
         if failFX {
             failFX = false
-            throw APIError.network("Synthetic read failure")
+            throw DomainError.unavailable("Synthetic read failure")
         }
         let source = fxSource
         if pauseFX {

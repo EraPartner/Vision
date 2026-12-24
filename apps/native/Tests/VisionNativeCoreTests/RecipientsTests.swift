@@ -8,10 +8,10 @@ import Testing
 /// A scripted `RecipientsService` that records every call.
 actor FakeRecipientsService: RecipientsService {
     var payees: [OpenAPI.Recipient]
-    var pageFailure: APIError?
+    var pageFailure: DomainError?
     /// Pages from these offsets fail (the load-more alert).
     var failingOffsets: Set<Int> = []
-    var writeFailure: APIError?
+    var writeFailure: DomainError?
     var createdNew = true
     var mergeResult = PayeeMergeResult(primary: .init(id: 1, name: "KBC"), mergedIds: [2, 3])
     var rules: [OpenAPI.RecipientPattern] = []
@@ -28,9 +28,9 @@ actor FakeRecipientsService: RecipientsService {
         self.payees = payees
     }
 
-    func set(pageFailure: APIError?) { self.pageFailure = pageFailure }
+    func set(pageFailure: DomainError?) { self.pageFailure = pageFailure }
     func set(failingOffsets: Set<Int>) { self.failingOffsets = failingOffsets }
-    func set(writeFailure: APIError?) { self.writeFailure = writeFailure }
+    func set(writeFailure: DomainError?) { self.writeFailure = writeFailure }
     func set(createdNew: Bool) { self.createdNew = createdNew }
     func set(mergeResult: PayeeMergeResult) { self.mergeResult = mergeResult }
     func set(rules: [OpenAPI.RecipientPattern]) { self.rules = rules }
@@ -42,7 +42,7 @@ actor FakeRecipientsService: RecipientsService {
         queries.append(query)
         pages.append("\(offset):\(limit)")
         if let pageFailure { throw pageFailure }
-        if failingOffsets.contains(offset) { throw APIError.network("offline") }
+        if failingOffsets.contains(offset) { throw DomainError.unavailable("offline") }
         let end = min(payees.count, offset + limit)
         let items = offset < end ? Array(payees[offset..<end]) : []
         return PayeePage(items: items, total: payees.count)
@@ -350,7 +350,7 @@ enum RecipientsFixture {
 
     @Test func anErrorShowsAndRetryRefetches() async throws {
         let service = FakeRecipientsService(payees: RecipientsFixture.payees())
-        await service.set(pageFailure: .network("offline"))
+        await service.set(pageFailure: .unavailable("offline"))
         let (model, shell) = try await RecipientsFixture.opened(service)
         defer { withExtendedLifetime(shell) {} }
         #expect(model.error != nil)
@@ -469,7 +469,7 @@ enum RecipientsFixture {
         model.cancelDelete()
         #expect(model.pendingDelete == nil)
         model.requestDelete(kbc)
-        await service.set(writeFailure: .network("offline"))
+        await service.set(writeFailure: .unavailable("offline"))
         await model.confirmDelete()
         #expect(model.notice?.key == "recipients.deleteFailedTitle")
         await service.set(writeFailure: nil)
@@ -560,7 +560,7 @@ enum RecipientsFixture {
         await model.openMerge()
         model.merge.selectPrimary(1)
         model.merge.toggleAlias(4)
-        await service.set(writeFailure: .network("offline"))
+        await service.set(writeFailure: .unavailable("offline"))
         await model.merge.confirm()
         #expect(model.notice?.key == "recipients.mergeFailedTitle")
         #expect(model.merge.isOpen)

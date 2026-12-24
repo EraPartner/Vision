@@ -340,8 +340,8 @@ public final class AnalysisMonitorsModel {
         // Every older read loses its ownership before a write starts, including a minute poll.
         for lane in [Lane.rules, .observations, .notifications] { reset(lane) }
         do { try await action() } catch { actionError = error.localizedDescription }
-        // An acknowledgement can be lost after a commit. Refresh authority on either outcome,
-        // keeping the failed editor draft and never treating an unavailable inbox as zero unread.
+        // Read again on either outcome: a refused write often means that the rule changed
+        // meanwhile. The editor keeps its draft, and an unread inbox is never shown as empty.
         await didMutate?()
         // Selection, paging and Retry can start reads while a mutation is pending.
         // Those pre-commit reads cannot own the post-commit cache or block its refresh.

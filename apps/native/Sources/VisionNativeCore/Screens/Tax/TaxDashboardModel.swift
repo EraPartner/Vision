@@ -56,10 +56,7 @@ public final class TaxDashboardModel {
                 let value = try await service.taxDashboard(year: year, query: query)
                 guard token == revision, !Task.isCancelled else { return }
                 guard value.currency == currency, year == nil || value.year == year else {
-                    throw APIError.contract(
-                        APIContractError(
-                            endpoint: "/api/belgian-tax/dashboard",
-                            issues: ["year/currency: does not match the requested context"]))
+                    throw DomainError.defect("year/currency: does not match the requested context")
                 }
                 data = value
                 error = nil

@@ -17,9 +17,6 @@ public final class ResearchWatchlistAddModel {
     public private(set) var validationRevision = 0
     public private(set) var error: String?
     public private(set) var notice: ScreenNotice?
-    /// Without a backend idempotency key an unacknowledged POST cannot safely be
-    /// repeated. Read-back and the mutation callback run before this guard is set.
-    public private(set) var hasUncertainCreate = false
     public private(set) var numberFormat: NumberFormat = .eu
     @ObservationIgnored public var didMutate: (@MainActor () async -> Void)?
     @ObservationIgnored private let service: any ResearchService
@@ -40,7 +37,6 @@ public final class ResearchWatchlistAddModel {
         isPresented = true
         error = nil
         validationFailed = false
-        hasUncertainCreate = false
         if let prefill {
             selected = prefill
             draft.assetClass = ResearchWatchlistInput.assetClass(prefill.type)
@@ -53,8 +49,7 @@ public final class ResearchWatchlistAddModel {
     }
 
     public func close() {
-        // A submitted create can still commit after dismissal. Keep the receipt
-        // scope alive until its callback/read-back has completed.
+        // A submitted create can still commit after dismissal; its notice and reload follow.
         guard !isSubmitting else { return }
         scope = UUID()
         searchRevision = UUID()
@@ -74,7 +69,6 @@ public final class ResearchWatchlistAddModel {
         isQuoteLoading = false
         error = nil
         validationFailed = false
-        hasUncertainCreate = false
     }
 
     public func update(_ change: (inout ResearchWatchlistAddDraft) -> Void) {
@@ -182,15 +176,12 @@ public final class ResearchWatchlistAddModel {
     }
 
     @discardableResult public func submit() async -> Bool {
-        guard isPresented, !isSubmitting, !hasUncertainCreate, let selected, !draft.targetPrice.isEmpty else {
-            return false
-        }
+        guard isPresented, !isSubmitting, let selected, !draft.targetPrice.isEmpty else { return false }
         guard let target = ResearchWatchlistInput.price(draft.targetPrice, format: numberFormat) else {
             validationFailed = true
             validationRevision += 1
             return false
         }
-        let scope = scope
         var body: [String: TaxValue] = [
             "name": .string(selected.name), "symbol": .string(selected.symbol),
             "asset_class": .string(draft.assetClass), "target_price": .number(target),
@@ -198,6 +189,7 @@ public final class ResearchWatchlistAddModel {
         ]
         if !draft.notes.isEmpty { body["notes"] = .string(draft.notes) }
         isSubmitting = true
+        defer { isSubmitting = false }
         error = nil
         // The initial price is saved in the target's currency (Astra report 11 #9).
         if let current = quote?.price, current > 0, !current.isNaN, let code = CurrencyCode(rawValue: draft.currency) {
@@ -206,32 +198,18 @@ public final class ResearchWatchlistAddModel {
                 body["added_price"] = .number(converted)
             }
         }
-        var success = false
         do {
             _ = try await service.researchCreateWatchlist(.object(body))
-            success = true
         } catch {
             self.error = error.localizedDescription
-            // `wrapping`: the native service's `DomainError.validation` is a definite 400 too, so a
-            // corrected entry can be saved again (Astra report 11 #14).
-            if case .client(let client) = APIError.wrapping(error), (400..<500).contains(client.status) {
-                hasUncertainCreate = false
-            } else if case APIError.invalidRequest = error {
-                hasUncertainCreate = false
-            } else {
-                hasUncertainCreate = true
-            }
+            notice = notices.make(.error, "addWatchlist.error", detail: error.localizedDescription)
+            return false
         }
-        // Read authority after every attempt, including lost acknowledgements.
-        _ = try? await service.researchWatchlist()
-        if let didMutate { await didMutate() }
+        await didMutate?()
+        notice = notices.make(.success, "addWatchlist.success")
         isSubmitting = false
-        guard self.scope == scope else { return false }
-        notice = notices.make(
-            success ? .success : .error, success ? "addWatchlist.success" : "addWatchlist.error",
-            detail: success ? nil : error)
-        if success { close() }
-        return success
+        close()
+        return true
     }
 
     public func attachNotices(_ center: NativeNoticeCenter) {

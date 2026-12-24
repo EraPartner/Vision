@@ -8,31 +8,31 @@ import Testing
 /// A scripted `AccountsService` that records every call.
 actor FakeAccountsService: AccountsService {
     var list: [OpenAPI.Account]
-    var listFailure: APIError?
+    var listFailure: DomainError?
     var portfolio: [PortfolioAccountRow]
     var portfolioTotals: [PortfolioAccountTotalsRow] = []
-    var portfolioFailure: APIError?
+    var portfolioFailure: DomainError?
     var totals: OpenAPI.AccountTotals = AccountsFixture.totals()
-    var totalsFailure: APIError?
+    var totalsFailure: DomainError?
     /// The whole ledger, newest first; pages are cut from it.
     var ledgerRows: [AccountLedgerRow]
     var plannedPage: AccountPlannedPage
-    var plannedFailure: APIError?
+    var plannedFailure: DomainError?
     var createdId: AccountID = 99
-    var createFailure: APIError?
-    var updateFailure: APIError?
-    var deleteFailure: APIError?
+    var createFailure: DomainError?
+    var updateFailure: DomainError?
+    var deleteFailure: DomainError?
     var openingWarning: String?
-    var openingFailure: APIError?
-    var statementFailure: APIError?
-    var reconcileFailure: APIError?
-    var preview: Result<AccountMergePreview, APIError>?
+    var openingFailure: DomainError?
+    var statementFailure: DomainError?
+    var reconcileFailure: DomainError?
+    var preview: Result<AccountMergePreview, DomainError>?
     var mergeCounts = AccountMergeCounts(transactions: 3, planned: 1)
-    var mergeFailure: APIError?
-    var closeFailures: [APIError] = []
-    var lots: Result<AccountLotPreview, APIError> = .success(
+    var mergeFailure: DomainError?
+    var closeFailures: [DomainError] = []
+    var lots: Result<AccountLotPreview, DomainError> = .success(
         AccountLotPreview(accountId: 0, eligibleCount: 0, transactionIds: [], limit: 500))
-    var retagFailure: APIError?
+    var retagFailure: DomainError?
     private var openingGate: CallGate?
 
     private(set) var log: [String] = []
@@ -53,21 +53,21 @@ actor FakeAccountsService: AccountsService {
     }
 
     func set(list: [OpenAPI.Account]) { self.list = list }
-    func set(listFailure: APIError?) { self.listFailure = listFailure }
-    func set(portfolioFailure: APIError?) { self.portfolioFailure = portfolioFailure }
+    func set(listFailure: DomainError?) { self.listFailure = listFailure }
+    func set(portfolioFailure: DomainError?) { self.portfolioFailure = portfolioFailure }
     func set(portfolioTotals: [PortfolioAccountTotalsRow]) { self.portfolioTotals = portfolioTotals }
     func set(totals: OpenAPI.AccountTotals) { self.totals = totals }
-    func set(totalsFailure: APIError?) { self.totalsFailure = totalsFailure }
-    func set(plannedFailure: APIError?) { self.plannedFailure = plannedFailure }
-    func set(createFailure: APIError?) { self.createFailure = createFailure }
-    func set(updateFailure: APIError?) { self.updateFailure = updateFailure }
-    func set(deleteFailure: APIError?) { self.deleteFailure = deleteFailure }
+    func set(totalsFailure: DomainError?) { self.totalsFailure = totalsFailure }
+    func set(plannedFailure: DomainError?) { self.plannedFailure = plannedFailure }
+    func set(createFailure: DomainError?) { self.createFailure = createFailure }
+    func set(updateFailure: DomainError?) { self.updateFailure = updateFailure }
+    func set(deleteFailure: DomainError?) { self.deleteFailure = deleteFailure }
     func set(openingWarning: String?) { self.openingWarning = openingWarning }
     func holdNextOpening(_ gate: CallGate) { openingGate = gate }
-    func set(reconcileFailure: APIError?) { self.reconcileFailure = reconcileFailure }
-    func set(preview: Result<AccountMergePreview, APIError>?) { self.preview = preview }
-    func set(closeFailures: [APIError]) { self.closeFailures = closeFailures }
-    func set(lots: Result<AccountLotPreview, APIError>) { self.lots = lots }
+    func set(reconcileFailure: DomainError?) { self.reconcileFailure = reconcileFailure }
+    func set(preview: Result<AccountMergePreview, DomainError>?) { self.preview = preview }
+    func set(closeFailures: [DomainError]) { self.closeFailures = closeFailures }
+    func set(lots: Result<AccountLotPreview, DomainError>) { self.lots = lots }
 
     func accounts(active: String) async throws -> [OpenAPI.Account] {
         listRequests.append(active)
@@ -485,7 +485,7 @@ enum AccountsFixture {
 
     @Test func aFailedTotalsRequestLeavesTheSubtotalsAndNetCashUnavailable() async throws {
         let service = FakeAccountsService(list: [AccountsFixture.account(1, "Checking", balance: 100)])
-        await service.set(totalsFailure: .network("offline"))
+        await service.set(totalsFailure: .unavailable("offline"))
         let (model, shell) = try await AccountsFixture.opened(service)
         defer { withExtendedLifetime(shell) {} }
         #expect(model.totalsError != nil)
@@ -495,7 +495,7 @@ enum AccountsFixture {
 
     @Test func anErrorShowsAndRetryRefetches() async throws {
         let service = FakeAccountsService(list: [AccountsFixture.account(1, "A")])
-        await service.set(listFailure: .network("offline"))
+        await service.set(listFailure: .unavailable("offline"))
         let (model, shell) = try await AccountsFixture.opened(service)
         defer { withExtendedLifetime(shell) {} }
         #expect(model.accountsError != nil)
@@ -675,7 +675,7 @@ enum AccountsFixture {
 
     @Test func aFailedCreateKeepsTheSheet() async throws {
         let service = FakeAccountsService()
-        await service.set(createFailure: .client(APIClientError(status: 400, code: .validationError, message: "Name taken")))
+        await service.set(createFailure: .validation("Name taken"))
         let (model, shell) = try await AccountsFixture.opened(service)
         defer { withExtendedLifetime(shell) {} }
         model.openCreate()
@@ -818,7 +818,7 @@ enum AccountsFixture {
     @Test func aFailedResolutionKeepsTheDialogAndToasts() async throws {
         let account = Self.drifting()
         let service = FakeAccountsService(list: [account])
-        await service.set(reconcileFailure: .network("offline"))
+        await service.set(reconcileFailure: .unavailable("offline"))
         let (model, shell) = try await AccountsFixture.opened(service)
         defer { withExtendedLifetime(shell) {} }
         model.openReconcile(account)
@@ -979,7 +979,7 @@ enum AccountsFixture {
     @Test func aFailedPreviewOffersRetryAndBlocksTheAcknowledgement() async throws {
         let source = AccountsFixture.account(1, "Old")
         let service = FakeAccountsService(list: [source, AccountsFixture.account(2, "New")])
-        await service.set(preview: .failure(.network("offline")))
+        await service.set(preview: .failure(.unavailable("offline")))
         let (model, shell) = try await AccountsFixture.opened(service, route: "/accounts/1")
         defer { withExtendedLifetime(shell) {} }
         model.openMerge(source)
@@ -997,7 +997,7 @@ enum AccountsFixture {
         let other = AccountsFixture.account(4, "Other broker", type: "brokerage")
         let service = FakeAccountsService(list: [broker, other, AccountsFixture.account(5, "Checking")])
         await service.set(lots: .success(AccountLotPreview(accountId: 3, eligibleCount: 2, transactionIds: [10, 11], limit: 500)))
-        await service.set(closeFailures: [.network("offline")])
+        await service.set(closeFailures: [.unavailable("offline")])
         let keys = KeyCounter()
         let (model, shell) = try await AccountsFixture.opened(service, route: "/accounts/3", keys: keys)
         defer { withExtendedLifetime(shell) {} }
@@ -1086,7 +1086,7 @@ enum AccountsFixture {
     @Test func aStillReferencedAccountOpensCloseInstead() async throws {
         let account = AccountsFixture.account(6, "Busy", hasTransactions: false)
         let service = FakeAccountsService(list: [account])
-        await service.set(deleteFailure: .client(APIClientError(status: 409, code: .conflict, message: "referenced")))
+        await service.set(deleteFailure: .conflict("referenced"))
         let (model, shell) = try await AccountsFixture.opened(service, route: "/accounts/6")
         defer { withExtendedLifetime(shell) {} }
         model.requestDelete(account)
@@ -1220,7 +1220,7 @@ enum AccountsFixture {
     @Test func aFailedPlannedLoadRetries() async throws {
         let account = AccountsFixture.account(2, "Daily")
         let service = FakeAccountsService(list: [account])
-        await service.set(plannedFailure: .network("offline"))
+        await service.set(plannedFailure: .unavailable("offline"))
         let (model, shell) = try await AccountsFixture.opened(service, route: "/accounts/2")
         defer { withExtendedLifetime(shell) {} }
         #expect(model.plannedError != nil)

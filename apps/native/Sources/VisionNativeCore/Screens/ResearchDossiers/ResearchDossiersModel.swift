@@ -483,13 +483,7 @@ import Observation
     }
     private func showError(_ cause: any Error) {
         error = cause.localizedDescription
-        // `wrapping`: the native service throws `DomainError`, which carries the 409 too
-        // (Astra report 9 #18).
-        if case .client(let client) = APIError.wrapping(cause) {
-            conflict = client.status == 409
-        } else {
-            conflict = false
-        }
+        conflict = if case .conflict = cause as? DomainError { true } else { false }
     }
     private func showNotice(_ key: String) {
         noticeID += 1

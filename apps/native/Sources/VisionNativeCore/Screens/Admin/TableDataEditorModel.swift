@@ -45,11 +45,11 @@ public final class TableDataEditorModel {
 
     /// `GET .../schema`: the columns and primary key, shown before the first page arrives.
     public private(set) var schema: OpenAPI.DbEditorTableSchema?
-    public private(set) var schemaError: APIError?
+    public private(set) var schemaError: DomainError?
 
     /// The screen on screen. While another page loads it stays (`placeholderData`).
     public private(set) var page: OpenAPI.DbEditorRows?
-    public private(set) var rowsError: APIError?
+    public private(set) var rowsError: DomainError?
     /// A rows request is in flight (`isFetching`).
     public private(set) var isFetching = false
     /// The zero-based page number and the cursors of the visited pages (`pageCursors`).
@@ -123,7 +123,7 @@ public final class TableDataEditorModel {
         } catch is CancellationError {
             return
         } catch {
-            schemaError = APIError.wrapping(error)
+            schemaError = DomainError.wrapping(error)
         }
     }
 
@@ -149,7 +149,7 @@ public final class TableDataEditorModel {
                     show(nil)
                     loadedQuery = nil
                 }
-                rowsError = APIError.wrapping(error)
+                rowsError = DomainError.wrapping(error)
             }
         }
         isFetching = false
@@ -170,7 +170,7 @@ public final class TableDataEditorModel {
     /// no page has loaded.
     public func errorState(strings: any Localizing) -> AdminErrorState? {
         guard let error = rowsError ?? (page == nil ? schemaError : nil) else { return nil }
-        return AdminErrorState(error: error, fallbackTitle: strings.t(.dbEditorLoadError), strings: strings)
+        return AdminErrorState(error: error, title: strings.t(.dbEditorLoadError))
     }
 
     // MARK: Columns and rows
@@ -496,7 +496,7 @@ public final class TableDataEditorModel {
     /// Preview SQL (disabled while previewing): the dry run, then the Review dialog, or the
     /// `dbEditor.previewFailed` notice. The sent list is kept for Commit; an answer that is
     /// not a dry run counts as a failed preview.
-    public func preview(strings: any Localizing) async {
+    public func preview() async {
         guard !isReviewLocked, hasPending else { return }
         if editingCell != nil { commitEditing() }
         let sent = changes
@@ -514,7 +514,7 @@ public final class TableDataEditorModel {
         } catch {
             notice = notices.make(
                 .error, "dbEditor.previewFailed",
-                detail: APIErrorMessage.text(APIError.wrapping(error), strings: strings))
+                detail: error.localizedDescription)
         }
         isPreviewing = false
     }
@@ -549,7 +549,7 @@ public final class TableDataEditorModel {
         } catch {
             notice = notices.make(
                 .error, "dbEditor.commitFailed",
-                detail: APIErrorMessage.text(APIError.wrapping(error), strings: strings))
+                detail: error.localizedDescription)
             isCommitting = false
         }
     }

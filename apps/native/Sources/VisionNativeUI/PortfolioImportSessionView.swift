@@ -8,8 +8,6 @@ struct PortfolioImportSessionView: View {
     let history: PortfolioImportHistoryModel
     @Binding var historyExpanded: Bool
     var isLocked = false
-    var onReviewHistory: () -> Void = {}
-    var onRecover: () async -> Void = {}
     @State private var fileErrorKey: String?
     @Environment(\.visionTheme) private var theme
     private var strings: any Localizing { shell.strings }
@@ -61,15 +59,6 @@ struct PortfolioImportSessionView: View {
                 }
                 if let error = model.error {
                     Text(strings.t(error)).foregroundStyle(theme.destructive).textSelection(.enabled)
-                }
-                if model.outcomeUncertain {
-                    Text(strings.t(.portfolioImportSessionResponseUnverified)).foregroundStyle(theme.warning)
-                    HStack {
-                        Button(strings.t(.portfolioImportSessionHistoryTitle), action: onReviewHistory)
-                            .buttonStyle(.visionOutline)
-                        Button(strings.t(.commonRetry)) { Task { await onRecover() } }
-                            .buttonStyle(.visionOutline).disabled(locked || model.isBusy)
-                    }
                 }
                 PortfolioImportReconciliationView(model: model, shell: shell)
                 // Import history follows the form, as on the bank import (#175).

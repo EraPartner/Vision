@@ -201,7 +201,6 @@ import Observation
     }
     private static func isAlreadyComplete(_ error: any Error) -> Bool {
         if case .terminal(_, let code) = error as? AIChatStreamError { return code == "TURN_ALREADY_COMPLETE" }
-        if case .client(let value) = error as? APIError { return value.code.rawValue == "TURN_ALREADY_COMPLETE" }
         return false
     }
     private func receive(_ event: AIChatEvent, id: AiConversationID, generation: UUID) async {

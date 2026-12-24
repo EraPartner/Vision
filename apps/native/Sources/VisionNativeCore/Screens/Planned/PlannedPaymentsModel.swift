@@ -173,7 +173,7 @@ public final class PlannedPaymentsModel {
     public struct ListState: Equatable, Sendable {
         /// `nil` until the first answer.
         public var payments: [PlannedPayment]?
-        public var error: APIError?
+        public var error: DomainError?
     }
 
     /// The empty state the table shows when it has no rows.
@@ -270,7 +270,7 @@ public final class PlannedPaymentsModel {
     public var payments: [PlannedPayment] { current.payments ?? [] }
 
     /// The query failed (`error`): the screen shows its error state, even over older data.
-    public var error: APIError? { current.error }
+    public var error: DomainError? { current.error }
 
     /// `loading`: no answer yet for this view.
     public var isLoading: Bool { current.payments == nil && current.error == nil }
@@ -370,7 +370,7 @@ public final class PlannedPaymentsModel {
             return false
         } catch {
             var state = lists[key] ?? ListState()
-            state.error = APIError.wrapping(error)
+            state.error = DomainError.wrapping(error)
             lists[key] = state
             return false
         }
@@ -524,7 +524,7 @@ public final class PlannedPaymentsModel {
     /// The sheet's Add payment or Save changes (and Enter): validates, then creates or
     /// updates. Success writes the server's row into the list, notices and closes the sheet;
     /// a failure notices `plannedPage.saveFailed` and keeps it open.
-    public func saveEditor(strings: any Localizing) async {
+    public func saveEditor() async {
         guard let form = editor, !actionLoading, let submission = form.submit() else { return }
         form.resetErrors()
         let key = showAll
@@ -544,7 +544,7 @@ public final class PlannedPaymentsModel {
         } catch {
             post(
                 .error, "plannedPage.saveFailed",
-                ["msg": APIErrorMessage.text(APIError.wrapping(error), strings: strings)])
+                ["msg": error.localizedDescription])
         }
     }
 
@@ -573,7 +573,7 @@ public final class PlannedPaymentsModel {
     /// success the row updates in place, a notice confirms, the dialog closes and the
     /// suggestions refetch in the background; a failure notices `plannedPage.link.executeFailed`
     /// and keeps it open.
-    public func executeLink(strings: any Localizing) async {
+    public func executeLink() async {
         guard let dialog = link, let transactionId = dialog.selectedTransaction?.id, !dialog.isExecuting else { return }
         let key = showAll
         dialog.isExecuting = true
@@ -588,7 +588,7 @@ public final class PlannedPaymentsModel {
         } catch {
             post(
                 .error, "plannedPage.link.executeFailed",
-                ["msg": APIErrorMessage.text(APIError.wrapping(error), strings: strings)])
+                ["msg": error.localizedDescription])
         }
     }
 
@@ -629,7 +629,7 @@ public final class PlannedPaymentsModel {
         } catch {
             post(
                 .error, "recurring.toast.failed",
-                ["msg": APIErrorMessage.text(APIError.wrapping(error), strings: strings)])
+                ["msg": error.localizedDescription])
         }
     }
 

@@ -36,7 +36,7 @@ actor StaticCategoriesService: CategoriesService {
     }()
 
     func categoryTree() async throws -> [OpenAPI.CategoryNode] {
-        if failing { throw APIError.network("offline") }
+        if failing { throw DomainError.unavailable("offline") }
         return nodes
     }
 
@@ -82,7 +82,7 @@ actor StaticRecipientsService: RecipientsService {
         isActive: true, source: .init(rawValue: "merge"), notes: "Na het samenvoegen", createdAt: fixtureInstant("2026-01-01T00:00:00.000Z"))
 
     func payeePage(_ query: PayeePageQuery, offset: Int, limit: Int) async throws -> PayeePage {
-        if failing { throw APIError.network("offline") }
+        if failing { throw DomainError.unavailable("offline") }
         let end = min(rows.count, offset + limit)
         return PayeePage(items: offset < end ? Array(rows[offset..<end]) : [], total: rows.count)
     }

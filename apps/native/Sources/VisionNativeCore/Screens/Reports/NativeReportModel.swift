@@ -154,10 +154,10 @@ import Observation
             body["excludedRecipientIds"] = .array(recipientIds.map { .number(Decimal($0.rawValue)) })
             // ExportDialog: annual figures need a full calendar year; other periods send none.
             if reportType == .tax, case .year = period {
-                guard let year = period.taxYear(today: today) else { throw APIError.invalidRequest("Report tax year") }
+                guard let year = period.taxYear(today: today) else { throw DomainError.defect("Report tax year") }
                 let context = try await callbacks.taxContext(year)
                 guard generation == visit else { return }
-                guard let fields = context.objectValue else { throw APIError.invalidRequest("Report tax context") }
+                guard let fields = context.objectValue else { throw DomainError.defect("Report tax context") }
                 for key in ["taxProfile", "precomputedPIT", "household", "precomputedHousehold"] {
                     if let value = fields[key], value != .null { body[key] = value }
                 }

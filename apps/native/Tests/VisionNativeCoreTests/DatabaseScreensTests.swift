@@ -11,11 +11,11 @@ actor FakeDatabaseService: DatabaseAdminService {
         let dryRun: Bool
     }
 
-    var stats: [Result<OpenAPI.DbStats, APIError>]
-    var vacuums: [Result<OpenAPI.DbVacuumResult, APIError>]
-    var schemas: [Result<OpenAPI.DbEditorTableSchema, APIError>]
-    var pages: [Result<OpenAPI.DbEditorRows, APIError>]
-    var mutations: [Result<OpenAPI.DbEditorMutationResult, APIError>]
+    var stats: [Result<OpenAPI.DbStats, DomainError>]
+    var vacuums: [Result<OpenAPI.DbVacuumResult, DomainError>]
+    var schemas: [Result<OpenAPI.DbEditorTableSchema, DomainError>]
+    var pages: [Result<OpenAPI.DbEditorRows, DomainError>]
+    var mutations: [Result<OpenAPI.DbEditorMutationResult, DomainError>]
     private(set) var statsCalls = 0
     private(set) var vacuumTables: [String?] = []
     private(set) var queries: [TableRowsQuery] = []
@@ -26,11 +26,11 @@ actor FakeDatabaseService: DatabaseAdminService {
     private var vacuumGate: CheckedContinuation<Void, Never>?
 
     init(
-        stats: [Result<OpenAPI.DbStats, APIError>] = [.success(DatabaseFixture.stats)],
-        vacuums: [Result<OpenAPI.DbVacuumResult, APIError>] = [.success(OpenAPI.DbVacuumResult(vacuumed: "all"))],
-        schemas: [Result<OpenAPI.DbEditorTableSchema, APIError>] = [.success(DatabaseFixture.schema)],
-        pages: [Result<OpenAPI.DbEditorRows, APIError>] = [.success(DatabaseFixture.page())],
-        mutations: [Result<OpenAPI.DbEditorMutationResult, APIError>] = [],
+        stats: [Result<OpenAPI.DbStats, DomainError>] = [.success(DatabaseFixture.stats)],
+        vacuums: [Result<OpenAPI.DbVacuumResult, DomainError>] = [.success(OpenAPI.DbVacuumResult(vacuumed: "all"))],
+        schemas: [Result<OpenAPI.DbEditorTableSchema, DomainError>] = [.success(DatabaseFixture.schema)],
+        pages: [Result<OpenAPI.DbEditorRows, DomainError>] = [.success(DatabaseFixture.page())],
+        mutations: [Result<OpenAPI.DbEditorMutationResult, DomainError>] = [],
         holdVacuum: Bool = false
     ) {
         self.stats = stats
@@ -41,8 +41,8 @@ actor FakeDatabaseService: DatabaseAdminService {
         self.holdVacuum = holdVacuum
     }
 
-    private static func next<Value>(_ script: inout [Result<Value, APIError>]) throws -> Value {
-        guard !script.isEmpty else { throw APIError.network("no script") }
+    private static func next<Value>(_ script: inout [Result<Value, DomainError>]) throws -> Value {
+        guard !script.isEmpty else { throw DomainError.unavailable("no script") }
         return try (script.count > 1 ? script.removeFirst() : script[0]).get()
     }
 
@@ -81,8 +81,8 @@ actor FakeDatabaseService: DatabaseAdminService {
         return try Self.next(&mutations)
     }
 
-    func setPages(_ value: [Result<OpenAPI.DbEditorRows, APIError>]) { pages = value }
-    func setMutations(_ value: [Result<OpenAPI.DbEditorMutationResult, APIError>]) { mutations = value }
+    func setPages(_ value: [Result<OpenAPI.DbEditorRows, DomainError>]) { pages = value }
+    func setMutations(_ value: [Result<OpenAPI.DbEditorMutationResult, DomainError>]) { mutations = value }
 
     /// The next rows request waits for `releaseRows`.
     func holdNextRows() { holdRows = true }
@@ -240,8 +240,7 @@ enum DatabaseFixture {
     }
 
     @Test func aFailedVacuumToastsTheTableAndTheMessage() async {
-        let busy = APIError.client(
-            APIClientError(status: 409, code: .appError, message: "VACUUM already running. Please wait."))
+        let busy = DomainError.conflict("VACUUM already running. Please wait.")
         let service = FakeDatabaseService(vacuums: [.failure(busy)])
         let model = DatabaseMaintenanceModel(service: service)
         await model.appear()
@@ -268,16 +267,16 @@ enum DatabaseFixture {
         #expect(!unauthorized.showsEmptyState)
         let forbidden = DatabaseMaintenanceModel(
             service: FakeDatabaseService(
-                stats: [.failure(.client(APIClientError(status: 403, code: .forbidden, message: "Forbidden")))]))
+                stats: [.failure(.unavailable("Forbidden"))]))
         await forbidden.appear()
         #expect(
             forbidden.errorState(strings: strings)
                 == AdminErrorState(title: "Failed to load database stats", body: "Forbidden"))
-        let timedOut = DatabaseMaintenanceModel(service: FakeDatabaseService(stats: [.failure(.network("fixture: timed out"))]))
+        let timedOut = DatabaseMaintenanceModel(service: FakeDatabaseService(stats: [.failure(.unavailable("fixture: timed out"))]))
         await timedOut.appear()
         #expect(
             timedOut.errorState(strings: strings)
-                == AdminErrorState(title: "Failed to load database stats", body: "apiError.network"))
+                == AdminErrorState(title: "Failed to load database stats", body: "fixture: timed out"))
     }
 
     @Test func noTablesShowTheEmptyStateAndRefreshFetchesAgain() async {
@@ -656,7 +655,7 @@ enum DatabaseFixture {
         #expect(model.operationCounts == TableDataEditorModel.OperationCounts(inserts: 1, updates: 1, deletes: 1))
         #expect(model.hasDeletes)
         let changes = model.changes
-        await model.preview(strings: strings)
+        await model.preview()
         #expect(model.isReviewPresented)
         #expect(model.previewStatements == statements)
         #expect(model.canCommit)
@@ -680,8 +679,7 @@ enum DatabaseFixture {
     }
 
     @Test func aFailedCommitKeepsTheDialogAndTheChanges() async {
-        let conflict = APIError.client(
-            APIClientError(status: 409, code: .conflict, message: "Row changed since it was loaded"))
+        let conflict = DomainError.conflict("Row changed since it was loaded")
         let service = FakeDatabaseService(
             mutations: [
                 .success(
@@ -691,7 +689,7 @@ enum DatabaseFixture {
             ])
         let model = await loaded(service)
         model.toggleDelete(model.rows[0])
-        await model.preview(strings: strings)
+        await model.preview()
         await model.commit(strings: strings)
         #expect(model.notice?.kind == .error)
         #expect(model.notice?.key == "dbEditor.commitFailed")
@@ -705,18 +703,18 @@ enum DatabaseFixture {
     }
 
     @Test func aFailedPreviewToastsAndAnEmptyPreviewCannotCommit() async {
-        let service = FakeDatabaseService(mutations: [.failure(.network("fixture: timed out"))])
+        let service = FakeDatabaseService(mutations: [.failure(.unavailable("fixture: timed out"))])
         let model = await loaded(service)
         // Nothing pending: no preview.
-        await model.preview(strings: strings)
+        await model.preview()
         #expect(await service.mutationCalls.isEmpty)
         model.toggleDelete(model.rows[0])
-        await model.preview(strings: strings)
+        await model.preview()
         #expect(!model.isReviewPresented)
         #expect(model.notice?.key == "dbEditor.previewFailed")
-        #expect(model.notice?.detail == "apiError.network")
+        #expect(model.notice?.detail == "fixture: timed out")
         await service.setMutations([.success(OpenAPI.DbEditorMutationResult(dryRun: true, count: 0, statements: []))])
-        await model.preview(strings: strings)
+        await model.preview()
         #expect(model.isReviewPresented)
         #expect(model.previewStatements.isEmpty)
         #expect(!model.canCommit)
@@ -736,7 +734,7 @@ enum DatabaseFixture {
         let first = model.rows[0]
         model.toggleDelete(first)
         let previewed = model.changes
-        await model.preview(strings: strings)
+        await model.preview()
         #expect(model.previewedChanges == previewed)
         #expect(model.isReviewLocked)
         // While the dialog is open the change list cannot move.
@@ -763,7 +761,7 @@ enum DatabaseFixture {
         let service = FakeDatabaseService(mutations: [.success(preview)])
         let model = await loaded(service)
         model.toggleDelete(model.rows[0])
-        await model.preview(strings: strings)
+        await model.preview()
         // Cancel, change the list, and the dialog shows again with the old statements.
         model.isReviewPresented = false
         model.setValue(.string("x"), for: DatabaseFixture.cell(2, "name"))
@@ -786,7 +784,7 @@ enum DatabaseFixture {
             dryRun: true, count: 1, statements: [OpenAPI.DbEditorStatement(op: "delete", preview: "DELETE")])
         let model = await loaded(FakeDatabaseService(mutations: [.success(preview)]))
         model.toggleDelete(model.rows[0])
-        await model.preview(strings: strings)
+        await model.preview()
         #expect(model.previewedChanges != nil)
         model.isReviewPresented = false
         model.discardAll()
@@ -804,7 +802,7 @@ enum DatabaseFixture {
             ])
         let model = await loaded(service)
         model.toggleDelete(model.rows[0])
-        await model.preview(strings: strings)
+        await model.preview()
         #expect(!model.isReviewPresented)
         #expect(model.previewStatements.isEmpty)
         #expect(model.previewedChanges == nil)
@@ -847,24 +845,24 @@ enum DatabaseFixture {
         #expect(unauthorized.isReadOnly)
         // The schema still shows the column headers.
         #expect(unauthorized.columns.count == 5)
-        let timedOut = await loaded(FakeDatabaseService(pages: [.failure(.network("fixture: timed out"))]))
+        let timedOut = await loaded(FakeDatabaseService(pages: [.failure(.unavailable("fixture: timed out"))]))
         #expect(
-            timedOut.errorState(strings: strings) == AdminErrorState(title: "Failed to load table data", body: "apiError.network"))
+            timedOut.errorState(strings: strings) == AdminErrorState(title: "Failed to load table data", body: "fixture: timed out"))
         let schemaOnly = await loaded(
-            FakeDatabaseService(schemas: [.failure(.network("fixture: timed out"))], pages: [.success(DatabaseFixture.page())]))
+            FakeDatabaseService(schemas: [.failure(.unavailable("fixture: timed out"))], pages: [.success(DatabaseFixture.page())]))
         #expect(schemaOnly.errorState(strings: strings) == nil)
     }
 
     @Test func aFailedNewQueryDropsThePageAndARefreshKeepsIt() async {
         let service = FakeDatabaseService()
         let model = await loaded(service)
-        await service.setPages([.failure(.network("fixture: timed out"))])
+        await service.setPages([.failure(.unavailable("fixture: timed out"))])
         await model.refresh()
         #expect(model.page != nil)
-        #expect(model.rowsError == .network("fixture: timed out"))
+        #expect(model.rowsError == .unavailable("fixture: timed out"))
         await model.toggleSort("name")
         #expect(model.page == nil)
-        #expect(model.rowsError == .network("fixture: timed out"))
+        #expect(model.rowsError == .unavailable("fixture: timed out"))
         #expect(model.showsEmptyState)
         await service.setPages([.success(DatabaseFixture.page())])
         await model.refresh()

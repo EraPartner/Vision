@@ -4,7 +4,7 @@ import VisionNativeCore
 
 @testable import VisionBackend
 
-/// Saves that touch several records land whole or not at all (ADR-287).
+/// Saves that touch several records land whole or not at all (ADR-296).
 @Suite struct OneStepSavesTests {
     private static let stamp = AstraReportBackendTests.stamp
 

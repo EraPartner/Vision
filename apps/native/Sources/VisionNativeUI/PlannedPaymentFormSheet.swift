@@ -416,7 +416,7 @@ struct PlannedPaymentFormSheet: View {
     }
 
     private func save() {
-        Task { await model.saveEditor(strings: strings) }
+        Task { await model.saveEditor() }
     }
 
     // MARK: Pieces

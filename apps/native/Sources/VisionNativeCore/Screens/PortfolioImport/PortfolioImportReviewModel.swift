@@ -14,7 +14,6 @@ public final class PortfolioImportReviewModel {
     public private(set) var error: String?
     public private(set) var notice: String?
     public private(set) var commitResult: PortfolioImportCommitResult?
-    public private(set) var outcomeUncertain = false
     public var didMutate: (@MainActor () async -> Void)?
     public var groups: [PortfolioImportPreviewGroup] { preview?.groups ?? [] }
     public var matchedCount: Int { (preview?.totals["symbol"] ?? 0) + (preview?.totals["name_exact"] ?? 0) }
@@ -27,7 +26,7 @@ public final class PortfolioImportReviewModel {
             ?? preview?.accountName
     }
     public var canCommit: Bool {
-        preview != nil && error == nil && !isBusy && !isLoading && !outcomeUncertain
+        preview != nil && error == nil && !isBusy && !isLoading
             && (!requiresAccountRepair || brokerAccounts.contains { $0.id == selectedRepairBrokerId })
     }
     @ObservationIgnored private let service: any PortfolioImportService
@@ -52,7 +51,6 @@ public final class PortfolioImportReviewModel {
             preview = nil
             selectedRepairBrokerId = nil
             commitResult = nil
-            outcomeUncertain = false
         }
         self.batchId = batchId
         isLoading = true
@@ -67,7 +65,6 @@ public final class PortfolioImportReviewModel {
             self.preview = source
             self.investments = holdings
             self.accounts = brokers
-            outcomeUncertain = false
         } catch { if generation == revision { self.error = error.localizedDescription } }
     }
     public func load(rawBatchId: String) async {  // lint:allow raw-id unparsed route parameter, typed when read
@@ -96,7 +93,7 @@ public final class PortfolioImportReviewModel {
         await resolve(group: group, investmentId: nil, createNew: true)
     }
     private func resolve(group: PortfolioImportPreviewGroup, investmentId: InvestmentID?, createNew: Bool) async {
-        guard !isBusy, !isLoading, error == nil, !outcomeUncertain, let batchId,
+        guard !isBusy, !isLoading, error == nil, let batchId,
             let current = groups.first(where: { $0 == group }), !current.resolvableRowIds.isEmpty
         else { return }
         isBusy = true
@@ -114,7 +111,6 @@ public final class PortfolioImportReviewModel {
             if error == nil && createNew { notice = "portfolioImport.toast.holdingCreated" }
         } catch {
             let failure = error.localizedDescription
-            outcomeUncertain = true
             await load(batchId: batchId, force: true)
             self.error = failure
         }
@@ -135,7 +131,6 @@ public final class PortfolioImportReviewModel {
             return true
         } catch {
             let failure = error.localizedDescription
-            outcomeUncertain = true
             await load(batchId: batchId, force: true)
             self.error = failure
             await didMutate?()

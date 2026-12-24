@@ -21,7 +21,7 @@ public enum AccountSubtotal: Equatable, Sendable {
 /// What `/accounts/:id` shows.
 public enum AccountDetailState: Equatable, Sendable {
     case loading
-    case failed(APIError)
+    case failed(DomainError)
     /// `accounts.detail.notFoundTitle`.
     case notFound
     case loaded(OpenAPI.Account)
@@ -74,25 +74,25 @@ public final class AccountsModel {
 
     /// `useAccounts({ active: "all" })`; `nil` until the first answer.
     public private(set) var accounts: [OpenAPI.Account]?
-    public private(set) var accountsError: APIError?
+    public private(set) var accountsError: DomainError?
     /// `byAccount` and `accountTotals` of the portfolio summary; `nil` until the first answer.
     public private(set) var portfolioRows: AccountPortfolioSummary?
-    public private(set) var portfolioError: APIError?
+    public private(set) var portfolioError: DomainError?
     /// `useAccountTotals(displayCurrency)`: the hub's converted balances, group subtotals and
     /// Net cash, computed on the server (ADR-216); `nil` until the first answer.
     public private(set) var totals: OpenAPI.AccountTotals?
-    public private(set) var totalsError: APIError?
+    public private(set) var totalsError: DomainError?
     /// The Archived disclosure, collapsed by default.
     public var archivedOpen = false
 
     /// The detail's ledger (newest first); `nil` until the first page.
     public private(set) var ledger: [AccountLedgerRow]?
     public private(set) var ledgerTotal = 0
-    public private(set) var ledgerError: APIError?
+    public private(set) var ledgerError: DomainError?
     public private(set) var isFetchingMoreLedger = false
     /// The detail's upcoming planned rows; `nil` until loaded.
     public private(set) var planned: AccountPlannedPage?
-    public private(set) var plannedError: APIError?
+    public private(set) var plannedError: DomainError?
 
     /// The Add / Edit account sheet.
     public var form: AccountFormDraft?
@@ -250,7 +250,7 @@ public final class AccountsModel {
         } catch is CancellationError {
             return false
         } catch {
-            accountsError = APIError.wrapping(error)
+            accountsError = DomainError.wrapping(error)
             return false
         }
     }
@@ -287,7 +287,7 @@ public final class AccountsModel {
         } catch is CancellationError {
             return false
         } catch {
-            if portfolioCurrency == currency { portfolioError = APIError.wrapping(error) }
+            if portfolioCurrency == currency { portfolioError = DomainError.wrapping(error) }
             return false
         }
     }
@@ -324,7 +324,7 @@ public final class AccountsModel {
         } catch is CancellationError {
             return false
         } catch {
-            if totalsCurrency == currency { totalsError = APIError.wrapping(error) }
+            if totalsCurrency == currency { totalsError = DomainError.wrapping(error) }
             return false
         }
     }
@@ -571,7 +571,7 @@ public final class AccountsModel {
                 return
             } catch {
                 guard let self, self.ledgerVersion == version else { return }
-                if self.ledger == nil { self.ledgerError = APIError.wrapping(error) }
+                if self.ledger == nil { self.ledgerError = DomainError.wrapping(error) }
             }
         }
         ledgerInFlight = (id, task)
@@ -641,7 +641,7 @@ public final class AccountsModel {
                 return
             } catch {
                 guard let self, self.detailId == id else { return }
-                self.plannedError = APIError.wrapping(error)
+                self.plannedError = DomainError.wrapping(error)
             }
         }
         plannedInFlight = (id, task)
@@ -728,10 +728,6 @@ public final class AccountsModel {
         notice = notices.make(kind, key, variables, detail: detail)
     }
 
-    func errorText(_ error: any Error) -> String {
-        if let flow = error as? AccountFlowError { return flow.message }
-        return APIErrorMessage.text(APIError.wrapping(error), strings: strings)
-    }
 
     func t(_ key: String, _ variables: [String: String] = [:]) -> String {
         strings.t(key, variables)
@@ -743,8 +739,10 @@ public final class AccountsModel {
 }
 
 /// A dialog's own refusal (`throw new Error(t(...))`): its text is the notice's description.
-struct AccountFlowError: Error {
+struct AccountFlowError: LocalizedError {
     let message: String
+
+    var errorDescription: String? { message }
 }
 
 /// The Add / Edit account field a failed submit focuses.

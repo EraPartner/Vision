@@ -15,18 +15,18 @@ struct ResearchForecastTests {
         let missing = try ResearchForecastData(
             raw: .object(["available": .bool(false), "reason": .string("no_holdings")]))
         #expect(missing.startValue == nil && missing.projected == nil && missing.points.isEmpty)
-        #expect(throws: APIError.self) {
+        #expect(throws: DomainError.self) {
             try ResearchForecastData(raw: .object(["available": .bool(false), "reason": .string("invented")]))
         }
         var overflow = raw
         overflow["projected"]?["p50"] = .null
-        #expect(throws: APIError.self) { try ResearchForecastData(raw: overflow) }
+        #expect(throws: DomainError.self) { try ResearchForecastData(raw: overflow) }
         overflow = raw
         overflow["projected"]?["mean"] = .null
-        #expect(throws: APIError.self) { try ResearchForecastData(raw: overflow) }
+        #expect(throws: DomainError.self) { try ResearchForecastData(raw: overflow) }
         overflow = raw
         overflow["targetValue"] = .null
-        #expect(throws: APIError.self) { try ResearchForecastData(raw: overflow) }
+        #expect(throws: DomainError.self) { try ResearchForecastData(raw: overflow) }
     }
     @Test func aZeroTargetCountsAsNoTarget() throws {
         var raw = forecastFixture()

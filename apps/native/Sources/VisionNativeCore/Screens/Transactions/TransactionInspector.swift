@@ -250,9 +250,9 @@ public final class TransactionAttachmentsModel {
     public private(set) var pendingDelete: OpenAPI.Attachment?
     public private(set) var deletingId: AttachmentID?
     /// `txPage.deleteAttachmentError` with the reason, for the screen's notice.
-    public private(set) var deleteError: APIError?
+    public private(set) var deleteError: DomainError?
     /// `txPage.downloadAttachmentError` with the reason, for the screen's notice (#342).
-    public private(set) var downloadError: APIError?
+    public private(set) var downloadError: DomainError?
     /// The attachment whose bytes are being fetched; React's `downloading` state.
     public private(set) var downloadingId: AttachmentID?
     /// The local copy Quick Look shows.
@@ -406,7 +406,7 @@ public final class TransactionAttachmentsModel {
         } catch is CancellationError {
             return
         } catch {
-            downloadError = APIError.wrapping(error)
+            downloadError = DomainError.wrapping(error)
         }
     }
 
@@ -444,7 +444,7 @@ public final class TransactionAttachmentsModel {
         } catch is CancellationError {
             return
         } catch {
-            deleteError = APIError.wrapping(error)
+            deleteError = DomainError.wrapping(error)
         }
     }
 

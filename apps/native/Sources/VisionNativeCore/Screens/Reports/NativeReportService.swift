@@ -51,7 +51,7 @@ public struct NativeReportsAPIService: NativeReportService {
     public init(
         client: APIClient,
         render: @escaping NativeReportPDFRenderer = { _ in
-            throw APIError.invalidRequest("Report printing is unavailable")
+            throw DomainError.defect("Report printing is unavailable")
         }
     ) {
         self.client = client

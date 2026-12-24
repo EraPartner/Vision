@@ -35,52 +35,44 @@ public struct BackendPortfolioImportService: PortfolioImportService {
         file: PortfolioImportFile, config: PortfolioImportConfig, adapterName: String,
         onProgress: @escaping @Sendable (ImportProgress) async -> Void
     ) async throws -> PortfolioImportOutcome {
-        let steps = try await stage(file: file, config: config, adapterName: adapterName)
-        return try await PortfolioImportStreamEvents.outcome(of: steps, onProgress: onProgress)
-    }
-
-    private func stage(
-        file: PortfolioImportFile, config: PortfolioImportConfig, adapterName: String
-    ) async throws -> [PortfolioImportStreamEvents.Step] {
-        try await perform {
-            let pairs = try config.uploadFields(adapterName: adapterName)
-            let events = try await run { session in
-                try PortfolioImportUploadsArea.streamEvents(
-                    session, file: try PortfolioImportUploadsArea.uploadedFile(file),
-                    fields: PortfolioImportUploadsArea.fields(pairs))
+        try await ImportRunPanels.deliver(to: onProgress) { report in
+            let (outcome, panel) = try await perform {
+                let fields = try PortfolioImportUploadsArea.fields(config.uploadFields(adapterName: adapterName))
+                let result = try await run { session in
+                    try PortfolioImportUploadsArea.run(
+                        session, file: PortfolioImportUploadsArea.uploadedFile(file), fields: fields,
+                        onProgress: { report(ImportRunPanels.panel($0)) })
+                }
+                return try Self.ending(result)
             }
-            return try events.map(Self.step)
+            report(panel)
+            return outcome
         }
     }
 
-    /// The screen's step for one run event: the progress panel, or the verified outcome
-    /// with the panel it leaves (a staged batch at 70 %, a committed one at 100 %).
-    static func step(_ event: PortfolioImportUploadsArea.StreamEvent) throws -> PortfolioImportStreamEvents.Step {
-        switch event {
-        case .progress(let progress, let percent):
-            return .progress(
-                ImportProgress(
-                    phase: ImportPhase(rawValue: progress.phase), current: progress.current, total: progress.total,
-                    imported: progress.imported ?? 0, duplicates: progress.duplicates ?? 0,
-                    errors: progress.errors ?? 0, percent: percent))
-        case .finished(let result) where result.requiresReview:
-            let outcome = try PortfolioImportOutcome(
-                batchId: PortfolioImportBatchNumericID(result.batchId), total: nil, skipped: result.skipped,
-                imported: 0, duplicates: 0, errors: 0, status: "review_required", requiresReview: true)
-            return .finished(outcome, ImportProgress(phase: .reviewRequired, percent: 70))
-        case .finished(let result):
-            let imported = result.imported ?? 0
-            let duplicates = result.duplicates ?? 0
-            let errors = result.errors ?? 0
-            let outcome = try PortfolioImportOutcome(
-                batchId: PortfolioImportBatchNumericID(result.batchId), total: nil, skipped: result.skipped,
-                imported: imported, duplicates: duplicates, errors: errors,
-                status: errors > 0 ? "completed_with_errors" : "completed", requiresReview: false)
-            return .finished(
-                outcome,
-                ImportProgress(
-                    phase: .complete, imported: imported, duplicates: duplicates, errors: errors, percent: 100))
+    /// How a run ended, for the screen, and the panel it leaves: a staged batch at 70 %, a
+    /// committed one at 100 %.
+    static func ending(
+        _ result: PortfolioImportUploadsArea.PipelineResult
+    ) throws -> (PortfolioImportOutcome, ImportProgress) {
+        let batchId = PortfolioImportBatchNumericID(result.batchId)
+        guard !result.requiresReview else {
+            return (
+                try PortfolioImportOutcome(
+                    batchId: batchId, total: nil, skipped: result.skipped, imported: 0, duplicates: 0, errors: 0,
+                    status: "review_required", requiresReview: true),
+                ImportProgress(phase: .reviewRequired, percent: 70)
+            )
         }
+        let imported = result.imported ?? 0
+        let duplicates = result.duplicates ?? 0
+        let errors = result.errors ?? 0
+        return (
+            try PortfolioImportOutcome(
+                batchId: batchId, total: nil, skipped: result.skipped, imported: imported, duplicates: duplicates,
+                errors: errors, status: errors > 0 ? "completed_with_errors" : "completed", requiresReview: false),
+            ImportProgress(phase: .complete, imported: imported, duplicates: duplicates, errors: errors, percent: 100)
+        )
     }
 
     // MARK: - The saved parsers

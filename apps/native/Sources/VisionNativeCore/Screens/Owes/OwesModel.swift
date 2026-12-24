@@ -79,20 +79,20 @@ public final class OwesModel {
     /// `summary` of the owed read: the total outstanding in the default currency, computed on
     /// the server, and the open splits left out for want of a stored rate.
     public private(set) var summaryTotals: OpenAPI.OwedTotals?
-    public private(set) var summaryError: APIError?
+    public private(set) var summaryError: DomainError?
     /// The person detail, while one is open.
     public private(set) var person: OwesPerson?
     /// `useOwedByRecipient`; `nil` until the first answer for the person.
     public private(set) var splits: [OpenAPI.SplitOwedDetail]?
     public private(set) var splitsTotals: OpenAPI.OwedTotals?
-    public private(set) var splitsError: APIError?
+    public private(set) var splitsError: DomainError?
     /// `useRecentRecipientTransactions`.
     public private(set) var recent: [OpenAPI.Transaction] = []
     public private(set) var recentTotal = 0
     public private(set) var recentLoaded = false
     /// The first page's read failed: the view offers a retry, not "No recent transactions"
     /// (Astra report 1, finding 66).
-    public private(set) var recentError: APIError?
+    public private(set) var recentError: DomainError?
     public private(set) var isFetchingMoreRecent = false
     /// The Recent transactions table's search, column filters and sort.
     public var recentQuery = LocalTableQuery()
@@ -200,7 +200,7 @@ public final class OwesModel {
         } catch is CancellationError {
             return false
         } catch {
-            if defaultCurrency == currency { summaryError = APIError.wrapping(error) }
+            if defaultCurrency == currency { summaryError = DomainError.wrapping(error) }
             return false
         }
     }
@@ -287,7 +287,7 @@ public final class OwesModel {
         } catch is CancellationError {
             return false
         } catch {
-            if person?.id == id { splitsError = APIError.wrapping(error) }
+            if person?.id == id { splitsError = DomainError.wrapping(error) }
             return false
         }
     }
@@ -375,7 +375,7 @@ public final class OwesModel {
             post(.success, "splits.paymentRecorded")
             await refreshSplits()
         } catch {
-            post(.error, "splits.paymentFailed", detail: errorText(error))
+            post(.error, "splits.paymentFailed", detail: error.localizedDescription)
         }
     }
 
@@ -391,7 +391,7 @@ public final class OwesModel {
             post(.success, "splits.settled")
             await refreshSplits()
         } catch {
-            post(.error, "splits.settledFailed", detail: errorText(error))
+            post(.error, "splits.settledFailed", detail: error.localizedDescription)
         }
     }
 
@@ -454,7 +454,7 @@ public final class OwesModel {
             post(.success, "splits.allSettled", ["n": String(settled)])
             await refreshSplits()
         } catch {
-            post(.error, "splits.allSettledFailed", detail: errorText(error))
+            post(.error, "splits.allSettledFailed", detail: error.localizedDescription)
         }
     }
 
@@ -466,7 +466,7 @@ public final class OwesModel {
             post(.success, "splits.removed")
             await refreshSplits()
         } catch {
-            post(.error, "splits.removeFailed", detail: errorText(error))
+            post(.error, "splits.removeFailed", detail: error.localizedDescription)
         }
     }
 
@@ -501,7 +501,7 @@ public final class OwesModel {
         } catch is CancellationError {
             return
         } catch {
-            post(.error, "owesPage.export.failed", detail: errorText(error))
+            post(.error, "owesPage.export.failed", detail: error.localizedDescription)
         }
     }
 
@@ -541,7 +541,7 @@ public final class OwesModel {
                     groupId: RecipientGroupID(rawValue: id.rawValue), offset: 0, limit: OwesModel.recentPageSize)
             } catch {
                 if self?.recentVersion == version {
-                    self?.recentError = APIError.wrapping(error)
+                    self?.recentError = DomainError.wrapping(error)
                     self?.recentLoaded = true
                 }
                 return
@@ -650,7 +650,4 @@ public final class OwesModel {
         notice = notices.make(kind, key, variables, detail: detail)
     }
 
-    private func errorText(_ error: any Error) -> String {
-        APIErrorMessage.text(APIError.wrapping(error), strings: strings)
-    }
 }

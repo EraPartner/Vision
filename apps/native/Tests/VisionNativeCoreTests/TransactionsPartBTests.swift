@@ -26,7 +26,7 @@ actor FakeTransactionBulkService: TransactionBulkService {
     func setExisting(_ names: [String: RecipientID]) { existing = names }
 
     private func check() throws {
-        if failing { throw APIError.network("offline") }
+        if failing { throw DomainError.unavailable("offline") }
     }
 
     func bulkUpdate(_ selector: BulkSelector, fields: BulkUpdateFields) async throws -> BulkUpdateResult {
@@ -108,7 +108,7 @@ actor FakeSplitsService: SplitsService {
     func setBulkResult(_ result: OpenAPI.BulkSplitResult) { bulkResult = result }
 
     private func check() throws {
-        if failing { throw APIError.network("offline") }
+        if failing { throw DomainError.unavailable("offline") }
     }
 
     func splits(transactionId: TransactionID) async throws -> [OpenAPI.Split] {

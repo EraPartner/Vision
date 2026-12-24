@@ -99,7 +99,7 @@ private actor MirrorRecorder {
         let mirror = MirrorRecorder()
         let value = BackupSettingsValue(backupDir: "/Volumes/B", backupOnQuit: false)
         // Nothing was loaded, so the database could hold a value the user never saw.
-        await #expect(throws: SettingsWriteError.self) {
+        await #expect(throws: DomainError.self) {
             try await BackupSettings.save(
                 value, to: NativeSettingsPersistence(service: table), mirror: { await mirror.record($0) })
         }
@@ -118,7 +118,7 @@ private actor MirrorRecorder {
     }
 
     @Test func aSaveNeedsTheBackend() async {
-        await #expect(throws: SettingsWriteError("The Vision backend is not running.")) {
+        await #expect(throws: DomainError.notReady) {
             try await BackupSettings.save(.init(backupDir: "", backupOnQuit: false), to: nil, mirror: { _ in })
         }
     }

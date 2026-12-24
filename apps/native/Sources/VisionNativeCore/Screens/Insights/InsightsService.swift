@@ -141,10 +141,7 @@ extension APIClient: HomeService {
     public func homeTransactionCount() async throws -> Int {
         let result = try await send(OpenAPIOperations.GetTransactionCount())
         guard let count = result["total_transactions"]?.intValue else {
-            throw APIError.contract(
-                APIContractError(
-                    endpoint: "/api/info/transaction-count", issues: ["total_transactions: required integer"])
-            )
+            throw DomainError.defect("total_transactions: required integer")
         }
         return count
     }
@@ -203,7 +200,7 @@ extension APIClient: HomeService {
                     }),
                     values.contains(where: { $0.intValue == nil })
                 {
-                    throw APIError.invalidRequest("\(key): expected integer ids")
+                    throw DomainError.defect("\(key): expected integer ids")
                 }
             }
         }
@@ -233,9 +230,7 @@ extension APIClient: HomeService {
     }
     private static func validWidgets(_ record: OpenAPI.Setting) throws -> OpenAPI.Setting {
         guard InsightWidgetVisibility.isValidSetting(record.value) else {
-            throw APIError.contract(
-                APIContractError(
-                    endpoint: "/api/settings/widget_visibility", issues: ["value: invalid widget visibility setting"]))
+            throw DomainError.defect("value: invalid widget visibility setting")
         }
         return record
     }

@@ -70,6 +70,6 @@ Two defects came from that path:
 
 - [[docs/adr/275-de-website-the-native-app|ADR-275]] (typed services)
 - [[docs/adr/286-one-path-through-the-native-backend|ADR-286]] (what every service operation gets)
-- [[docs/adr/287-screens-follow-the-database|ADR-287]] (how screens learn about writes)
+- [[docs/adr/296-screens-follow-the-database|ADR-296]] (how screens learn about writes)
 - [[docs/features/admin-observability|Admin Observability Dashboard]]
 - [[docs/architecture/native-app|Vision Native App Architecture]]

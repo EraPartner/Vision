@@ -337,14 +337,14 @@ private actor InvestigationFixtureService: AIInvestigationService {
         documentReads += 1
         if failingDocument {
             failingDocument = false
-            throw APIError.network("synthetic documents unavailable")
+            throw DomainError.unavailable("synthetic documents unavailable")
         }
         return []
     }
     func investigationCreate(_ input: TaxValue) async throws -> AIInvestigation {
         creates.append(input)
         await gate("create")
-        if failCreate { throw APIError.network("lost receipt") }
+        if failCreate { throw DomainError.unavailable("lost receipt") }
         return try .init(raw: investigationJobFixture())
     }
     func investigationGet(id: AiInvestigationID) async throws -> AIInvestigation {

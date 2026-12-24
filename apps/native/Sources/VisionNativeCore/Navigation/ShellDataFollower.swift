@@ -1,6 +1,6 @@
 import Foundation
 
-/// Follows the database's changes for the shell (ADR-287): hands them over when the user opens
+/// Follows the database's changes for the shell (ADR-296): hands them over when the user opens
 /// another screen, and asks for the screen in front again when something behind it changed what
 /// it shows.
 @MainActor

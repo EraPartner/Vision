@@ -117,10 +117,10 @@ import Testing
     @Test func chartLayoutValuesAreBoundedUTF8() throws {
         let limit = NativeShellStorage.maximumChartLayoutBytes
         #expect(try NativeShellStorage.chartLayoutValue(Data(repeating: 0x61, count: limit)).utf8.count == limit)
-        #expect(throws: APIError.self) {
+        #expect(throws: DomainError.self) {
             try NativeShellStorage.chartLayoutValue(Data(repeating: 0x61, count: limit + 1))
         }
-        #expect(throws: APIError.self) { try NativeShellStorage.chartLayoutValue(Data([0xFF, 0xFE])) }
+        #expect(throws: DomainError.self) { try NativeShellStorage.chartLayoutValue(Data([0xFF, 0xFE])) }
     }
 
     @Test func theDashboardArrivalFlagClears() async throws {

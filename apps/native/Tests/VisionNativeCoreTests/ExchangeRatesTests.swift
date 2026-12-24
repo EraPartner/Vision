@@ -51,7 +51,7 @@ final class TestClock: @unchecked Sendable {
 
     @Test func aFailedLoadShowsTheErrorAndRetryRecovers() async {
         let service = FakeExchangeRatesService(
-            rates: [.failure(.network("fixture: timed out")), .success(RatesFixture.rates())])
+            rates: [.failure(.unavailable("fixture: timed out")), .success(RatesFixture.rates())])
         let model = ExchangeRatesModel(service: service)
         await model.appear()
         #expect(model.phase == .failed)
@@ -62,7 +62,7 @@ final class TestClock: @unchecked Sendable {
 
     @Test func aFailedRefetchReplacesTheData() async {
         // React Query keeps `error` set on a failed refetch, and the screen checks it first.
-        let service = FakeExchangeRatesService(rates: [.success(RatesFixture.rates()), .failure(.network("x"))])
+        let service = FakeExchangeRatesService(rates: [.success(RatesFixture.rates()), .failure(.unavailable("x"))])
         let model = ExchangeRatesModel(service: service)
         await model.appear()
         await model.retry()
@@ -89,7 +89,7 @@ final class TestClock: @unchecked Sendable {
     @Test func refreshFailureToastsAndKeepsTheData() async {
         let service = FakeExchangeRatesService(
             rates: [.success(RatesFixture.rates())],
-            refreshes: [.failure(.client(APIClientError(status: 502, code: .badGateway, message: "ECB down")))])
+            refreshes: [.failure(.unavailable("ECB down"))])
         let model = ExchangeRatesModel(service: service)
         await model.appear()
         await model.refresh()
