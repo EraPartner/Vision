@@ -92,13 +92,20 @@ enum AppleFoundationModel {
         text.count > max ? String(text.prefix(max)) + "…" : text
     }
 
-    private static func contentText(_ message: WireObject) -> String {
+    static func contentText(_ message: WireObject) -> String {
         message["content"]?.stringValue ?? ""
     }
 
     /// The message's `role` as the trimming's two checks read it.
-    private static func isRole(_ message: WireObject, _ role: String) -> Bool {
+    static func isRole(_ message: WireObject, _ role: String) -> Bool {
         message["role"]?.stringValue == role
+    }
+
+    /// The message with its text cut to what one message may take.
+    static func trimmed(_ message: WireObject) -> WireObject {
+        var trimmed = message
+        trimmed["content"] = .string(truncate(contentText(message), maxMessageChars))
+        return trimmed
     }
 
     /// `fitForAppleModel`: keep the trimmed system prompt, the newest messages that fit, and
@@ -114,12 +121,11 @@ enum AppleFoundationModel {
         var conversation: [WireObject] = []
         var budget = maxConversationChars
         for message in messages.reversed() where !isRole(message, "system") {
-            let content = truncate(contentText(message), maxMessageChars)
-            if content.count > budget, !conversation.isEmpty { break }
-            var trimmed = message
-            trimmed["content"] = .string(content)
+            let trimmed = trimmed(message)
+            let count = contentText(trimmed).count
+            if count > budget, !conversation.isEmpty { break }
             conversation.insert(trimmed, at: 0)
-            budget -= content.count
+            budget -= count
         }
 
         let question = messages.last(where: { isRole($0, "user") }).map(contentText) ?? ""
@@ -147,22 +153,23 @@ enum AppleFoundationModel {
     /// `runHelper` (non-streaming): the helper's stdout with its exit-code status. The
     /// in-process transport answers whole bodies, so the streamed shape is served the same
     /// way and the helper's NDJSON is parsed by the stream reader from the complete answer. The
-    /// helper stays for the next turn (`AppleHelperPool`).
+    /// helper stays for the next turn (`AppleHelperPool`), with the model session of `chat`.
     static func runHelper(
-        _ helper: String, _ body: WireObject
+        _ helper: String, _ body: WireObject, chat: String?
     ) throws -> (status: Int, body: String) {
-        let reply = try AppleHelperPool.shared.answer(path: helper, request: fit(body).jsonText)
+        let reply = try AppleHelperPool.shared.answer(path: helper, chat: chat, body: body)
         return (reply.code == 0 ? 200 : 500, reply.body)
     }
 
     /// `withAppleFoundation`'s `/api/chat` branch: the helper answer when the model is the
-    /// Apple Foundation model, else nil (the request goes to Ollama unchanged).
-    static func chatAnswer(_ body: WireValue?) throws -> (status: Int, body: String)? {
+    /// Apple Foundation model, else nil (the request goes to Ollama unchanged). Requests with the
+    /// same `chat` can share a model session; one without gets its own.
+    static func chatAnswer(_ body: WireValue?, chat: String?) throws -> (status: Int, body: String)? {
         guard let object = body?.objectValue, object["model"]?.stringValue == name else { return nil }
         guard let helper = helperPath(), available() else {
             return (503, "{\"error\":\"Apple Foundation Models are not available on this Mac\"}")
         }
-        return try runHelper(helper, object)
+        return try runHelper(helper, object, chat: chat)
     }
 
     /// `withAppleFoundation`'s `/api/tags` branch: the Apple model listed with Ollama's when

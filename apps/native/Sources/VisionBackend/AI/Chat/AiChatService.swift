@@ -174,9 +174,11 @@ struct AiChatService {
 
     /// `deleteConversation`.
     func deleteConversation(id: String) async throws -> Bool {
-        try await database.run { session in
+        let deleted = try await database.run { session in
             try AiChatRepository.deleteConversation(session, id: id)
         }
+        if deleted { AppleHelperPool.shared.forget(chat: id) }
+        return deleted
     }
 
     // MARK: - runChatTurn
@@ -361,7 +363,8 @@ struct AiChatService {
                         messages: baseMessages.map(\.json),
                         tools: toolSchemas.isEmpty ? nil : toolSchemas,
                         options: plan.options,
-                        keepAlive: plan.keepAlive
+                        keepAlive: plan.keepAlive,
+                        chat: conversation.id
                     ) { delta in
                         guard !delta.isEmpty else { return }
                         await onEvent?(.token(delta))
@@ -372,7 +375,8 @@ struct AiChatService {
                         messages: baseMessages.map(\.json),
                         tools: toolSchemas.isEmpty ? nil : toolSchemas,
                         options: plan.options,
-                        keepAlive: plan.keepAlive)
+                        keepAlive: plan.keepAlive,
+                        chat: conversation.id)
                 }
             } catch let error as OllamaError {
                 throw Failure(
