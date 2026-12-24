@@ -140,8 +140,8 @@ Vision Native/
     attachments/, cache/
 ```
 
-`runtime.env` holds only its header and the market-data keys that `importApplicationEnvironment`
-copies in. Older files lose the retired settings (the database server's URLs and administrator,
+`runtime.env` holds only its header and any market-data keys that the Electron app copied in from
+its environment; the Swift app reads them and never adds one. Older files lose the retired settings (the database server's URLs and administrator,
 cloud AI keys) on the next layout check, and those keys never reach a child process.
 
 ### Payload discovery

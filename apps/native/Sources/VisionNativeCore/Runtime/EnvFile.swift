@@ -80,20 +80,6 @@ public enum RuntimeEnvFile {
         return kept.count == lines.count ? contents : kept.joined(separator: "\n")
     }
 
-    /// `validateApplicationEnv`: the non-empty market-data keys of `values`, in key order;
-    /// a value with a line break or NUL throws.
-    public static func validateApplicationEnvironment(_ values: [String: String]) throws -> [(String, String)] {
-        var filtered: [(String, String)] = []
-        for key in RuntimeConstants.applicationEnvironmentKeys {
-            guard let value = values[key], !value.isEmpty else { continue }
-            guard !value.contains(where: { $0 == "\r" || $0 == "\n" || $0 == "\0" }) else {
-                throw NativeRuntimeError("INVALID_RUNTIME_ENV", "Invalid value for native environment key \(key)")
-            }
-            filtered.append((key, value))
-        }
-        return filtered
-    }
-
     /// The market-data keys the in-process backend reads from its process environment, as
     /// `runtime.env` holds them: every key of `applicationEnvironmentKeys`, nil when absent or
     /// empty (to unset), as the Bun child received them (ADR-272).
@@ -104,30 +90,5 @@ public enum RuntimeEnvFile {
             values[key] = .some(value.flatMap { $0.isEmpty ? nil : $0 })
         }
         return values
-    }
-
-    /// `importApplicationEnv`: replaces each imported key's line in place, appends new
-    /// keys, and ends the file with one newline.
-    public static func importing(_ additions: [(String, String)], into contents: String) -> String {
-        // `replace(/\n?$/, "").split("\n")` on code units: a CRLF file keeps every line apart
-        // instead of collapsing into one (Astra report 11 #6).
-        var body = contents
-        if body.unicodeScalars.last == "\n" { body.unicodeScalars.removeLast() }  // lint:allow string-literal-compare the line-feed scalar
-        var lines = Self.lines(body)
-        var byKey: [String: Int] = [:]
-        for (index, line) in lines.enumerated() {
-            if let key = PathUtilities.firstMatchGroups(line, #"^([A-Z_][A-Z0-9_]*)="#)?[1] {
-                byKey[key] = index
-            }
-        }
-        for (key, value) in additions {
-            let line = "\(key)=\(value)"
-            if let index = byKey[key] {
-                lines[index] = line
-            } else {
-                lines.append(line)
-            }
-        }
-        return lines.joined(separator: "\n") + "\n"
     }
 }

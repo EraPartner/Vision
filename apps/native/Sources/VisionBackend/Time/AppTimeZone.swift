@@ -1,4 +1,5 @@
 import Foundation
+import VisionNativeCore
 
 /// A calendar-day helper refused its input: malformed day text, or a day outside the
 /// epoch-millisecond range.
@@ -41,7 +42,7 @@ enum CalendarDays {
         let fullYear = (0...99).contains(year) ? 1900 + year : year
         let carriedYear = fullYear + floorDivide(monthIndex, 12)
         let month = monthIndex - floorDivide(monthIndex, 12) * 12 + 1
-        return ImportInterop.daysFromCivil(year: carriedYear, month: month, day: 1) + day - 1
+        return CivilCalendar.dayNumber(year: carriedYear, month: month, day: 1) + day - 1
     }
 
     /// The three numbers of `YYYY-MM-DD`, not checked as a real date; nil for any other text.
@@ -82,7 +83,7 @@ enum CalendarDays {
     static func epochDay(_ text: String) throws -> Int {
         let (year, month, day) = try parts(text)
         guard isReal(year, month, day) else { throw CalendarDaysError(message: "Invalid calendar date: \(text)") }
-        return ImportInterop.daysFromCivil(year: year, month: month, day: day)
+        return CivilCalendar.dayNumber(year: year, month: month, day: day)
     }
 
     /// Positive when `to` is later.
@@ -102,17 +103,12 @@ enum CalendarDays {
         try isoPrefix(dayNumber: try epochDay(text) + days)
     }
 
-    private static func padded(_ value: Int, _ width: Int) -> String {
-        let text = String(value)
-        return String(repeating: "0", count: Swift.max(0, width - text.count)) + text
-    }
-
     /// The first day of the month `monthOffset` months from the one `text` names.
     static func firstOfMonth(_ text: String, monthOffset: Int = 0) throws -> String {
         let (year, month, _) = try parts(text)
         let dayNumber = carriedDayNumber(year: year, monthIndex: month - 1 + monthOffset, day: 1)
         let first = FormulaSemantics.CalendarDay(dayNumber: dayNumber)
-        return "\(padded(first.year, 4))-\(padded(first.month, 2))-01"
+        return "\(zeroPadded(first.year, 4))-\(zeroPadded(first.month, 2))-01"
     }
 
     /// `epochMsToUtcYmd(ms)`: the epoch-millisecond codec's UTC day.
@@ -200,11 +196,7 @@ struct AppTimeZone: Equatable, Sendable {
     /// The calendar day in the zone.
     func day(at instant: Date) -> String {
         let parts = parts(at: instant)
-        func padded(_ value: Int, _ width: Int) -> String {
-            let text = String(value)
-            return String(repeating: "0", count: Swift.max(0, width - text.count)) + text
-        }
-        return "\(padded(parts.year, 4))-\(padded(parts.month, 2))-\(padded(parts.day, 2))"
+        return "\(zeroPadded(parts.year, 4))-\(zeroPadded(parts.month, 2))-\(zeroPadded(parts.day, 2))"
     }
 
     /// The one sanctioned source of "today" for business logic.

@@ -20,15 +20,6 @@ enum AiChatRepository {
     static let messageColumns =
         "id, conversation_id, role, content, tool_name, tool_args, tool_result, status, created_at"
 
-    /// A stored jsonb column as `JSON.parse` reads it; SQL NULL stays null.
-    static func jsonb(_ row: SQLRow, _ column: String) throws -> JSONValue {
-        guard let text = try row.optionalText(column) else { return .null }
-        guard let value = WireValue.parse(text) else {
-            throw SQLRowDecodingError(column: column, problem: "not JSON")
-        }
-        return value.envelopeValue
-    }
-
     /// One persisted message row as the service and the routes read it.
     struct Message: Sendable {
         var id: String

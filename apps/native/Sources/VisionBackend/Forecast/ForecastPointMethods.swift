@@ -1,4 +1,5 @@
 import Foundation
+import VisionNativeCore
 
 /// The point forecast methods of `calculations/forecast/methods`: each answers one value per
 /// forecast date from the daily history.
@@ -280,8 +281,7 @@ enum PointForecast {
 /// `holidays/be.ts`: the Belgian public holidays of a year.
 enum BelgianHolidays {
     private static func iso(_ year: Int, _ month: Int, _ day: Int) -> String {
-        func pad(_ value: Int) -> String { value < 10 ? "0\(value)" : "\(value)" }
-        return "\(year)-\(pad(month))-\(pad(day))"
+        return "\(year)-\(zeroPadded(month, 2))-\(zeroPadded(day, 2))"
     }
 
     /// Easter Sunday by the anonymous Gregorian computus, as a day number.
@@ -300,7 +300,7 @@ enum BelgianHolidays {
         let m = (a + 11 * h + 22 * l) / 451
         let month = (h + l - 7 * m + 114) / 31
         let day = (h + l - 7 * m + 114) % 31 + 1
-        return ImportInterop.daysFromCivil(year: year, month: month, day: day)
+        return CivilCalendar.dayNumber(year: year, month: month, day: day)
     }
 
     static func dates(in year: Int) -> Set<String> {

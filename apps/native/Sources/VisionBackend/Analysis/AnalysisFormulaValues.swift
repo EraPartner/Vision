@@ -250,19 +250,11 @@ enum FormulaSemantics {
         var day: Int
 
         /// Days since 1970-01-01.
-        var dayNumber: Int { ImportInterop.daysFromCivil(year: year, month: month, day: day) }
+        var dayNumber: Int { CivilCalendar.dayNumber(year: year, month: month, day: day) }
 
         /// The civil date of a day number (proleptic Gregorian).
         init(dayNumber: Int) {
-            let shifted = dayNumber + 719_468
-            let era = (shifted >= 0 ? shifted : shifted - 146_096) / 146_097
-            let dayOfEra = shifted - era * 146_097
-            let yearOfEra = (dayOfEra - dayOfEra / 1460 + dayOfEra / 36_524 - dayOfEra / 146_096) / 365
-            let dayOfYear = dayOfEra - (365 * yearOfEra + yearOfEra / 4 - yearOfEra / 100)
-            let monthIndex = (5 * dayOfYear + 2) / 153
-            day = dayOfYear - (153 * monthIndex + 2) / 5 + 1
-            month = monthIndex < 10 ? monthIndex + 3 : monthIndex - 9
-            year = yearOfEra + era * 400 + (month <= 2 ? 1 : 0)
+            (year, month, day) = CivilCalendar.date(ofDay: dayNumber)
         }
 
         init(year: Int, month: Int, day: Int) {

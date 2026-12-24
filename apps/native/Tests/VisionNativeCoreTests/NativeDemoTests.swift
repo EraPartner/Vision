@@ -375,8 +375,7 @@ private let stagingDirectory = "\(testUserData)/\(NativeDemo.seedStagingName)"
     @Test func resetRequestForcesNewDataAndIsRemovedOnlyAfterFinalize() async throws {
         let harness = try Harness()
         harness.installDatabase()
-        try NativeDemo.requestReset(harness.layout, fileSystem: harness.fileSystem, now: fixedNow())
-        #expect(try harness.fileSystem.mode(harness.layout.demoResetRequest) == 0o600)
+        harness.fileSystem.addFile(harness.layout.demoResetRequest, #"{"version":1}"#)
         let runtime = FakeDemoRuntime(
             layout: harness.layout, fileSystem: harness.fileSystem, state: ["demoSeed": currentDemoSeedMarker()])
         let prepared = try await NativeDemo.prepare(runtime: runtime, fileSystem: harness.fileSystem, now: fixedNow)

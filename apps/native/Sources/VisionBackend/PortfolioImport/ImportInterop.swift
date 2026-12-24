@@ -36,21 +36,11 @@ enum ImportInterop {
         else { return .nan }
         // "-000000" is not a year, and a Date holds at most 100,000,000 days either side of 1970.
         if sign < 0, year == 0 { return .nan }
-        let days = daysFromCivil(year: sign * year, month: month, day: 1) + dayOfMonth - 1
+        let days = CivilCalendar.dayNumber(year: sign * year, month: month, day: 1) + dayOfMonth - 1
         return abs(days) <= maximumDateDays ? Double(days) : .nan
     }
 
     private static let maximumDateDays = 100_000_000
-
-    /// Days since 1970-01-01 in the proleptic Gregorian calendar.
-    static func daysFromCivil(year: Int, month: Int, day: Int) -> Int {
-        let adjustedYear = month <= 2 ? year - 1 : year
-        let era = (adjustedYear >= 0 ? adjustedYear : adjustedYear - 399) / 400
-        let yearOfEra = adjustedYear - era * 400
-        let dayOfYear = (153 * (month > 2 ? month - 3 : month + 9) + 2) / 5 + day - 1
-        let dayOfEra = yearOfEra * 365 + yearOfEra / 4 - yearOfEra / 100 + dayOfYear
-        return era * 146_097 + dayOfEra - 719_468
-    }
 
     /// Whole days between two calendar days; `NaN` when either is not a day, so every
     /// comparison with it is false, as in JavaScript.

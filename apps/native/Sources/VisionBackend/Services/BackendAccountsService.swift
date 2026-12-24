@@ -26,7 +26,7 @@ public struct BackendAccountsService: AccountsService, Sendable {
     public func accounts(active: String) async throws -> [OpenAPI.Account] {
         try await call { session in
             let page = try AccountsArea.list(session, active: QueryInput.activeOrAll(active), page: nil, caches: caches)
-            return try Self.items(of: page).decode([OpenAPI.Account].self)
+            return try page.items().decode([OpenAPI.Account].self)
         }
     }
 
@@ -213,14 +213,7 @@ public struct BackendAccountsService: AccountsService, Sendable {
 
     // MARK: - The seam's helpers
 
-
     /// A typed request body as the area's JS schema reads it.
-    static func items(of page: HandlerResult) throws -> JSONValue {
-        guard let items = page.data["items"] else {
-            throw DomainError.internal("the account page lost its shape")
-        }
-        return items
-    }
 
     static func wholeNumber(_ value: JSONValue?) -> Int? {
         if case .int(let number) = value { return number }

@@ -79,22 +79,6 @@ enum InfoArea {
 
     // MARK: - The broker performance series
 
-    /// `z.iso.date`: a strict `YYYY-MM-DD` calendar day (a real one — February 31st fails).
-    static func isCalendarYmd(_ text: String) -> Bool {
-        let bytes = Array(text.utf8)
-        guard bytes.count == 10, bytes[4] == 45, bytes[7] == 45,
-            [0, 1, 2, 3, 5, 6, 8, 9].allSatisfy({ (48...57).contains(bytes[$0]) })
-        else { return false }
-        let year = 1000 * Int(bytes[0] - 48) + 100 * Int(bytes[1] - 48)
-            + 10 * Int(bytes[2] - 48) + Int(bytes[3] - 48)
-        let month = 10 * Int(bytes[5] - 48) + Int(bytes[6] - 48)
-        let day = 10 * Int(bytes[8] - 48) + Int(bytes[9] - 48)
-        guard (1...12).contains(month), day >= 1 else { return false }
-        let leap = year % 4 == 0 && (year % 100 != 0 || year % 400 == 0)
-        let monthDays = [31, leap ? 29 : 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31]
-        return day <= monthDays[month - 1]
-    }
-
     /// `GET /portfolio-performance/by-broker`: the stored broker snapshot series.
     static func brokerPerformance(_ session: BackendSession, request: InProcessRequest) throws -> HandlerResult {
         func single(_ name: String, _ issues: inout [String]) -> String? {
@@ -122,7 +106,7 @@ enum InfoArea {
         }
         func dateParam(_ raw: String?, _ name: String) throws -> String? {
             guard let raw, !raw.isEmpty else { return nil }
-            guard isCalendarYmd(raw) else {
+            guard ImportInterop.isCalendarDay(raw) else {
                 throw BackendHTTPError.validation("\(name) must be a YYYY-MM-DD date")
             }
             return raw
