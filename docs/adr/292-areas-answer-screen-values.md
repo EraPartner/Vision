@@ -40,6 +40,8 @@ These answers stay JSON:
   snapshot and frozen-result documents. The tax calculation itself is typed.
 - Provider answers (quotes, news, charts, search, fundamentals, macro series), which arrive as JSON.
 - Report documents, the portfolio forecast and the AI chat, whose screen models hold JSON.
+- The screens that still go through the request client, until they get a typed service: database
+  administration, provider health, AI model status, provider keys and a single recipient.
 - Portfolio import batches, and small receipts of writes whose answer the screen discards.
 
 Request bodies are not part of this decision.
