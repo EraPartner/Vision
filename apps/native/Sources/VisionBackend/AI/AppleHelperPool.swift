@@ -1,70 +1,116 @@
 import Foundation
 import Synchronization
 
-/// Keeps one `vision-apple-ai` helper between chat turns (list-74 #58), so a turn does not start
-/// a process and load the model framework again. The helper answers one request at a time and
-/// gives every request a model session of its own: a chat never sees another chat's text.
+/// Keeps `vision-apple-ai` helpers between chat turns (list-74 #58, ADR-291), so a turn does not
+/// start a process and load the model framework again.
 ///
-/// A second turn at the same time gets its own helper, as every turn did before; when both are
-/// done one stays. The kept helper ends after `idleFor` without a turn, and with the app, because
-/// its input closes.
+/// Every chat has a helper of its own, which keeps the chat's one model session. A helper never
+/// gets a request of another chat, so no text can pass from one chat to another. Requests without
+/// a chat share a helper that makes a new session for each.
+///
+/// A second turn at the same time gets its own helper; when both are done one stays. A helper ends
+/// after `idleFor` without a turn, when `maxIdle` others were used since, when its chat is
+/// deleted, and with the app, because its input closes.
 final class AppleHelperPool: Sendable {
-    static let shared = AppleHelperPool(idleFor: 120)
+    static let shared = AppleHelperPool(idleFor: 600)
+
+    private struct Kept {
+        let helper: AppleHelper
+        /// What the helper's session has read; nil without a chat.
+        let memory: AppleChatMemory?
+        /// Rises with every turn, so an old expiry leaves a helper that was used since.
+        let turn: Int
+    }
 
     private struct Idle {
-        var helper: AppleHelper?
-        /// Counts the turns, so an old expiry leaves a helper that was used since.
+        /// By chat; the nil key is the helper of the requests without one.
+        var helpers: [String?: Kept] = [:]
         var turns = 0
+        /// Deleted chats, so a turn that still runs does not keep its helper.
+        var forgotten: Set<String> = []
     }
 
     private let idleFor: TimeInterval
+    private let maxIdle: Int
     private let idle = Mutex(Idle())
 
-    init(idleFor: TimeInterval) { self.idleFor = idleFor }
+    init(idleFor: TimeInterval, maxIdle: Int = 3) {
+        self.idleFor = idleFor
+        self.maxIdle = maxIdle
+    }
 
     /// One turn: the reply lines and the exit code a helper started for this turn would give.
-    func answer(path: String, request: String) throws -> (code: Int, body: String) {
-        let kept = idle.withLock { state in
-            state.turns += 1
-            defer { state.helper = nil }
-            return state.helper
+    /// A session that cannot continue, or fails to, is replaced by one that reads the request's
+    /// own messages.
+    func answer(path: String, chat: String?, body: WireObject) throws -> (code: Int, body: String) {
+        var helper: AppleHelper?
+        if let kept = idle.withLock({ $0.helpers.removeValue(forKey: chat) }) {
+            if kept.helper.path == path {
+                helper = kept.helper
+                if let next = kept.memory?.next(body), let reply = kept.helper.answer(next.request.jsonText),
+                    reply.code == 0
+                {
+                    keep(kept.helper, chat: chat, memory: next.memory, reply: reply)
+                    return reply
+                }
+            } else {
+                kept.helper.stop()
+            }
         }
-        if let kept {
+        let start = chat == nil ? nil : AppleChatMemory.start(body)
+        let request = (start?.request ?? AppleFoundationModel.fit(body)).jsonText
+        if let helper {
             // A helper that ended while it was idle has said nothing: ask a new one.
-            if kept.path == path, let reply = kept.answer(request) {
-                keep(kept)
+            if let reply = helper.answer(request) {
+                keep(helper, chat: chat, memory: start?.memory, reply: reply)
                 return reply
             }
-            kept.stop()
-        }
-        let helper = try AppleHelper(path: path)
-        guard let reply = helper.answer(request) else {
             helper.stop()
-            return (1, helper.unfinishedReply)
         }
-        keep(helper)
+        let new = try AppleHelper(path: path)
+        guard let reply = new.answer(request) else {
+            new.stop()
+            return (1, new.unfinishedReply)
+        }
+        keep(new, chat: chat, memory: start?.memory, reply: reply)
         return reply
     }
 
-    var hasIdleHelper: Bool { idle.withLock { $0.helper?.isRunning == true } }
+    /// Ends the helper of a deleted chat, and with it everything the model has read of the chat.
+    func forget(chat: String) {
+        let kept = idle.withLock { state in
+            state.forgotten.insert(chat)
+            return state.helpers.removeValue(forKey: chat)
+        }
+        kept?.helper.stop()
+    }
 
-    private func keep(_ helper: AppleHelper) {
-        let turn: Int? = idle.withLock { state in
-            guard state.helper == nil else { return nil }
-            state.helper = helper
-            return state.turns
-        }
-        guard let turn else {
-            helper.stop()
-            return
-        }
-        DispatchQueue.global(qos: .utility).asyncAfter(deadline: .now() + idleFor) { [self] in
-            let expired = idle.withLock { state -> AppleHelper? in
-                guard state.turns == turn, state.helper === helper else { return nil }
-                defer { state.helper = nil }
-                return state.helper
+    func hasIdleHelper(chat: String? = nil) -> Bool {
+        idle.withLock { $0.helpers[chat]?.helper.isRunning == true }
+    }
+
+    private func keep(
+        _ helper: AppleHelper, chat: String?, memory: AppleChatMemory?, reply: (code: Int, body: String)
+    ) {
+        var memory = memory
+        if reply.code == 0 { memory?.read(reply: reply.body) } else { memory = nil }
+        let (turn, stopped): (Int, AppleHelper?) = idle.withLock { [memory] state in
+            state.turns += 1
+            guard state.helpers[chat] == nil, chat.map(state.forgotten.contains) != true else {
+                return (state.turns, helper)
             }
-            expired?.stop()
+            state.helpers[chat] = Kept(helper: helper, memory: memory, turn: state.turns)
+            guard state.helpers.count > maxIdle, let oldest = state.helpers.min(by: { $0.value.turn < $1.value.turn })
+            else { return (state.turns, nil) }
+            return (state.turns, state.helpers.removeValue(forKey: oldest.key)?.helper)
+        }
+        stopped?.stop()
+        guard stopped !== helper else { return }
+        DispatchQueue.global(qos: .utility).asyncAfter(deadline: .now() + idleFor) { [self] in
+            let expired = idle.withLock { state in
+                state.helpers[chat]?.turn == turn ? state.helpers.removeValue(forKey: chat) : nil
+            }
+            expired?.helper.stop()
         }
     }
 }

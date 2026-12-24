@@ -297,6 +297,10 @@ See [[docs/adr/template\|the ADR template]] for the format to use when creating 
 
 ## Recent Decisions
 
+### 2026-12-23 · One Apple model session per chat
+
+[[docs/adr/291-one-apple-model-session-per-chat|ADR-291]] gives every chat its own Apple model session in its own helper process, so a turn sends only new messages and no text passes between chats.
+
 ### 2026-12-23 · Keeping the Swift code rules
 
 [[docs/adr/290-keeping-the-swift-code-rules|ADR-290]] extends the Swift lint to the app target and the tests, refuses discarded errors, counts unused code, and guards the safety settings themselves.

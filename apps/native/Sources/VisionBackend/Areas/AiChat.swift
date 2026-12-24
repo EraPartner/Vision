@@ -72,12 +72,13 @@ enum AiChatArea {
         }
         backend.serve(OpenAPIOperations.DeleteAiConversation.self) { request in
             let id = try pathId(request)
-            return try await database.run { session in
+            try await database.run { session in
                 guard try AiChatRepository.deleteConversation(session, id: id) else {
                     throw BackendHTTPError.notFound("Conversation not found")
                 }
-                return HandlerResult(status: 204, data: .null)
             }
+            AppleHelperPool.shared.forget(chat: id)
+            return HandlerResult(status: 204, data: .null)
         }
         backend.serve(AIChatStreamRequest.self) { request in
             try await chatStream(service, request)
