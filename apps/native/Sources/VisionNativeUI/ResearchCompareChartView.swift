@@ -14,52 +14,17 @@ struct ResearchCompareChartView: View {
     var body: some View {
         // Converted once per result: a hover re-renders this body for every row it crosses.
         let plot = plotCache.plot(for: data)
-        let yDomain = ChartAxisTicks.fittedDomain(plot.values + [100])
-        let dateTitle = shell.strings.t(.portfolioImportSessionFieldsDate)
-        let rebasedTitle = shell.strings.t(.researchCompareRebased)
-        let symbolTitle = shell.strings.t(.researchCompareSymbol)
         return VStack(alignment: .leading, spacing: 12) {
-            Chart {
-                ForEach(plot.lines, id: \.symbol) { line in
-                    ForEach(line.marks, id: \.offset) { mark in
-                        LineMark(
-                            x: .value(dateTitle, mark.time),
-                            y: .value(rebasedTitle, mark.value),
-                            series: .value(symbolTitle, line.symbol)
-                        )
-                        .foregroundStyle(by: .value(symbolTitle, line.symbol))
-                        .lineStyle(StrokeStyle(lineWidth: 2)).interpolationMethod(.monotone)
-                    }
-                }
-                RuleMark(y: .value("100", 100.0)).lineStyle(StrokeStyle(lineWidth: 1, dash: [5, 4])).foregroundStyle(
-                    theme.secondaryLabel.opacity(0.5)
-                )
-                .annotation(position: .leading) { Text("100").font(.visionCaption) }
-                if scrub.range == nil, let selected, plot.times.indices.contains(selected) {
-                    RuleMark(x: .value(dateTitle, plot.times[selected])).foregroundStyle(
-                        theme.secondaryLabel.opacity(0.5))
-                }
-            }
-            .chartForegroundStyleScale(
-                domain: data.symbols,
-                range: data.symbols.indices.map { ResearchCompareStyle.color($0, palette: theme.palette) }
-            )
-            .chartXAxis {
-                AxisMarks(values: .automatic(desiredCount: 6)) { value in
-                    AxisTick()
-                    AxisValueLabel {
-                        if let date = value.as(Date.self) {
-                            Text(VisionFormat.appDate(date, format: shell.settings.dateFormat, timeZone: .current))
-                                .font(ChartTickText.font).foregroundStyle(theme.secondaryLabel)
-                        }
-                    }
-                }
-            }
-            .visionChartYAxis(domain: yDomain) { value in
-                value.formatted(.number.precision(.fractionLength(0)).grouping(.never))
-            }
+            SteadyChart(key: plotKey) { marks(plot) }
+            .equatable()
             .chartOverlay { proxy in
                 GeometryReader { geometry in
+                    if scrub.range == nil, let selected, plot.times.indices.contains(selected),
+                        let frame = proxy.plotFrame.map({ geometry[$0] }),
+                        let x = proxy.position(forX: plot.times[selected])
+                    {
+                        ChartPlotRule(x: frame.minX + x, plot: frame, color: theme.secondaryLabel.opacity(0.5))
+                    }
                     ChartRangeCompareLayer(
                         scrub: $scrub, plot: proxy.plotFrame.map { geometry[$0] } ?? .zero,
                         view: ChartScrubView(scrub, count: plot.times.count, series: plot.scrubSeries),
@@ -133,6 +98,64 @@ struct ResearchCompareChartView: View {
             }
         }
     }
+    /// Everything the marks and axes show, for `SteadyChart`.
+    private nonisolated struct PlotKey: Equatable, Sendable {
+        let rows: [ResearchComparePresentation.Row]
+        let symbols: [String]
+        let language: NativeLanguage
+        let look: ChartLook
+    }
+
+    private var plotKey: PlotKey {
+        PlotKey(
+            rows: data.rows, symbols: data.symbols, language: shell.strings.language,
+            look: ChartLook(theme, shell.settings))
+    }
+
+    /// The marks and axes. They read nothing the pointer changes: `plotKey` decides when they are
+    /// built again.
+    private func marks(_ plot: ComparePlot) -> some View {
+        let yDomain = ChartAxisTicks.fittedDomain(plot.values + [100])
+        let dateTitle = shell.strings.t(.portfolioImportSessionFieldsDate)
+        let rebasedTitle = shell.strings.t(.researchCompareRebased)
+        let symbolTitle = shell.strings.t(.researchCompareSymbol)
+        return Chart {
+            ForEach(plot.lines, id: \.symbol) { line in
+                ForEach(line.marks, id: \.offset) { mark in
+                    LineMark(
+                        x: .value(dateTitle, mark.time),
+                        y: .value(rebasedTitle, mark.value),
+                        series: .value(symbolTitle, line.symbol)
+                    )
+                    .foregroundStyle(by: .value(symbolTitle, line.symbol))
+                    .lineStyle(StrokeStyle(lineWidth: 2)).interpolationMethod(.monotone)
+                }
+            }
+            RuleMark(y: .value("100", 100.0)).lineStyle(StrokeStyle(lineWidth: 1, dash: [5, 4])).foregroundStyle(
+                theme.secondaryLabel.opacity(0.5)
+            )
+            .annotation(position: .leading) { Text("100").font(.visionCaption) }
+        }
+        .chartForegroundStyleScale(
+            domain: data.symbols,
+            range: data.symbols.indices.map { ResearchCompareStyle.color($0, palette: theme.palette) }
+        )
+        .chartXAxis {
+            AxisMarks(values: .automatic(desiredCount: 6)) { value in
+                AxisTick()
+                AxisValueLabel {
+                    if let date = value.as(Date.self) {
+                        Text(VisionFormat.appDate(date, format: shell.settings.dateFormat, timeZone: .current))
+                            .font(ChartTickText.font).foregroundStyle(theme.secondaryLabel)
+                    }
+                }
+            }
+        }
+        .visionChartYAxis(domain: yDomain) { value in
+            value.formatted(.number.precision(.fractionLength(0)).grouping(.never))
+        }
+    }
+
     private func rowTitle(_ index: Int) -> String {
         guard data.rows.indices.contains(index) else { return "" }
         let time = data.rows[index].time

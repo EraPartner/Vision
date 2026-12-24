@@ -11,11 +11,31 @@ public final class StatisticsModel {
     public private(set) var exclusions = InsightExclusions()
     public private(set) var window: StatisticsWindow = .all
     public private(set) var tab: StatisticsTab = .overview
-    public var printLocalState = NativeStatisticsPrintLocalState()
+    /// The highlighted points of the page's charts, each observed on its own.
+    public let points = ChartPoints()
+    public var rollingAverage = false
+    public var yearToDate = false
+    /// What a print repeats of the page's view state.
+    public var printLocalState: NativeStatisticsPrintLocalState {
+        get {
+            var state = NativeStatisticsPrintLocalState()
+            state.rollingAverage = rollingAverage
+            state.yearToDate = yearToDate
+            state.selection = points.selections
+            state.rangeStart = points.rangeStarts
+            return state
+        }
+        set {
+            if rollingAverage != newValue.rollingAverage { rollingAverage = newValue.rollingAverage }
+            if yearToDate != newValue.yearToDate { yearToDate = newValue.yearToDate }
+            points.selections = newValue.selection
+            points.rangeStarts = newValue.rangeStart
+        }
+    }
     /// The picker belongs to the filtered page. Ignoring exclusions for a graph
     /// must not silently change its comparison period.
     public var comparisonThroughMonth: Int? {
-        guard printLocalState.yearToDate, let month = filtered?.yearToDateMonth, (1...11).contains(month) else { return nil }
+        guard yearToDate, let month = filtered?.yearToDateMonth, (1...11).contains(month) else { return nil }
         return month
     }
 
@@ -101,7 +121,6 @@ public final class StatisticsModel {
         graphExclusions = value.graphExclusions
         widgets = value.widgets
         widgetsLoaded = true
-        printLocalState = value.localState
         frozenPeriod = value.currentPeriod
         currency = LedgerCurrency.display(value.settings)
         recipientQuery = value.recipientQuery
@@ -116,6 +135,7 @@ public final class StatisticsModel {
         buildsPivotOnMain = true
         flow = value.flow
         flowError = value.flowError
+        printLocalState = value.localState
     }
     func matchesPrint(tab: StatisticsTab, window: StatisticsWindow, currency: CurrencyCode) -> Bool {
         self.currency == currency && self.window == window && self.tab == tab

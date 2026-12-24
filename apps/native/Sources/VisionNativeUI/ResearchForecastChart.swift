@@ -74,83 +74,29 @@ struct ResearchForecastChart: View {
                 ) {}
                 .frame(height: 360)
             } else {
-                Chart {
-                    ForEach(points, id: \.monthIndex) { point in
-                        if let date = date(point.date) {
-                            AreaMark(
-                                x: .value("date", date),
-                                yStart: .value("p10", coordinate(point.p10)),
-                                yEnd: .value("p90", coordinate(point.p90)),
-                                series: .value("interval", "p10-p90")
-                            )
-                            .foregroundStyle(theme.primary.opacity(0.06))
-                            .interpolationMethod(.monotone)
-                            .accessibilityHidden(true)
-                            AreaMark(
-                                x: .value("date", date),
-                                yStart: .value("p25", coordinate(point.p25)),
-                                yEnd: .value("p75", coordinate(point.p75)),
-                                series: .value("interval", "p25-p75")
-                            )
-                            .foregroundStyle(theme.primary.opacity(0.10))
-                            .interpolationMethod(.monotone)
-                            .accessibilityHidden(true)
-                        }
-                    }
-                    ForEach(series) { line in
-                        ForEach(points, id: \.monthIndex) { point in
-                            if let date = date(point.date) {
-                                LineMark(
-                                    x: .value("date", date),
-                                    y: .value(label(line), coordinate(point[keyPath: line.value])),
-                                    series: .value("series", line.id)
-                                )
-                                .foregroundStyle(line.color)
-                                .interpolationMethod(.monotone)
-                                .lineStyle(StrokeStyle(lineWidth: line.width, dash: line.dashed ? [5, 4] : []))
-                                .accessibilityLabel(fullDate(point.date) + ", " + label(line))
-                                .accessibilityValue(money(point[keyPath: line.value]))
-                            }
-                        }
-                    }
-                    if scrub.range == nil, let index = selected, points.indices.contains(index),
-                        let date = date(points[index].date)
-                    {
-                        RuleMark(x: .value("date", date)).foregroundStyle(theme.secondaryLabel.opacity(0.5))
-                            .lineStyle(StrokeStyle(lineWidth: 1, dash: [3, 3])).accessibilityHidden(true)
-                        // The web LineChart's active dots: a ring in each line's colour at the hovered month.
-                        ForEach(series) { line in
-                            PointMark(
-                                x: .value("date", date), y: .value(label(line), coordinate(points[index][keyPath: line.value])))
-                            .symbol {
-                                Circle().strokeBorder(line.color, lineWidth: 2)
-                                    .background(Circle().fill(theme.background))
-                                    .frame(width: 9, height: 9)
-                            }
-                            .accessibilityHidden(true)
-                        }
-                    }
-                }
-                .chartLegend(.hidden)
-                .chartXAxis {
-                    AxisMarks(values: .stride(by: .month, count: tickMonths)) { value in
-                        AxisTick()
-                        if let date = value.as(Date.self) {
-                            AxisValueLabel {
-                                Text(
-                                    date.formatted(
-                                        Date.FormatStyle(locale: LanguageLocale.locale(shell.strings.language))
-                                            .month(.abbreviated).year())
-                                )
-                                .font(ChartTickText.font).foregroundStyle(theme.secondaryLabel)
-                            }
-                        }
-                    }
-                }
-                .visionChartYAxis(domain: yDomain) { money(Decimal($0)) }
+                SteadyChart(key: plotKey) { marks }
+                .equatable()
                 .chartOverlay { proxy in
                     GeometryReader { geometry in
                         let lines = series
+                        // The hovered month's rule and, as the web LineChart's active dots, a ring in
+                        // each line's colour.
+                        if scrub.range == nil, let index = selected, points.indices.contains(index),
+                            let day = date(points[index].date),
+                            let frame = proxy.plotFrame.map({ geometry[$0] }),
+                            let x = proxy.position(forX: day)
+                        {
+                            ChartPlotRule(
+                                x: frame.minX + x, plot: frame, color: theme.secondaryLabel.opacity(0.5), dash: [3, 3])
+                            ChartHoverRings(
+                                rings: lines.compactMap { line in
+                                    proxy.position(forY: coordinate(points[index][keyPath: line.value])).map {
+                                        ChartHoverRing(
+                                            id: line.id, point: CGPoint(x: frame.minX + x, y: frame.minY + $0),
+                                            color: line.color)
+                                    }
+                                })
+                        }
                         ChartRangeCompareLayer(
                             scrub: $scrub, plot: proxy.plotFrame.map { geometry[$0] } ?? .zero,
                             view: ChartScrubView(scrub, count: points.count, series: scrubSeries),
@@ -214,6 +160,82 @@ struct ResearchForecastChart: View {
         .onChange(of: points) { _, _ in selected = nil }
         .onChange(of: scrubTimeline, initial: true) { _, timeline in scrub.sync(timeline: timeline) }
     }
+    /// Everything the marks and axes show, for `SteadyChart`.
+    private nonisolated struct PlotKey: Equatable, Sendable {
+        let points: [ResearchForecastPoint]
+        let currency: CurrencyCode
+        let language: NativeLanguage
+        let look: ChartLook
+    }
+
+    private var plotKey: PlotKey {
+        PlotKey(
+            points: points, currency: currency, language: shell.strings.language,
+            look: ChartLook(theme, shell.settings))
+    }
+
+    /// The marks and axes. They read nothing the pointer changes: `plotKey` decides when they are
+    /// built again.
+    private var marks: some View {
+        Chart {
+            ForEach(points, id: \.monthIndex) { point in
+                if let date = date(point.date) {
+                    AreaMark(
+                        x: .value("date", date),
+                        yStart: .value("p10", coordinate(point.p10)),
+                        yEnd: .value("p90", coordinate(point.p90)),
+                        series: .value("interval", "p10-p90")
+                    )
+                    .foregroundStyle(theme.primary.opacity(0.06))
+                    .interpolationMethod(.monotone)
+                    .accessibilityHidden(true)
+                    AreaMark(
+                        x: .value("date", date),
+                        yStart: .value("p25", coordinate(point.p25)),
+                        yEnd: .value("p75", coordinate(point.p75)),
+                        series: .value("interval", "p25-p75")
+                    )
+                    .foregroundStyle(theme.primary.opacity(0.10))
+                    .interpolationMethod(.monotone)
+                    .accessibilityHidden(true)
+                }
+            }
+            ForEach(series) { line in
+                ForEach(points, id: \.monthIndex) { point in
+                    if let date = date(point.date) {
+                        LineMark(
+                            x: .value("date", date),
+                            y: .value(label(line), coordinate(point[keyPath: line.value])),
+                            series: .value("series", line.id)
+                        )
+                        .foregroundStyle(line.color)
+                        .interpolationMethod(.monotone)
+                        .lineStyle(StrokeStyle(lineWidth: line.width, dash: line.dashed ? [5, 4] : []))
+                        .accessibilityLabel(fullDate(point.date) + ", " + label(line))
+                        .accessibilityValue(money(point[keyPath: line.value]))
+                    }
+                }
+            }
+        }
+        .chartLegend(.hidden)
+        .chartXAxis {
+            AxisMarks(values: .stride(by: .month, count: tickMonths)) { value in
+                AxisTick()
+                if let date = value.as(Date.self) {
+                    AxisValueLabel {
+                        Text(
+                            date.formatted(
+                                Date.FormatStyle(locale: LanguageLocale.locale(shell.strings.language))
+                                    .month(.abbreviated).year())
+                        )
+                        .font(ChartTickText.font).foregroundStyle(theme.secondaryLabel)
+                    }
+                }
+            }
+        }
+        .visionChartYAxis(domain: yDomain) { money(Decimal($0)) }
+    }
+
     private func label(_ line: Series) -> String { shell.strings.t("research.forecast." + line.id) }
     private func coordinate(_ value: Decimal) -> Double { NSDecimalNumber(decimal: value).doubleValue }
     private func money(_ value: Decimal) -> String {

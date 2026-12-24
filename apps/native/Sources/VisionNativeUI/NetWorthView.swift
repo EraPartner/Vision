@@ -6,7 +6,7 @@ public struct NetWorthView: View {
     let shell: NativeShellModel
     @State private var connectivity = PortfolioConnectivity()
     /// The chart's lines, rebuilt only when the displayed snapshots or the language change: a
-    /// daily history is thousands of snapshots, and the screen body runs on every selection.
+    /// daily history is thousands of snapshots.
     @State private var seriesMemo = ChartDerivedMemo<SeriesInput, [InsightChartSeries]>()
     /// The hero's sparkline, kept the same way.
     @State private var trendMemo = ChartDerivedMemo<SeriesInput, [InsightChartSeries]>()
@@ -385,19 +385,23 @@ public struct NetWorthView: View {
                     periodControl
                 }
             }
-            InsightTimelineChart(
-                series: series, currency: currency, settings: settings, title: strings.t(.networthOverTime),
-                areas: true, stackedAreas: false, rangeComparison: true, height: 380,
-                customColors: [
-                    "netWorth": theme.primary, "liquid": Color(token: theme.palette.chart2),
-                    "investments": Color(token: theme.palette.chart4), "liabilities": theme.loss,
-                ],
-                areaSeries: ["netWorth"], primary: "netWorth",
-                formatPeriod: { VisionFormat.appDate($0, format: settings.dateFormat) }, formatTick: tick,
-                legend: .bottomLeading, legendOrder: ["netWorth", "liquid", "investments", "liabilities"],
-                yAxis: .full,
-                selection: Binding(get: { model.selection }, set: { model.selection = $0 }),
-                rangeStart: Binding(get: { model.rangeStart }, set: { model.rangeStart = $0 }))
+            let series = series
+            // The hovered point is read in a scope of its own: a hover keeps the page and its table.
+            ObservationScope {
+                InsightTimelineChart(
+                    series: series, currency: currency, settings: settings, title: strings.t(.networthOverTime),
+                    areas: true, stackedAreas: false, rangeComparison: true, height: 380,
+                    customColors: [
+                        "netWorth": theme.primary, "liquid": Color(token: theme.palette.chart2),
+                        "investments": Color(token: theme.palette.chart4), "liabilities": theme.loss,
+                    ],
+                    areaSeries: ["netWorth"], primary: "netWorth",
+                    formatPeriod: { VisionFormat.appDate($0, format: settings.dateFormat) }, formatTick: tick,
+                    legend: .bottomLeading, legendOrder: ["netWorth", "liquid", "investments", "liabilities"],
+                    yAxis: .full,
+                    selection: Binding(get: { model.selection }, set: { model.selection = $0 }),
+                    rangeStart: Binding(get: { model.rangeStart }, set: { model.rangeStart = $0 }))
+            }
         }
     }
     private var series: [InsightChartSeries] {
