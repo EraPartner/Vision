@@ -236,6 +236,37 @@ enum AggregationsArea {
         try bankBalances(session, target: targetCurrency(request), caches: caches, includeHistory: includeHistory)
     }
 
+    /// The day of `today` twelve months back through `today`.
+    private static func lastTwelveMonths(through today: String) throws -> [String] {
+        let end = try SQLTimestamps.parseDate(today)
+        var day = try SQLTimestamps.addMonths(end, -12)
+        var days: [String] = []
+        while SQLTimestamps.diffDays(end, day) >= 0 {
+            days.append(SQLTimestamps.formatDate(day))
+            day = try SQLTimestamps.addDays(day, 1)
+        }
+        return days
+    }
+
+    /// The day-end balances of the bank accounts the balances list shows, by account and currency.
+    private static func bankBalanceHistory(
+        _ session: BackendSession, days: [String]
+    ) throws -> [(bankAccount: String, balances: LedgerBalances.DailyBalances)] {
+        guard let first = days.first, let last = days.last else { return [] }
+        var names: [AccountID: String] = [:]
+        for row in try session.rows(
+            """
+            SELECT a.id, a.name FROM accounts a
+            WHERE a.type <> 'liability' AND a.type NOT IN ('crypto_exchange', 'wallet') AND a.in_net_worth = 1
+            """)
+        {
+            names[AccountID(rawValue: try row.integerId("id"))] = try row.text("name")
+        }
+        return try LedgerBalances.daily(session, accounts: Set(names.keys), from: first, through: last).map {
+            ($0.partition.account.flatMap { names[$0] } ?? "", $0)
+        }
+    }
+
     /// The bank balances over a typed target currency (ADR-276): the native service passes
     /// the code directly; the parity envelope keeps the query parse above. The PDF report shows
     /// only the current balances, so it reads no history (consolidated-95 #52).
@@ -295,39 +326,8 @@ enum AggregationsArea {
                 ORDER BY a.name, bal.currency
                 """)
 
-            let historyRows = try !includeHistory ? [] : session.rows(
-                """
-                WITH RECURSIVE bounds AS (
-                  SELECT add_months(\(asOf), -12) AS start_date, \(asOf) AS end_date
-                ),
-                days(day) AS (
-                  SELECT start_date FROM bounds WHERE start_date <= end_date
-                  UNION ALL
-                  SELECT add_days(d.day, 1)
-                  FROM days d, bounds b
-                  WHERE add_days(d.day, 1) <= b.end_date
-                ),
-                account_list AS (
-                  SELECT a.id AS account_id, a.name AS bank_account
-                  FROM accounts a
-                  WHERE a.type <> 'liability'
-                    AND a.type NOT IN (\(holdingsOnly))
-                    AND a.in_net_worth = 1
-                    AND a.id IN (
-                      SELECT t.account_id FROM transactions t
-                       WHERE t.is_active = 1 AND t.account_id IS NOT NULL
-                    )
-                ),
-                \(AccountBalanceSQL.balanceSeriesCtes(byCurrency: true))
-                SELECT
-                  a.bank_account,
-                  s.day AS day,
-                  s.currency,
-                  s.balance
-                FROM balance_series s
-                JOIN account_list a ON a.account_id = s.account_id
-                ORDER BY s.account_id, s.day, s.currency
-                """)
+            let days = includeHistory ? try lastTwelveMonths(through: todayYmd) : []
+            let dailyBalances = try includeHistory ? bankBalanceHistory(session, days: days) : []
 
             let parts = try latestRows.map { row -> BankPartRow in
                 BankPartRow(
@@ -350,7 +350,7 @@ enum AggregationsArea {
             // query's `date` (today), the history rows carry none and fall back to `day`.
             let converter = try RateConverter(
                 session, target: target,
-                currencies: parts.map { $0.currency } + historyRows.compactMap { try? $0.optionalText("currency") })
+                currencies: parts.map { $0.currency } + dailyBalances.map { $0.balances.partition.currency })
 
             var converted: [AccountID: [String: Double]] = [:]
             var unconverted = (count: 0, currencies: Set<String>())
@@ -412,33 +412,44 @@ enum AggregationsArea {
 
             // The history: one converted point per (account, day), the multi-currency partitions
             // summed after conversion.
-            var historyByDay: [String: [String: PrecisionDecimal]] = [:]
-            for row in historyRows {
-                guard let bankAccount = try row.optionalText("bank_account"), !bankAccount.isEmpty else { continue }
-                guard let day = try row.optionalText("day") else { continue }
-                let currency = (try row.optionalText("currency")).map { $0.isEmpty ? "EUR" : $0 } ?? "EUR"
-                let amount = PortfolioSummaryResponse.decimal(try row.optionalText("balance")).toNumber
-                guard let value = converter.convert(amount, from: currency, on: day) else { continue }
-                let previous = historyByDay[bankAccount]?[day] ?? PrecisionDecimal.zero
-                historyByDay[bankAccount, default: [:]][day] = previous.plus(PortfolioSummaryResponse.decimal(value))
+            var sumsByAccount: [String: [PrecisionDecimal?]] = [:]
+            for (bankAccount, balances) in dailyBalances where !bankAccount.isEmpty {
+                var sums = sumsByAccount[bankAccount] ?? Array(repeating: nil, count: days.count)
+                var next = 0
+                var amount: Double?
+                var converted: (value: Double, decimal: PrecisionDecimal)?
+                for (index, day) in days.enumerated() {
+                    while next < balances.changes.count, balances.changes[next].day <= day {
+                        amount = PortfolioSummaryResponse.decimal(balances.changes[next].balance.description).toNumber
+                        next += 1
+                    }
+                    guard let amount,
+                        let value = converter.convert(amount, from: balances.partition.currency, on: day)
+                    else { continue }
+                    // The same balance at the same rate, on most days.
+                    if converted?.value != value { converted = (value, PortfolioSummaryResponse.decimal(value)) }
+                    sums[index] = (sums[index] ?? .zero).plus(converted?.decimal ?? .zero)
+                }
+                sumsByAccount[bankAccount] = sums
             }
 
             var history: [String: [HomeBankBalances.Point]] = [:]
-            var totalsByDate: [String: PrecisionDecimal] = [:]
-            for (bankAccount, dayTotals) in historyByDay {
-                let days = dayTotals.keys.sorted { $0.utf16.lexicographicallyPrecedes($1.utf16) }
-                history[bankAccount] = try days.map { day in
-                    let balance = PortfolioSummaryResponse.round(dayTotals[day] ?? PrecisionDecimal.zero)
-                    totalsByDate[day] = (totalsByDate[day] ?? PrecisionDecimal.zero).plus(PortfolioSummaryResponse.decimal(balance))
-                    return .init(date: day, balance: try ScreenValue.decimal(balance))
+            var totals = [PrecisionDecimal?](repeating: nil, count: days.count)
+            for (bankAccount, sums) in sumsByAccount {
+                var points: [HomeBankBalances.Point] = []
+                for (index, sum) in sums.enumerated() {
+                    guard let sum else { continue }
+                    let balance = PortfolioSummaryResponse.round(sum)
+                    totals[index] = (totals[index] ?? .zero).plus(PortfolioSummaryResponse.decimal(balance))
+                    points.append(.init(date: days[index], balance: try ScreenValue.decimal(balance)))
                 }
+                if !points.isEmpty { history[bankAccount] = points }
             }
 
-            let totalHistory = try totalsByDate.keys.sorted { $0.utf16.lexicographicallyPrecedes($1.utf16) }.map { day in
-                HomeBankBalances.Point(
-                    date: day,
-                    balance: try ScreenValue.decimal(
-                        PortfolioSummaryResponse.round(totalsByDate[day] ?? PrecisionDecimal.zero)))
+            let totalHistory = try zip(days, totals).compactMap { day, total in
+                try total.map {
+                    HomeBankBalances.Point(date: day, balance: try ScreenValue.decimal(PortfolioSummaryResponse.round($0)))
+                }
             }
 
             let unconvertedCurrencies = unconverted.currencies.sorted { $0.utf16.lexicographicallyPrecedes($1.utf16) }

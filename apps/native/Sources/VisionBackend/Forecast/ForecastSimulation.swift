@@ -29,19 +29,21 @@ struct SimulationSummary: Equatable, Sendable {
     /// `summarizeSimulationPaths(samples, forecastDates, percentiles)`. `samples` holds the days one
     /// after the other in one buffer, every day with one finite value per path. Without percentiles
     /// only the central series is worked out, which is all a backtest reads (consolidated-95 #27).
-    /// The sorts share one buffer (list-74 #50).
+    /// The days share one buffer (list-74 #50), ordered only as far as the percentiles read it.
     static func summarize(samples: [Double], dates: [String], percentiles: [Double]) -> SimulationSummary {
         let pathCount = dates.isEmpty ? 0 : samples.count / dates.count
         var cumulative = [Double](repeating: 0, count: pathCount)
         var sorted: [Double] = []
         sorted.reserveCapacity(pathCount)
+        let dailyRanks = ForecastCalendar.quantileRanks(percentiles + [50], count: pathCount)
+        let runningRanks = ForecastCalendar.quantileRanks(percentiles, count: pathCount)
         var daily: [[ForecastPoint]] = percentiles.map { _ in [] }
         var running: [[ForecastPoint]] = percentiles.map { _ in [] }
         var series: [ForecastPoint] = []
         for (h, date) in dates.enumerated() {
             let day = samples[(h * pathCount)..<((h + 1) * pathCount)]
             sorted.replaceSubrange(sorted.startIndex..., with: day)
-            sorted.sort()
+            sorted.place(ranks: dailyRanks)
             series.append(ForecastPoint(date: date, value: ForecastCalendar.quantile(sorted, 50)))
             if percentiles.isEmpty { continue }
             for (index, q) in percentiles.enumerated() {
@@ -49,7 +51,7 @@ struct SimulationSummary: Equatable, Sendable {
             }
             for p in 0..<pathCount { cumulative[p] += day[day.startIndex + p] }
             sorted.replaceSubrange(sorted.startIndex..., with: cumulative)
-            sorted.sort()
+            sorted.place(ranks: runningRanks)
             for (index, q) in percentiles.enumerated() {
                 running[index].append(ForecastPoint(date: date, value: ForecastCalendar.quantile(sorted, q)))
             }
@@ -70,6 +72,42 @@ struct SimulationSummary: Equatable, Sendable {
             }
         }
         return out
+    }
+}
+
+extension [Double] {
+    /// Moves the values at `ranks` (ascending) to where sorting would put them, and orders the rest
+    /// only as far as that needs. The values must be finite.
+    mutating func place(ranks: [Int]) {
+        guard !ranks.isEmpty else { return }
+        place(ranks[...], in: indices)
+    }
+
+    private mutating func place(_ ranks: ArraySlice<Int>, in part: Range<Int>) {
+        var ranks = ranks
+        var part = part
+        while part.count > 16, !ranks.isEmpty {
+            // Hoare's partition around the median of three.
+            let (first, middle, last) = (self[part.lowerBound], self[part.lowerBound + part.count / 2], self[part.upperBound - 1])
+            let pivot = Swift.max(Swift.min(first, middle), Swift.min(Swift.max(first, middle), last))
+            var low = part.lowerBound
+            var high = part.upperBound - 1
+            while low <= high {
+                while self[low] < pivot { low += 1 }
+                while self[high] > pivot { high -= 1 }
+                if low <= high {
+                    swapAt(low, high)
+                    low += 1
+                    high -= 1
+                }
+            }
+            // The values between the two parts equal the pivot, so they are in place.
+            place(ranks.prefix { $0 <= high }, in: part.lowerBound..<(high + 1))
+            ranks = ranks.drop { $0 < low }
+            part = low..<part.upperBound
+        }
+        guard !ranks.isEmpty else { return }
+        self[part].sort()
     }
 }
 

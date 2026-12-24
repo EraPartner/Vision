@@ -54,121 +54,18 @@ enum NetWorthSeries {
           ),
         """
 
-    /// `computedBalanceSeriesCtes({ byCurrency: true })` over `account_list` and `days`.
-    private static var balanceSeries: String {
-        let firstDay = "(SELECT first_day FROM bs_span)"
-        let chronology = AccountBalanceSQL.chronology
-        return """
-          bs_span AS (
-            SELECT MIN(day) AS first_day, MAX(day) AS last_day FROM days
-          ),
-          bs_opening AS (
-            SELECT p.account_id,
-                   p.currency,
-                   p.currency AS row_currency,
-                   add_days(\(firstDay), -1) AS date,
-                   -1 AS id,
-                   dec_key('-1') AS chronology,
-                   dec_add(COALESCE(anch.balance, '0'), (
-                     SELECT COALESCE(dec_sum(t.amount), '0')
-                     FROM transactions t
-                     WHERE t.account_id = p.account_id AND t.is_active = 1
-                       AND t.date < \(firstDay)
-                       AND t.currency = p.currency
-                       AND \(AccountBalanceSQL.afterAnchor("t", "anch"))
-                   )) AS balance,
-                   '0' AS amount
-            FROM (
-              SELECT p0.account_id, p0.currency,
-                     (SELECT t.id
-                        FROM transactions t
-                       WHERE t.account_id = p0.account_id AND t.is_active = 1
-                         AND t.balance IS NOT NULL
-                         AND t.date < \(firstDay)
-                         AND t.currency = p0.currency
-                       ORDER BY \(AccountBalanceSQL.newestFirst("t"))
-                       LIMIT 1) AS anchor_id
-              FROM (
-                SELECT DISTINCT t.account_id, COALESCE(t.currency, 'EUR') AS currency
-                FROM transactions t
-                JOIN account_list bs_al ON bs_al.account_id = t.account_id
-                WHERE t.is_active = 1 AND t.date < \(firstDay)
-              ) p0
-            ) p
-            LEFT JOIN transactions anch ON anch.id = p.anchor_id
-          ),
-          bs_src AS (
-            SELECT account_id, currency, row_currency, date, id, chronology, balance, amount
-            FROM bs_opening
-            UNION ALL
-            SELECT t.account_id,
-                   COALESCE(t.currency, 'EUR'),
-                   COALESCE(t.currency, 'EUR'),
-                   t.date, t.id, \(chronology("t")), t.balance, t.amount
-            FROM transactions t
-            JOIN account_list bs_al ON bs_al.account_id = t.account_id
-            WHERE t.is_active = 1
-              AND t.date >= \(firstDay)
-              AND t.date <= (SELECT last_day FROM bs_span)
-          ),
-          bs_rows AS (
-            SELECT account_id,
-                   currency,
-                   row_currency,
-                   date,
-                   id,
-                   chronology,
-                   balance,
-                   greatest(date, \(firstDay)) AS day,
-                   LEAD(greatest(date, \(firstDay))) OVER bs_w AS next_day,
-                   dec_sum(amount) OVER bs_w AS cum,
-                   COUNT(balance) OVER bs_w AS stamp_group
-            FROM bs_src
-            WINDOW bs_w AS (PARTITION BY account_id, currency ORDER BY date, chronology, id)
-          ),
-          bs_carry AS (
-            SELECT account_id, currency, row_currency, day, next_day, cum,
-                   dec_sum(CASE WHEN balance IS NOT NULL THEN dec_sub(balance, cum) END)
-                     OVER (PARTITION BY account_id, currency, stamp_group) AS adj
-            FROM bs_rows
-          ),
-          bs_day_end AS (
-            SELECT account_id, currency, row_currency, day,
-                   dec_add(cum, COALESCE(adj, '0')) AS balance
-            FROM bs_carry
-            WHERE next_day IS NOT day
-          ),
-          bs_spans AS (
-            SELECT account_id, currency, balance, row_currency,
-                   day AS from_day,
-                   COALESCE(
-                     add_days(LEAD(day) OVER (PARTITION BY account_id, currency ORDER BY day), -1),
-                     (SELECT last_day FROM bs_span)
-                   ) AS thru_day
-            FROM bs_day_end
-          ),
-          bs_fill AS (
-            SELECT account_id, currency, from_day AS day, balance, row_currency, thru_day
-            FROM bs_spans
-            WHERE from_day <= thru_day
-            UNION ALL
-            SELECT account_id, currency, add_days(day, 1), balance, row_currency, thru_day
-            FROM bs_fill
-            WHERE day < thru_day
-          ),
-          balance_series AS (
-            SELECT account_id, currency, day, balance, row_currency
-            FROM bs_fill
-          )
-        """
-    }
-
     /// One row before conversion: its day, liability bucket, currency and amount.
     struct Row {
         let day: String
         let isLiability: Bool
         let currency: String
         let amount: Double
+    }
+
+    /// The liquid and the liability balance of one day.
+    private struct DayTotals: Equatable {
+        var liquid = 0.0
+        var liabilities = 0.0
     }
 
     struct Point {
@@ -222,42 +119,17 @@ enum NetWorthSeries {
             investmentsByDay[day] = numberOrZero(try text(row, "investments"))
         }
 
-        let historyRows = try session.rows(
+        // `computedBalanceSeriesCtes({ byCurrency: true })` over the bank accounts in net worth.
+        var liabilities: [AccountID: Bool] = [:]
+        for row in try session.rows(
             """
-            WITH RECURSIVE bounds AS (
-              SELECT ?1 AS start_date, ?2 AS end_date
-            ),
-            \(dayGrid)
-            account_list AS (
-              SELECT a.id AS account_id, a.name AS bank_account,
-                     (a.type = 'liability') AS is_liability,
-                     a.currency AS account_currency
-              FROM accounts a
-              WHERE a.in_net_worth = true
-                AND a.type NOT IN (\(holdingsOnly))
-                AND a.id IN (
-                  SELECT t.account_id FROM transactions t
-                   WHERE t.is_active = true AND t.account_id IS NOT NULL
-                )
-            ),
-            \(balanceSeries)
-            SELECT
-              to_char(s.day, 'YYYY-MM-DD') AS day,
-              a.bank_account,
-              a.is_liability AS is_liability,
-              COALESCE(s.row_currency, a.account_currency, 'EUR') AS currency,
-              s.balance
-            FROM balance_series s
-            JOIN account_list a ON a.account_id = s.account_id
-            ORDER BY s.day, s.account_id
-            """,
-            [.text(first), .text(today)]
-        ).map { row in
-            Row(
-                day: try row.text("day"), isLiability: try row.optionalBool("is_liability") ?? false,
-                currency: try row.optionalText("currency") ?? "EUR",
-                amount: amountNumber(try text(row, "balance")))
+            SELECT a.id, (a.type = 'liability') AS is_liability FROM accounts a
+            WHERE a.in_net_worth = true AND a.type NOT IN (\(holdingsOnly))
+            """)
+        {
+            liabilities[AccountID(rawValue: try row.integerId("id"))] = try row.optionalBool("is_liability") ?? false
         }
+        let balances = try LedgerBalances.daily(session, accounts: Set(liabilities.keys), from: first, through: today)
 
         let currentRows = try session.rows(
             """
@@ -282,10 +154,13 @@ enum NetWorthSeries {
         }
 
         var converter = try Converter(session, target: target)
-        var history = try converter.convert(historyRows)
         let current = try converter.convert(currentParts)
+        let days = try daysThrough(from: first, to: today)
+        var totals: [DayTotals]
 
-        if history.isEmpty {
+        if let filled = try dailyTotals(balances, liabilities: liabilities, days: days, converter: &converter) {
+            totals = filled
+        } else {
             let flowRows = try session.rows(
                 """
                 WITH RECURSIVE bounds AS (
@@ -352,34 +227,33 @@ enum NetWorthSeries {
                     currency: try row.optionalText("currency") ?? "EUR",
                     amount: amountNumber(try text(row, "value")))
             }
-            history = try converter.convert(flowRows)
-        }
-
-        var liquidByDay: [String: Double] = [:]
-        var liabilitiesByDay: [String: Double] = [:]
-        for (row, amount) in history {
-            if row.isLiability {
-                liabilitiesByDay[row.day] = decimal(liabilitiesByDay[row.day] ?? 0).plus(decimal(amount)).toNumber
-            } else {
-                liquidByDay[row.day] = decimal(liquidByDay[row.day] ?? 0).plus(decimal(amount)).toNumber
+            var byDay: [String: DayTotals] = [:]
+            for (row, amount) in try converter.convert(flowRows) {
+                add(amount, isLiability: row.isLiability, to: &byDay[row.day, default: DayTotals()])
             }
+            totals = days.map { byDay[$0] ?? DayTotals() }
         }
 
         var points: [Point] = []
+        points.reserveCapacity(days.count)
         var lastInvestments = 0.0
-        var day = try SQLTimestamps.parseDate(first)
-        let end = try SQLTimestamps.parseDate(today)
-        while SQLTimestamps.diffDays(end, day) >= 0 {
-            let key = SQLTimestamps.formatDate(day)
-            let liquid = cents(liquidByDay[key] ?? 0)
-            let liabilities = cents(liabilitiesByDay[key] ?? 0)
-            if let value = investmentsByDay[key] { lastInvestments = value }
+        var previous: (totals: DayTotals, investments: Double)?
+        for (day, total) in zip(days, totals) {
+            if let value = investmentsByDay[day] { lastInvestments = value }
+            // Most days change nothing, and rounding is the costly part.
+            if let previous, previous.totals == total, previous.investments == lastInvestments, var point = points.last {
+                point.date = day
+                points.append(point)
+                continue
+            }
+            previous = (total, lastInvestments)
+            let liquid = cents(total.liquid)
+            let liabilities = cents(total.liabilities)
             let investments = cents(lastInvestments)
             points.append(
                 Point(
-                    date: key, liquid: liquid, liabilities: liabilities, investments: investments,
+                    date: day, liquid: liquid, liabilities: liabilities, investments: investments,
                     netWorth: cents(liquid + liabilities + investments)))
-            day = try SQLTimestamps.addDays(day, 1)
         }
 
         points = sanitizeInvestmentSpikes(points)
@@ -440,6 +314,92 @@ enum NetWorthSeries {
             })
     }
 
+    // MARK: - Daily totals
+
+    /// Every day from `first` through `last`.
+    private static func daysThrough(from first: String, to last: String) throws -> [String] {
+        var days: [String] = []
+        var day = try SQLTimestamps.parseDate(first)
+        let end = try SQLTimestamps.parseDate(last)
+        while SQLTimestamps.diffDays(end, day) >= 0 {
+            days.append(SQLTimestamps.formatDate(day))
+            day = try SQLTimestamps.addDays(day, 1)
+        }
+        return days
+    }
+
+    private static func add(_ amount: Double, isLiability: Bool, to totals: inout DayTotals) {
+        if isLiability {
+            totals.liabilities = decimal(totals.liabilities).plus(decimal(amount)).toNumber
+        } else {
+            totals.liquid = decimal(totals.liquid).plus(decimal(amount)).toNumber
+        }
+    }
+
+    /// One account's currency partition, read day by day.
+    private struct Partition {
+        let currency: String
+        let isLiability: Bool
+        let changes: [(day: String, amount: Double)]
+        /// Nil in the target currency.
+        var rates: (from: RateWalk, to: RateWalk)?
+        var next = 0
+
+        /// The converted balance of `day`, which comes after every day asked before: nil before the
+        /// partition's first row, and on a day without a usable rate.
+        mutating func amount(on day: String) -> (value: Double?, isUnconverted: Bool) {
+            while next < changes.count, changes[next].day <= day { next += 1 }
+            guard next > 0 else { return (nil, false) }
+            let amount = changes[next - 1].amount
+            guard rates != nil else { return (amount, false) }
+            guard let from = rates?.from.rate(on: day), from != 0, let to = rates?.to.rate(on: day), to != 0
+            else { return (nil, true) }
+            return ((amount * from) / to, false)
+        }
+    }
+
+    /// Each day's totals over the balances of that day, converted at the day's rates; nil when no
+    /// balance converts on any day.
+    private static func dailyTotals(
+        _ balances: [LedgerBalances.DailyBalances], liabilities: [AccountID: Bool], days: [String],
+        converter: inout Converter
+    ) throws -> [DayTotals]? {
+        var partitions = try balances.map { balance in
+            Partition(
+                currency: balance.partition.currency,
+                isLiability: balance.partition.account.flatMap { liabilities[$0] } ?? false,
+                changes: balance.changes.map { ($0.day, amountNumber($0.balance.description)) },
+                rates: try converter.walks(from: balance.partition.currency))
+        }
+        var totals: [DayTotals] = []
+        totals.reserveCapacity(days.count)
+        var amounts = [Double?](repeating: nil, count: partitions.count)
+        var converts = false
+        for day in days {
+            // A day adds up again only when a balance or a rate moved.
+            var moved = false
+            for index in partitions.indices {
+                let (amount, isUnconverted) = partitions[index].amount(on: day)
+                if isUnconverted { converter.unconverted.insert(code(partitions[index].currency)) }
+                guard amount != amounts[index] else { continue }
+                amounts[index] = amount
+                moved = true
+            }
+            guard moved else {
+                totals.append(totals.last ?? DayTotals())
+                continue
+            }
+            var total = DayTotals()
+            for (partition, amount) in zip(partitions, amounts) {
+                guard let amount else { continue }
+                add(amount, isLiability: partition.isLiability, to: &total)
+                converts = true
+            }
+            totals.append(total)
+        }
+        return converts ? totals : nil
+    }
+
     // MARK: - Conversion
 
     /// `convertRowsWithHistoricalRateFallback(rows, target, "day", tally)`: each row at the
@@ -461,14 +421,31 @@ enum NetWorthSeries {
             self.latest = latest
         }
 
+        private mutating func load(_ currencies: Set<String>) throws {
+            let wanted = currencies.union([target]).subtracting(indexed)
+            guard !wanted.isEmpty else { return }
+            let fetched = try PricesArea.historicalRateIndex(session, currencies: wanted.sorted())
+            for (currency, entries) in fetched { index[currency] = entries }
+            indexed.formUnion(wanted)
+        }
+
+        /// The rates that convert `currency` into the target on days asked in order; nil when it is
+        /// the target.
+        mutating func walks(from currency: String) throws -> (from: RateWalk, to: RateWalk)? {
+            let currency = NetWorthSeries.code(currency)
+            guard currency != target else { return nil }
+            try load([currency])
+            return (walk(currency), walk(target))
+        }
+
+        private func walk(_ currency: String) -> RateWalk {
+            if currency == "EUR" { return RateWalk([], latest: 1) }  // lint:allow string-literal-compare the fixed base currency of the FX index
+            return RateWalk(index[currency] ?? [], latest: latest[currency])
+        }
+
         mutating func convert(_ rows: [Row]) throws -> [(Row, Double)] {
             guard !rows.isEmpty else { return [] }
-            let wanted = Set(rows.map { NetWorthSeries.code($0.currency) } + [target]).subtracting(indexed)
-            if !wanted.isEmpty {
-                let fetched = try PricesArea.historicalRateIndex(session, currencies: wanted.sorted())
-                for (currency, entries) in fetched { index[currency] = entries }
-                indexed.formUnion(wanted)
-            }
+            try load(Set(rows.map { NetWorthSeries.code($0.currency) }))
             var out: [(Row, Double)] = []
             for row in rows {
                 let currency = NetWorthSeries.code(row.currency)

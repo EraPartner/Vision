@@ -1,6 +1,6 @@
 import Foundation
 import Synchronization
-public import VisionNativeCore
+import VisionNativeCore
 
 /// `(which connection, how many rows its statements changed)`: the write stamp a cached
 /// response was filled under (ADR-273). Every data write through the backend's single

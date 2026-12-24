@@ -776,7 +776,9 @@ enum PortfolioSummaryResponse {
             + " WHEN 'false' THEN 'false' WHEN 'null' THEN NULL ELSE \(json) -> '\(path)' END)"
     }
 
-    /// `getBrokerageCashFees`: source-owned brokerage fees left in the cash ledger.
+    /// `getBrokerageCashFees`: source-owned brokerage fees left in the cash ledger. The joins start
+    /// at the import rows (`CROSS JOIN` keeps SQLite to that order): there are none or few of
+    /// them, where a plan that starts at the ledger probes every transaction.
     static func brokerageCashFees(
         _ session: BackendSession, target: String, throughDate: String, investmentGain: Double
     ) throws -> PortfolioCashFees {
@@ -792,35 +794,31 @@ enum PortfolioSummaryResponse {
               ),
               owned_fee_ids AS (
                 SELECT t.id
-                FROM transactions t
-                WHERE EXISTS (
-                  SELECT 1
-                  FROM portfolio_import_staging_rows s
-                  JOIN portfolio_import_batches b ON b.id = s.batch_id
-                  WHERE s.committed_txn_id = t.id
-                    AND s.status = 'committed'
-                    AND s.route = 'cash'
-                    AND s.type = 'fee'
-                    AND b.is_brokerage = true
-                    AND b.status <> 'aborted'
-                    AND b.account_id = t.account_id
-                    AND s.resolved_investment_id IS NULL
-                    AND s.user_override_investment_id IS NULL
-                    AND NULLIF(btrim(COALESCE(s.symbol_raw, '')), '') IS NULL
-                    AND NULLIF(btrim(COALESCE(s.name_raw, '')), '') IS NULL
-                    AND dec_eq(COALESCE(s.units, 0), 0)
-                    AND dec_eq(COALESCE(s.price_per_unit, 0), 0)
-                    AND dec_eq(COALESCE(s.fees, 0), 0)
-                    AND dec_eq(COALESCE(s.taxes, 0), 0)
-                    AND s.tx_date = t.date
-                    AND s.currency = t.currency
-                    AND dec_eq(t.amount, dec_neg(dec_abs(s.amount)))
-                    AND NULLIF(s.source_record_hash, '') IS NOT NULL
-                    AND s.source_record_hash = t.source_record_hash
-                    AND NULLIF(s.dedup_fingerprint, '') IS NOT NULL
-                    AND s.dedup_fingerprint = t.dedup_fingerprint
-                    AND s.dedup_fingerprint_version = t.dedup_fingerprint_version
-                )
+                FROM portfolio_import_staging_rows s
+                CROSS JOIN portfolio_import_batches b ON b.id = s.batch_id
+                CROSS JOIN transactions t ON t.id = s.committed_txn_id
+                WHERE s.status = 'committed'
+                  AND s.route = 'cash'
+                  AND s.type = 'fee'
+                  AND b.is_brokerage = true
+                  AND b.status <> 'aborted'
+                  AND b.account_id = t.account_id
+                  AND s.resolved_investment_id IS NULL
+                  AND s.user_override_investment_id IS NULL
+                  AND NULLIF(btrim(COALESCE(s.symbol_raw, '')), '') IS NULL
+                  AND NULLIF(btrim(COALESCE(s.name_raw, '')), '') IS NULL
+                  AND dec_eq(COALESCE(s.units, 0), 0)
+                  AND dec_eq(COALESCE(s.price_per_unit, 0), 0)
+                  AND dec_eq(COALESCE(s.fees, 0), 0)
+                  AND dec_eq(COALESCE(s.taxes, 0), 0)
+                  AND s.tx_date = t.date
+                  AND s.currency = t.currency
+                  AND dec_eq(t.amount, dec_neg(dec_abs(s.amount)))
+                  AND NULLIF(s.source_record_hash, '') IS NOT NULL
+                  AND s.source_record_hash = t.source_record_hash
+                  AND NULLIF(s.dedup_fingerprint, '') IS NOT NULL
+                  AND s.dedup_fingerprint = t.dedup_fingerprint
+                  AND s.dedup_fingerprint_version = t.dedup_fingerprint_version
                 UNION
                 SELECT fee.id
                 FROM portfolio_import_staging_rows s
@@ -864,19 +862,19 @@ enum PortfolioSummaryResponse {
               )
               SELECT t.id, t.account_id, to_char(t.date, 'YYYY-MM-DD') AS date,
                      t.currency, dec_neg(t.amount) AS amount
-              FROM transactions t
-              JOIN owned_fee_ids owned ON owned.id = t.id
+              FROM owned_fee_ids owned
+              CROSS JOIN transactions t ON t.id = owned.id
               WHERE t.is_active = true
                 AND dec_lt(t.amount, 0)
                 AND t.is_transfer = false
                 AND t.balance IS NULL
                 AND COALESCE(t.transfer_source, '') IN ('', 'brokerage')
                 AND t.date <= ?
-                AND NOT EXISTS (
-                  SELECT 1 FROM portfolio_transactions pt
-                  WHERE pt.source_record_hash = t.source_record_hash
+                AND (t.source_record_hash IS NULL OR t.source_record_hash NOT IN (
+                  SELECT pt.source_record_hash FROM portfolio_transactions pt
+                  WHERE pt.source_record_hash IS NOT NULL
                     AND (dec_ne(COALESCE(pt.fees, 0), 0) OR pt.type = 'fee')
-                )
+                ))
               ORDER BY t.date, t.id
             """,
             [.text(throughDate)])

@@ -289,7 +289,16 @@ enum FormulaSemantics {
                 let digits = String(Swift.abs(value))
                 return String(repeating: "0", count: Swift.max(0, width - digits.count)) + digits
             }
-            if (0...9999).contains(year) { return "\(padded(year, 4))-\(padded(month, 2))-\(padded(day, 2))" }
+            if (0...9999).contains(year) {
+                let zero = UInt8(ascii: "0")
+                let dash = UInt8(ascii: "-")
+                func digits(_ value: Int) -> (UInt8, UInt8) { (zero + UInt8(value / 10), zero + UInt8(value % 10)) }
+                let (century, rest, month, day) = (digits(year / 100), digits(year % 100), digits(month), digits(day))
+                let bytes = [
+                    century.0, century.1, rest.0, rest.1, dash, month.0, month.1, dash, day.0, day.1,
+                ]
+                return String(decoding: bytes, as: UTF8.self)
+            }
             return "\(year < 0 ? "-" : "+")\(padded(year, 6))-\(padded(month, 2))"
         }
     }

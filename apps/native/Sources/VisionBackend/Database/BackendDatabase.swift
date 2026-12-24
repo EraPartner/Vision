@@ -161,6 +161,8 @@ public final class BackendSession {
     /// The session's time zone, the backend's `APP_TIMEZONE`.
     let time: SQLTimestamps
     private var savepoints = 0
+    /// The exchange rates by day this connection has read.
+    let historicalRates = HistoricalRates()
 
     init(connection: SQLiteConnection, clock: SQLConnectionClock, time: SQLTimestamps) {
         self.connection = connection
@@ -200,6 +202,11 @@ public final class BackendSession {
     @discardableResult
     public func rows(_ sql: String, _ arguments: [SQLValue] = []) throws -> [SQLRow] {
         try statement { try connection.rows(sql, arguments) }
+    }
+
+    /// One statement's rows, handed to `body` until it answers false.
+    func scan(_ sql: String, _ arguments: [SQLValue] = [], _ body: ([SQLValue]) throws -> Bool) throws {
+        try statement { try connection.scan(sql, arguments, body) }
     }
 
     /// Runs one write statement and answers the rows it changed, without materializing any

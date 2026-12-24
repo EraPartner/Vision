@@ -190,10 +190,6 @@ extension AggregationsArea {
         var count: Int = 1
         var entityId: Int = 0  // lint:allow raw-id a pivot row's grouping key, not a stored entity id
         var label: String = ""
-        var period: String = ""
-        var year: Int = 0
-        var firstSeen: String?
-        var lastSeen: String?
         /// `amount_eur` after conversion; nil when no stored rate converts the amount.
         var amountEur: Double?
         /// `used_fallback_rate`: the historical index had no rate for the row's day, and the

@@ -44,28 +44,44 @@ enum CalendarDays {
         return ImportInterop.daysFromCivil(year: carriedYear, month: month, day: 1) + day - 1
     }
 
-    private static func digits(_ bytes: ArraySlice<UInt8>) -> Int? {
-        var value = 0
-        for byte in bytes {
-            guard byte >= 0x30, byte <= 0x39 else { return nil }
-            value = value * 10 + Int(byte - 0x30)
+    /// The three numbers of `YYYY-MM-DD`, not checked as a real date; nil for any other text.
+    private static func fields(_ text: String) -> (year: Int, month: Int, day: Int)? {
+        var digits = 0  // YYYYMMDD
+        var place = 0
+        for byte in text.utf8 {
+            switch (place, byte) {
+            case (4, UInt8(ascii: "-")), (7, UInt8(ascii: "-")): break
+            case (4, _), (7, _), (10..., _): return nil
+            case (_, UInt8(ascii: "0")...UInt8(ascii: "9")): digits = digits * 10 + Int(byte - UInt8(ascii: "0"))
+            default: return nil  // lint:allow switch-default any other byte or number, not an enum
+            }
+            place += 1
         }
-        return value
+        return place == 10 ? (digits / 10_000, digits / 100 % 100, digits % 100) : nil
     }
 
     /// The three numbers of `YYYY-MM-DD`, not checked as a real date.
     static func parts(_ text: String) throws -> (year: Int, month: Int, day: Int) {
-        let bytes = Array(text.utf8)
-        guard bytes.count == 10, bytes[4] == UInt8(ascii: "-"), bytes[7] == UInt8(ascii: "-"),
-            let year = digits(bytes[0..<4]), let month = digits(bytes[5..<7]), let day = digits(bytes[8..<10])
-        else { throw CalendarDaysError(message: "Expected YYYY-MM-DD, got: \(text)") }
-        return (year, month, day)
+        guard let fields = fields(text) else { throw CalendarDaysError(message: "Expected YYYY-MM-DD, got: \(text)") }
+        return fields
     }
+
+    private static func isReal(_ year: Int, _ month: Int, _ day: Int) -> Bool {
+        switch month {
+        case 1, 3, 5, 7, 8, 10, 12: return (1...31).contains(day)
+        case 4, 6, 9, 11: return (1...30).contains(day)
+        case 2: return (1...(year % 4 == 0 && year % 100 != 0 || year % 400 == 0 ? 29 : 28)).contains(day)
+        default: return false  // lint:allow switch-default any other byte or number, not an enum
+        }
+    }
+
+    /// Whether the text is a real day in `YYYY-MM-DD` form.
+    static func isDay(_ text: String) -> Bool { fields(text).map(isReal) ?? false }
 
     /// The day number of a strict, real `YYYY-MM-DD`.
     static func epochDay(_ text: String) throws -> Int {
         let (year, month, day) = try parts(text)
-        guard ImportInterop.isCalendarDay(text) else { throw CalendarDaysError(message: "Invalid calendar date: \(text)") }
+        guard isReal(year, month, day) else { throw CalendarDaysError(message: "Invalid calendar date: \(text)") }
         return ImportInterop.daysFromCivil(year: year, month: month, day: day)
     }
 
