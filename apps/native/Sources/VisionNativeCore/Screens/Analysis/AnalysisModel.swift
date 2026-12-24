@@ -419,10 +419,6 @@ public final class AnalysisModel {
     }
     public func toggleJoin(_ id: String, _ selected: Bool) { plan.joins = selected ? [id] : [] }
     public func addFilter() { if let id = dataset?.fields.first?.id { plan.filters.append(.init(fieldId: id)) } }
-    public func removeFilter(index: Int) {
-        guard plan.filters.indices.contains(index) else { return }
-        plan.filters.remove(at: index)
-    }
     public func setFilterValue(index: Int, text: String) {
         guard plan.filters.indices.contains(index) else { return }
         let field = dataset?.fields.first { $0.id == plan.filters[index].fieldId }

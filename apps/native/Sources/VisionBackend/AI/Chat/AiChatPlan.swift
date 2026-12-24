@@ -64,12 +64,6 @@ enum AiChatPlan {
             usedTools: usedTools, required: required)
     }
 
-    /// The names of the schemas the turn sends, in registry order.
-    static func selectedToolNames(_ schemas: [WireValue], _ selection: [WireValue]) -> [String] {
-        let sent = Set(selection.map { name($0) })
-        return schemas.map(name).filter(sent.contains)
-    }
-
     /// `selectToolSchemas`: the matched tools, their small areas, the used and the required
     /// ones; every schema when nothing matches.
     static func selectToolSchemas(

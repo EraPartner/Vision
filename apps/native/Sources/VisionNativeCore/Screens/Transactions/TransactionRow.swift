@@ -222,7 +222,6 @@ public enum TransactionColumn: String, CaseIterable, Sendable {
 
     /// Tags and Running balance neither sort nor filter.
     public var sortable: Bool { self != .tags && self != .runningBalance }
-    public var filterable: Bool { sortable }
 
     /// `defaultWidth`; the category column takes the remaining width from its minimum.
     public var width: Double {

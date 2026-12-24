@@ -25,7 +25,7 @@ enum InsightsArea {
                 do { return try InsightsArea.digest(session, caches: caches) }
                 catch {
                     // The route's `logger.error("Error building insights digest; ...")`.
-                    print("\u{2718} insights digest degraded: \(String(describing: error))")
+                    DiagnosticLog.shared.failure("insights digest", error)
                     return InsightsArea.emptyDigest()
                 }
             }

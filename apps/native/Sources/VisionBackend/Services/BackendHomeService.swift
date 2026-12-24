@@ -7,7 +7,7 @@ public import VisionNativeCore
 /// path, no status. The aggregation reads take their typed options directly (ADR-276); the
 /// query-item parses stay on the parity envelope.
 public struct BackendHomeService: Sendable, HomeService {
-    let database: BackendDatabase
+    let scope: ServiceScope
     let caches: BackendResponseCaches
 
     public init(dependencies: InProcessBackend.AppDependencies) {
@@ -15,7 +15,7 @@ public struct BackendHomeService: Sendable, HomeService {
     }
 
     init(database: BackendDatabase, caches: BackendResponseCaches) {
-        self.database = database
+        scope = ServiceScope(database)
         self.caches = caches
     }
 
@@ -180,61 +180,71 @@ public struct BackendHomeService: Sendable, HomeService {
     }
 
     public func homeMatchCount() async throws -> Int {
-        try await matchSuggestions().count
+        try await perform {
+            try await matchSuggestions().count
+        }
     }
 
     public func homeMatches() async throws -> HomeMatches {
-        HomeMatches(suggestions: try await matchSuggestions())
+        try await perform {
+            HomeMatches(suggestions: try await matchSuggestions())
+        }
     }
 
     public func homeExclusions(scope: String) async throws -> InsightExclusions {
-        let value = try await setting(key: .dashboardSettings).value
-        let exclusionScope = InsightExclusions.normalizedScope(value)
-        if exclusionScope == "everywhere" || exclusionScope == scope {  // lint:allow string-literal-compare the settings document's scope key, as the web reads it
-            for key in ["excludedCategoryIds", "excludedRecipientIds"] {
-                if let values = value[key]?.arrayValue,
-                    values.allSatisfy({ item in
-                        switch item {
-                        case .int, .double: return true
-                        default: return false  // lint:allow switch-default the settings document's untyped ids, only numbers count
-                        }
-                    }),
-                    values.contains(where: { $0.intValue == nil })
-                {
-                    throw DomainError.validation("\(key): expected integer ids")
+        try await perform {
+            let value = try await setting(key: .dashboardSettings).value
+            let exclusionScope = InsightExclusions.normalizedScope(value)
+            if exclusionScope == "everywhere" || exclusionScope == scope {  // lint:allow string-literal-compare the settings document's scope key, as the web reads it
+                for key in ["excludedCategoryIds", "excludedRecipientIds"] {
+                    if let values = value[key]?.arrayValue,
+                        values.allSatisfy({ item in
+                            switch item {
+                            case .int, .double: return true
+                            default: return false  // lint:allow switch-default the settings document's untyped ids, only numbers count
+                            }
+                        }),
+                        values.contains(where: { $0.intValue == nil })
+                    {
+                        throw DomainError.validation("\(key): expected integer ids")
+                    }
                 }
             }
-        }
-        let needsHidden =
-            (exclusionScope == "everywhere" || exclusionScope == scope)  // lint:allow string-literal-compare the settings document's scope key, as the web reads it
-            && (value["excludeHiddenCategories"]?.boolValue ?? true)
-        var hidden: [CategoryID] = []
-        if needsHidden {
-            let (tree, legacy) = try await call { session in
-                // The area answers the envelope's `data` (`{ items, total }`), not the envelope,
-                // which needs `ok` (Astra report 9 #15).
-                let tree = try CategoriesArea.tree(session).data
-                    .decode(OpenAPI.CategoryTreeEnvelope.Data.self)
-                let filters = CategoriesArea.ListFilters(
-                    general: nil, detail: nil, search: nil, active: false,
-                    page: PageParams(limit: IntegralDouble(value: 1000), offset: IntegralDouble(value: 0)))
-                let legacy = try CategoriesArea.list(session, filters)
-                    .data.decode(OpenAPIOperations.GetCategories.Response.self)
-                return (tree, legacy)
+            let needsHidden =
+                (exclusionScope == "everywhere" || exclusionScope == scope)  // lint:allow string-literal-compare the settings document's scope key, as the web reads it
+                && (value["excludeHiddenCategories"]?.boolValue ?? true)
+            var hidden: [CategoryID] = []
+            if needsHidden {
+                let (tree, legacy) = try await run { session in
+                    // The area answers the envelope's `data` (`{ items, total }`), not the envelope,
+                    // which needs `ok` (Astra report 9 #15).
+                    let tree = try CategoriesArea.tree(session).data
+                        .decode(OpenAPI.CategoryTreeEnvelope.Data.self)
+                    let filters = CategoriesArea.ListFilters(
+                        general: nil, detail: nil, search: nil, active: false,
+                        page: PageParams(limit: IntegralDouble(value: 1000), offset: IntegralDouble(value: 0)))
+                    let legacy = try CategoriesArea.list(session, filters)
+                        .data.decode(OpenAPIOperations.GetCategories.Response.self)
+                    return (tree, legacy)
+                }
+                hidden =
+                    tree.items.filter { !$0.isActive }.map(\.id)
+                    + legacy.items.filter { !$0.isActive }.map(\.id)
             }
-            hidden =
-                tree.items.filter { !$0.isActive }.map(\.id)
-                + legacy.items.filter { !$0.isActive }.map(\.id)
+            return InsightExclusions.resolve(settings: value, scope: scope, hiddenIds: hidden)
         }
-        return InsightExclusions.resolve(settings: value, scope: scope, hiddenIds: hidden)
     }
 
     public func homeWidgetSetting() async throws -> OpenAPI.Setting {
-        try Self.validWidgets(await setting(key: .widgetVisibility))
+        try await perform {
+            try Self.validWidgets(await setting(key: .widgetVisibility))
+        }
     }
 
     public func saveHomeWidgets(_ value: JSONValue, expected: JSONValue) async throws -> OpenAPI.Setting {
-        try Self.validWidgets(try await saveSetting(key: .widgetVisibility, value: value, expected: expected))
+        try await perform {
+            try Self.validWidgets(try await saveSetting(key: .widgetVisibility, value: value, expected: expected))
+        }
     }
 
     // MARK: - The seam's helpers
@@ -254,7 +264,7 @@ public struct BackendHomeService: Sendable, HomeService {
     }
 
     private func matchSuggestions() async throws -> [PlannedMatchSuggestion] {
-        try await call { session in
+        try await run { session in
             try PlannedArea.matchSuggestions(session).data
                 .decode(OpenAPIOperations.GetPlannedMatchSuggestions.Response.self).items
         }
@@ -262,7 +272,7 @@ public struct BackendHomeService: Sendable, HomeService {
 
     /// The settings reads of the planned service, on the same settings area.
     private func setting(key: SettingKey) async throws -> OpenAPI.Setting {
-        try await call { session in
+        try await run { session in
             guard try SettingsArea.get(session, key: key.rawValue).objectValue != nil else {
                 throw DomainError.internal("the setting record lost its shape")
             }
@@ -273,7 +283,7 @@ public struct BackendHomeService: Sendable, HomeService {
     private func saveSetting(key: SettingKey, value: JSONValue, expected: JSONValue) async throws
         -> OpenAPI.Setting
     {
-        try await call { session in
+        try await run { session in
             try SettingsArea.checkWriteKey(key.rawValue)
             let valueJSON = WireValue(value)
             let expectedJSON = WireValue(expected)

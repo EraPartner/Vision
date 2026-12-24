@@ -301,6 +301,10 @@ See [[docs/adr/template\|the ADR template]] for the format to use when creating 
 
 [[docs/adr/290-keeping-the-swift-code-rules|ADR-290]] extends the Swift lint to the app target and the tests, counts discarded errors and unused code, and guards the safety settings themselves.
 
+### 2026-12-23 · One path through the native backend
+
+[[docs/adr/286-one-path-through-the-native-backend|ADR-286]] makes the privacy gate, the shared services, error mapping, logging and the restore fence part of the path every area of the Swift backend uses, and lints it.
+
 ### 2026-12-22 · Hidden balances and an app lock
 
 [[docs/adr/285-hidden-balances-and-app-lock|ADR-285]] masks money amounts in the formatter, locks the window with Touch ID, and explains why capture protection is not built.

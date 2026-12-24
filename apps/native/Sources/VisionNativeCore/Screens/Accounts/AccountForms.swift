@@ -189,11 +189,6 @@ public struct AccountFormDraft: Equatable, Sendable {
         openingBalance = text
     }
 
-    /// The sheet closed or reopened: the errors hide again.
-    public mutating func resetSubmitted() {
-        openingSubmitted = false
-    }
-
     /// `isHoldingsOnlyPortfolioType(form.type)`.
     public var isHoldingsOnly: Bool { AccountKind(type)?.isHoldingsOnly ?? false }
 

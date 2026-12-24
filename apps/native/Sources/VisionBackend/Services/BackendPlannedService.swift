@@ -7,7 +7,7 @@ public import VisionNativeCore
 /// `DomainError` failures, no envelope, no path, no status; the wire parses stay on the
 /// parity envelope.
 public struct BackendPlannedService: Sendable, PlannedPaymentsService, PlannedEditingService {
-    let database: BackendDatabase
+    let scope: ServiceScope
     private let caches: BackendResponseCaches
 
     public init(dependencies: InProcessBackend.AppDependencies) {
@@ -15,7 +15,7 @@ public struct BackendPlannedService: Sendable, PlannedPaymentsService, PlannedEd
     }
 
     init(database: BackendDatabase, caches: BackendResponseCaches) {
-        self.database = database
+        scope = ServiceScope(database)
         self.caches = caches
     }
 

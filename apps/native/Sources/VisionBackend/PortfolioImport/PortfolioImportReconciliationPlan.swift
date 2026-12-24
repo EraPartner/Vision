@@ -81,9 +81,6 @@ enum PlanValueField: String, Sendable, Hashable, CaseIterable {
     case fxRateToEUR = "fx_rate_to_eur"
     case dividendAmountConvention = "dividend_amount_convention"
 
-    /// `VALUE_FIELDS`: every field but the type, which adoption never rewrites.
-    static let valueFields = allCases.filter { $0 != .type }
-
     /// `PLACES`: the staging precision of a NUMERIC column.
     var places: Int? {
         switch self {

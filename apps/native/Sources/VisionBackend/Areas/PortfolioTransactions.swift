@@ -667,13 +667,6 @@ extension PortfolioTransactionsArea {
             """,
             [.integer(Int64(investmentId)), .integer(Int64(investmentId))]) != nil
     }
-
-    /// `hasAssetTransfersForInvestment`.
-    static func hasAssetTransfers(_ session: BackendSession, _ investmentId: Int) throws -> Bool {  // lint:allow raw-id business table ids of the TypeScript route and repository reads
-        try session.row(
-            "SELECT 1 AS found FROM portfolio_asset_transfers WHERE investment_id = ? LIMIT 1",
-            [.integer(Int64(investmentId))]) != nil
-    }
 }
 
 // MARK: - `validatePortfolioUnitMutation`
@@ -821,15 +814,6 @@ extension PortfolioTransactionsArea {
         UnitEvent(
             id: 9_007_199_254_740_991, type: type, date: date,
             units: SQLArguments.wireText(max0(units ?? 0)), accountId: accountId)
-    }
-
-    /// The projected candidate the mutation appends to the history.
-    static func projectedCandidate(
-        type: String, date: String, units: Double?, accountId: Double?
-    ) -> PortfolioCore.Txn {
-        PortfolioCore.Txn(
-            id: 9_007_199_254_740_991, type: type, date: date,
-            units: .number(max0(units ?? 0)), accountId: accountId)
     }
 }
 

@@ -18,7 +18,7 @@ import VisionNativeCore
             "INSERT INTO planned_transaction_executions (planned_transaction_id, executed_transaction_id,"
                 + " execution_date) VALUES (5, 1, '2026-01-05')",
         ])
-        let service = BackendPlannedService(dependencies: InProcessBackend.liveForApp(database: live.database))
+        let service = BackendPlannedService(dependencies: InProcessBackend.AppDependencies(database: live.database))
         let executed = try await service.associatedPayments(.transaction(1))
         let unrelated = try await service.associatedPayments(.transaction(2))
         let first = try await service.associatedPayments(.account(1))

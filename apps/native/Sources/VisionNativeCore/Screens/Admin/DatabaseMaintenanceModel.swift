@@ -313,6 +313,8 @@ extension APIError {
             self = .client(APIClientError(status: 404, code: .notFound, message: message))
         case .conflict(let message):
             self = .client(APIClientError(status: 409, code: .conflict, message: message))
+        case .unavailable(let message):
+            self = .client(APIClientError(status: 409, code: .appError, message: message))
         case .internal:
             self = .client(
                 APIClientError(

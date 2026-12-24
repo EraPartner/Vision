@@ -14,9 +14,8 @@ enum ExchangeRatesArea {
     static let ecbLatest = "https://www.ecb.europa.eu/stats/eurofxref/eurofxref-daily.xml"
     static let erApiLatest = "https://open.er-api.com/v6/latest/EUR"
 
-    static func register(_ backend: inout InProcessBackend, database: BackendDatabase, fetcher ungated: any ProviderFetching) {
+    static func register(_ backend: inout InProcessBackend, database: BackendDatabase, fetcher: NetworkPolicyFetcher) {
         // Settings › Privacy (ADR-271): refused while offline mode is on or exchange rates are off.
-        let fetcher = NetworkPolicyFetcher(ungated, source: .exchangeRates, database: database)
         backend.serve(OpenAPIOperations.GetExchangeRates.self) { request in
             let raw = request.queryItems.filter { $0.name == "db_only" }.map { $0.value ?? "" }
             // `parseBooleanQueryParam` of a repeated parameter reads the comma-joined array.
@@ -31,11 +30,7 @@ enum ExchangeRatesArea {
             return HandlerResult(data: listed.body.envelopeValue)
         }
         backend.serve(OpenAPIOperations.RefreshExchangeRates.self) { _ in
-            // Astra report 1, finding 15: a refresh that stored no rate is not a success.
-            guard await ExchangeRatesArea.refresh(database: database, fetcher: fetcher) else {
-                throw BackendHTTPError(
-                    status: 502, code: "BAD_GATEWAY", message: "No exchange-rate provider returned rates")
-            }
+            try await ExchangeRatesArea.userRefresh(database: database, fetcher: fetcher)
             return HandlerResult(data: .object(["message": .string("Exchange rates refreshed from ECB")]))
         }
     }
@@ -88,6 +83,16 @@ enum ExchangeRatesArea {
 
     // MARK: - Refresh (`warmCache`)
 
+    /// The refresh the user asked for: it fails with the Settings › Privacy switch that refuses
+    /// it, and when no rate was stored (Astra report 1, finding 15).
+    static func userRefresh(database: BackendDatabase, fetcher: NetworkPolicyFetcher) async throws {
+        try await fetcher.preflight()
+        guard await refresh(database: database, fetcher: fetcher) else {
+            throw BackendHTTPError(
+                status: 502, code: "BAD_GATEWAY", message: "No exchange-rate provider returned rates")
+        }
+    }
+
     /// Both providers at once; ECB wins where they overlap, and only the fetched rates are
     /// written, dated today. With neither, nothing is written. Failures are swallowed; the
     /// answer is whether any rate was stored.
@@ -116,13 +121,17 @@ enum ExchangeRatesArea {
     }
 
     private static func fetchAndStore(database: BackendDatabase, fetcher: any ProviderFetching) async -> Bool {
+        // A request the user's own privacy choice refuses says nothing about the providers' health.
+        do { try await fetcher.preflight() } catch { return false }
         async let ecb = fetchEcb(fetcher)
         async let erApi = fetchErApi(fetcher)
         let (ecbRates, erApiRates) = await (ecb, erApi)
         let stored = try? await database.run { session -> Bool in
-            recordProvider(session, "ecb", succeeded: ecbRates != nil, error: "ECB fetch returned no rates")
-            recordProvider(
-                session, "open.er-api", succeeded: erApiRates != nil, error: "open.er-api fetch returned no rates")
+            // A record that cannot be written does not cost the rates.
+            try? ProviderHealth.record(
+                session, "ecb", failure: ecbRates == nil ? "ECB fetch returned no rates" : nil)
+            try? ProviderHealth.record(
+                session, "open.er-api", failure: erApiRates == nil ? "open.er-api fetch returned no rates" : nil)
             guard ecbRates != nil || erApiRates != nil else { return false }
             var fresh = erApiRates ?? WireObject()
             for (currency, rate) in ecbRates?.entries ?? [] { fresh[currency] = rate }
@@ -226,27 +235,6 @@ enum ExchangeRatesArea {
             }
         }
         return stored != nil
-    }
-
-    /// `providerHealthService.recordSuccess` / `recordError` for an FX provider; a failed
-    /// write is only logged.
-    static func recordProvider(_ session: BackendSession, _ provider: String, succeeded: Bool, error: String) {
-        if succeeded {
-            _ = try? session.rows(
-                """
-                INSERT INTO provider_health (provider, kind, last_success_at, consecutive_failures, updated_at) \
-                VALUES (?, 'fx', now(), 0, now()) ON CONFLICT (provider) DO UPDATE SET \
-                last_success_at = now(), consecutive_failures = 0, updated_at = now()
-                """, [.text(provider)])
-        } else {
-            _ = try? session.rows(
-                """
-                INSERT INTO provider_health (provider, kind, last_error_at, last_error, consecutive_failures, \
-                updated_at) VALUES (?, 'fx', now(), ?, 1, now()) ON CONFLICT (provider) DO UPDATE SET \
-                last_error_at = now(), last_error = ?, \
-                consecutive_failures = provider_health.consecutive_failures + 1, updated_at = now()
-                """, [.text(provider), .text(error), .text(error)])
-        }
     }
 }
 

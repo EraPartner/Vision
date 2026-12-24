@@ -96,11 +96,6 @@ import Observation
         if ollamaStatus?.enabled == false { return nil }
         return statusFailed || ollamaStatus?.ok == false ? 120 : 30
     }
-    public var statusLabelKey: String {
-        isLoadingStatus
-            ? "settings.aiChat.statusChecking"
-            : !statusFailed && ollamaStatus?.ok == true ? "settings.aiChat.statusReady" : "settings.aiChat.statusUnreachable"
-    }
     public var modelPlaceholderKey: String {
         ollamaStatus?.ok != true
             ? "settings.aiChat.statusUnreachable"

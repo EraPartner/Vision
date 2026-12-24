@@ -193,7 +193,7 @@ enum AdminMonitoringArea {
 
     static func register(
         _ backend: inout InProcessBackend, database: BackendDatabase,
-        fetcher: any ProviderFetching, keys: ResearchProviderKeyService, manifest: AdminRouteManifest
+        network: ProviderNetwork, keys: ResearchProviderKeyService, manifest: AdminRouteManifest
     ) {
         backend.serve(OpenAPIOperations.AdminProvidersHealth.self) { _ in
             try await database.run { session in
@@ -205,7 +205,7 @@ enum AdminMonitoringArea {
                 throw BackendHTTPError(status: 404, code: "NOT_FOUND", message: "Not Found")
             }
             return try await probe(
-                provider, database: database, fetcher: fetcher, keys: keys)
+                provider, database: database, network: network, keys: keys)
         }
         backend.serve(OpenAPIOperations.AdminMetricsRequests.self) { _ in
             // One snapshot, so the total counts exactly the listed routes (consolidated-95 #94).
@@ -289,36 +289,6 @@ enum AdminMonitoringArea {
         return HandlerResult(data: .object(["items": .array(items), "total": .int(items.count)]))
     }
 
-    /// `providerHealthRepository.recordSuccess`: the success upsert, NOW() stamped.
-    static func recordSuccess(_ session: BackendSession, _ definition: ProviderDefinition) throws {
-        _ = try session.write(
-            """
-            INSERT INTO provider_health (provider, kind, last_success_at, consecutive_failures, updated_at)
-            VALUES (?, ?, now(), 0, now())
-            ON CONFLICT (provider) DO UPDATE SET
-              last_success_at = now(), consecutive_failures = 0, updated_at = now()
-            """,
-            [.text(definition.provider), .text(definition.kind)])
-    }
-
-    /// `providerHealthRepository.recordError`: the error upsert with the failure counter
-    /// incremented on conflict; the message truncated to 1000 characters.
-    static func recordError(
-        _ session: BackendSession, _ definition: ProviderDefinition, _ message: String
-    ) throws {
-        let lastError = String(message.prefix(1000))
-        _ = try session.write(
-            """
-            INSERT INTO provider_health (provider, kind, last_error_at, last_error,
-              consecutive_failures, updated_at)
-            VALUES (?, ?, now(), ?, 1, now())
-            ON CONFLICT (provider) DO UPDATE SET
-              last_error_at = now(), last_error = excluded.last_error,
-              consecutive_failures = provider_health.consecutive_failures + 1, updated_at = now()
-            """,
-            [.text(definition.provider), .text(definition.kind), .text(lastError)])
-    }
-
     /// The stored row of one provider, as the probe's enriched answer holds it.
     static func storedRow(_ session: BackendSession, _ provider: String) throws -> HealthRow? {
         try session.row(
@@ -337,7 +307,7 @@ enum AdminMonitoringArea {
     /// (`Object.assign(new Error(…), { status: 404 })` keeps only its status; the error
     /// handler answers the generic 4xx message).
     static func probe(
-        _ provider: String, database: BackendDatabase, fetcher: any ProviderFetching,
+        _ provider: String, database: BackendDatabase, network: ProviderNetwork,
         keys: ResearchProviderKeyService
     ) async throws -> HandlerResult {
         // Own keys only: a caller-supplied name such as "constructor" must not resolve to
@@ -347,13 +317,13 @@ enum AdminMonitoringArea {
         }
         // Settings › Privacy (Astra report 10 #6): the probe goes through the same gate as the
         // provider's own requests, so offline mode or a switched-off source refuses it.
-        let gated = NetworkPolicyFetcher(fetcher, source: source(definition), database: database)
+        let gated = network.fetcher(for: source(definition))
         // The saved Settings keys before the keyed check (Astra report 10 #10).
         await keys.hydrateIfNeeded()
         do {
             try await runProbe(definition, fetcher: gated, keys: keys)
             let stored = try await database.run { session in
-                try recordSuccess(session, definition)
+                try ProviderHealth.record(session, definition.provider, failure: nil)
                 return try storedRow(session, definition.provider)
             }
             return HandlerResult(
@@ -361,18 +331,28 @@ enum AdminMonitoringArea {
                     "ok": .bool(true),
                     "provider": .object(healthJSON(definition, stored)),
                 ]))
+        } catch let blocked as NetworkBlockedError {
+            // Nothing was asked, so the provider's record stays as it is.
+            let stored = try await database.run { session in try storedRow(session, definition.provider) }
+            return failedProbe(definition, blocked.failureMessage, stored)
         } catch let error as ProbeError {
             let stored = try await database.run { session in
-                try recordError(session, definition, error.message)
+                try ProviderHealth.record(session, definition.provider, failure: error.message)
                 return try storedRow(session, definition.provider)
             }
-            return HandlerResult(
-                data: .object([
-                    "ok": .bool(false),
-                    "error": .string(error.message),
-                    "provider": .object(healthJSON(definition, stored)),
-                ]))
+            return failedProbe(definition, error.message, stored)
         }
+    }
+
+    private static func failedProbe(
+        _ definition: ProviderDefinition, _ message: String, _ stored: HealthRow?
+    ) -> HandlerResult {
+        HandlerResult(
+            data: .object([
+                "ok": .bool(false),
+                "error": .string(message),
+                "provider": .object(healthJSON(definition, stored)),
+            ]))
     }
 
     /// The Settings › Privacy source a provider's requests belong to.
@@ -398,11 +378,7 @@ enum AdminMonitoringArea {
                 throw ProbeError(message: "\(envVar) not configured")
             }
         }
-        do {
-            try await fetcher.preflight()
-        } catch {
-            throw ProbeError(message: (error as? any ProviderFailure)?.failureMessage ?? String(describing: error))
-        }
+        try await fetcher.preflight()
         switch definition.probe {
         case .url(let url):
             try await probeUrl(url, fetcher: fetcher)
@@ -450,11 +426,13 @@ enum AdminMonitoringArea {
             guard answer.ok else { throw ProbeError(message: "HTTP \(answer.status)") }
         } catch let error as ProbeError {
             throw error
+        } catch let blocked as NetworkBlockedError {
+            throw blocked
         } catch {
             // `err instanceof Error ? err.message : String(err)`: the fetcher's own
             // failure text, as the recorder's TypeError message reaches the answer.
             throw ProbeError(
-                message: (error as? any ProviderFailure)?.failureMessage ?? String(describing: error))
+                message: failureText(error))
         }
     }
 }

@@ -7,48 +7,41 @@ public import VisionNativeCore
 /// body rules first, so an invalid turn fails exactly as the route answers it.
 public struct BackendAIChatTurns: AIChatTurnStreaming {
     private let service: AiChatService
+    private let epoch: DatabaseEpoch
 
     public init(dependencies: InProcessBackend.AppDependencies) {
-        let fetcher = dependencies.fetcher
-        let research = ResearchStack(
-            database: dependencies.database, fetcher: fetcher,
-            keys: ResearchProviderKeyService(database: dependencies.database))
-        self.init(
-            service: AiChatService(
-                database: dependencies.database,
-                stack: AiChatStack.live(fetcher: fetcher, database: dependencies.database),
-                research: research))
+        self.init(service: dependencies.chat)
     }
 
     init(service: AiChatService) {
         self.service = service
+        epoch = service.database.epoch
     }
 
     public func turnEvents(_ request: AIChatSendRequest) -> AsyncThrowingStream<AIChatEvent, any Error> {
-        let service = self.service
+        let (service, epoch) = (self.service, self.epoch)
         let (stream, continuation) = AsyncThrowingStream<AIChatEvent, any Error>.makeStream()
         let task = Task {  // lint:allow fire-and-forget-task the stream's onTermination cancels it
             let body: AiChatArea.ChatBody
             do {
                 body = try AiChatArea.parseChatBody(try JSONValue(encoding: request.raw))
-            } catch let error as BackendHTTPError {
-                continuation.finish(throwing: DomainError(error))
-                return
             } catch {
-                continuation.finish(throwing: error)
+                continuation.finish(throwing: ServiceFailure.visible(error, origin: "BackendAIChatTurns.turnEvents"))
                 return
             }
             do {
-                let turn = try await service.runTurn(
-                    conversationId: body.conversationId,
-                    message: body.message,
-                    model: body.model,
-                    useTools: body.useTools,
-                    preCallTool: body.insightsPreCall ? "insightsDigest" : nil,
-                    retryLastTurn: body.retryLastTurn,
-                    streaming: true
-                ) { event in
-                    if let typed = Self.event(event) { continuation.yield(typed) }
+                let turn = try await epoch.pin {
+                    try await service.runTurn(
+                        conversationId: body.conversationId,
+                        message: body.message,
+                        model: body.model,
+                        useTools: body.useTools,
+                        preCallTool: body.insightsPreCall ? "insightsDigest" : nil,
+                        retryLastTurn: body.retryLastTurn,
+                        streaming: true
+                    ) { event in
+                        if let typed = Self.event(event) { continuation.yield(typed) }
+                    }
                 }
                 if let complete = try? AIChatComplete(raw: Self.tax(AiChatArea.completePayload(turn))) {
                     continuation.yield(.complete(complete))
@@ -56,6 +49,7 @@ public struct BackendAIChatTurns: AIChatTurnStreaming {
             } catch let failure as AiChatService.Failure {
                 continuation.yield(.error(detail: failure.message, code: failure.code))
             } catch {
+                DiagnosticLog.shared.failure("BackendAIChatTurns.turnEvents", error)
                 continuation.yield(.error(detail: AiChatArea.streamFailureDetail, code: "INTERNAL_SERVER_ERROR"))
             }
             continuation.finish()

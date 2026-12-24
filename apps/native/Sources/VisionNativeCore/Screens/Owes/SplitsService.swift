@@ -81,7 +81,7 @@ public enum BulkSplitMode: String, CaseIterable, Sendable {
 
 extension SplitsService {
     public func repayments(splitId: SplitID) async throws -> [OpenAPI.SplitPayment] {
-        throw DomainError.internal("Payment history unavailable")
+        throw DomainError.unavailable("Payment history unavailable")
     }
 }
 

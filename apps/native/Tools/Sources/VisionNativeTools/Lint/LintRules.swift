@@ -129,6 +129,15 @@ private let jsNumberParity = [
     "/VisionBackend/Reports/",
 ]
 
+/// The files that hold a `URLSession`, each behind the Settings › Privacy gate (ADR-271, ADR-286):
+/// the providers' fetcher, which only `ProviderNetwork` hands out; the shell's own requests, which
+/// `NetworkAccess` refuses in offline mode; and the client of the Mac's own loopback services.
+private let networkFiles = [
+    "/VisionBackend/HTTP/ProviderFetcher.swift",
+    "/VisionNativeCore/Settings/NetworkPolicy.swift",
+    "/VisionNativeCore/Runtime/LocalSystem.swift",
+]
+
 private let stringAnyDict = #"\[\s*String\s*:\s*Any\s*\]"#
 /// An implicitly unwrapped optional declaration: `: Type!`, `: Type<T>!`, `: [T]!`.
 private let iuoDeclaration = #":\s*[A-Z][\w.]*(?:<[^>]*>)?(?:\[[^\]]*\])?!(?![=.\w])"#
@@ -158,7 +167,9 @@ public let lintRules: [LintRule] = {
         #"(?:^\s*|;\s*|\b_\s*=\s*|\b(?:Task|defer|else|do|if|for)\b[^{]*(?<!\()\{\s*)try\?"#)
     let cleanup = Pattern(#"\btry\?.*(?:\.close\(|\.remove(?:Item)?\(|\bTask\.sleep\b)"#)
     let rawKey = Pattern(#"\bt\(\s*""#)
+    let consoleOutput = Pattern(#"(?<![.\w])(?:print|debugPrint|fputs|NSLog)\s*\("#)
     let sendable = Pattern(#"\bSendable\b"#)
+    let urlSession = Pattern(#"\bURLSession\b"#)
 
     return [
         simple("force-cast", .strict, "as!", needles: ["as!"], #"\bas!"#),
@@ -289,6 +300,22 @@ public let lintRules: [LintRule] = {
                 let start = utf16.index(utf16.startIndex, offsetBy: offset)
                 return !sendable.test(String(code[start...]))
             }
+        },
+        // One way out to the network (ADR-286): a request made elsewhere ignores the privacy switches.
+        rule(
+            "raw-url-session", .strict,
+            "URLSession outside the gated network files (use ProviderNetwork or NetworkAccess.data)",
+            needles: ["URLSession"]
+        ) { code, file in
+            !networkFiles.contains { file.hasSuffix($0) } && urlSession.test(code)
+        },
+        // A Mac app has no terminal: output goes to main.log through DiagnosticLog or RuntimeLogging.
+        // The developer tools do write to one.
+        rule(
+            "console-output", .strict, "print / debugPrint / fputs / NSLog (use DiagnosticLog)",
+            needles: ["rint(", "fputs(", "NSLog("]
+        ) { code, file in
+            !file.hasPrefix("apps/native/Tools/") && consoleOutput.test(code)
         },
         // Localization keys (ADR-274): catalog lookups go through the generated key type. The shell's
         // menu and launch texts (VisionNative/) come from i18n/source, which has no such type.

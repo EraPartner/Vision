@@ -39,7 +39,7 @@ import VisionNativeCore
     ]
 
     @Test func liveHandlersAreExactlyThePortedList() {
-        #expect(InProcessBackend.live(database: BackendDatabase()).operationIds == PortedOperations.ids)
+        #expect(InProcessBackend.live(.init(database: BackendDatabase())).operationIds == PortedOperations.ids)
         #expect(
             PortedOperations.ids.isSubset(of: Set(OpenAPIOperations.operationIds).union(Self.handWrittenUploadIds)))
     }
@@ -47,7 +47,7 @@ import VisionNativeCore
     /// Finding 16: a literal path wins over a `{id}` capture, and the literal paths no ported
     /// operation serves are not mistaken for an ID.
     @Test func literalPathsAreNotMistakenForIDs() async throws {
-        let backend = InProcessBackend.live(database: BackendDatabase())
+        let backend = InProcessBackend.live(.init(database: BackendDatabase()))
         #expect(backend.match(try Self.request(.get, "/api/investments/providers"))?.0.operationId == "listInvestmentProviders")
         #expect(backend.match(try Self.request(.get, "/api/investments/7"))?.0.operationId == "getInvestment")
         #expect(backend.match(try Self.request(.get, "/api/transactions/transfer-suggestions")) == nil)
@@ -55,7 +55,7 @@ import VisionNativeCore
 
         let database = BackendDatabase()
         await database.resume(databasePath: ":memory:")
-        let transport = RoutingAPITransport(backend: .live(database: database))
+        let transport = RoutingAPITransport(backend: .live(.init(database: database)))
         await #expect(throws: APIError.self) {
             try await transport.send(try Self.request(.get, "/api/recipients/clusters"))
         }
@@ -71,7 +71,7 @@ import VisionNativeCore
         var path: String?
         var method: HTTPMethod?
         var checked = 0
-        let backend = InProcessBackend.live(database: BackendDatabase())
+        let backend = InProcessBackend.live(.init(database: BackendDatabase()))
         for line in spec.split(separator: "\n", omittingEmptySubsequences: false) {
             if line.hasPrefix("  /"), !line.hasPrefix("   "), line.hasSuffix(":") {
                 path = String(line.dropFirst(2).dropLast())
@@ -96,14 +96,14 @@ import VisionNativeCore
     @Test func requestsNoOperationServesFailAsBackendUnavailable() async throws {
         let database = BackendDatabase()
         await database.resume(databasePath: ":memory:")
-        let transport = RoutingAPITransport(backend: .live(database: database))
+        let transport = RoutingAPITransport(backend: .live(.init(database: database)))
         await #expect(throws: APIError.self) {
             try await transport.send(try Self.request(.get, "/api/transactions/transfer-suggestions"))
         }
     }
 
     @Test func portedOperationsFailWithoutADatabaseFile() async throws {
-        let transport = RoutingAPITransport(backend: .live(database: BackendDatabase()))
+        let transport = RoutingAPITransport(backend: .live(.init(database: BackendDatabase())))
         await #expect(throws: APIError.self) { try await transport.send(try Self.request(.get, "/api/tags")) }
     }
 
@@ -111,7 +111,7 @@ import VisionNativeCore
         let database = BackendDatabase()
         await database.resume(databasePath: ":memory:")
         await database.suspend()
-        let transport = RoutingAPITransport(backend: .live(database: database))
+        let transport = RoutingAPITransport(backend: .live(.init(database: database)))
         await #expect(throws: APIError.self) { try await transport.send(try Self.request(.get, "/api/tags")) }
     }
 

@@ -71,8 +71,7 @@ final class PreparedImageStore {
         let key = url.absoluteString
         if let image = cached(key: key, pixels: Self.clamp(pixels)) { return image }
         // Offline mode (Settings › Privacy): news thumbnails stay unloaded.
-        if NetworkAccess.shared.isOffline { throw NetworkBlockedError(.offline) }
-        let (data, _) = try await URLSession.shared.data(from: url)
+        let (data, _) = try await NetworkAccess.shared.data(for: URLRequest(url: url))
         try Task.checkCancellation()
         guard let image = await image(key: key, data: data, pixels: pixels) else {
             throw CocoaError(.fileReadCorruptFile)

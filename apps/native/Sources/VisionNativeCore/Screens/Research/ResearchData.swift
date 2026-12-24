@@ -21,7 +21,6 @@ public struct ResearchSnapshot<Value: Sendable>: Sendable {
     }
 }
 extension ResearchSnapshot: Equatable where Value: Equatable {}
-public typealias ResearchResult<Value: Sendable> = ResearchSnapshot<Value>
 
 public struct ResearchRangeOption: Equatable, Sendable, Identifiable {
     public let label: String

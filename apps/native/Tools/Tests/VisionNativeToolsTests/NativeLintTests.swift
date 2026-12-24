@@ -51,6 +51,8 @@ let positives: [Positive] = [
     Positive(rule: "system-calendar", source: "let year = Calendar.current.component(.year, from: now)"),
     Positive(rule: "disabled-test", source: #"@Test(.disabled("flaky")) func a() {}"#, file: tests),
     Positive(rule: "test-sleep", source: "try await Task.sleep(for: .seconds(1))", file: tests),
+    Positive(rule: "raw-url-session", source: "let answer = try await URLSession.shared.data(from: url)"),
+    Positive(rule: "console-output", source: #"print("done")"#),
     Positive(rule: "raw-string-key", source: #"Text(strings.t("common.close"))"#),
 ]
 
@@ -101,13 +103,17 @@ func ruleFiresAndLintAllowSuppressesIt(_ positive: Positive) {
         "binding(id, path, default: x)",
         "switch e { @unknown default: break }",
         "public struct Model: Sendable {",
+        "let fetcher: URLSessionProviderFetcher",
+        "let mark = fingerprint(root) + document.print(to: page)",
     ].joined(separator: "\n")
     #expect(NativeLint.scanSource(clean, file: ui) == [])
     let api = "apps/native/Sources/VisionNativeCore/API/Model.swift"
     #expect(NativeLint.scanSource("let accountId: Int\nlet currency: String", file: api) == [])
     let parity = "apps/native/Sources/VisionBackend/Tax/TaxAmounts.swift"
     #expect(NativeLint.scanSource("let n: Double = 1", file: parity) == [])
-    #expect(NativeLint.scanSource("MainActor.assumeIsolated { }", file: tests) == [])
+    #expect(NativeLint.scanSource("MainActor.assumeIsolated { }\nURLSession.shared.reset { }", file: tests) == [])
+    let gated = "apps/native/Sources/VisionBackend/HTTP/ProviderFetcher.swift"
+    #expect(NativeLint.scanSource("let session = URLSession(configuration: .ephemeral)", file: gated) == [])
 }
 
 @Test func everyFormOfAnUnstructuredTaskIsCounted() {

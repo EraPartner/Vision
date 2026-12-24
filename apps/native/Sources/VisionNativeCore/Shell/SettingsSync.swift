@@ -218,36 +218,6 @@ public struct BackupSettingsValue: Equatable, Sendable {
 public enum BackupSettings {
     public static let key = SettingKey.backupSettings
 
-    /// `BLOCKED_BACKUP_PREFIXES` in packaging/electron/runtime/ipc-schemas.ts.
-    public static let blockedPrefixes = [
-        "/System", "/usr", "/bin", "/sbin", "/etc", "/private/etc", "/private/var/db", "/Library",
-    ]
-
-    /// `validateBackupDest`: an error message, or `nil` when the directory is acceptable.
-    /// Relative paths are refused instead of being resolved against the working directory.
-    public static func destinationError(_ directory: String) -> String? {
-        guard !directory.isEmpty else { return "Invalid backup directory" }
-        guard directory.hasPrefix("/") else { return "Backup directory must be an absolute path" }
-        let resolved = normalizedPath(directory)
-        if blockedPrefixes.contains(where: { resolved == $0 || resolved.hasPrefix($0 + "/") }) {
-            return "Backup to system directories is not allowed"
-        }
-        return nil
-    }
-
-    /// `path.resolve` for an absolute path: removes empty and `.` components and applies `..`.
-    static func normalizedPath(_ path: String) -> String {
-        var components: [Substring] = []
-        for component in path.split(separator: "/", omittingEmptySubsequences: true) {
-            switch component {
-            case ".": continue
-            case "..": _ = components.popLast()
-            default: components.append(component)
-            }
-        }
-        return "/" + components.joined(separator: "/")
-    }
-
     /// `resolveBackupSettingsWithDefaults`: the configured directory, else the iCloud Drive
     /// default (`defaultDirectory`, empty when iCloud Drive is absent). With a configured
     /// directory the toggle is the stored one; with only the default it is on.

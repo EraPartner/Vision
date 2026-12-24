@@ -78,7 +78,7 @@ import VisionNativeCore
         defer { try? FileManager.default.removeItem(at: file.deletingLastPathComponent()) }
         let database = BackendDatabase(
             path: file.path, attachmentsDirectory: file.deletingLastPathComponent().path + "/attachments")
-        let transport = RoutingAPITransport(backend: .live(database: database, fetcher: HistoryFetcher()))
+        let transport = RoutingAPITransport(backend: .live(.init(database: database, fetcher: HistoryFetcher())))
 
         // Create: the open window from 2026-01-15 is backfilled, the spike sanitized, the
         // close outside the window deleted.
@@ -141,7 +141,7 @@ import VisionNativeCore
         let database = BackendDatabase(
             path: file.path, time: ParityTests.recorderTime,
             wall: { SQLTimestamps.Instant(ms: Int64(nowMs)) })
-        let service = PricesService(fetcher: HistoryFetcher())
+        let service = PricesService(fetcher: .open(HistoryFetcher()))
 
         // The gap walk: both windows trip the threshold (empty and one-close series), so both
         // investments are force-fetched and densified. The savings holding is not priceable.

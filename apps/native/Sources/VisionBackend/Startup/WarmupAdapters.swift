@@ -9,14 +9,9 @@ import VisionNativeCore
 /// in front of the Express routes and the in-process backend has no response plane to cache
 /// (ADR-270 response-memo decision, as the forecast payload memo), and
 /// `clearExchangeRateCache` clears Bun's in-process rate cache, which the Swift backend
-/// deliberately keeps none of (`Areas/ExchangeRates.swift`'s port note). `hydrateResearchKeys`
-/// is likewise already done at backend build (`ResearchProviderKeyService.hydrateIfNeeded`),
-/// so its adapter only re-reads the count the trace records.
+/// deliberately keeps none of (`Areas/ExchangeRates.swift`'s port note).
 ///
-/// The boot hookup is gated: the compiled Bun backend keeps owning the warmup while it is
-/// alive, so the background work runs exactly once (the handoff's rule); the supervisor
-/// fires `startWarmup` only for a launch that runs no compiled backend — the ADR-270 end
-/// state the staged retirement ends on.
+/// `BackgroundWork` starts the warmup, once per database file.
 public enum WarmupAdapters {
     /// `Date.now()`, as the Bun entry points read it.
     static let systemNow: @Sendable () -> Double = { Date().timeIntervalSince1970 * 1000 }
@@ -219,36 +214,6 @@ public enum WarmupAdapters {
 
     // MARK: - The startup live-price refresh
 
-/// `persistRefreshedPrices`: the resolved prices that rewrite an investment
-    /// (`selectPersistedPrices` — a cached price never rewrites; a zero or negative one
-    /// does), one UPDATE over the rewritten rows, dated now.
-    static func persistRefreshedPrices(
-        _ prices: [PricesArea.ResolvedEntry], database: BackendDatabase
-    ) async throws -> Int {
-        var rowsJSON = ""
-        let stamp = try await database.run { session -> String in
-            try SQLTimestamps.formatInstant(session.currentInstant())
-        }
-        for entry in prices {
-            guard entry.price.isFinite, entry.source != "cached" else { continue }  // lint:allow string-literal-compare a cached price never rewrites
-            let row = "{\"id\":\(entry.id),\"current_price\":\(WireValue.string(SQLArguments.wireText(entry.price)).jsonText)"
-                + ",\"price_updated_at\":\(WireValue.string(stamp).jsonText)"
-            rowsJSON += (rowsJSON.isEmpty ? "" : ",") + row
-        }
-        guard !rowsJSON.isEmpty else { return 0 }
-        let jsonText = "[\(rowsJSON)]"
-        return try await database.run { session in
-            _ = try session.rows(
-                """
-                UPDATE investments SET current_price = vision_numeric(u.value ->> 'current_price', 18, 6), \
-                price_updated_at = vision_ts(u.value ->> 'price_updated_at'), updated_at = now() \
-                FROM json_each(?) AS u WHERE investments.id = u.value ->> 'id'
-                """,
-                [.text(jsonText)])
-            return Int(try session.row("SELECT changes()")?.int64("changes()") ?? 0)
-        }
-    }
-
     /// `refreshInvestmentPricesOnStartup`: the active holdings with a live-price config
     /// split into the immediate refresh and the deferred Kinesis one (a usable stored price
     /// defers), the immediate half refreshed and persisted, the deferred half on a
@@ -273,84 +238,62 @@ public enum WarmupAdapters {
             }
         }
         if !immediate.isEmpty {
-            let now = try await database.run { Double($0.currentInstant().ms) }
+            let now = try await database.run { $0.currentInstant() }
             let prices = await PricesArea.livePricesDetailed(
-                immediate, now: now, service: service, database: database, cachedPrices: cachedPrices)
-            _ = try await persistRefreshedPrices(prices.entries, database: database)
+                immediate, now: Double(now.ms), service: service, database: database,
+                cachedPrices: cachedPrices)
+            _ = try await PricesArea.storeLivePrices(prices.entries, at: now, database: database)
         }
         guard !deferredKinesis.isEmpty else { return }
         let database = database
         let service = service
         _ = Task {
-            let now = Self.systemNow()
-            let prices = await PricesArea.livePricesDetailed(
-                deferredKinesis, now: now, service: service, database: database, cachedPrices: [:])
-            _ = try? await persistRefreshedPrices(prices.entries, database: database)
+            do {
+                let now = try await database.run { $0.currentInstant() }
+                let prices = await PricesArea.livePricesDetailed(
+                    deferredKinesis, now: Double(now.ms), service: service, database: database,
+                    cachedPrices: [:])
+                _ = try await PricesArea.storeLivePrices(prices.entries, at: now, database: database)
+            } catch {
+                DiagnosticLog.shared.failure("deferred price refresh", error)
+            }
         }
     }
 
     // MARK: - The effects
 
-    /// The real `WarmupEffects` over the ported services: one database, one fetcher per
-    /// source (each behind the ADR-271 policy gate), and the two stateful services the warmup
-    /// chains share with the routes — the inflation cache with its single-flight background
-    /// refresh and the FX fetch caches.
-    public static func effects(
-        database: BackendDatabase,
-        inflationState: BelgianInflationState = BelgianInflationState(),
-        fxState: FxHistoricalCache = FxHistoricalCache(),
-        caches: BackendResponseCaches? = nil
-    ) -> WarmupEffects {
-        let base = URLSessionProviderFetcher()
-        let inflationFetcher = NetworkPolicyFetcher(base, source: .inflation, database: database)
-        let ratesFetcher = NetworkPolicyFetcher(base, source: .exchangeRates, database: database)
-        let priceService = PricesService(fetcher: NetworkPolicyFetcher(base, source: .marketData, database: database))
+    /// The real `WarmupEffects` over the services the rest of the backend uses, and the two
+    /// states only the warmup keeps: the inflation cache with its single-flight background
+    /// refresh, and the FX fetch caches. A failed effect goes to the log; the warmup itself
+    /// degrades and goes on.
+    static func effects(services: InProcessBackend.AppDependencies) -> WarmupEffects {
+        let database = services.database
+        let caches = services.caches
+        let priceService = services.prices
+        let inflationState = BelgianInflationState()
+        let fxState = FxHistoricalCache()
+        let inflationFetcher = services.network.fetcher(for: .inflation)
+        let ratesFetcher = services.network.fetcher(for: .exchangeRates)
         let inflationDeps = BelgianInflationService.Deps(
             database: database,
             fetcher: inflationFetcher,
             now: systemNow,
             sleep: { ms in try? await Task.sleep(nanoseconds: UInt64(ms * 1_000_000)) },
-            networkAllowed: {
-                let policy = await NetworkPolicy.stored(in: database)
-                if policy.offlineMode {
-                    throw BelgianInflationService.InflationError(
-                        "Offline mode is on (Settings \u{203A} Privacy)")
-                }
-                if !policy.isEnabled(.inflation) {
-                    throw BelgianInflationService.InflationError(
-                        "The exchangeRates source is switched off (Settings \u{203A} Privacy)")
-                }
-            },
+            networkAllowed: { try await allowed(inflationFetcher) },
             recordProviderSuccess: { provider in
-                _ = Task<Void, Never> {
-                    _ = try? await database.run { session in
-                        ExchangeRatesArea.recordProvider(session, provider, succeeded: true, error: "")
-                    }
-                }
+                Task { await ProviderHealth.record(provider, in: database) }  // lint:allow fire-and-forget-task one row write, ends by itself
             },
             recordProviderError: { provider, message in
-                _ = Task<Void, Never> {
-                    _ = try? await database.run { session in
-                        ExchangeRatesArea.recordProvider(
-                            session, provider, succeeded: false, error: message)
-                    }
+                Task {  // lint:allow fire-and-forget-task one row write, ends by itself
+                    await ProviderHealth.record(
+                        provider, failure: BelgianInflationService.InflationError(message), in: database)
                 }
             })
         let fxDeps = FxBackfill.Deps(
             database: database,
             fetcher: ratesFetcher,
             now: systemNow,
-            networkAllowed: {
-                let policy = await NetworkPolicy.stored(in: database)
-                if policy.offlineMode {
-                    throw BelgianInflationService.InflationError(
-                        "Offline mode is on (Settings \u{203A} Privacy)")
-                }
-                if !policy.isEnabled(.exchangeRates) {
-                    throw BelgianInflationService.InflationError(
-                        "The exchangeRates source is switched off (Settings \u{203A} Privacy)")
-                }
-            },
+            networkAllowed: { try await allowed(ratesFetcher) },
             getRepairFlag: {
                 guard case .bool(true)? = try await database.run({ session in
                     try storedSetting(session, "fx_full_history_repair_done")
@@ -362,14 +305,8 @@ public enum WarmupAdapters {
                     try upsertSetting(session, "fx_full_history_repair_done", .bool(true))
                 }
             })
-        let refresher = MaterializedViewRefresher(database: database)
-        return WarmupEffects(
-            hydrateResearchKeys: {
-                let rows = try await database.run { session -> Int64 in
-                    try session.row("SELECT COUNT(*) AS n FROM provider_api_keys")?.int64("n") ?? 0
-                }
-                return Int(rows)
-            },
+        let effects = WarmupEffects(
+            hydrateResearchKeys: { try await services.keys.hydrate() },
             createMaterializedViews: {
                 try await database.run { session in try createMaterializedViews(session) }
             },
@@ -377,7 +314,7 @@ public enum WarmupAdapters {
                 try await database.run { session in ensureMaterializedViewIndexes(session) }
             },
             backfillTransfersOnce: { try await backfillTransfersOnce(database) },
-            refreshMaterializedViews: { try await refresher.refresh() },
+            refreshMaterializedViews: { try await services.views.refresh() },
             pruneOldImportBatches: {
                 _ = try? await database.run { session in ImportBatchPruning.prune(session) }
             },
@@ -426,6 +363,9 @@ public enum WarmupAdapters {
                 let now = try await database.run { Double($0.currentInstant().ms) }
                 _ = try await QuoteBackfill.refreshActiveHoldingQuotes(
                     database: database, service: priceService, now: now)
+                // The holdings' own prices too: "every hour" in Settings means the values the
+                // portfolio shows, not only the stored closes behind the charts.
+                try await refreshInvestmentPricesOnStartup(database: database, service: priceService)
             },
             backfillHoldingGaps: {
                 let now = try await database.run { Double($0.currentInstant().ms) }
@@ -436,9 +376,48 @@ public enum WarmupAdapters {
                 let failed = try await database.run { session in
                     try CashflowForecast.refreshNightlyMc(session).failed
                 }
-                if let caches { await warmHomeForecast(database: database, caches: caches) }
+                await warmHomeForecast(database: database, caches: caches)
                 return failed
             })
+        return logged(effects)
+    }
+
+    /// `work` with its failure in the diagnostic log.
+    private static func log<Value: Sendable>(
+        _ name: String, _ work: @escaping @Sendable () async throws -> Value
+    ) -> @Sendable () async throws -> Value {
+        {
+            do {
+                return try await work()
+            } catch {
+                DiagnosticLog.shared.failure("warmup \(name)", error)
+                throw error
+            }
+        }
+    }
+
+    /// `effects` with every failure in the diagnostic log: the warmup degrades and goes on, so
+    /// the log is the only place that names what did not run.
+    private static func logged(_ effects: WarmupEffects) -> WarmupEffects {
+        var logged = effects
+        logged.hydrateResearchKeys = log("research keys", effects.hydrateResearchKeys)
+        logged.createMaterializedViews = log("views", effects.createMaterializedViews)
+        logged.ensureMaterializedViewIndexes = log("view indexes", effects.ensureMaterializedViewIndexes)
+        logged.backfillTransfersOnce = log("transfer backfill", effects.backfillTransfersOnce)
+        logged.refreshMaterializedViews = log("view refresh", effects.refreshMaterializedViews)
+        logged.warmExchangeRateCache = log("exchange rates", effects.warmExchangeRateCache)
+        logged.warmInflationCache = { allowExternal in
+            _ = try await log("inflation") { try await effects.warmInflationCache(allowExternal) }()
+        }
+        logged.backfillPortfolioHistoricalRates = log("historical rates", effects.backfillPortfolioHistoricalRates)
+        logged.sanitizePersistedKinesisHistory = log("Kinesis history", effects.sanitizePersistedKinesisHistory)
+        logged.computeAndStoreSnapshots = log("snapshots", effects.computeAndStoreSnapshots)
+        logged.backfillHistoricalAssetQuotes = log("quote history", effects.backfillHistoricalAssetQuotes)
+        logged.refreshInvestmentPricesOnStartup = log("prices", effects.refreshInvestmentPricesOnStartup)
+        logged.refreshActiveHoldingQuotes = log("holding quotes", effects.refreshActiveHoldingQuotes)
+        logged.backfillHoldingGaps = log("holding gaps", effects.backfillHoldingGaps)
+        logged.refreshCashflowForecastMc = log("cash-flow forecast", effects.refreshCashflowForecastMc)
+        return logged
     }
 
     /// Fills the forecast Home opens with, so its first view of the day reads it from memory: the
@@ -461,6 +440,15 @@ public enum WarmupAdapters {
         } catch {}  // Home asks for the forecast itself and shows its own failure.
     }
 
+    /// The source's gate as the inflation and FX services read it, in their own error type.
+    private static func allowed(_ fetcher: NetworkPolicyFetcher) async throws {
+        do {
+            try await fetcher.preflight()
+        } catch let blocked as NetworkBlockedError {
+            throw BelgianInflationService.InflationError(blocked.failureMessage)
+        }
+    }
+
     // MARK: - The boot entry
 
     /// Returns once the warmup settled `materializedViews` (`ready` or `failed`): the
@@ -477,16 +465,14 @@ public enum WarmupAdapters {
 
     /// `runWarmupTasks`: the whole composition over the real adapters — the effects, the
     /// Task-backed scheduler and the three daily jobs over the settings-store checkpoint.
-    /// The caller owns the `warmupStatus` record the health route reads.
-    @discardableResult
-    public static func startWarmup(
-        database: BackendDatabase, status: WarmupStatusBox, caches: BackendResponseCaches? = nil
+    static func startWarmup(
+        services: InProcessBackend.AppDependencies, status: WarmupStatusBox
     ) async -> WarmupTasks.WarmupPlanHandle {
-        let store = dailyJobStore(database: database)
+        let store = dailyJobStore(database: services.database)
         let now = systemNow
         return await WarmupTasks.run(
             warmupStatus: status,
-            effects: effects(database: database, caches: caches),
+            effects: effects(services: services),
             scheduler: scheduler(),
             dailyJobs: WarmupDailyJobs(
                 priceRefresh: { run in

@@ -128,6 +128,8 @@ public actor RuntimeSupervisor: BackupSettingsStore {
         inProcessWarmup: (@Sendable () async -> Void)? = nil
     ) -> RuntimeSupervisor {
         let userData = variant.userDataDirectory(homeDirectory: homeDirectory)
+        let log = FileRuntimeLog(path: PathUtilities.join(userData, "logs", "main.log"), rotate: false)
+        DiagnosticLog.shared.connect(to: log)
         return RuntimeSupervisor(
             configuration: SupervisorConfiguration(
                 environment: environment, homeDirectory: homeDirectory, resourcesDirectory: resourcesDirectory,
@@ -136,7 +138,7 @@ public actor RuntimeSupervisor: BackupSettingsStore {
                 inProcessWarmup: inProcessWarmup),
             dependencies: .live(),
             instanceLock: FileInstanceLock(),
-            logger: FileRuntimeLog(path: PathUtilities.join(userData, "logs", "main.log"), rotate: false)
+            logger: log
         )
     }
 

@@ -7,10 +7,10 @@ public import VisionNativeCore
 /// cores of ADR-276 take the screens' values directly; the wire schemas stay on the parity
 /// envelope.
 public struct BackendSplitsService: SplitsService, Sendable {
-    let database: BackendDatabase
+    let scope: ServiceScope
 
     public init(database: BackendDatabase) {
-        self.database = database
+        scope = ServiceScope(database)
     }
 
     public func splits(transactionId: TransactionID) async throws -> [OpenAPI.Split] {

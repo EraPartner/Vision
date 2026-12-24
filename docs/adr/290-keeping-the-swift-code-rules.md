@@ -50,9 +50,8 @@ looked for what those rules do not reach, and compared them with the bugs of the
 
 ## Consequences
 
-- The baseline was written again, because the lint now reads more files. Totals of existing rules rose by
-  the hits in files that were not read before (`string-literal-compare` 16, `switch-default` 5,
-  `public-sendable` 4). `fire-and-forget-task` went from 597 to 661 with the wider files and pattern.
+- The baseline was written again, because the lint now reads more files. The totals of the older rules
+  rose by the hits in files that were not read before, and `fire-and-forget-task` also by the wider pattern.
 - A new discarded error needs either handling or a written reason.
 - `duplicate-adr` runs only when a change touches `apps/native`, like the rest of the lint.
 

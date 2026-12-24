@@ -24,7 +24,9 @@ import VisionNativeCore
         try await database.run { try $0.rows("SELECT slug FROM tags").count }
     }
 
-    /// More databases block at once than the shared pool has threads; other work still runs.
+    /// More databases block at once than the shared pool has threads; other work still runs. The
+    /// wait has a bound only so that a held pool ends in a failure: under the ThreadSanitizer the
+    /// releasing task stands in line behind the other tests for minutes.
     @Test func aBlockedDatabaseLeavesTheSharedPoolFree() async throws {
         let count = ProcessInfo.processInfo.activeProcessorCount + 2
         let gate = DispatchSemaphore(value: 0)
@@ -35,7 +37,7 @@ import VisionNativeCore
                 group.addTask {
                     try await database.run { _ in
                         entered.add()
-                        return gate.wait(timeout: .now() + 20) == .success
+                        return gate.wait(timeout: .now() + .seconds(600)) == .success
                     }
                 }
             }

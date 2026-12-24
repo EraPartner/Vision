@@ -19,7 +19,7 @@ import VisionNativeCore
         throws -> (BackendExchangeRatesService, URL)
     {
         let file = try ParityTests.migratedDatabase(seed: seed)
-        return (BackendExchangeRatesService(database: BackendDatabase(path: file.path), fetcher: fetcher), file)
+        return (BackendExchangeRatesService(dependencies: .init(database: BackendDatabase(path: file.path), fetcher: fetcher)), file)
     }
 
     @Test func listsTheStoredRates() async throws {

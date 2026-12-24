@@ -11,22 +11,18 @@ public import VisionNativeCore
 /// on the parity envelope.
 public struct BackendPortfolioService: Sendable, PortfolioService, PortfolioEditingService,
     RebalanceService, NetWorthService, PortfolioTaxService {
-    let database: BackendDatabase
+    let scope: ServiceScope
     private let caches: BackendResponseCaches
     private let prices: PricesService
     private let quotes: QuoteRefresher
     private let market: MarketLookupService
 
     public init(dependencies: InProcessBackend.AppDependencies) {
-        self.init(database: dependencies.database, caches: dependencies.caches, fetcher: dependencies.fetcher)
-    }
-
-    init(database: BackendDatabase, caches: BackendResponseCaches, fetcher: any ProviderFetching) {
-        self.database = database
-        self.caches = caches
-        self.prices = PricesArea.gatedService(fetcher: fetcher, database: database)
-        self.quotes = QuoteRefresher(database: database, service: self.prices)
-        self.market = MarketLookupService(fetcher: fetcher, database: database)
+        scope = ServiceScope(dependencies.database)
+        caches = dependencies.caches
+        prices = dependencies.prices
+        quotes = dependencies.quotes
+        market = dependencies.market
     }
 
     // MARK: - PortfolioService
@@ -128,32 +124,42 @@ public struct BackendPortfolioService: Sendable, PortfolioService, PortfolioEdit
     }
 
     public func portfolioQuotes(symbols: [String]) async throws -> [PortfolioQuote] {
-        guard !symbols.isEmpty else { return [] }
-        let joined = symbols.joined(separator: ",")
-        let list = joined
-            .split(separator: ",", omittingEmptySubsequences: false)
-            .map { TextWhitespace.trim(String($0)) }
-            .filter { !$0.isEmpty }
-        let quotes = await market.getQuotes(list, basic: true)
-        return try JSONValue.object(quotes).decode(PortfolioPage<PortfolioQuote>.self).items
+        try await perform {
+            guard !symbols.isEmpty else { return [] }
+            let joined = symbols.joined(separator: ",")
+            let list = joined
+                .split(separator: ",", omittingEmptySubsequences: false)
+                .map { TextWhitespace.trim(String($0)) }
+                .filter { !$0.isEmpty }
+            let quotes = await market.getQuotes(list, basic: true)
+            return try JSONValue.object(quotes).decode(PortfolioPage<PortfolioQuote>.self).items
+        }
     }
 
     public func portfolioNews(symbols: [String]) async throws -> [PortfolioNewsArticle] {
-        let news = await market.getNews(symbols.joined(separator: ","), count: "12")
-        return try JSONValue.object(news).decode(PortfolioPage<PortfolioNewsArticle>.self).items
+        try await perform {
+            let news = await market.getNews(symbols.joined(separator: ","), count: "12")
+            return try JSONValue.object(news).decode(PortfolioPage<PortfolioNewsArticle>.self).items
+        }
     }
 
     public func portfolioRefreshPrices() async throws -> PortfolioPriceRefresh {
-        try await PricesArea.refresh(database: database, service: prices).data
-            .decode(PortfolioPriceRefresh.self)
+        try await perform {
+            try await PricesArea.refresh(database: database, service: prices).data
+                .decode(PortfolioPriceRefresh.self)
+        }
     }
 
     public func portfolioWidgetSetting() async throws -> OpenAPI.Setting {
-        try await readTaxWidgets(key: "widget_visibility")
+        try await perform {
+            try await readTaxWidgets(key: "widget_visibility")
+        }
     }
 
     public func savePortfolioWidgets(value: JSONValue, expected: JSONValue) async throws -> OpenAPI.Setting {
-        try await saveSettingValue(key: "widget_visibility", value: value, expected: expected)
+        try await perform {
+            try await saveSettingValue(key: "widget_visibility", value: value, expected: expected)
+        }
     }
 
     // MARK: - PortfolioEditingService
@@ -226,16 +232,18 @@ public struct BackendPortfolioService: Sendable, PortfolioService, PortfolioEdit
     }
 
     public func portfolioPriceProviders() async throws -> [PortfolioPriceProvider] {
-        try HandlerResult(
-            data: .object([
-                "providers": .array(Self.priceProviders.map { provider in
-                    .object([
-                        "key": .string(provider.key), "name": .string(provider.name),
-                        "description": .string(provider.description),
-                    ])
-                })
-            ])
-        ).data.decode(PortfolioProviders.self).providers
+        try await perform {
+            try HandlerResult(
+                data: .object([
+                    "providers": .array(Self.priceProviders.map { provider in
+                        .object([
+                            "key": .string(provider.key), "name": .string(provider.name),
+                            "description": .string(provider.description),
+                        ])
+                    })
+                ])
+            ).data.decode(PortfolioProviders.self).providers
+        }
     }
 
     public func portfolioEditingTransactions(investmentIds: [InvestmentID]) async throws -> [PortfolioTransaction] {
@@ -318,32 +326,36 @@ public struct BackendPortfolioService: Sendable, PortfolioService, PortfolioEdit
     // MARK: - RebalanceService
 
     public func rebalance(_ request: RebalanceRequest) async throws -> RebalanceResult {
-        let result: RebalanceResult = try await call { session in
-            let body = try CrossWorkspaceArea.rebalanceBody(WireValue(try JSONValue(encoding: request)))
-            return try CrossWorkspaceArea.rebalance(session, body).data.decode(RebalanceResult.self)
+        try await perform {
+            let result: RebalanceResult = try await run { session in
+                let body = try CrossWorkspaceArea.rebalanceBody(WireValue(try JSONValue(encoding: request)))
+                return try CrossWorkspaceArea.rebalance(session, body).data.decode(RebalanceResult.self)
+            }
+            guard result.currency == request.currency,
+                result.cashAccounts.allSatisfy({ $0.id.rawValue > 0 && $0.balanceCurrency == result.currency })
+            else {
+                throw DomainError.internal(
+                    "rebalance values or converted cash accounts do not match the requested currency")
+            }
+            return result
         }
-        guard result.currency == request.currency,
-            result.cashAccounts.allSatisfy({ $0.id.rawValue > 0 && $0.balanceCurrency == result.currency })
-        else {
-            throw DomainError.internal(
-                "rebalance values or converted cash accounts do not match the requested currency")
-        }
-        return result
     }
 
     public func rebalanceCash(currency: CurrencyCode, reserveFloor: Decimal) async throws -> RebalanceCashProjection {
-        let body = RebalanceCashBody(currency: currency, reserveFloor: reserveFloor)
-        let result: RebalanceCashProjection = try await call { session in
-            let input = try CrossWorkspaceArea.commitmentAwareCashBody(WireValue(try JSONValue(encoding: body)))
-            return try CrossWorkspaceArea.commitmentAwareCash(session, input).data
-                .decode(RebalanceCashProjection.self)
+        try await perform {
+            let body = RebalanceCashBody(currency: currency, reserveFloor: reserveFloor)
+            let result: RebalanceCashProjection = try await run { session in
+                let input = try CrossWorkspaceArea.commitmentAwareCashBody(WireValue(try JSONValue(encoding: body)))
+                return try CrossWorkspaceArea.commitmentAwareCash(session, input).data
+                    .decode(RebalanceCashProjection.self)
+            }
+            guard result.currency == currency, result.horizonDays > 0,
+                result.occurrenceCount >= 0, result.candidateCashCap >= 0, result.reserveFloor == reserveFloor
+            else {
+                throw DomainError.internal("invalid currency, reserve floor, cap or horizon")
+            }
+            return result
         }
-        guard result.currency == currency, result.horizonDays > 0,
-            result.occurrenceCount >= 0, result.candidateCashCap >= 0, result.reserveFloor == reserveFloor
-        else {
-            throw DomainError.internal("invalid currency, reserve floor, cap or horizon")
-        }
-        return result
     }
 
     public func rebalancePlans() async throws -> OpenAPI.Setting {
@@ -354,16 +366,20 @@ public struct BackendPortfolioService: Sendable, PortfolioService, PortfolioEdit
     }
 
     public func saveRebalancePlans(_ plans: [RebalancePlan], expected: JSONValue) async throws -> OpenAPI.Setting {
-        let value = try JSONValue(encoding: plans)
-        return try await saveSettingValue(key: SettingKey.rebalancePlans.rawValue, value: value, expected: expected)
+        try await perform {
+            let value = try JSONValue(encoding: plans)
+            return try await saveSettingValue(key: SettingKey.rebalancePlans.rawValue, value: value, expected: expected)
+        }
     }
 
     public func ratesToEur() async throws -> [CurrencyCode: Decimal] {
-        let listed = try await call { session in try ExchangeRatesArea.list(session) }
-        let rates = try listed.body.envelopeValue.decode(OpenAPI.ExchangeRates.self)
-        var result: [CurrencyCode: Decimal] = [.eur: 1]
-        for rate in rates.rates where rate.rateToEur > 0 { result[rate.currency] = rate.rateToEur }
-        return result
+        try await perform {
+            let listed = try await run { session in try ExchangeRatesArea.list(session) }
+            let rates = try listed.body.envelopeValue.decode(OpenAPI.ExchangeRates.self)
+            var result: [CurrencyCode: Decimal] = [.eur: 1]
+            for rate in rates.rates where rate.rateToEur > 0 { result[rate.currency] = rate.rateToEur }
+            return result
+        }
     }
 
     // MARK: - NetWorthService
@@ -391,32 +407,36 @@ public struct BackendPortfolioService: Sendable, PortfolioService, PortfolioEdit
     }
 
     public func netWorthPrices() async throws -> [NetWorthInvestmentPrice] {
-        var rows: [NetWorthInvestmentPrice] = []
-        var offset = 0
-        while true {
-            let current = offset
-            let page = try await call { session in
-                let options = InvestmentsArea.ListOptions(
-                    limit: IntegralDouble.clamped("1000", min: 1, max: 1000, fallback: 200),
-                    offset: IntegralDouble.clamped(String(current), min: 0, fallback: 0),
-                    assetClass: nil, active: true)
-                return try InvestmentsArea.list(session, options).data
-                    .decode(NetWorthPricePage.self)
+        try await perform {
+            var rows: [NetWorthInvestmentPrice] = []
+            var offset = 0
+            while true {
+                let current = offset
+                let page = try await run { session in
+                    let options = InvestmentsArea.ListOptions(
+                        limit: IntegralDouble.clamped("1000", min: 1, max: 1000, fallback: 200),
+                        offset: IntegralDouble.clamped(String(current), min: 0, fallback: 0),
+                        assetClass: nil, active: true)
+                    return try InvestmentsArea.list(session, options).data
+                        .decode(NetWorthPricePage.self)
+                }
+                guard page.offset == offset, page.total >= offset + page.items.count, page.limit > 0,
+                    !page.items.isEmpty || offset >= page.total
+                else {
+                    throw DomainError.internal("Incomplete investment price history")
+                }
+                rows += page.items
+                offset += page.items.count
+                if offset >= page.total { return rows }
             }
-            guard page.offset == offset, page.total >= offset + page.items.count, page.limit > 0,
-                !page.items.isEmpty || offset >= page.total
-            else {
-                throw DomainError.internal("Incomplete investment price history")
-            }
-            rows += page.items
-            offset += page.items.count
-            if offset >= page.total { return rows }
         }
     }
 
     public func refreshNetWorthPrices() async throws -> PortfolioPriceRefresh {
-        try await PricesArea.refresh(database: database, service: prices).data
-            .decode(PortfolioPriceRefresh.self)
+        try await perform {
+            try await PricesArea.refresh(database: database, service: prices).data
+                .decode(PortfolioPriceRefresh.self)
+        }
     }
 
     // MARK: - PortfolioTaxService
@@ -424,27 +444,35 @@ public struct BackendPortfolioService: Sendable, PortfolioService, PortfolioEdit
     public func portfolioTaxDashboard(year: Int, currency: CurrencyCode) async throws
         -> VisionNativeCore.PortfolioTaxDashboard
     {
-        let result: VisionNativeCore.PortfolioTaxDashboard = try await read { session in
-            try BelgianTaxArea.portfolioTaxDashboard(session, year: year, currency: currency.rawValue)
-                .decode(VisionNativeCore.PortfolioTaxDashboard.self)
+        try await perform {
+            let result: VisionNativeCore.PortfolioTaxDashboard = try await database.read { session in
+                try BelgianTaxArea.portfolioTaxDashboard(session, year: year, currency: currency.rawValue)
+                    .decode(VisionNativeCore.PortfolioTaxDashboard.self)
+            }
+            try result.validate(year: year, currency: currency)
+            return result
         }
-        try result.validate(year: year, currency: currency)
-        return result
     }
 
     public func savePortfolioTaxSettings(_ patch: PortfolioTaxSettingsPatch) async throws {
-        let saved = try await bulkSaveSettings(WireValue(try JSONValue(encoding: patch)))
-        guard saved == patch.settings.count else {
-            throw DomainError.internal("the settings save lost some of its records")
+        try await perform {
+            let saved = try await bulkSaveSettings(WireValue(try JSONValue(encoding: patch)))
+            guard saved == patch.settings.count else {
+                throw DomainError.internal("the settings save lost some of its records")
+            }
         }
     }
 
     public func portfolioTaxWidgetSetting() async throws -> OpenAPI.Setting {
-        try await readTaxWidgets(key: PortfolioTaxWidgetsModel.settingsKey.rawValue)
+        try await perform {
+            try await readTaxWidgets(key: PortfolioTaxWidgetsModel.settingsKey.rawValue)
+        }
     }
 
     public func savePortfolioTaxWidgets(value: JSONValue, expected: JSONValue) async throws -> OpenAPI.Setting {
-        try await saveSettingValue(key: PortfolioTaxWidgetsModel.settingsKey.rawValue, value: value, expected: expected)
+        try await perform {
+            try await saveSettingValue(key: PortfolioTaxWidgetsModel.settingsKey.rawValue, value: value, expected: expected)
+        }
     }
 
     // MARK: - The seam's helpers
@@ -458,7 +486,7 @@ public struct BackendPortfolioService: Sendable, PortfolioService, PortfolioEdit
 
     /// `GET /api/settings/:key`, as the widget and plan readers see it.
     private func readTaxWidgets(key: String) async throws -> OpenAPI.Setting {
-        try await call { session in
+        try await run { session in
             try SettingsArea.get(session, key: key).envelopeValue.decode(OpenAPI.Setting.self)
         }
     }
@@ -467,7 +495,7 @@ public struct BackendPortfolioService: Sendable, PortfolioService, PortfolioEdit
     private func saveSettingValue(key: String, value: JSONValue, expected: JSONValue) async throws
         -> OpenAPI.Setting
     {
-        try await call { session in
+        try await run { session in
             try SettingsArea.checkWriteKey(key)
             let body = OpenAPIOperations.SaveSetting.Body(
                 value: value, expected: try OpenAPI.SettingBaseline(json: expected))
@@ -480,7 +508,7 @@ public struct BackendPortfolioService: Sendable, PortfolioService, PortfolioEdit
 
     /// `POST /api/settings`: the bulk save, answering how many records went in.
     private func bulkSaveSettings(_ body: WireValue?) async throws -> Int {
-        try await call { session in
+        try await run { session in
             let (settings, expected) = try SettingsArea.bulkBody(body)
             var validated = WireObject()
             for (key, value) in settings.entries {

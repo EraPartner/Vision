@@ -65,7 +65,7 @@ struct ResearchMarketLookupTests {
     }
     @Test func successfulRefreshClearsProviderHistoryAndDetailFailures() async throws {
         let transport = LookupTransport()
-        let model = ResearchMarketLookupModel(service: lookupClient(transport))
+        let model = ResearchMarketLookupModel(service: lookupClient(transport), cache: .unaging())
         defer { model.didDisappear() }
         let provider = try #require(DestinationURL.Link(raw: "/research/market?symbol=SYNTH&investmentId=2"))
         await model.load(route: provider)
@@ -90,7 +90,7 @@ struct ResearchMarketLookupTests {
     @Test func currencyChangeRetiresLateProviderBridge() async throws {
         let transport = LookupTransport()
         await transport.pause("research-presentation")
-        let model = ResearchMarketLookupModel(service: lookupClient(transport))
+        let model = ResearchMarketLookupModel(service: lookupClient(transport), cache: .unaging())
         let route = DestinationURL.Link(raw: "/research/market?symbol=SYNTH&investmentId=2")!
         let first = Task { await model.load(route: route) }
         await transport.waitForPause()
@@ -105,7 +105,7 @@ struct ResearchMarketLookupTests {
     }
     @Test func mappingSameContextReopensButNewInstrumentRequiresFreshConfirmationAndIgnoresLateProposal() async throws {
         let transport = LookupTransport()
-        let mapping = ResearchMarketMappingModel(service: lookupClient(transport))
+        let mapping = ResearchMarketMappingModel(service: lookupClient(transport), cache: .unaging())
         mapping.configure(instrumentKey: "FIRST", displayName: "First", investmentId: nil)
         await mapping.begin()
         #expect(mapping.selectedCount == 1)
@@ -204,7 +204,7 @@ struct ResearchMarketLookupTests {
     }
     @Test func yahooPriceChartAndBothDirtyFormsSurviveDefaultCurrencyChange() async throws {
         let transport = LookupTransport()
-        let model = ResearchMarketLookupModel(service: lookupClient(transport))
+        let model = ResearchMarketLookupModel(service: lookupClient(transport), cache: .unaging())
         let route = DestinationURL.Link(raw: "/research/market?symbol=SYNTH")!
         model.configure(settings: .init(numberFormat: .us))
         await model.load(route: route)

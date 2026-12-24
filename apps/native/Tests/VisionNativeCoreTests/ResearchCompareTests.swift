@@ -150,7 +150,8 @@ struct ResearchCompareTests {
         ResearchCompareModel(
             service: PresentationStubService(
                 base: APIClient(baseURL: { URL(string: "http://127.0.0.1:3002") }, transport: transport),
-                presentation: { try await transport.presentation($0) }))
+                presentation: { try await transport.presentation($0) }),
+            cache: .unaging())
     }
 }
 

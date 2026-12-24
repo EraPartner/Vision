@@ -607,5 +607,3 @@ public final class PortfolioImportSessionModel {
         operation = .idle
     }
 }
-
-public typealias PortfolioImportStagingModel = PortfolioImportSessionModel

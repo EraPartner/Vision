@@ -99,7 +99,7 @@ final class ShellController: NSObject, NSWindowDelegate {
     /// Every operation the app calls runs in-process (ADR-272, ADR-275); a request no
     /// operation serves fails as backend-unavailable.
     private static func routingTransport() -> RoutingAPITransport {
-        RoutingAPITransport(backend: AppRuntime.appBackend.backend)
+        RoutingAPITransport(backend: AppRuntime.routes)
     }
 
     private func makeAPIClient(session: NativeDataSession? = nil) -> APIClient {
@@ -158,7 +158,7 @@ final class ShellController: NSObject, NSWindowDelegate {
 
     /// The native exchange-rates service (ADR-275 phase 1).
     private static func exchangeRatesService() -> BackendExchangeRatesService {
-        BackendExchangeRatesService(database: AppRuntime.backendDatabase)
+        BackendExchangeRatesService(dependencies: AppRuntime.appBackend)
     }
 
     /// The native imports service (ADR-275 phase 1): the Import screen's uploads, parsers,
