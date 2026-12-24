@@ -202,11 +202,11 @@ enum AdminMonitoringArea {
         backend.serve(OpenAPIOperations.AdminMetricsRequests.self) { _ in
             // One snapshot, so the total counts exactly the listed routes (consolidated-95 #94).
             let items = AdminRequestMetrics.shared.metrics()
-            return try Answer(OpenAPI.RouteMetricList(items: items, total: items.count))
+            return Answer(OpenAPI.RouteMetricList(items: items, total: items.count))
         }
         backend.serve(OpenAPIOperations.AdminListEndpoints.self) { _ in
             let items = manifest.entries.map { OpenAPI.EndpointEntry(method: $0.method, path: $0.path) }
-            return try Answer(OpenAPI.EndpointList(items: items, total: items.count))
+            return Answer(OpenAPI.EndpointList(items: items, total: items.count))
         }
     }
 
@@ -261,7 +261,7 @@ enum AdminMonitoringArea {
             byProvider[stored.provider] = stored
         }
         let items = definitions.map { health($0, byProvider[$0.provider]) }
-        return try Answer(OpenAPI.ProviderHealthList(items: items, total: items.count))
+        return Answer(OpenAPI.ProviderHealthList(items: items, total: items.count))
     }
 
     /// The stored row of one provider, as the probe's enriched answer holds it.
@@ -301,24 +301,24 @@ enum AdminMonitoringArea {
                 try ProviderHealth.record(session, definition.provider, failure: nil)
                 return try storedRow(session, definition.provider)
             }
-            return try probed(definition, failure: nil, stored)
+            return probed(definition, failure: nil, stored)
         } catch let blocked as NetworkBlockedError {
             // Nothing was asked, so the provider's record stays as it is.
             let stored = try await database.run { session in try storedRow(session, definition.provider) }
-            return try probed(definition, failure: blocked.failureMessage, stored)
+            return probed(definition, failure: blocked.failureMessage, stored)
         } catch let error as ProbeError {
             let stored = try await database.run { session in
                 try ProviderHealth.record(session, definition.provider, failure: error.message)
                 return try storedRow(session, definition.provider)
             }
-            return try probed(definition, failure: error.message, stored)
+            return probed(definition, failure: error.message, stored)
         }
     }
 
     private static func probed(
         _ definition: ProviderDefinition, failure: String?, _ stored: HealthRow?
-    ) throws -> Answer<OpenAPI.ProbeResult> {
-        try Answer(
+    ) -> Answer<OpenAPI.ProbeResult> {
+        Answer(
             OpenAPI.ProbeResult(ok: failure == nil, provider: health(definition, stored), error: failure),
             omitting: ["error"])
     }

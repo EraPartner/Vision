@@ -31,14 +31,14 @@ enum ResearchProviderKeysArea {
     ) {
         backend.serve(OpenAPIOperations.ResearchListProviderKeys.self) { _ in
             await service.hydrateIfNeeded()
-            return try statuses(service)
+            return statuses(service)
         }
         backend.serve(OpenAPIOperations.ResearchSetProviderKey.self) { request in
             await service.hydrateIfNeeded()
             let provider = try Self.provider(request)
             let apiKey = try Self.apiKey(RequestBody.parseWire(request.body))
             try await service.setKey(provider, apiKey: apiKey)
-            return try statuses(service)
+            return statuses(service)
         }
         backend.serve(OpenAPIOperations.ResearchClearProviderKey.self) { request in
             await service.hydrateIfNeeded()
@@ -49,9 +49,9 @@ enum ResearchProviderKeysArea {
     }
 
     /// The keyed providers and where each one's key comes from.
-    static func statuses(_ service: ResearchProviderKeyService) throws -> Answer<NativeSettingsAIProviderStatuses> {
+    static func statuses(_ service: ResearchProviderKeyService) -> Answer<NativeSettingsAIProviderStatuses> {
         let items = service.listKeyStatuses()
-        return try Answer(NativeSettingsAIProviderStatuses(items: items, total: items.count), omitting: ["masked"])
+        return Answer(NativeSettingsAIProviderStatuses(items: items, total: items.count), omitting: ["masked"])
     }
 
     /// `providerParamSchema` over one path segment: the refine's own message.

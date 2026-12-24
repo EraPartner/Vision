@@ -8,7 +8,7 @@ import VisionNativeCore
 enum AiModelsArea {
     static func register(_ backend: inout InProcessBackend, stack: AiChatStack) {
         backend.serve(OpenAPIOperations.GetAiStatus.self) { _ in
-            try await status(stack)
+            await status(stack)
         }
         backend.serve(OpenAPIOperations.GetAiModels.self) { _ in
             do {
@@ -36,9 +36,9 @@ enum AiModelsArea {
     }
 
     /// Whether Ollama answers, and with which default model.
-    static func status(_ stack: AiChatStack) async throws -> Answer<AIChatOllamaStatus> {
+    static func status(_ stack: AiChatStack) async -> Answer<AIChatOllamaStatus> {
         let health = await stack.client.healthCheck()
-        return try Answer(
+        return Answer(
             AIChatOllamaStatus(
                 ok: health.reachable, enabled: AiSettings.aiChatEnabled, baseUrl: health.baseUrl,
                 displayUrl: health.baseUrl, defaultModel: AiSettings.defaultModel,
@@ -74,7 +74,7 @@ enum AiModelsArea {
     /// The memory facts of one model.
     static func fit(_ stack: AiChatStack, model: String) async throws -> Answer<OpenAPI.AiModelFit> {
         let summary = await stack.tuner.profileSummary(model)
-        return try Answer(
+        return Answer(
             OpenAPI.AiModelFit(
                 model: summary.model, totalMemoryBytes: try ScreenValue.integer(summary.totalMemoryBytes),
                 weightBytes: try summary.weightBytes.map(ScreenValue.integer),

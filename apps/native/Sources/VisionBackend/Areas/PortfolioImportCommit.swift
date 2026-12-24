@@ -2310,7 +2310,7 @@ extension PortfolioImportCommitArea {
         _ session: BackendSession, _ batchId: Int, accountId: Int?  // lint:allow raw-id the ids the route binds
     ) throws -> Answer<PortfolioImportCommitResult> {
         let result = try commitReviewedPortfolioImport(session, batchId, accountId)
-        return try Answer(
+        return Answer(
             PortfolioImportCommitResult(
                 batchId: PortfolioImportBatchNumericID(batchId),
                 total: result.imported + result.duplicates + result.errors, imported: result.imported,

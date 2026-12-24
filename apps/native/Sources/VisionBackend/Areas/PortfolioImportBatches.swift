@@ -140,7 +140,7 @@ enum PortfolioImportBatchesArea {
                 .integer(Int64(id)),
             ])
         }
-        return try Answer(
+        return Answer(
             PortfolioImportPreview(
                 batchId: PortfolioImportBatchNumericID(id), accountId: accountId.map { AccountID($0) },
                 accountName: try account.map { try $0.optionalText("display_name") ?? $0.text("name") },

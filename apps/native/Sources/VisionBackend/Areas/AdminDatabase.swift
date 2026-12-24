@@ -161,7 +161,7 @@ enum AdminDatabaseArea {
         backend.serve(OpenAPIOperations.AdminGetTableSchema.self) { request in
             let table = try requireTable(request)
             return try await database.run { session in
-                try Answer(try tableInfo(session, table).screenValue)
+                Answer(try tableInfo(session, table).screenValue)
             }
         }
         backend.serve(OpenAPIOperations.AdminGetTableRows.self) { request in
@@ -1512,7 +1512,7 @@ extension AdminDatabaseArea {
                 sizeBytes: String(sizeBytes ?? 0))
         }
         let bytes = try readDatabaseBytes(session, path: path)
-        return try Answer(OpenAPI.DbStats(tables: tables, dbSize: prettySize(bytes)))
+        return Answer(OpenAPI.DbStats(tables: tables, dbSize: prettySize(bytes)))
     }
 
     /// `POST /database/vacuum`: SQLite's VACUUM rebuilds the whole file; it must run
@@ -1540,7 +1540,7 @@ extension AdminDatabaseArea {
         ).text
         state.runs.vacuumFinished(
             at: finishedAt, tables: target == nil ? tables : [analyzed])
-        return try Answer(OpenAPI.DbVacuumResult(vacuumed: table ?? "all"))
+        return Answer(OpenAPI.DbVacuumResult(vacuumed: table ?? "all"))
     }
 
     /// `mapDbError`: the SQLSTATEs the driver reports, as the friendly typed API errors
