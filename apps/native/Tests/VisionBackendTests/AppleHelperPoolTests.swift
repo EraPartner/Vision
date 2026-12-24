@@ -24,7 +24,7 @@ import Testing
                   done
                   ;;
                 *crash*) echo '{"error":"gone"}'; exit 3 ;;
-                *continue*refuse*) echo '{"error":"context"}'; echo '{"end":1}'; continue ;;
+                *refuse*continue*) echo '{"error":"context"}'; echo '{"end":1}'; continue ;;
                 *lookup*)
                   echo '{"message":{"content":"","tool_calls":[{"function":{"name":"getX","arguments":{}}}]},"done":true}'
                   echo '{"end":0}'; continue ;;
