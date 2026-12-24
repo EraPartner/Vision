@@ -733,7 +733,6 @@ public enum SQLFullText {
             self.top = Position(.base, start, 0, nil, nil)
         }
 
-        var pos: Int { top.pos }
         var atEnd: Bool { top.pos >= chars.count }
         var code: UInt32 { atEnd ? 0 : chars[top.pos].value }
 

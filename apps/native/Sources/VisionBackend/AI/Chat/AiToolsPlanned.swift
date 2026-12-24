@@ -349,8 +349,6 @@ enum AiToolsPlanned {
 /// The tax tools of `services/aiChat/tools/tax.ts`: Vision has no dedicated tax schema, so
 /// every result composes pragmatic approximations and carries the disclaimer in meta.
 enum AiToolsTax {
-    static let tools: [AiChatTools.Tool] = [taxableIncomeSummary, capitalGainsForYear, deductibles]
-
     /// `DEDUCTION_TYPES` of the deduction classifier.
     static let deductionTypes = [
         "professional_costs", "property_income_costs", "innovation_deduction",

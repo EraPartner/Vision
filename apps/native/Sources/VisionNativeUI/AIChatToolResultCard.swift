@@ -191,17 +191,14 @@ enum AIChatToolDisplay {
 }
 
 /// `AiToolPresentation.renderAs`; a value this client does not know falls back to the JSON view.
-internal enum AIChatToolRender: Codable, Hashable, Sendable, CaseIterable, RawRepresentable {
+nonisolated enum AIChatToolRender: OpenStringEnum {
     case table
     case line
     case bar
     case pie
     case unknown(String)
 
-    internal static var allCases: [AIChatToolRender] { [.table, .line, .bar, .pie] }
-
-    private static let known: [String: Self] = ["table": .table, "line": .line, "bar": .bar, "pie": .pie]
-    internal init(rawValue: String) { self = Self.known[rawValue] ?? .unknown(rawValue) }
+    internal static let allKnownCases: [Self] = [.table, .line, .bar, .pie]
 
     internal var rawValue: String {
         switch self {
@@ -211,14 +208,5 @@ internal enum AIChatToolRender: Codable, Hashable, Sendable, CaseIterable, RawRe
         case .pie: return "pie"
         case .unknown(let value): return value
         }
-    }
-
-    internal init(from decoder: any Decoder) throws {
-        self.init(rawValue: try decoder.singleValueContainer().decode(String.self))
-    }
-
-    internal func encode(to encoder: any Encoder) throws {
-        var container = encoder.singleValueContainer()
-        try container.encode(rawValue)
     }
 }

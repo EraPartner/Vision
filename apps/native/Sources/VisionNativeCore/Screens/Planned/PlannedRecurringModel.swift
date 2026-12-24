@@ -253,11 +253,6 @@ public final class PlannedRecurringModel {
         persist(ordered)
     }
 
-    /// The reset the Settings dialog offers: no payee dismissed, here and in the setting.
-    public func resetDismissals() {
-        persist([])
-    }
-
     /// The ids in the order they were dismissed, as the stored array keeps them.
     private var orderedDismissed: [RecipientID] {
         let stored = store.load()

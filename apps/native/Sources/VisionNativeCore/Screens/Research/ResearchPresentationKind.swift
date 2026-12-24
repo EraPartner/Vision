@@ -1,7 +1,7 @@
 import Foundation
 
 /// The `kind` of a research presentation request. A kind this client does not know is rejected.
-public enum ResearchPresentationKind: Codable, Hashable, Sendable, CaseIterable, RawRepresentable {
+public enum ResearchPresentationKind: OpenStringEnum, Sendable {
     case compare
     case chart
     case watchlist
@@ -11,10 +11,9 @@ public enum ResearchPresentationKind: Codable, Hashable, Sendable, CaseIterable,
     case marketAdd
     case unknown(String)
 
-    public static var allCases: [ResearchPresentationKind] { [.compare, .chart, .watchlist, .watchlistBatch, .providerQuote, .analyst, .marketAdd] }
-
-    private static let known: [String: Self] = ["compare": .compare, "chart": .chart, "watchlist": .watchlist, "watchlistBatch": .watchlistBatch, "providerQuote": .providerQuote, "analyst": .analyst, "marketAdd": .marketAdd]
-    public init(rawValue: String) { self = Self.known[rawValue] ?? .unknown(rawValue) }
+    public static let allKnownCases: [Self] = [
+        .compare, .chart, .watchlist, .watchlistBatch, .providerQuote, .analyst, .marketAdd,
+    ]
 
     public var rawValue: String {
         switch self {
@@ -27,14 +26,5 @@ public enum ResearchPresentationKind: Codable, Hashable, Sendable, CaseIterable,
         case .marketAdd: return "marketAdd"
         case .unknown(let value): return value
         }
-    }
-
-    public init(from decoder: any Decoder) throws {
-        self.init(rawValue: try decoder.singleValueContainer().decode(String.self))
-    }
-
-    public func encode(to encoder: any Encoder) throws {
-        var container = encoder.singleValueContainer()
-        try container.encode(rawValue)
     }
 }

@@ -64,67 +64,11 @@ public enum PIDRecord {
     }
 }
 
-/// Why the backend stopped during start-up, from its last failure log line
-/// (`BackendStartupFailure`).
-public struct BackendStartupFailure: Sendable, Equatable {
-    public let message: String
-    /// The error's code when it had one, for example `PRE_MIGRATION_BACKUP_FAILED`.
-    public let code: String?
-
-    public init(message: String, code: String? = nil) {
-        self.message = message
-        self.code = code
-    }
-
+/// Why the backend stopped during start-up.
+public enum BackendStartupFailure {
     /// The backend could not copy the database before migrating it (ADR-242/263); the
     /// shell wraps the message in `app.preMigrationBackupFailed`.
     public static let preMigrationBackupFailedCode = "PRE_MIGRATION_BACKUP_FAILED"
-}
-
-/// The backend's own log (`logs/backend.log`).
-public enum BackendLog {
-    /// `lastStartupFailure`: the `error` and `code` of the last "Failed to start
-    /// application" log line, so the shell can show why startup stopped; `nil` when there is
-    /// none.
-    public static func lastStartupFailure(_ log: String) -> BackendStartupFailure? {
-        guard
-            let line = log.split(separator: "\n", omittingEmptySubsequences: false).reversed()
-                .first(where: { $0.contains("Failed to start application") }),
-            let brace = line.firstIndex(of: "{"),
-            let parsed = try? JSONValue.parse(Data(line[brace...].utf8)),
-            let message = parsed["error"]?.stringValue, !message.isEmpty
-        else {
-            return nil
-        }
-        let code = parsed["code"]?.stringValue
-        return BackendStartupFailure(message: message, code: code?.isEmpty == false ? code : nil)
-    }
-
-    /// `lastStartupError`: the message alone.
-    public static func lastStartupError(_ log: String) -> String? {
-        lastStartupFailure(log)?.message
-    }
-}
-
-/// Backend health parsing.
-public enum HealthReadiness {
-    /// `isDetailedHealthReady`: `/health/detailed` reports a connected database.
-    public static func isDetailedReady(_ result: JSONValue?) -> Bool {
-        result?["database"]?["connected"] == .bool(true)
-    }
-
-    /// `pingReady` in `packaging/electron/main.ts`, which gates the first navigation:
-    /// `nil` while the server is not up (a failed request or a status outside 200–399),
-    /// otherwise whether the dashboard data is ready. A 404 (older backend), JSON `null`
-    /// or an unparseable body count as ready so startup never waits longer than the
-    /// liveness check would.
-    public static func navigationReadiness(status: Int, body: Data) -> Bool? {
-        if status == 404 { return true }
-        if status < 200 || status >= 400 { return nil }
-        guard let parsed = try? JSONValue.parse(body) else { return true }
-        if parsed == .null { return true }
-        return parsed["status"] == .string("ready") || parsed["caches"]?["materializedViews"] == .bool(true)
-    }
 }
 
 /// Vision Native's `settings.json` (only the fields the runtime uses).
@@ -148,17 +92,6 @@ public enum AppSettings {
             if await ports.isPortFree(candidate) { return candidate }
         }
         return RuntimeConstants.defaultAppPort
-    }
-
-    /// `keepServicesOnQuit` from a `GET /api/settings/services_settings` body
-    /// (`{ ok, data: { key, value } }`); `nil` when the stored value is not an object.
-    public static func keepServicesFromSettingsResponse(_ body: JSONValue) -> Bool? {
-        guard let stored = body["data"]?["value"], stored.objectValue != nil else { return nil }
-        return stored["keepServicesOnQuit"] == .bool(true)
-    }
-
-    public static func keepServicesFromSettings(_ settings: [String: JSONValue]) -> Bool {
-        settings["keepServicesOnQuit"] == .bool(true)
     }
 }
 

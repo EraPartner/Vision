@@ -6,10 +6,9 @@ import VisionNativeCore
 
 /// Replays `parity/plans/exchange-rates-history.jsonl`: the rate fetcher's historical half
 /// (`services/currency/rateFetcher.ts`) — the ECB history-document splitter, the date-input
-/// normalisation, the on-or-before map walk with its lookback, the stored-row index
-/// builder and its binary-search lookup — with what the TypeScript answered
-/// (the retired TypeScript plan recorder (frozen, ADR-280)). Maps travel as `[key, value]` arrays; the malformed-date
-/// walk's and the unparseable rate's thrown messages are recorded answers.
+/// normalisation and the on-or-before map walk with its lookback — with what the TypeScript
+/// answered (the retired TypeScript plan recorder (frozen, ADR-280)). Maps travel as
+/// `[key, value]` arrays; the malformed-date walk's thrown message is a recorded answer.
 @Suite struct ExchangeRatesHistoryParityTests {
     static let corpus = PortfolioImportPlanParityTests.corpus
         .deletingLastPathComponent().appendingPathComponent("exchange-rates-history.jsonl")
@@ -53,30 +52,6 @@ import VisionNativeCore
                     days(at(1)), currency: input(2).stringValue ?? "", date: input(3).stringValue ?? "",
                     maxLookbackDays: lookback
                 ).map { .number($0) } ?? .null
-            case "buildIndex":
-                let rows = (at(1)?.arrayValue ?? []).compactMap(\.objectValue)
-                return .array(try ExchangeRatesArea.buildHistoricalRateIndex(rows).map { (currency, entries) in
-                    .array([
-                        .string(currency),
-                        .array(entries.map { .array([.string($0.date), .number($0.rate)]) }),
-                    ])
-                })
-            case "findOnOrBefore":
-                var index: ExchangeRatesArea.HistoricalRateIndex = []
-                for item in at(1)?.arrayValue ?? [] {
-                    guard case .array(let cells) = item, let currency = cells.first?.stringValue,
-                        let points = cells.count > 1 ? cells[1].arrayValue : nil
-                    else { continue }
-                    index.append((currency, points.compactMap { point in
-                        guard case .array(let pair) = point, let date = pair.first?.stringValue,
-                            let rate = pair.count > 1 ? pair[1].wireNumber : nil
-                        else { return nil }
-                        return ExchangeRatesArea.HistoricalRatePoint(date: date, rate: rate)
-                    }))
-                }
-                return ExchangeRatesArea.findRateOnOrBefore(
-                    index, currency: input(2).stringValue ?? "", date: input(3).stringValue ?? ""
-                ).map { .number($0) } ?? .null
             default:
                 throw UnknownOperation(name: name)
             }
@@ -107,6 +82,6 @@ import VisionNativeCore
             }
         }
         #expect(mismatches == 0, "\(mismatches) of \(lines.count)\n\(failures.joined(separator: "\n"))")
-        #expect(lines.count > 150)
+        #expect(lines.count > 100)
     }
 }

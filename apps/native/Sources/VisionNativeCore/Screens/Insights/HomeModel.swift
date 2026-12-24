@@ -392,10 +392,6 @@ public final class HomeModel {
         }
         return slices
     }
-    /// The hero's Planned in: `rest_of_month.incoming`, zero while the totals load.
-    public var plannedIncoming: Decimal { plannedTotals?.restOfMonth.incoming ?? 0 }
-    /// The hero's Planned out: `rest_of_month.outgoing` (negative or zero).
-    public var plannedOutgoing: Decimal { plannedTotals?.restOfMonth.outgoing ?? 0 }
     /// Catalog key of an account's type subtitle (`accounts.type.crypto_exchange`, never the Swift case name).
     public nonisolated static func accountTypeKey(_ account: OpenAPI.Account) -> String {
         "accounts.type.\(account.type.rawValue)"

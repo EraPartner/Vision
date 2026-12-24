@@ -146,7 +146,7 @@ extension OpenAPI {
         }
 
         /// A value this client does not know decodes to `.unknown` and encodes back unchanged.
-        public enum AccountType: Codable, Hashable, Sendable, CaseIterable, RawRepresentable {
+        public enum AccountType: OpenStringEnum, Sendable {
             case checking
             case savings
             case brokerage
@@ -156,24 +156,9 @@ extension OpenAPI {
             case liability
             case unknown(String)
 
-            public static var allKnownCases: [AccountType] {
-                [.checking, .savings, .brokerage, .cryptoExchange, .wallet, .pension, .liability]
-            }
-
-            public static var allCases: [AccountType] { allKnownCases }
-
-            public init(rawValue: String) {
-                switch rawValue {
-                case "checking": self = .checking
-                case "savings": self = .savings
-                case "brokerage": self = .brokerage
-                case "crypto_exchange": self = .cryptoExchange
-                case "wallet": self = .wallet
-                case "pension": self = .pension
-                case "liability": self = .liability
-                default: self = .unknown(rawValue)
-                }
-            }
+            public static let allKnownCases: [Self] = [
+                .checking, .savings, .brokerage, .cryptoExchange, .wallet, .pension, .liability,
+            ]
 
             public var rawValue: String {
                 switch self {
@@ -187,38 +172,16 @@ extension OpenAPI {
                 case .unknown(let value): return value
                 }
             }
-
-            public init(from decoder: any Decoder) throws {
-                self.init(rawValue: try decoder.singleValueContainer().decode(String.self))
-            }
-
-            public func encode(to encoder: any Encoder) throws {
-                var container = encoder.singleValueContainer()
-                try container.encode(rawValue)
-            }
         }
 
         /// A value this client does not know decodes to `.unknown` and encodes back unchanged.
-        public enum LiquidityClass: Codable, Hashable, Sendable, CaseIterable, RawRepresentable {
+        public enum LiquidityClass: OpenStringEnum, Sendable {
             case liquid
             case semiLiquid
             case illiquid
             case unknown(String)
 
-            public static var allKnownCases: [LiquidityClass] {
-                [.liquid, .semiLiquid, .illiquid]
-            }
-
-            public static var allCases: [LiquidityClass] { allKnownCases }
-
-            public init(rawValue: String) {
-                switch rawValue {
-                case "liquid": self = .liquid
-                case "semi_liquid": self = .semiLiquid
-                case "illiquid": self = .illiquid
-                default: self = .unknown(rawValue)
-                }
-            }
+            public static let allKnownCases: [Self] = [.liquid, .semiLiquid, .illiquid]
 
             public var rawValue: String {
                 switch self {
@@ -228,38 +191,16 @@ extension OpenAPI {
                 case .unknown(let value): return value
                 }
             }
-
-            public init(from decoder: any Decoder) throws {
-                self.init(rawValue: try decoder.singleValueContainer().decode(String.self))
-            }
-
-            public func encode(to encoder: any Encoder) throws {
-                var container = encoder.singleValueContainer()
-                try container.encode(rawValue)
-            }
         }
 
         /// A value this client does not know decodes to `.unknown` and encodes back unchanged.
-        public enum TaxWrapper: Codable, Hashable, Sendable, CaseIterable, RawRepresentable {
+        public enum TaxWrapper: OpenStringEnum, Sendable {
             case none
             case pension
             case taxAdvantaged
             case unknown(String)
 
-            public static var allKnownCases: [TaxWrapper] {
-                [.none, .pension, .taxAdvantaged]
-            }
-
-            public static var allCases: [TaxWrapper] { allKnownCases }
-
-            public init(rawValue: String) {
-                switch rawValue {
-                case "none": self = .none
-                case "pension": self = .pension
-                case "tax_advantaged": self = .taxAdvantaged
-                default: self = .unknown(rawValue)
-                }
-            }
+            public static let allKnownCases: [Self] = [.none, .pension, .taxAdvantaged]
 
             public var rawValue: String {
                 switch self {
@@ -269,38 +210,16 @@ extension OpenAPI {
                 case .unknown(let value): return value
                 }
             }
-
-            public init(from decoder: any Decoder) throws {
-                self.init(rawValue: try decoder.singleValueContainer().decode(String.self))
-            }
-
-            public func encode(to encoder: any Encoder) throws {
-                var container = encoder.singleValueContainer()
-                try container.encode(rawValue)
-            }
         }
 
         /// A value this client does not know decodes to `.unknown` and encodes back unchanged.
-        public enum Owner: Codable, Hashable, Sendable, CaseIterable, RawRepresentable {
+        public enum Owner: OpenStringEnum, Sendable {
             case me
             case partner
             case joint
             case unknown(String)
 
-            public static var allKnownCases: [Owner] {
-                [.me, .partner, .joint]
-            }
-
-            public static var allCases: [Owner] { allKnownCases }
-
-            public init(rawValue: String) {
-                switch rawValue {
-                case "me": self = .me
-                case "partner": self = .partner
-                case "joint": self = .joint
-                default: self = .unknown(rawValue)
-                }
-            }
+            public static let allKnownCases: [Self] = [.me, .partner, .joint]
 
             public var rawValue: String {
                 switch self {
@@ -309,15 +228,6 @@ extension OpenAPI {
                 case .joint: return "joint"
                 case .unknown(let value): return value
                 }
-            }
-
-            public init(from decoder: any Decoder) throws {
-                self.init(rawValue: try decoder.singleValueContainer().decode(String.self))
-            }
-
-            public func encode(to encoder: any Encoder) throws {
-                var container = encoder.singleValueContainer()
-                try container.encode(rawValue)
             }
         }
 
@@ -403,7 +313,7 @@ extension OpenAPI {
         }
 
         /// A value this client does not know decodes to `.unknown` and encodes back unchanged.
-        public enum AccountCreateType: Codable, Hashable, Sendable, CaseIterable, RawRepresentable {
+        public enum AccountCreateType: OpenStringEnum, Sendable {
             case checking
             case savings
             case brokerage
@@ -413,24 +323,9 @@ extension OpenAPI {
             case liability
             case unknown(String)
 
-            public static var allKnownCases: [AccountCreateType] {
-                [.checking, .savings, .brokerage, .cryptoExchange, .wallet, .pension, .liability]
-            }
-
-            public static var allCases: [AccountCreateType] { allKnownCases }
-
-            public init(rawValue: String) {
-                switch rawValue {
-                case "checking": self = .checking
-                case "savings": self = .savings
-                case "brokerage": self = .brokerage
-                case "crypto_exchange": self = .cryptoExchange
-                case "wallet": self = .wallet
-                case "pension": self = .pension
-                case "liability": self = .liability
-                default: self = .unknown(rawValue)
-                }
-            }
+            public static let allKnownCases: [Self] = [
+                .checking, .savings, .brokerage, .cryptoExchange, .wallet, .pension, .liability,
+            ]
 
             public var rawValue: String {
                 switch self {
@@ -444,38 +339,16 @@ extension OpenAPI {
                 case .unknown(let value): return value
                 }
             }
-
-            public init(from decoder: any Decoder) throws {
-                self.init(rawValue: try decoder.singleValueContainer().decode(String.self))
-            }
-
-            public func encode(to encoder: any Encoder) throws {
-                var container = encoder.singleValueContainer()
-                try container.encode(rawValue)
-            }
         }
 
         /// A value this client does not know decodes to `.unknown` and encodes back unchanged.
-        public enum LiquidityClass: Codable, Hashable, Sendable, CaseIterable, RawRepresentable {
+        public enum LiquidityClass: OpenStringEnum, Sendable {
             case liquid
             case semiLiquid
             case illiquid
             case unknown(String)
 
-            public static var allKnownCases: [LiquidityClass] {
-                [.liquid, .semiLiquid, .illiquid]
-            }
-
-            public static var allCases: [LiquidityClass] { allKnownCases }
-
-            public init(rawValue: String) {
-                switch rawValue {
-                case "liquid": self = .liquid
-                case "semi_liquid": self = .semiLiquid
-                case "illiquid": self = .illiquid
-                default: self = .unknown(rawValue)
-                }
-            }
+            public static let allKnownCases: [Self] = [.liquid, .semiLiquid, .illiquid]
 
             public var rawValue: String {
                 switch self {
@@ -485,38 +358,16 @@ extension OpenAPI {
                 case .unknown(let value): return value
                 }
             }
-
-            public init(from decoder: any Decoder) throws {
-                self.init(rawValue: try decoder.singleValueContainer().decode(String.self))
-            }
-
-            public func encode(to encoder: any Encoder) throws {
-                var container = encoder.singleValueContainer()
-                try container.encode(rawValue)
-            }
         }
 
         /// A value this client does not know decodes to `.unknown` and encodes back unchanged.
-        public enum TaxWrapper: Codable, Hashable, Sendable, CaseIterable, RawRepresentable {
+        public enum TaxWrapper: OpenStringEnum, Sendable {
             case none
             case pension
             case taxAdvantaged
             case unknown(String)
 
-            public static var allKnownCases: [TaxWrapper] {
-                [.none, .pension, .taxAdvantaged]
-            }
-
-            public static var allCases: [TaxWrapper] { allKnownCases }
-
-            public init(rawValue: String) {
-                switch rawValue {
-                case "none": self = .none
-                case "pension": self = .pension
-                case "tax_advantaged": self = .taxAdvantaged
-                default: self = .unknown(rawValue)
-                }
-            }
+            public static let allKnownCases: [Self] = [.none, .pension, .taxAdvantaged]
 
             public var rawValue: String {
                 switch self {
@@ -526,38 +377,16 @@ extension OpenAPI {
                 case .unknown(let value): return value
                 }
             }
-
-            public init(from decoder: any Decoder) throws {
-                self.init(rawValue: try decoder.singleValueContainer().decode(String.self))
-            }
-
-            public func encode(to encoder: any Encoder) throws {
-                var container = encoder.singleValueContainer()
-                try container.encode(rawValue)
-            }
         }
 
         /// A value this client does not know decodes to `.unknown` and encodes back unchanged.
-        public enum Owner: Codable, Hashable, Sendable, CaseIterable, RawRepresentable {
+        public enum Owner: OpenStringEnum, Sendable {
             case me
             case partner
             case joint
             case unknown(String)
 
-            public static var allKnownCases: [Owner] {
-                [.me, .partner, .joint]
-            }
-
-            public static var allCases: [Owner] { allKnownCases }
-
-            public init(rawValue: String) {
-                switch rawValue {
-                case "me": self = .me
-                case "partner": self = .partner
-                case "joint": self = .joint
-                default: self = .unknown(rawValue)
-                }
-            }
+            public static let allKnownCases: [Self] = [.me, .partner, .joint]
 
             public var rawValue: String {
                 switch self {
@@ -566,15 +395,6 @@ extension OpenAPI {
                 case .joint: return "joint"
                 case .unknown(let value): return value
                 }
-            }
-
-            public init(from decoder: any Decoder) throws {
-                self.init(rawValue: try decoder.singleValueContainer().decode(String.self))
-            }
-
-            public func encode(to encoder: any Encoder) throws {
-                var container = encoder.singleValueContainer()
-                try container.encode(rawValue)
             }
         }
     }
@@ -717,28 +537,14 @@ extension OpenAPI {
             }
 
             /// A value this client does not know decodes to `.unknown` and encodes back unchanged.
-            public enum Group: Codable, Hashable, Sendable, CaseIterable, RawRepresentable {
+            public enum Group: OpenStringEnum, Sendable {
                 case cash
                 case portfolio
                 case liabilities
                 case archived
                 case unknown(String)
 
-                public static var allKnownCases: [Group] {
-                    [.cash, .portfolio, .liabilities, .archived]
-                }
-
-                public static var allCases: [Group] { allKnownCases }
-
-                public init(rawValue: String) {
-                    switch rawValue {
-                    case "cash": self = .cash
-                    case "portfolio": self = .portfolio
-                    case "liabilities": self = .liabilities
-                    case "archived": self = .archived
-                    default: self = .unknown(rawValue)
-                    }
-                }
+                public static let allKnownCases: [Self] = [.cash, .portfolio, .liabilities, .archived]
 
                 public var rawValue: String {
                     switch self {
@@ -748,15 +554,6 @@ extension OpenAPI {
                     case .archived: return "archived"
                     case .unknown(let value): return value
                     }
-                }
-
-                public init(from decoder: any Decoder) throws {
-                    self.init(rawValue: try decoder.singleValueContainer().decode(String.self))
-                }
-
-                public func encode(to encoder: any Encoder) throws {
-                    var container = encoder.singleValueContainer()
-                    try container.encode(rawValue)
                 }
             }
         }
@@ -849,7 +646,7 @@ extension OpenAPI {
         }
 
         /// A value this client does not know decodes to `.unknown` and encodes back unchanged.
-        public enum AccountUpdateType: Codable, Hashable, Sendable, CaseIterable, RawRepresentable {
+        public enum AccountUpdateType: OpenStringEnum, Sendable {
             case checking
             case savings
             case brokerage
@@ -859,24 +656,9 @@ extension OpenAPI {
             case liability
             case unknown(String)
 
-            public static var allKnownCases: [AccountUpdateType] {
-                [.checking, .savings, .brokerage, .cryptoExchange, .wallet, .pension, .liability]
-            }
-
-            public static var allCases: [AccountUpdateType] { allKnownCases }
-
-            public init(rawValue: String) {
-                switch rawValue {
-                case "checking": self = .checking
-                case "savings": self = .savings
-                case "brokerage": self = .brokerage
-                case "crypto_exchange": self = .cryptoExchange
-                case "wallet": self = .wallet
-                case "pension": self = .pension
-                case "liability": self = .liability
-                default: self = .unknown(rawValue)
-                }
-            }
+            public static let allKnownCases: [Self] = [
+                .checking, .savings, .brokerage, .cryptoExchange, .wallet, .pension, .liability,
+            ]
 
             public var rawValue: String {
                 switch self {
@@ -890,38 +672,16 @@ extension OpenAPI {
                 case .unknown(let value): return value
                 }
             }
-
-            public init(from decoder: any Decoder) throws {
-                self.init(rawValue: try decoder.singleValueContainer().decode(String.self))
-            }
-
-            public func encode(to encoder: any Encoder) throws {
-                var container = encoder.singleValueContainer()
-                try container.encode(rawValue)
-            }
         }
 
         /// A value this client does not know decodes to `.unknown` and encodes back unchanged.
-        public enum LiquidityClass: Codable, Hashable, Sendable, CaseIterable, RawRepresentable {
+        public enum LiquidityClass: OpenStringEnum, Sendable {
             case liquid
             case semiLiquid
             case illiquid
             case unknown(String)
 
-            public static var allKnownCases: [LiquidityClass] {
-                [.liquid, .semiLiquid, .illiquid]
-            }
-
-            public static var allCases: [LiquidityClass] { allKnownCases }
-
-            public init(rawValue: String) {
-                switch rawValue {
-                case "liquid": self = .liquid
-                case "semi_liquid": self = .semiLiquid
-                case "illiquid": self = .illiquid
-                default: self = .unknown(rawValue)
-                }
-            }
+            public static let allKnownCases: [Self] = [.liquid, .semiLiquid, .illiquid]
 
             public var rawValue: String {
                 switch self {
@@ -931,38 +691,16 @@ extension OpenAPI {
                 case .unknown(let value): return value
                 }
             }
-
-            public init(from decoder: any Decoder) throws {
-                self.init(rawValue: try decoder.singleValueContainer().decode(String.self))
-            }
-
-            public func encode(to encoder: any Encoder) throws {
-                var container = encoder.singleValueContainer()
-                try container.encode(rawValue)
-            }
         }
 
         /// A value this client does not know decodes to `.unknown` and encodes back unchanged.
-        public enum TaxWrapper: Codable, Hashable, Sendable, CaseIterable, RawRepresentable {
+        public enum TaxWrapper: OpenStringEnum, Sendable {
             case none
             case pension
             case taxAdvantaged
             case unknown(String)
 
-            public static var allKnownCases: [TaxWrapper] {
-                [.none, .pension, .taxAdvantaged]
-            }
-
-            public static var allCases: [TaxWrapper] { allKnownCases }
-
-            public init(rawValue: String) {
-                switch rawValue {
-                case "none": self = .none
-                case "pension": self = .pension
-                case "tax_advantaged": self = .taxAdvantaged
-                default: self = .unknown(rawValue)
-                }
-            }
+            public static let allKnownCases: [Self] = [.none, .pension, .taxAdvantaged]
 
             public var rawValue: String {
                 switch self {
@@ -972,38 +710,16 @@ extension OpenAPI {
                 case .unknown(let value): return value
                 }
             }
-
-            public init(from decoder: any Decoder) throws {
-                self.init(rawValue: try decoder.singleValueContainer().decode(String.self))
-            }
-
-            public func encode(to encoder: any Encoder) throws {
-                var container = encoder.singleValueContainer()
-                try container.encode(rawValue)
-            }
         }
 
         /// A value this client does not know decodes to `.unknown` and encodes back unchanged.
-        public enum Owner: Codable, Hashable, Sendable, CaseIterable, RawRepresentable {
+        public enum Owner: OpenStringEnum, Sendable {
             case me
             case partner
             case joint
             case unknown(String)
 
-            public static var allKnownCases: [Owner] {
-                [.me, .partner, .joint]
-            }
-
-            public static var allCases: [Owner] { allKnownCases }
-
-            public init(rawValue: String) {
-                switch rawValue {
-                case "me": self = .me
-                case "partner": self = .partner
-                case "joint": self = .joint
-                default: self = .unknown(rawValue)
-                }
-            }
+            public static let allKnownCases: [Self] = [.me, .partner, .joint]
 
             public var rawValue: String {
                 switch self {
@@ -1012,15 +728,6 @@ extension OpenAPI {
                 case .joint: return "joint"
                 case .unknown(let value): return value
                 }
-            }
-
-            public init(from decoder: any Decoder) throws {
-                self.init(rawValue: try decoder.singleValueContainer().decode(String.self))
-            }
-
-            public func encode(to encoder: any Encoder) throws {
-                var container = encoder.singleValueContainer()
-                try container.encode(rawValue)
             }
         }
     }
@@ -1167,26 +874,13 @@ extension OpenAPI {
             }
 
             /// A value this client does not know decodes to `.unknown` and encodes back unchanged.
-            public enum Op: Codable, Hashable, Sendable, CaseIterable, RawRepresentable {
+            public enum Op: OpenStringEnum, Sendable {
                 case add
                 case replace
                 case remove
                 case unknown(String)
 
-                public static var allKnownCases: [Op] {
-                    [.add, .replace, .remove]
-                }
-
-                public static var allCases: [Op] { allKnownCases }
-
-                public init(rawValue: String) {
-                    switch rawValue {
-                    case "add": self = .add
-                    case "replace": self = .replace
-                    case "remove": self = .remove
-                    default: self = .unknown(rawValue)
-                    }
-                }
+                public static let allKnownCases: [Self] = [.add, .replace, .remove]
 
                 public var rawValue: String {
                     switch self {
@@ -1195,15 +889,6 @@ extension OpenAPI {
                     case .remove: return "remove"
                     case .unknown(let value): return value
                     }
-                }
-
-                public init(from decoder: any Decoder) throws {
-                    self.init(rawValue: try decoder.singleValueContainer().decode(String.self))
-                }
-
-                public func encode(to encoder: any Encoder) throws {
-                    var container = encoder.singleValueContainer()
-                    try container.encode(rawValue)
                 }
             }
         }
@@ -1295,22 +980,11 @@ extension OpenAPI {
         }
 
         /// A value this client does not know decodes to `.unknown` and encodes back unchanged.
-        public enum Route: Codable, Hashable, Sendable, CaseIterable, RawRepresentable {
+        public enum Route: OpenStringEnum, Sendable {
             case local
             case unknown(String)
 
-            public static var allKnownCases: [Route] {
-                [.local]
-            }
-
-            public static var allCases: [Route] { allKnownCases }
-
-            public init(rawValue: String) {
-                switch rawValue {
-                case "local": self = .local
-                default: self = .unknown(rawValue)
-                }
-            }
+            public static let allKnownCases: [Self] = [.local]
 
             public var rawValue: String {
                 switch self {
@@ -1318,38 +992,16 @@ extension OpenAPI {
                 case .unknown(let value): return value
                 }
             }
-
-            public init(from decoder: any Decoder) throws {
-                self.init(rawValue: try decoder.singleValueContainer().decode(String.self))
-            }
-
-            public func encode(to encoder: any Encoder) throws {
-                var container = encoder.singleValueContainer()
-                try container.encode(rawValue)
-            }
         }
 
         /// A value this client does not know decodes to `.unknown` and encodes back unchanged.
-        public enum ResearchMode: Codable, Hashable, Sendable, CaseIterable, RawRepresentable {
+        public enum ResearchMode: OpenStringEnum, Sendable {
             case localOnly
             case publicProviders
             case publicWeb
             case unknown(String)
 
-            public static var allKnownCases: [ResearchMode] {
-                [.localOnly, .publicProviders, .publicWeb]
-            }
-
-            public static var allCases: [ResearchMode] { allKnownCases }
-
-            public init(rawValue: String) {
-                switch rawValue {
-                case "local-only": self = .localOnly
-                case "public-providers": self = .publicProviders
-                case "public-web": self = .publicWeb
-                default: self = .unknown(rawValue)
-                }
-            }
+            public static let allKnownCases: [Self] = [.localOnly, .publicProviders, .publicWeb]
 
             public var rawValue: String {
                 switch self {
@@ -1359,36 +1011,15 @@ extension OpenAPI {
                 case .unknown(let value): return value
                 }
             }
-
-            public init(from decoder: any Decoder) throws {
-                self.init(rawValue: try decoder.singleValueContainer().decode(String.self))
-            }
-
-            public func encode(to encoder: any Encoder) throws {
-                var container = encoder.singleValueContainer()
-                try container.encode(rawValue)
-            }
         }
 
         /// A value this client does not know decodes to `.unknown` and encodes back unchanged.
-        public enum Depth: Codable, Hashable, Sendable, CaseIterable, RawRepresentable {
+        public enum Depth: OpenStringEnum, Sendable {
             case quick
             case detailed
             case unknown(String)
 
-            public static var allKnownCases: [Depth] {
-                [.quick, .detailed]
-            }
-
-            public static var allCases: [Depth] { allKnownCases }
-
-            public init(rawValue: String) {
-                switch rawValue {
-                case "quick": self = .quick
-                case "detailed": self = .detailed
-                default: self = .unknown(rawValue)
-                }
-            }
+            public static let allKnownCases: [Self] = [.quick, .detailed]
 
             public var rawValue: String {
                 switch self {
@@ -1397,36 +1028,15 @@ extension OpenAPI {
                 case .unknown(let value): return value
                 }
             }
-
-            public init(from decoder: any Decoder) throws {
-                self.init(rawValue: try decoder.singleValueContainer().decode(String.self))
-            }
-
-            public func encode(to encoder: any Encoder) throws {
-                var container = encoder.singleValueContainer()
-                try container.encode(rawValue)
-            }
         }
 
         /// A value this client does not know decodes to `.unknown` and encodes back unchanged.
-        public enum Language: Codable, Hashable, Sendable, CaseIterable, RawRepresentable {
+        public enum Language: OpenStringEnum, Sendable {
             case en
             case nl
             case unknown(String)
 
-            public static var allKnownCases: [Language] {
-                [.en, .nl]
-            }
-
-            public static var allCases: [Language] { allKnownCases }
-
-            public init(rawValue: String) {
-                switch rawValue {
-                case "en": self = .en
-                case "nl": self = .nl
-                default: self = .unknown(rawValue)
-                }
-            }
+            public static let allKnownCases: [Self] = [.en, .nl]
 
             public var rawValue: String {
                 switch self {
@@ -1434,15 +1044,6 @@ extension OpenAPI {
                 case .nl: return "nl"
                 case .unknown(let value): return value
                 }
-            }
-
-            public init(from decoder: any Decoder) throws {
-                self.init(rawValue: try decoder.singleValueContainer().decode(String.self))
-            }
-
-            public func encode(to encoder: any Encoder) throws {
-                var container = encoder.singleValueContainer()
-                try container.encode(rawValue)
             }
         }
 
@@ -1476,28 +1077,14 @@ extension OpenAPI {
             }
 
             /// A value this client does not know decodes to `.unknown` and encodes back unchanged.
-            public enum WorkspacesItem: Codable, Hashable, Sendable, CaseIterable, RawRepresentable {
+            public enum WorkspacesItem: OpenStringEnum, Sendable {
                 case budgeting
                 case portfolio
                 case research
                 case crossWorkspace
                 case unknown(String)
 
-                public static var allKnownCases: [WorkspacesItem] {
-                    [.budgeting, .portfolio, .research, .crossWorkspace]
-                }
-
-                public static var allCases: [WorkspacesItem] { allKnownCases }
-
-                public init(rawValue: String) {
-                    switch rawValue {
-                    case "budgeting": self = .budgeting
-                    case "portfolio": self = .portfolio
-                    case "research": self = .research
-                    case "cross-workspace": self = .crossWorkspace
-                    default: self = .unknown(rawValue)
-                    }
-                }
+                public static let allKnownCases: [Self] = [.budgeting, .portfolio, .research, .crossWorkspace]
 
                 public var rawValue: String {
                     switch self {
@@ -1507,15 +1094,6 @@ extension OpenAPI {
                     case .crossWorkspace: return "cross-workspace"
                     case .unknown(let value): return value
                     }
-                }
-
-                public init(from decoder: any Decoder) throws {
-                    self.init(rawValue: try decoder.singleValueContainer().decode(String.self))
-                }
-
-                public func encode(to encoder: any Encoder) throws {
-                    var container = encoder.singleValueContainer()
-                    try container.encode(rawValue)
                 }
             }
         }
@@ -1560,28 +1138,14 @@ extension OpenAPI {
         }
 
         /// A value this client does not know decodes to `.unknown` and encodes back unchanged.
-        public enum Role: Codable, Hashable, Sendable, CaseIterable, RawRepresentable {
+        public enum Role: OpenStringEnum, Sendable {
             case user
             case assistant
             case tool
             case system
             case unknown(String)
 
-            public static var allKnownCases: [Role] {
-                [.user, .assistant, .tool, .system]
-            }
-
-            public static var allCases: [Role] { allKnownCases }
-
-            public init(rawValue: String) {
-                switch rawValue {
-                case "user": self = .user
-                case "assistant": self = .assistant
-                case "tool": self = .tool
-                case "system": self = .system
-                default: self = .unknown(rawValue)
-                }
-            }
+            public static let allKnownCases: [Self] = [.user, .assistant, .tool, .system]
 
             public var rawValue: String {
                 switch self {
@@ -1592,40 +1156,17 @@ extension OpenAPI {
                 case .unknown(let value): return value
                 }
             }
-
-            public init(from decoder: any Decoder) throws {
-                self.init(rawValue: try decoder.singleValueContainer().decode(String.self))
-            }
-
-            public func encode(to encoder: any Encoder) throws {
-                var container = encoder.singleValueContainer()
-                try container.encode(rawValue)
-            }
         }
 
         /// A value this client does not know decodes to `.unknown` and encodes back unchanged.
-        public enum Status: Codable, Hashable, Sendable, CaseIterable, RawRepresentable {
+        public enum Status: OpenStringEnum, Sendable {
             case complete
             case streaming
             case aborted
             case error
             case unknown(String)
 
-            public static var allKnownCases: [Status] {
-                [.complete, .streaming, .aborted, .error]
-            }
-
-            public static var allCases: [Status] { allKnownCases }
-
-            public init(rawValue: String) {
-                switch rawValue {
-                case "complete": self = .complete
-                case "streaming": self = .streaming
-                case "aborted": self = .aborted
-                case "error": self = .error
-                default: self = .unknown(rawValue)
-                }
-            }
+            public static let allKnownCases: [Self] = [.complete, .streaming, .aborted, .error]
 
             public var rawValue: String {
                 switch self {
@@ -1635,15 +1176,6 @@ extension OpenAPI {
                 case .error: return "error"
                 case .unknown(let value): return value
                 }
-            }
-
-            public init(from decoder: any Decoder) throws {
-                self.init(rawValue: try decoder.singleValueContainer().decode(String.self))
-            }
-
-            public func encode(to encoder: any Encoder) throws {
-                var container = encoder.singleValueContainer()
-                try container.encode(rawValue)
             }
         }
     }
@@ -1831,24 +1363,12 @@ extension OpenAPI {
         }
 
         /// A value this client does not know decodes to `.unknown` and encodes back unchanged.
-        public enum Kind: Codable, Hashable, Sendable, CaseIterable, RawRepresentable {
+        public enum Kind: OpenStringEnum, Sendable {
             case analysisThreshold
             case dossierEvidence
             case unknown(String)
 
-            public static var allKnownCases: [Kind] {
-                [.analysisThreshold, .dossierEvidence]
-            }
-
-            public static var allCases: [Kind] { allKnownCases }
-
-            public init(rawValue: String) {
-                switch rawValue {
-                case "analysis-threshold": self = .analysisThreshold
-                case "dossier-evidence": self = .dossierEvidence
-                default: self = .unknown(rawValue)
-                }
-            }
+            public static let allKnownCases: [Self] = [.analysisThreshold, .dossierEvidence]
 
             public var rawValue: String {
                 switch self {
@@ -1857,36 +1377,15 @@ extension OpenAPI {
                 case .unknown(let value): return value
                 }
             }
-
-            public init(from decoder: any Decoder) throws {
-                self.init(rawValue: try decoder.singleValueContainer().decode(String.self))
-            }
-
-            public func encode(to encoder: any Encoder) throws {
-                var container = encoder.singleValueContainer()
-                try container.encode(rawValue)
-            }
         }
 
         /// A value this client does not know decodes to `.unknown` and encodes back unchanged.
-        public enum Operator: Codable, Hashable, Sendable, CaseIterable, RawRepresentable {
+        public enum Operator: OpenStringEnum, Sendable {
             case above
             case below
             case unknown(String)
 
-            public static var allKnownCases: [Operator] {
-                [.above, .below]
-            }
-
-            public static var allCases: [Operator] { allKnownCases }
-
-            public init(rawValue: String) {
-                switch rawValue {
-                case "above": self = .above
-                case "below": self = .below
-                default: self = .unknown(rawValue)
-                }
-            }
+            public static let allKnownCases: [Self] = [.above, .below]
 
             public var rawValue: String {
                 switch self {
@@ -1894,15 +1393,6 @@ extension OpenAPI {
                 case .below: return "below"
                 case .unknown(let value): return value
                 }
-            }
-
-            public init(from decoder: any Decoder) throws {
-                self.init(rawValue: try decoder.singleValueContainer().decode(String.self))
-            }
-
-            public func encode(to encoder: any Encoder) throws {
-                var container = encoder.singleValueContainer()
-                try container.encode(rawValue)
             }
         }
     }
@@ -1968,22 +1458,11 @@ extension OpenAPI {
             }
 
             /// A value this client does not know decodes to `.unknown` and encodes back unchanged.
-            public enum Kind: Codable, Hashable, Sendable, CaseIterable, RawRepresentable {
+            public enum Kind: OpenStringEnum, Sendable {
                 case analysisThreshold
                 case unknown(String)
 
-                public static var allKnownCases: [Kind] {
-                    [.analysisThreshold]
-                }
-
-                public static var allCases: [Kind] { allKnownCases }
-
-                public init(rawValue: String) {
-                    switch rawValue {
-                    case "analysis-threshold": self = .analysisThreshold
-                    default: self = .unknown(rawValue)
-                    }
-                }
+                public static let allKnownCases: [Self] = [.analysisThreshold]
 
                 public var rawValue: String {
                     switch self {
@@ -1991,36 +1470,15 @@ extension OpenAPI {
                     case .unknown(let value): return value
                     }
                 }
-
-                public init(from decoder: any Decoder) throws {
-                    self.init(rawValue: try decoder.singleValueContainer().decode(String.self))
-                }
-
-                public func encode(to encoder: any Encoder) throws {
-                    var container = encoder.singleValueContainer()
-                    try container.encode(rawValue)
-                }
             }
 
             /// A value this client does not know decodes to `.unknown` and encodes back unchanged.
-            public enum Operator: Codable, Hashable, Sendable, CaseIterable, RawRepresentable {
+            public enum Operator: OpenStringEnum, Sendable {
                 case above
                 case below
                 case unknown(String)
 
-                public static var allKnownCases: [Operator] {
-                    [.above, .below]
-                }
-
-                public static var allCases: [Operator] { allKnownCases }
-
-                public init(rawValue: String) {
-                    switch rawValue {
-                    case "above": self = .above
-                    case "below": self = .below
-                    default: self = .unknown(rawValue)
-                    }
-                }
+                public static let allKnownCases: [Self] = [.above, .below]
 
                 public var rawValue: String {
                     switch self {
@@ -2028,15 +1486,6 @@ extension OpenAPI {
                     case .below: return "below"
                     case .unknown(let value): return value
                     }
-                }
-
-                public init(from decoder: any Decoder) throws {
-                    self.init(rawValue: try decoder.singleValueContainer().decode(String.self))
-                }
-
-                public func encode(to encoder: any Encoder) throws {
-                    var container = encoder.singleValueContainer()
-                    try container.encode(rawValue)
                 }
             }
         }
@@ -2065,37 +1514,17 @@ extension OpenAPI {
             }
 
             /// A value this client does not know decodes to `.unknown` and encodes back unchanged.
-            public enum Kind: Codable, Hashable, Sendable, CaseIterable, RawRepresentable {
+            public enum Kind: OpenStringEnum, Sendable {
                 case dossierEvidence
                 case unknown(String)
 
-                public static var allKnownCases: [Kind] {
-                    [.dossierEvidence]
-                }
-
-                public static var allCases: [Kind] { allKnownCases }
-
-                public init(rawValue: String) {
-                    switch rawValue {
-                    case "dossier-evidence": self = .dossierEvidence
-                    default: self = .unknown(rawValue)
-                    }
-                }
+                public static let allKnownCases: [Self] = [.dossierEvidence]
 
                 public var rawValue: String {
                     switch self {
                     case .dossierEvidence: return "dossier-evidence"
                     case .unknown(let value): return value
                     }
-                }
-
-                public init(from decoder: any Decoder) throws {
-                    self.init(rawValue: try decoder.singleValueContainer().decode(String.self))
-                }
-
-                public func encode(to encoder: any Encoder) throws {
-                    var container = encoder.singleValueContainer()
-                    try container.encode(rawValue)
                 }
             }
         }
@@ -2200,24 +1629,12 @@ extension OpenAPI {
         }
 
         /// A value this client does not know decodes to `.unknown` and encodes back unchanged.
-        public enum Kind: Codable, Hashable, Sendable, CaseIterable, RawRepresentable {
+        public enum Kind: OpenStringEnum, Sendable {
             case analysisThreshold
             case dossierEvidence
             case unknown(String)
 
-            public static var allKnownCases: [Kind] {
-                [.analysisThreshold, .dossierEvidence]
-            }
-
-            public static var allCases: [Kind] { allKnownCases }
-
-            public init(rawValue: String) {
-                switch rawValue {
-                case "analysis-threshold": self = .analysisThreshold
-                case "dossier-evidence": self = .dossierEvidence
-                default: self = .unknown(rawValue)
-                }
-            }
+            public static let allKnownCases: [Self] = [.analysisThreshold, .dossierEvidence]
 
             public var rawValue: String {
                 switch self {
@@ -2225,15 +1642,6 @@ extension OpenAPI {
                 case .dossierEvidence: return "dossier-evidence"
                 case .unknown(let value): return value
                 }
-            }
-
-            public init(from decoder: any Decoder) throws {
-                self.init(rawValue: try decoder.singleValueContainer().decode(String.self))
-            }
-
-            public func encode(to encoder: any Encoder) throws {
-                var container = encoder.singleValueContainer()
-                try container.encode(rawValue)
             }
         }
     }
@@ -2355,7 +1763,7 @@ extension OpenAPI {
         }
 
         /// A value this client does not know decodes to `.unknown` and encodes back unchanged.
-        public enum Status: Codable, Hashable, Sendable, CaseIterable, RawRepresentable {
+        public enum Status: OpenStringEnum, Sendable {
             case baseline
             case unchanged
             case triggered
@@ -2365,24 +1773,9 @@ extension OpenAPI {
             case failed
             case unknown(String)
 
-            public static var allKnownCases: [Status] {
-                [.baseline, .unchanged, .triggered, .cooldownPending, .partial, .stale, .failed]
-            }
-
-            public static var allCases: [Status] { allKnownCases }
-
-            public init(rawValue: String) {
-                switch rawValue {
-                case "baseline": self = .baseline
-                case "unchanged": self = .unchanged
-                case "triggered": self = .triggered
-                case "cooldown-pending": self = .cooldownPending
-                case "partial": self = .partial
-                case "stale": self = .stale
-                case "failed": self = .failed
-                default: self = .unknown(rawValue)
-                }
-            }
+            public static let allKnownCases: [Self] = [
+                .baseline, .unchanged, .triggered, .cooldownPending, .partial, .stale, .failed,
+            ]
 
             public var rawValue: String {
                 switch self {
@@ -2395,15 +1788,6 @@ extension OpenAPI {
                 case .failed: return "failed"
                 case .unknown(let value): return value
                 }
-            }
-
-            public init(from decoder: any Decoder) throws {
-                self.init(rawValue: try decoder.singleValueContainer().decode(String.self))
-            }
-
-            public func encode(to encoder: any Encoder) throws {
-                var container = encoder.singleValueContainer()
-                try container.encode(rawValue)
             }
         }
 
@@ -2422,37 +1806,17 @@ extension OpenAPI {
             }
 
             /// A value this client does not know decodes to `.unknown` and encodes back unchanged.
-            public enum Status: Codable, Hashable, Sendable, CaseIterable, RawRepresentable {
+            public enum Status: OpenStringEnum, Sendable {
                 case unknownValue
                 case unknown(String)
 
-                public static var allKnownCases: [Status] {
-                    [.unknownValue]
-                }
-
-                public static var allCases: [Status] { allKnownCases }
-
-                public init(rawValue: String) {
-                    switch rawValue {
-                    case "unknown": self = .unknownValue
-                    default: self = .unknown(rawValue)
-                    }
-                }
+                public static let allKnownCases: [Self] = [.unknownValue]
 
                 public var rawValue: String {
                     switch self {
                     case .unknownValue: return "unknown"
                     case .unknown(let value): return value
                     }
-                }
-
-                public init(from decoder: any Decoder) throws {
-                    self.init(rawValue: try decoder.singleValueContainer().decode(String.self))
-                }
-
-                public func encode(to encoder: any Encoder) throws {
-                    var container = encoder.singleValueContainer()
-                    try container.encode(rawValue)
                 }
             }
         }
@@ -2546,24 +1910,12 @@ extension OpenAPI {
         }
 
         /// A value this client does not know decodes to `.unknown` and encodes back unchanged.
-        public enum Operator: Codable, Hashable, Sendable, CaseIterable, RawRepresentable {
+        public enum Operator: OpenStringEnum, Sendable {
             case above
             case below
             case unknown(String)
 
-            public static var allKnownCases: [Operator] {
-                [.above, .below]
-            }
-
-            public static var allCases: [Operator] { allKnownCases }
-
-            public init(rawValue: String) {
-                switch rawValue {
-                case "above": self = .above
-                case "below": self = .below
-                default: self = .unknown(rawValue)
-                }
-            }
+            public static let allKnownCases: [Self] = [.above, .below]
 
             public var rawValue: String {
                 switch self {
@@ -2571,15 +1923,6 @@ extension OpenAPI {
                 case .below: return "below"
                 case .unknown(let value): return value
                 }
-            }
-
-            public init(from decoder: any Decoder) throws {
-                self.init(rawValue: try decoder.singleValueContainer().decode(String.self))
-            }
-
-            public func encode(to encoder: any Encoder) throws {
-                var container = encoder.singleValueContainer()
-                try container.encode(rawValue)
             }
         }
     }
@@ -2626,37 +1969,17 @@ extension OpenAPI {
             }
 
             /// A value this client does not know decodes to `.unknown` and encodes back unchanged.
-            public enum Mode: Codable, Hashable, Sendable, CaseIterable, RawRepresentable {
+            public enum Mode: OpenStringEnum, Sendable {
                 case visual
                 case unknown(String)
 
-                public static var allKnownCases: [Mode] {
-                    [.visual]
-                }
-
-                public static var allCases: [Mode] { allKnownCases }
-
-                public init(rawValue: String) {
-                    switch rawValue {
-                    case "visual": self = .visual
-                    default: self = .unknown(rawValue)
-                    }
-                }
+                public static let allKnownCases: [Self] = [.visual]
 
                 public var rawValue: String {
                     switch self {
                     case .visual: return "visual"
                     case .unknown(let value): return value
                     }
-                }
-
-                public init(from decoder: any Decoder) throws {
-                    self.init(rawValue: try decoder.singleValueContainer().decode(String.self))
-                }
-
-                public func encode(to encoder: any Encoder) throws {
-                    var container = encoder.singleValueContainer()
-                    try container.encode(rawValue)
                 }
             }
         }
@@ -2685,37 +2008,17 @@ extension OpenAPI {
             }
 
             /// A value this client does not know decodes to `.unknown` and encodes back unchanged.
-            public enum Mode: Codable, Hashable, Sendable, CaseIterable, RawRepresentable {
+            public enum Mode: OpenStringEnum, Sendable {
                 case sql
                 case unknown(String)
 
-                public static var allKnownCases: [Mode] {
-                    [.sql]
-                }
-
-                public static var allCases: [Mode] { allKnownCases }
-
-                public init(rawValue: String) {
-                    switch rawValue {
-                    case "sql": self = .sql
-                    default: self = .unknown(rawValue)
-                    }
-                }
+                public static let allKnownCases: [Self] = [.sql]
 
                 public var rawValue: String {
                     switch self {
                     case .sql: return "sql"
                     case .unknown(let value): return value
                     }
-                }
-
-                public init(from decoder: any Decoder) throws {
-                    self.init(rawValue: try decoder.singleValueContainer().decode(String.self))
-                }
-
-                public func encode(to encoder: any Encoder) throws {
-                    var container = encoder.singleValueContainer()
-                    try container.encode(rawValue)
                 }
             }
         }
@@ -2846,24 +2149,12 @@ extension OpenAPI {
             }
 
             /// A value this client does not know decodes to `.unknown` and encodes back unchanged.
-            public enum Direction: Codable, Hashable, Sendable, CaseIterable, RawRepresentable {
+            public enum Direction: OpenStringEnum, Sendable {
                 case asc
                 case desc
                 case unknown(String)
 
-                public static var allKnownCases: [Direction] {
-                    [.asc, .desc]
-                }
-
-                public static var allCases: [Direction] { allKnownCases }
-
-                public init(rawValue: String) {
-                    switch rawValue {
-                    case "asc": self = .asc
-                    case "desc": self = .desc
-                    default: self = .unknown(rawValue)
-                    }
-                }
+                public static let allKnownCases: [Self] = [.asc, .desc]
 
                 public var rawValue: String {
                     switch self {
@@ -2871,15 +2162,6 @@ extension OpenAPI {
                     case .desc: return "desc"
                     case .unknown(let value): return value
                     }
-                }
-
-                public init(from decoder: any Decoder) throws {
-                    self.init(rawValue: try decoder.singleValueContainer().decode(String.self))
-                }
-
-                public func encode(to encoder: any Encoder) throws {
-                    var container = encoder.singleValueContainer()
-                    try container.encode(rawValue)
                 }
             }
         }
@@ -2901,7 +2183,7 @@ extension OpenAPI {
     }
 
     /// A value this client does not know decodes to `.unknown` and encodes back unchanged.
-    public enum AssetClass: Codable, Hashable, Sendable, CaseIterable, RawRepresentable {
+    public enum AssetClass: OpenStringEnum, Sendable {
         case stock
         case etf
         case crypto
@@ -2911,24 +2193,7 @@ extension OpenAPI {
         case bond
         case unknown(String)
 
-        public static var allKnownCases: [AssetClass] {
-            [.stock, .etf, .crypto, .metals, .realEstate, .savings, .bond]
-        }
-
-        public static var allCases: [AssetClass] { allKnownCases }
-
-        public init(rawValue: String) {
-            switch rawValue {
-            case "stock": self = .stock
-            case "etf": self = .etf
-            case "crypto": self = .crypto
-            case "metals": self = .metals
-            case "real_estate": self = .realEstate
-            case "savings": self = .savings
-            case "bond": self = .bond
-            default: self = .unknown(rawValue)
-            }
-        }
+        public static let allKnownCases: [Self] = [.stock, .etf, .crypto, .metals, .realEstate, .savings, .bond]
 
         public var rawValue: String {
             switch self {
@@ -2941,15 +2206,6 @@ extension OpenAPI {
             case .bond: return "bond"
             case .unknown(let value): return value
             }
-        }
-
-        public init(from decoder: any Decoder) throws {
-            self.init(rawValue: try decoder.singleValueContainer().decode(String.self))
-        }
-
-        public func encode(to encoder: any Encoder) throws {
-            var container = encoder.singleValueContainer()
-            try container.encode(rawValue)
         }
     }
 
@@ -3376,7 +2632,7 @@ extension OpenAPI {
         }
 
         /// A value this client does not know decodes to `.unknown` and encodes back unchanged.
-        public enum Kind: Codable, Hashable, Sendable, CaseIterable, RawRepresentable {
+        public enum Kind: OpenStringEnum, Sendable {
             case employee
             case civilServant
             case director
@@ -3388,26 +2644,10 @@ extension OpenAPI {
             case netProfessionalAmount
             case unknown(String)
 
-            public static var allKnownCases: [Kind] {
-                [.employee, .civilServant, .director, .selfEmployedProfits, .selfEmployedFees, .helpingSpouse, .pension, .otherProfessional, .netProfessionalAmount]
-            }
-
-            public static var allCases: [Kind] { allKnownCases }
-
-            public init(rawValue: String) {
-                switch rawValue {
-                case "employee": self = .employee
-                case "civil_servant": self = .civilServant
-                case "director": self = .director
-                case "self_employed_profits": self = .selfEmployedProfits
-                case "self_employed_fees": self = .selfEmployedFees
-                case "helping_spouse": self = .helpingSpouse
-                case "pension": self = .pension
-                case "other_professional": self = .otherProfessional
-                case "net_professional_amount": self = .netProfessionalAmount
-                default: self = .unknown(rawValue)
-                }
-            }
+            public static let allKnownCases: [Self] = [
+                .employee, .civilServant, .director, .selfEmployedProfits, .selfEmployedFees, .helpingSpouse,
+                .pension, .otherProfessional, .netProfessionalAmount,
+            ]
 
             public var rawValue: String {
                 switch self {
@@ -3423,19 +2663,10 @@ extension OpenAPI {
                 case .unknown(let value): return value
                 }
             }
-
-            public init(from decoder: any Decoder) throws {
-                self.init(rawValue: try decoder.singleValueContainer().decode(String.self))
-            }
-
-            public func encode(to encoder: any Encoder) throws {
-                var container = encoder.singleValueContainer()
-                try container.encode(rawValue)
-            }
         }
 
         /// A value this client does not know decodes to `.unknown` and encodes back unchanged.
-        public enum ForfaitCategory: Codable, Hashable, Sendable, CaseIterable, RawRepresentable {
+        public enum ForfaitCategory: OpenStringEnum, Sendable {
             case director
             case helpingSpouse
             case remuneration
@@ -3444,23 +2675,7 @@ extension OpenAPI {
             case none
             case unknown(String)
 
-            public static var allKnownCases: [ForfaitCategory] {
-                [.director, .helpingSpouse, .remuneration, .profits, .fees, .none]
-            }
-
-            public static var allCases: [ForfaitCategory] { allKnownCases }
-
-            public init(rawValue: String) {
-                switch rawValue {
-                case "director": self = .director
-                case "helping_spouse": self = .helpingSpouse
-                case "remuneration": self = .remuneration
-                case "profits": self = .profits
-                case "fees": self = .fees
-                case "none": self = .none
-                default: self = .unknown(rawValue)
-                }
-            }
+            public static let allKnownCases: [Self] = [.director, .helpingSpouse, .remuneration, .profits, .fees, .none]
 
             public var rawValue: String {
                 switch self {
@@ -3472,15 +2687,6 @@ extension OpenAPI {
                 case .none: return "none"
                 case .unknown(let value): return value
                 }
-            }
-
-            public init(from decoder: any Decoder) throws {
-                self.init(rawValue: try decoder.singleValueContainer().decode(String.self))
-            }
-
-            public func encode(to encoder: any Encoder) throws {
-                var container = encoder.singleValueContainer()
-                try container.encode(rawValue)
             }
         }
     }
@@ -3512,26 +2718,13 @@ extension OpenAPI {
         }
 
         /// A value this client does not know decodes to `.unknown` and encodes back unchanged.
-        public enum Mode: Codable, Hashable, Sendable, CaseIterable, RawRepresentable {
+        public enum Mode: OpenStringEnum, Sendable {
             case single
             case separate
             case joint
             case unknown(String)
 
-            public static var allKnownCases: [Mode] {
-                [.single, .separate, .joint]
-            }
-
-            public static var allCases: [Mode] { allKnownCases }
-
-            public init(rawValue: String) {
-                switch rawValue {
-                case "single": self = .single
-                case "separate": self = .separate
-                case "joint": self = .joint
-                default: self = .unknown(rawValue)
-                }
-            }
+            public static let allKnownCases: [Self] = [.single, .separate, .joint]
 
             public var rawValue: String {
                 switch self {
@@ -3541,19 +2734,10 @@ extension OpenAPI {
                 case .unknown(let value): return value
                 }
             }
-
-            public init(from decoder: any Decoder) throws {
-                self.init(rawValue: try decoder.singleValueContainer().decode(String.self))
-            }
-
-            public func encode(to encoder: any Encoder) throws {
-                var container = encoder.singleValueContainer()
-                try container.encode(rawValue)
-            }
         }
 
         /// A value this client does not know decodes to `.unknown` and encodes back unchanged.
-        public enum Reason: Codable, Hashable, Sendable, CaseIterable, RawRepresentable {
+        public enum Reason: OpenStringEnum, Sendable {
             case onePartner
             case noLegalUnion
             case unionYear
@@ -3570,31 +2754,11 @@ extension OpenAPI {
             case legacyAssumedJoint
             case unknown(String)
 
-            public static var allKnownCases: [Reason] {
-                [.onePartner, .noLegalUnion, .unionYear, .unionYearAfterLegalCohabitation, .unionInForce, .factualSeparationYear, .factuallySeparated, .dissolutionYear, .dissolved, .deathYear, .deathYearJointElection, .survivingPartner, .treatyExemptIncome, .legacyAssumedJoint]
-            }
-
-            public static var allCases: [Reason] { allKnownCases }
-
-            public init(rawValue: String) {
-                switch rawValue {
-                case "one_partner": self = .onePartner
-                case "no_legal_union": self = .noLegalUnion
-                case "union_year": self = .unionYear
-                case "union_year_after_legal_cohabitation": self = .unionYearAfterLegalCohabitation
-                case "union_in_force": self = .unionInForce
-                case "factual_separation_year": self = .factualSeparationYear
-                case "factually_separated": self = .factuallySeparated
-                case "dissolution_year": self = .dissolutionYear
-                case "dissolved": self = .dissolved
-                case "death_year": self = .deathYear
-                case "death_year_joint_election": self = .deathYearJointElection
-                case "surviving_partner": self = .survivingPartner
-                case "treaty_exempt_income": self = .treatyExemptIncome
-                case "legacy_assumed_joint": self = .legacyAssumedJoint
-                default: self = .unknown(rawValue)
-                }
-            }
+            public static let allKnownCases: [Self] = [
+                .onePartner, .noLegalUnion, .unionYear, .unionYearAfterLegalCohabitation, .unionInForce,
+                .factualSeparationYear, .factuallySeparated, .dissolutionYear, .dissolved, .deathYear,
+                .deathYearJointElection, .survivingPartner, .treatyExemptIncome, .legacyAssumedJoint,
+            ]
 
             public var rawValue: String {
                 switch self {
@@ -3615,36 +2779,15 @@ extension OpenAPI {
                 case .unknown(let value): return value
                 }
             }
-
-            public init(from decoder: any Decoder) throws {
-                self.init(rawValue: try decoder.singleValueContainer().decode(String.self))
-            }
-
-            public func encode(to encoder: any Encoder) throws {
-                var container = encoder.singleValueContainer()
-                try container.encode(rawValue)
-            }
         }
 
         /// A value this client does not know decodes to `.unknown` and encodes back unchanged.
-        public enum PartnerIdsItem: Codable, Hashable, Sendable, CaseIterable, RawRepresentable {
+        public enum PartnerIdsItem: OpenStringEnum, Sendable {
             case a
             case b
             case unknown(String)
 
-            public static var allKnownCases: [PartnerIdsItem] {
-                [.a, .b]
-            }
-
-            public static var allCases: [PartnerIdsItem] { allKnownCases }
-
-            public init(rawValue: String) {
-                switch rawValue {
-                case "A": self = .a
-                case "B": self = .b
-                default: self = .unknown(rawValue)
-                }
-            }
+            public static let allKnownCases: [Self] = [.a, .b]
 
             public var rawValue: String {
                 switch self {
@@ -3652,15 +2795,6 @@ extension OpenAPI {
                 case .b: return "B"
                 case .unknown(let value): return value
                 }
-            }
-
-            public init(from decoder: any Decoder) throws {
-                self.init(rawValue: try decoder.singleValueContainer().decode(String.self))
-            }
-
-            public func encode(to encoder: any Encoder) throws {
-                var container = encoder.singleValueContainer()
-                try container.encode(rawValue)
             }
         }
     }
@@ -3829,26 +2963,13 @@ extension OpenAPI {
 
         /// Regime applied for own-home credit, if any.
         /// A value this client does not know decodes to `.unknown` and encodes back unchanged.
-        public enum OwnHomeCreditRegime: Codable, Hashable, Sendable, CaseIterable, RawRepresentable {
+        public enum OwnHomeCreditRegime: OpenStringEnum, Sendable {
             case none
             case flemishWoonbonus
             case walloonChequeHabitat
             case unknown(String)
 
-            public static var allKnownCases: [OwnHomeCreditRegime] {
-                [.none, .flemishWoonbonus, .walloonChequeHabitat]
-            }
-
-            public static var allCases: [OwnHomeCreditRegime] { allKnownCases }
-
-            public init(rawValue: String) {
-                switch rawValue {
-                case "none": self = .none
-                case "flemish_woonbonus": self = .flemishWoonbonus
-                case "walloon_cheque_habitat": self = .walloonChequeHabitat
-                default: self = .unknown(rawValue)
-                }
-            }
+            public static let allKnownCases: [Self] = [.none, .flemishWoonbonus, .walloonChequeHabitat]
 
             public var rawValue: String {
                 switch self {
@@ -3857,15 +2978,6 @@ extension OpenAPI {
                 case .walloonChequeHabitat: return "walloon_cheque_habitat"
                 case .unknown(let value): return value
                 }
-            }
-
-            public init(from decoder: any Decoder) throws {
-                self.init(rawValue: try decoder.singleValueContainer().decode(String.self))
-            }
-
-            public func encode(to encoder: any Encoder) throws {
-                var container = encoder.singleValueContainer()
-                try container.encode(rawValue)
             }
         }
 
@@ -3928,7 +3040,7 @@ extension OpenAPI {
         }
 
         /// A value this client does not know decodes to `.unknown` and encodes back unchanged.
-        public enum Category: Codable, Hashable, Sendable, CaseIterable, RawRepresentable {
+        public enum Category: OpenStringEnum, Sendable {
             case director
             case helpingSpouse
             case remuneration
@@ -3937,23 +3049,7 @@ extension OpenAPI {
             case none
             case unknown(String)
 
-            public static var allKnownCases: [Category] {
-                [.director, .helpingSpouse, .remuneration, .profits, .fees, .none]
-            }
-
-            public static var allCases: [Category] { allKnownCases }
-
-            public init(rawValue: String) {
-                switch rawValue {
-                case "director": self = .director
-                case "helping_spouse": self = .helpingSpouse
-                case "remuneration": self = .remuneration
-                case "profits": self = .profits
-                case "fees": self = .fees
-                case "none": self = .none
-                default: self = .unknown(rawValue)
-                }
-            }
+            public static let allKnownCases: [Self] = [.director, .helpingSpouse, .remuneration, .profits, .fees, .none]
 
             public var rawValue: String {
                 switch self {
@@ -3966,36 +3062,15 @@ extension OpenAPI {
                 case .unknown(let value): return value
                 }
             }
-
-            public init(from decoder: any Decoder) throws {
-                self.init(rawValue: try decoder.singleValueContainer().decode(String.self))
-            }
-
-            public func encode(to encoder: any Encoder) throws {
-                var container = encoder.singleValueContainer()
-                try container.encode(rawValue)
-            }
         }
 
         /// A value this client does not know decodes to `.unknown` and encodes back unchanged.
-        public enum Method: Codable, Hashable, Sendable, CaseIterable, RawRepresentable {
+        public enum Method: OpenStringEnum, Sendable {
             case lumpSum
             case actual
             case unknown(String)
 
-            public static var allKnownCases: [Method] {
-                [.lumpSum, .actual]
-            }
-
-            public static var allCases: [Method] { allKnownCases }
-
-            public init(rawValue: String) {
-                switch rawValue {
-                case "lump_sum": self = .lumpSum
-                case "actual": self = .actual
-                default: self = .unknown(rawValue)
-                }
-            }
+            public static let allKnownCases: [Self] = [.lumpSum, .actual]
 
             public var rawValue: String {
                 switch self {
@@ -4003,15 +3078,6 @@ extension OpenAPI {
                 case .actual: return "actual"
                 case .unknown(let value): return value
                 }
-            }
-
-            public init(from decoder: any Decoder) throws {
-                self.init(rawValue: try decoder.singleValueContainer().decode(String.self))
-            }
-
-            public func encode(to encoder: any Encoder) throws {
-                var container = encoder.singleValueContainer()
-                try container.encode(rawValue)
             }
         }
     }
@@ -4172,28 +3238,14 @@ extension OpenAPI {
         }
 
         /// A value this client does not know decodes to `.unknown` and encodes back unchanged.
-        public enum Tone: Codable, Hashable, Sendable, CaseIterable, RawRepresentable {
+        public enum Tone: OpenStringEnum, Sendable {
             case base
             case reduction
             case adjustment
             case total
             case unknown(String)
 
-            public static var allKnownCases: [Tone] {
-                [.base, .reduction, .adjustment, .total]
-            }
-
-            public static var allCases: [Tone] { allKnownCases }
-
-            public init(rawValue: String) {
-                switch rawValue {
-                case "base": self = .base
-                case "reduction": self = .reduction
-                case "adjustment": self = .adjustment
-                case "total": self = .total
-                default: self = .unknown(rawValue)
-                }
-            }
+            public static let allKnownCases: [Self] = [.base, .reduction, .adjustment, .total]
 
             public var rawValue: String {
                 switch self {
@@ -4203,15 +3255,6 @@ extension OpenAPI {
                 case .total: return "total"
                 case .unknown(let value): return value
                 }
-            }
-
-            public init(from decoder: any Decoder) throws {
-                self.init(rawValue: try decoder.singleValueContainer().decode(String.self))
-            }
-
-            public func encode(to encoder: any Encoder) throws {
-                var container = encoder.singleValueContainer()
-                try container.encode(rawValue)
             }
         }
     }
@@ -4487,26 +3530,13 @@ extension OpenAPI {
 
         /// Regime applied for own-home credit, if any.
         /// A value this client does not know decodes to `.unknown` and encodes back unchanged.
-        public enum OwnHomeCreditRegime: Codable, Hashable, Sendable, CaseIterable, RawRepresentable {
+        public enum OwnHomeCreditRegime: OpenStringEnum, Sendable {
             case none
             case flemishWoonbonus
             case walloonChequeHabitat
             case unknown(String)
 
-            public static var allKnownCases: [OwnHomeCreditRegime] {
-                [.none, .flemishWoonbonus, .walloonChequeHabitat]
-            }
-
-            public static var allCases: [OwnHomeCreditRegime] { allKnownCases }
-
-            public init(rawValue: String) {
-                switch rawValue {
-                case "none": self = .none
-                case "flemish_woonbonus": self = .flemishWoonbonus
-                case "walloon_cheque_habitat": self = .walloonChequeHabitat
-                default: self = .unknown(rawValue)
-                }
-            }
+            public static let allKnownCases: [Self] = [.none, .flemishWoonbonus, .walloonChequeHabitat]
 
             public var rawValue: String {
                 switch self {
@@ -4515,15 +3545,6 @@ extension OpenAPI {
                 case .walloonChequeHabitat: return "walloon_cheque_habitat"
                 case .unknown(let value): return value
                 }
-            }
-
-            public init(from decoder: any Decoder) throws {
-                self.init(rawValue: try decoder.singleValueContainer().decode(String.self))
-            }
-
-            public func encode(to encoder: any Encoder) throws {
-                var container = encoder.singleValueContainer()
-                try container.encode(rawValue)
             }
         }
 
@@ -4577,26 +3598,13 @@ extension OpenAPI {
         }
 
         /// A value this client does not know decodes to `.unknown` and encodes back unchanged.
-        public enum Scale: Codable, Hashable, Sendable, CaseIterable, RawRepresentable {
+        public enum Scale: OpenStringEnum, Sendable {
             case single
             case joint
             case none
             case unknown(String)
 
-            public static var allKnownCases: [Scale] {
-                [.single, .joint, .none]
-            }
-
-            public static var allCases: [Scale] { allKnownCases }
-
-            public init(rawValue: String) {
-                switch rawValue {
-                case "single": self = .single
-                case "joint": self = .joint
-                case "none": self = .none
-                default: self = .unknown(rawValue)
-                }
-            }
+            public static let allKnownCases: [Self] = [.single, .joint, .none]
 
             public var rawValue: String {
                 switch self {
@@ -4605,15 +3613,6 @@ extension OpenAPI {
                 case .none: return "none"
                 case .unknown(let value): return value
                 }
-            }
-
-            public init(from decoder: any Decoder) throws {
-                self.init(rawValue: try decoder.singleValueContainer().decode(String.self))
-            }
-
-            public func encode(to encoder: any Encoder) throws {
-                var container = encoder.singleValueContainer()
-                try container.encode(rawValue)
             }
         }
     }
@@ -4663,26 +3662,13 @@ extension OpenAPI {
         }
 
         /// A value this client does not know decodes to `.unknown` and encodes back unchanged.
-        public enum Region: Codable, Hashable, Sendable, CaseIterable, RawRepresentable {
+        public enum Region: OpenStringEnum, Sendable {
             case flanders
             case wallonia
             case brussels
             case unknown(String)
 
-            public static var allKnownCases: [Region] {
-                [.flanders, .wallonia, .brussels]
-            }
-
-            public static var allCases: [Region] { allKnownCases }
-
-            public init(rawValue: String) {
-                switch rawValue {
-                case "flanders": self = .flanders
-                case "wallonia": self = .wallonia
-                case "brussels": self = .brussels
-                default: self = .unknown(rawValue)
-                }
-            }
+            public static let allKnownCases: [Self] = [.flanders, .wallonia, .brussels]
 
             public var rawValue: String {
                 switch self {
@@ -4691,15 +3677,6 @@ extension OpenAPI {
                 case .brussels: return "brussels"
                 case .unknown(let value): return value
                 }
-            }
-
-            public init(from decoder: any Decoder) throws {
-                self.init(rawValue: try decoder.singleValueContainer().decode(String.self))
-            }
-
-            public func encode(to encoder: any Encoder) throws {
-                var container = encoder.singleValueContainer()
-                try container.encode(rawValue)
             }
         }
     }
@@ -4725,7 +3702,7 @@ extension OpenAPI {
         }
 
         /// A value this client does not know decodes to `.unknown` and encodes back unchanged.
-        public enum Code: Codable, Hashable, Sendable, CaseIterable, RawRepresentable {
+        public enum Code: OpenStringEnum, Sendable {
             case relationshipDatesMissing
             case treatyExemptSeparateAssessment
             case deceasedPartnerNotAssessed
@@ -4746,35 +3723,16 @@ extension OpenAPI {
             case mortgageRegionNotUsed
             case unknown(String)
 
-            public static var allKnownCases: [Code] {
-                [.relationshipDatesMissing, .treatyExemptSeparateAssessment, .deceasedPartnerNotAssessed, .directorContributionsNotDeducted, .forfaitCategoryAggregationUnverified, .unionDuesOutsideRemunerationClaim, .lossOffsetNotModelled, .jointReductionAllocationUnverified, .csssMixedActivityBaseUnverified, .refundableChildCreditNotModelled, .isolatedParentSupplementNotGranted, .seniorQuotientCapBirthYearsMissing, .woonbonusChildrenAtLoanStartMissing, .pensionReductionActivityIncomeNotExcluded, .pensionExclusionOtherIncomeCountedAsActivity, .pensionQuotientPartialExclusionUnverified, .donationJointCeilingUnverified, .mortgageRegionNotUsed]
-            }
-
-            public static var allCases: [Code] { allKnownCases }
-
-            public init(rawValue: String) {
-                switch rawValue {
-                case "relationship_dates_missing": self = .relationshipDatesMissing
-                case "treaty_exempt_separate_assessment": self = .treatyExemptSeparateAssessment
-                case "deceased_partner_not_assessed": self = .deceasedPartnerNotAssessed
-                case "director_contributions_not_deducted": self = .directorContributionsNotDeducted
-                case "forfait_category_aggregation_unverified": self = .forfaitCategoryAggregationUnverified
-                case "union_dues_outside_remuneration_claim": self = .unionDuesOutsideRemunerationClaim
-                case "loss_offset_not_modelled": self = .lossOffsetNotModelled
-                case "joint_reduction_allocation_unverified": self = .jointReductionAllocationUnverified
-                case "csss_mixed_activity_base_unverified": self = .csssMixedActivityBaseUnverified
-                case "refundable_child_credit_not_modelled": self = .refundableChildCreditNotModelled
-                case "isolated_parent_supplement_not_granted": self = .isolatedParentSupplementNotGranted
-                case "senior_quotient_cap_birth_years_missing": self = .seniorQuotientCapBirthYearsMissing
-                case "woonbonus_children_at_loan_start_missing": self = .woonbonusChildrenAtLoanStartMissing
-                case "pension_reduction_activity_income_not_excluded": self = .pensionReductionActivityIncomeNotExcluded
-                case "pension_exclusion_other_income_counted_as_activity": self = .pensionExclusionOtherIncomeCountedAsActivity
-                case "pension_quotient_partial_exclusion_unverified": self = .pensionQuotientPartialExclusionUnverified
-                case "donation_joint_ceiling_unverified": self = .donationJointCeilingUnverified
-                case "mortgage_region_not_used": self = .mortgageRegionNotUsed
-                default: self = .unknown(rawValue)
-                }
-            }
+            public static let allKnownCases: [Self] = [
+                .relationshipDatesMissing, .treatyExemptSeparateAssessment, .deceasedPartnerNotAssessed,
+                .directorContributionsNotDeducted, .forfaitCategoryAggregationUnverified,
+                .unionDuesOutsideRemunerationClaim, .lossOffsetNotModelled, .jointReductionAllocationUnverified,
+                .csssMixedActivityBaseUnverified, .refundableChildCreditNotModelled,
+                .isolatedParentSupplementNotGranted, .seniorQuotientCapBirthYearsMissing,
+                .woonbonusChildrenAtLoanStartMissing, .pensionReductionActivityIncomeNotExcluded,
+                .pensionExclusionOtherIncomeCountedAsActivity, .pensionQuotientPartialExclusionUnverified,
+                .donationJointCeilingUnverified, .mortgageRegionNotUsed,
+            ]
 
             public var rawValue: String {
                 switch self {
@@ -4799,38 +3757,16 @@ extension OpenAPI {
                 case .unknown(let value): return value
                 }
             }
-
-            public init(from decoder: any Decoder) throws {
-                self.init(rawValue: try decoder.singleValueContainer().decode(String.self))
-            }
-
-            public func encode(to encoder: any Encoder) throws {
-                var container = encoder.singleValueContainer()
-                try container.encode(rawValue)
-            }
         }
 
         /// A value this client does not know decodes to `.unknown` and encodes back unchanged.
-        public enum Severity: Codable, Hashable, Sendable, CaseIterable, RawRepresentable {
+        public enum Severity: OpenStringEnum, Sendable {
             case info
             case warning
             case needsSource
             case unknown(String)
 
-            public static var allKnownCases: [Severity] {
-                [.info, .warning, .needsSource]
-            }
-
-            public static var allCases: [Severity] { allKnownCases }
-
-            public init(rawValue: String) {
-                switch rawValue {
-                case "info": self = .info
-                case "warning": self = .warning
-                case "needs_source": self = .needsSource
-                default: self = .unknown(rawValue)
-                }
-            }
+            public static let allKnownCases: [Self] = [.info, .warning, .needsSource]
 
             public var rawValue: String {
                 switch self {
@@ -4840,36 +3776,15 @@ extension OpenAPI {
                 case .unknown(let value): return value
                 }
             }
-
-            public init(from decoder: any Decoder) throws {
-                self.init(rawValue: try decoder.singleValueContainer().decode(String.self))
-            }
-
-            public func encode(to encoder: any Encoder) throws {
-                var container = encoder.singleValueContainer()
-                try container.encode(rawValue)
-            }
         }
 
         /// A value this client does not know decodes to `.unknown` and encodes back unchanged.
-        public enum PartnerId: Codable, Hashable, Sendable, CaseIterable, RawRepresentable {
+        public enum PartnerId: OpenStringEnum, Sendable {
             case a
             case b
             case unknown(String)
 
-            public static var allKnownCases: [PartnerId] {
-                [.a, .b]
-            }
-
-            public static var allCases: [PartnerId] { allKnownCases }
-
-            public init(rawValue: String) {
-                switch rawValue {
-                case "A": self = .a
-                case "B": self = .b
-                default: self = .unknown(rawValue)
-                }
-            }
+            public static let allKnownCases: [Self] = [.a, .b]
 
             public var rawValue: String {
                 switch self {
@@ -4877,15 +3792,6 @@ extension OpenAPI {
                 case .b: return "B"
                 case .unknown(let value): return value
                 }
-            }
-
-            public init(from decoder: any Decoder) throws {
-                self.init(rawValue: try decoder.singleValueContainer().decode(String.self))
-            }
-
-            public func encode(to encoder: any Encoder) throws {
-                var container = encoder.singleValueContainer()
-                try container.encode(rawValue)
             }
         }
     }
@@ -5018,24 +3924,12 @@ extension OpenAPI {
         }
 
         /// A value this client does not know decodes to `.unknown` and encodes back unchanged.
-        public enum ClaimantPartnerId: Codable, Hashable, Sendable, CaseIterable, RawRepresentable {
+        public enum ClaimantPartnerId: OpenStringEnum, Sendable {
             case a
             case b
             case unknown(String)
 
-            public static var allKnownCases: [ClaimantPartnerId] {
-                [.a, .b]
-            }
-
-            public static var allCases: [ClaimantPartnerId] { allKnownCases }
-
-            public init(rawValue: String) {
-                switch rawValue {
-                case "A": self = .a
-                case "B": self = .b
-                default: self = .unknown(rawValue)
-                }
-            }
+            public static let allKnownCases: [Self] = [.a, .b]
 
             public var rawValue: String {
                 switch self {
@@ -5043,15 +3937,6 @@ extension OpenAPI {
                 case .b: return "B"
                 case .unknown(let value): return value
                 }
-            }
-
-            public init(from decoder: any Decoder) throws {
-                self.init(rawValue: try decoder.singleValueContainer().decode(String.self))
-            }
-
-            public func encode(to encoder: any Encoder) throws {
-                var container = encoder.singleValueContainer()
-                try container.encode(rawValue)
             }
         }
     }
@@ -5101,26 +3986,13 @@ extension OpenAPI {
         }
 
         /// A value this client does not know decodes to `.unknown` and encodes back unchanged.
-        public enum MortgageRegion: Codable, Hashable, Sendable, CaseIterable, RawRepresentable {
+        public enum MortgageRegion: OpenStringEnum, Sendable {
             case flanders
             case wallonia
             case brussels
             case unknown(String)
 
-            public static var allKnownCases: [MortgageRegion] {
-                [.flanders, .wallonia, .brussels]
-            }
-
-            public static var allCases: [MortgageRegion] { allKnownCases }
-
-            public init(rawValue: String) {
-                switch rawValue {
-                case "flanders": self = .flanders
-                case "wallonia": self = .wallonia
-                case "brussels": self = .brussels
-                default: self = .unknown(rawValue)
-                }
-            }
+            public static let allKnownCases: [Self] = [.flanders, .wallonia, .brussels]
 
             public var rawValue: String {
                 switch self {
@@ -5130,36 +4002,15 @@ extension OpenAPI {
                 case .unknown(let value): return value
                 }
             }
-
-            public init(from decoder: any Decoder) throws {
-                self.init(rawValue: try decoder.singleValueContainer().decode(String.self))
-            }
-
-            public func encode(to encoder: any Encoder) throws {
-                var container = encoder.singleValueContainer()
-                try container.encode(rawValue)
-            }
         }
 
         /// A value this client does not know decodes to `.unknown` and encodes back unchanged.
-        public enum MortgageCreditPartnerId: Codable, Hashable, Sendable, CaseIterable, RawRepresentable {
+        public enum MortgageCreditPartnerId: OpenStringEnum, Sendable {
             case a
             case b
             case unknown(String)
 
-            public static var allKnownCases: [MortgageCreditPartnerId] {
-                [.a, .b]
-            }
-
-            public static var allCases: [MortgageCreditPartnerId] { allKnownCases }
-
-            public init(rawValue: String) {
-                switch rawValue {
-                case "A": self = .a
-                case "B": self = .b
-                default: self = .unknown(rawValue)
-                }
-            }
+            public static let allKnownCases: [Self] = [.a, .b]
 
             public var rawValue: String {
                 switch self {
@@ -5167,15 +4018,6 @@ extension OpenAPI {
                 case .b: return "B"
                 case .unknown(let value): return value
                 }
-            }
-
-            public init(from decoder: any Decoder) throws {
-                self.init(rawValue: try decoder.singleValueContainer().decode(String.self))
-            }
-
-            public func encode(to encoder: any Encoder) throws {
-                var container = encoder.singleValueContainer()
-                try container.encode(rawValue)
             }
         }
     }
@@ -5204,26 +4046,13 @@ extension OpenAPI {
         }
 
         /// A value this client does not know decodes to `.unknown` and encodes back unchanged.
-        public enum Region: Codable, Hashable, Sendable, CaseIterable, RawRepresentable {
+        public enum Region: OpenStringEnum, Sendable {
             case flanders
             case wallonia
             case brussels
             case unknown(String)
 
-            public static var allKnownCases: [Region] {
-                [.flanders, .wallonia, .brussels]
-            }
-
-            public static var allCases: [Region] { allKnownCases }
-
-            public init(rawValue: String) {
-                switch rawValue {
-                case "flanders": self = .flanders
-                case "wallonia": self = .wallonia
-                case "brussels": self = .brussels
-                default: self = .unknown(rawValue)
-                }
-            }
+            public static let allKnownCases: [Self] = [.flanders, .wallonia, .brussels]
 
             public var rawValue: String {
                 switch self {
@@ -5232,15 +4061,6 @@ extension OpenAPI {
                 case .brussels: return "brussels"
                 case .unknown(let value): return value
                 }
-            }
-
-            public init(from decoder: any Decoder) throws {
-                self.init(rawValue: try decoder.singleValueContainer().decode(String.self))
-            }
-
-            public func encode(to encoder: any Encoder) throws {
-                var container = encoder.singleValueContainer()
-                try container.encode(rawValue)
             }
         }
     }
@@ -5329,24 +4149,12 @@ extension OpenAPI {
         }
 
         /// A value this client does not know decodes to `.unknown` and encodes back unchanged.
-        public enum Id: Codable, Hashable, Sendable, CaseIterable, RawRepresentable {
+        public enum Id: OpenStringEnum, Sendable {
             case a
             case b
             case unknown(String)
 
-            public static var allKnownCases: [Id] {
-                [.a, .b]
-            }
-
-            public static var allCases: [Id] { allKnownCases }
-
-            public init(rawValue: String) {
-                switch rawValue {
-                case "A": self = .a
-                case "B": self = .b
-                default: self = .unknown(rawValue)
-                }
-            }
+            public static let allKnownCases: [Self] = [.a, .b]
 
             public var rawValue: String {
                 switch self {
@@ -5354,15 +4162,6 @@ extension OpenAPI {
                 case .b: return "B"
                 case .unknown(let value): return value
                 }
-            }
-
-            public init(from decoder: any Decoder) throws {
-                self.init(rawValue: try decoder.singleValueContainer().decode(String.self))
-            }
-
-            public func encode(to encoder: any Encoder) throws {
-                var container = encoder.singleValueContainer()
-                try container.encode(rawValue)
             }
         }
 
@@ -5381,24 +4180,12 @@ extension OpenAPI {
             }
 
             /// A value this client does not know decodes to `.unknown` and encodes back unchanged.
-            public enum Method: Codable, Hashable, Sendable, CaseIterable, RawRepresentable {
+            public enum Method: OpenStringEnum, Sendable {
                 case lumpSum
                 case actual
                 case unknown(String)
 
-                public static var allKnownCases: [Method] {
-                    [.lumpSum, .actual]
-                }
-
-                public static var allCases: [Method] { allKnownCases }
-
-                public init(rawValue: String) {
-                    switch rawValue {
-                    case "lump_sum": self = .lumpSum
-                    case "actual": self = .actual
-                    default: self = .unknown(rawValue)
-                    }
-                }
+                public static let allKnownCases: [Self] = [.lumpSum, .actual]
 
                 public var rawValue: String {
                     switch self {
@@ -5406,15 +4193,6 @@ extension OpenAPI {
                     case .actual: return "actual"
                     case .unknown(let value): return value
                     }
-                }
-
-                public init(from decoder: any Decoder) throws {
-                    self.init(rawValue: try decoder.singleValueContainer().decode(String.self))
-                }
-
-                public func encode(to encoder: any Encoder) throws {
-                    var container = encoder.singleValueContainer()
-                    try container.encode(rawValue)
                 }
             }
         }
@@ -5468,7 +4246,7 @@ extension OpenAPI {
         }
 
         /// A value this client does not know decodes to `.unknown` and encodes back unchanged.
-        public enum Kind: Codable, Hashable, Sendable, CaseIterable, RawRepresentable {
+        public enum Kind: OpenStringEnum, Sendable {
             case employee
             case civilServant
             case director
@@ -5480,26 +4258,10 @@ extension OpenAPI {
             case netProfessionalAmount
             case unknown(String)
 
-            public static var allKnownCases: [Kind] {
-                [.employee, .civilServant, .director, .selfEmployedProfits, .selfEmployedFees, .helpingSpouse, .pension, .otherProfessional, .netProfessionalAmount]
-            }
-
-            public static var allCases: [Kind] { allKnownCases }
-
-            public init(rawValue: String) {
-                switch rawValue {
-                case "employee": self = .employee
-                case "civil_servant": self = .civilServant
-                case "director": self = .director
-                case "self_employed_profits": self = .selfEmployedProfits
-                case "self_employed_fees": self = .selfEmployedFees
-                case "helping_spouse": self = .helpingSpouse
-                case "pension": self = .pension
-                case "other_professional": self = .otherProfessional
-                case "net_professional_amount": self = .netProfessionalAmount
-                default: self = .unknown(rawValue)
-                }
-            }
+            public static let allKnownCases: [Self] = [
+                .employee, .civilServant, .director, .selfEmployedProfits, .selfEmployedFees, .helpingSpouse,
+                .pension, .otherProfessional, .netProfessionalAmount,
+            ]
 
             public var rawValue: String {
                 switch self {
@@ -5515,38 +4277,16 @@ extension OpenAPI {
                 case .unknown(let value): return value
                 }
             }
-
-            public init(from decoder: any Decoder) throws {
-                self.init(rawValue: try decoder.singleValueContainer().decode(String.self))
-            }
-
-            public func encode(to encoder: any Encoder) throws {
-                var container = encoder.singleValueContainer()
-                try container.encode(rawValue)
-            }
         }
 
         /// A value this client does not know decodes to `.unknown` and encodes back unchanged.
-        public enum PensionKind: Codable, Hashable, Sendable, CaseIterable, RawRepresentable {
+        public enum PensionKind: OpenStringEnum, Sendable {
             case statutoryFromLegalAge
             case survivorOrTransition
             case other
             case unknown(String)
 
-            public static var allKnownCases: [PensionKind] {
-                [.statutoryFromLegalAge, .survivorOrTransition, .other]
-            }
-
-            public static var allCases: [PensionKind] { allKnownCases }
-
-            public init(rawValue: String) {
-                switch rawValue {
-                case "statutory_from_legal_age": self = .statutoryFromLegalAge
-                case "survivor_or_transition": self = .survivorOrTransition
-                case "other": self = .other
-                default: self = .unknown(rawValue)
-                }
-            }
+            public static let allKnownCases: [Self] = [.statutoryFromLegalAge, .survivorOrTransition, .other]
 
             public var rawValue: String {
                 switch self {
@@ -5556,36 +4296,15 @@ extension OpenAPI {
                 case .unknown(let value): return value
                 }
             }
-
-            public init(from decoder: any Decoder) throws {
-                self.init(rawValue: try decoder.singleValueContainer().decode(String.self))
-            }
-
-            public func encode(to encoder: any Encoder) throws {
-                var container = encoder.singleValueContainer()
-                try container.encode(rawValue)
-            }
         }
 
         /// A value this client does not know decodes to `.unknown` and encodes back unchanged.
-        public enum SelfEmployedOccupation: Codable, Hashable, Sendable, CaseIterable, RawRepresentable {
+        public enum SelfEmployedOccupation: OpenStringEnum, Sendable {
             case main
             case secondary
             case unknown(String)
 
-            public static var allKnownCases: [SelfEmployedOccupation] {
-                [.main, .secondary]
-            }
-
-            public static var allCases: [SelfEmployedOccupation] { allKnownCases }
-
-            public init(rawValue: String) {
-                switch rawValue {
-                case "main": self = .main
-                case "secondary": self = .secondary
-                default: self = .unknown(rawValue)
-                }
-            }
+            public static let allKnownCases: [Self] = [.main, .secondary]
 
             public var rawValue: String {
                 switch self {
@@ -5593,15 +4312,6 @@ extension OpenAPI {
                 case .secondary: return "secondary"
                 case .unknown(let value): return value
                 }
-            }
-
-            public init(from decoder: any Decoder) throws {
-                self.init(rawValue: try decoder.singleValueContainer().decode(String.self))
-            }
-
-            public func encode(to encoder: any Encoder) throws {
-                var container = encoder.singleValueContainer()
-                try container.encode(rawValue)
             }
         }
     }
@@ -5669,24 +4379,12 @@ extension OpenAPI {
         }
 
         /// A value this client does not know decodes to `.unknown` and encodes back unchanged.
-        public enum PensionScheme: Codable, Hashable, Sendable, CaseIterable, RawRepresentable {
+        public enum PensionScheme: OpenStringEnum, Sendable {
             case _1050
             case _1350
             case unknown(String)
 
-            public static var allKnownCases: [PensionScheme] {
-                [._1050, ._1350]
-            }
-
-            public static var allCases: [PensionScheme] { allKnownCases }
-
-            public init(rawValue: String) {
-                switch rawValue {
-                case "1050": self = ._1050
-                case "1350": self = ._1350
-                default: self = .unknown(rawValue)
-                }
-            }
+            public static let allKnownCases: [Self] = [._1050, ._1350]
 
             public var rawValue: String {
                 switch self {
@@ -5694,15 +4392,6 @@ extension OpenAPI {
                 case ._1350: return "1350"
                 case .unknown(let value): return value
                 }
-            }
-
-            public init(from decoder: any Decoder) throws {
-                self.init(rawValue: try decoder.singleValueContainer().decode(String.self))
-            }
-
-            public func encode(to encoder: any Encoder) throws {
-                var container = encoder.singleValueContainer()
-                try container.encode(rawValue)
             }
         }
     }
@@ -5725,24 +4414,12 @@ extension OpenAPI {
         }
 
         /// A value this client does not know decodes to `.unknown` and encodes back unchanged.
-        public enum DeathYearElection: Codable, Hashable, Sendable, CaseIterable, RawRepresentable {
+        public enum DeathYearElection: OpenStringEnum, Sendable {
             case joint
             case separate
             case unknown(String)
 
-            public static var allKnownCases: [DeathYearElection] {
-                [.joint, .separate]
-            }
-
-            public static var allCases: [DeathYearElection] { allKnownCases }
-
-            public init(rawValue: String) {
-                switch rawValue {
-                case "joint": self = .joint
-                case "separate": self = .separate
-                default: self = .unknown(rawValue)
-                }
-            }
+            public static let allKnownCases: [Self] = [.joint, .separate]
 
             public var rawValue: String {
                 switch self {
@@ -5750,15 +4427,6 @@ extension OpenAPI {
                 case .separate: return "separate"
                 case .unknown(let value): return value
                 }
-            }
-
-            public init(from decoder: any Decoder) throws {
-                self.init(rawValue: try decoder.singleValueContainer().decode(String.self))
-            }
-
-            public func encode(to encoder: any Encoder) throws {
-                var container = encoder.singleValueContainer()
-                try container.encode(rawValue)
             }
         }
     }
@@ -5784,7 +4452,7 @@ extension OpenAPI {
         }
 
         /// A value this client does not know decodes to `.unknown` and encodes back unchanged.
-        public enum Kind: Codable, Hashable, Sendable, CaseIterable, RawRepresentable {
+        public enum Kind: OpenStringEnum, Sendable {
             case marriage
             case legalCohabitation
             case legalCohabitationEnded
@@ -5794,24 +4462,10 @@ extension OpenAPI {
             case death
             case unknown(String)
 
-            public static var allKnownCases: [Kind] {
-                [.marriage, .legalCohabitation, .legalCohabitationEnded, .factualCohabitationStart, .factualSeparation, .divorce, .death]
-            }
-
-            public static var allCases: [Kind] { allKnownCases }
-
-            public init(rawValue: String) {
-                switch rawValue {
-                case "marriage": self = .marriage
-                case "legal_cohabitation": self = .legalCohabitation
-                case "legal_cohabitation_ended": self = .legalCohabitationEnded
-                case "factual_cohabitation_start": self = .factualCohabitationStart
-                case "factual_separation": self = .factualSeparation
-                case "divorce": self = .divorce
-                case "death": self = .death
-                default: self = .unknown(rawValue)
-                }
-            }
+            public static let allKnownCases: [Self] = [
+                .marriage, .legalCohabitation, .legalCohabitationEnded, .factualCohabitationStart,
+                .factualSeparation, .divorce, .death,
+            ]
 
             public var rawValue: String {
                 switch self {
@@ -5825,36 +4479,15 @@ extension OpenAPI {
                 case .unknown(let value): return value
                 }
             }
-
-            public init(from decoder: any Decoder) throws {
-                self.init(rawValue: try decoder.singleValueContainer().decode(String.self))
-            }
-
-            public func encode(to encoder: any Encoder) throws {
-                var container = encoder.singleValueContainer()
-                try container.encode(rawValue)
-            }
         }
 
         /// A value this client does not know decodes to `.unknown` and encodes back unchanged.
-        public enum PartnerId: Codable, Hashable, Sendable, CaseIterable, RawRepresentable {
+        public enum PartnerId: OpenStringEnum, Sendable {
             case a
             case b
             case unknown(String)
 
-            public static var allKnownCases: [PartnerId] {
-                [.a, .b]
-            }
-
-            public static var allCases: [PartnerId] { allKnownCases }
-
-            public init(rawValue: String) {
-                switch rawValue {
-                case "A": self = .a
-                case "B": self = .b
-                default: self = .unknown(rawValue)
-                }
-            }
+            public static let allKnownCases: [Self] = [.a, .b]
 
             public var rawValue: String {
                 switch self {
@@ -5862,15 +4495,6 @@ extension OpenAPI {
                 case .b: return "B"
                 case .unknown(let value): return value
                 }
-            }
-
-            public init(from decoder: any Decoder) throws {
-                self.init(rawValue: try decoder.singleValueContainer().decode(String.self))
-            }
-
-            public func encode(to encoder: any Encoder) throws {
-                var container = encoder.singleValueContainer()
-                try container.encode(rawValue)
             }
         }
     }
@@ -5907,24 +4531,12 @@ extension OpenAPI {
         }
 
         /// A value this client does not know decodes to `.unknown` and encodes back unchanged.
-        public enum FromPartnerId: Codable, Hashable, Sendable, CaseIterable, RawRepresentable {
+        public enum FromPartnerId: OpenStringEnum, Sendable {
             case a
             case b
             case unknown(String)
 
-            public static var allKnownCases: [FromPartnerId] {
-                [.a, .b]
-            }
-
-            public static var allCases: [FromPartnerId] { allKnownCases }
-
-            public init(rawValue: String) {
-                switch rawValue {
-                case "A": self = .a
-                case "B": self = .b
-                default: self = .unknown(rawValue)
-                }
-            }
+            public static let allKnownCases: [Self] = [.a, .b]
 
             public var rawValue: String {
                 switch self {
@@ -5932,37 +4544,16 @@ extension OpenAPI {
                 case .b: return "B"
                 case .unknown(let value): return value
                 }
-            }
-
-            public init(from decoder: any Decoder) throws {
-                self.init(rawValue: try decoder.singleValueContainer().decode(String.self))
-            }
-
-            public func encode(to encoder: any Encoder) throws {
-                var container = encoder.singleValueContainer()
-                try container.encode(rawValue)
             }
         }
 
         /// A value this client does not know decodes to `.unknown` and encodes back unchanged.
-        public enum ToPartnerId: Codable, Hashable, Sendable, CaseIterable, RawRepresentable {
+        public enum ToPartnerId: OpenStringEnum, Sendable {
             case a
             case b
             case unknown(String)
 
-            public static var allKnownCases: [ToPartnerId] {
-                [.a, .b]
-            }
-
-            public static var allCases: [ToPartnerId] { allKnownCases }
-
-            public init(rawValue: String) {
-                switch rawValue {
-                case "A": self = .a
-                case "B": self = .b
-                default: self = .unknown(rawValue)
-                }
-            }
+            public static let allKnownCases: [Self] = [.a, .b]
 
             public var rawValue: String {
                 switch self {
@@ -5970,15 +4561,6 @@ extension OpenAPI {
                 case .b: return "B"
                 case .unknown(let value): return value
                 }
-            }
-
-            public init(from decoder: any Decoder) throws {
-                self.init(rawValue: try decoder.singleValueContainer().decode(String.self))
-            }
-
-            public func encode(to encoder: any Encoder) throws {
-                var container = encoder.singleValueContainer()
-                try container.encode(rawValue)
             }
         }
     }
@@ -6049,24 +4631,12 @@ extension OpenAPI {
         }
 
         /// A value this client does not know decodes to `.unknown` and encodes back unchanged.
-        public enum CalculationSource: Codable, Hashable, Sendable, CaseIterable, RawRepresentable {
+        public enum CalculationSource: OpenStringEnum, Sendable {
             case frozen
             case computed
             case unknown(String)
 
-            public static var allKnownCases: [CalculationSource] {
-                [.frozen, .computed]
-            }
-
-            public static var allCases: [CalculationSource] { allKnownCases }
-
-            public init(rawValue: String) {
-                switch rawValue {
-                case "frozen": self = .frozen
-                case "computed": self = .computed
-                default: self = .unknown(rawValue)
-                }
-            }
+            public static let allKnownCases: [Self] = [.frozen, .computed]
 
             public var rawValue: String {
                 switch self {
@@ -6074,37 +4644,16 @@ extension OpenAPI {
                 case .computed: return "computed"
                 case .unknown(let value): return value
                 }
-            }
-
-            public init(from decoder: any Decoder) throws {
-                self.init(rawValue: try decoder.singleValueContainer().decode(String.self))
-            }
-
-            public func encode(to encoder: any Encoder) throws {
-                var container = encoder.singleValueContainer()
-                try container.encode(rawValue)
             }
         }
 
         /// A value this client does not know decodes to `.unknown` and encodes back unchanged.
-        public enum HouseholdResultSource: Codable, Hashable, Sendable, CaseIterable, RawRepresentable {
+        public enum HouseholdResultSource: OpenStringEnum, Sendable {
             case frozen
             case computed
             case unknown(String)
 
-            public static var allKnownCases: [HouseholdResultSource] {
-                [.frozen, .computed]
-            }
-
-            public static var allCases: [HouseholdResultSource] { allKnownCases }
-
-            public init(rawValue: String) {
-                switch rawValue {
-                case "frozen": self = .frozen
-                case "computed": self = .computed
-                default: self = .unknown(rawValue)
-                }
-            }
+            public static let allKnownCases: [Self] = [.frozen, .computed]
 
             public var rawValue: String {
                 switch self {
@@ -6112,15 +4661,6 @@ extension OpenAPI {
                 case .computed: return "computed"
                 case .unknown(let value): return value
                 }
-            }
-
-            public init(from decoder: any Decoder) throws {
-                self.init(rawValue: try decoder.singleValueContainer().decode(String.self))
-            }
-
-            public func encode(to encoder: any Encoder) throws {
-                var container = encoder.singleValueContainer()
-                try container.encode(rawValue)
             }
         }
     }
@@ -6230,24 +4770,12 @@ extension OpenAPI {
         }
 
         /// A value this client does not know decodes to `.unknown` and encodes back unchanged.
-        public enum PartnerId: Codable, Hashable, Sendable, CaseIterable, RawRepresentable {
+        public enum PartnerId: OpenStringEnum, Sendable {
             case a
             case b
             case unknown(String)
 
-            public static var allKnownCases: [PartnerId] {
-                [.a, .b]
-            }
-
-            public static var allCases: [PartnerId] { allKnownCases }
-
-            public init(rawValue: String) {
-                switch rawValue {
-                case "A": self = .a
-                case "B": self = .b
-                default: self = .unknown(rawValue)
-                }
-            }
+            public static let allKnownCases: [Self] = [.a, .b]
 
             public var rawValue: String {
                 switch self {
@@ -6256,38 +4784,16 @@ extension OpenAPI {
                 case .unknown(let value): return value
                 }
             }
-
-            public init(from decoder: any Decoder) throws {
-                self.init(rawValue: try decoder.singleValueContainer().decode(String.self))
-            }
-
-            public func encode(to encoder: any Encoder) throws {
-                var container = encoder.singleValueContainer()
-                try container.encode(rawValue)
-            }
         }
 
         /// A value this client does not know decodes to `.unknown` and encodes back unchanged.
-        public enum OwnHomeCreditRegime: Codable, Hashable, Sendable, CaseIterable, RawRepresentable {
+        public enum OwnHomeCreditRegime: OpenStringEnum, Sendable {
             case none
             case flemishWoonbonus
             case walloonChequeHabitat
             case unknown(String)
 
-            public static var allKnownCases: [OwnHomeCreditRegime] {
-                [.none, .flemishWoonbonus, .walloonChequeHabitat]
-            }
-
-            public static var allCases: [OwnHomeCreditRegime] { allKnownCases }
-
-            public init(rawValue: String) {
-                switch rawValue {
-                case "none": self = .none
-                case "flemish_woonbonus": self = .flemishWoonbonus
-                case "walloon_cheque_habitat": self = .walloonChequeHabitat
-                default: self = .unknown(rawValue)
-                }
-            }
+            public static let allKnownCases: [Self] = [.none, .flemishWoonbonus, .walloonChequeHabitat]
 
             public var rawValue: String {
                 switch self {
@@ -6296,15 +4802,6 @@ extension OpenAPI {
                 case .walloonChequeHabitat: return "walloon_cheque_habitat"
                 case .unknown(let value): return value
                 }
-            }
-
-            public init(from decoder: any Decoder) throws {
-                self.init(rawValue: try decoder.singleValueContainer().decode(String.self))
-            }
-
-            public func encode(to encoder: any Encoder) throws {
-                var container = encoder.singleValueContainer()
-                try container.encode(rawValue)
             }
         }
     }
@@ -6327,24 +4824,12 @@ extension OpenAPI {
         }
 
         /// A value this client does not know decodes to `.unknown` and encodes back unchanged.
-        public enum Kind: Codable, Hashable, Sendable, CaseIterable, RawRepresentable {
+        public enum Kind: OpenStringEnum, Sendable {
             case invalidStored
             case invalidUpgrade
             case unknown(String)
 
-            public static var allKnownCases: [Kind] {
-                [.invalidStored, .invalidUpgrade]
-            }
-
-            public static var allCases: [Kind] { allKnownCases }
-
-            public init(rawValue: String) {
-                switch rawValue {
-                case "invalid_stored": self = .invalidStored
-                case "invalid_upgrade": self = .invalidUpgrade
-                default: self = .unknown(rawValue)
-                }
-            }
+            public static let allKnownCases: [Self] = [.invalidStored, .invalidUpgrade]
 
             public var rawValue: String {
                 switch self {
@@ -6352,15 +4837,6 @@ extension OpenAPI {
                 case .invalidUpgrade: return "invalid_upgrade"
                 case .unknown(let value): return value
                 }
-            }
-
-            public init(from decoder: any Decoder) throws {
-                self.init(rawValue: try decoder.singleValueContainer().decode(String.self))
-            }
-
-            public func encode(to encoder: any Encoder) throws {
-                var container = encoder.singleValueContainer()
-                try container.encode(rawValue)
             }
         }
     }
@@ -6607,24 +5083,12 @@ extension OpenAPI {
         }
 
         /// A value this client does not know decodes to `.unknown` and encodes back unchanged.
-        public enum TransactionType: Codable, Hashable, Sendable, CaseIterable, RawRepresentable {
+        public enum TransactionType: OpenStringEnum, Sendable {
             case income
             case expense
             case unknown(String)
 
-            public static var allKnownCases: [TransactionType] {
-                [.income, .expense]
-            }
-
-            public static var allCases: [TransactionType] { allKnownCases }
-
-            public init(rawValue: String) {
-                switch rawValue {
-                case "income": self = .income
-                case "expense": self = .expense
-                default: self = .unknown(rawValue)
-                }
-            }
+            public static let allKnownCases: [Self] = [.income, .expense]
 
             public var rawValue: String {
                 switch self {
@@ -6632,15 +5096,6 @@ extension OpenAPI {
                 case .expense: return "expense"
                 case .unknown(let value): return value
                 }
-            }
-
-            public init(from decoder: any Decoder) throws {
-                self.init(rawValue: try decoder.singleValueContainer().decode(String.self))
-            }
-
-            public func encode(to encoder: any Encoder) throws {
-                var container = encoder.singleValueContainer()
-                try container.encode(rawValue)
             }
         }
 
@@ -6711,24 +5166,12 @@ extension OpenAPI {
         }
 
         /// A value this client does not know decodes to `.unknown` and encodes back unchanged.
-        public enum Prominence: Codable, Hashable, Sendable, CaseIterable, RawRepresentable {
+        public enum Prominence: OpenStringEnum, Sendable {
             case alert
             case standing
             case unknown(String)
 
-            public static var allKnownCases: [Prominence] {
-                [.alert, .standing]
-            }
-
-            public static var allCases: [Prominence] { allKnownCases }
-
-            public init(rawValue: String) {
-                switch rawValue {
-                case "alert": self = .alert
-                case "standing": self = .standing
-                default: self = .unknown(rawValue)
-                }
-            }
+            public static let allKnownCases: [Self] = [.alert, .standing]
 
             public var rawValue: String {
                 switch self {
@@ -6736,15 +5179,6 @@ extension OpenAPI {
                 case .standing: return "standing"
                 case .unknown(let value): return value
                 }
-            }
-
-            public init(from decoder: any Decoder) throws {
-                self.init(rawValue: try decoder.singleValueContainer().decode(String.self))
-            }
-
-            public func encode(to encoder: any Encoder) throws {
-                var container = encoder.singleValueContainer()
-                try container.encode(rawValue)
             }
         }
     }
@@ -7051,26 +5485,13 @@ extension OpenAPI {
     /// conflicting valid decimal/grouping interpretations. Choose decimal_dot or decimal_comma to
     /// disambiguate. Ambiguity rejects the complete import with a row/column diagnostic before staging.
     /// A value this client does not know decodes to `.unknown` and encodes back unchanged.
-    public enum CsvNumberFormat: Codable, Hashable, Sendable, CaseIterable, RawRepresentable {
+    public enum CsvNumberFormat: OpenStringEnum, Sendable {
         case auto
         case decimalDot
         case decimalComma
         case unknown(String)
 
-        public static var allKnownCases: [CsvNumberFormat] {
-            [.auto, .decimalDot, .decimalComma]
-        }
-
-        public static var allCases: [CsvNumberFormat] { allKnownCases }
-
-        public init(rawValue: String) {
-            switch rawValue {
-            case "auto": self = .auto
-            case "decimal_dot": self = .decimalDot
-            case "decimal_comma": self = .decimalComma
-            default: self = .unknown(rawValue)
-            }
-        }
+        public static let allKnownCases: [Self] = [.auto, .decimalDot, .decimalComma]
 
         public var rawValue: String {
             switch self {
@@ -7079,15 +5500,6 @@ extension OpenAPI {
             case .decimalComma: return "decimal_comma"
             case .unknown(let value): return value
             }
-        }
-
-        public init(from decoder: any Decoder) throws {
-            self.init(rawValue: try decoder.singleValueContainer().decode(String.self))
-        }
-
-        public func encode(to encoder: any Encoder) throws {
-            var container = encoder.singleValueContainer()
-            try container.encode(rawValue)
         }
     }
 
@@ -7448,24 +5860,12 @@ extension OpenAPI {
         /// `database` when rates are stored. `fallback` when none are stored yet; amounts in other
         /// currencies are then unavailable (flagged), never converted at built-in constants.
         /// A value this client does not know decodes to `.unknown` and encodes back unchanged.
-        public enum Source: Codable, Hashable, Sendable, CaseIterable, RawRepresentable {
+        public enum Source: OpenStringEnum, Sendable {
             case database
             case fallback
             case unknown(String)
 
-            public static var allKnownCases: [Source] {
-                [.database, .fallback]
-            }
-
-            public static var allCases: [Source] { allKnownCases }
-
-            public init(rawValue: String) {
-                switch rawValue {
-                case "database": self = .database
-                case "fallback": self = .fallback
-                default: self = .unknown(rawValue)
-                }
-            }
+            public static let allKnownCases: [Self] = [.database, .fallback]
 
             public var rawValue: String {
                 switch self {
@@ -7473,15 +5873,6 @@ extension OpenAPI {
                 case .fallback: return "fallback"
                 case .unknown(let value): return value
                 }
-            }
-
-            public init(from decoder: any Decoder) throws {
-                self.init(rawValue: try decoder.singleValueContainer().decode(String.self))
-            }
-
-            public func encode(to encoder: any Encoder) throws {
-                var container = encoder.singleValueContainer()
-                try container.encode(rawValue)
             }
         }
     }
@@ -7540,7 +5931,7 @@ extension OpenAPI {
         }
 
         /// A value this client does not know decodes to `.unknown` and encodes back unchanged.
-        public enum InstrumentType: Codable, Hashable, Sendable, CaseIterable, RawRepresentable {
+        public enum InstrumentType: OpenStringEnum, Sendable {
             case equity
             case bond
             case cash
@@ -7549,23 +5940,7 @@ extension OpenAPI {
             case other
             case unknown(String)
 
-            public static var allKnownCases: [InstrumentType] {
-                [.equity, .bond, .cash, .fund, .derivative, .other]
-            }
-
-            public static var allCases: [InstrumentType] { allKnownCases }
-
-            public init(rawValue: String) {
-                switch rawValue {
-                case "equity": self = .equity
-                case "bond": self = .bond
-                case "cash": self = .cash
-                case "fund": self = .fund
-                case "derivative": self = .derivative
-                case "other": self = .other
-                default: self = .unknown(rawValue)
-                }
-            }
+            public static let allKnownCases: [Self] = [.equity, .bond, .cash, .fund, .derivative, .other]
 
             public var rawValue: String {
                 switch self {
@@ -7578,19 +5953,10 @@ extension OpenAPI {
                 case .unknown(let value): return value
                 }
             }
-
-            public init(from decoder: any Decoder) throws {
-                self.init(rawValue: try decoder.singleValueContainer().decode(String.self))
-            }
-
-            public func encode(to encoder: any Encoder) throws {
-                var container = encoder.singleValueContainer()
-                try container.encode(rawValue)
-            }
         }
 
         /// A value this client does not know decodes to `.unknown` and encodes back unchanged.
-        public enum ExposureKind: Codable, Hashable, Sendable, CaseIterable, RawRepresentable {
+        public enum ExposureKind: OpenStringEnum, Sendable {
             case direct
             case cash
             case nestedFund
@@ -7599,23 +5965,9 @@ extension OpenAPI {
             case unknownValue
             case unknown(String)
 
-            public static var allKnownCases: [ExposureKind] {
-                [.direct, .cash, .nestedFund, .derivative, .synthetic, .unknownValue]
-            }
-
-            public static var allCases: [ExposureKind] { allKnownCases }
-
-            public init(rawValue: String) {
-                switch rawValue {
-                case "direct": self = .direct
-                case "cash": self = .cash
-                case "nested-fund": self = .nestedFund
-                case "derivative": self = .derivative
-                case "synthetic": self = .synthetic
-                case "unknown": self = .unknownValue
-                default: self = .unknown(rawValue)
-                }
-            }
+            public static let allKnownCases: [Self] = [
+                .direct, .cash, .nestedFund, .derivative, .synthetic, .unknownValue,
+            ]
 
             public var rawValue: String {
                 switch self {
@@ -7628,36 +5980,15 @@ extension OpenAPI {
                 case .unknown(let value): return value
                 }
             }
-
-            public init(from decoder: any Decoder) throws {
-                self.init(rawValue: try decoder.singleValueContainer().decode(String.self))
-            }
-
-            public func encode(to encoder: any Encoder) throws {
-                var container = encoder.singleValueContainer()
-                try container.encode(rawValue)
-            }
         }
 
         /// A value this client does not know decodes to `.unknown` and encodes back unchanged.
-        public enum ExposureStatus: Codable, Hashable, Sendable, CaseIterable, RawRepresentable {
+        public enum ExposureStatus: OpenStringEnum, Sendable {
             case supported
             case unsupported
             case unknown(String)
 
-            public static var allKnownCases: [ExposureStatus] {
-                [.supported, .unsupported]
-            }
-
-            public static var allCases: [ExposureStatus] { allKnownCases }
-
-            public init(rawValue: String) {
-                switch rawValue {
-                case "supported": self = .supported
-                case "unsupported": self = .unsupported
-                default: self = .unknown(rawValue)
-                }
-            }
+            public static let allKnownCases: [Self] = [.supported, .unsupported]
 
             public var rawValue: String {
                 switch self {
@@ -7665,15 +5996,6 @@ extension OpenAPI {
                 case .unsupported: return "unsupported"
                 case .unknown(let value): return value
                 }
-            }
-
-            public init(from decoder: any Decoder) throws {
-                self.init(rawValue: try decoder.singleValueContainer().decode(String.self))
-            }
-
-            public func encode(to encoder: any Encoder) throws {
-                var container = encoder.singleValueContainer()
-                try container.encode(rawValue)
             }
         }
     }
@@ -7737,37 +6059,17 @@ extension OpenAPI {
             }
 
             /// A value this client does not know decodes to `.unknown` and encodes back unchanged.
-            public enum Kind: Codable, Hashable, Sendable, CaseIterable, RawRepresentable {
+            public enum Kind: OpenStringEnum, Sendable {
                 case userSuppliedFile
                 case unknown(String)
 
-                public static var allKnownCases: [Kind] {
-                    [.userSuppliedFile]
-                }
-
-                public static var allCases: [Kind] { allKnownCases }
-
-                public init(rawValue: String) {
-                    switch rawValue {
-                    case "user-supplied-file": self = .userSuppliedFile
-                    default: self = .unknown(rawValue)
-                    }
-                }
+                public static let allKnownCases: [Self] = [.userSuppliedFile]
 
                 public var rawValue: String {
                     switch self {
                     case .userSuppliedFile: return "user-supplied-file"
                     case .unknown(let value): return value
                     }
-                }
-
-                public init(from decoder: any Decoder) throws {
-                    self.init(rawValue: try decoder.singleValueContainer().decode(String.self))
-                }
-
-                public func encode(to encoder: any Encoder) throws {
-                    var container = encoder.singleValueContainer()
-                    try container.encode(rawValue)
                 }
             }
 
@@ -7792,28 +6094,16 @@ extension OpenAPI {
                 }
 
                 /// A value this client does not know decodes to `.unknown` and encodes back unchanged.
-                public enum Status: Codable, Hashable, Sendable, CaseIterable, RawRepresentable {
+                public enum Status: OpenStringEnum, Sendable {
                     case userProvided
                     case permissionConfirmed
                     case unknownValue
                     case restricted
                     case unknown(String)
 
-                    public static var allKnownCases: [Status] {
-                        [.userProvided, .permissionConfirmed, .unknownValue, .restricted]
-                    }
-
-                    public static var allCases: [Status] { allKnownCases }
-
-                    public init(rawValue: String) {
-                        switch rawValue {
-                        case "user-provided": self = .userProvided
-                        case "permission-confirmed": self = .permissionConfirmed
-                        case "unknown": self = .unknownValue
-                        case "restricted": self = .restricted
-                        default: self = .unknown(rawValue)
-                        }
-                    }
+                    public static let allKnownCases: [Self] = [
+                        .userProvided, .permissionConfirmed, .unknownValue, .restricted,
+                    ]
 
                     public var rawValue: String {
                         switch self {
@@ -7824,38 +6114,16 @@ extension OpenAPI {
                         case .unknown(let value): return value
                         }
                     }
-
-                    public init(from decoder: any Decoder) throws {
-                        self.init(rawValue: try decoder.singleValueContainer().decode(String.self))
-                    }
-
-                    public func encode(to encoder: any Encoder) throws {
-                        var container = encoder.singleValueContainer()
-                        try container.encode(rawValue)
-                    }
                 }
 
                 /// A value this client does not know decodes to `.unknown` and encodes back unchanged.
-                public enum Redistribution: Codable, Hashable, Sendable, CaseIterable, RawRepresentable {
+                public enum Redistribution: OpenStringEnum, Sendable {
                     case allowed
                     case forbidden
                     case unknownValue
                     case unknown(String)
 
-                    public static var allKnownCases: [Redistribution] {
-                        [.allowed, .forbidden, .unknownValue]
-                    }
-
-                    public static var allCases: [Redistribution] { allKnownCases }
-
-                    public init(rawValue: String) {
-                        switch rawValue {
-                        case "allowed": self = .allowed
-                        case "forbidden": self = .forbidden
-                        case "unknown": self = .unknownValue
-                        default: self = .unknown(rawValue)
-                        }
-                    }
+                    public static let allKnownCases: [Self] = [.allowed, .forbidden, .unknownValue]
 
                     public var rawValue: String {
                         switch self {
@@ -7864,15 +6132,6 @@ extension OpenAPI {
                         case .unknownValue: return "unknown"
                         case .unknown(let value): return value
                         }
-                    }
-
-                    public init(from decoder: any Decoder) throws {
-                        self.init(rawValue: try decoder.singleValueContainer().decode(String.self))
-                    }
-
-                    public func encode(to encoder: any Encoder) throws {
-                        var container = encoder.singleValueContainer()
-                        try container.encode(rawValue)
                     }
                 }
             }
@@ -7902,24 +6161,12 @@ extension OpenAPI {
             }
 
             /// A value this client does not know decodes to `.unknown` and encodes back unchanged.
-            public enum Status: Codable, Hashable, Sendable, CaseIterable, RawRepresentable {
+            public enum Status: OpenStringEnum, Sendable {
                 case complete
                 case partial
                 case unknown(String)
 
-                public static var allKnownCases: [Status] {
-                    [.complete, .partial]
-                }
-
-                public static var allCases: [Status] { allKnownCases }
-
-                public init(rawValue: String) {
-                    switch rawValue {
-                    case "complete": self = .complete
-                    case "partial": self = .partial
-                    default: self = .unknown(rawValue)
-                    }
-                }
+                public static let allKnownCases: [Self] = [.complete, .partial]
 
                 public var rawValue: String {
                     switch self {
@@ -7927,15 +6174,6 @@ extension OpenAPI {
                     case .partial: return "partial"
                     case .unknown(let value): return value
                     }
-                }
-
-                public init(from decoder: any Decoder) throws {
-                    self.init(rawValue: try decoder.singleValueContainer().decode(String.self))
-                }
-
-                public func encode(to encoder: any Encoder) throws {
-                    var container = encoder.singleValueContainer()
-                    try container.encode(rawValue)
                 }
             }
         }
@@ -7961,24 +6199,12 @@ extension OpenAPI {
             }
 
             /// A value this client does not know decodes to `.unknown` and encodes back unchanged.
-            public enum Status: Codable, Hashable, Sendable, CaseIterable, RawRepresentable {
+            public enum Status: OpenStringEnum, Sendable {
                 case current
                 case stale
                 case unknown(String)
 
-                public static var allKnownCases: [Status] {
-                    [.current, .stale]
-                }
-
-                public static var allCases: [Status] { allKnownCases }
-
-                public init(rawValue: String) {
-                    switch rawValue {
-                    case "current": self = .current
-                    case "stale": self = .stale
-                    default: self = .unknown(rawValue)
-                    }
-                }
+                public static let allKnownCases: [Self] = [.current, .stale]
 
                 public var rawValue: String {
                     switch self {
@@ -7986,15 +6212,6 @@ extension OpenAPI {
                     case .stale: return "stale"
                     case .unknown(let value): return value
                     }
-                }
-
-                public init(from decoder: any Decoder) throws {
-                    self.init(rawValue: try decoder.singleValueContainer().decode(String.self))
-                }
-
-                public func encode(to encoder: any Encoder) throws {
-                    var container = encoder.singleValueContainer()
-                    try container.encode(rawValue)
                 }
             }
         }
@@ -8090,7 +6307,7 @@ extension OpenAPI {
         }
 
         /// A value this client does not know decodes to `.unknown` and encodes back unchanged.
-        public enum Status: Codable, Hashable, Sendable, CaseIterable, RawRepresentable {
+        public enum Status: OpenStringEnum, Sendable {
             case pending
             case staging
             case validating
@@ -8102,26 +6319,10 @@ extension OpenAPI {
             case aborted
             case unknown(String)
 
-            public static var allKnownCases: [Status] {
-                [.pending, .staging, .validating, .matching, .awaitingReview, .committing, .complete, .failed, .aborted]
-            }
-
-            public static var allCases: [Status] { allKnownCases }
-
-            public init(rawValue: String) {
-                switch rawValue {
-                case "pending": self = .pending
-                case "staging": self = .staging
-                case "validating": self = .validating
-                case "matching": self = .matching
-                case "awaiting_review": self = .awaitingReview
-                case "committing": self = .committing
-                case "complete": self = .complete
-                case "failed": self = .failed
-                case "aborted": self = .aborted
-                default: self = .unknown(rawValue)
-                }
-            }
+            public static let allKnownCases: [Self] = [
+                .pending, .staging, .validating, .matching, .awaitingReview, .committing, .complete, .failed,
+                .aborted,
+            ]
 
             public var rawValue: String {
                 switch self {
@@ -8136,15 +6337,6 @@ extension OpenAPI {
                 case .aborted: return "aborted"
                 case .unknown(let value): return value
                 }
-            }
-
-            public init(from decoder: any Decoder) throws {
-                self.init(rawValue: try decoder.singleValueContainer().decode(String.self))
-            }
-
-            public func encode(to encoder: any Encoder) throws {
-                var container = encoder.singleValueContainer()
-                try container.encode(rawValue)
             }
         }
     }
@@ -8203,24 +6395,12 @@ extension OpenAPI {
             }
 
             /// A value this client does not know decodes to `.unknown` and encodes back unchanged.
-            public enum Kind: Codable, Hashable, Sendable, CaseIterable, RawRepresentable {
+            public enum Kind: OpenStringEnum, Sendable {
                 case subscriptionNew
                 case subscriptionPriceChange
                 case unknown(String)
 
-                public static var allKnownCases: [Kind] {
-                    [.subscriptionNew, .subscriptionPriceChange]
-                }
-
-                public static var allCases: [Kind] { allKnownCases }
-
-                public init(rawValue: String) {
-                    switch rawValue {
-                    case "subscription_new": self = .subscriptionNew
-                    case "subscription_price_change": self = .subscriptionPriceChange
-                    default: self = .unknown(rawValue)
-                    }
-                }
+                public static let allKnownCases: [Self] = [.subscriptionNew, .subscriptionPriceChange]
 
                 public var rawValue: String {
                     switch self {
@@ -8228,15 +6408,6 @@ extension OpenAPI {
                     case .subscriptionPriceChange: return "subscription_price_change"
                     case .unknown(let value): return value
                     }
-                }
-
-                public init(from decoder: any Decoder) throws {
-                    self.init(rawValue: try decoder.singleValueContainer().decode(String.self))
-                }
-
-                public func encode(to encoder: any Encoder) throws {
-                    var container = encoder.singleValueContainer()
-                    try container.encode(rawValue)
                 }
             }
         }
@@ -8259,37 +6430,17 @@ extension OpenAPI {
             }
 
             /// A value this client does not know decodes to `.unknown` and encodes back unchanged.
-            public enum Kind: Codable, Hashable, Sendable, CaseIterable, RawRepresentable {
+            public enum Kind: OpenStringEnum, Sendable {
                 case categoryOutlier
                 case unknown(String)
 
-                public static var allKnownCases: [Kind] {
-                    [.categoryOutlier]
-                }
-
-                public static var allCases: [Kind] { allKnownCases }
-
-                public init(rawValue: String) {
-                    switch rawValue {
-                    case "category_outlier": self = .categoryOutlier
-                    default: self = .unknown(rawValue)
-                    }
-                }
+                public static let allKnownCases: [Self] = [.categoryOutlier]
 
                 public var rawValue: String {
                     switch self {
                     case .categoryOutlier: return "category_outlier"
                     case .unknown(let value): return value
                     }
-                }
-
-                public init(from decoder: any Decoder) throws {
-                    self.init(rawValue: try decoder.singleValueContainer().decode(String.self))
-                }
-
-                public func encode(to encoder: any Encoder) throws {
-                    var container = encoder.singleValueContainer()
-                    try container.encode(rawValue)
                 }
             }
         }
@@ -8313,26 +6464,13 @@ extension OpenAPI {
         }
 
         /// A value this client does not know decodes to `.unknown` and encodes back unchanged.
-        public enum Status: Codable, Hashable, Sendable, CaseIterable, RawRepresentable {
+        public enum Status: OpenStringEnum, Sendable {
             case ready
             case pending
             case unavailable
             case unknown(String)
 
-            public static var allKnownCases: [Status] {
-                [.ready, .pending, .unavailable]
-            }
-
-            public static var allCases: [Status] { allKnownCases }
-
-            public init(rawValue: String) {
-                switch rawValue {
-                case "ready": self = .ready
-                case "pending": self = .pending
-                case "unavailable": self = .unavailable
-                default: self = .unknown(rawValue)
-                }
-            }
+            public static let allKnownCases: [Self] = [.ready, .pending, .unavailable]
 
             public var rawValue: String {
                 switch self {
@@ -8341,15 +6479,6 @@ extension OpenAPI {
                 case .unavailable: return "unavailable"
                 case .unknown(let value): return value
                 }
-            }
-
-            public init(from decoder: any Decoder) throws {
-                self.init(rawValue: try decoder.singleValueContainer().decode(String.self))
-            }
-
-            public func encode(to encoder: any Encoder) throws {
-                var container = encoder.singleValueContainer()
-                try container.encode(rawValue)
             }
         }
     }
@@ -8468,40 +6597,19 @@ extension OpenAPI {
         }
 
         /// A value this client does not know decodes to `.unknown` and encodes back unchanged.
-        public enum KeyType: Codable, Hashable, Sendable, CaseIterable, RawRepresentable {
+        public enum KeyType: OpenStringEnum, Sendable {
             case isin
             case `internal`
             case unknown(String)
 
-            public static var allKnownCases: [KeyType] {
-                [.isin, .`internal`]
-            }
-
-            public static var allCases: [KeyType] { allKnownCases }
-
-            public init(rawValue: String) {
-                switch rawValue {
-                case "isin": self = .isin
-                case "internal": self = .`internal`
-                default: self = .unknown(rawValue)
-                }
-            }
+            public static let allKnownCases: [Self] = [.isin, .internal]
 
             public var rawValue: String {
                 switch self {
                 case .isin: return "isin"
-                case .`internal`: return "internal"
+                case .internal: return "internal"
                 case .unknown(let value): return value
                 }
-            }
-
-            public init(from decoder: any Decoder) throws {
-                self.init(rawValue: try decoder.singleValueContainer().decode(String.self))
-            }
-
-            public func encode(to encoder: any Encoder) throws {
-                var container = encoder.singleValueContainer()
-                try container.encode(rawValue)
             }
         }
     }
@@ -9273,26 +7381,13 @@ extension OpenAPI {
     }
 
     /// A value this client does not know decodes to `.unknown` and encodes back unchanged.
-    public enum PlannedLoanType: Codable, Hashable, Sendable, CaseIterable, RawRepresentable {
+    public enum PlannedLoanType: OpenStringEnum, Sendable {
         case amortizing
         case fixedPrincipal
         case interestOnly
         case unknown(String)
 
-        public static var allKnownCases: [PlannedLoanType] {
-            [.amortizing, .fixedPrincipal, .interestOnly]
-        }
-
-        public static var allCases: [PlannedLoanType] { allKnownCases }
-
-        public init(rawValue: String) {
-            switch rawValue {
-            case "amortizing": self = .amortizing
-            case "fixed_principal": self = .fixedPrincipal
-            case "interest_only": self = .interestOnly
-            default: self = .unknown(rawValue)
-            }
-        }
+        public static let allKnownCases: [Self] = [.amortizing, .fixedPrincipal, .interestOnly]
 
         public var rawValue: String {
             switch self {
@@ -9301,15 +7396,6 @@ extension OpenAPI {
             case .interestOnly: return "interest_only"
             case .unknown(let value): return value
             }
-        }
-
-        public init(from decoder: any Decoder) throws {
-            self.init(rawValue: try decoder.singleValueContainer().decode(String.self))
-        }
-
-        public func encode(to encoder: any Encoder) throws {
-            var container = encoder.singleValueContainer()
-            try container.encode(rawValue)
         }
     }
 
@@ -9854,7 +7940,7 @@ extension OpenAPI {
         }
 
         /// A value this client does not know decodes to `.unknown` and encodes back unchanged.
-        public enum Group: Codable, Hashable, Sendable, CaseIterable, RawRepresentable {
+        public enum Group: OpenStringEnum, Sendable {
             case stocksEtfs
             case crypto
             case metals
@@ -9862,22 +7948,7 @@ extension OpenAPI {
             case savingsBonds
             case unknown(String)
 
-            public static var allKnownCases: [Group] {
-                [.stocksEtfs, .crypto, .metals, .realEstate, .savingsBonds]
-            }
-
-            public static var allCases: [Group] { allKnownCases }
-
-            public init(rawValue: String) {
-                switch rawValue {
-                case "stocks_etfs": self = .stocksEtfs
-                case "crypto": self = .crypto
-                case "metals": self = .metals
-                case "real_estate": self = .realEstate
-                case "savings_bonds": self = .savingsBonds
-                default: self = .unknown(rawValue)
-                }
-            }
+            public static let allKnownCases: [Self] = [.stocksEtfs, .crypto, .metals, .realEstate, .savingsBonds]
 
             public var rawValue: String {
                 switch self {
@@ -9888,15 +7959,6 @@ extension OpenAPI {
                 case .savingsBonds: return "savings_bonds"
                 case .unknown(let value): return value
                 }
-            }
-
-            public init(from decoder: any Decoder) throws {
-                self.init(rawValue: try decoder.singleValueContainer().decode(String.self))
-            }
-
-            public func encode(to encoder: any Encoder) throws {
-                var container = encoder.singleValueContainer()
-                try container.encode(rawValue)
             }
         }
     }
@@ -10134,40 +8196,19 @@ extension OpenAPI {
                 }
 
                 /// A value this client does not know decodes to `.unknown` and encodes back unchanged.
-                public enum Origin: Codable, Hashable, Sendable, CaseIterable, RawRepresentable {
+                public enum Origin: OpenStringEnum, Sendable {
                     case `import`
                     case manual
                     case unknown(String)
 
-                    public static var allKnownCases: [Origin] {
-                        [.`import`, .manual]
-                    }
-
-                    public static var allCases: [Origin] { allKnownCases }
-
-                    public init(rawValue: String) {
-                        switch rawValue {
-                        case "import": self = .`import`
-                        case "manual": self = .manual
-                        default: self = .unknown(rawValue)
-                        }
-                    }
+                    public static let allKnownCases: [Self] = [.import, .manual]
 
                     public var rawValue: String {
                         switch self {
-                        case .`import`: return "import"
+                        case .import: return "import"
                         case .manual: return "manual"
                         case .unknown(let value): return value
                         }
-                    }
-
-                    public init(from decoder: any Decoder) throws {
-                        self.init(rawValue: try decoder.singleValueContainer().decode(String.self))
-                    }
-
-                    public func encode(to encoder: any Encoder) throws {
-                        var container = encoder.singleValueContainer()
-                        try container.encode(rawValue)
                     }
                 }
             }
@@ -10219,24 +8260,12 @@ extension OpenAPI {
         }
 
         /// A value this client does not know decodes to `.unknown` and encodes back unchanged.
-        public enum SourceType: Codable, Hashable, Sendable, CaseIterable, RawRepresentable {
+        public enum SourceType: OpenStringEnum, Sendable {
             case direct
             case fund
             case unknown(String)
 
-            public static var allKnownCases: [SourceType] {
-                [.direct, .fund]
-            }
-
-            public static var allCases: [SourceType] { allKnownCases }
-
-            public init(rawValue: String) {
-                switch rawValue {
-                case "direct": self = .direct
-                case "fund": self = .fund
-                default: self = .unknown(rawValue)
-                }
-            }
+            public static let allKnownCases: [Self] = [.direct, .fund]
 
             public var rawValue: String {
                 switch self {
@@ -10244,15 +8273,6 @@ extension OpenAPI {
                 case .fund: return "fund"
                 case .unknown(let value): return value
                 }
-            }
-
-            public init(from decoder: any Decoder) throws {
-                self.init(rawValue: try decoder.singleValueContainer().decode(String.self))
-            }
-
-            public func encode(to encoder: any Encoder) throws {
-                var container = encoder.singleValueContainer()
-                try container.encode(rawValue)
             }
         }
     }
@@ -10338,24 +8358,12 @@ extension OpenAPI {
         }
 
         /// A value this client does not know decodes to `.unknown` and encodes back unchanged.
-        public enum CoverageStatus: Codable, Hashable, Sendable, CaseIterable, RawRepresentable {
+        public enum CoverageStatus: OpenStringEnum, Sendable {
             case complete
             case partial
             case unknown(String)
 
-            public static var allKnownCases: [CoverageStatus] {
-                [.complete, .partial]
-            }
-
-            public static var allCases: [CoverageStatus] { allKnownCases }
-
-            public init(rawValue: String) {
-                switch rawValue {
-                case "complete": self = .complete
-                case "partial": self = .partial
-                default: self = .unknown(rawValue)
-                }
-            }
+            public static let allKnownCases: [Self] = [.complete, .partial]
 
             public var rawValue: String {
                 switch self {
@@ -10363,15 +8371,6 @@ extension OpenAPI {
                 case .partial: return "partial"
                 case .unknown(let value): return value
                 }
-            }
-
-            public init(from decoder: any Decoder) throws {
-                self.init(rawValue: try decoder.singleValueContainer().decode(String.self))
-            }
-
-            public func encode(to encoder: any Encoder) throws {
-                var container = encoder.singleValueContainer()
-                try container.encode(rawValue)
             }
         }
     }
@@ -10425,7 +8424,7 @@ extension OpenAPI {
         }
 
         /// A value this client does not know decodes to `.unknown` and encodes back unchanged.
-        public enum Status: Codable, Hashable, Sendable, CaseIterable, RawRepresentable {
+        public enum Status: OpenStringEnum, Sendable {
             case pending
             case staging
             case validating
@@ -10438,27 +8437,10 @@ extension OpenAPI {
             case awaitingReview
             case unknown(String)
 
-            public static var allKnownCases: [Status] {
-                [.pending, .staging, .validating, .matching, .committing, .complete, .completeWithErrors, .failed, .aborted, .awaitingReview]
-            }
-
-            public static var allCases: [Status] { allKnownCases }
-
-            public init(rawValue: String) {
-                switch rawValue {
-                case "pending": self = .pending
-                case "staging": self = .staging
-                case "validating": self = .validating
-                case "matching": self = .matching
-                case "committing": self = .committing
-                case "complete": self = .complete
-                case "complete_with_errors": self = .completeWithErrors
-                case "failed": self = .failed
-                case "aborted": self = .aborted
-                case "awaiting_review": self = .awaitingReview
-                default: self = .unknown(rawValue)
-                }
-            }
+            public static let allKnownCases: [Self] = [
+                .pending, .staging, .validating, .matching, .committing, .complete, .completeWithErrors, .failed,
+                .aborted, .awaitingReview,
+            ]
 
             public var rawValue: String {
                 switch self {
@@ -10474,15 +8456,6 @@ extension OpenAPI {
                 case .awaitingReview: return "awaiting_review"
                 case .unknown(let value): return value
                 }
-            }
-
-            public init(from decoder: any Decoder) throws {
-                self.init(rawValue: try decoder.singleValueContainer().decode(String.self))
-            }
-
-            public func encode(to encoder: any Encoder) throws {
-                var container = encoder.singleValueContainer()
-                try container.encode(rawValue)
             }
         }
     }
@@ -10652,24 +8625,12 @@ extension OpenAPI {
         }
 
         /// A value this client does not know decodes to `.unknown` and encodes back unchanged.
-        public enum AdoptPolicy: Codable, Hashable, Sendable, CaseIterable, RawRepresentable {
+        public enum AdoptPolicy: OpenStringEnum, Sendable {
             case preserveExisting
             case preferSource
             case unknown(String)
 
-            public static var allKnownCases: [AdoptPolicy] {
-                [.preserveExisting, .preferSource]
-            }
-
-            public static var allCases: [AdoptPolicy] { allKnownCases }
-
-            public init(rawValue: String) {
-                switch rawValue {
-                case "preserve_existing": self = .preserveExisting
-                case "prefer_source": self = .preferSource
-                default: self = .unknown(rawValue)
-                }
-            }
+            public static let allKnownCases: [Self] = [.preserveExisting, .preferSource]
 
             public var rawValue: String {
                 switch self {
@@ -10677,15 +8638,6 @@ extension OpenAPI {
                 case .preferSource: return "prefer_source"
                 case .unknown(let value): return value
                 }
-            }
-
-            public init(from decoder: any Decoder) throws {
-                self.init(rawValue: try decoder.singleValueContainer().decode(String.self))
-            }
-
-            public func encode(to encoder: any Encoder) throws {
-                var container = encoder.singleValueContainer()
-                try container.encode(rawValue)
             }
         }
 
@@ -10704,24 +8656,12 @@ extension OpenAPI {
             }
 
             /// A value this client does not know decodes to `.unknown` and encodes back unchanged.
-            public enum AdoptPolicy: Codable, Hashable, Sendable, CaseIterable, RawRepresentable {
+            public enum AdoptPolicy: OpenStringEnum, Sendable {
                 case preserveExisting
                 case preferSource
                 case unknown(String)
 
-                public static var allKnownCases: [AdoptPolicy] {
-                    [.preserveExisting, .preferSource]
-                }
-
-                public static var allCases: [AdoptPolicy] { allKnownCases }
-
-                public init(rawValue: String) {
-                    switch rawValue {
-                    case "preserve_existing": self = .preserveExisting
-                    case "prefer_source": self = .preferSource
-                    default: self = .unknown(rawValue)
-                    }
-                }
+                public static let allKnownCases: [Self] = [.preserveExisting, .preferSource]
 
                 public var rawValue: String {
                     switch self {
@@ -10729,15 +8669,6 @@ extension OpenAPI {
                     case .preferSource: return "prefer_source"
                     case .unknown(let value): return value
                     }
-                }
-
-                public init(from decoder: any Decoder) throws {
-                    self.init(rawValue: try decoder.singleValueContainer().decode(String.self))
-                }
-
-                public func encode(to encoder: any Encoder) throws {
-                    var container = encoder.singleValueContainer()
-                    try container.encode(rawValue)
                 }
             }
         }
@@ -10760,24 +8691,12 @@ extension OpenAPI {
             }
 
             /// A value this client does not know decodes to `.unknown` and encodes back unchanged.
-            public enum Choice: Codable, Hashable, Sendable, CaseIterable, RawRepresentable {
+            public enum Choice: OpenStringEnum, Sendable {
                 case keepBoth
                 case sameTransaction
                 case unknown(String)
 
-                public static var allKnownCases: [Choice] {
-                    [.keepBoth, .sameTransaction]
-                }
-
-                public static var allCases: [Choice] { allKnownCases }
-
-                public init(rawValue: String) {
-                    switch rawValue {
-                    case "keep_both": self = .keepBoth
-                    case "same_transaction": self = .sameTransaction
-                    default: self = .unknown(rawValue)
-                    }
-                }
+                public static let allKnownCases: [Self] = [.keepBoth, .sameTransaction]
 
                 public var rawValue: String {
                     switch self {
@@ -10785,15 +8704,6 @@ extension OpenAPI {
                     case .sameTransaction: return "same_transaction"
                     case .unknown(let value): return value
                     }
-                }
-
-                public init(from decoder: any Decoder) throws {
-                    self.init(rawValue: try decoder.singleValueContainer().decode(String.self))
-                }
-
-                public func encode(to encoder: any Encoder) throws {
-                    var container = encoder.singleValueContainer()
-                    try container.encode(rawValue)
                 }
             }
         }
@@ -10875,24 +8785,12 @@ extension OpenAPI {
         /// Preserve recorded facts, or use proven source facts while preserving known original transfer
         /// basis.
         /// A value this client does not know decodes to `.unknown` and encodes back unchanged.
-        public enum AdoptPolicy: Codable, Hashable, Sendable, CaseIterable, RawRepresentable {
+        public enum AdoptPolicy: OpenStringEnum, Sendable {
             case preserveExisting
             case preferSource
             case unknown(String)
 
-            public static var allKnownCases: [AdoptPolicy] {
-                [.preserveExisting, .preferSource]
-            }
-
-            public static var allCases: [AdoptPolicy] { allKnownCases }
-
-            public init(rawValue: String) {
-                switch rawValue {
-                case "preserve_existing": self = .preserveExisting
-                case "prefer_source": self = .preferSource
-                default: self = .unknown(rawValue)
-                }
-            }
+            public static let allKnownCases: [Self] = [.preserveExisting, .preferSource]
 
             public var rawValue: String {
                 switch self {
@@ -10900,15 +8798,6 @@ extension OpenAPI {
                 case .preferSource: return "prefer_source"
                 case .unknown(let value): return value
                 }
-            }
-
-            public init(from decoder: any Decoder) throws {
-                self.init(rawValue: try decoder.singleValueContainer().decode(String.self))
-            }
-
-            public func encode(to encoder: any Encoder) throws {
-                var container = encoder.singleValueContainer()
-                try container.encode(rawValue)
             }
         }
 
@@ -10927,24 +8816,12 @@ extension OpenAPI {
             }
 
             /// A value this client does not know decodes to `.unknown` and encodes back unchanged.
-            public enum AdoptPolicy: Codable, Hashable, Sendable, CaseIterable, RawRepresentable {
+            public enum AdoptPolicy: OpenStringEnum, Sendable {
                 case preserveExisting
                 case preferSource
                 case unknown(String)
 
-                public static var allKnownCases: [AdoptPolicy] {
-                    [.preserveExisting, .preferSource]
-                }
-
-                public static var allCases: [AdoptPolicy] { allKnownCases }
-
-                public init(rawValue: String) {
-                    switch rawValue {
-                    case "preserve_existing": self = .preserveExisting
-                    case "prefer_source": self = .preferSource
-                    default: self = .unknown(rawValue)
-                    }
-                }
+                public static let allKnownCases: [Self] = [.preserveExisting, .preferSource]
 
                 public var rawValue: String {
                     switch self {
@@ -10952,15 +8829,6 @@ extension OpenAPI {
                     case .preferSource: return "prefer_source"
                     case .unknown(let value): return value
                     }
-                }
-
-                public init(from decoder: any Decoder) throws {
-                    self.init(rawValue: try decoder.singleValueContainer().decode(String.self))
-                }
-
-                public func encode(to encoder: any Encoder) throws {
-                    var container = encoder.singleValueContainer()
-                    try container.encode(rawValue)
                 }
             }
         }
@@ -10983,24 +8851,12 @@ extension OpenAPI {
             }
 
             /// A value this client does not know decodes to `.unknown` and encodes back unchanged.
-            public enum Choice: Codable, Hashable, Sendable, CaseIterable, RawRepresentable {
+            public enum Choice: OpenStringEnum, Sendable {
                 case keepBoth
                 case sameTransaction
                 case unknown(String)
 
-                public static var allKnownCases: [Choice] {
-                    [.keepBoth, .sameTransaction]
-                }
-
-                public static var allCases: [Choice] { allKnownCases }
-
-                public init(rawValue: String) {
-                    switch rawValue {
-                    case "keep_both": self = .keepBoth
-                    case "same_transaction": self = .sameTransaction
-                    default: self = .unknown(rawValue)
-                    }
-                }
+                public static let allKnownCases: [Self] = [.keepBoth, .sameTransaction]
 
                 public var rawValue: String {
                     switch self {
@@ -11008,15 +8864,6 @@ extension OpenAPI {
                     case .sameTransaction: return "same_transaction"
                     case .unknown(let value): return value
                     }
-                }
-
-                public init(from decoder: any Decoder) throws {
-                    self.init(rawValue: try decoder.singleValueContainer().decode(String.self))
-                }
-
-                public func encode(to encoder: any Encoder) throws {
-                    var container = encoder.singleValueContainer()
-                    try container.encode(rawValue)
                 }
             }
         }
@@ -11109,37 +8956,17 @@ extension OpenAPI {
 
             /// Optional explicit known-zero basis policy for Kinesis yield unit receipts and reversals.
             /// A value this client does not know decodes to `.unknown` and encodes back unchanged.
-            public enum YieldBasisPolicy: Codable, Hashable, Sendable, CaseIterable, RawRepresentable {
+            public enum YieldBasisPolicy: OpenStringEnum, Sendable {
                 case zero
                 case unknown(String)
 
-                public static var allKnownCases: [YieldBasisPolicy] {
-                    [.zero]
-                }
-
-                public static var allCases: [YieldBasisPolicy] { allKnownCases }
-
-                public init(rawValue: String) {
-                    switch rawValue {
-                    case "zero": self = .zero
-                    default: self = .unknown(rawValue)
-                    }
-                }
+                public static let allKnownCases: [Self] = [.zero]
 
                 public var rawValue: String {
                     switch self {
                     case .zero: return "zero"
                     case .unknown(let value): return value
                     }
-                }
-
-                public init(from decoder: any Decoder) throws {
-                    self.init(rawValue: try decoder.singleValueContainer().decode(String.self))
-                }
-
-                public func encode(to encoder: any Encoder) throws {
-                    var container = encoder.singleValueContainer()
-                    try container.encode(rawValue)
                 }
             }
         }
@@ -11164,7 +8991,7 @@ extension OpenAPI {
         }
 
         /// A value this client does not know decodes to `.unknown` and encodes back unchanged.
-        public enum PortfolioSecurityIdentifierType: Codable, Hashable, Sendable, CaseIterable, RawRepresentable {
+        public enum PortfolioSecurityIdentifierType: OpenStringEnum, Sendable {
             case isin
             case ticker
             case sedol
@@ -11173,23 +9000,7 @@ extension OpenAPI {
             case proprietary
             case unknown(String)
 
-            public static var allKnownCases: [PortfolioSecurityIdentifierType] {
-                [.isin, .ticker, .sedol, .cusip, .lei, .proprietary]
-            }
-
-            public static var allCases: [PortfolioSecurityIdentifierType] { allKnownCases }
-
-            public init(rawValue: String) {
-                switch rawValue {
-                case "isin": self = .isin
-                case "ticker": self = .ticker
-                case "sedol": self = .sedol
-                case "cusip": self = .cusip
-                case "lei": self = .lei
-                case "proprietary": self = .proprietary
-                default: self = .unknown(rawValue)
-                }
-            }
+            public static let allKnownCases: [Self] = [.isin, .ticker, .sedol, .cusip, .lei, .proprietary]
 
             public var rawValue: String {
                 switch self {
@@ -11201,15 +9012,6 @@ extension OpenAPI {
                 case .proprietary: return "proprietary"
                 case .unknown(let value): return value
                 }
-            }
-
-            public init(from decoder: any Decoder) throws {
-                self.init(rawValue: try decoder.singleValueContainer().decode(String.self))
-            }
-
-            public func encode(to encoder: any Encoder) throws {
-                var container = encoder.singleValueContainer()
-                try container.encode(rawValue)
             }
         }
     }
@@ -11249,24 +9051,12 @@ extension OpenAPI {
 
         /// Stable machine-readable identity for accountless contributions.
         /// A value this client does not know decodes to `.unknown` and encodes back unchanged.
-        public enum Assignment: Codable, Hashable, Sendable, CaseIterable, RawRepresentable {
+        public enum Assignment: OpenStringEnum, Sendable {
             case account
             case unassigned
             case unknown(String)
 
-            public static var allKnownCases: [Assignment] {
-                [.account, .unassigned]
-            }
-
-            public static var allCases: [Assignment] { allKnownCases }
-
-            public init(rawValue: String) {
-                switch rawValue {
-                case "account": self = .account
-                case "unassigned": self = .unassigned
-                default: self = .unknown(rawValue)
-                }
-            }
+            public static let allKnownCases: [Self] = [.account, .unassigned]
 
             public var rawValue: String {
                 switch self {
@@ -11274,15 +9064,6 @@ extension OpenAPI {
                 case .unassigned: return "unassigned"
                 case .unknown(let value): return value
                 }
-            }
-
-            public init(from decoder: any Decoder) throws {
-                self.init(rawValue: try decoder.singleValueContainer().decode(String.self))
-            }
-
-            public func encode(to encoder: any Encoder) throws {
-                var container = encoder.singleValueContainer()
-                try container.encode(rawValue)
             }
         }
     }
@@ -11326,24 +9107,12 @@ extension OpenAPI {
 
         /// Stable machine-readable identity for accountless contributions.
         /// A value this client does not know decodes to `.unknown` and encodes back unchanged.
-        public enum Assignment: Codable, Hashable, Sendable, CaseIterable, RawRepresentable {
+        public enum Assignment: OpenStringEnum, Sendable {
             case account
             case unassigned
             case unknown(String)
 
-            public static var allKnownCases: [Assignment] {
-                [.account, .unassigned]
-            }
-
-            public static var allCases: [Assignment] { allKnownCases }
-
-            public init(rawValue: String) {
-                switch rawValue {
-                case "account": self = .account
-                case "unassigned": self = .unassigned
-                default: self = .unknown(rawValue)
-                }
-            }
+            public static let allKnownCases: [Self] = [.account, .unassigned]
 
             public var rawValue: String {
                 switch self {
@@ -11352,37 +9121,16 @@ extension OpenAPI {
                 case .unknown(let value): return value
                 }
             }
-
-            public init(from decoder: any Decoder) throws {
-                self.init(rawValue: try decoder.singleValueContainer().decode(String.self))
-            }
-
-            public func encode(to encoder: any Encoder) throws {
-                var container = encoder.singleValueContainer()
-                try container.encode(rawValue)
-            }
         }
 
         /// Lot-bearing position result or standalone income/adjustment partition.
         /// A value this client does not know decodes to `.unknown` and encodes back unchanged.
-        public enum ContributionKind: Codable, Hashable, Sendable, CaseIterable, RawRepresentable {
+        public enum ContributionKind: OpenStringEnum, Sendable {
             case position
             case nonPosition
             case unknown(String)
 
-            public static var allKnownCases: [ContributionKind] {
-                [.position, .nonPosition]
-            }
-
-            public static var allCases: [ContributionKind] { allKnownCases }
-
-            public init(rawValue: String) {
-                switch rawValue {
-                case "position": self = .position
-                case "non_position": self = .nonPosition
-                default: self = .unknown(rawValue)
-                }
-            }
+            public static let allKnownCases: [Self] = [.position, .nonPosition]
 
             public var rawValue: String {
                 switch self {
@@ -11390,15 +9138,6 @@ extension OpenAPI {
                 case .nonPosition: return "non_position"
                 case .unknown(let value): return value
                 }
-            }
-
-            public init(from decoder: any Decoder) throws {
-                self.init(rawValue: try decoder.singleValueContainer().decode(String.self))
-            }
-
-            public func encode(to encoder: any Encoder) throws {
-                var container = encoder.singleValueContainer()
-                try container.encode(rawValue)
             }
         }
     }
@@ -11854,26 +9593,13 @@ extension OpenAPI {
         /// Whether a dividend transaction's amount is before or after withholding tax. Unknown for legacy
         /// or unclassified rows and ignored for non-dividend transactions.
         /// A value this client does not know decodes to `.unknown` and encodes back unchanged.
-        public enum DividendAmountConvention: Codable, Hashable, Sendable, CaseIterable, RawRepresentable {
+        public enum DividendAmountConvention: OpenStringEnum, Sendable {
             case gross
             case net
             case unknownValue
             case unknown(String)
 
-            public static var allKnownCases: [DividendAmountConvention] {
-                [.gross, .net, .unknownValue]
-            }
-
-            public static var allCases: [DividendAmountConvention] { allKnownCases }
-
-            public init(rawValue: String) {
-                switch rawValue {
-                case "gross": self = .gross
-                case "net": self = .net
-                case "unknown": self = .unknownValue
-                default: self = .unknown(rawValue)
-                }
-            }
+            public static let allKnownCases: [Self] = [.gross, .net, .unknownValue]
 
             public var rawValue: String {
                 switch self {
@@ -11883,15 +9609,6 @@ extension OpenAPI {
                 case .unknown(let value): return value
                 }
             }
-
-            public init(from decoder: any Decoder) throws {
-                self.init(rawValue: try decoder.singleValueContainer().decode(String.self))
-            }
-
-            public func encode(to encoder: any Encoder) throws {
-                var container = encoder.singleValueContainer()
-                try container.encode(rawValue)
-            }
         }
 
         /// Read-only accounting role. included_in_units is allowed only for dividends whose literal income
@@ -11900,24 +9617,12 @@ extension OpenAPI {
         /// Older responses and immutable snapshots without this field mean standard; explicit role setters
         /// are rejected by create/update endpoints.
         /// A value this client does not know decodes to `.unknown` and encodes back unchanged.
-        public enum IncomeRecognitionRole: Codable, Hashable, Sendable, CaseIterable, RawRepresentable {
+        public enum IncomeRecognitionRole: OpenStringEnum, Sendable {
             case standard
             case includedInUnits
             case unknown(String)
 
-            public static var allKnownCases: [IncomeRecognitionRole] {
-                [.standard, .includedInUnits]
-            }
-
-            public static var allCases: [IncomeRecognitionRole] { allKnownCases }
-
-            public init(rawValue: String) {
-                switch rawValue {
-                case "standard": self = .standard
-                case "included_in_units": self = .includedInUnits
-                default: self = .unknown(rawValue)
-                }
-            }
+            public static let allKnownCases: [Self] = [.standard, .includedInUnits]
 
             public var rawValue: String {
                 switch self {
@@ -11925,15 +9630,6 @@ extension OpenAPI {
                 case .includedInUnits: return "included_in_units"
                 case .unknown(let value): return value
                 }
-            }
-
-            public init(from decoder: any Decoder) throws {
-                self.init(rawValue: try decoder.singleValueContainer().decode(String.self))
-            }
-
-            public func encode(to encoder: any Encoder) throws {
-                var container = encoder.singleValueContainer()
-                try container.encode(rawValue)
             }
         }
     }
@@ -11963,7 +9659,7 @@ extension OpenAPI {
     }
 
     /// A value this client does not know decodes to `.unknown` and encodes back unchanged.
-    public enum PortfolioTxnType: Codable, Hashable, Sendable, CaseIterable, RawRepresentable {
+    public enum PortfolioTxnType: OpenStringEnum, Sendable {
         case buy
         case sell
         case dividend
@@ -11979,30 +9675,10 @@ extension OpenAPI {
         case returnOfCapital
         case unknown(String)
 
-        public static var allKnownCases: [PortfolioTxnType] {
-            [.buy, .sell, .dividend, .fee, .tax, .interest, .rentIncome, .appreciation, .gift, .split, .merger, .spinoff, .returnOfCapital]
-        }
-
-        public static var allCases: [PortfolioTxnType] { allKnownCases }
-
-        public init(rawValue: String) {
-            switch rawValue {
-            case "buy": self = .buy
-            case "sell": self = .sell
-            case "dividend": self = .dividend
-            case "fee": self = .fee
-            case "tax": self = .tax
-            case "interest": self = .interest
-            case "rent_income": self = .rentIncome
-            case "appreciation": self = .appreciation
-            case "gift": self = .gift
-            case "split": self = .split
-            case "merger": self = .merger
-            case "spinoff": self = .spinoff
-            case "return_of_capital": self = .returnOfCapital
-            default: self = .unknown(rawValue)
-            }
-        }
+        public static let allKnownCases: [Self] = [
+            .buy, .sell, .dividend, .fee, .tax, .interest, .rentIncome, .appreciation, .gift, .split, .merger,
+            .spinoff, .returnOfCapital,
+        ]
 
         public var rawValue: String {
             switch self {
@@ -12022,19 +9698,10 @@ extension OpenAPI {
             case .unknown(let value): return value
             }
         }
-
-        public init(from decoder: any Decoder) throws {
-            self.init(rawValue: try decoder.singleValueContainer().decode(String.self))
-        }
-
-        public func encode(to encoder: any Encoder) throws {
-            var container = encoder.singleValueContainer()
-            try container.encode(rawValue)
-        }
     }
 
     /// A value this client does not know decodes to `.unknown` and encodes back unchanged.
-    public enum PriceProvider: Codable, Hashable, Sendable, CaseIterable, RawRepresentable {
+    public enum PriceProvider: OpenStringEnum, Sendable {
         case manual
         case binance
         case yahoo
@@ -12042,22 +9709,7 @@ extension OpenAPI {
         case kinesis
         case unknown(String)
 
-        public static var allKnownCases: [PriceProvider] {
-            [.manual, .binance, .yahoo, .custom, .kinesis]
-        }
-
-        public static var allCases: [PriceProvider] { allKnownCases }
-
-        public init(rawValue: String) {
-            switch rawValue {
-            case "manual": self = .manual
-            case "binance": self = .binance
-            case "yahoo": self = .yahoo
-            case "custom": self = .custom
-            case "kinesis": self = .kinesis
-            default: self = .unknown(rawValue)
-            }
-        }
+        public static let allKnownCases: [Self] = [.manual, .binance, .yahoo, .custom, .kinesis]
 
         public var rawValue: String {
             switch self {
@@ -12068,15 +9720,6 @@ extension OpenAPI {
             case .kinesis: return "kinesis"
             case .unknown(let value): return value
             }
-        }
-
-        public init(from decoder: any Decoder) throws {
-            self.init(rawValue: try decoder.singleValueContainer().decode(String.self))
-        }
-
-        public func encode(to encoder: any Encoder) throws {
-            var container = encoder.singleValueContainer()
-            try container.encode(rawValue)
         }
     }
 
@@ -12285,26 +9928,13 @@ extension OpenAPI {
         }
 
         /// A value this client does not know decodes to `.unknown` and encodes back unchanged.
-        public enum PatternKind: Codable, Hashable, Sendable, CaseIterable, RawRepresentable {
+        public enum PatternKind: OpenStringEnum, Sendable {
             case literalPrefix
             case glob
             case regex
             case unknown(String)
 
-            public static var allKnownCases: [PatternKind] {
-                [.literalPrefix, .glob, .regex]
-            }
-
-            public static var allCases: [PatternKind] { allKnownCases }
-
-            public init(rawValue: String) {
-                switch rawValue {
-                case "literal_prefix": self = .literalPrefix
-                case "glob": self = .glob
-                case "regex": self = .regex
-                default: self = .unknown(rawValue)
-                }
-            }
+            public static let allKnownCases: [Self] = [.literalPrefix, .glob, .regex]
 
             public var rawValue: String {
                 switch self {
@@ -12314,38 +9944,16 @@ extension OpenAPI {
                 case .unknown(let value): return value
                 }
             }
-
-            public init(from decoder: any Decoder) throws {
-                self.init(rawValue: try decoder.singleValueContainer().decode(String.self))
-            }
-
-            public func encode(to encoder: any Encoder) throws {
-                var container = encoder.singleValueContainer()
-                try container.encode(rawValue)
-            }
         }
 
         /// A value this client does not know decodes to `.unknown` and encodes back unchanged.
-        public enum Source: Codable, Hashable, Sendable, CaseIterable, RawRepresentable {
+        public enum Source: OpenStringEnum, Sendable {
             case user
             case suggested
             case system
             case unknown(String)
 
-            public static var allKnownCases: [Source] {
-                [.user, .suggested, .system]
-            }
-
-            public static var allCases: [Source] { allKnownCases }
-
-            public init(rawValue: String) {
-                switch rawValue {
-                case "user": self = .user
-                case "suggested": self = .suggested
-                case "system": self = .system
-                default: self = .unknown(rawValue)
-                }
-            }
+            public static let allKnownCases: [Self] = [.user, .suggested, .system]
 
             public var rawValue: String {
                 switch self {
@@ -12354,15 +9962,6 @@ extension OpenAPI {
                 case .system: return "system"
                 case .unknown(let value): return value
                 }
-            }
-
-            public init(from decoder: any Decoder) throws {
-                self.init(rawValue: try decoder.singleValueContainer().decode(String.self))
-            }
-
-            public func encode(to encoder: any Encoder) throws {
-                var container = encoder.singleValueContainer()
-                try container.encode(rawValue)
             }
         }
     }
@@ -12407,7 +10006,7 @@ extension OpenAPI {
     }
 
     /// A value this client does not know decodes to `.unknown` and encodes back unchanged.
-    public enum RecurrenceInterval: Codable, Hashable, Sendable, CaseIterable, RawRepresentable {
+    public enum RecurrenceInterval: OpenStringEnum, Sendable {
         case daily
         case weekly
         case biweekly
@@ -12416,23 +10015,7 @@ extension OpenAPI {
         case yearly
         case unknown(String)
 
-        public static var allKnownCases: [RecurrenceInterval] {
-            [.daily, .weekly, .biweekly, .monthly, .quarterly, .yearly]
-        }
-
-        public static var allCases: [RecurrenceInterval] { allKnownCases }
-
-        public init(rawValue: String) {
-            switch rawValue {
-            case "daily": self = .daily
-            case "weekly": self = .weekly
-            case "biweekly": self = .biweekly
-            case "monthly": self = .monthly
-            case "quarterly": self = .quarterly
-            case "yearly": self = .yearly
-            default: self = .unknown(rawValue)
-            }
-        }
+        public static let allKnownCases: [Self] = [.daily, .weekly, .biweekly, .monthly, .quarterly, .yearly]
 
         public var rawValue: String {
             switch self {
@@ -12444,15 +10027,6 @@ extension OpenAPI {
             case .yearly: return "yearly"
             case .unknown(let value): return value
             }
-        }
-
-        public init(from decoder: any Decoder) throws {
-            self.init(rawValue: try decoder.singleValueContainer().decode(String.self))
-        }
-
-        public func encode(to encoder: any Encoder) throws {
-            var container = encoder.singleValueContainer()
-            try container.encode(rawValue)
         }
     }
 
@@ -12703,28 +10277,14 @@ extension OpenAPI {
         }
 
         /// A value this client does not know decodes to `.unknown` and encodes back unchanged.
-        public enum Workspace: Codable, Hashable, Sendable, CaseIterable, RawRepresentable {
+        public enum Workspace: OpenStringEnum, Sendable {
             case budgeting
             case portfolio
             case research
             case crossWorkspace
             case unknown(String)
 
-            public static var allKnownCases: [Workspace] {
-                [.budgeting, .portfolio, .research, .crossWorkspace]
-            }
-
-            public static var allCases: [Workspace] { allKnownCases }
-
-            public init(rawValue: String) {
-                switch rawValue {
-                case "budgeting": self = .budgeting
-                case "portfolio": self = .portfolio
-                case "research": self = .research
-                case "cross-workspace": self = .crossWorkspace
-                default: self = .unknown(rawValue)
-                }
-            }
+            public static let allKnownCases: [Self] = [.budgeting, .portfolio, .research, .crossWorkspace]
 
             public var rawValue: String {
                 switch self {
@@ -12734,15 +10294,6 @@ extension OpenAPI {
                 case .crossWorkspace: return "cross-workspace"
                 case .unknown(let value): return value
                 }
-            }
-
-            public init(from decoder: any Decoder) throws {
-                self.init(rawValue: try decoder.singleValueContainer().decode(String.self))
-            }
-
-            public func encode(to encoder: any Encoder) throws {
-                var container = encoder.singleValueContainer()
-                try container.encode(rawValue)
             }
         }
 
@@ -12771,26 +10322,13 @@ extension OpenAPI {
             }
 
             /// A value this client does not know decodes to `.unknown` and encodes back unchanged.
-            public enum Kind: Codable, Hashable, Sendable, CaseIterable, RawRepresentable {
+            public enum Kind: OpenStringEnum, Sendable {
                 case category
                 case investment
                 case savedAnalysis
                 case unknown(String)
 
-                public static var allKnownCases: [Kind] {
-                    [.category, .investment, .savedAnalysis]
-                }
-
-                public static var allCases: [Kind] { allKnownCases }
-
-                public init(rawValue: String) {
-                    switch rawValue {
-                    case "category": self = .category
-                    case "investment": self = .investment
-                    case "saved-analysis": self = .savedAnalysis
-                    default: self = .unknown(rawValue)
-                    }
-                }
+                public static let allKnownCases: [Self] = [.category, .investment, .savedAnalysis]
 
                 public var rawValue: String {
                     switch self {
@@ -12799,15 +10337,6 @@ extension OpenAPI {
                     case .savedAnalysis: return "saved-analysis"
                     case .unknown(let value): return value
                     }
-                }
-
-                public init(from decoder: any Decoder) throws {
-                    self.init(rawValue: try decoder.singleValueContainer().decode(String.self))
-                }
-
-                public func encode(to encoder: any Encoder) throws {
-                    var container = encoder.singleValueContainer()
-                    try container.encode(rawValue)
                 }
             }
 
@@ -12844,24 +10373,12 @@ extension OpenAPI {
             }
 
             /// A value this client does not know decodes to `.unknown` and encodes back unchanged.
-            public enum Status: Codable, Hashable, Sendable, CaseIterable, RawRepresentable {
+            public enum Status: OpenStringEnum, Sendable {
                 case live
                 case deleted
                 case unknown(String)
 
-                public static var allKnownCases: [Status] {
-                    [.live, .deleted]
-                }
-
-                public static var allCases: [Status] { allKnownCases }
-
-                public init(rawValue: String) {
-                    switch rawValue {
-                    case "live": self = .live
-                    case "deleted": self = .deleted
-                    default: self = .unknown(rawValue)
-                    }
-                }
+                public static let allKnownCases: [Self] = [.live, .deleted]
 
                 public var rawValue: String {
                     switch self {
@@ -12869,15 +10386,6 @@ extension OpenAPI {
                     case .deleted: return "deleted"
                     case .unknown(let value): return value
                     }
-                }
-
-                public init(from decoder: any Decoder) throws {
-                    self.init(rawValue: try decoder.singleValueContainer().decode(String.self))
-                }
-
-                public func encode(to encoder: any Encoder) throws {
-                    var container = encoder.singleValueContainer()
-                    try container.encode(rawValue)
                 }
             }
         }
@@ -12925,28 +10433,14 @@ extension OpenAPI {
         }
 
         /// A value this client does not know decodes to `.unknown` and encodes back unchanged.
-        public enum Workspace: Codable, Hashable, Sendable, CaseIterable, RawRepresentable {
+        public enum Workspace: OpenStringEnum, Sendable {
             case budgeting
             case portfolio
             case research
             case crossWorkspace
             case unknown(String)
 
-            public static var allKnownCases: [Workspace] {
-                [.budgeting, .portfolio, .research, .crossWorkspace]
-            }
-
-            public static var allCases: [Workspace] { allKnownCases }
-
-            public init(rawValue: String) {
-                switch rawValue {
-                case "budgeting": self = .budgeting
-                case "portfolio": self = .portfolio
-                case "research": self = .research
-                case "cross-workspace": self = .crossWorkspace
-                default: self = .unknown(rawValue)
-                }
-            }
+            public static let allKnownCases: [Self] = [.budgeting, .portfolio, .research, .crossWorkspace]
 
             public var rawValue: String {
                 switch self {
@@ -12956,15 +10450,6 @@ extension OpenAPI {
                 case .crossWorkspace: return "cross-workspace"
                 case .unknown(let value): return value
                 }
-            }
-
-            public init(from decoder: any Decoder) throws {
-                self.init(rawValue: try decoder.singleValueContainer().decode(String.self))
-            }
-
-            public func encode(to encoder: any Encoder) throws {
-                var container = encoder.singleValueContainer()
-                try container.encode(rawValue)
             }
         }
     }
@@ -13014,26 +10499,13 @@ extension OpenAPI {
         }
 
         /// A value this client does not know decodes to `.unknown` and encodes back unchanged.
-        public enum Stance: Codable, Hashable, Sendable, CaseIterable, RawRepresentable {
+        public enum Stance: OpenStringEnum, Sendable {
             case support
             case oppose
             case context
             case unknown(String)
 
-            public static var allKnownCases: [Stance] {
-                [.support, .oppose, .context]
-            }
-
-            public static var allCases: [Stance] { allKnownCases }
-
-            public init(rawValue: String) {
-                switch rawValue {
-                case "support": self = .support
-                case "oppose": self = .oppose
-                case "context": self = .context
-                default: self = .unknown(rawValue)
-                }
-            }
+            public static let allKnownCases: [Self] = [.support, .oppose, .context]
 
             public var rawValue: String {
                 switch self {
@@ -13043,36 +10515,15 @@ extension OpenAPI {
                 case .unknown(let value): return value
                 }
             }
-
-            public init(from decoder: any Decoder) throws {
-                self.init(rawValue: try decoder.singleValueContainer().decode(String.self))
-            }
-
-            public func encode(to encoder: any Encoder) throws {
-                var container = encoder.singleValueContainer()
-                try container.encode(rawValue)
-            }
         }
 
         /// A value this client does not know decodes to `.unknown` and encodes back unchanged.
-        public enum Origin: Codable, Hashable, Sendable, CaseIterable, RawRepresentable {
+        public enum Origin: OpenStringEnum, Sendable {
             case user
             case aiDraft
             case unknown(String)
 
-            public static var allKnownCases: [Origin] {
-                [.user, .aiDraft]
-            }
-
-            public static var allCases: [Origin] { allKnownCases }
-
-            public init(rawValue: String) {
-                switch rawValue {
-                case "user": self = .user
-                case "ai-draft": self = .aiDraft
-                default: self = .unknown(rawValue)
-                }
-            }
+            public static let allKnownCases: [Self] = [.user, .aiDraft]
 
             public var rawValue: String {
                 switch self {
@@ -13080,15 +10531,6 @@ extension OpenAPI {
                 case .aiDraft: return "ai-draft"
                 case .unknown(let value): return value
                 }
-            }
-
-            public init(from decoder: any Decoder) throws {
-                self.init(rawValue: try decoder.singleValueContainer().decode(String.self))
-            }
-
-            public func encode(to encoder: any Encoder) throws {
-                var container = encoder.singleValueContainer()
-                try container.encode(rawValue)
             }
         }
     }
@@ -13167,28 +10609,14 @@ extension OpenAPI {
             }
 
             /// A value this client does not know decodes to `.unknown` and encodes back unchanged.
-            public enum Workspace: Codable, Hashable, Sendable, CaseIterable, RawRepresentable {
+            public enum Workspace: OpenStringEnum, Sendable {
                 case budgeting
                 case portfolio
                 case research
                 case crossWorkspace
                 case unknown(String)
 
-                public static var allKnownCases: [Workspace] {
-                    [.budgeting, .portfolio, .research, .crossWorkspace]
-                }
-
-                public static var allCases: [Workspace] { allKnownCases }
-
-                public init(rawValue: String) {
-                    switch rawValue {
-                    case "budgeting": self = .budgeting
-                    case "portfolio": self = .portfolio
-                    case "research": self = .research
-                    case "cross-workspace": self = .crossWorkspace
-                    default: self = .unknown(rawValue)
-                    }
-                }
+                public static let allKnownCases: [Self] = [.budgeting, .portfolio, .research, .crossWorkspace]
 
                 public var rawValue: String {
                     switch self {
@@ -13198,15 +10626,6 @@ extension OpenAPI {
                     case .crossWorkspace: return "cross-workspace"
                     case .unknown(let value): return value
                     }
-                }
-
-                public init(from decoder: any Decoder) throws {
-                    self.init(rawValue: try decoder.singleValueContainer().decode(String.self))
-                }
-
-                public func encode(to encoder: any Encoder) throws {
-                    var container = encoder.singleValueContainer()
-                    try container.encode(rawValue)
                 }
             }
 
@@ -13235,26 +10654,13 @@ extension OpenAPI {
                 }
 
                 /// A value this client does not know decodes to `.unknown` and encodes back unchanged.
-                public enum Kind: Codable, Hashable, Sendable, CaseIterable, RawRepresentable {
+                public enum Kind: OpenStringEnum, Sendable {
                     case category
                     case investment
                     case savedAnalysis
                     case unknown(String)
 
-                    public static var allKnownCases: [Kind] {
-                        [.category, .investment, .savedAnalysis]
-                    }
-
-                    public static var allCases: [Kind] { allKnownCases }
-
-                    public init(rawValue: String) {
-                        switch rawValue {
-                        case "category": self = .category
-                        case "investment": self = .investment
-                        case "saved-analysis": self = .savedAnalysis
-                        default: self = .unknown(rawValue)
-                        }
-                    }
+                    public static let allKnownCases: [Self] = [.category, .investment, .savedAnalysis]
 
                     public var rawValue: String {
                         switch self {
@@ -13263,15 +10669,6 @@ extension OpenAPI {
                         case .savedAnalysis: return "saved-analysis"
                         case .unknown(let value): return value
                         }
-                    }
-
-                    public init(from decoder: any Decoder) throws {
-                        self.init(rawValue: try decoder.singleValueContainer().decode(String.self))
-                    }
-
-                    public func encode(to encoder: any Encoder) throws {
-                        var container = encoder.singleValueContainer()
-                        try container.encode(rawValue)
                     }
                 }
 
@@ -13308,24 +10705,12 @@ extension OpenAPI {
                 }
 
                 /// A value this client does not know decodes to `.unknown` and encodes back unchanged.
-                public enum Status: Codable, Hashable, Sendable, CaseIterable, RawRepresentable {
+                public enum Status: OpenStringEnum, Sendable {
                     case live
                     case deleted
                     case unknown(String)
 
-                    public static var allKnownCases: [Status] {
-                        [.live, .deleted]
-                    }
-
-                    public static var allCases: [Status] { allKnownCases }
-
-                    public init(rawValue: String) {
-                        switch rawValue {
-                        case "live": self = .live
-                        case "deleted": self = .deleted
-                        default: self = .unknown(rawValue)
-                        }
-                    }
+                    public static let allKnownCases: [Self] = [.live, .deleted]
 
                     public var rawValue: String {
                         switch self {
@@ -13333,15 +10718,6 @@ extension OpenAPI {
                         case .deleted: return "deleted"
                         case .unknown(let value): return value
                         }
-                    }
-
-                    public init(from decoder: any Decoder) throws {
-                        self.init(rawValue: try decoder.singleValueContainer().decode(String.self))
-                    }
-
-                    public func encode(to encoder: any Encoder) throws {
-                        var container = encoder.singleValueContainer()
-                        try container.encode(rawValue)
                     }
                 }
             }
@@ -13492,28 +10868,14 @@ extension OpenAPI {
         }
 
         /// A value this client does not know decodes to `.unknown` and encodes back unchanged.
-        public enum Workspace: Codable, Hashable, Sendable, CaseIterable, RawRepresentable {
+        public enum Workspace: OpenStringEnum, Sendable {
             case budgeting
             case portfolio
             case research
             case crossWorkspace
             case unknown(String)
 
-            public static var allKnownCases: [Workspace] {
-                [.budgeting, .portfolio, .research, .crossWorkspace]
-            }
-
-            public static var allCases: [Workspace] { allKnownCases }
-
-            public init(rawValue: String) {
-                switch rawValue {
-                case "budgeting": self = .budgeting
-                case "portfolio": self = .portfolio
-                case "research": self = .research
-                case "cross-workspace": self = .crossWorkspace
-                default: self = .unknown(rawValue)
-                }
-            }
+            public static let allKnownCases: [Self] = [.budgeting, .portfolio, .research, .crossWorkspace]
 
             public var rawValue: String {
                 switch self {
@@ -13523,15 +10885,6 @@ extension OpenAPI {
                 case .crossWorkspace: return "cross-workspace"
                 case .unknown(let value): return value
                 }
-            }
-
-            public init(from decoder: any Decoder) throws {
-                self.init(rawValue: try decoder.singleValueContainer().decode(String.self))
-            }
-
-            public func encode(to encoder: any Encoder) throws {
-                var container = encoder.singleValueContainer()
-                try container.encode(rawValue)
             }
         }
     }
@@ -13812,26 +11165,13 @@ extension OpenAPI {
         }
 
         /// A value this client does not know decodes to `.unknown` and encodes back unchanged.
-        public enum Provider: Codable, Hashable, Sendable, CaseIterable, RawRepresentable {
+        public enum Provider: OpenStringEnum, Sendable {
             case fred
             case eurostat
             case dbnomics
             case unknown(String)
 
-            public static var allKnownCases: [Provider] {
-                [.fred, .eurostat, .dbnomics]
-            }
-
-            public static var allCases: [Provider] { allKnownCases }
-
-            public init(rawValue: String) {
-                switch rawValue {
-                case "fred": self = .fred
-                case "eurostat": self = .eurostat
-                case "dbnomics": self = .dbnomics
-                default: self = .unknown(rawValue)
-                }
-            }
+            public static let allKnownCases: [Self] = [.fred, .eurostat, .dbnomics]
 
             public var rawValue: String {
                 switch self {
@@ -13840,15 +11180,6 @@ extension OpenAPI {
                 case .dbnomics: return "dbnomics"
                 case .unknown(let value): return value
                 }
-            }
-
-            public init(from decoder: any Decoder) throws {
-                self.init(rawValue: try decoder.singleValueContainer().decode(String.self))
-            }
-
-            public func encode(to encoder: any Encoder) throws {
-                var container = encoder.singleValueContainer()
-                try container.encode(rawValue)
             }
         }
     }
@@ -13904,26 +11235,13 @@ extension OpenAPI {
         }
 
         /// A value this client does not know decodes to `.unknown` and encodes back unchanged.
-        public enum Provider: Codable, Hashable, Sendable, CaseIterable, RawRepresentable {
+        public enum Provider: OpenStringEnum, Sendable {
             case fred
             case eurostat
             case dbnomics
             case unknown(String)
 
-            public static var allKnownCases: [Provider] {
-                [.fred, .eurostat, .dbnomics]
-            }
-
-            public static var allCases: [Provider] { allKnownCases }
-
-            public init(rawValue: String) {
-                switch rawValue {
-                case "fred": self = .fred
-                case "eurostat": self = .eurostat
-                case "dbnomics": self = .dbnomics
-                default: self = .unknown(rawValue)
-                }
-            }
+            public static let allKnownCases: [Self] = [.fred, .eurostat, .dbnomics]
 
             public var rawValue: String {
                 switch self {
@@ -13932,15 +11250,6 @@ extension OpenAPI {
                 case .dbnomics: return "dbnomics"
                 case .unknown(let value): return value
                 }
-            }
-
-            public init(from decoder: any Decoder) throws {
-                self.init(rawValue: try decoder.singleValueContainer().decode(String.self))
-            }
-
-            public func encode(to encoder: any Encoder) throws {
-                var container = encoder.singleValueContainer()
-                try container.encode(rawValue)
             }
         }
     }
@@ -14068,40 +11377,19 @@ extension OpenAPI {
         }
 
         /// A value this client does not know decodes to `.unknown` and encodes back unchanged.
-        public enum KeyType: Codable, Hashable, Sendable, CaseIterable, RawRepresentable {
+        public enum KeyType: OpenStringEnum, Sendable {
             case isin
             case `internal`
             case unknown(String)
 
-            public static var allKnownCases: [KeyType] {
-                [.isin, .`internal`]
-            }
-
-            public static var allCases: [KeyType] { allKnownCases }
-
-            public init(rawValue: String) {
-                switch rawValue {
-                case "isin": self = .isin
-                case "internal": self = .`internal`
-                default: self = .unknown(rawValue)
-                }
-            }
+            public static let allKnownCases: [Self] = [.isin, .internal]
 
             public var rawValue: String {
                 switch self {
                 case .isin: return "isin"
-                case .`internal`: return "internal"
+                case .internal: return "internal"
                 case .unknown(let value): return value
                 }
-            }
-
-            public init(from decoder: any Decoder) throws {
-                self.init(rawValue: try decoder.singleValueContainer().decode(String.self))
-            }
-
-            public func encode(to encoder: any Encoder) throws {
-                var container = encoder.singleValueContainer()
-                try container.encode(rawValue)
             }
         }
     }
@@ -14175,26 +11463,13 @@ extension OpenAPI {
         }
 
         /// A value this client does not know decodes to `.unknown` and encodes back unchanged.
-        public enum Source: Codable, Hashable, Sendable, CaseIterable, RawRepresentable {
+        public enum Source: OpenStringEnum, Sendable {
             case cache
             case live
             case unavailable
             case unknown(String)
 
-            public static var allKnownCases: [Source] {
-                [.cache, .live, .unavailable]
-            }
-
-            public static var allCases: [Source] { allKnownCases }
-
-            public init(rawValue: String) {
-                switch rawValue {
-                case "cache": self = .cache
-                case "live": self = .live
-                case "unavailable": self = .unavailable
-                default: self = .unknown(rawValue)
-                }
-            }
+            public static let allKnownCases: [Self] = [.cache, .live, .unavailable]
 
             public var rawValue: String {
                 switch self {
@@ -14203,15 +11478,6 @@ extension OpenAPI {
                 case .unavailable: return "unavailable"
                 case .unknown(let value): return value
                 }
-            }
-
-            public init(from decoder: any Decoder) throws {
-                self.init(rawValue: try decoder.singleValueContainer().decode(String.self))
-            }
-
-            public func encode(to encoder: any Encoder) throws {
-                var container = encoder.singleValueContainer()
-                try container.encode(rawValue)
             }
         }
     }
@@ -14371,24 +11637,12 @@ extension OpenAPI {
         }
 
         /// A value this client does not know decodes to `.unknown` and encodes back unchanged.
-        public enum Reason: Codable, Hashable, Sendable, CaseIterable, RawRepresentable {
+        public enum Reason: OpenStringEnum, Sendable {
             case noHoldings
             case insufficientHistory
             case unknown(String)
 
-            public static var allKnownCases: [Reason] {
-                [.noHoldings, .insufficientHistory]
-            }
-
-            public static var allCases: [Reason] { allKnownCases }
-
-            public init(rawValue: String) {
-                switch rawValue {
-                case "no_holdings": self = .noHoldings
-                case "insufficient_history": self = .insufficientHistory
-                default: self = .unknown(rawValue)
-                }
-            }
+            public static let allKnownCases: [Self] = [.noHoldings, .insufficientHistory]
 
             public var rawValue: String {
                 switch self {
@@ -14397,36 +11651,15 @@ extension OpenAPI {
                 case .unknown(let value): return value
                 }
             }
-
-            public init(from decoder: any Decoder) throws {
-                self.init(rawValue: try decoder.singleValueContainer().decode(String.self))
-            }
-
-            public func encode(to encoder: any Encoder) throws {
-                var container = encoder.singleValueContainer()
-                try container.encode(rawValue)
-            }
         }
 
         /// A value this client does not know decodes to `.unknown` and encodes back unchanged.
-        public enum Method: Codable, Hashable, Sendable, CaseIterable, RawRepresentable {
+        public enum Method: OpenStringEnum, Sendable {
             case parametric
             case blockBootstrap
             case unknown(String)
 
-            public static var allKnownCases: [Method] {
-                [.parametric, .blockBootstrap]
-            }
-
-            public static var allCases: [Method] { allKnownCases }
-
-            public init(rawValue: String) {
-                switch rawValue {
-                case "parametric": self = .parametric
-                case "block_bootstrap": self = .blockBootstrap
-                default: self = .unknown(rawValue)
-                }
-            }
+            public static let allKnownCases: [Self] = [.parametric, .blockBootstrap]
 
             public var rawValue: String {
                 switch self {
@@ -14434,15 +11667,6 @@ extension OpenAPI {
                 case .blockBootstrap: return "block_bootstrap"
                 case .unknown(let value): return value
                 }
-            }
-
-            public init(from decoder: any Decoder) throws {
-                self.init(rawValue: try decoder.singleValueContainer().decode(String.self))
-            }
-
-            public func encode(to encoder: any Encoder) throws {
-                var container = encoder.singleValueContainer()
-                try container.encode(rawValue)
             }
         }
     }
@@ -14492,26 +11716,13 @@ extension OpenAPI {
         }
 
         /// A value this client does not know decodes to `.unknown` and encodes back unchanged.
-        public enum Source: Codable, Hashable, Sendable, CaseIterable, RawRepresentable {
+        public enum Source: OpenStringEnum, Sendable {
             case settings
             case env
             case none
             case unknown(String)
 
-            public static var allKnownCases: [Source] {
-                [.settings, .env, .none]
-            }
-
-            public static var allCases: [Source] { allKnownCases }
-
-            public init(rawValue: String) {
-                switch rawValue {
-                case "settings": self = .settings
-                case "env": self = .env
-                case "none": self = .none
-                default: self = .unknown(rawValue)
-                }
-            }
+            public static let allKnownCases: [Self] = [.settings, .env, .none]
 
             public var rawValue: String {
                 switch self {
@@ -14520,15 +11731,6 @@ extension OpenAPI {
                 case .none: return "none"
                 case .unknown(let value): return value
                 }
-            }
-
-            public init(from decoder: any Decoder) throws {
-                self.init(rawValue: try decoder.singleValueContainer().decode(String.self))
-            }
-
-            public func encode(to encoder: any Encoder) throws {
-                var container = encoder.singleValueContainer()
-                try container.encode(rawValue)
             }
         }
     }
@@ -14590,7 +11792,7 @@ extension OpenAPI {
         }
 
         /// A value this client does not know decodes to `.unknown` and encodes back unchanged.
-        public enum Grade: Codable, Hashable, Sendable, CaseIterable, RawRepresentable {
+        public enum Grade: OpenStringEnum, Sendable {
             case strong
             case healthy
             case mixed
@@ -14599,23 +11801,7 @@ extension OpenAPI {
             case unknownValue
             case unknown(String)
 
-            public static var allKnownCases: [Grade] {
-                [.strong, .healthy, .mixed, .weak, .poor, .unknownValue]
-            }
-
-            public static var allCases: [Grade] { allKnownCases }
-
-            public init(rawValue: String) {
-                switch rawValue {
-                case "strong": self = .strong
-                case "healthy": self = .healthy
-                case "mixed": self = .mixed
-                case "weak": self = .weak
-                case "poor": self = .poor
-                case "unknown": self = .unknownValue
-                default: self = .unknown(rawValue)
-                }
-            }
+            public static let allKnownCases: [Self] = [.strong, .healthy, .mixed, .weak, .poor, .unknownValue]
 
             public var rawValue: String {
                 switch self {
@@ -14627,15 +11813,6 @@ extension OpenAPI {
                 case .unknownValue: return "unknown"
                 case .unknown(let value): return value
                 }
-            }
-
-            public init(from decoder: any Decoder) throws {
-                self.init(rawValue: try decoder.singleValueContainer().decode(String.self))
-            }
-
-            public func encode(to encoder: any Encoder) throws {
-                var container = encoder.singleValueContainer()
-                try container.encode(rawValue)
             }
         }
 
@@ -14736,7 +11913,7 @@ extension OpenAPI {
         }
 
         /// A value this client does not know decodes to `.unknown` and encodes back unchanged.
-        public enum Category: Codable, Hashable, Sendable, CaseIterable, RawRepresentable {
+        public enum Category: OpenStringEnum, Sendable {
             case liquidity
             case leverage
             case profitability
@@ -14746,24 +11923,9 @@ extension OpenAPI {
             case dividend
             case unknown(String)
 
-            public static var allKnownCases: [Category] {
-                [.liquidity, .leverage, .profitability, .cashflow, .growth, .valuation, .dividend]
-            }
-
-            public static var allCases: [Category] { allKnownCases }
-
-            public init(rawValue: String) {
-                switch rawValue {
-                case "liquidity": self = .liquidity
-                case "leverage": self = .leverage
-                case "profitability": self = .profitability
-                case "cashflow": self = .cashflow
-                case "growth": self = .growth
-                case "valuation": self = .valuation
-                case "dividend": self = .dividend
-                default: self = .unknown(rawValue)
-                }
-            }
+            public static let allKnownCases: [Self] = [
+                .liquidity, .leverage, .profitability, .cashflow, .growth, .valuation, .dividend,
+            ]
 
             public var rawValue: String {
                 switch self {
@@ -14777,36 +11939,15 @@ extension OpenAPI {
                 case .unknown(let value): return value
                 }
             }
-
-            public init(from decoder: any Decoder) throws {
-                self.init(rawValue: try decoder.singleValueContainer().decode(String.self))
-            }
-
-            public func encode(to encoder: any Encoder) throws {
-                var container = encoder.singleValueContainer()
-                try container.encode(rawValue)
-            }
         }
 
         /// A value this client does not know decodes to `.unknown` and encodes back unchanged.
-        public enum Better: Codable, Hashable, Sendable, CaseIterable, RawRepresentable {
+        public enum Better: OpenStringEnum, Sendable {
             case higher
             case lower
             case unknown(String)
 
-            public static var allKnownCases: [Better] {
-                [.higher, .lower]
-            }
-
-            public static var allCases: [Better] { allKnownCases }
-
-            public init(rawValue: String) {
-                switch rawValue {
-                case "higher": self = .higher
-                case "lower": self = .lower
-                default: self = .unknown(rawValue)
-                }
-            }
+            public static let allKnownCases: [Self] = [.higher, .lower]
 
             public var rawValue: String {
                 switch self {
@@ -14815,40 +11956,17 @@ extension OpenAPI {
                 case .unknown(let value): return value
                 }
             }
-
-            public init(from decoder: any Decoder) throws {
-                self.init(rawValue: try decoder.singleValueContainer().decode(String.self))
-            }
-
-            public func encode(to encoder: any Encoder) throws {
-                var container = encoder.singleValueContainer()
-                try container.encode(rawValue)
-            }
         }
 
         /// A value this client does not know decodes to `.unknown` and encodes back unchanged.
-        public enum Severity: Codable, Hashable, Sendable, CaseIterable, RawRepresentable {
+        public enum Severity: OpenStringEnum, Sendable {
             case ok
             case caution
             case warn
             case risk
             case unknown(String)
 
-            public static var allKnownCases: [Severity] {
-                [.ok, .caution, .warn, .risk]
-            }
-
-            public static var allCases: [Severity] { allKnownCases }
-
-            public init(rawValue: String) {
-                switch rawValue {
-                case "ok": self = .ok
-                case "caution": self = .caution
-                case "warn": self = .warn
-                case "risk": self = .risk
-                default: self = .unknown(rawValue)
-                }
-            }
+            public static let allKnownCases: [Self] = [.ok, .caution, .warn, .risk]
 
             public var rawValue: String {
                 switch self {
@@ -14858,15 +11976,6 @@ extension OpenAPI {
                 case .risk: return "risk"
                 case .unknown(let value): return value
                 }
-            }
-
-            public init(from decoder: any Decoder) throws {
-                self.init(rawValue: try decoder.singleValueContainer().decode(String.self))
-            }
-
-            public func encode(to encoder: any Encoder) throws {
-                var container = encoder.singleValueContainer()
-                try container.encode(rawValue)
             }
         }
     }
@@ -15037,26 +12146,13 @@ extension OpenAPI {
         }
 
         /// A value this client does not know decodes to `.unknown` and encodes back unchanged.
-        public enum ChartType: Codable, Hashable, Sendable, CaseIterable, RawRepresentable {
+        public enum ChartType: OpenStringEnum, Sendable {
             case line
             case bar
             case area
             case unknown(String)
 
-            public static var allKnownCases: [ChartType] {
-                [.line, .bar, .area]
-            }
-
-            public static var allCases: [ChartType] { allKnownCases }
-
-            public init(rawValue: String) {
-                switch rawValue {
-                case "line": self = .line
-                case "bar": self = .bar
-                case "area": self = .area
-                default: self = .unknown(rawValue)
-                }
-            }
+            public static let allKnownCases: [Self] = [.line, .bar, .area]
 
             public var rawValue: String {
                 switch self {
@@ -15066,82 +12162,38 @@ extension OpenAPI {
                 case .unknown(let value): return value
                 }
             }
-
-            public init(from decoder: any Decoder) throws {
-                self.init(rawValue: try decoder.singleValueContainer().decode(String.self))
-            }
-
-            public func encode(to encoder: any Encoder) throws {
-                var container = encoder.singleValueContainer()
-                try container.encode(rawValue)
-            }
         }
 
         /// ranked is only valid with chart_type=bar; line:ranked and area:ranked return 400
         /// A value this client does not know decodes to `.unknown` and encodes back unchanged.
-        public enum ChartVariant: Codable, Hashable, Sendable, CaseIterable, RawRepresentable {
+        public enum ChartVariant: OpenStringEnum, Sendable {
             case `default`
             case stacked
             case grouped
             case ranked
             case unknown(String)
 
-            public static var allKnownCases: [ChartVariant] {
-                [.`default`, .stacked, .grouped, .ranked]
-            }
-
-            public static var allCases: [ChartVariant] { allKnownCases }
-
-            public init(rawValue: String) {
-                switch rawValue {
-                case "default": self = .`default`
-                case "stacked": self = .stacked
-                case "grouped": self = .grouped
-                case "ranked": self = .ranked
-                default: self = .unknown(rawValue)
-                }
-            }
+            public static let allKnownCases: [Self] = [.default, .stacked, .grouped, .ranked]
 
             public var rawValue: String {
                 switch self {
-                case .`default`: return "default"
+                case .default: return "default"
                 case .stacked: return "stacked"
                 case .grouped: return "grouped"
                 case .ranked: return "ranked"
                 case .unknown(let value): return value
                 }
             }
-
-            public init(from decoder: any Decoder) throws {
-                self.init(rawValue: try decoder.singleValueContainer().decode(String.self))
-            }
-
-            public func encode(to encoder: any Encoder) throws {
-                var container = encoder.singleValueContainer()
-                try container.encode(rawValue)
-            }
         }
 
         /// Ignored when chart_variant=ranked
         /// A value this client does not know decodes to `.unknown` and encodes back unchanged.
-        public enum TimeBucket: Codable, Hashable, Sendable, CaseIterable, RawRepresentable {
+        public enum TimeBucket: OpenStringEnum, Sendable {
             case monthly
             case yearly
             case unknown(String)
 
-            public static var allKnownCases: [TimeBucket] {
-                [.monthly, .yearly]
-            }
-
-            public static var allCases: [TimeBucket] { allKnownCases }
-
-            public init(rawValue: String) {
-                switch rawValue {
-                case "monthly": self = .monthly
-                case "yearly": self = .yearly
-                default: self = .unknown(rawValue)
-                }
-            }
+            public static let allKnownCases: [Self] = [.monthly, .yearly]
 
             public var rawValue: String {
                 switch self {
@@ -15149,15 +12201,6 @@ extension OpenAPI {
                 case .yearly: return "yearly"
                 case .unknown(let value): return value
                 }
-            }
-
-            public init(from decoder: any Decoder) throws {
-                self.init(rawValue: try decoder.singleValueContainer().decode(String.self))
-            }
-
-            public func encode(to encoder: any Encoder) throws {
-                var container = encoder.singleValueContainer()
-                try container.encode(rawValue)
             }
         }
     }
@@ -15886,28 +12929,14 @@ extension OpenAPI {
         }
 
         /// A value this client does not know decodes to `.unknown` and encodes back unchanged.
-        public enum AssetClass: Codable, Hashable, Sendable, CaseIterable, RawRepresentable {
+        public enum AssetClass: OpenStringEnum, Sendable {
             case stock
             case etf
             case crypto
             case metals
             case unknown(String)
 
-            public static var allKnownCases: [AssetClass] {
-                [.stock, .etf, .crypto, .metals]
-            }
-
-            public static var allCases: [AssetClass] { allKnownCases }
-
-            public init(rawValue: String) {
-                switch rawValue {
-                case "stock": self = .stock
-                case "etf": self = .etf
-                case "crypto": self = .crypto
-                case "metals": self = .metals
-                default: self = .unknown(rawValue)
-                }
-            }
+            public static let allKnownCases: [Self] = [.stock, .etf, .crypto, .metals]
 
             public var rawValue: String {
                 switch self {
@@ -15917,15 +12946,6 @@ extension OpenAPI {
                 case .metals: return "metals"
                 case .unknown(let value): return value
                 }
-            }
-
-            public init(from decoder: any Decoder) throws {
-                self.init(rawValue: try decoder.singleValueContainer().decode(String.self))
-            }
-
-            public func encode(to encoder: any Encoder) throws {
-                var container = encoder.singleValueContainer()
-                try container.encode(rawValue)
             }
         }
     }

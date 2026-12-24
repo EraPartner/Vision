@@ -619,25 +619,6 @@ enum TransactionsArea {
 
     // MARK: - POST / (create, port 11)
 
-    /// The SQL a raw body value binds, as `toSqlParam` over node:sqlite writes it: every
-    /// number a double, a boolean its 1/0 double, arrays and objects their `JSON.stringify`
-    /// text, and NaN a raised TypeError.
-    static func looseSQL(_ value: WireValue?) throws -> SQLValue {
-        switch value {
-        case nil, .null?:
-            return .null
-        case .bool(let flag)?:
-            return .real(flag ? 1 : 0)
-        case .number(let number)?:
-            if number.isNaN { throw UnhandledJSError("NaN cannot be bound to SQLite") }
-            return .real(number)
-        case .string(let text)?:
-            return .text(text)
-        case .array?, .object?:
-            return .text(value?.jsonText ?? "null")
-        }
-    }
-
     /// `assertCurrency`: null and "" clear; anything else must read as ISO (upper-cased).
     static func currencyCode(_ value: WireValue?, issues: inout [String]) -> String? {
         guard let value, value != .null, value != .string("") else { return nil }
@@ -712,7 +693,7 @@ enum TransactionsArea {
         let txDate = orNull(object["transaction_date"]) ?? orNull(object["date"])
         let recipient = object["recipient_id"]
         let amount = object["amount"]
-        if txDate == nil || account == nil || recipient == nil || !truthy(recipient ?? .null)
+        if txDate == nil || account == nil || recipient == nil || !recipient.isTruthy
             || amount == nil || amount == .null
         {
             issues.append("Missing required fields: date, account_id, recipient_id, amount")
@@ -730,20 +711,9 @@ enum TransactionsArea {
         return object
     }
 
-    /// JavaScript truthiness, the `data.x || data.y` of the route's date pick.
-    static func truthy(_ value: WireValue) -> Bool {
-        switch value {
-        case .null: return false
-        case .bool(let flag): return flag
-        case .number(let number): return number != 0 && !number.isNaN
-        case .string(let text): return !text.isEmpty
-        default: return true
-        }
-    }
-
     /// `x || undefined`: falsy reads as nil.
     static func orNull(_ value: WireValue?) -> WireValue? {
-        (value.map(truthy) ?? false) ? value : nil
+        value.isTruthy ? value : nil
     }
 
     /// `manualAmountIdentity`: the NUMERIC(18,4) value as decimal.js prints it, ties
@@ -803,7 +773,7 @@ enum TransactionsArea {
         let currency = manualCurrencyIdentity(data)
         let recipientParam: SQLValue
         if let recipient = data["recipient_id"], recipient != .null {
-            recipientParam = try looseSQL(recipient)
+            recipientParam = try SQLArguments.loose(recipient)
         } else {
             recipientParam = .null
         }
@@ -883,14 +853,14 @@ enum TransactionsArea {
                 VALUES (?, ?, ?, vision_numeric(?, 18, 4), ?, ?, ?, ?, 1) RETURNING id
                 """,
                 try [
-                    looseSQL(.string(txDate)),
+                    SQLArguments.loose(.string(txDate)),
                     .integer(Int64(account)),
-                    looseSQL(data["recipient_id"]),
-                    decimalText(data["amount"]),
+                    SQLArguments.loose(data["recipient_id"]),
+                    SQLArguments.looseDecimal(data["amount"]),
                     textSQL(try uppercasedText(data["memo"]) ?? .null),
-                    looseSQL(orNull(data["currency"]).map { .string($0.wireString.uppercased()) }
+                    SQLArguments.loose(orNull(data["currency"]).map { .string($0.wireString.uppercased()) }
                         ?? .string("EUR")),
-                    looseSQL(data["category_id"]),
+                    SQLArguments.loose(data["category_id"]),
                     textSQL(data["comment"]),
                 ])
             guard let inserted else { throw UnhandledJSError("Transaction insert did not return a row") }
@@ -927,17 +897,11 @@ enum TransactionsArea {
     /// A truthy string body value, upper-cased; `toUpperCase` raised a TypeError on
     /// anything else, which surfaced as the sanitized 500.
     static func uppercasedText(_ value: WireValue?) throws -> WireValue? {
-        guard let value, truthy(value) else { return value }
+        guard let value, value.isTruthy else { return value }
         guard case .string(let text) = value else {
             throw UnhandledJSError("value.toUpperCase is not a function")
         }
         return .string(text.uppercased())
-    }
-
-    /// `decimalParam`: a number binds as its decimal text, anything else raw.
-    static func decimalText(_ value: WireValue?) throws -> SQLValue {
-        if case .number(let number)? = value { return .text(SQLArguments.wireText(number)) }
-        return try looseSQL(value)
     }
 
     /// `setTransactionTags`: replace the attached tags with the active slugs given.
@@ -962,10 +926,10 @@ enum TransactionsArea {
     /// The updatable columns of TEXT affinity that bind the raw value.
     static let textColumns: Set<String> = ["memo", "currency", "comment"]
 
-    /// `looseSQL` for a column of TEXT affinity: a double binds the text SQLite 3.53 stores for
+    /// `SQLArguments.loose` for a column of TEXT affinity: a double binds the text SQLite 3.53 stores for
     /// it, so the stored text does not depend on the system SQLite version.
     static func textSQL(_ value: WireValue?) throws -> SQLValue {
-        SQLiteRealText.textAffinity(try looseSQL(value))
+        SQLiteRealText.textAffinity(try SQLArguments.loose(value))
     }
 
     /// The columns `sanitizeUpdateFields("transactions", …)` allows.
@@ -1001,11 +965,11 @@ enum TransactionsArea {
         }
         // transaction_date: guardField — falsy clears, then `assertYmd`'s own message.
         if let value = object["transaction_date"] {
-            if !truthy(value) {
+            if !value.isTruthy {
                 issues.append("transaction_date: transaction_date cannot be cleared")
             } else {
                 var dateIssues: [String] = []
-                if truthy(value) { _ = ymd(value, "transaction_date", &dateIssues) }
+                if value.isTruthy { _ = ymd(value, "transaction_date", &dateIssues) }
                 if dateIssues.isEmpty, !isJSString(value) {
                     dateIssues.append("transaction_date: transaction_date must be in YYYY-MM-DD format")
                 }
@@ -1204,7 +1168,7 @@ enum TransactionsArea {
             for (key, value) in sanitized {
                 let column = key == "transaction_date" ? "date" : key  // lint:allow string-literal-compare the column key is a TypeScript literal
                 if key == "amount" {  // lint:allow string-literal-compare the column key is a TypeScript literal
-                    changes.append((column, try decimalText(value)))
+                    changes.append((column, try SQLArguments.looseDecimal(value)))
                 } else if key == "is_active" {  // lint:allow string-literal-compare the column key is a TypeScript literal
                     if let flag = try SQLBooleanInput.read(value) {
                         changes.append((column, .integer(flag ? 1 : 0)))
@@ -1218,7 +1182,7 @@ enum TransactionsArea {
                         changes.append((column, try textSQL(value)))
                     }
                 } else {
-                    changes.append((column, try textColumns.contains(column) ? textSQL(value) : looseSQL(value)))
+                    changes.append((column, try textColumns.contains(column) ? textSQL(value) : SQLArguments.loose(value)))
                 }
             }
             if !changes.isEmpty {

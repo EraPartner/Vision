@@ -1818,15 +1818,7 @@ struct ImportCsvStreamRequest: APIOperation {
 
 /// JavaScript truthiness of a `WireValue`.
 extension WireValue {
-    var isFalsy: Bool {
-        switch self {
-        case .null: return true
-        case .bool(let flag): return !flag
-        case .number(let value): return value == 0 || value.isNaN
-        case .string(let text): return text.isEmpty
-        case .array, .object: return false
-        }
-    }
+    var isFalsy: Bool { !isTruthy }
 
     var isNull: Bool {
         if case .null = self { return true }

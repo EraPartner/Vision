@@ -510,22 +510,7 @@ enum AnalysisMonitorChecks {
 
     /// The JSON text a stored jsonb document carries.
     private static func canonicalJSON(_ value: JSONValue) -> String {
-        toWireValue(value).jsonText
-    }
-
-    private static func toWireValue(_ value: JSONValue) -> WireValue {
-        switch value {
-        case .null: return .null
-        case .bool(let flag): return .bool(flag)
-        case .int(let number): return .number(Double(number))
-        case .double(let number): return .number(number)
-        case .string(let text): return .string(text)
-        case .array(let items): return .array(items.map(toWireValue))
-        case .object(let object):
-            var out = WireObject()
-            for (key, item) in object { out[key] = toWireValue(item) }
-            return .object(out)
-        }
+        WireValue(value).jsonText
     }
 
     /// A plain invariant break, the 500 the production handler answers generically.

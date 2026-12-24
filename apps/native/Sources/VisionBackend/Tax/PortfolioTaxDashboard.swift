@@ -282,7 +282,7 @@ enum PortfolioTaxDashboard {
             let gain = try PrecisionDecimal(amount)
             let isBond = investment["assetClass"] == .string("bond")
             let override = investment["subjectToReynders"]
-            let subject = override == nil || override == .null ? isBond : FormulaSemantics.truthy(override)
+            let subject = override == nil || override == .null ? isBond : override.isTruthy
             if subject {
                 var portion = 1.0
                 if let raw = investment.number("reyndersInterestPortion"), raw >= 0, raw <= 1 { portion = raw }

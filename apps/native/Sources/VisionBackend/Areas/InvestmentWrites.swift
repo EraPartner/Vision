@@ -20,7 +20,7 @@ enum InvestmentWrites {
                 // `const { name, asset_class } = body` over an undefined body.
                 throw UnhandledJSError("Cannot destructure property 'name' of 'body' as it is undefined.")
             }
-            guard isTruthy(fields["name"]), isTruthy(fields["asset_class"]) else {
+            guard fields["name"].isTruthy, fields["asset_class"].isTruthy else {
                 throw BackendHTTPError.validation("name and asset_class are required")
             }
             try validateProviderUrls(fields)
@@ -155,7 +155,7 @@ enum InvestmentWrites {
     static func create(_ session: BackendSession, _ fields: WireObject) throws -> HandlerResult {
         var name = fields["name"] ?? .null
         if case .string(let text) = name { name = .string(TextWhitespace.trim(text)) }
-        guard isTruthy(name) else { throw BackendHTTPError.validation("name is required") }
+        guard name.isTruthy else { throw BackendHTTPError.validation("name is required") }
         let assetClassValue = fields["asset_class"] ?? .null
         guard case .string(let assetClass) = assetClassValue, assetClasses.contains(assetClass) else {
             throw BackendHTTPError.validation("Unsupported asset_class: \(assetClassValue.wireString)")
@@ -167,7 +167,7 @@ enum InvestmentWrites {
 
         /// `value || null`.
         func orNull(_ value: WireValue?) throws -> SQLValue {
-            guard isTruthy(value) else { return .null }
+            guard value.isTruthy else { return .null }
             return try textSQL(value)
         }
         /// `blankOrZeroToNull`, then the plugin's canonical decimal.
@@ -176,7 +176,7 @@ enum InvestmentWrites {
             return try canonicalDecimal(value, precision, scale)
         }
         let maturity: SQLValue
-        if isTruthy(fields["maturity_date"]), case .string(let text)? = fields["maturity_date"] {
+        if fields["maturity_date"].isTruthy, case .string(let text)? = fields["maturity_date"] {
             maturity = .text(try session.time.dateInputText(text))
         } else {
             maturity = try orNull(fields["maturity_date"])
@@ -185,7 +185,7 @@ enum InvestmentWrites {
         let currency = try fields["currency"].map { try textSQL($0) } ?? .text("EUR")
         // `price_provider || "manual"`, bound raw: the CHECK refuses an unknown provider.
         var provider = SQLValue.text("manual")
-        if isTruthy(fields["price_provider"]) { provider = try textSQL(fields["price_provider"]) }
+        if fields["price_provider"].isTruthy { provider = try textSQL(fields["price_provider"]) }
         let columns: [(String, SQLValue)] = [
             ("name", try textSQL(name)),
             ("symbol", try orNull(symbol)),
@@ -260,7 +260,7 @@ enum InvestmentWrites {
         fields["show_in_ticker"] = nil
         if fields.has("symbol") {
             let symbol = normalizeSymbol(fields["symbol"])
-            guard isTruthy(symbol) else { throw BackendHTTPError.validation("symbol is required") }
+            guard symbol.isTruthy else { throw BackendHTTPError.validation("symbol is required") }
             try ensureSymbolIsUnique(session, symbol, excluding: id)
             fields["symbol"] = symbol
         }
@@ -280,13 +280,13 @@ enum InvestmentWrites {
         for (column, value) in fields.entries where updatableColumns.contains(column) {
             if let typmod = decimalColumns[column] {
                 clauses.append("\(column) = vision_numeric(?, \(typmod.0), \(typmod.1))")
-                arguments.append(try PlannedArea.decimalSQL(value))
+                arguments.append(try SQLArguments.looseDecimal(value))
             } else if column == "price_updated_at" {  // lint:allow string-literal-compare the column `investmentSetClause` reads with vision_ts
                 clauses.append("\(column) = vision_ts(?)")
-                arguments.append(try PlannedArea.looseSQL(value))
+                arguments.append(try SQLArguments.loose(value))
             } else {
                 clauses.append("\(column) = ?")
-                arguments.append(try integerColumns.contains(column) ? PlannedArea.looseSQL(value) : textSQL(value))
+                arguments.append(try integerColumns.contains(column) ? SQLArguments.loose(value) : textSQL(value))
             }
         }
         if clauses.isEmpty {
@@ -399,10 +399,10 @@ enum InvestmentWrites {
         }
     }
 
-    /// A raw value bound to a TEXT column: `looseSQL`, except a double binds the text SQLite 3.53
+    /// A raw value bound to a TEXT column: `SQLArguments.loose`, except a double binds the text SQLite 3.53
     /// stores for it, so the stored text does not depend on the system SQLite version.
     static func textSQL(_ value: WireValue?) throws -> SQLValue {
-        SQLiteRealText.textAffinity(try PlannedArea.looseSQL(value))
+        SQLiteRealText.textAffinity(try SQLArguments.loose(value))
     }
 
     /// The write plugin's `canonicalDecimal` for a NUMERIC(p, s) column: a number prints as
@@ -419,18 +419,7 @@ enum InvestmentWrites {
                 try ExactDecimal.parse(SQLArguments.wireText(number))
                     .coerced(precision: precision, scale: scale).description)
         default:
-            return try PlannedArea.looseSQL(value)
-        }
-    }
-
-    /// JavaScript truthiness of a body value; an absent key is `undefined`.
-    static func isTruthy(_ value: WireValue?) -> Bool {
-        switch value {
-        case nil, .null?: return false
-        case .bool(let flag)?: return flag
-        case .number(let number)?: return number != 0 && !number.isNaN
-        case .string(let text)?: return !text.isEmpty
-        case .array?, .object?: return true
+            return try SQLArguments.loose(value)
         }
     }
 

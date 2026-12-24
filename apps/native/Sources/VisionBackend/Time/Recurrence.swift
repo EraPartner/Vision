@@ -104,18 +104,6 @@ enum Recurrence {
     /// `isValidPattern`.
     static func isValidPattern(_ pattern: WireValue?) -> Bool { parseStep(pattern) != nil }
 
-    /// `fastForwardYmd`: a stale day-stepped anchor jumped a whole number of steps before
-    /// `targetYmd`; month steppers and near anchors unchanged.
-    static func fastForward(_ ymd: String, _ pattern: String?, _ targetYmd: String) throws -> String {
-        guard let step = parseStep(.string(pattern ?? "")), step.unit == .day else { return ymd }
-        let deficit = try CalendarDays.difference(from: ymd, to: targetYmd)
-        let stepDays = try exactDays(step.amount)
-        if deficit <= stepDays { return ymd }
-        let hops = deficit / stepDays - 1
-        if hops <= 0 { return ymd }
-        return try CalendarDays.adding(hops * stepDays, to: ymd)
-    }
-
     /// `monthlyOccurrenceFactor`: how many occurrences of the pattern fall in an average
     /// month (30.4375 days), nil for a pattern the grammar does not recognise.
     static func monthlyOccurrenceFactor(_ pattern: String?) throws -> PrecisionDecimal? {

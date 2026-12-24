@@ -185,7 +185,6 @@ public struct PortfolioInvestmentDraft: Equatable, Sendable {
     public var brokerWasChosen = false
     public var isEditing: Bool { investmentId != nil }
     public var isUnitBased: Bool { assetClass.map(PortfolioAssetKinds.unitBased) ?? false }
-    public var isFixedIncome: Bool { assetClass.map(PortfolioAssetKinds.fixedIncome) ?? false }
     /// Typed text for the form field `field` as the web inputs accept it
     /// (`InvestmentFormFields` `maxLength` and the upper-cased ticker).
     public static func input(_ value: String, field: String) -> String {

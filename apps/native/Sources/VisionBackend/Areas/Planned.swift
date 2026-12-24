@@ -1175,50 +1175,10 @@ enum PlannedArea {
 
     // MARK: - POST / (create, port 10b)
 
-    /// The SQL a raw body value binds (`toSqlParam` of `database/sqlite/values.ts` over
-    /// node:sqlite): every JS number binds as a double (nodes's `StatementSync` binds
-    /// `SQLITE_FLOAT` even for integral values; a column's INTEGER/NUMERIC affinity makes
-    /// the storage integer when exact), a boolean binds its 1/0 the same way, and arrays
-    /// and objects bind as their `JSON.stringify` text. NaN raises, as the Typecheck did.
-    static func looseSQL(_ value: WireValue?) throws -> SQLValue {
-        switch value {
-        case nil, .null?:
-            return .null
-        case .bool(let flag)?:
-            return .real(flag ? 1 : 0)
-        case .number(let number)?:
-            if number.isNaN { throw UnhandledJSError("NaN cannot be bound to SQLite") }
-            return .real(number)
-        case .string(let text)?:
-            return .text(text)
-        case .array?, .object?:
-            return .text(value?.jsonText ?? "null")
-        }
-    }
-
-    /// `decimalParam` of the repositories: a number binds as `String(n)`, anything else raw.
-    static func decimalSQL(_ value: WireValue?) throws -> SQLValue {
-        if case .number(let number)? = value { return .text(SQLArguments.wireText(number)) }
-        return try looseSQL(value)
-    }
-
     /// `booleanInput` bound as a parameter: the flag, or a 22P02 that surfaces as a 500.
     static func booleanSQL(_ value: WireValue?) throws -> SQLValue {
         if let flag = try SQLBooleanInput.read(value) { return .integer(flag ? 1 : 0) }
         return .null
-    }
-
-    /// `assertCurrency` for a body value: null and "" clear, anything else must read as a
-    /// 3-letter ISO code (upper-cased, trimmed). The issue message names the field twice,
-    /// as `formatZodIssues` prefixes the path.
-    static func currencyField(_ value: WireValue?, issues: inout [String]) -> String? {
-        guard let value, value != .null, value != .string("") else { return nil }
-        let code = TextWhitespace.trim(value.wireString.uppercased())
-        guard AccountsArea.isCurrencyCode(code) else {
-            issues.append("currency: currency must be a 3-letter ISO code")
-            return nil
-        }
-        return code
     }
 
     /// `categoryField` / numbers: a bound value that must be integer.
@@ -1276,7 +1236,7 @@ enum PlannedArea {
         }
         // currency: absent, null and "" all clear; anything else must read as ISO.
         let issuesBefore = issues.count
-        currencyField(object["currency"], issues: &issues)
+        TransactionsArea.currencyCode(object["currency"], issues: &issues)
             .map { object["currency"] = .string($0) }
         fatal = fatal || issues.count > issuesBefore
         // account_id: z.number().int().positive(). The type and int checks are fatal in
@@ -1308,10 +1268,10 @@ enum PlannedArea {
         // superRefine: zod aborts the whole refinement when a parse-level leaf is
         // fatal (`z.NEVER` of a transform, a type mismatch, `z.never()`); only the
         // account's positive check rides beside it.
-        let isLoan = truthy(object["is_loan"] ?? .null)
+        let isLoan = object["is_loan"].isTruthy
         if !(fatal || accountFatal) {
             if !isLoan {
-                let hasPlannedDate = truthy(object["planned_date"] ?? .null)
+                let hasPlannedDate = object["planned_date"].isTruthy
                 let amount = object["amount"]
                 if !hasPlannedDate || amount == nil || amount == .null {
                     issues.append("Missing required fields: planned_date, amount")
@@ -1324,7 +1284,7 @@ enum PlannedArea {
                         issues.append("amount must be between -1000000000000 and 1000000000000")
                     }
                 }
-            } else if let term = object["loan_term_months"], truthy(term) {
+            } else if let term = object["loan_term_months"], term.isTruthy {
                 let value = term.wireNumber
                 if value < 1 || value > 600 {
                     issues.append("loan_term_months must be between 1 and 600 months")
@@ -1332,19 +1292,19 @@ enum PlannedArea {
             }
             // Only bounds that survive the loan branch's truthy deletion validate; a falsy
             // value is a valid clear, as `assertYmd`'s own `!value` branch reads it.
-            if let end = object["recurrence_end_date"], end != .null, truthy(end),
-                !(isLoan && truthy(end))
+            if let end = object["recurrence_end_date"], end != .null, end.isTruthy,
+                !(isLoan && end.isTruthy)
             {
                 var dateIssues: [String] = []
                 _ = TransactionsArea.ymd(end, "recurrence_end_date", &dateIssues)
                 issues.append(contentsOf: dateIssues)
             }
-            if let max = object["max_occurrences"], max != .null, !(isLoan && truthy(max)),
+            if let max = object["max_occurrences"], max != .null, !(isLoan && max.isTruthy),
                 !isJSInteger(max.wireNumber) || max.wireNumber < 1
             {
                 issues.append("max_occurrences must be a positive integer")
             }
-            if !isLoan, truthy(object["is_recurring"] ?? .null),
+            if !isLoan, object["is_recurring"].isTruthy,
             !Recurrence.isValidPattern(object["recurrence_pattern"])
         {
             issues.append(
@@ -1385,7 +1345,7 @@ enum PlannedArea {
     static func create(_ session: BackendSession, fields input: WireObject) throws -> HandlerResult {
         var data = input
         var schedule: [LoanSchedule.Installment] = []
-        if truthy(data["is_loan"] ?? .null) {
+        if data["is_loan"].isTruthy {
             let generated = try LoanSchedule.generate(.init(
                 loanType: data["loan_type"], loanPrincipal: data["loan_principal"],
                 loanAnnualInterestRate: data["loan_annual_interest_rate"],
@@ -1401,11 +1361,11 @@ enum PlannedArea {
             if let firstDueDate = generated.firstDueDate { data["planned_date"] = .string(firstDueDate) }
             data["is_recurring"] = .bool(true)
             data["recurrence_pattern"] = .string("monthly")
-            for key in ["frequency", "custom_interval_days", "end_date"] where truthy(data[key] ?? .null) {
+            for key in ["frequency", "custom_interval_days", "end_date"] where data[key].isTruthy {
                 data[key] = nil
             }
-            if truthy(data["recurrence_end_date"] ?? .null) { data["recurrence_end_date"] = nil }
-            if truthy(data["max_occurrences"] ?? .null) { data["max_occurrences"] = nil }
+            if data["recurrence_end_date"].isTruthy { data["recurrence_end_date"] = nil }
+            if data["max_occurrences"].isTruthy { data["max_occurrences"] = nil }
             schedule = generated.schedule
         } else {
             try checkLimits(amount: data["amount"], pattern: data["recurrence_pattern"])
@@ -1413,13 +1373,13 @@ enum PlannedArea {
 
         // `plannedTransactionService.create`'s normalizations, mirrored field by field.
         let memo: WireValue
-        if let raw = data["memo"], truthy(raw), case .string(let text) = raw {
+        if let raw = data["memo"], raw.isTruthy, case .string(let text) = raw {
             memo = .string(text.uppercased())
         } else {
             memo = .null
         }
         let currency: WireValue
-        if let code = data["currency"], truthy(code), case .string(let text) = code {
+        if let code = data["currency"], code.isTruthy, case .string(let text) = code {
             currency = .string(text.uppercased())
         } else {
             currency = .string("EUR")
@@ -1431,14 +1391,14 @@ enum PlannedArea {
         }
         // `x || null` — a falsy value clears.
         func orNull(_ value: WireValue?) -> WireValue? {
-            (value.map(truthy) ?? false) ? value : .null
+            value.isTruthy ? value : .null
         }
-        let isLoan = truthy(data["is_loan"] ?? .null)
+        let isLoan = data["is_loan"].isTruthy
         let recurrencePattern: WireValue = isLoan
             ? .string("monthly")
             : (orNull(data["recurrence_pattern"]) ?? .null)
         // `x || false`: a truthy value stays as written for `booleanInput` to read.
-        let isRecurringFlag: WireValue = truthy(data["is_recurring"] ?? .null)
+        let isRecurringFlag: WireValue = data["is_recurring"].isTruthy
             ? (data["is_recurring"] ?? .bool(true)) : .bool(false)
         let isLoanFlag: WireValue = isLoan ? (data["is_loan"] ?? .bool(true)) : .bool(false)
 
@@ -1447,7 +1407,7 @@ enum PlannedArea {
             let account = data["account_id"]
             if let account, account != .null {
                 let active = try session.row(
-                    "SELECT id FROM accounts WHERE id = ? AND is_active = 1", [try looseSQL(account)])
+                    "SELECT id FROM accounts WHERE id = ? AND is_active = 1", [try SQLArguments.loose(account)])
                 if active == nil {
                     throw BackendHTTPError.validation("account_id must reference an active account")
                 }
@@ -1471,29 +1431,29 @@ enum PlannedArea {
                  ) RETURNING id
                 """,
                 try [
-                    looseSQL(data["planned_date"]),
-                    looseSQL(account),
-                    looseSQL(data["recipient_id"]),
-                    decimalSQL(data["amount"]),
+                    SQLArguments.loose(data["planned_date"]),
+                    SQLArguments.loose(account),
+                    SQLArguments.loose(data["recipient_id"]),
+                    SQLArguments.looseDecimal(data["amount"]),
                     textSQL(memo),
                     textSQL(currency),
-                    looseSQL(data["category_id"]),
+                    SQLArguments.loose(data["category_id"]),
                     textSQL(data["comment"]),
-                    textSQL(truthy(data["url"] ?? .null) ? data["url"] : .null),
+                    textSQL(data["url"].isTruthy ? data["url"] : .null),
                     booleanSQL(isRecurringFlag),
                     textSQL(recurrencePattern),
-                    looseSQL(orNull(data["recurrence_end_date"])),
-                    looseSQL(coerced(data["max_occurrences"])),
-                    looseSQL(coerced(data["reminder_days_before"])),
+                    SQLArguments.loose(orNull(data["recurrence_end_date"])),
+                    SQLArguments.loose(coerced(data["max_occurrences"])),
+                    SQLArguments.loose(coerced(data["reminder_days_before"])),
                     booleanSQL(isLoanFlag),
                     textSQL(orNull(data["loan_type"])),
-                    decimalSQL(coerced(data["loan_principal"])),
-                    decimalSQL(coerced(data["loan_annual_interest_rate"])),
-                    looseSQL(coerced(data["loan_term_months"])),
-                    looseSQL(orNull(data["loan_start_date"])),
-                    looseSQL(coerced(data["loan_payment_day"])),
-                    decimalSQL(coerced(data["loan_regular_payment_amount"])),
-                    looseSQL(orNull(data["loan_first_payment_date"])),
+                    SQLArguments.looseDecimal(coerced(data["loan_principal"])),
+                    SQLArguments.looseDecimal(coerced(data["loan_annual_interest_rate"])),
+                    SQLArguments.loose(coerced(data["loan_term_months"])),
+                    SQLArguments.loose(orNull(data["loan_start_date"])),
+                    SQLArguments.loose(coerced(data["loan_payment_day"])),
+                    SQLArguments.looseDecimal(coerced(data["loan_regular_payment_amount"])),
+                    SQLArguments.loose(orNull(data["loan_first_payment_date"])),
                 ])
             guard let row = inserted else { throw UnhandledJSError("planned transaction INSERT returned no row") }
             let id = try row.integerId("id")
@@ -1578,7 +1538,7 @@ enum PlannedArea {
                     try ExactDecimal.parse(SQLArguments.wireText(number))
                         .coerced(precision: precision, scale: scale).description)
             default:
-                return try looseSQL(value)
+                return try SQLArguments.loose(value)
             }
         }
         if ["amount", "loan_principal", "loan_regular_payment_amount"].contains(column) {
@@ -1596,16 +1556,16 @@ enum PlannedArea {
             if let text = value.stringValue { return .text(try time.dateInputText(text)) }
             return try textSQL(value)
         }
-        return try textColumns.contains(column) ? textSQL(value) : looseSQL(value)
+        return try textColumns.contains(column) ? textSQL(value) : SQLArguments.loose(value)
     }
 
     /// The updatable columns of TEXT affinity that bind the raw value.
     static let textColumns: Set<String> = ["memo", "currency", "comment", "url", "recurrence_pattern", "loan_type"]
 
-    /// `looseSQL` for a column of TEXT affinity: a double binds the text SQLite 3.53 stores for
+    /// `SQLArguments.loose` for a column of TEXT affinity: a double binds the text SQLite 3.53 stores for
     /// it, so the stored text does not depend on the system SQLite version.
     static func textSQL(_ value: WireValue?) throws -> SQLValue {
-        SQLiteRealText.textAffinity(try looseSQL(value))
+        SQLiteRealText.textAffinity(try SQLArguments.loose(value))
     }
 
     /// The typed create body as the normalized fields the writer reads (ADR-276): the same
@@ -1721,7 +1681,7 @@ enum PlannedArea {
                 object["reminder_days_before"] = .number(number)
             }
         }
-        if let end = object["recurrence_end_date"], end != .null, truthy(end) {
+        if let end = object["recurrence_end_date"], end != .null, end.isTruthy {
             var dateIssues: [String] = []
             _ = TransactionsArea.ymd(end, "recurrence_end_date", &dateIssues)
             issues.append(contentsOf: dateIssues.map { "recurrence_end_date: \($0)" })
@@ -1735,7 +1695,7 @@ enum PlannedArea {
             if currency == .null || currency == .string("") {
                 issues.append("currency: currency cannot be cleared")
             } else {
-                if let code = currencyField(currency, issues: &issues) {
+                if let code = TransactionsArea.currencyCode(currency, issues: &issues) {
                     object["currency"] = .string(code)
                 }
             }
@@ -1767,7 +1727,7 @@ enum PlannedArea {
                 issues.append("amount: amount must be a non-zero finite number within range")
             }
         }
-        if let pattern = object["recurrence_pattern"], truthy(pattern),
+        if let pattern = object["recurrence_pattern"], pattern.isTruthy,
             !Recurrence.isValidPattern(pattern)
         {
             issues.append("recurrence_pattern: Invalid recurrence_pattern: \(AccountsArea.looseText(pattern))")
@@ -1807,8 +1767,8 @@ enum PlannedArea {
         }
 
         // `resolveRecipientIdFromName`: the recipient name resolves or the update fails.
-        if let name = fields["recipient_name"], truthy(name),
-            !(fields["recipient_id"].map(truthy) ?? false)
+        if let name = fields["recipient_name"], name.isTruthy,
+            !fields["recipient_id"].isTruthy
         {
             guard case .string(let text) = name else { throw UnhandledJSError("recipient_name is not a string") }
             let normalized = RecipientText.normalizeForMatching(text)
@@ -1820,8 +1780,8 @@ enum PlannedArea {
         fields["recipient_name"] = nil
 
         // `resolveCategoryIdFromName` of `categoryService`.
-        if let name = fields["category_name"], truthy(name),
-            !(fields["category_id"].map(truthy) ?? false)
+        if let name = fields["category_name"], name.isTruthy,
+            !fields["category_id"].isTruthy
         {
             let normalized = TextWhitespace.trim(AccountsArea.looseText(name).uppercased())
             let byPath = try session.rows(
@@ -1865,7 +1825,7 @@ enum PlannedArea {
         ]
         let loanFieldsChanged = loanKeys.contains { fields[$0] != nil }
         let resultingIsLoan: Bool
-        if let flag = fields["is_loan"] { resultingIsLoan = truthy(flag) } else { resultingIsLoan = existing.isLoan }
+        if let flag = fields["is_loan"] { resultingIsLoan = flag.isTruthy } else { resultingIsLoan = existing.isLoan }
         var generatedSchedule: [LoanSchedule.Installment]?
         if resultingIsLoan && (loanFieldsChanged || fields["is_loan"] == .bool(true)) {
             // `??` reads null as absent here, as JavaScript's nullish coalescing does.
@@ -1952,7 +1912,7 @@ enum PlannedArea {
         if fields["is_recurring"] != nil || fields["recurrence_pattern"] != nil {
             let resultingRecurring: Bool
             if fields["is_recurring"] != nil {
-                resultingRecurring = truthy(fields["is_recurring"] ?? .null)
+                resultingRecurring = fields["is_recurring"].isTruthy
             } else {
                 resultingRecurring = existing.isRecurring
             }
@@ -1986,7 +1946,7 @@ enum PlannedArea {
                 let account = sanitized[index].1
                 if account != .null {
                     let active = try session.row(
-                        "SELECT id FROM accounts WHERE id = ? AND is_active = 1", [try looseSQL(account)])
+                        "SELECT id FROM accounts WHERE id = ? AND is_active = 1", [try SQLArguments.loose(account)])
                     if active == nil {
                         throw BackendHTTPError.validation("account_id must reference an active account")
                     }
@@ -2147,14 +2107,14 @@ enum PlannedArea {
                 "Invalid input: expected object, received \((body ?? .null).validationTypeName)")
         }
         let id = fields["executed_transaction_id"]
-        guard let id, PlannedArea.truthy(id) else {
+        guard let id, id.isTruthy else {
             throw BackendHTTPError.validation("Missing required field: executed_transaction_id")
         }
         guard let valid = RequestID.valid(id) else {
             throw BackendHTTPError.validation("executed_transaction_id must be a positive integer")
         }
         var executionDate: String?
-        if let date = fields["execution_date"], truthy(date) {
+        if let date = fields["execution_date"], date.isTruthy {
             var issues: [String] = []
             executionDate = TransactionsArea.ymd(date, "execution_date", &issues)
             if let issue = issues.first { throw BackendHTTPError.validation(issue) }
@@ -2166,17 +2126,6 @@ enum PlannedArea {
         }
         return ExecuteBody(
             executedTransactionId: TransactionID(rawValue: Int(valid)), executionDate: executionDate)
-    }
-
-    /// JavaScript truthiness of a body value.
-    static func truthy(_ value: WireValue) -> Bool {
-        switch value {
-        case .null: return false
-        case .bool(let bool): return bool
-        case .number(let number): return number != 0 && !number.isNaN
-        case .string(let text): return !text.isEmpty
-        default: return true
-        }
     }
 
     /// `plannedTransactionRepository.getById` + `hydratePlannedRow`.

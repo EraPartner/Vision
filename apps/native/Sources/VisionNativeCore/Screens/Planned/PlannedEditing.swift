@@ -303,18 +303,12 @@ public struct PlannedTrackRequest: APIOperation {
 // MARK: Recurring patterns
 
 /// `direction` of a detected pattern: `income` or `expense`; another value is kept as sent.
-public enum PlannedPatternDirection: Codable, Hashable, Sendable, RawRepresentable {
+public enum PlannedPatternDirection: OpenStringEnum, Sendable {
     case income
     case expense
     case unknown(String)
 
-    public init(rawValue: String) {
-        switch rawValue {
-        case "income": self = .income  // lint:allow string-literal-compare wire value decoding
-        case "expense": self = .expense  // lint:allow string-literal-compare wire value decoding
-        default: self = .unknown(rawValue)
-        }
-    }
+    public static let allKnownCases: [Self] = [.income, .expense]
 
     public var rawValue: String {
         switch self {
@@ -323,30 +317,15 @@ public enum PlannedPatternDirection: Codable, Hashable, Sendable, RawRepresentab
         case .unknown(let value): return value
         }
     }
-
-    public init(from decoder: any Decoder) throws {
-        self.init(rawValue: try decoder.singleValueContainer().decode(String.self))
-    }
-
-    public func encode(to encoder: any Encoder) throws {
-        var container = encoder.singleValueContainer()
-        try container.encode(rawValue)
-    }
 }
 
 /// `direction` of an amount change: `increased` or `decreased`; another value is kept as sent.
-public enum PlannedChangeDirection: Codable, Hashable, Sendable, RawRepresentable {
+public enum PlannedChangeDirection: OpenStringEnum, Sendable {
     case increased
     case decreased
     case unknown(String)
 
-    public init(rawValue: String) {
-        switch rawValue {
-        case "increased": self = .increased  // lint:allow string-literal-compare wire value decoding
-        case "decreased": self = .decreased  // lint:allow string-literal-compare wire value decoding
-        default: self = .unknown(rawValue)
-        }
-    }
+    public static let allKnownCases: [Self] = [.increased, .decreased]
 
     public var rawValue: String {
         switch self {
@@ -354,15 +333,6 @@ public enum PlannedChangeDirection: Codable, Hashable, Sendable, RawRepresentabl
         case .decreased: return "decreased"
         case .unknown(let value): return value
         }
-    }
-
-    public init(from decoder: any Decoder) throws {
-        self.init(rawValue: try decoder.singleValueContainer().decode(String.self))
-    }
-
-    public func encode(to encoder: any Encoder) throws {
-        var container = encoder.singleValueContainer()
-        try container.encode(rawValue)
     }
 }
 

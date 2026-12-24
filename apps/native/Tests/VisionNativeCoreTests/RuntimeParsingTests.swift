@@ -48,7 +48,6 @@ import Testing
         for key in RuntimeConstants.applicationEnvironmentKeys where key != "FRED_API_KEY" {
             #expect(exported[key] == .some(nil), Comment(rawValue: key))
         }
-        #expect(ChildEnvironment.withoutRetired(["OPENAI_API_KEY": "x", "A": "b"]) == ["A": "b"])
     }
 }
 
@@ -119,26 +118,6 @@ import Testing
         #expect(try MigrationLedger.packagedVersion(migrationsDirectory: directory, fileSystem: fileSystem) == 3)
     }
 
-    @Test func theBackendsStartupErrorIsReadFromItsLog() {
-        let log = [
-            #"2026-10-19T18:45:41.511Z [ERROR] Failed to start application {"error":"old"}"#,
-            #"2026-10-19T18:45:42.511Z [INFO] migration failed {"migration":"0001_baseline"}"#,
-            #"2026-10-19T18:45:42.512Z [ERROR] Failed to start application {"error":"new"}"#,
-            "",
-        ].joined(separator: "\n")
-        #expect(BackendLog.lastStartupError(log) == "new")
-        #expect(BackendLog.lastStartupFailure(log) == BackendStartupFailure(message: "new"))
-        #expect(BackendLog.lastStartupError("2026-10-19T09:21:00.000Z [INFO] ready\n") == nil)
-        #expect(BackendLog.lastStartupError("[ERROR] Failed to start application {broken") == nil)
-        #expect(
-            BackendLog.lastStartupFailure(
-                #"[ERROR] Failed to start application {"error":"disk full","code":"PRE_MIGRATION_BACKUP_FAILED"}"#)
-                == BackendStartupFailure(message: "disk full", code: BackendStartupFailure.preMigrationBackupFailedCode))
-        #expect(
-            BackendLog.lastStartupFailure(#"[ERROR] Failed to start application {"error":"x","code":""}"#)
-                == BackendStartupFailure(message: "x"))
-    }
-
     @Test func switchRecoveryClassifiesEveryInterruptionPoint() {
         #expect(DatabaseSwitchState.classify(liveExists: true, previousExists: false) == .beforeRenames)
         #expect(DatabaseSwitchState.classify(liveExists: false, previousExists: true) == .betweenRenames)
@@ -149,27 +128,6 @@ import Testing
 
 @Suite struct HealthAndSettingsTests {
     private func json(_ text: String) -> JSONValue { try! JSONValue.parse(Data(text.utf8)) }
-
-    @Test func detailedReadinessRequiresTheDatabaseConnection() {
-        #expect(HealthReadiness.isDetailedReady(json(#"{"database":{"connected":true}}"#)))
-        #expect(!HealthReadiness.isDetailedReady(json(#"{"database":{"connected":false}}"#)))
-        #expect(!HealthReadiness.isDetailedReady(json(#"{"database":{"connected":"true"}}"#)))
-        #expect(!HealthReadiness.isDetailedReady(json("{}")))
-        #expect(!HealthReadiness.isDetailedReady(nil))
-    }
-
-    @Test func navigationReadinessFollowsPingReady() {
-        func ready(_ status: Int, _ body: String) -> Bool? {
-            HealthReadiness.navigationReadiness(status: status, body: Data(body.utf8))
-        }
-        #expect(ready(404, "") == true)
-        #expect(ready(503, "{}") == nil)
-        #expect(ready(200, "not json") == true)
-        #expect(ready(200, "null") == true)
-        #expect(ready(200, #"{"status":"ready"}"#) == true)
-        #expect(ready(200, #"{"status":"warming","caches":{"materializedViews":true}}"#) == true)
-        #expect(ready(200, #"{"status":"warming","caches":{"materializedViews":false}}"#) == false)
-    }
 
     @Test func persistedAppPortUsesJavaScriptNumberSemantics() {
         func port(_ text: String) -> Int? { AppSettings.persistedAppPort(json(text).objectValue ?? [:]) }
@@ -192,17 +150,6 @@ import Testing
         random.ports = [41_000]
         #expect(await AppSettings.pickRandomFreePort(ports: ports, random: random) == RuntimeConstants.defaultAppPort)
         #expect(ports.probed.count == 2 + RuntimeConstants.randomAppPortAttempts)
-    }
-
-    @Test func keepServicesPrefersTheDatabaseSetting() {
-        #expect(
-            AppSettings.keepServicesFromSettingsResponse(
-                json(#"{"ok":true,"data":{"key":"services_settings","value":{"keepServicesOnQuit":true}}}"#)) == true)
-        #expect(
-            AppSettings.keepServicesFromSettingsResponse(json(#"{"ok":true,"data":{"value":{}}}"#)) == false)
-        #expect(AppSettings.keepServicesFromSettingsResponse(json(#"{"ok":true,"data":{"value":"x"}}"#)) == nil)
-        #expect(AppSettings.keepServicesFromSettings(["keepServicesOnQuit": .bool(true)]))
-        #expect(!AppSettings.keepServicesFromSettings(["keepServicesOnQuit": .string("true")]))
     }
 
     @Test func diagnosticsDropColourCodes() {

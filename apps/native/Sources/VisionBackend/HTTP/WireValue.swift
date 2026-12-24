@@ -592,6 +592,24 @@ enum NumberText {
 }
 
 extension WireValue {
+    /// JavaScript truthiness, `Boolean(value)`.
+    var isTruthy: Bool {
+        switch self {
+        case .null: return false
+        case .bool(let flag): return flag
+        case .number(let number): return !(number == 0 || number.isNaN)
+        case .string(let text): return !text.isEmpty
+        case .array, .object: return true
+        }
+    }
+}
+
+extension WireValue? {
+    /// JavaScript truthiness; `nil` is `undefined`.
+    var isTruthy: Bool { self?.isTruthy ?? false }
+}
+
+extension WireValue {
     /// A wire `JSONValue` as the JS-compatibility codecs hold it — the direct crossing for
     /// typed seams that hand a dynamic value to a codec, with no JSON text round-trip
     /// (ADR-276). Key order is the dictionary's, which no request parser reads; the byte

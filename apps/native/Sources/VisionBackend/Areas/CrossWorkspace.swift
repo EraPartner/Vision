@@ -383,25 +383,13 @@ enum CrossWorkspaceArea {
 
     /// `resolveRebalanceTargetWeights`: an explicit object target wins over `model`; a
     /// truthy non-object `targetWeights` falls through to `model`.
-    /// JavaScript truthiness of a value.
-    static func truthy(_ value: WireValue?) -> Bool {
-        guard let value else { return false }
-        switch value {
-        case .null, .object: return true
-        case .bool(let flag): return flag
-        case .number(let number): return number != 0 && !number.isNaN
-        case .string(let text): return !text.isEmpty
-        case .array: return true
-        }
-    }
-
     static func resolveTargetWeights(_ body: WireObject) throws -> [(String, Double)] {
         // `typeof [] === "object"`: an array target is the explicit target and fails its
         // record schema in Bun, instead of falling through to `model` (Astra audit-102 #49).
         if case .array? = body["targetWeights"] {
             throw BackendHTTPError.validation("Invalid input: expected record, received array")
         }
-        if let rawTarget = body["targetWeights"], truthy(rawTarget), case .object(let object) = rawTarget {
+        if case .object(let object)? = body["targetWeights"] {
             var messages: [String] = []
             var weights = WireObject()
             for (sleeve, weight) in object.entries {
@@ -421,7 +409,7 @@ enum CrossWorkspaceArea {
                 AllocationAnalytics.foldTargetSleeves(
                     weights.entries.map { ($0.0, $0.1.wireNumber) }))
         }
-        if let model = body["model"], truthy(model) {
+        if let model = body["model"], model == .null || model.isTruthy {
             let name = stringifyCell(model)
             if let weights = AllocationAnalytics.modelWeights(name) {
                 return AllocationAnalytics.normalizeWeights(

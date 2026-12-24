@@ -164,39 +164,6 @@ public actor SettingsWriter {
     }
 }
 
-/// `services:load-settings` and `services:save-settings`: the database is the source of
-/// truth and `settings.json` keeps a mirror for the quit path, which may run after the
-/// backend stopped answering.
-public enum ServicesSettings {
-    public static let key = SettingKey.servicesSettings
-
-    /// The stored value when the database answered with an object, else the mirror.
-    public static func load(
-        baseURL: URL?, transport: any SettingsTransport, writer: SettingsWriter,
-        mirror: @Sendable (Bool) async -> Void, fallback: @Sendable () async -> Bool
-    ) async -> Bool {
-        if let baseURL, let response = try? await transport.get(SettingsWriter.url(baseURL: baseURL, key: key)) {
-            let body = SettingsResponse(body: try? JSONValue.parse(response.body))
-            if body.ok { await writer.loaded(key, data: body.data) }
-            if let stored = body.stored, stored.objectValue != nil || stored.arrayValue != nil {
-                let keep = stored["keepServicesOnQuit"] == .bool(true)
-                await mirror(keep)
-                return keep
-            }
-        }
-        return await fallback()
-    }
-
-    public static func save(
-        keepServicesOnQuit: Bool, baseURL: URL?, writer: SettingsWriter, mirror: @Sendable (Bool) async throws -> Void
-    ) async throws {
-        guard let baseURL else { throw SettingsWriteError("The Vision backend is not running.") }
-        _ = try await writer.save(
-            key, value: .object(["keepServicesOnQuit": .bool(keepServicesOnQuit)]), baseURL: baseURL)
-        try await mirror(keepServicesOnQuit)
-    }
-}
-
 /// `{ backupDir, backupOnQuit }`, the value of `backup:load-settings` and
 /// `backup:save-settings`.
 public struct BackupSettingsValue: Equatable, Sendable {

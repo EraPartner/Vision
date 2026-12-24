@@ -1,15 +1,12 @@
 import Foundation
 
 /// `SavedAnalysis.refreshMode`. The decoder of a saved analysis rejects `.unknown`, as it always rejected other values.
-public enum AnalysisRefreshMode: Codable, Hashable, Sendable, CaseIterable, RawRepresentable {
+public enum AnalysisRefreshMode: OpenStringEnum, Sendable {
     case live
     case frozen
     case unknown(String)
 
-    public static var allCases: [AnalysisRefreshMode] { [.live, .frozen] }
-
-    private static let known: [String: Self] = ["live": .live, "frozen": .frozen]
-    public init(rawValue: String) { self = Self.known[rawValue] ?? .unknown(rawValue) }
+    public static let allKnownCases: [Self] = [.live, .frozen]
 
     public var rawValue: String {
         switch self {
@@ -18,19 +15,10 @@ public enum AnalysisRefreshMode: Codable, Hashable, Sendable, CaseIterable, RawR
         case .unknown(let value): return value
         }
     }
-
-    public init(from decoder: any Decoder) throws {
-        self.init(rawValue: try decoder.singleValueContainer().decode(String.self))
-    }
-
-    public func encode(to encoder: any Encoder) throws {
-        var container = encoder.singleValueContainer()
-        try container.encode(rawValue)
-    }
 }
 
 /// `SavedAnalysis.refreshStatus`. The decoder of a saved analysis rejects `.unknown`, as it always rejected other values.
-public enum AnalysisRefreshStatus: Codable, Hashable, Sendable, CaseIterable, RawRepresentable {
+public enum AnalysisRefreshStatus: OpenStringEnum, Sendable {
     case neverRun
     case running
     case succeeded
@@ -38,10 +26,7 @@ public enum AnalysisRefreshStatus: Codable, Hashable, Sendable, CaseIterable, Ra
     case cancelled
     case unknown(String)
 
-    public static var allCases: [AnalysisRefreshStatus] { [.neverRun, .running, .succeeded, .failed, .cancelled] }
-
-    private static let known: [String: Self] = ["never-run": .neverRun, "running": .running, "succeeded": .succeeded, "failed": .failed, "cancelled": .cancelled]
-    public init(rawValue: String) { self = Self.known[rawValue] ?? .unknown(rawValue) }
+    public static let allKnownCases: [Self] = [.neverRun, .running, .succeeded, .failed, .cancelled]
 
     public var rawValue: String {
         switch self {
@@ -52,14 +37,5 @@ public enum AnalysisRefreshStatus: Codable, Hashable, Sendable, CaseIterable, Ra
         case .cancelled: return "cancelled"
         case .unknown(let value): return value
         }
-    }
-
-    public init(from decoder: any Decoder) throws {
-        self.init(rawValue: try decoder.singleValueContainer().decode(String.self))
-    }
-
-    public func encode(to encoder: any Encoder) throws {
-        var container = encoder.singleValueContainer()
-        try container.encode(rawValue)
     }
 }

@@ -298,13 +298,9 @@ struct NativeSettingsBackupTests {
     @Test func aboutUsesSourceIdentityLinksAndRestartReloadSurvivesClosingSettings() async throws {
         let host = BackupDesktopFixture()
         let model = NativeSettingsAboutModel(service: host, version: "synthetic.1", reloadDelay: .milliseconds(1))
-        var urls: [URL] = []
-        model.onOpenExternal = { urls.append($0) }
-        model.openSource()
-        model.openDocumentation()
         #expect(model.appName == "Vision" && model.license == "AGPL-3.0-only")
         #expect(
-            urls.map(\.absoluteString) == [
+            [NativeSettingsAboutModel.repositoryURL, NativeSettingsAboutModel.documentationURL].map(\.absoluteString) == [
                 "https://github.com/EraPartner/Vision", "https://github.com/EraPartner/Vision/tree/main/docs",
             ])
         var restartCalls = 0

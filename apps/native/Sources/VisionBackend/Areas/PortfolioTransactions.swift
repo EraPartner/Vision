@@ -350,14 +350,6 @@ extension PortfolioTransactionsArea {
 
     /// Decimal helpers on the money shift the rules engine uses.
     static func decimal(_ value: Double) -> PrecisionDecimal { (try? PrecisionDecimal(value)) ?? .zero }
-    static func decimalText(_ value: WireValue?) -> PrecisionDecimal {
-        guard let value, value != .null else { return .zero }
-        switch value {
-        case .number(let number): return decimal(number)
-        case .string(let text): return (try? PrecisionDecimal(text)) ?? .zero
-        default: return .zero
-        }
-    }
 
     /// `roundMoney(value, places)`: half-even at `places`, back to a double.
     static func roundMoney(_ value: Double, _ places: Int) -> Double {

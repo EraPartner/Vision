@@ -30,11 +30,6 @@ public final class TaxActionsModel {
         self.now = now
     }
 
-    /// The screen showed the compute failure.
-    public func clearComputeFailure() {
-        computeFailure = nil
-    }
-
     @discardableResult
     public func perform(_ action: TaxYearAction, source explicitSource: OpenAPI.BelgianTaxOverview? = nil) async -> Bool
     {

@@ -902,11 +902,6 @@ public final class TransactionsModel {
         select(id)
     }
 
-    /// The view moved focus where `focusRequest` asked.
-    public func focusRestored() {
-        focusRequest = nil
-    }
-
     /// A row that left the loaded list closes the inspector; one that arrived later (a
     /// deep link answered by the screen) opens it.
     private func reconcileSelection() {
