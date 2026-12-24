@@ -54,24 +54,30 @@ enum ForecastCalendar {
     /// through `end` (or the last observed), with net 0 where nothing was recorded.
     static func densify(_ history: [DailyNet], through end: String? = nil) throws -> [DailyNet] {
         if history.isEmpty { return history }
-        var byDate: [String: Double] = [:]
-        for row in history { byDate[row.date, default: 0] += row.net.isNaN ? 0 : row.net }
-        let sorted = byDate.keys.sorted { $0.utf16.lexicographicallyPrecedes($1.utf16) }
-        guard let start = sorted.first, let last = sorted.last else { return history }
-        let precedes = { (a: String, b: String) in a.utf16.lexicographicallyPrecedes(b.utf16) }
-        let endText: String
-        if let end, !end.isEmpty, !precedes(end, start) { endText = end } else { endText = last }
-        let startDay = try CalendarDays.epochDay(start)
-        let endDay = try CalendarDays.epochDay(endText)
-        var out: [DailyNet] = []
-        if endDay >= startDay {
-            out.reserveCapacity(endDay - startDay + 1)
-            for day in startDay...endDay {
-                let iso = try CalendarDays.isoPrefix(dayNumber: day)
-                out.append(DailyNet(date: iso, net: byDate[iso] ?? 0))
-            }
+        let days = try history.map { try CalendarDays.epochDay($0.date) }
+        guard let first = days.min(), let last = days.max() else { return history }
+        var through = last
+        if let end, !end.isEmpty {
+            let endDay = try CalendarDays.epochDay(end)
+            if endDay >= first { through = endDay }
         }
-        return out
+        // A history that is dense already is its own answer: the backtest hands these over.
+        let isDense = through == last && last - first + 1 == days.count
+        if isDense, zip(days, first...).allSatisfy(==), !history.contains(where: { $0.net.isNaN }) { return history }
+
+        var nets = [Double](repeating: 0, count: through - first + 1)
+        for (day, row) in zip(days, history) where day <= through && !row.net.isNaN { nets[day - first] += row.net }
+        return try nets.enumerated().map { offset, net in
+            DailyNet(date: try CalendarDays.isoPrefix(dayNumber: first + offset), net: net)
+        }
+    }
+
+    /// The places `quantile` reads for the percentiles in `count` sorted values, ascending.
+    static func quantileRanks(_ percentiles: [Double], count: Int) -> [Int] {
+        Set(percentiles.flatMap { percentile in
+            let index = (percentile / 100) * Double(count - 1)
+            return [index.rounded(.down), index.rounded(.up)].filter { $0 >= 0 && $0 < Double(count) }.map { Int($0) }
+        }).sorted()
     }
 
     /// `quantile(sortedAsc, percentile)` for a percentile in 0...100.

@@ -948,8 +948,11 @@ The first aggregation route runs in-process (`Areas/Aggregations.swift`, opening
 `repositories/infoRepositoryBanks.ts` — the current balance per non-liability, in-net-worth bank
 account with ledger activity (holdings-only wallets and crypto exchanges excluded), read from the
 same anchor+delta laterals as the accounts hub (`AccountBalanceSQL.balancePartitionsJoin`), plus
-the daily balance history of the last 12 months (`balanceSeriesCtes`: the opening synthetic row,
-the stamp-group window pass, the day-end balances and the forward-filled spans). Each currency
+the daily balance history of the last 12 months (`LedgerBalances.daily`: one pass over the active
+rows in the bank's order, a stamped row setting the balance and every other row adding to it, with
+each day's last balance held until the next change). The net-worth history and the running balance
+of the transaction list walk the ledger the same way, in place of the SQL window functions of the
+TypeScript services: a sum over a window parses and rescales every value once per row. Each currency
 partition converts at the rate of the day it represents — the headline at today — through the
 stored history with a latest-rate fallback; a partition without a stored rate is left out of the
 balances and the history and counted in `unconverted_count`. The drift is the statement reading
@@ -1758,9 +1761,10 @@ invested/value/sleeve accumulators with the FX-neutral cost-weighted series, the
 fixed-income accrual, real-estate appreciation and `current_price` fallback, the inflation
 compounding, the spike sanitisation (`sanitizeIsolatedValueSpikes` over the extra fields,
 the sum fields and the parallel totals) and the post pass of `gain_loss`/`return_pct`/
-`inflation_adjusted_value` — plus `computeAndStoreSnapshots`' atomic replace: the delete and
-the 500-row batched upserts in one transaction, `vision_numeric` doing the write plugin's
-decimal canonicalisation. On the TypeScript side `computeDailySnapshots` takes a
+`inflation_adjusted_value` — plus `computeAndStoreSnapshots`, which in one transaction
+upserts, 500 rows at a time, only the days whose stored values differ and deletes the rows outside
+the computed days. A run that changes nothing writes nothing, so it does not drop the response
+caches (ADR-273). On the TypeScript side `computeDailySnapshots` takes a
 `SnapshotRunDeps` client, `computeAndStoreSnapshots` optional client/executor deps, and
 `getRowsForPortfolioMath` an optional client — the defaults are the production
 collaborators, so Bun's boot behaviour is unchanged. The `snapshots` plan corpus (16 scenarios
@@ -2005,7 +2009,8 @@ as absent there, where the TypeScript reads the inherited function.
 
 `VisionNativeCore/Numeric/` holds the number types the backend and the screens share, at `package`
 access: 30-digit half-even decimal arithmetic (`PrecisionDecimal`, with powers, square roots and radix
-parsing, over `ExactInteger`), JavaScript number text (`JavaScriptNumberText`, which
+parsing, over `ExactInteger`, which holds up to 37 digits in one 128-bit integer and longer values in
+limbs), JavaScript number text (`JavaScriptNumberText`, which
 `SQLArguments.wireText` forwards to) and the loan installment calculator (`LoanRepaymentSchedule`).
 The backend's `Areas/LoanSchedule.swift` validates the request and writes the answer around that
 calculator; the planned-payment form calls it directly to preview an unsaved schedule.

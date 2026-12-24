@@ -38,7 +38,8 @@ struct TransactionRow: Sendable {
     let updatedAt: Instant?
     let recipientName: String?
     let categoryName: String?
-    let runningBalance: String?
+    /// The balance after this row over the listed rows; nil when the list did not ask for it.
+    var runningBalance: String?
     var tags: [Tag] = []
     /// `amount_eur` after `convertRowsToEur`; nil when the list did not normalize.
     var amountEur: Double?
@@ -78,11 +79,6 @@ struct TransactionRow: Sendable {
         updatedAt = try optionalInstant("updated_at")
         recipientName = try row.optionalText("recipient_name")
         categoryName = try row.optionalText("category_name")
-        if has("running_balance") {
-            runningBalance = try row.optionalText("running_balance")
-        } else {
-            runningBalance = nil
-        }
     }
 
     /// `toNumber(toDecimal(text))`.
@@ -393,85 +389,41 @@ enum TransactionsArea {
         return "\(column) \(direction), \(newestFirst)"
     }
 
-    /// `pageCte`.
-    static func pageCte(_ whereSQL: String, _ joins: String, _ orderBy: String) -> String {
-        """
-            page AS MATERIALIZED (
-              SELECT t.id, t.account_id, COALESCE(t.currency, 'EUR') AS currency
-              FROM transactions t
-              \(joins)
-              WHERE \(whereSQL)
-              ORDER BY \(orderBy) LIMIT ? OFFSET ?
-            )
-        """
-    }
-
-    /// `runningBalanceCtes`: binds the predicate's values once.
-    static func runningBalanceCtes(_ whereSQL: String, _ joins: String, forPage: Bool) -> String {
-        """
-            ledger AS (
-              SELECT t.id, t.account_id, COALESCE(t.currency, 'EUR') AS currency, t.balance,
-                     dec_sum(t.amount) OVER ledger_order AS cumulative,
-                     COUNT(t.balance) OVER ledger_order AS stamp_group,
-                     \(forPage ? "t.id IN (SELECT p.id FROM page p)" : "1") AS on_page
-              FROM transactions t
-              \(joins)
-              WHERE \(whereSQL)
-              \(forPage ? """
-                AND (COALESCE(t.account_id, -1), COALESCE(t.currency, 'EUR')) IN (
-                  SELECT COALESCE(p.account_id, -1), p.currency FROM page p
-                )
-                """ : "")
-              WINDOW ledger_order AS (
-                PARTITION BY t.account_id, COALESCE(t.currency, 'EUR')
-                ORDER BY t.date ASC, \(AccountBalanceSQL.chronology("\"t\"")) ASC, t.id ASC
-              )
-            ),
-            ledger_balances AS (
-              SELECT id, running_balance
-              FROM (
-                SELECT id, on_page,
-                       dec_add(cumulative, COALESCE(
-                         dec_sum(CASE WHEN balance IS NOT NULL THEN dec_sub(balance, cumulative) END)
-                           OVER (PARTITION BY account_id, currency, stamp_group),
-                         '0'
-                       )) AS running_balance
-                FROM ledger
-              ) carried
-              WHERE on_page
-            )
-        """
-    }
-
-    /// `enrichedPage`.
+    /// `enrichedPage`. The page is picked by id first, so only its own rows are read whole and
+    /// joined to the names they show (`CROSS JOIN` keeps SQLite to that order).
     static func enrichedPage(
-        _ clause: TransactionWhere.Clause, includeBalance: Bool, sortBy: String?, sortDir: String?,
-        limit: SQLValue, offset: SQLValue
+        _ clause: TransactionWhere.Clause, sortBy: String?, sortDir: String?, limit: SQLValue, offset: SQLValue
     ) -> (String, [SQLValue]) {
         let order = orderBy(sortBy, sortDir)
-        if !includeBalance {
-            return (
-                """
-                \(projection)
-                FROM transactions t
-                \(joins)
-                WHERE \(clause.sql)
-                ORDER BY \(order) LIMIT ? OFFSET ?
-                """, clause.arguments + [limit, offset]
-            )
-        }
         return (
             """
-            WITH \(pageCte(clause.sql, joins, order)),
-            \(runningBalanceCtes(clause.sql, joins, forPage: true))
-            \(projection), lb.running_balance
+            WITH page AS MATERIALIZED (
+              SELECT t.id
+              FROM transactions t
+              \(joins)
+              WHERE \(clause.sql)
+              ORDER BY \(order) LIMIT ? OFFSET ?
+            )
+            \(projection)
             FROM page
-            JOIN transactions t ON t.id = page.id
+            CROSS JOIN transactions t ON t.id = page.id
             \(joins)
-            JOIN ledger_balances lb ON lb.id = t.id
             ORDER BY \(order)
-            """, clause.arguments + [limit, offset] + clause.arguments
+            """, clause.arguments + [limit, offset]
         )
+    }
+
+    /// The rows with the running balance of the rows `condition` keeps.
+    private static func withBalances(
+        _ session: BackendSession, _ rows: [TransactionRow], joins: String, where condition: String, arguments: [SQLValue]
+    ) throws -> [TransactionRow] {
+        let balances = try LedgerBalances.balances(
+            session, after: rows, from: "transactions t\n\(joins)", where: condition, arguments: arguments)
+        return rows.map { row in
+            var row = row
+            row.runningBalance = balances[row.id]?.description
+            return row
+        }
     }
 
     /// `attachTagsToRows`.
@@ -509,10 +461,13 @@ enum TransactionsArea {
 
     /// One page of rows, without their tags or the filtered count.
     static func page(_ session: BackendSession, _ query: ListQuery) throws -> [TransactionRow] {
+        let clause = query.filters.clause
         let (pageSQL, arguments) = enrichedPage(
-            query.filters.clause, includeBalance: query.includeBalance, sortBy: query.sortBy, sortDir: query.sortDir,
+            clause, sortBy: query.sortBy, sortDir: query.sortDir,
             limit: query.limit.sqlValue, offset: query.offset.sqlValue)
-        return try session.rows(pageSQL, arguments).map(TransactionRow.init)
+        let rows = try session.rows(pageSQL, arguments).map(TransactionRow.init)
+        guard query.includeBalance else { return rows }
+        return try withBalances(session, rows, joins: joins, where: clause.sql, arguments: clause.arguments)
     }
 
     /// `getAllWithCount`: the screen and the filtered count. The pages of one list share the count
@@ -562,12 +517,8 @@ enum TransactionsArea {
               LEFT JOIN recipients pr ON r.primary_recipient_id = pr.id
               LEFT JOIN accounts acct ON t.account_id = acct.id
             """
-        let head =
-            query.includeBalance
-            ? "WITH \(runningBalanceCtes(uncategorisedWhere, uncategorisedJoins, forPage: false)),"
-            : "WITH"
         let sql = """
-            \(head) total_cte AS (
+            WITH total_cte AS (
                 SELECT count(*) AS total
                 FROM transactions t
                 \(countJoins)
@@ -578,11 +529,10 @@ enum TransactionsArea {
                 SELECT t.*,
                        acct.name AS bank_account,
                        r.name AS recipient_name,
-                       NULL AS category_name\(query.includeBalance ? ", lb.running_balance" : ""),
+                       NULL AS category_name,
                        CAST(ROW_NUMBER() OVER (ORDER BY \(order)) AS TEXT) AS _row_order
                 FROM transactions t
                 \(uncategorisedJoins)
-                \(query.includeBalance ? "JOIN ledger_balances lb ON lb.id = t.id" : "")
                 WHERE \(uncategorisedWhere)
                 ORDER BY \(order)
                 LIMIT ? OFFSET ?
@@ -593,11 +543,14 @@ enum TransactionsArea {
               LEFT JOIN uncategorised_rows u ON true
               ORDER BY CAST(u._row_order AS INTEGER) NULLS LAST
             """
-        var arguments = query.includeBalance ? clause.arguments : []
-        arguments += clause.arguments + clause.arguments + [query.limit.sqlValue, query.offset.sqlValue]
+        let arguments = clause.arguments + clause.arguments + [query.limit.sqlValue, query.offset.sqlValue]
         let rows = try session.rows(sql, arguments)
         let total = Int(try rows.first?.optionalInt64("total_count") ?? 0)
-        let page = try rows.filter { try $0.optionalInt64("id") != nil }.map(TransactionRow.init)
+        var page = try rows.filter { try $0.optionalInt64("id") != nil }.map(TransactionRow.init)
+        if query.includeBalance {
+            page = try withBalances(
+                session, page, joins: uncategorisedJoins, where: uncategorisedWhere, arguments: clause.arguments)
+        }
         return (try attachTags(session, page), total)
     }
 

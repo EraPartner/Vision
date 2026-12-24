@@ -1,0 +1,128 @@
+import VisionNativeCore
+
+/// The running balance of an account's currency partition, walked row by row: a row the bank
+/// stamped with a balance sets it, every other row adds its amount, and before the first stamp
+/// the balance starts at zero.
+///
+/// `idx_transactions_bank_chronology` holds a partition's rows in this order, so a walk reads
+/// only the rows it needs and sorts nothing. SQL window functions read, sort and format every
+/// row of the partition instead.
+enum LedgerBalances {
+    /// One account's rows in one currency.
+    struct Partition: Hashable {
+        let account: AccountID?
+        let currency: String
+    }
+
+    /// The days a partition's balance changed, in order. Each balance holds until the next one.
+    struct DailyBalances {
+        let partition: Partition
+        var changes: [(day: String, balance: ExactDecimal)] = []
+    }
+
+    private struct Entry {
+        let id: TransactionID
+        let date: String
+        let amount: ExactDecimal
+        let stamp: ExactDecimal?
+    }
+
+    // MARK: Day by day
+
+    /// The day-end balances from `first` through `last` of every partition of `accounts` with active
+    /// rows, by account and currency. Rows before the range make up the balance `first` starts
+    /// with; a partition has no balance before its first row.
+    static func daily(
+        _ session: BackendSession, accounts: Set<AccountID>, from first: String, through last: String
+    ) throws -> [DailyBalances] {
+        guard first <= last else { return [] }
+        return try partitions(session, accounts).map { partition in
+            // Newest first, down to the last stamp before the range: older rows cannot matter.
+            let entries = try walk(
+                session, partition, from: "transactions t", where: "t.is_active = 1", arguments: [], through: last
+            ) { $0.date < first && $0.stamp != nil }
+            var daily = DailyBalances(partition: partition)
+            try forEachBalance(entries) { entry, balance in
+                let day = max(entry.date, first)
+                if daily.changes.last?.day == day { daily.changes.removeLast() }
+                daily.changes.append((day, balance))
+            }
+            return daily
+        }
+    }
+
+    private static func partitions(_ session: BackendSession, _ accounts: Set<AccountID>) throws -> [Partition] {
+        try session.rows(
+            """
+            SELECT DISTINCT t.account_id, t.currency FROM transactions t
+            WHERE t.is_active = 1 AND t.account_id IS NOT NULL
+            ORDER BY t.account_id, t.currency
+            """
+        ).map { row in
+            Partition(account: AccountID(rawValue: try row.integerId("account_id")), currency: try row.text("currency"))
+        }.filter { $0.account.map(accounts.contains) ?? false }
+    }
+
+    // MARK: Row by row
+
+    /// The running balance after each of `rows`, over the rows `condition` keeps.
+    static func balances(
+        _ session: BackendSession, after rows: [TransactionRow], from tables: String,
+        where condition: String, arguments: [SQLValue]
+    ) throws -> [TransactionID: ExactDecimal] {
+        let pages = Dictionary(grouping: rows) { Partition(account: $0.accountId, currency: $0.currency ?? "EUR") }
+        var balances: [TransactionID: ExactDecimal] = [:]
+        for (partition, page) in pages {
+            let ids = Set(page.map(\.id))
+            var missing = ids
+            let entries = try walk(
+                session, partition, from: tables, where: condition, arguments: arguments, through: page.map(\.date).max() ?? ""
+            ) { entry in
+                missing.remove(entry.id)
+                return missing.isEmpty && entry.stamp != nil
+            }
+            try forEachBalance(entries) { entry, balance in
+                if ids.contains(entry.id) { balances[entry.id] = balance }
+            }
+        }
+        return balances
+    }
+
+    // MARK: The walk
+
+    /// The partition's rows newest first, up to the row `isLast` answers true for.
+    private static func walk(
+        _ session: BackendSession, _ partition: Partition, from tables: String, where condition: String,
+        arguments: [SQLValue], through last: String, _ isLast: (Entry) -> Bool
+    ) throws -> [Entry] {
+        var entries: [Entry] = []
+        try session.scan(
+            """
+            SELECT t.id, t.date, t.amount, t.balance
+            FROM \(tables)
+            WHERE \(condition) AND t.account_id IS ? AND t.currency = ? AND t.date <= ?
+            ORDER BY \(AccountBalanceSQL.newestFirst("t"))
+            """,
+            arguments + [partition.account?.sqlValue ?? .null, .text(partition.currency), .text(last)]
+        ) { values in
+            guard case .integer(let id) = values[0], case .text(let date) = values[1],
+                let amount = try SQLArguments.decimal(values[2])
+            else { return true }
+            let entry = Entry(
+                id: TransactionID(rawValue: Int(id)), date: date, amount: amount, stamp: try SQLArguments.decimal(values[3]))
+            entries.append(entry)
+            return !isLast(entry)
+        }
+        return entries
+    }
+
+    private static func forEachBalance(
+        _ newestFirst: [Entry], _ body: (Entry, ExactDecimal) throws -> Void
+    ) throws {
+        var balance = ExactDecimal(coefficient: .zero, scale: 0)
+        for entry in newestFirst.reversed() {
+            balance = try entry.stamp ?? ExactDecimal.add(balance, entry.amount)
+            try body(entry, balance)
+        }
+    }
+}

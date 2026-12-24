@@ -33,14 +33,7 @@ public struct ExactDecimal: Sendable, Hashable, CustomStringConvertible {
     }
 
     /// PostgreSQL's text output with the display scale.
-    public var description: String {
-        let digits = coefficient.magnitudeDigits
-        let sign = coefficient.isNegative ? "-" : ""
-        if scale == 0 { return sign + digits }
-        let padded = digits.count < scale + 1 ? String(repeating: "0", count: scale + 1 - digits.count) + digits : digits
-        let split = padded.index(padded.endIndex, offsetBy: -scale)
-        return sign + String(padded[..<split]) + "." + String(padded[split...])
-    }
+    public var description: String { coefficient.decimalText(scale: scale) }
 
     // MARK: Limits
 
@@ -106,10 +99,41 @@ public struct ExactDecimal: Sendable, Hashable, CustomStringConvertible {
         return value < UInt32(radix) ? value : nil
     }
 
+    /// The value of the form stored amounts have: an optional minus and at most 36 digits, with an
+    /// optional point inside them. Nil for anything else, which the full grammar reads.
+    private static func parsePlain(_ text: String) -> ExactDecimal? {
+        var value: Int64 = 0  // the first 18 digits
+        var wide: Int128 = 0  // the value from the 19th digit on
+        var digits = 0
+        var scale: Int?
+        var negative = false
+        for byte in text.utf8 {
+            switch byte {
+            case 0x30...0x39:
+                digits += 1
+                if digits <= 18 {
+                    value = value * 10 + Int64(byte - 0x30)
+                } else {
+                    guard digits <= 36 else { return nil }
+                    if digits == 19 { wide = Int128(value) }
+                    wide = wide * 10 + Int128(byte - 0x30)
+                }
+                scale = scale.map { $0 + 1 }
+            case UInt8(ascii: ".") where scale == nil && digits > 0: scale = 0
+            case UInt8(ascii: "-") where digits == 0 && !negative: negative = true
+            default: return nil  // lint:allow switch-default any other byte or number, not an enum
+            }
+        }
+        guard digits > 0 else { return nil }
+        let magnitude = digits <= 18 ? ExactInteger(value) : ExactInteger(wide: wide)
+        return ExactDecimal(coefficient: negative ? -magnitude : magnitude, scale: scale ?? 0)
+    }
+
     /// `parseDecimalText`: PostgreSQL 18's numeric_in. Surrounding C-locale whitespace, an
     /// optional sign, digits with single `_` separators, an optional point and exponent, or a
     /// `0x`/`0o`/`0b` integer. NaN and the infinities are refused.
     public static func parse(_ text: String) throws -> ExactDecimal {
+        if let plain = parsePlain(text) { return plain }
         let bytes = Array(text.utf8)
         var i = 0
         func at(_ k: Int) -> UInt8? { k < bytes.count ? bytes[k] : nil }
@@ -420,12 +444,17 @@ public struct ExactDecimal: Sendable, Hashable, CustomStringConvertible {
     /// complement both so that a larger magnitude sorts first.
     public var sortKey: String {
         if coefficient.isZero { return "1" }
-        let all = coefficient.magnitudeDigits
-        let digits = all.dropLast(coefficient.trailingZeroDigits)
+        let digits = coefficient.droppingDigits(coefficient.trailingZeroDigits).magnitudeDigits
         let exponent = coefficient.digitCount - 1 - scale
-        let biased = String(exponent + 500_000)
-        let exponentField = String(repeating: "0", count: max(0, 7 - biased.count)) + biased
-        if coefficient.signum > 0 { return "2" + exponentField + String(digits) }
+        // Seven digits: the leading one of the sum keeps the zeros, and is dropped.
+        let exponentField = String(10_500_000 + exponent).dropFirst()
+        if coefficient.signum > 0 {
+            var key = "2"
+            key.reserveCapacity(1 + 7 + digits.utf8.count)
+            key += exponentField
+            key += digits
+            return key
+        }
         func complement<S: StringProtocol>(_ text: S) -> String {
             String(decoding: text.utf8.map { $0 >= 0x30 && $0 <= 0x39 ? 0x39 - ($0 - 0x30) : $0 }, as: UTF8.self)
         }

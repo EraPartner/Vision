@@ -112,6 +112,7 @@ public final class SQLiteConnection {
         self.role = role
         sqlite3_extended_result_codes(handle, 1)
         sqlite3_busy_timeout(handle, 10_000)
+        if role == .writer { observeWrites() }
         // A throwing init of a fully initialized object runs `deinit`, which closes the
         // handle exactly once (ADR-274): no manual close here, no double close.
         try applyPragmas()
@@ -138,6 +139,43 @@ public final class SQLiteConnection {
             PRAGMA temp_store = MEMORY;
             """)
         if role != .writer { try execute("PRAGMA query_only = ON") }
+    }
+
+    // MARK: Which tables were written
+
+    /// The tables named by the write operations SQLite compiled last, filled by the authorizer.
+    private final class CompiledWrites {
+        var tables: Set<String> = []
+    }
+
+    private let compiledWrites = CompiledWrites()
+    /// How many statements of this connection changed rows, by the tables they may write.
+    private var writesByTable: [String: Int] = [:]
+
+    /// SQLite names every table a statement may write while it compiles the statement, those of
+    /// its triggers and foreign-key actions included. That costs nothing per row, and unlike the
+    /// update hook it also sees a DELETE of a whole table. The handle closes before
+    /// `compiledWrites` goes.
+    private func observeWrites() {
+        sqlite3_set_authorizer(
+            handle,
+            { context, action, table, _, _, _ in
+                if action == SQLITE_INSERT || action == SQLITE_UPDATE || action == SQLITE_DELETE, let context, let table {
+                    Unmanaged<CompiledWrites>.fromOpaque(context).takeUnretainedValue()
+                        .tables.insert(String(cString: table))
+                }
+                return SQLITE_OK
+            }, Unmanaged.passUnretained(compiledWrites).toOpaque())
+    }
+
+    /// The statements of this connection that may have changed `table`. A value computed from
+    /// that one table may be kept for as long as this count stays the same.
+    func writes(to table: String) -> Int { writesByTable[table, default: 0] }
+
+    /// Counts a statement that may write `tables`, when it changed any row.
+    private func countWrites(_ tables: Set<String>, since changes: Int64) {
+        guard totalChanges != changes else { return }
+        for table in tables { writesByTable[table, default: 0] += 1 }
     }
 
     // MARK: Stopping a read
@@ -197,6 +235,8 @@ public final class SQLiteConnection {
     private struct CachedStatement {
         let statement: OpaquePointer
         let columns: SQLColumns
+        /// The tables it may write; empty for a read.
+        let writes: Set<String>
     }
 
     /// One entry of the LRU list of `prepared`: its SQL and its neighbours. A class so a
@@ -244,6 +284,7 @@ public final class SQLiteConnection {
             return node.cached
         }
         var statement: OpaquePointer?
+        compiledWrites.tables = []
         let prepared = sqlite3_prepare_v2(handle, sql, -1, &statement, nil)
         guard prepared == SQLITE_OK, let statement else {
             throw DatabaseError.translate(
@@ -253,7 +294,8 @@ public final class SQLiteConnection {
         let count = sqlite3_column_count(statement)
         let cached = CachedStatement(
             statement: statement,
-            columns: SQLColumns((0..<count).map { String(cString: sqlite3_column_name(statement, $0)) }))
+            columns: SQLColumns((0..<count).map { String(cString: sqlite3_column_name(statement, $0)) }),
+            writes: compiledWrites.tables)
         let node = StatementNode(sql: sql, cached: cached)
         statements[sql] = node
         insertAtHead(node)
@@ -277,6 +319,9 @@ public final class SQLiteConnection {
     /// Runs one or more statements that take no arguments.
     public func execute(_ sql: String) throws(DatabaseError) {
         try checkStopped(isRead: false)
+        compiledWrites.tables = []
+        let changesBefore = totalChanges
+        defer { countWrites(compiledWrites.tables, since: changesBefore) }
         var errorMessage: UnsafeMutablePointer<CChar>?  // lint:allow unsafe-pointer SQLite FFI handle/aux pointer, the raw FFI surface
         let status = sqlite3_exec(handle, sql, nil, nil, &errorMessage)
         if status != SQLITE_OK {
@@ -336,21 +381,42 @@ public final class SQLiteConnection {
     @discardableResult
     public func query(_ sql: String, _ arguments: [SQLValue] = []) throws(DatabaseError) -> [[SQLValue]] {
         var rows: [[SQLValue]] = []
-        try run(sql, arguments) { _, row in rows.append(row) }
+        try run(sql, arguments) { _, row in
+            rows.append(row)
+            return true
+        }
         return rows
     }
 
     /// Runs one statement and returns every row with its column names.
     public func rows(_ sql: String, _ arguments: [SQLValue] = []) throws(DatabaseError) -> [SQLRow] {
         var rows: [SQLRow] = []
-        try run(sql, arguments) { columns, values in rows.append(SQLRow(columns: columns, values: values)) }
+        try run(sql, arguments) { columns, values in
+            rows.append(SQLRow(columns: columns, values: values))
+            return true
+        }
         return rows
     }
 
-    /// Steps one cached statement and hands each row to `body`, resetting it for the next
-    /// use whatever happens (a statement returns to the cache ready to run).
+    /// Runs one statement and hands each row's values to `body` until it answers false, for a
+    /// read that does not need every row, or need them at once.
+    func scan(_ sql: String, _ arguments: [SQLValue], _ body: ([SQLValue]) throws -> Bool) throws {
+        var failure: (any Error)?
+        try run(sql, arguments) { _, values in
+            do {
+                return try body(values)
+            } catch {
+                failure = error
+                return false
+            }
+        }
+        if let failure { throw failure }
+    }
+
+    /// Steps one cached statement and hands each row to `body` until it answers false, resetting
+    /// it for the next use whatever happens (a statement returns to the cache ready to run).
     private func run(
-        _ sql: String, _ arguments: [SQLValue], _ body: (_ columns: SQLColumns, _ values: [SQLValue]) -> Void
+        _ sql: String, _ arguments: [SQLValue], _ body: (_ columns: SQLColumns, _ values: [SQLValue]) -> Bool
     ) throws(DatabaseError) {
         let cached = try prepared(sql)
         let statement = cached.statement
@@ -367,7 +433,11 @@ public final class SQLiteConnection {
                     sqliteCode: status, message: String(cString: sqlite3_errmsg(handle)))
             }
         }
+        let changesBefore = cached.writes.isEmpty ? 0 : totalChanges
+        defer { if !cached.writes.isEmpty { countWrites(cached.writes, since: changesBefore) } }
         let count = sqlite3_column_count(statement)
+        // One buffer for every row, unless `body` keeps the row.
+        var row: [SQLValue] = []
         while true {
             let status = sqlite3_step(statement)
             if status == SQLITE_DONE { break }
@@ -377,10 +447,10 @@ public final class SQLiteConnection {
                     message: String(cString: sqlite3_errmsg(handle)),
                     resolveUnique: self.uniqueIndexName)
             }
-            var row: [SQLValue] = []
-            row.reserveCapacity(Int(count))
+            if row.capacity == 0 { row.reserveCapacity(Int(count)) }
+            row.removeAll(keepingCapacity: true)
             for column in 0..<count { row.append(Self.columnValue(statement, column)) }
-            body(cached.columns, row)
+            guard body(cached.columns, row) else { break }
         }
     }
 
