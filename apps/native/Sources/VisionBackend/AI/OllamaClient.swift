@@ -286,10 +286,10 @@ struct OllamaClient: Sendable {
     /// `request()` without the JSON parse: the answer's lines as they arrive, for the NDJSON
     /// reader of `chatStream` (which parses each line itself).
     private func requestLines(
-        _ method: String, _ path: String, body: WireValue, timeoutMs: Int,
+        _ method: String, _ path: String, body: WireValue, chat: String?, timeoutMs: Int,
         onLine: (Data) async throws -> Void
     ) async throws {
-        if Self.isChatPost(method, path), let apple = try AppleFoundationModel.chatAnswer(body) {
+        if Self.isChatPost(method, path), let apple = try AppleFoundationModel.chatAnswer(body, chat: chat) {
             if apple.status != 200 {
                 throw OllamaError(
                     "Ollama \(method) \(path) failed with \(apple.status)\(Self.upstreamDetail(apple.body))",
@@ -318,10 +318,10 @@ struct OllamaClient: Sendable {
     /// `request()`: the fetch with its timeout, the HTTP error, the JSON parse and the
     /// 8 MiB bound, every failure normalized to an `OllamaError` with its code.
     private func request(
-        _ method: String, _ path: String, body: WireValue?, timeoutMs: Int,
+        _ method: String, _ path: String, body: WireValue?, chat: String? = nil, timeoutMs: Int,
         maxResponseBytes: Int = 8 * 1024 * 1024
     ) async throws -> WireValue? {
-        if Self.isChatPost(method, path), let apple = try AppleFoundationModel.chatAnswer(body) {
+        if Self.isChatPost(method, path), let apple = try AppleFoundationModel.chatAnswer(body, chat: chat) {
             if apple.status != 200 {
                 throw OllamaError(
                     "Ollama \(method) \(path) failed with \(apple.status)\(Self.upstreamDetail(apple.body))",
@@ -545,10 +545,11 @@ struct OllamaClient: Sendable {
             evalDurationMs: response.flatMap { optNumber($0, "eval_duration") }.flatMap(Self.nsToMs))
     }
 
-    /// `chat`: one non-streaming `/api/chat` completion.
+    /// `chat`: one non-streaming `/api/chat` completion. `chat` names the conversation, for the
+    /// Apple model's session; Ollama does not get it.
     func chat(
         model: String, messages: [WireValue], tools: [WireValue]?, options: WireObject?,
-        keepAlive: KeepAlive?, format: String? = nil
+        keepAlive: KeepAlive?, format: String? = nil, chat: String? = nil
     ) async throws -> ChatResult {
         guard !messages.isEmpty else {
             throw OllamaError("chat requires a non-empty messages array", code: "INVALID_INPUT")
@@ -558,7 +559,7 @@ struct OllamaClient: Sendable {
             body: chatBody(
                 model: model, messages: messages, tools: tools, options: options, keepAlive: keepAlive, stream: false,
                 format: format),
-            timeoutMs: AiSettings.requestTimeoutMs)
+            chat: chat, timeoutMs: AiSettings.requestTimeoutMs)
         return chatResult(model, data?.objectValue)
     }
 
@@ -566,7 +567,7 @@ struct OllamaClient: Sendable {
     /// flow to `onToken` in order, and tool calls dedupe by their signature.
     func chatStream(
         model: String, messages: [WireValue], tools: [WireValue]?, options: WireObject?,
-        keepAlive: KeepAlive?, onToken: ((String) async throws -> Void)? = nil
+        keepAlive: KeepAlive?, chat: String? = nil, onToken: ((String) async throws -> Void)? = nil
     ) async throws -> ChatResult {
         guard !messages.isEmpty else {
             throw OllamaError("chatStream requires a non-empty messages array", code: "INVALID_INPUT")
@@ -589,7 +590,7 @@ struct OllamaClient: Sendable {
         // Lines end at the "\n" byte; the "\r" of a CRLF-delimited stream is trimmed with the
         // other white space (Astra report 10 #12).
         try await requestLines(
-            "POST", "/api/chat", body: body, timeoutMs: AiSettings.requestTimeoutMs
+            "POST", "/api/chat", body: body, chat: chat, timeoutMs: AiSettings.requestTimeoutMs
         ) { line in
             let trimmed = String(decoding: line, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines)
             guard !trimmed.isEmpty else { return }

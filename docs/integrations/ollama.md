@@ -2,8 +2,8 @@
 title: Ollama Integration
 type: integration
 status: active
-date: 2026-12-22
-updated: 2026-12-22
+date: 2026-12-23
+updated: 2026-12-23
 tags: [integration, ollama, llm, local-ai, streaming, tool-calling, idle-timeout, tool-call-accumulation]
 description: HTTP client wrapper around local Ollama for AI chat — health, model discovery, chat/stream, abort support. June 2026: per-chunk idle timeout replaces single total budget; tool calls accumulated and deduped across NDJSON chunks; request/response logs downgraded to debug.
 aliases: [ollama, ollama-client, local-llm]
@@ -158,11 +158,13 @@ running. The request is trimmed to the Apple model's 4,096-token window (system 
 messages up to 4,000 characters, at most three matching tools). Error bodies `{"error": ...}` are
 kept in the error message; an error line in a stream fails with `PROVIDER_ERROR`.
 
-The Swift app keeps one helper running between turns (`AppleHelperPool`, helper option `--serve`)
-and ends it after two minutes without a turn. Every request still gets a new model session with
-the whole trimmed conversation as its prompt, so chats stay separate and the model reads the same
-text as with a helper per turn. A second turn at the same time gets its own helper. A cancelled
-chat lets the helper finish its answer.
+The Swift app keeps helpers running between turns (`AppleHelperPool`, helper option `--serve`).
+Every chat has its own helper process with one model session
+([[docs/adr/291-one-apple-model-session-per-chat|ADR-291]]): a turn sends it only the new messages,
+and a new session starts from the trimmed chat when the session cannot continue
+(`AppleChatMemory`). Requests without a chat share a helper and get a new session each. At most
+three helpers wait, each for ten minutes; deleting a chat ends its helper. A second turn at the
+same time gets its own helper. A cancelled chat lets the helper finish its answer.
 
 ## No External Calls
 
