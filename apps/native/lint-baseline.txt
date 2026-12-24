@@ -361,12 +361,10 @@ fire-and-forget-task	apps/native/VisionNative/ShellController.swift	25
 fire-and-forget-task	apps/native/VisionNative/SystemNotifier.swift	1
 fire-and-forget-task	apps/native/VisionNative/VisionNativeApp.swift	2
 raw-lock	apps/native/Sources/VisionBackend/Analysis/DeepStack.swift	1
-raw-lock	apps/native/Sources/VisionBackend/Areas/AiChat.swift	1
 raw-lock	apps/native/Sources/VisionNativeCore/Formatting/SharedFormatters.swift	1
-raw-lock	apps/native/Sources/VisionNativeCore/Formatting/VisionFormat.swift	2
-raw-lock	apps/native/Sources/VisionNativeCore/Runtime/InstanceLock.swift	2
-raw-lock	apps/native/Sources/VisionNativeCore/Runtime/LocalSystem.swift	3
-raw-lock	apps/native/Sources/VisionNativeCore/Screens/Planned/PlannedRecurringModel.swift	1
+raw-lock	apps/native/Sources/VisionNativeCore/Formatting/VisionFormat.swift	1
+raw-lock	apps/native/Sources/VisionNativeCore/Runtime/InstanceLock.swift	1
+raw-lock	apps/native/Sources/VisionNativeCore/Runtime/LocalSystem.swift	1
 dead-declaration	apps/native/Sources/VisionBackend/Portfolio/PortfolioCore.swift	1
 dead-declaration	apps/native/Sources/VisionBackend/Tax/BelgianTaxTables.generated.swift	2
 dead-declaration	apps/native/Sources/VisionNativeCore/API/Types/Nullable.swift	1
@@ -385,7 +383,6 @@ unused-allow	apps/native/Sources/VisionBackend/Areas/AdminDatabase.swift	2
 unused-allow	apps/native/Sources/VisionBackend/Areas/AggregationMonthly.swift	5
 unused-allow	apps/native/Sources/VisionBackend/Areas/AggregationPivots.swift	8
 unused-allow	apps/native/Sources/VisionBackend/Areas/Aggregations.swift	3
-unused-allow	apps/native/Sources/VisionBackend/Areas/AiChat.swift	1
 unused-allow	apps/native/Sources/VisionBackend/Areas/AnalysisExecutionArea.swift	1
 unused-allow	apps/native/Sources/VisionBackend/Areas/BelgianTax.swift	5
 unused-allow	apps/native/Sources/VisionBackend/Areas/Exposure.swift	9

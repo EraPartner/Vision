@@ -1,5 +1,6 @@
 import Darwin
 import Foundation
+import Synchronization
 
 /// `Darwin.flock` resolves to the `struct flock` initializer in Swift, so bind the
 /// syscall by symbol name instead.
@@ -15,33 +16,31 @@ public protocol InstanceLocking: Sendable {
 }
 
 /// `flock(LOCK_EX | LOCK_NB)` on a lock file whose descriptor stays open until exit.
-// lint:allow unchecked-sendable mutable state guarded by an NSLock
-public final class FileInstanceLock: InstanceLocking, @unchecked Sendable {
-    private let lock = NSLock()
-    private var descriptors: [String: Int32] = [:]
+public final class FileInstanceLock: InstanceLocking, Sendable {
+    private let descriptors = Mutex<[String: Int32]>([:])
 
     public init() {}
 
     deinit {
-        for descriptor in descriptors.values { Darwin.close(descriptor) }
+        descriptors.withLock { for descriptor in $0.values { Darwin.close(descriptor) } }
     }
 
     public func acquire(_ path: String) throws -> Bool {
-        lock.lock()
-        defer { lock.unlock() }
-        if descriptors[path] != nil { return true }
-        let descriptor = Darwin.open(path, O_RDWR | O_CREAT | O_CLOEXEC, mode_t(0o600))
-        guard descriptor >= 0 else {
-            throw FileSystemError.failed(path, String(cString: strerror(errno)))
+        try descriptors.withLock { descriptors in
+            if descriptors[path] != nil { return true }
+            let descriptor = Darwin.open(path, O_RDWR | O_CREAT | O_CLOEXEC, mode_t(0o600))
+            guard descriptor >= 0 else {
+                throw FileSystemError.failed(path, String(cString: strerror(errno)))
+            }
+            if c_flock(descriptor, LOCK_EX | LOCK_NB) != 0 {
+                let code = errno
+                Darwin.close(descriptor)
+                if code == EWOULDBLOCK { return false }
+                throw FileSystemError.failed(path, String(cString: strerror(code)))
+            }
+            descriptors[path] = descriptor
+            return true
         }
-        if c_flock(descriptor, LOCK_EX | LOCK_NB) != 0 {
-            let code = errno
-            Darwin.close(descriptor)
-            if code == EWOULDBLOCK { return false }
-            throw FileSystemError.failed(path, String(cString: strerror(code)))
-        }
-        descriptors[path] = descriptor
-        return true
     }
 }
 

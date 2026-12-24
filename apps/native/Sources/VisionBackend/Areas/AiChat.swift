@@ -1,4 +1,5 @@
 import Foundation
+import Synchronization
 import VisionNativeCore
 
 /// The conversation CRUD of `routes/ai.ts` over `repositories/aiChatRepository.ts` and the
@@ -179,26 +180,18 @@ enum AiChatArea {
     static let ssePadding = ":" + String(repeating: " ", count: 2048) + "\n\n"
 
     /// The frames of one streamed turn, guarded for the service's `@Sendable` event callback.
-    final class SseFrameBuffer: @unchecked Sendable {  // lint:allow unchecked-sendable a mutex-guarded text, every append behind the lock
-        // lint:allow unchecked-sendable a mutex-guarded text, every append behind the lock
-        private let mutex = NSLock()
-        private var accumulated: String
+    final class SseFrameBuffer: Sendable {
+        private let accumulated: Mutex<String>
 
         init(prefix: String) {
-            accumulated = prefix
+            accumulated = Mutex(prefix)
         }
 
         func append(_ frame: String) {
-            mutex.lock()
-            accumulated += frame
-            mutex.unlock()
+            accumulated.withLock { $0 += frame }
         }
 
-        var text: String {
-            mutex.lock()
-            defer { mutex.unlock() }
-            return accumulated
-        }
+        var text: String { accumulated.withLock { $0 } }
     }
 
     /// The `complete` event's payload: the conversation, the final assistant row, the last
