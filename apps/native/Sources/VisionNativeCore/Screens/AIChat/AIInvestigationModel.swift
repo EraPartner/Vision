@@ -40,7 +40,7 @@ import Observation
     }
     public var resolvedBenchmark: String? {
         guard let raw = settings.analysisBenchmark else { return nil }
-        let value = trim(raw).uppercased()
+        let value = NativeSettingsAIText.trim(raw).uppercased()
         return value.range(of: #"^[A-Z0-9][A-Z0-9._:-]{0,31}$"#, options: .regularExpression) != nil
             ? value : nil
     }
@@ -48,11 +48,11 @@ import Observation
         settings.language == .nl ? .nl : .en
     }
     public var runDisabled: Bool {
-        busy || trim(question).isEmpty
-            || (researchMode == .publicWeb && trim(publicWebQuery).isEmpty)
-            || (researchMode == .publicProviders && trim(publicSymbols).isEmpty)
+        busy || NativeSettingsAIText.trim(question).isEmpty
+            || (researchMode == .publicWeb && NativeSettingsAIText.trim(publicWebQuery).isEmpty)
+            || (researchMode == .publicProviders && NativeSettingsAIText.trim(publicSymbols).isEmpty)
     }
-    public var canClarify: Bool { !trim(clarification).isEmpty }
+    public var canClarify: Bool { !NativeSettingsAIText.trim(clarification).isEmpty }
     public var canCancel: Bool {
         job.map { ![.completed, .failed, .cancelled, .partial].contains($0.state) } ?? false
     }
@@ -117,13 +117,13 @@ import Observation
     /// Identical source scope fields; the route is always the local Ollama endpoint.
     public func input() -> TaxValue {
         .object([
-            "question": .string(trim(question)), "route": .string(AIInvestigationRoute.local.rawValue),
+            "question": .string(NativeSettingsAIText.trim(question)), "route": .string(AIInvestigationRoute.local.rawValue),
             "researchMode": .string(researchMode.rawValue),
-            "publicWebQuery": optional(researchMode == .publicWeb ? trim(publicWebQuery) : nil),
+            "publicWebQuery": optional(researchMode == .publicWeb ? NativeSettingsAIText.trim(publicWebQuery) : nil),
             "publicSymbols": .array(
                 researchMode == .publicProviders
                     ? publicSymbols.split(separator: ",", omittingEmptySubsequences: false).map {
-                        trim(String($0)).uppercased()
+                        NativeSettingsAIText.trim(String($0)).uppercased()
                     }.filter { !$0.isEmpty }.prefix(3).map { .string($0) } : []),
             "publicMacroQueries": .array([]), "clarification": .null, "model": .null,
             "depth": .string(depth.rawValue), "language": .string(language.rawValue), "scope": scope(),
@@ -195,7 +195,7 @@ import Observation
     }
     public func resume(clarification supplied: String? = nil) async {
         guard active, let job else { return }
-        let text = supplied ?? (job.state == .waiting ? trim(clarification) : "Refresh local evidence")
+        let text = supplied ?? (job.state == .waiting ? NativeSettingsAIText.trim(clarification) : "Refresh local evidence")
         guard !text.isEmpty else { return }
         let scope = visit
         let id = job.id
@@ -278,13 +278,6 @@ import Observation
         guard visit == scope else { return }
         busyCount = max(0, busyCount - 1)
         busy = busyCount > 0
-    }
-    private func trim(_ value: String) -> String {
-        value.trimmingCharacters(
-            in: CharacterSet(
-                charactersIn:
-                    "\u{0009}\u{000A}\u{000B}\u{000C}\u{000D} \u{00A0}\u{1680}\u{2000}\u{2001}\u{2002}\u{2003}\u{2004}\u{2005}\u{2006}\u{2007}\u{2008}\u{2009}\u{200A}\u{2028}\u{2029}\u{202F}\u{205F}\u{3000}\u{FEFF}"
-            ))
     }
     private func optional(_ value: String?) -> TaxValue { value.map { .string($0) } ?? .null }
 }

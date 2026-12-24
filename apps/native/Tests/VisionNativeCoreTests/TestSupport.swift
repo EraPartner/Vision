@@ -388,29 +388,6 @@ final class FakePorts: PortProbing, @unchecked Sendable {
     }
 }
 
-final class FakeHTTP: HTTPGetting, @unchecked Sendable {
-    private let lock = NSLock()
-    private var recorded: [URL] = []
-    var handler: @Sendable (URL) throws -> HTTPResponse = { url in
-        if url.path.hasSuffix("/health/detailed") {
-            return HTTPResponse(status: 200, body: Data(#"{"status":"ready","database":{"connected":true}}"#.utf8))
-        }
-        if url.path.hasSuffix("/health") { return HTTPResponse(status: 200, body: Data(#"{"status":"ok"}"#.utf8)) }
-        return HTTPResponse(status: 404)
-    }
-
-    var requests: [URL] {
-        lock.lock()
-        defer { lock.unlock() }
-        return recorded
-    }
-
-    func get(_ url: URL, timeout: TimeInterval) async throws -> HTTPResponse {
-        lock.withLock { recorded.append(url) }
-        return try handler(url)
-    }
-}
-
 /// Virtual time: `sleep` advances the clock instead of waiting.
 final class FakeClock: RuntimeClock, @unchecked Sendable {
     private let lock = NSLock()
@@ -522,7 +499,6 @@ final class Harness: @unchecked Sendable {
     let runner = FakeRunner()
     let processes = FakeProcesses()
     let ports = FakePorts()
-    let http = FakeHTTP()
     let clock = FakeClock()
     let random = FakeRandom()
     let layout: RuntimeLayout
@@ -558,7 +534,7 @@ final class Harness: @unchecked Sendable {
 
     var dependencies: RuntimeDependencies {
         RuntimeDependencies(
-            fileSystem: fileSystem, runner: runner, processes: processes, ports: ports, http: http,
+            fileSystem: fileSystem, runner: runner, processes: processes, ports: ports,
             clock: clock, random: random)
     }
 

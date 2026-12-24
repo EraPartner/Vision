@@ -253,6 +253,26 @@ enum SettingsArea {
             ]))
     }
 
+    /// One setting as the native services answer it: its value and concurrency baseline.
+    static func record(_ session: BackendSession, key: String) throws -> OpenAPI.Setting {
+        try get(session, key: key).envelopeValue.decode(OpenAPI.Setting.self)
+    }
+
+    /// The native services' save of one setting. It writes once: a second `replace` with the same
+    /// baseline would conflict with the first and report a failure for a save that landed (Astra
+    /// report 9 #6).
+    static func save(
+        _ session: BackendSession, key: String, value: JSONValue, expected: JSONValue
+    ) throws -> OpenAPI.Setting {
+        try checkWriteKey(key)
+        guard let baseline = Expectation(WireValue(expected)) else {
+            throw DomainError.validation("Missing or invalid expected setting baseline")
+        }
+        let validated = try validate(key: key, value: WireValue(value))
+        return try replace(session, key: key, value: validated, expected: baseline)
+            .envelopeValue.decode(OpenAPI.Setting.self)
+    }
+
     /// `replaceMany`: every key in sorted order in one transaction, all or nothing.
     static func replaceMany(_ session: BackendSession, _ settings: WireObject, expected: [String: Expectation]) throws {
         try session.transaction {

@@ -134,11 +134,7 @@ public enum TagSlug {
 extension PlannedDay {
     /// `toYmd`.
     public var ymd: String {
-        func pad(_ value: Int, _ width: Int) -> String {
-            let text = String(value)
-            return text.count >= width ? text : String(repeating: "0", count: width - text.count) + text
-        }
-        return "\(pad(year, 4))-\(pad(month, 2))-\(pad(day, 2))"
+        return "\(zeroPadded(year, 4))-\(zeroPadded(month, 2))-\(zeroPadded(day, 2))"
     }
 
     /// `parseLocalDateFromYmd`: the date part of `YYYY-MM-DD[T…]`, rolled over like

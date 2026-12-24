@@ -68,9 +68,6 @@ import Testing
     @Test func crlfFilesKeepEverySetting() {
         let parsed = RuntimeEnvFile.parse("# comment\r\nFRED_API_KEY=fred\r\nFMP_API_KEY=fmp\r\n")
         #expect(parsed == ["FRED_API_KEY": "fred", "FMP_API_KEY": "fmp"])
-        let updated = RuntimeEnvFile.importing(
-            [("FRED_API_KEY", "new")], into: "FRED_API_KEY=old\r\nFMP_API_KEY=fmp\r\n")
-        #expect(RuntimeEnvFile.parse(updated) == ["FRED_API_KEY": "new", "FMP_API_KEY": "fmp"])
         #expect(RuntimeEnvFile.stripRetired("A=1\r\nOPENAI_API_KEY=x\r\nB=2") == "A=1\r\nB=2")
     }
 
@@ -83,28 +80,6 @@ import Testing
         #expect(RuntimeEnvFile.stripRetired("A=1\r\nB=2\n") == "A=1\r\nB=2\n")
     }
 
-    @Test func onlyTheMarketDataKeysAreImported() throws {
-        let additions = try RuntimeEnvFile.validateApplicationEnvironment([
-            "FRED_API_KEY": "fred", "TWELVE_DATA_API_KEY": "twelve", "OPENAI_API_KEY": "no", "FMP_API_KEY": "",
-            "PATH": "/bin",
-        ])
-        #expect(additions.map(\.0) == ["TWELVE_DATA_API_KEY", "FRED_API_KEY"])
-        let contents = RuntimeEnvFile.importing(additions, into: RuntimeEnvFile.header + "FRED_API_KEY=old\nX=1")
-        #expect(contents == RuntimeEnvFile.header + "FRED_API_KEY=fred\nX=1\nTWELVE_DATA_API_KEY=twelve\n")
-        #expect(throws: NativeRuntimeError.self) {
-            try RuntimeEnvFile.validateApplicationEnvironment(["FRED_API_KEY": "a\nDATABASE_URL=x"])
-        }
-    }
-
-    @Test func importingWritesTheRuntimeEnvPrivately() async throws {
-        let harness = try Harness()
-        let runtime = try harness.makeRuntime()
-        try await runtime.ensureLayout()
-        let imported = try await runtime.importApplicationEnvironment(["FINNHUB_API_KEY": "abc", "HOME": "/x"])
-        #expect(imported == ["FINNHUB_API_KEY"])
-        #expect(harness.fileSystem.text(harness.layout.env) == RuntimeEnvFile.header + "FINNHUB_API_KEY=abc\n")
-        #expect(try harness.fileSystem.mode(harness.layout.env) == 0o600)
-    }
 }
 
 @Suite struct RuntimeLogAndSwitchTests {

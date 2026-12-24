@@ -64,6 +64,18 @@ public struct NativeNetWorthPrintSnapshot: Sendable {
     public let rangeStart: String?
     public let series: [InsightChartSeries]
     public let readouts: [NativeNetWorthPrintReadout]
+    /// The line under the snapshot table: how many of its rows are shown and loaded.
+    public var tableFooter: String {
+        var text =
+            tableRows.count != tableLoadedCount
+            ? strings.t(
+                "table.shownOfFiltered",
+                ["shown": String(tableRows.count), "total": String(tableTotal)])
+            : strings.t(
+                "table.loadedOf", ["loaded": String(tableLoadedCount), "total": String(tableTotal)])
+        if tableHasMore { text += " · " + strings.t(.tableScrollForMore) }
+        return text
+    }
     public var currency: CurrencyCode { data.current.currency }
     public var visibleWidgets: Set<String> { Set(sections.map(\.rawValue)) }
     public var sections: [NativeNetWorthPrintSection] {

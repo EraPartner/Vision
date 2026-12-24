@@ -1,4 +1,5 @@
 import Foundation
+import VisionNativeCore
 
 /// One cell of a workbook sheet, as `readXlsxWorkbook` of `packages/shared-utils` types it.
 enum XLSXCell: Equatable, Sendable {
@@ -219,28 +220,6 @@ enum XLSXWorkbook {
         return time.rounded(.towardZero) + 0
     }
 
-    /// The calendar date of a day number (days since 1970-01-01).
-    static func civil(fromDays days: Int) -> (year: Int, month: Int, day: Int) {
-        let z = days + 719_468
-        let era = (z >= 0 ? z : z - 146_096) / 146_097
-        let dayOfEra = z - era * 146_097
-        let yearOfEra = (dayOfEra - dayOfEra / 1460 + dayOfEra / 36_524 - dayOfEra / 146_096) / 365
-        let dayOfYear = dayOfEra - (365 * yearOfEra + yearOfEra / 4 - yearOfEra / 100)
-        let shifted = (5 * dayOfYear + 2) / 153
-        let month = shifted < 10 ? shifted + 3 : shifted - 9
-        return (yearOfEra + era * 400 + (month <= 2 ? 1 : 0), month, dayOfYear - (153 * shifted + 2) / 5 + 1)
-    }
-
-    static func days(fromCivil year: Int, _ month: Int, _ day: Int) -> Int { daysFromCivil(year, month, day) }
-
-    private static func daysFromCivil(_ year: Int, _ month: Int, _ day: Int) -> Int {
-        let y = month <= 2 ? year - 1 : year
-        let era = (y >= 0 ? y : y - 399) / 400
-        let yearOfEra = y - era * 400
-        let dayOfYear = (153 * (month + (month > 2 ? -3 : 9)) + 2) / 5 + day - 1
-        return era * 146_097 + yearOfEra * 365 + yearOfEra / 4 - yearOfEra / 100 + dayOfYear - 719_468
-    }
-
     /// `new Date(text)` for the ISO 8601 forms of the language standard (`YYYY`, `YYYY-MM`,
     /// `YYYY-MM-DD`, each optionally with `THH:mm[:ss[.fff]]` and `Z` or `±HH:mm`). A date and
     /// time without an offset is local time. `nil` is any other text: the TypeScript hands that
@@ -315,7 +294,7 @@ enum XLSXWorkbook {
             hour < 24 || (hour == 24 && minute == 0 && second == 0 && millisecond == 0)
         else { return nil }
         let wall =
-            Double(daysFromCivil(year, month, 1) + day - 1) * 86_400_000
+            Double(CivilCalendar.dayNumber(year: year, month: month, day: 1) + day - 1) * 86_400_000
             + Double(hour * 3_600_000 + minute * 60_000 + second * 1000 + millisecond)
         if let offsetMinutes { return timeClip(wall - Double(offsetMinutes) * 60_000) }
         guard hasTime else { return timeClip(wall) }

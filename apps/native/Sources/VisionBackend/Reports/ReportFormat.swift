@@ -111,7 +111,7 @@ enum ReportFormat {
     /// The civil date of an instant at an offset from UTC.
     private static func civil(_ epochMs: Double, offsetSeconds: Int = 0) -> (year: Int, month: Int, day: Int, weekday: Int) {
         let days = Int(((epochMs / 1000 + Double(offsetSeconds)) / 86_400).rounded(.down))
-        let date = XLSXWorkbook.civil(fromDays: days)
+        let date = CivilCalendar.date(ofDay: days)
         // Day 0 (1 January 1970) was a Thursday.
         return (date.year, date.month, date.day, ((days % 7) + 11) % 7)
     }

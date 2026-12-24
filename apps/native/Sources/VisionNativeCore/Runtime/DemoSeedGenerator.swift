@@ -178,42 +178,13 @@ enum DemoCalendar {
         let monthIndex = month - 1
         let normalizedYear = year + floorDivide(monthIndex, 12)
         let normalizedMonth = monthIndex - floorDivide(monthIndex, 12) * 12 + 1
-        return civilDays(normalizedYear, normalizedMonth) + day - 1
-    }
-
-    /// Days from 1970-01-01 to the first of the month (Howard Hinnant's `days_from_civil`).
-    private static func civilDays(_ year: Int, _ month: Int) -> Int {
-        let y = month <= 2 ? year - 1 : year
-        let era = floorDivide(y, 400)
-        let yearOfEra = y - era * 400
-        let shiftedMonth = month > 2 ? month - 3 : month + 9
-        let dayOfYear = (153 * shiftedMonth + 2) / 5
-        let dayOfEra = yearOfEra * 365 + yearOfEra / 4 - yearOfEra / 100 + dayOfYear
-        return era * 146_097 + dayOfEra - 719_468
-    }
-
-    /// `civil_from_days`: the year, month (1-12) and day of a day number.
-    static func civil(_ days: Int) -> (year: Int, month: Int, day: Int) {
-        let z = days + 719_468
-        let era = floorDivide(z, 146_097)
-        let dayOfEra = z - era * 146_097
-        let yearOfEra = (dayOfEra - dayOfEra / 1_460 + dayOfEra / 36_524 - dayOfEra / 146_096) / 365
-        let dayOfYear = dayOfEra - (365 * yearOfEra + yearOfEra / 4 - yearOfEra / 100)
-        let shiftedMonth = (5 * dayOfYear + 2) / 153
-        let day = dayOfYear - (153 * shiftedMonth + 2) / 5 + 1
-        let month = shiftedMonth < 10 ? shiftedMonth + 3 : shiftedMonth - 9
-        return (yearOfEra + era * 400 + (month <= 2 ? 1 : 0), month, day)
-    }
-
-    private static func pad(_ value: Int, _ width: Int) -> String {
-        let text = String(value)
-        return String(repeating: "0", count: max(0, width - text.count)) + text
+        return CivilCalendar.dayNumber(year: normalizedYear, month: normalizedMonth, day: day)
     }
 
     /// `toISOString().slice(0, 10)`.
     static func format(_ days: Int) -> String {
-        let date = civil(days)
-        return "\(pad(date.year, 4))-\(pad(date.month, 2))-\(pad(date.day, 2))"
+        let date = CivilCalendar.date(ofDay: days)
+        return "\(zeroPadded(date.year, 4))-\(zeroPadded(date.month, 2))-\(zeroPadded(date.day, 2))"
     }
 
     /// A `YYYY-MM-DD` that names a real calendar day; `nil` otherwise.
@@ -453,7 +424,7 @@ private final class DemoSeedBuilder {
     init(referenceDay: Int) {
         shiftDays = referenceDay - DemoCalendar.days(2026, 6, 18)
         today = DemoCalendar.days(2026, 6, 18) + shiftDays
-        holidayTag = "holiday-\(DemoCalendar.civil(DemoCalendar.days(2025, 7, 1) + shiftDays).year)"
+        holidayTag = "holiday-\(CivilCalendar.date(ofDay: DemoCalendar.days(2025, 7, 1) + shiftDays).year)"
         mortgageStart = DemoCalendar.days(2018, 5, 1) + shiftDays
         mortgageRate = mortgageAnnual / 12 / 100
         mortgagePayment =
@@ -480,10 +451,10 @@ private final class DemoSeedBuilder {
 
     private func ymd(_ year: Int, _ month: Int, _ day: Int) -> Int { DemoCalendar.days(year, month, day) + shiftDays }
     private func daysInMonth(_ year: Int, _ month: Int) -> Int {
-        DemoCalendar.civil(DemoCalendar.days(year, month + 1, 0)).day
+        CivilCalendar.date(ofDay: DemoCalendar.days(year, month + 1, 0)).day
     }
     private func fmt(_ day: Int) -> String { DemoCalendar.format(day) }
-    private func year(_ day: Int) -> Int { DemoCalendar.civil(day).year }
+    private func year(_ day: Int) -> Int { CivilCalendar.date(ofDay: day).year }
 
     private func emit(_ statement: String) { lines.append(statement) }
     private func q(_ value: String?) -> String {

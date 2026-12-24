@@ -102,9 +102,9 @@ public enum VisionFormat {
 
     /// `formatDateWithAppSettings` for calendar parts.
     public static func appDate(year: Int, month: Int, day: Int, format: AppDateFormat) -> String {
-        let yyyy = pad(year, 4)
-        let mm = pad(month, 2)
-        let dd = pad(day, 2)
+        let yyyy = zeroPadded(year, 4)
+        let mm = zeroPadded(month, 2)
+        let dd = zeroPadded(day, 2)
         switch format {
         case .dayMonthYearSlash: return "\(dd)/\(mm)/\(yyyy)"
         case .monthDayYearSlash: return "\(mm)/\(dd)/\(yyyy)"
@@ -142,8 +142,8 @@ public enum VisionFormat {
         guard parts.count >= 2, parts[0].count == 4, parts[1].count == 2, let year = Int(parts[0]),
             let month = Int(parts[1]), (1...12).contains(month)
         else { return period }
-        let yyyy = pad(year, 4)
-        let mm = pad(month, 2)
+        let yyyy = zeroPadded(year, 4)
+        let mm = zeroPadded(month, 2)
         switch format {
         case .dayMonthYearSlash, .monthDayYearSlash: return "\(mm)/\(yyyy)"
         case .isoDate: return "\(yyyy)-\(mm)"
@@ -272,10 +272,5 @@ public enum VisionFormat {
             let year = Int(pieces[0]), let month = Int(pieces[1]), let day = Int(pieces[2])
         else { return nil }
         return (year, month, day)
-    }
-
-    private static func pad(_ value: Int, _ width: Int) -> String {
-        let text = String(value)
-        return text.count >= width ? text : String(repeating: "0", count: width - text.count) + text
     }
 }

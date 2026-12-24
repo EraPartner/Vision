@@ -127,26 +127,9 @@ public struct TaxDeductionApplication: Equatable, Sendable {
             guard stored.objectValue != nil else {
                 throw APIError.invalidRequest("Unreadable stored household settings")
             }
-            household = Self.merge(stored, canonical: canonical)
+            household = TaxValue.merge(stored, canonical: canonical)
         }
         return try TaxSettingsPatch(
             settings: [TaxYearMutation.householdKey: applying(to: household)], records: overview.records)
-    }
-
-    private static func merge(_ raw: TaxValue, canonical: TaxValue) -> TaxValue {
-        if var fields = raw.objectValue, let normalized = canonical.objectValue {
-            for (key, value) in normalized { fields[key] = merge(fields[key] ?? value, canonical: value) }
-            return .object(fields)
-        }
-        if let rows = canonical.arrayValue, let originals = raw.arrayValue {
-            return .array(
-                rows.enumerated().map { index, value in
-                    let stored =
-                        value["id"]?.stringValue.flatMap { id in originals.first { $0["id"]?.stringValue == id } }
-                        ?? (originals.indices.contains(index) ? originals[index] : value)
-                    return merge(stored, canonical: value)
-                })
-        }
-        return canonical
     }
 }

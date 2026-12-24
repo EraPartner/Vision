@@ -65,9 +65,4 @@ extension VisionFormat {
         case .dayMonthYearDash: return "\(mm)-\(yyyy)"
         }
     }
-
-    private static func zeroPadded(_ value: Int, _ width: Int) -> String {
-        let text = String(value)
-        return text.count >= width ? text : String(repeating: "0", count: width - text.count) + text
-    }
 }

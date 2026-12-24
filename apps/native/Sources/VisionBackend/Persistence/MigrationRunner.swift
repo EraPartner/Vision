@@ -1,4 +1,5 @@
 public import Foundation
+import VisionNativeCore
 
 /// The migration runner of `apps/node-backend/src/database/migrate.ts` over a real database
 /// file (P29, ADR-272): the SQL around the rules of `MigrationRules`.
@@ -320,13 +321,9 @@ public enum MigrationRunner {
         let dayMs: Int64 = 86_400_000
         let days = epochMs >= 0 ? epochMs / dayMs : -((-epochMs + dayMs - 1) / dayMs)
         let inDay = epochMs - days * dayMs
-        let civil = XLSXWorkbook.civil(fromDays: Int(days))
-        func pad(_ value: Int64, _ width: Int) -> String {
-            let text = String(value)
-            return String(repeating: "0", count: max(0, width - text.count)) + text
-        }
+        let civil = CivilCalendar.date(ofDay: Int(days))
         let seconds = inDay / 1000
-        return "\(pad(Int64(civil.year), 4))-\(pad(Int64(civil.month), 2))-\(pad(Int64(civil.day), 2))T"
-            + "\(pad(seconds / 3600, 2)):\(pad(seconds / 60 % 60, 2)):\(pad(seconds % 60, 2)).\(pad(inDay % 1000, 3))Z"
+        return "\(zeroPadded(Int64(civil.year), 4))-\(zeroPadded(Int64(civil.month), 2))-\(zeroPadded(Int64(civil.day), 2))T"
+            + "\(zeroPadded(seconds / 3600, 2)):\(zeroPadded(seconds / 60 % 60, 2)):\(zeroPadded(seconds % 60, 2)).\(zeroPadded(inDay % 1000, 3))Z"
     }
 }

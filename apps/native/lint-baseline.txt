@@ -42,8 +42,6 @@ string-literal-compare	apps/native/Sources/VisionNativeCore/Navigation/NativePal
 string-literal-compare	apps/native/Sources/VisionNativeCore/Navigation/NativeScreen.swift	3
 string-literal-compare	apps/native/Sources/VisionNativeCore/Navigation/NativeShortcuts.swift	7
 string-literal-compare	apps/native/Sources/VisionNativeCore/Navigation/NavigationTypes.swift	1
-string-literal-compare	apps/native/Sources/VisionNativeCore/Numeric/JavaScriptNumberText.swift	2
-string-literal-compare	apps/native/Sources/VisionNativeCore/Runtime/EnvFile.swift	1
 string-literal-compare	apps/native/Sources/VisionNativeCore/Runtime/RuntimeConstants.swift	3
 string-literal-compare	apps/native/Sources/VisionNativeCore/Screens/Admin/DatabaseMaintenanceModel.swift	1
 string-literal-compare	apps/native/Sources/VisionNativeCore/Screens/Admin/TableEditorValues.swift	2
@@ -56,7 +54,7 @@ string-literal-compare	apps/native/Sources/VisionNativeCore/Screens/Analysis/Ana
 string-literal-compare	apps/native/Sources/VisionNativeCore/Screens/Analysis/AnalysisWorkbenchModel.swift	1
 string-literal-compare	apps/native/Sources/VisionNativeCore/Screens/Analysis/AnalysisWorkbook.swift	18
 string-literal-compare	apps/native/Sources/VisionNativeCore/Screens/Imports/BankImportDetection.swift	6
-string-literal-compare	apps/native/Sources/VisionNativeCore/Screens/Imports/CSVPreview.swift	16
+string-literal-compare	apps/native/Sources/VisionNativeCore/Screens/Imports/CSVPreview.swift	13
 string-literal-compare	apps/native/Sources/VisionNativeCore/Screens/Imports/ImportModels.swift	10
 string-literal-compare	apps/native/Sources/VisionNativeCore/Screens/Insights/ForecastData.swift	1
 string-literal-compare	apps/native/Sources/VisionNativeCore/Screens/Insights/InsightData.swift	1
@@ -455,7 +453,7 @@ switch-default	apps/native/Sources/VisionNativeCore/Screens/Admin/TableEditorVal
 switch-default	apps/native/Sources/VisionNativeCore/Screens/AIChat/AIChatService.swift	1
 switch-default	apps/native/Sources/VisionNativeCore/Screens/Analysis/AnalysisInterchange.swift	4
 switch-default	apps/native/Sources/VisionNativeCore/Screens/Analysis/AnalysisInterchangeData.swift	1
-switch-default	apps/native/Sources/VisionNativeCore/Screens/Analysis/AnalysisInterchangeSupport.swift	6
+switch-default	apps/native/Sources/VisionNativeCore/Screens/Analysis/AnalysisInterchangeSupport.swift	5
 switch-default	apps/native/Sources/VisionNativeCore/Screens/Analysis/AnalysisModel.swift	1
 switch-default	apps/native/Sources/VisionNativeCore/Screens/Analysis/AnalysisPresentation.swift	1
 switch-default	apps/native/Sources/VisionNativeCore/Screens/Analysis/AnalysisWorkbook.swift	2
@@ -598,7 +596,7 @@ public-sendable	apps/native/Sources/VisionNativeCore/Runtime/ChildEnvironment.sw
 public-sendable	apps/native/Sources/VisionNativeCore/Runtime/DatabaseStats.swift	1
 public-sendable	apps/native/Sources/VisionNativeCore/Runtime/EnvFile.swift	2
 public-sendable	apps/native/Sources/VisionNativeCore/Runtime/InstanceLock.swift	1
-public-sendable	apps/native/Sources/VisionNativeCore/Runtime/LocalSystem.swift	7
+public-sendable	apps/native/Sources/VisionNativeCore/Runtime/LocalSystem.swift	6
 public-sendable	apps/native/Sources/VisionNativeCore/Runtime/MigrationLedger.swift	1
 public-sendable	apps/native/Sources/VisionNativeCore/Runtime/NativeDemo.swift	1
 public-sendable	apps/native/Sources/VisionNativeCore/Runtime/NativeRuntime.swift	1

@@ -1295,28 +1295,12 @@ struct CalendarDate: Equatable, Sendable {
     }
 
     init(dayNumber: Int) {
-        var z = dayNumber + 719_468
-        let era = (z >= 0 ? z : z - 146_096) / 146_097
-        let dayOfEra = z - era * 146_097
-        let yearOfEra = (dayOfEra - dayOfEra / 1460 + dayOfEra / 36_524 - dayOfEra / 146_096) / 365
-        z = yearOfEra * 365 + yearOfEra / 4 - yearOfEra / 100
-        let dayOfYear = dayOfEra - z
-        let mp = (5 * dayOfYear + 2) / 153
-        day = dayOfYear - (153 * mp + 2) / 5 + 1
-        month = mp < 10 ? mp + 3 : mp - 9
-        year = yearOfEra + era * 400 + (month <= 2 ? 1 : 0)
+        (year, month, day) = CivilCalendar.date(ofDay: dayNumber)
     }
 
     var text: String { String(format: "%04d-%02d-%02d", year, month, day) }
 
-    var dayNumber: Int {
-        let y = month <= 2 ? year - 1 : year
-        let era = (y >= 0 ? y : y - 399) / 400
-        let yearOfEra = y - era * 400
-        let monthIndex = month > 2 ? month - 3 : month + 9
-        let dayOfYear = (153 * monthIndex + 2) / 5 + day - 1
-        return era * 146_097 + yearOfEra * 365 + yearOfEra / 4 - yearOfEra / 100 + dayOfYear - 719_468
-    }
+    var dayNumber: Int { CivilCalendar.dayNumber(year: year, month: month, day: day) }
 
     static func days(in month: Int, of year: Int) -> Int {
         switch month {

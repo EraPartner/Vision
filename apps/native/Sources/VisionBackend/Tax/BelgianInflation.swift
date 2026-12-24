@@ -134,22 +134,8 @@ public enum BelgianInflation {
     private static func utcMonth(epochMs: Double) -> String? {
         guard epochMs.isFinite else { return nil }
         let days = Int(floor(epochMs / 86_400_000))
-        let (year, month, _) = civilFromDays(days)
+        let (year, month, _) = CivilCalendar.date(ofDay: days)
         return String(format: "%04d-%02d", year, month)
-    }
-
-    /// The civil date of a day count since 1970-01-01 (Howard Hinnant's algorithm).
-    private static func civilFromDays(_ day: Int) -> (year: Int, month: Int, day: Int) {
-        let z = day + 719_468
-        let era = (z >= 0 ? z : z - 146_096) / 146_097
-        let doe = z - era * 146_097
-        let yoe = (doe - doe / 1460 + doe / 36_524 - doe / 146_096) / 365
-        let year = yoe + era * 400
-        let doy = doe - (365 * yoe + yoe / 4 - yoe / 100)
-        let mp = (5 * doy + 2) / 153
-        let dayOfMonth = doy - (153 * mp + 2) / 5 + 1
-        let month = mp < 10 ? mp + 3 : mp - 9
-        return (month <= 2 ? year + 1 : year, month, dayOfMonth)
     }
 
     /// `MONTH_NAME_TO_NUMBER`, own keys only.

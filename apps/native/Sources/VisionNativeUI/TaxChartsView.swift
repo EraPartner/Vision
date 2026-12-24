@@ -2,6 +2,14 @@ import AppKit
 import SwiftUI
 import VisionNativeCore
 
+extension TaxDashboardModel {
+    /// The loaded figures when they belong to `overview`'s year in the tax currency.
+    fileprivate func data(for overview: OpenAPI.BelgianTaxOverview) -> TaxDashboardData? {
+        guard let data, data.year == overview.year, data.currency == TaxScreens.currency else { return nil }
+        return data
+    }
+}
+
 /// The tax engine supplies every chart amount, including historical and frozen-year
 /// calculations. These views only format figures and provide chart interaction.
 struct TaxMonthlyIncomeView: View {
@@ -13,12 +21,7 @@ struct TaxMonthlyIncomeView: View {
     @State private var rangeStart: String?
     @Environment(\.visionTheme) private var theme
 
-    private var data: TaxDashboardData? {
-        guard let data = model.data, data.year == overview.year,
-            data.currency == TaxScreens.currency
-        else { return nil }
-        return data
-    }
+    private var data: TaxDashboardData? { model.data(for: overview) }
 
     var body: some View {
         TaxChartCard(
@@ -72,12 +75,7 @@ struct TaxYearlyOverviewView: View {
     @State private var rangeStart: String?
     @Environment(\.visionTheme) private var theme
 
-    private var data: TaxDashboardData? {
-        guard let data = model.data, data.year == overview.year,
-            data.currency == TaxScreens.currency
-        else { return nil }
-        return data
-    }
+    private var data: TaxDashboardData? { model.data(for: overview) }
 
     var body: some View {
         TaxChartCard(
@@ -131,12 +129,7 @@ struct TaxTrendStripView: View {
     let shell: NativeShellModel
     @Environment(\.visionTheme) private var theme
 
-    private var data: TaxDashboardData? {
-        guard let data = model.data, data.year == overview.year,
-            data.currency == TaxScreens.currency
-        else { return nil }
-        return data
-    }
+    private var data: TaxDashboardData? { model.data(for: overview) }
 
     var body: some View {
         if let data, data.yearCalculations.count > 1 {
@@ -231,12 +224,7 @@ struct TaxYearComparisonView: View {
         self._compareYear = State(initialValue: initialComparisonYear)
         self.onComparisonChange = onComparisonChange
     }
-    private var data: TaxDashboardData? {
-        guard let data = model.data, data.year == overview.year,
-            data.currency == TaxScreens.currency
-        else { return nil }
-        return data
-    }
+    private var data: TaxDashboardData? { model.data(for: overview) }
     private var available: [TaxDashboardYearCalculation] {
         data?.yearCalculations.filter { $0.year != overview.year }.sorted { $0.year > $1.year } ?? []
     }

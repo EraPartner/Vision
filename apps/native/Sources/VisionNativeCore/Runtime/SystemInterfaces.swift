@@ -75,11 +75,6 @@ public struct HTTPResponse: Sendable, Equatable {
     }
 }
 
-/// A plain HTTP GET; throws when the request fails or times out.
-public protocol HTTPGetting: Sendable {
-    func get(_ url: URL, timeout: TimeInterval) async throws -> HTTPResponse
-}
-
 /// Time and waiting, so tests do not sleep.
 public protocol RuntimeClock: Sendable {
     func now() -> Date
@@ -184,7 +179,6 @@ public struct RuntimeDependencies: Sendable {
     public var runner: any ProcessRunning
     public var processes: any ProcessControlling
     public var ports: any PortProbing
-    public var http: any HTTPGetting
     public var clock: any RuntimeClock
     public var random: any RandomSource
 
@@ -193,7 +187,6 @@ public struct RuntimeDependencies: Sendable {
         runner: any ProcessRunning,
         processes: any ProcessControlling,
         ports: any PortProbing,
-        http: any HTTPGetting,
         clock: any RuntimeClock,
         random: any RandomSource
     ) {
@@ -201,7 +194,6 @@ public struct RuntimeDependencies: Sendable {
         self.runner = runner
         self.processes = processes
         self.ports = ports
-        self.http = http
         self.clock = clock
         self.random = random
     }

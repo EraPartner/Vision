@@ -591,15 +591,8 @@ extension ImportParsersArea {
         backend.serve(OpenAPIOperations.DeletePortfolioParser.self) { request in
             let id = try ImportParsersArea.pathId(request)
             return try await database.run { session in
-                try ImportParsersArea.portfolioDelete(session, id: id)
+                try ImportParsersArea.delete(session, id: id)
             }
         }
-    }
-
-    static func portfolioDelete(_ session: BackendSession, id: Int) throws -> HandlerResult {
-        let deleted = try session.row(
-            "DELETE FROM custom_parser_configs WHERE id = ? RETURNING id", [.integer(Int64(id))])
-        guard deleted != nil else { throw BackendHTTPError.notFound("Parser config not found") }
-        return HandlerResult.noContent
     }
 }

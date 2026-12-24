@@ -257,27 +257,6 @@ public struct LoopbackPortProbe: PortProbing {
     }
 }
 
-/// `GET` over an ephemeral `URLSession` (no cookies or cache shared with the web view).
-public struct URLSessionHTTPClient: HTTPGetting {
-    private let session: URLSession
-
-    public init(session: URLSession = URLSession(configuration: .ephemeral)) {
-        self.session = session
-    }
-
-    public func get(_ url: URL, timeout: TimeInterval) async throws -> HTTPResponse {
-        var request = URLRequest(url: url)
-        request.httpMethod = "GET"
-        request.timeoutInterval = timeout
-        request.cachePolicy = .reloadIgnoringLocalCacheData
-        let (data, response) = try await session.data(for: request)
-        guard let http = response as? HTTPURLResponse else {
-            throw URLError(.badServerResponse)
-        }
-        return HTTPResponse(status: http.statusCode, body: data)
-    }
-}
-
 public struct SystemClock: RuntimeClock {
     public init() {}
 
@@ -534,12 +513,7 @@ extension LocalFileSystem {
         Darwin.close(descriptor)
     }
 
-    public func modificationDate(_ path: String) -> Date? {
-        var status = stat()
-        guard Darwin.lstat(path, &status) == 0 else { return nil }
-        let spec = status.st_mtimespec
-        return Date(timeIntervalSince1970: Double(spec.tv_sec) + Double(spec.tv_nsec) / 1_000_000_000)
-    }
+    public func modificationDate(_ path: String) -> Date? { BackupFiles.modificationDate(path) }
 }
 
 extension RuntimeDependencies {
@@ -550,7 +524,6 @@ extension RuntimeDependencies {
             runner: FoundationProcessRunner(),
             processes: DarwinProcessControl(),
             ports: LoopbackPortProbe(),
-            http: URLSessionHTTPClient(),
             clock: SystemClock(),
             random: SecureRandomSource()
         )

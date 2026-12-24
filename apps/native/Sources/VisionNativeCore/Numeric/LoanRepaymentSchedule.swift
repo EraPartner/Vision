@@ -127,7 +127,7 @@ package enum LoanRepaymentSchedule {
         let fullYear = (0...99).contains(year) ? 1900 + year : year
         let carriedYear = fullYear + floorDivide(monthIndex, 12)
         let month = monthIndex - floorDivide(monthIndex, 12) * 12 + 1
-        return daysFromCivil(year: carriedYear, month: month, day: 1) + day - 1
+        return CivilCalendar.dayNumber(year: carriedYear, month: month, day: 1) + day - 1
     }
 
     private static func floorDivide(_ value: Int, _ divisor: Int) -> Int {
@@ -135,26 +135,9 @@ package enum LoanRepaymentSchedule {
         return value % divisor < 0 ? quotient - 1 : quotient
     }
 
-    private static func daysFromCivil(year: Int, month: Int, day: Int) -> Int {
-        let adjustedYear = month <= 2 ? year - 1 : year
-        let era = (adjustedYear >= 0 ? adjustedYear : adjustedYear - 399) / 400
-        let yearOfEra = adjustedYear - era * 400
-        let dayOfYear = (153 * (month > 2 ? month - 3 : month + 9) + 2) / 5 + day - 1
-        let dayOfEra = yearOfEra * 365 + yearOfEra / 4 - yearOfEra / 100 + dayOfYear
-        return era * 146_097 + dayOfEra - 719_468
-    }
-
     /// A day number as a civil date, or nil outside the range a JavaScript `Date` holds.
     private static func civil(_ dayNumber: Int) -> (year: Int, month: Int, day: Int)? {
         guard dayNumber.magnitude <= dayLimit else { return nil }
-        let shifted = dayNumber + 719_468
-        let era = (shifted >= 0 ? shifted : shifted - 146_096) / 146_097
-        let dayOfEra = shifted - era * 146_097
-        let yearOfEra = (dayOfEra - dayOfEra / 1460 + dayOfEra / 36_524 - dayOfEra / 146_096) / 365
-        let dayOfYear = dayOfEra - (365 * yearOfEra + yearOfEra / 4 - yearOfEra / 100)
-        let monthIndex = (5 * dayOfYear + 2) / 153
-        let day = dayOfYear - (153 * monthIndex + 2) / 5 + 1
-        let month = monthIndex < 10 ? monthIndex + 3 : monthIndex - 9
-        return (yearOfEra + era * 400 + (month <= 2 ? 1 : 0), month, day)
+        return CivilCalendar.date(ofDay: dayNumber)
     }
 }

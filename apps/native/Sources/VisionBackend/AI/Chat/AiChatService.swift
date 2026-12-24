@@ -155,8 +155,6 @@ struct AiChatService {
         self.research = research
     }
 
-    // MARK: - The thin wrappers of the route
-
     // MARK: - runChatTurn
 
     /// `runChatTurn`: one chat turn — the conversation, the persisted user row, the tool
