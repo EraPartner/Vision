@@ -227,10 +227,10 @@ enum BankImportText {
 
     /// `rawDataForCsvRecord(record)`.
     static func rawData(_ record: CSVParse.Record) -> String {
-        let raw = units(record.raw)
-        if raw.count >= 2, raw[raw.count - 2] == 0x0D, raw[raw.count - 1] == 0x0A { return text(raw.dropLast(2)) }
-        if let last = raw.last, last == 0x0D || last == 0x0A { return text(raw.dropLast()) }
-        return record.raw
+        let raw = record.raw.utf8
+        guard let last = raw.last, last == 0x0D || last == 0x0A else { return record.raw }
+        let endsWithBoth = last == 0x0A && raw.dropLast().last == 0x0D
+        return String(decoding: raw.dropLast(endsWithBoth ? 2 : 1), as: UTF8.self)
     }
 
     // MARK: Numbers

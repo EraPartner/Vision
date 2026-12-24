@@ -254,4 +254,10 @@ public final class BackendSession {
             throw error
         }
     }
+
+    /// Runs one piece of work that commits step by step, and flushes the disk once at its end.
+    /// Inside a transaction there is one commit anyway, and `body` just runs.
+    func flushingOnce<T>(_ body: () throws -> T) throws -> T {
+        try connection.flushingOnce(body)
+    }
 }

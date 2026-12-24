@@ -193,7 +193,7 @@ public enum BackupDevice {
     public static func deviceId(platform: String, architecture: String, hostname: String, userData: String) -> String {
         let token = [platform, architecture, hostname, userData].joined(separator: "|")
         let digest = Insecure.SHA1.hash(data: Data(token.utf8))
-        return String(digest.map { String(format: "%02x", $0) }.joined().prefix(8))
+        return String(FixedText.hex(digest).prefix(8))
     }
 
     /// `process.arch`.

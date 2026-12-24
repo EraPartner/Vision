@@ -8,6 +8,8 @@ public struct NetWorthView: View {
     /// The chart's lines, rebuilt only when the displayed snapshots or the language change: a
     /// daily history is thousands of snapshots, and the screen body runs on every selection.
     @State private var seriesMemo = ChartDerivedMemo<SeriesInput, [InsightChartSeries]>()
+    /// The hero's sparkline, kept the same way.
+    @State private var trendMemo = ChartDerivedMemo<SeriesInput, [InsightChartSeries]>()
     private struct SeriesInput: Equatable {
         let snapshots: [OpenAPI.NetWorthSnapshot]
         let language: String
@@ -135,11 +137,15 @@ public struct NetWorthView: View {
     private var summaryTrend: some View {
         let snapshots = model.displaySnapshots
         let label = strings.t(.networthOverTime)
+        let input = SeriesInput(snapshots: snapshots, language: strings.language.rawValue)
+        let trend = trendMemo.output(for: input) {
+            [InsightChartSeries(id: "netWorth", label: label, points: snapshots.map {
+                InsightChartPoint(key: $0.date.description, value: $0.netWorth)
+            })]
+        }
         return VStack(alignment: .leading, spacing: 4) {
             InsightTimelineChart(
-                series: [InsightChartSeries(id: "netWorth", label: label, points: snapshots.map {
-                    InsightChartPoint(key: $0.date.description, value: $0.netWorth)
-                })],
+                series: trend,
                 currency: currency, settings: settings, title: label,
                 areas: true, stackedAreas: false, height: 72,
                 customColors: ["netWorth": theme.primary],

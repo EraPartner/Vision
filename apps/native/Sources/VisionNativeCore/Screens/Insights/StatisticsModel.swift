@@ -254,6 +254,7 @@ public final class StatisticsModel {
         flow = nil
         error = nil
         fetchedAt = nil
+        recipientRowsMemo.reset()
         // The pivots built from them hold the same categories and months again.
         pivotCache = nil
         pivotPublished = nil
@@ -271,11 +272,20 @@ public final class StatisticsModel {
         flowTask?.cancel()
     }
 
+    /// The payees searched, filtered and sorted. The table reads them several times per render and
+    /// twice for every row it draws, so they are kept until the payees or the query change.
     public var recipientRows: [StatisticsRecipientInsights.Merchant] {
-        recipientQuery.apply(
-            filtered?.recipients.topMerchants ?? [], keys: StatisticsRecipientInsights.Merchant.tableKeys
-        ) { $0.rawValue($1) }
+        let source = filtered?.recipients.topMerchants ?? []
+        let query = recipientQuery
+        return recipientRowsMemo.rows(source: source, context: 0, query: query) {
+            query.apply(source, keys: StatisticsRecipientInsights.Merchant.tableKeys) { $0.rawValue($1) }
+        }
     }
+    @ObservationIgnored private let recipientRowsMemo = LocalTableMemo<
+        [StatisticsRecipientInsights.Merchant], Int, StatisticsRecipientInsights.Merchant
+    >()
+    /// How often the payee rows were rebuilt, for tests.
+    public var recipientRowBuilds: Int { recipientRowsMemo.builds }
     public func recipientFilterValues(_ key: String) -> [String] {
         LocalTableQuery.uniqueValues(filtered?.recipients.topMerchants ?? [], key: key) { $0.rawValue($1) }
     }

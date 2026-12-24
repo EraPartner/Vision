@@ -104,6 +104,10 @@ import Testing
         #expect(presentation.screens.model.recipientRows.map(\.name) == ["Synthetic Cafe"])
         #expect(presentation.screens.model.recipientVisibleCount == 1)
         #expect(presentation.screens.model.recipientYear == 2026)
+        // The table reads the rows several times per render and twice per row it draws.
+        let builds = screens.model.recipientRowBuilds
+        #expect(screens.model.recipientRows == screens.model.recipientRows)
+        #expect(screens.model.recipientRowBuilds <= builds + 1)
         screens.model.recipientQuery.clearAll()
         screens.model.recipientVisibleCount = 50
         #expect(presentation.screens.model.recipientQuery == snapshot.recipientQuery)

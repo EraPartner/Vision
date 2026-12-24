@@ -504,9 +504,11 @@ extension CashflowForecast {
             let backtest = try ForecastBacktest.walkForward(
                 history: trainHistory, methods: allMethods(seed: seed), asOfMonth: yyyymm)
             if options.recordsAccuracy {
-                for result in backtest {
-                    try recordAccuracy(
-                        session, userId: options.userId, methodId: result.id, asOfMonth: yyyymm, result: result)
+                try session.transaction {
+                    for result in backtest {
+                        try recordAccuracy(
+                            session, userId: options.userId, methodId: result.id, asOfMonth: yyyymm, result: result)
+                    }
                 }
             }
             var built = WireObject()

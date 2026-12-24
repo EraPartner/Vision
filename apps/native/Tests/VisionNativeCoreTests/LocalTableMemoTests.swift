@@ -27,6 +27,20 @@ import Testing
         searched.search = "x"
         #expect(rows([5, 4], 1, searched) == [4, 5])
         #expect(memo.builds == 4)
+        memo.reset()
+        #expect(rows([5, 4], 1, searched) == [4, 5])
+        #expect(memo.builds == 5)
+    }
+
+    /// Without a search, a filter or a sort the rows come back as they are: no value is read.
+    @Test func anEmptyQueryReadsNoValue() {
+        var query = LocalTableQuery()
+        query.search = "  "
+        let rows = query.apply([3, 1, 2], keys: ["k"]) { row, _ in
+            Issue.record("read a value of \(row)")
+            return .none
+        }
+        #expect(rows == [3, 1, 2])
     }
 
     /// List-74 #35: sorting reads each row's value once, and equal keys keep their order.

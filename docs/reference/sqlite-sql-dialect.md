@@ -229,7 +229,9 @@ transaction.
   (`sqlText.ts`). `CASE ... END` and `replace(...)` do not make a read a write; a misrouted write
   fails on the reader rather than writing.
 - Every connection runs with foreign keys on, `synchronous = FULL`, `fullfsync`, a 16 MiB page
-  cache (`cache_size = -16384`) and `temp_store = MEMORY`. `closePool()` runs
+  cache (`cache_size = -16384`) and `temp_store = MEMORY`. In the Swift app an import runs with
+  `synchronous = NORMAL` and flushes the disk once at its end
+  ([[docs/adr/293-one-disk-flush-per-import|ADR-293]]). `closePool()` runs
   `PRAGMA optimize` (bounded by `analysis_limit = 400`) before its WAL checkpoint, so the planner
   has statistics after the first clean shutdown.
 - Kysely writes to a money column (`MoneyColumn`) take decimal text. Convert a JavaScript number

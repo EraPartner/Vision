@@ -344,7 +344,7 @@ enum AiResearchIngest {
         guard let sourceName, !TextWhitespace.trim(sourceName).isEmpty else {
             throw IngestError("Source name is required")
         }
-        let digest = SHA256.hash(data: buffer).map { String(format: "%02x", $0) }.joined()
+        let digest = FixedText.hex(SHA256.hash(data: buffer))
         let source = TextWhitespace.trim(sourceName)
         // A repeated upload answers its stored document before any extraction or embedding
         // (consolidated-95 #10); `createDocument` checks again inside its transaction.

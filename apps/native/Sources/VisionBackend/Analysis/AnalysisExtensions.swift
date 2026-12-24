@@ -355,9 +355,7 @@ enum AnalysisExtensions {
             try bounded(rows: data, columns: schema)
             var entry = WireObject()
             if let input = step["input"] {
-                entry["sourceHash"] = .string(
-                    SHA256.hash(data: Data(input.jsonText.utf8))
-                        .map { String(format: "%02x", $0) }.joined())
+                entry["sourceHash"] = .string(FixedText.hex(SHA256.hash(data: Data(input.jsonText.utf8))))
             }
             entry["stepIndex"] = .int(index)
             entry["type"] = .string(typeName)
@@ -1307,7 +1305,7 @@ struct CalendarDate: Equatable, Sendable {
         year = yearOfEra + era * 400 + (month <= 2 ? 1 : 0)
     }
 
-    var text: String { String(format: "%04d-%02d-%02d", year, month, day) }
+    var text: String { FixedText.day(year, month, day) }
 
     var dayNumber: Int {
         let y = month <= 2 ? year - 1 : year

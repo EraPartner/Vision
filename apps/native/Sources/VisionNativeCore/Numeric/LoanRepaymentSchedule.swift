@@ -115,7 +115,7 @@ package enum LoanRepaymentSchedule {
         guard let result = civil(carriedDayNumber(year: first.year, monthIndex: first.month - 1, day: day)) else {
             return "Invalid Date"
         }
-        return String(format: "%04d-%02d-%02d", result.year, result.month, result.day)
+        return FixedText.day(result.year, result.month, result.day)
     }
 
     /// The largest day number a JavaScript `Date` holds either side of the epoch.

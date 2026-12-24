@@ -275,8 +275,7 @@ enum AnalysisMonitorChecks {
         let sorted = evidence.sorted { left, right in
             utf16Less(evidenceId(left), evidenceId(right))
         }
-        return SHA256.hash(data: Data(canonical(.array(sorted)).jsonText.utf8))
-            .map { String(format: "%02x", $0) }.joined()
+        return FixedText.hex(SHA256.hash(data: Data(canonical(.array(sorted)).jsonText.utf8)))
     }
 
     /// The cooldown the monitor's last notification leaves, `now.getTime() - new
