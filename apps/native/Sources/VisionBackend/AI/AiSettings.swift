@@ -45,6 +45,9 @@ enum AiSettings {
     /// `OLLAMA_HEALTH_TIMEOUT_MS`.
     static var healthTimeoutMs: Int { intEnv("OLLAMA_HEALTH_TIMEOUT_MS", default: 3_000) }
 
+    /// `OLLAMA_STREAM_IDLE_TIMEOUT_MS`.
+    static var streamIdleTimeoutMs: Int { intEnv("OLLAMA_STREAM_IDLE_TIMEOUT_MS", default: 120_000) }
+
     /// `OLLAMA_NUM_CTX`: nil pins the window as before; unset sizes per request.
     static var numCtx: Int? { optionalIntEnv("OLLAMA_NUM_CTX") }
 
