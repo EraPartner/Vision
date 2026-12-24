@@ -1336,13 +1336,15 @@ enum PortfolioImportUploadsArea {
         } catch {
             // Bun's pipeline catch: the batch is marked failed with its cause, never left in
             // `staging` (Astra audit-102 #41); a failed mark keeps the original error.
-            _ = try? session.row(
-                """
-                UPDATE portfolio_import_batches SET status = 'failed', completed_at = now(),
-                       error_summary = ? WHERE id = ? RETURNING id
-                """,
-                [.text(String(ImportUploadsArea.errorMessage(error).prefix(2000))),
-                 .integer(Int64(batchId))])
+            let summary = String(ImportUploadsArea.errorMessage(error).prefix(2000))
+            DiagnosticLog.shared.attempt("portfolio import failure mark") {
+                try session.row(
+                    """
+                    UPDATE portfolio_import_batches SET status = 'failed', completed_at = now(),
+                           error_summary = ? WHERE id = ? RETURNING id
+                    """,
+                    [.text(summary), .integer(Int64(batchId))])
+            }
             throw error
         }
     }

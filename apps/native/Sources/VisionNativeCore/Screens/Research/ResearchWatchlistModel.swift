@@ -359,7 +359,7 @@ public final class ResearchWatchlistModel {
             // Invalidation after an unmounted query does not restart Yahoo
             // consumers. The write still requires authority read-back.
             cache.invalidate(key: ResearchReadKey.watchlist)
-            _ = try? await service.researchWatchlist()
+            _ = try? await service.researchWatchlist()  // lint:allow discarded-error a read-back; the write already reported its error
         }
         isMutating = false
         if visitRevision == visit && editorRevision == editor { actionError = failureMessage }

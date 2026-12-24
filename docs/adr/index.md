@@ -299,7 +299,7 @@ See [[docs/adr/template\|the ADR template]] for the format to use when creating 
 
 ### 2026-12-23 · Keeping the Swift code rules
 
-[[docs/adr/290-keeping-the-swift-code-rules|ADR-290]] extends the Swift lint to the app target and the tests, counts discarded errors and unused code, and guards the safety settings themselves.
+[[docs/adr/290-keeping-the-swift-code-rules|ADR-290]] extends the Swift lint to the app target and the tests, refuses discarded errors, counts unused code, and guards the safety settings themselves.
 
 ### 2026-12-23 · One path through the native backend
 

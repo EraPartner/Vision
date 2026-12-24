@@ -255,12 +255,14 @@ enum ImportCommitArea {
             // Every committed chunk carries its staging flips and counters, so the batch can go
             // back to review and a retry picks up only the rows still matched. Without this the
             // batch stays `committing` and refuses the retry (Astra audit-102 #14, #15). Swift only.
-            _ = try? session.row(
-                """
-                UPDATE import_batches SET status = 'awaiting_review'
-                 WHERE id = ? AND status = 'committing' RETURNING id
-                """,
-                [.integer(Int64(batch))])
+            DiagnosticLog.shared.attempt("import batch reset") {
+                try session.row(
+                    """
+                    UPDATE import_batches SET status = 'awaiting_review'
+                     WHERE id = ? AND status = 'committing' RETURNING id
+                    """,
+                    [.integer(Int64(batch))])
+            }
             throw error
         }
 
@@ -377,7 +379,9 @@ enum ImportCommitArea {
                 if let bulk = try session.transaction({ try commitBulk(session, chunk, batch: batch) }) {
                     return bulk
                 }
-            } catch {}
+            } catch {
+                DiagnosticLog.shared.failure("import bulk commit", error)
+            }
         }
         return try commitRowByRow(session, chunk, batch: batch)
     }

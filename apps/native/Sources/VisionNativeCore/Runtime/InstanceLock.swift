@@ -72,6 +72,7 @@ public final class FileRuntimeLog: RuntimeLogging, @unchecked Sendable {
 
     public init(path: String, rotate: Bool = true) {
         self.path = path
+        // lint:allow discarded-error this is the log itself; without a folder it stays closed
         try? FileManager.default.createDirectory(
             atPath: PathUtilities.dirname(path), withIntermediateDirectories: true,
             attributes: [.posixPermissions: 0o700])
@@ -110,7 +111,7 @@ public final class FileRuntimeLog: RuntimeLogging, @unchecked Sendable {
         let line = "\(isoTimestamp(Date())) [\(level)] \(redactDiagnostics(message))\n"
         lock.lock()
         defer { lock.unlock() }
-        try? handle?.write(contentsOf: Data(line.utf8))
+        try? handle?.write(contentsOf: Data(line.utf8))  // lint:allow discarded-error this is the log itself
     }
 }
 

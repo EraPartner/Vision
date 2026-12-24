@@ -103,7 +103,7 @@ public enum DatabaseFile {
                 if violations > 0 { throw MigrationError("the seed left \(violations) foreign key violation(s)") }
                 try db.execute("COMMIT")
             } catch {
-                if !db.isAutocommit { try? db.execute("ROLLBACK") }
+                if !db.isAutocommit { try? db.execute("ROLLBACK") }  // lint:allow discarded-error the seed error is thrown, and closing the file rolls back too
                 throw error
             }
         }

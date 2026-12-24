@@ -131,7 +131,7 @@ public actor BackendDatabase: InProcessDatabaseHolder {
         let opened = BackendSession(connection: connection, clock: clock, time: time)
         // The one-time regex engine review (ADR-277): a failed check leaves the patterns
         // unchecked, to be checked again at the next start, and never blocks the backend.
-        _ = try? RecipientPatternReview.run(opened)
+        DiagnosticLog.shared.attempt("recipient pattern review") { try RecipientPatternReview.run(opened) }
         session = opened
         return opened
     }
@@ -189,8 +189,9 @@ public final class BackendSession {
         BackendChangeStamp(connection: connection.serial, changes: 0)
     }
 
-    private func statement<T>(_ body: () throws -> T) rethrows -> T {
+    private func statement<T>(_ body: () throws -> T) throws -> T {
         let inTransaction = clock.transactionStart != nil
+        if inTransaction { try requireOpenTransaction() }
         if !inTransaction { clock.statementStart = currentInstant() }
         defer { if !inTransaction { clock.statementStart = nil } }
         return try body()
@@ -218,10 +219,37 @@ public final class BackendSession {
         try rows(sql, arguments).first
     }
 
+    /// SQLite ends a whole transaction by itself on a full disk, an I/O error or an interrupted
+    /// write. A body that handles such an error and goes on would then write outside any
+    /// transaction, each statement kept on its own, so every later statement fails instead.
+    private func requireOpenTransaction() throws {
+        guard connection.isAutocommit else { return }
+        throw DatabaseError(code: "25P01", message: "the database ended this transaction after an earlier failure")
+    }
+
+    /// Undoes a failed nested transaction. When SQLite cannot, the whole transaction ends, so that
+    /// the enclosing body cannot commit half of the nested one.
+    private func rollBack(toSavepoint name: String) {
+        guard !connection.isAutocommit else { return }
+        do {
+            try connection.execute("ROLLBACK TO SAVEPOINT \(name)")
+            try connection.execute("RELEASE SAVEPOINT \(name)")
+        } catch {
+            DiagnosticLog.shared.failure("savepoint rollback", error)
+            rollBack()
+        }
+    }
+
+    private func rollBack() {
+        guard !connection.isAutocommit else { return }
+        DiagnosticLog.shared.attempt("rollback") { try connection.execute("ROLLBACK") }
+    }
+
     /// `withTransaction`: BEGIN IMMEDIATE, COMMIT on success, ROLLBACK on a throw. Inside a
     /// transaction it nests as connection.ts does: a savepoint, rolled back to on a throw.
     public func transaction<T>(_ body: () throws -> T) throws -> T {
         if clock.transactionStart != nil {
+            try requireOpenTransaction()
             savepoints += 1
             let name = "vision_nested_tx_\(savepoints)"
             try connection.execute("SAVEPOINT \(name)")
@@ -230,8 +258,7 @@ public final class BackendSession {
                 try connection.execute("RELEASE SAVEPOINT \(name)")
                 return result
             } catch {
-                try? connection.execute("ROLLBACK TO SAVEPOINT \(name)")
-                try? connection.execute("RELEASE SAVEPOINT \(name)")
+                rollBack(toSavepoint: name)
                 throw error
             }
         }
@@ -240,10 +267,11 @@ public final class BackendSession {
         defer { clock.transactionStart = nil }
         do {
             let result = try body()
+            try requireOpenTransaction()
             try connection.execute("COMMIT")
             return result
         } catch {
-            if !connection.isAutocommit { try? connection.execute("ROLLBACK") }
+            rollBack()
             throw error
         }
     }

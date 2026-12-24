@@ -162,7 +162,7 @@ import Observation
         let storage = storage
         writeTask = Task {
             await previous?.value
-            try? await storage.write(.upcomingDismissals, raw)
+            try? await storage.write(.upcomingDismissals, raw)  // lint:allow discarded-error the reminders only come back at the next start
         }
     }
     public func flushStorage() async { await writeTask?.value }

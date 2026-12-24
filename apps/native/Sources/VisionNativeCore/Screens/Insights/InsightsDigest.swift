@@ -103,7 +103,7 @@ public final class StatisticsDigestModel {
                 self.loadedAt = Date()
             } catch let error as APIError {
                 if case .contract = error { self.error = error.localizedDescription }
-            } catch {}
+            } catch {}  // lint:allow discarded-error the last digest stays; the service logs its failure
             self.isLoading = false
         }
         self.task = task

@@ -1,4 +1,5 @@
 import Foundation
+import VisionNativeCore
 
 /// `services/materializedViewService.ts`'s `scheduleRefresh` for the writes the Swift backend
 /// serves: a trailing debounce (5 s, flushed within 10 s of the first call of a burst) that
@@ -27,7 +28,9 @@ final class MaterializedViewRefresher: Sendable {
 
     /// `scheduleRefresh`: restart the debounce, never past the burst's deadline.
     func schedule() {
-        debounce.schedule { [weak self] in _ = try? await self?.refresh() }
+        debounce.schedule { [weak self] in
+            await DiagnosticLog.shared.attempt("materialized view refresh") { try await self?.refresh() }
+        }
     }
 
     /// `refreshMaterializedViews`: both tables in one transaction.

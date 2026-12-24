@@ -316,8 +316,12 @@ public actor RuntimeSupervisor: BackupSettingsStore {
         guard let data = try? fileSystem.readIfPresent(layout.settings) else { return [:] }
         guard let parsed = try? JSONValue.parse(data) else {
             let corrupt = "\(layout.settings).corrupt-\(epochMilliseconds(dependencies.clock.now()))"
-            try? fileSystem.move(layout.settings, corrupt)
-            logger.log("warn", "[settings] Corrupt settings.json renamed to \(corrupt)")
+            do {
+                try fileSystem.move(layout.settings, corrupt)
+                logger.log("warn", "[settings] Corrupt settings.json renamed to \(corrupt)")
+            } catch {
+                logger.log("error", "[settings] Corrupt settings.json could not be renamed: \(error)")
+            }
             return [:]
         }
         return parsed.objectValue ?? [:]

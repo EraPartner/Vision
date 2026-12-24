@@ -13,8 +13,9 @@ actor FakeTransactionBulkService: TransactionBulkService {
     private(set) var tagCalls: [String] = []
     private(set) var transfers: [[TransactionID]] = []
     private(set) var createdNames: [String] = []
+    /// `[outflow, inflow]` per created transfer.
+    private(set) var createdTransfers: [[OpenAPI.TransactionCreate]] = []
     private var failing = false
-    private var transfersFail = false
     private var exportedCount: Int? = 3
     private var existing: [String: RecipientID] = [:]
     private var nextRecipient = 300
@@ -22,7 +23,6 @@ actor FakeTransactionBulkService: TransactionBulkService {
     init() {}
 
     func fail(_ on: Bool) { failing = on }
-    func failTransfers(_ on: Bool) { transfersFail = on }
     func setExportedCount(_ count: Int?) { exportedCount = count }
     func setExisting(_ names: [String: RecipientID]) { existing = names }
 
@@ -59,7 +59,14 @@ actor FakeTransactionBulkService: TransactionBulkService {
     func markTransfer(_ first: TransactionID, _ second: TransactionID) async throws {
         transfers.append([first, second])
         try check()
-        if transfersFail { throw APIError.network("offline") }
+    }
+
+    func createTransfer(
+        outflow: OpenAPI.TransactionCreate, inflow: OpenAPI.TransactionCreate
+    ) async throws -> TransactionID {
+        createdTransfers.append([outflow, inflow])
+        try check()
+        return 1001
     }
 
     func createRecipient(name: String) async throws -> CreatedRecipient {
@@ -424,7 +431,7 @@ enum SplitFixture {
         #expect(!model.isAddPresented)
     }
 
-    @Test func aTransferRecordsBothLegsAndLinksThem() async throws {
+    @Test func aTransferWritesBothLegsAtOnce() async throws {
         let service = FakeTransactionsService()
         let bulk = FakeTransactionBulkService()
         await bulk.setExisting(["BE00 1234": 77])
@@ -440,8 +447,9 @@ enum SplitFixture {
         form.setMemo("Savings")
         await model.submitAdd()
         #expect(Set(await bulk.createdNames) == ["BE00 1234", "BE99 0000"])
-        let legs = await service.created
-        #expect(legs.count == 2)
+        #expect(await service.created.isEmpty)
+        #expect(await bulk.createdTransfers.count == 1)
+        let legs = try #require(await bulk.createdTransfers.first)
         #expect(legs.first?.amount == SplitFixture.decimal("-250"))
         #expect(legs.first?.accountId == 7)
         #expect(legs.first?.recipientId == 301)
@@ -449,7 +457,6 @@ enum SplitFixture {
         #expect(legs.last?.accountId == 9)
         #expect(legs.last?.recipientId == 77)
         #expect(legs.last?.memo == "Savings")
-        #expect(await bulk.transfers == [[1001, 1002]])
         #expect(!model.isAddPresented)
     }
 
@@ -469,45 +476,6 @@ enum SplitFixture {
         #expect(model.notice?.key == "transactions.createFailedTitle")
         #expect(model.isAddPresented)
         #expect(!form.isPending)
-    }
-
-    /// Astra report 1, finding 2: a failed second leg or link takes the posted legs back.
-    @Test func aTransferThatFailsHalfwayLeavesNoLegBehind() async throws {
-        let service = FakeTransactionsService()
-        await service.failCreates(after: 1)
-        let bulk = FakeTransactionBulkService()
-        let (model, shell) = try await TxFixture.opened(service, pickers: Self.pickers(), bulk: bulk)
-        defer { withExtendedLifetime(shell) {} }
-        await model.pickers.load()
-        model.requestAdd()
-        let form = try #require(model.addForm)
-        form.setKind(.transfer)
-        form.setAmount("100")
-        form.pickAccount(name: "BE00 1234", id: 7)
-        form.pickToAccount(name: "BE99 0000", id: 9)
-        await model.submitAdd()
-        #expect(await service.created.count == 2)
-        #expect(await service.deleted == [1001])
-        #expect(await service.rows.isEmpty)
-        #expect(model.notice?.key == "transactions.createFailedTitle")
-
-        // Both legs posted, the link fails: both go.
-        let linkService = FakeTransactionsService()
-        let linkBulk = FakeTransactionBulkService()
-        await linkBulk.failTransfers(true)
-        let (linkModel, linkShell) = try await TxFixture.opened(linkService, pickers: Self.pickers(), bulk: linkBulk)
-        defer { withExtendedLifetime(linkShell) {} }
-        await linkModel.pickers.load()
-        linkModel.requestAdd()
-        let linkForm = try #require(linkModel.addForm)
-        linkForm.setKind(.transfer)
-        linkForm.setAmount("100")
-        linkForm.pickAccount(name: "BE00 1234", id: 7)
-        linkForm.pickToAccount(name: "BE99 0000", id: 9)
-        await linkModel.submitAdd()
-        #expect(Set(await linkService.deleted) == [1001, 1002])
-        #expect(await linkService.rows.isEmpty)
-        #expect(linkModel.isAddPresented)
     }
 
     @Test func thePayeeCreateRowCreatesSelectsAndToasts() async throws {

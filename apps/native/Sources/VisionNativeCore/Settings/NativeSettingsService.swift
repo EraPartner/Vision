@@ -116,7 +116,7 @@ public actor NativeSettingsPersistence {
     /// Stop accepting writes, then settle every already accepted per-key queue before a database switch.
     public func suspendForRestore() async {
         suspended = true
-        for task in Array(tails.values) { _ = try? await task.value }
+        for task in Array(tails.values) { _ = try? await task.value }  // lint:allow discarded-error each write reports its own failure
     }
     public func resumeAfterFailedRestore() { if !retired { suspended = false } }
     public func retireForReload() {

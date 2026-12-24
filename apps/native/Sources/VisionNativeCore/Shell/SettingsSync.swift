@@ -104,7 +104,7 @@ public actor SettingsWriter {
     public func suspendAndDrain() async {
         guard lifetime != .retired else { return }
         lifetime = .suspended
-        for task in Array(pending.values) { _ = try? await task.value }
+        for task in Array(pending.values) { _ = try? await task.value }  // lint:allow discarded-error each write reports its own failure
     }
 
     public func resumeAfterFailedRestore() {

@@ -629,8 +629,10 @@ enum PricesArea {
                 let sanitized = PriceProviders.sanitizingKinesisSpikes(cached)
                 let changed = PriceHistory.changedPrices(cached, sanitized)
                 if changed > 0 {
-                    _ = try? await database.run { session in
-                        try storePoints(session, investment.id, sanitized, "kinesis")
+                    await DiagnosticLog.shared.attempt("sanitized price history") {
+                        try await database.run { session in
+                            try storePoints(session, investment.id, sanitized, "kinesis")
+                        }
                     }
                 }
                 return filter(sanitized, from: from, to: to)

@@ -4,7 +4,7 @@ type: adr
 status: accepted
 date: 2026-12-23
 tags: [adr, swift, lint, testing, conventions]
-description: The Swift lint covers the app target and the tests, counts discarded errors and unused code, and guards the safety settings themselves.
+description: The Swift lint covers the app target and the tests, refuses discarded errors, counts unused code, and guards the safety settings themselves.
 related_code: ["apps/native/AGENTS.md", "apps/native/Tools/Sources/VisionNativeTools/Lint/LintRules.swift", "apps/native/Tools/Sources/VisionNativeTools/Lint/DeadDeclarations.swift", "apps/native/Tools/Sources/VisionNativeTools/Lint/RepositoryChecks.swift", "apps/native/lint-baseline.txt"]
 ---
 
@@ -35,9 +35,9 @@ looked for what those rules do not reach, and compared them with the bugs of the
 
 1. **The lint reads all Swift code**: `Sources`, `VisionNative`, `Tests` and `Tools`. A rule has a
    scope, app or tests.
-2. **New strict rules**: `system-calendar` (all sites now use `PlannedDates.local`) and
-   `disabled-test`.
-3. **New ratchet rules**: `discarded-error`, `raw-lock`, `dead-declaration`, `unused-allow` and
+2. **New strict rules**: `system-calendar` (all sites now use `PlannedDates.local`), `disabled-test`
+   and `discarded-error`. Optional work runs in `DiagnosticLog.shared.attempt`, which logs a failure.
+3. **New ratchet rules**: `raw-lock`, `dead-declaration`, `unused-allow` and
    `test-sleep`. `fire-and-forget-task` counts every form of an unstructured task.
 4. **`dead-declaration` compares names over the whole tree.** It reports a name that occurs once. It
    misses overloads and code that only tests use, and in exchange needs no index build. Generated API
@@ -52,7 +52,8 @@ looked for what those rules do not reach, and compared them with the bugs of the
 
 - The baseline was written again, because the lint now reads more files. The totals of the older rules
   rose by the hits in files that were not read before, and `fire-and-forget-task` also by the wider pattern.
-- A new discarded error needs either handling or a written reason.
+- A discarded error needs either handling or a written reason. The review of all sites found writes that
+  failed halfway in silence: a transfer was three requests, now it is one transaction.
 - `duplicate-adr` runs only when a change touches `apps/native`, like the rest of the lint.
 
 ## Rejected alternatives

@@ -1,5 +1,6 @@
 import Foundation
 import Synchronization
+import VisionNativeCore
 
 /// `reconcileTransfers` of `services/transferReconciliationService.ts` (ADR-083) with the
 /// repository statements it runs (`transactionRepository.ts`, `transferCandidatesSql.ts`):
@@ -214,7 +215,9 @@ final class LedgerFollowUps: Sendable {
     func scheduleReconcile() {
         reconcileDebounce.schedule { [weak self] in
             guard let self else { return }
-            _ = try? await self.database.run { session in try TransferReconciliation.reconcile(session) }
+            await DiagnosticLog.shared.attempt("transfer reconcile") {
+                try await self.database.run { session in try TransferReconciliation.reconcile(session) }
+            }
             self.scheduleAggregationRefresh()
         }
     }
@@ -233,31 +236,35 @@ final class LedgerFollowUps: Sendable {
                     state.cacheTimer = nil
                     return true
                 }
-                if fire { try? await self.database.run { session in try Self.clearForecastCaches(session) } }
+                guard fire else { return }
+                await DiagnosticLog.shared.attempt("forecast cache clear") {
+                    try await self.database.run { session in Self.clearForecastCaches(session) }
+                }
             }
         }
     }
 
     /// `clearForecastMcCaches`: both Monte Carlo cache tables emptied. Each clear is
     /// best-effort on its own, as `Promise.all` over two caught deletes.
-    static func clearForecastCaches(_ session: BackendSession) throws {
-        _ = try? session.rows("DELETE FROM cashflow_forecast_mc")
-        _ = try? session.rows("DELETE FROM cashflow_forecast_mc_rolling")
+    static func clearForecastCaches(_ session: BackendSession) {
+        for table in ["cashflow_forecast_mc", "cashflow_forecast_mc_rolling"] {
+            DiagnosticLog.shared.attempt("forecast cache clear") { try session.rows("DELETE FROM \(table)") }
+        }
     }
 
     /// `commitImport`'s tail, run in the request after the batch is stamped complete: the
     /// reconcile over the whole corpus (non-fatal), the forecast cache clear when rows were
     /// imported, then one coalesced view refresh.
     static func afterImportCommit(_ session: BackendSession, imported: Int, views: MaterializedViewRefresher) {
-        _ = try? TransferReconciliation.reconcile(session)
-        if imported > 0 { try? clearForecastCaches(session) }
+        DiagnosticLog.shared.attempt("transfer reconcile") { try TransferReconciliation.reconcile(session) }
+        if imported > 0 { clearForecastCaches(session) }
         views.schedule()
     }
 
     /// The rollback route's tail: cache clear and view refresh when anything was removed.
     static func afterImportRollback(_ session: BackendSession, changed: Bool, views: MaterializedViewRefresher) {
         guard changed else { return }
-        try? clearForecastCaches(session)
+        clearForecastCaches(session)
         views.schedule()
     }
 }

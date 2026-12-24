@@ -175,20 +175,22 @@ public enum WarmupAdapters {
             }
         }
         for fill in MaterializedViewRefresher.fills {
-            _ = try? session.rows("ANALYZE \(fill.table)")
+            DiagnosticLog.shared.attempt("view statistics") { try session.rows("ANALYZE \(fill.table)") }
         }
     }
 
     /// `ensureMaterializedViewIndexes`: the two unique indexes, idempotent, each failure
-    /// swallowed (the warmup keeps going).
+    /// only logged (the warmup keeps going).
     static func ensureMaterializedViewIndexes(_ session: BackendSession) {
         for view in [
             (index: "idx_mv_monthly_summary", table: "mv_monthly_summary",
                 columns: "(month_start, currency, category_id_key)"),
             (index: "idx_mv_category_totals", table: "mv_category_totals", columns: "(category_id, currency)"),
         ] {
-            _ = try? session.write(
-                "CREATE UNIQUE INDEX IF NOT EXISTS \(view.index) ON \(view.table) \(view.columns)")
+            DiagnosticLog.shared.attempt("view indexes") {
+                try session.write(
+                    "CREATE UNIQUE INDEX IF NOT EXISTS \(view.index) ON \(view.table) \(view.columns)")
+            }
         }
     }
 
@@ -316,7 +318,9 @@ public enum WarmupAdapters {
             backfillTransfersOnce: { try await backfillTransfersOnce(database) },
             refreshMaterializedViews: { try await services.views.refresh() },
             pruneOldImportBatches: {
-                _ = try? await database.run { session in ImportBatchPruning.prune(session) }
+                await DiagnosticLog.shared.attempt("import batch pruning") {
+                    try await database.run { session in ImportBatchPruning.prune(session) }
+                }
             },
             isInternetReachable: { await internetReachable(database: database) },
             getNetworkPolicy: { await networkPolicy(database: database) },
@@ -437,7 +441,10 @@ public enum WarmupAdapters {
                     _ = try ForecastRoutesArea.methods(session, options: options, caches: caches)
                 }
             }
-        } catch {}  // Home asks for the forecast itself and shows its own failure.
+        } catch {
+            // Home asks for the forecast itself and shows its own failure.
+            DiagnosticLog.shared.failure("home forecast warmup", error)
+        }
     }
 
     /// The source's gate as the inflation and FX services read it, in their own error type.

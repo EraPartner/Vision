@@ -306,6 +306,22 @@ struct PortfolioEditingModelTests {
         await model.settleAbandonedInvestment()
         #expect(await service.deletedInvestmentIds == [71])
     }
+    /// The holding that could not be removed again is reported, not left behind in silence.
+    @Test func anEmptyHoldingThatCannotBeRemovedIsReported() async {
+        let service = EditingFixtureService()
+        await service.failFirstTrade()
+        await service.failDeletes()
+        let model = PortfolioEditingModel(service: service)
+        model.configure(settings: .init(numberFormat: .us))
+        model.beginAddInvestment(allowedAssetClasses: [.stock])
+        model.investmentDraft?.name = "Synthetic holding"
+        model.investmentDraft?.initialAmount = "100"
+        model.investmentDraft?.initialUnits = "2"
+        #expect(await model.saveEditor(strings: strings) == false)
+        model.cancelEditor()
+        await model.settleAbandonedInvestment()
+        #expect(model.notice?.key == "portfolio.deleteInvestmentFailedTitle")
+    }
     @Test func dirtyEditAndTradeDraftsSurviveDismissalAndPristineDraftsReseed() throws {
         let model = PortfolioEditingModel(service: EditingFixtureService())
         let raw = try editingInvestment()

@@ -281,12 +281,16 @@ public enum NativeData {
                 try move(stagingAttachments, destination.attachments)
             } catch {
                 // Put the previous pair back, so the destination keeps a matching pair.
-                if let previousAttachments, !fileManager.fileExists(atPath: destination.attachments) {
-                    try? move(previousAttachments, destination.attachments)
-                }
-                if let previousDatabase {
-                    try? move(destination.database, "\(destination.database).failed-\(suffix)")
-                    try? move(previousDatabase, destination.database)
+                do {
+                    if let previousAttachments, !fileManager.fileExists(atPath: destination.attachments) {
+                        try move(previousAttachments, destination.attachments)
+                    }
+                    if let previousDatabase {
+                        try move(destination.database, "\(destination.database).failed-\(suffix)")
+                        try move(previousDatabase, destination.database)
+                    }
+                } catch let restoreError {
+                    throw ToolError("\(error). The previous data could not be put back: \(restoreError)")
                 }
                 throw error
             }

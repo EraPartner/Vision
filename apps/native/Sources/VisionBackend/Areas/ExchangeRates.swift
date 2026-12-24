@@ -126,16 +126,21 @@ enum ExchangeRatesArea {
         async let ecb = fetchEcb(fetcher)
         async let erApi = fetchErApi(fetcher)
         let (ecbRates, erApiRates) = await (ecb, erApi)
-        let stored = try? await database.run { session -> Bool in
-            // A record that cannot be written does not cost the rates.
-            try? ProviderHealth.record(
-                session, "ecb", failure: ecbRates == nil ? "ECB fetch returned no rates" : nil)
-            try? ProviderHealth.record(
-                session, "open.er-api", failure: erApiRates == nil ? "open.er-api fetch returned no rates" : nil)
-            guard ecbRates != nil || erApiRates != nil else { return false }
-            var fresh = erApiRates ?? WireObject()
-            for (currency, rate) in ecbRates?.entries ?? [] { fresh[currency] = rate }
-            return save(session, fresh)
+        let stored = await DiagnosticLog.shared.attempt("exchange rates") {
+            try await database.run { session -> Bool in
+                // A record that cannot be written does not cost the rates.
+                DiagnosticLog.shared.attempt("provider health") {
+                    try ProviderHealth.record(
+                        session, "ecb", failure: ecbRates == nil ? "ECB fetch returned no rates" : nil)
+                    try ProviderHealth.record(
+                        session, "open.er-api",
+                        failure: erApiRates == nil ? "open.er-api fetch returned no rates" : nil)
+                }
+                guard ecbRates != nil || erApiRates != nil else { return false }
+                var fresh = erApiRates ?? WireObject()
+                for (currency, rate) in ecbRates?.entries ?? [] { fresh[currency] = rate }
+                return save(session, fresh)
+            }
         }
         return stored ?? false
     }
@@ -216,22 +221,24 @@ enum ExchangeRatesArea {
         guard !entries.isEmpty else { return false }
         let today = session.today()
         let codes = WireValue.array(entries.map { .string($0.0) }).jsonText
-        let stored: Void? = try? session.transaction {
-            _ = try session.rows(
-                """
-                UPDATE exchange_rates SET is_latest = 0, updated_at = now() \
-                WHERE currency_code IN (SELECT value FROM json_each(?)) AND is_latest = 1
-                """, [.text(codes)])
-            for (currency, rate) in entries {
-                guard case .number(let value) = rate else { continue }
+        let stored: Void? = DiagnosticLog.shared.attempt("exchange rates save") {
+            try session.transaction {
                 _ = try session.rows(
                     """
-                    INSERT INTO exchange_rates (currency_code, rate_to_eur, rate_date, is_latest) \
-                    VALUES (?, vision_numeric(?, 20, 10), ?, 1) \
-                    ON CONFLICT (currency_code, rate_date) DO UPDATE SET rate_to_eur = excluded.rate_to_eur, \
-                    is_latest = 1, fetched_at = now(), updated_at = now()
-                    """,
-                    [.text(currency), .text(SQLArguments.wireText(value)), .text(today)])
+                    UPDATE exchange_rates SET is_latest = 0, updated_at = now() \
+                    WHERE currency_code IN (SELECT value FROM json_each(?)) AND is_latest = 1
+                    """, [.text(codes)])
+                for (currency, rate) in entries {
+                    guard case .number(let value) = rate else { continue }
+                    _ = try session.rows(
+                        """
+                        INSERT INTO exchange_rates (currency_code, rate_to_eur, rate_date, is_latest) \
+                        VALUES (?, vision_numeric(?, 20, 10), ?, 1) \
+                        ON CONFLICT (currency_code, rate_date) DO UPDATE SET rate_to_eur = excluded.rate_to_eur, \
+                        is_latest = 1, fetched_at = now(), updated_at = now()
+                        """,
+                        [.text(currency), .text(SQLArguments.wireText(value)), .text(today)])
+                }
             }
         }
         return stored != nil

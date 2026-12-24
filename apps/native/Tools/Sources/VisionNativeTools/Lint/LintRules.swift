@@ -252,8 +252,8 @@ public let lintRules: [LintRule] = {
         // A failure that nobody sees (ADR-290): the launch price refresh failed on every start for
         // weeks behind `_ = try?`. Closing or deleting what is being thrown away is excepted.
         rule(
-            "discarded-error", .ratchet,
-            "a discarded failure: `_ = try?`, a bare `try?` statement or `catch {}` (handle it or log it)",
+            "discarded-error", .strict,
+            "a discarded failure: `_ = try?`, a bare `try?` or `catch {}` (use DiagnosticLog.shared.attempt)",
             needles: ["try?", "catch"]
         ) { code, _ in
             emptyCatch.test(code) || (discardedTry.test(code) && !cleanup.test(code))

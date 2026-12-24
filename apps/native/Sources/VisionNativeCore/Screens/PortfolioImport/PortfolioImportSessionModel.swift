@@ -474,7 +474,7 @@ public final class PortfolioImportSessionModel {
                 stopRequested = true
                 if statements[index].batchId == nil {
                     outcomeUncertain = true
-                    _ = try? await service.importBatches(limit: 50, offset: 0)
+                    _ = try? await service.importBatches(limit: 50, offset: 0)  // lint:allow discarded-error a read-back; the write already reported its error
                 }
             }
         }
@@ -585,8 +585,8 @@ public final class PortfolioImportSessionModel {
         return (400..<500).contains(failure.status)
     }
     private func reconcileUnknownWrite(batchIds: [PortfolioImportBatchNumericID]) async {
-        _ = try? await service.importBatches(limit: 200, offset: 0)
-        for batchId in batchIds { _ = try? await service.importPreview(batchId: batchId) }
+        _ = try? await service.importBatches(limit: 200, offset: 0)  // lint:allow discarded-error a read-back; the write already reported its error
+        for batchId in batchIds { _ = try? await service.importPreview(batchId: batchId) }  // lint:allow discarded-error a read-back; the write already reported its error
     }
     public func acknowledgeUncertainOutcome() {
         guard operation == .idle else { return }

@@ -130,6 +130,18 @@ struct ResearchMarketLookupTests {
         #expect(saved["mappings"]?.arrayValue?.first?["resolvedName"] == .null)
         #expect(saved["mappings"]?.arrayValue?.first?["currency"] == nil)
     }
+    @Test func aMappingThatCannotBeRemovedSaysSo() async throws {
+        let mapping = ResearchMarketMappingModel(service: APIClient(baseURL: { nil }), cache: .unaging())
+        mapping.configure(instrumentKey: "FIRST", displayName: "First", investmentId: nil)
+        mapping.pendingRemoval = try ResearchMapping(
+            raw: .object([
+                "id": .number(1), "instrument_key": .string("FIRST"), "key_type": .string("internal"),
+                "provider": .string("yahoo"), "status": .string("confirmed"),
+                "created_at": .string("2026-01-01T00:00:00.000Z"), "updated_at": .string("2026-01-01T00:00:00.000Z"),
+            ]))
+        await mapping.remove()
+        #expect(mapping.noticeKey == "research.mapping.removeError")
+    }
     @Test func actionDismissKeepsBothDraftsPollingKeepsNativePriceAndSymbolChangeResets() async throws {
         let transport = LookupTransport()
         let action = ResearchMarketActionModel(service: lookupClient(transport))

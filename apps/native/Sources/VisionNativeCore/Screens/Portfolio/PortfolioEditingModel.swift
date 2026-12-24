@@ -171,7 +171,12 @@ public final class PortfolioEditingModel {
         abandonTask = Task { [weak self] in
             await previous?.value
             guard let self else { return }
-            try? await service.portfolioDeleteInvestment(id: id)
+            do {
+                try await service.portfolioDeleteInvestment(id: id)
+            } catch {
+                notice = notices.make(
+                    .error, "portfolio.deleteInvestmentFailedTitle", detail: Self.message(error, strings: strings))
+            }
             await onChanged?()
         }
     }

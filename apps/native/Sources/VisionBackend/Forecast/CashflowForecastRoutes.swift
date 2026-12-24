@@ -512,9 +512,11 @@ extension CashflowForecast {
         }
 
         if isDefaultMcParams(options.mcPaths, options.mcPercentiles) {
-            try? writeCache(
-                session, userId: options.userId, month: yyyymm, hash: hash,
-                mcPaths: options.mcPaths, payload: payload)
+            DiagnosticLog.shared.attempt("forecast cache write") {
+                try writeCache(
+                    session, userId: options.userId, month: yyyymm, hash: hash,
+                    mcPaths: options.mcPaths, payload: payload)
+            }
         }
 
         if options.includeBreakdown {
@@ -657,9 +659,11 @@ extension CashflowForecast {
         tally.fields(&payload)
 
         if isDefaultRollingMcParams(options.mcPaths, options.mcPercentiles), !options.includeBacktest {
-            try? writeRollingCache(
-                session, userId: options.userId, todayIso: todayIso, daysBack: options.daysBack,
-                daysForward: options.daysForward, hash: hash, mcPaths: options.mcPaths, payload: payload)
+            DiagnosticLog.shared.attempt("rolling forecast cache write") {
+                try writeRollingCache(
+                    session, userId: options.userId, todayIso: todayIso, daysBack: options.daysBack,
+                    daysForward: options.daysForward, hash: hash, mcPaths: options.mcPaths, payload: payload)
+            }
         }
         return (payload, "live", nil)
     }

@@ -273,7 +273,8 @@ public enum RuntimePayload {
             "verifiedAt": .string(isoTimestamp(Date())),
         ])
         if let data = try? marker.serialized() {
-            try? fileSystem.writeFile(markerPath, data, mode: 0o600)
+            // Without the marker the next start verifies the payload in full again.
+            DiagnosticLog.shared.attempt("payload marker") { try fileSystem.writeFile(markerPath, data, mode: 0o600) }
         }
         return (entries, .full)
     }

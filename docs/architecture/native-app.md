@@ -2,7 +2,7 @@
 title: Vision Native App Architecture
 type: architecture-doc
 status: active
-date: 2026-12-23
+date: 2026-12-24
 updated: 2026-12-23
 tags:
   [
@@ -2464,6 +2464,9 @@ share a basename.
 
 The lint also covers the app target, the tests and the tools, reports declarations that nothing uses,
 and checks that no target lost its safety settings (ADR-290). `apps/native/AGENTS.md` lists the rules.
+A discarded error (`_ = try?`, a bare `try?`, `catch {}`) is refused: optional work runs in
+`DiagnosticLog.shared.attempt(_:_:)`, which writes the failure to `main.log`. When SQLite ends a whole
+transaction by itself, `BackendSession` refuses every later statement of that transaction's body.
 
 The Swift sources are hand-maintained (ADR-280), so no generated-artifact check covers them. Run
 `swift run --package-path apps/native/Tools vision-native-lint [--update-baseline]` locally; the

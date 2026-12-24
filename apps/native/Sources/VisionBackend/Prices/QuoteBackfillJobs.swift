@@ -1,4 +1,5 @@
 import Foundation
+import VisionNativeCore
 
 /// The scheduled entry points of `services/quoteBackfillService.ts` — the half the
 /// transaction-triggered `QuoteBackfill` above does not cover: the startup full backfill
@@ -208,8 +209,10 @@ extension QuoteBackfill {
             }
         }
 
-        _ = try? await database.run { session in
-            try cleanupStaleQuotes(session, entries, todayUtc: PriceHistory.dateOnly(now) ?? "")
+        await DiagnosticLog.shared.attempt("stale quote cleanup") {
+            try await database.run { session in
+                try cleanupStaleQuotes(session, entries, todayUtc: PriceHistory.dateOnly(now) ?? "")
+            }
         }
         return (entries.count, withHistory, failed)
     }

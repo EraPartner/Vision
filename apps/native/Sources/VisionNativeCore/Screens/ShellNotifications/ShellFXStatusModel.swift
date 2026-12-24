@@ -169,7 +169,7 @@ import Observation
         let storage = storage
         writeTask = Task {
             await previous?.value
-            try? await storage.write(.fxDismissedAt, timestamp)
+            try? await storage.write(.fxDismissedAt, timestamp)  // lint:allow discarded-error the notice only comes back at the next start
         }
     }
     public func flushStorage() async { await writeTask?.value }

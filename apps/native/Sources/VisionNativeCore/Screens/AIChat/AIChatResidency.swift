@@ -56,7 +56,7 @@ public let appleFoundationModel = "apple-foundation"
         loop = nil
         if warmed, let model = target {
             let service = service
-            Task { try? await service.chatRelease(model: model) }
+            Task { try? await service.chatRelease(model: model) }  // lint:allow discarded-error the service logs its failure
         }
         warmed = false
         target = nil
@@ -64,6 +64,6 @@ public let appleFoundationModel = "apple-foundation"
     private func warm(_ model: String) {
         warmed = true
         let service = service
-        Task { try? await service.chatWarm(model: model) }
+        Task { try? await service.chatWarm(model: model) }  // lint:allow discarded-error the service logs its failure
     }
 }
