@@ -72,6 +72,22 @@ enum PointForecast {
         let monthlySeason: [Double]
     }
 
+    private struct Smoothing {
+        let alpha: Double
+        let beta: Double
+        let weekly: Double
+        let monthly: Double
+
+        /// Every combination of `grid`, the last parameter changing first.
+        static let candidates = grid.flatMap { alpha in
+            grid.flatMap { beta in
+                grid.flatMap { weekly in
+                    grid.map { Smoothing(alpha: alpha, beta: beta, weekly: weekly, monthly: $0) }
+                }
+            }
+        }
+    }
+
     /// The initial level, trend and seasonal positions. They do not depend on the smoothing
     /// parameters, so the grid search prepares them once (consolidated-95 #25).
     private struct HoltWintersStart {
@@ -93,16 +109,28 @@ enum PointForecast {
         }
     }
 
-    /// One candidate. Only the previous cycle of each season is ever read, so the seasons are
-    /// ring buffers of one cycle instead of one value per day (consolidated-95 #30).
-    private static func fit(
-        _ y: [Double], from start: HoltWintersStart, _ alpha: Double, _ beta: Double, _ g1: Double, _ g2: Double
-    ) -> HoltWintersFit {
-        var s1 = start.weeklySeason
-        var s2 = start.monthlySeason
-        var level = start.level
-        var trend = start.trend
-        var sse = 0.0
+    /// Up to eight candidates at once, a lane each: the lanes do the same steps on the same days.
+    /// Only the previous cycle of each season is ever read, so the seasons are ring buffers of one
+    /// cycle instead of one value per day (consolidated-95 #30).
+    private static func fits(
+        _ y: [Double], from start: HoltWintersStart, _ candidates: ArraySlice<Smoothing>
+    ) -> [HoltWintersFit] {
+        typealias Lanes = SIMD8<Double>
+        var alpha = Lanes.zero
+        var beta = Lanes.zero
+        var g1 = Lanes.zero
+        var g2 = Lanes.zero
+        for (lane, candidate) in candidates.enumerated() {
+            alpha[lane] = candidate.alpha
+            beta[lane] = candidate.beta
+            g1[lane] = candidate.weekly
+            g2[lane] = candidate.monthly
+        }
+        var s1 = start.weeklySeason.map { Lanes(repeating: $0) }
+        var s2 = start.monthlySeason.map { Lanes(repeating: $0) }
+        var level = Lanes(repeating: start.level)
+        var trend = Lanes(repeating: start.trend)
+        var sse = Lanes.zero
         for t in y.indices {
             let week = t % weekly
             let month = t % monthly
@@ -118,7 +146,11 @@ enum PointForecast {
             level = newLevel
             trend = newTrend
         }
-        return HoltWintersFit(sse: sse, level: level, trend: trend, weeklySeason: s1, monthlySeason: s2)
+        return (0..<candidates.count).map { lane in
+            HoltWintersFit(
+                sse: sse[lane], level: level[lane], trend: trend[lane], weeklySeason: s1.map { $0[lane] },
+                monthlySeason: s2.map { $0[lane] })
+        }
     }
 
     /// Double-seasonal additive Holt-Winters, its four parameters chosen from a small grid by
@@ -128,15 +160,10 @@ enum PointForecast {
         guard y.count >= monthly * 2 else { return zeros(dates) }
         let start = try HoltWintersStart(y)
         var best: HoltWintersFit?
-        for a in grid {
-            for b in grid {
-                for g1 in grid {
-                    for g2 in grid {
-                        let candidate = fit(y, from: start, a, b, g1, g2)
-                        if best.map({ candidate.sse < $0.sse }) ?? true { best = candidate }
-                    }
-                }
-            }
+        let candidates = Smoothing.candidates
+        for first in stride(from: 0, to: candidates.count, by: 8) {
+            for candidate in fits(y, from: start, candidates[first..<min(first + 8, candidates.count)])
+            where best.map({ candidate.sse < $0.sse }) ?? true { best = candidate }
         }
         guard let best else { return zeros(dates) }
         let n = y.count
@@ -177,21 +204,28 @@ enum PointForecast {
         return row
     }
 
+    /// `x` holds one row of features per day. A row's products are added eight columns at a time;
+    /// every cell still adds its days in order, so its sum is the same to the last bit.
     private static func solveRidge(_ x: [[Double]], _ y: [Double], _ lambda: Double) -> [Double] {
         let p = x[0].count
-        var xtx = [[Double]](repeating: [Double](repeating: 0, count: p), count: p)
-        var xty = [Double](repeating: 0, count: p)
+        let blocks = (p + 7) / 8
+        var products = [SIMD8<Double>](repeating: .zero, count: p * blocks)
+        var targets = [SIMD8<Double>](repeating: .zero, count: blocks)
+        var packed = targets
         for (row, target) in zip(x, y) {
+            for column in 0..<p { packed[column / 8][column % 8] = row[column] }
+            for block in 0..<blocks { targets[block] += packed[block] * target }
             for a in 0..<p {
-                xty[a] += row[a] * target
-                for b in a..<p { xtx[a][b] += row[a] * row[b] }
+                for block in (a / 8)..<blocks { products[a * blocks + block] += packed[block] * row[a] }
             }
         }
-        for a in 0..<p {
-            for b in (a + 1)..<max(p, a + 1) { xtx[b][a] = xtx[a][b] }
-            if a > 0 { xtx[a][a] += lambda }
+        let xtx = (0..<p).map { a in
+            (0..<p).map { b in
+                let sum = products[min(a, b) * blocks + max(a, b) / 8][max(a, b) % 8]
+                return a == b && a > 0 ? sum + lambda : sum
+            }
         }
-        return eliminate(xtx, xty)
+        return eliminate(xtx, (0..<p).map { targets[$0 / 8][$0 % 8] })
     }
 
     private static func eliminate(_ a: [[Double]], _ b: [Double]) -> [Double] {

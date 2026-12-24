@@ -85,7 +85,8 @@ final class DecimalSumAccumulator: SQLAggregateAccumulator {
     private var coefficient = ExactInteger.zero
     private var scale = 0
     private var count = 0
-    private var scales: [Int: Int] = [:]
+    /// How many of the summed values have each scale.
+    private var scales: [Int] = []
 
     init(function: String, average: Bool) {
         self.function = function
@@ -101,11 +102,11 @@ final class DecimalSumAccumulator: SQLAggregateAccumulator {
         let term = decimal.coefficient.timesPow10(target - decimal.scale)
         coefficient = coefficient.timesPow10(target - scale) + (sign > 0 ? term : -term)
         scale = target
-        let seen = (scales[decimal.scale] ?? 0) + sign
-        scales[decimal.scale] = seen == 0 ? nil : seen
+        while scales.count <= decimal.scale { scales.append(0) }
+        scales[decimal.scale] += sign
         count += sign
         if sign < 0 {
-            let top = max(0, scales.keys.max() ?? 0)
+            let top = scales.lastIndex { $0 != 0 } ?? 0
             if top < scale {
                 // Exact: every remaining value has at most `top` decimals.
                 coefficient = coefficient / .pow10(scale - top)

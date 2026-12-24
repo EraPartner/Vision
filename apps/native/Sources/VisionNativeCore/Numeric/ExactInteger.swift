@@ -1,37 +1,80 @@
 /// An arbitrary-precision signed integer: the coefficient of an exact decimal (ADR-270), in
-/// place of the JavaScript `BigInt` that `numeric.ts` uses. No dependency: base-10⁹ limbs, so
-/// decimal text, digit counts and powers of ten stay cheap. Division truncates toward zero
-/// and the remainder takes the dividend's sign, as `BigInt` `/` and `%` do.
+/// place of the JavaScript `BigInt` that `numeric.ts` uses. No dependency. A value of up to 37
+/// digits is one 128-bit integer, which covers every stored amount, price and rate, their
+/// products and the 30 digits computed money keeps; a larger one is base-10⁹ limbs, so decimal
+/// text, digit counts and powers of ten stay cheap. Division truncates toward zero and the
+/// remainder takes the dividend's sign, as `BigInt` `/` and `%` do.
 public struct ExactInteger: Sendable, Hashable, Comparable, CustomStringConvertible {
     package static let base: UInt64 = 1_000_000_000
     package static let baseDigits = 9
 
-    /// Little-endian limbs below `base`, without high zero limbs; zero has none.
-    package private(set) var limbs: [UInt32]
-    /// Never set for zero.
-    package private(set) var isNegative: Bool
+    /// A value has one form, so two equal values are equal field by field: `small` whenever its
+    /// magnitude is below `smallLimit`.
+    private enum Form {
+        case small(Int128)
+        /// Little-endian limbs below `base`, without high zero limbs.
+        case large(limbs: [UInt32], isNegative: Bool)
+    }
 
-    public static let zero = ExactInteger(limbs: [], isNegative: false)
-    public static let one = ExactInteger(1)
+    /// `Form` with the 128-bit integer in two halves. A stored `Int128` aligns every value that
+    /// holds one to 16 bytes, which makes an `ExactDecimal` half as large again, and unoptimized
+    /// x86-64 code of Swift 6.2 crashes on passing one to a function value.
+    private enum Storage: Sendable, Hashable {
+        case small(high: Int64, low: UInt64)
+        case large(limbs: [UInt32], isNegative: Bool)
+    }
+
+    private let storage: Storage
+
+    private var form: Form {
+        switch storage {
+        case .small(let high, let low): return .small(Int128(high) << 64 | Int128(low))
+        case .large(let limbs, let isNegative): return .large(limbs: limbs, isNegative: isNegative)
+        }
+    }
+
+    /// The most digits a `small` value has.
+    private static var smallDigits: Int { 37 }
+    /// 10³⁷: the sum of two smaller values is far below `Int128.max`.
+    private static var smallLimit: UInt128 { 10_000_000_000_000_000_000_000_000_000_000_000_000 }
+    /// 10⁰ through 10³⁷.
+    private static let powersOfTen: [Int128] = (0...smallDigits).reduce(into: []) { powers, _ in
+        powers.append((powers.last.map { $0 * 10 }) ?? 1)
+    }
+
+    public static let zero = ExactInteger(small: 0)
+    public static let one = ExactInteger(small: 1)
+
+    private init(small value: Int128) {
+        storage = .small(high: Int64(truncatingIfNeeded: value >> 64), low: UInt64(truncatingIfNeeded: value))
+    }
+
+    /// A 128-bit value of any size.
+    package init(wide value: Int128) {
+        self = value.magnitude < Self.smallLimit
+            ? ExactInteger(small: value) : ExactInteger(limbs: Self.limbs(of: value.magnitude), isNegative: value < 0)
+    }
+
+    private init(large limbs: [UInt32], isNegative: Bool) {
+        storage = .large(limbs: limbs, isNegative: isNegative)
+    }
 
     package init(limbs: [UInt32], isNegative: Bool) {
         var trimmed = limbs
         while let last = trimmed.last, last == 0 { trimmed.removeLast() }
-        self.limbs = trimmed
-        self.isNegative = trimmed.isEmpty ? false : isNegative
-    }
-
-    public init(_ value: Int64) {
-        var magnitude = value.magnitude
-        var limbs: [UInt32] = []
-        while magnitude > 0 {
-            limbs.append(UInt32(magnitude % Self.base))
-            magnitude /= Self.base
+        // Four limbs are at most 36 digits; the 37th is a fifth limb below ten.
+        if trimmed.count < 5 || (trimmed.count == 5 && trimmed[4] < 10) {
+            var magnitude: Int128 = 0
+            for limb in trimmed.reversed() { magnitude = magnitude * Int128(Self.base) + Int128(limb) }
+            self.init(small: isNegative ? -magnitude : magnitude)
+            return
         }
-        self.init(limbs: limbs, isNegative: value < 0)
+        self.init(large: trimmed, isNegative: isNegative)
     }
 
-    public init(_ value: Int) { self.init(Int64(value)) }
+    public init(_ value: Int64) { self.init(small: Int128(value)) }
+
+    public init(_ value: Int) { self.init(small: Int128(value)) }
 
     /// Decimal digits only (no sign, no separators); `nil` for anything else or no digits.
     public init?(decimalDigits text: Substring) {
@@ -41,6 +84,23 @@ public struct ExactInteger: Sendable, Hashable, Comparable, CustomStringConverti
 
     /// ASCII digits a parser has already checked; zero when there are none.
     package init(validatedDigits bytes: ArraySlice<UInt8>) {
+        if bytes.count <= Self.smallDigits {
+            // 64 bits hold 19 digits; the wide multiplication runs once per 18.
+            var value: Int128 = 0
+            var part: UInt64 = 0
+            var digits = 0
+            for byte in bytes {
+                part = part * 10 + UInt64(byte - 48)
+                digits += 1
+                if digits == 18 {
+                    value = value * Self.powersOfTen[18] + Int128(part)
+                    part = 0
+                    digits = 0
+                }
+            }
+            self.init(small: value * Self.powersOfTen[digits] + Int128(part))
+            return
+        }
         var limbs: [UInt32] = []
         limbs.reserveCapacity(bytes.count / Self.baseDigits + 1)
         var end = bytes.endIndex
@@ -54,33 +114,98 @@ public struct ExactInteger: Sendable, Hashable, Comparable, CustomStringConverti
         self.init(limbs: limbs, isNegative: false)
     }
 
-    public var isZero: Bool { limbs.isEmpty }
-    public var signum: Int { isZero ? 0 : (isNegative ? -1 : 1) }
-    public var magnitude: ExactInteger { ExactInteger(limbs: limbs, isNegative: false) }
+    private static func limbs(of magnitude: UInt128) -> [UInt32] {
+        var rest = magnitude
+        var limbs: [UInt32] = []
+        while rest > 0 {
+            let (quotient, limb) = rest.quotientAndRemainder(dividingBy: UInt128(base))
+            limbs.append(UInt32(limb))
+            rest = quotient
+        }
+        return limbs
+    }
+
+    /// The magnitude as limbs, for the operations that leave the small range.
+    private var limbs: [UInt32] {
+        switch form {
+        case .small(let value): return Self.limbs(of: value.magnitude)
+        case .large(let limbs, _): return limbs
+        }
+    }
+
+    /// Never set for zero.
+    package var isNegative: Bool {
+        switch form {
+        case .small(let value): return value < 0
+        case .large(_, let isNegative): return isNegative
+        }
+    }
+
+    public var isZero: Bool {
+        if case .small(let value) = form { return value == 0 }
+        return false
+    }
+    public var signum: Int {
+        switch form {
+        case .small(let value): return value > 0 ? 1 : (value < 0 ? -1 : 0)
+        case .large(_, let isNegative): return isNegative ? -1 : 1
+        }
+    }
+    public var magnitude: ExactInteger { isNegative ? -self : self }
 
     /// Decimal digits of the magnitude (1 for zero), as `abs(n).toString().length`.
     public var digitCount: Int {
-        guard let top = limbs.last else { return 1 }
-        var digits = 0
-        var value = top
-        while value > 0 {
-            digits += 1
-            value /= 10
+        switch form {
+        case .small(let value): return Self.digitCount(of: value.magnitude)
+        case .large(let limbs, _):
+            return (limbs.count - 1) * Self.baseDigits + Self.digitCount(of: UInt128(limbs[limbs.count - 1]))
         }
-        return (limbs.count - 1) * Self.baseDigits + digits
+    }
+
+    private static func digitCount(of magnitude: UInt128) -> Int {
+        // Bit length × log₁₀2 is the count or one below it.
+        let bits = UInt128.bitWidth - magnitude.leadingZeroBitCount
+        let estimate = (bits * 1233) >> 12
+        return magnitude >= powersOfTen[estimate].magnitude ? estimate + 1 : max(1, estimate)
     }
 
     /// The decimal digits of the magnitude, without sign.
     public var magnitudeDigits: String {
-        guard let top = limbs.last else { return "0" }
-        var digits = Array(repeating: UInt8(ascii: "0"), count: digitCount)
-        var end = digits.count
-        for limb in limbs.dropLast() {
-            Self.write(limb, into: &digits, endingAt: end)
-            end -= Self.baseDigits
+        switch form {
+        case .small(let value):
+            // The 64-bit text is much cheaper than the 128-bit one.
+            guard let short = UInt64(exactly: value.magnitude) else { return String(value.magnitude) }
+            return String(short)
+        case .large(let limbs, _):
+            var digits = Array(repeating: UInt8(ascii: "0"), count: digitCount)
+            var end = digits.count
+            for limb in limbs {
+                Self.write(limb, into: &digits, endingAt: end)
+                end -= Self.baseDigits
+            }
+            return String(decoding: digits, as: UTF8.self)
         }
-        Self.write(top, into: &digits, endingAt: end)
-        return String(decoding: digits, as: UTF8.self)
+    }
+
+    /// The value divided by 10^scale, as decimal text with exactly `scale` decimals.
+    package func decimalText(scale: Int) -> String {
+        if case .small(let value) = form, let magnitude = UInt64(exactly: value.magnitude), scale < 19 {
+            var text = value < 0 ? "-" : ""
+            let unit = UInt64(Self.powersOfTen[scale])
+            let (whole, fraction) = magnitude.quotientAndRemainder(dividingBy: unit)
+            text += String(whole)
+            guard scale > 0 else { return text }
+            text += "."
+            // The leading one keeps the fraction's zeros.
+            text += String(unit + fraction).dropFirst()
+            return text
+        }
+        let digits = magnitudeDigits
+        let sign = isNegative ? "-" : ""
+        if scale == 0 { return sign + digits }
+        let padded = digits.count < scale + 1 ? String(repeating: "0", count: scale + 1 - digits.count) + digits : digits
+        let split = padded.index(padded.endIndex, offsetBy: -scale)
+        return sign + String(padded[..<split]) + "." + String(padded[split...])
     }
 
     /// Writes a limb's digits right-aligned before `end`, over zeros.
@@ -96,73 +221,96 @@ public struct ExactInteger: Sendable, Hashable, Comparable, CustomStringConverti
 
     /// The zeros the decimal digits end with; none for zero.
     package var trailingZeroDigits: Int {
-        var zeros = 0
-        for limb in limbs {
-            guard limb == 0 else {
-                var rest = limb
-                while rest % 10 == 0 {
-                    rest /= 10
-                    zeros += 1
-                }
-                return zeros
+        switch form {
+        case .small(let value):
+            guard value != 0 else { return 0 }
+            guard var rest = UInt64(exactly: value.magnitude) else {
+                // Only the low digits decide; the high ones follow when those are all zero.
+                let (high, low) = value.magnitude.quotientAndRemainder(dividingBy: Self.powersOfTen[18].magnitude)
+                return low == 0 ? 18 + ExactInteger(small: Int128(high)).trailingZeroDigits
+                    : ExactInteger(small: Int128(low)).trailingZeroDigits
             }
-            zeros += Self.baseDigits
+            var zeros = 0
+            while rest.isMultiple(of: 10) {
+                rest /= 10
+                zeros += 1
+            }
+            return zeros
+        case .large(let limbs, _):
+            var zeros = 0
+            for limb in limbs {
+                guard limb == 0 else {
+                    var rest = limb
+                    while rest % 10 == 0 {
+                        rest /= 10
+                        zeros += 1
+                    }
+                    return zeros
+                }
+                zeros += Self.baseDigits
+            }
+            return 0
         }
-        return 0
     }
 
     /// The decimal digit of the magnitude with `position` digits below it.
     package func digit(at position: Int) -> UInt32 {
-        let index = position / Self.baseDigits
-        guard index < limbs.count else { return 0 }
-        return limbs[index] / Self.smallPowers[position % Self.baseDigits] % 10
+        switch form {
+        case .small(let value):
+            guard position < Self.smallDigits else { return 0 }
+            return UInt32(value.magnitude / Self.powersOfTen[position].magnitude % 10)
+        case .large(let limbs, _):
+            let index = position / Self.baseDigits
+            guard index < limbs.count else { return 0 }
+            return limbs[index] / Self.smallPowers[position % Self.baseDigits] % 10
+        }
     }
 
     /// Whether the magnitude is odd (the base is even, so the low limb decides).
-    package var isOdd: Bool { limbs.first.map { $0 % 2 == 1 } ?? false }
+    package var isOdd: Bool {
+        switch form {
+        case .small(let value): return !value.isMultiple(of: 2)
+        case .large(let limbs, _): return !limbs[0].isMultiple(of: 2)
+        }
+    }
 
     public var description: String { isNegative ? "-" + magnitudeDigits : magnitudeDigits }
 
     /// The value when it fits an `Int64`.
     public var int64Value: Int64? {
-        guard limbs.count <= 3 else { return nil }
-        var magnitude: UInt64 = 0
-        for limb in limbs.reversed() {
-            let (scaled, overflow) = magnitude.multipliedReportingOverflow(by: Self.base)
-            guard !overflow else { return nil }
-            let (sum, carry) = scaled.addingReportingOverflow(UInt64(limb))
-            guard !carry else { return nil }
-            magnitude = sum
-        }
-        if isNegative {
-            if magnitude == UInt64(Int64.max) + 1 { return Int64.min }
-            return magnitude <= UInt64(Int64.max) ? -Int64(magnitude) : nil
-        }
-        return magnitude <= UInt64(Int64.max) ? Int64(magnitude) : nil
+        guard case .small(let value) = form else { return nil }
+        return Int64(exactly: value)
     }
 
     /// The remainder of the magnitude by a small positive divisor.
     package func magnitudeRemainder(dividingBy divisor: UInt32) -> UInt32 {
-        var remainder: UInt64 = 0
-        for limb in limbs.reversed() { remainder = (remainder * Self.base + UInt64(limb)) % UInt64(divisor) }
-        return UInt32(remainder)
+        switch form {
+        case .small(let value): return UInt32(value.magnitude % UInt128(divisor))
+        case .large(let limbs, _):
+            var remainder: UInt64 = 0
+            for limb in limbs.reversed() { remainder = (remainder * Self.base + UInt64(limb)) % UInt64(divisor) }
+            return UInt32(remainder)
+        }
     }
 
     // MARK: Powers of ten
 
     private static let smallPowers: [UInt32] = [1, 10, 100, 1000, 10_000, 100_000, 1_000_000, 10_000_000, 100_000_000]
 
-    private static let powers: [ExactInteger] = (0...64).map { ExactInteger.one.timesPow10($0) }
-
     public static func pow10(_ exponent: Int) -> ExactInteger {
         precondition(exponent >= 0, "negative power of ten: \(exponent)")
-        return exponent < powers.count ? powers[exponent] : ExactInteger.one.timesPow10(exponent)
+        return exponent < smallDigits ? ExactInteger(small: powersOfTen[exponent]) : ExactInteger.one.timesPow10(exponent)
     }
 
     /// `self * 10^exponent` for `exponent >= 0`.
     public func timesPow10(_ exponent: Int) -> ExactInteger {
         precondition(exponent >= 0, "negative power of ten: \(exponent)")
-        if isZero || exponent == 0 { return self }
+        if exponent == 0 || isZero { return self }
+        if case .small(let value) = form, exponent < Self.smallDigits {
+            let (product, overflow) = value.multipliedReportingOverflow(by: Self.powersOfTen[exponent])
+            if !overflow { return ExactInteger(wide: product) }
+        }
+        let limbs = limbs
         let wholeLimbs = exponent / Self.baseDigits
         let factor = UInt64(Self.smallPowers[exponent % Self.baseDigits])
         var shifted: [UInt32] = []
@@ -181,40 +329,55 @@ public struct ExactInteger: Sendable, Hashable, Comparable, CustomStringConverti
     /// `self / 10^exponent`, truncated toward zero.
     package func droppingDigits(_ exponent: Int) -> ExactInteger {
         precondition(exponent >= 0, "negative power of ten: \(exponent)")
-        let wholeLimbs = exponent / Self.baseDigits
         guard exponent > 0 else { return self }
-        guard wholeLimbs < limbs.count else { return .zero }
-        let divisor = UInt64(Self.smallPowers[exponent % Self.baseDigits])
-        var kept = Array(limbs[wholeLimbs...])
-        var remainder: UInt64 = 0
-        for index in kept.indices.reversed() {
-            let current = remainder * Self.base + UInt64(kept[index])
-            kept[index] = UInt32(current / divisor)
-            remainder = current % divisor
+        switch form {
+        case .small(let value):
+            return exponent < Self.smallDigits ? ExactInteger(small: value / Self.powersOfTen[exponent]) : .zero
+        case .large(let limbs, let isNegative):
+            let wholeLimbs = exponent / Self.baseDigits
+            guard wholeLimbs < limbs.count else { return .zero }
+            let divisor = UInt64(Self.smallPowers[exponent % Self.baseDigits])
+            var kept = Array(limbs[wholeLimbs...])
+            var remainder: UInt64 = 0
+            for index in kept.indices.reversed() {
+                let current = remainder * Self.base + UInt64(kept[index])
+                kept[index] = UInt32(current / divisor)
+                remainder = current % divisor
+            }
+            return ExactInteger(limbs: kept, isNegative: isNegative)
         }
-        return ExactInteger(limbs: kept, isNegative: isNegative)
     }
 
     // MARK: Arithmetic
 
     public static prefix func - (value: ExactInteger) -> ExactInteger {
-        ExactInteger(limbs: value.limbs, isNegative: !value.isNegative)
+        switch value.form {
+        case .small(let number): return ExactInteger(small: -number)
+        case .large(let limbs, let isNegative): return ExactInteger(limbs: limbs, isNegative: !isNegative)
+        }
     }
 
     public static func + (lhs: ExactInteger, rhs: ExactInteger) -> ExactInteger {
+        if case .small(let a) = lhs.form, case .small(let b) = rhs.form { return ExactInteger(wide: a + b) }
+        let left = lhs.limbs
+        let right = rhs.limbs
         if lhs.isNegative == rhs.isNegative {
-            return ExactInteger(limbs: addMagnitudes(lhs.limbs, rhs.limbs), isNegative: lhs.isNegative)
+            return ExactInteger(limbs: addMagnitudes(left, right), isNegative: lhs.isNegative)
         }
-        switch compareMagnitudes(lhs.limbs, rhs.limbs) {
+        switch compareMagnitudes(left, right) {
         case 0: return .zero
-        case 1: return ExactInteger(limbs: subtractMagnitudes(lhs.limbs, rhs.limbs), isNegative: lhs.isNegative)
-        default: return ExactInteger(limbs: subtractMagnitudes(rhs.limbs, lhs.limbs), isNegative: rhs.isNegative)
+        case 1: return ExactInteger(limbs: subtractMagnitudes(left, right), isNegative: lhs.isNegative)
+        default: return ExactInteger(limbs: subtractMagnitudes(right, left), isNegative: rhs.isNegative)
         }
     }
 
     public static func - (lhs: ExactInteger, rhs: ExactInteger) -> ExactInteger { lhs + -rhs }
 
     public static func * (lhs: ExactInteger, rhs: ExactInteger) -> ExactInteger {
+        if case .small(let a) = lhs.form, case .small(let b) = rhs.form {
+            let (product, overflow) = a.multipliedReportingOverflow(by: b)
+            if !overflow { return ExactInteger(wide: product) }
+        }
         if lhs.isZero || rhs.isZero { return .zero }
         let a = lhs.limbs
         let b = rhs.limbs
@@ -242,15 +405,21 @@ public struct ExactInteger: Sendable, Hashable, Comparable, CustomStringConverti
     /// Truncating division: the quotient rounds toward zero, the remainder has the dividend's sign.
     public func quotientAndRemainder(dividingBy divisor: ExactInteger) -> (quotient: ExactInteger, remainder: ExactInteger) {
         precondition(!divisor.isZero, "division by zero")
-        if Self.compareMagnitudes(limbs, divisor.limbs) < 0 { return (.zero, self) }
+        if case .small(let a) = form, case .small(let b) = divisor.form {
+            let (quotient, remainder) = a.quotientAndRemainder(dividingBy: b)
+            return (ExactInteger(small: quotient), ExactInteger(small: remainder))
+        }
+        let limbs = limbs
+        let divisorLimbs = divisor.limbs
+        if Self.compareMagnitudes(limbs, divisorLimbs) < 0 { return (.zero, self) }
         let quotient: [UInt32]
         let remainder: [UInt32]
-        if divisor.limbs.count == 1 {
-            let result = Self.divideMagnitude(limbs, by: divisor.limbs[0])
+        if divisorLimbs.count == 1 {
+            let result = Self.divideMagnitude(limbs, by: divisorLimbs[0])
             quotient = result.quotient
             remainder = result.remainder == 0 ? [] : [result.remainder]
         } else {
-            (quotient, remainder) = Self.longDivide(limbs, divisor.limbs)
+            (quotient, remainder) = Self.longDivide(limbs, divisorLimbs)
         }
         return (
             ExactInteger(limbs: quotient, isNegative: isNegative != divisor.isNegative),
@@ -263,13 +432,11 @@ public struct ExactInteger: Sendable, Hashable, Comparable, CustomStringConverti
     }
 
     public static func % (lhs: ExactInteger, rhs: ExactInteger) -> ExactInteger {
-        if rhs.limbs.count == 1 {
-            return ExactInteger(limbs: [lhs.magnitudeRemainder(dividingBy: rhs.limbs[0])], isNegative: lhs.isNegative)
-        }
-        return lhs.quotientAndRemainder(dividingBy: rhs).remainder
+        lhs.quotientAndRemainder(dividingBy: rhs).remainder
     }
 
     public static func < (lhs: ExactInteger, rhs: ExactInteger) -> Bool {
+        if case .small(let a) = lhs.form, case .small(let b) = rhs.form { return a < b }
         if lhs.isNegative != rhs.isNegative { return lhs.isNegative }
         let order = compareMagnitudes(lhs.limbs, rhs.limbs)
         return lhs.isNegative ? order > 0 : order < 0
