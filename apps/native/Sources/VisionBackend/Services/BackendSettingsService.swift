@@ -41,7 +41,7 @@ public struct BackendSettingsService: NativeSettingsService, Sendable {
         let valueJSON = try Self.toWireValue(value)
         let baseline = SettingsArea.Expectation(try Self.toWireValue(expected))
             ?? SettingsArea.Expectation.absent
-        return try await call { session -> NativeSettingsRecord in
+        let record = try await call { session -> NativeSettingsRecord in
             try SettingsArea.checkWriteKey(key.rawValue)
             let validated = try SettingsArea.validate(key: key.rawValue, value: valueJSON)
             let saved = try Self.object {
@@ -54,6 +54,8 @@ public struct BackendSettingsService: NativeSettingsService, Sendable {
                 key: key.rawValue, value: try Self.taxValue(savedValue),
                 expected: try Self.taxValue(savedExpected))
         }
+        if key == .appSettings { await SnapshotBuilder.refreshHistoryForNewCurrency(database: database) }
+        return record
     }
 
     /// The category tree the settings screens offer (the picker's list, every node).

@@ -225,8 +225,8 @@ import VisionNativeCore
         let windows = try await live.database.run { session in
             let rows = try PlannedArea.commitments(session, horizonEnd: "2027-01-01")
             return try rows.map { row in
-                [try PlannedArea.occurrencesBetween(row, "2024-09-01", "2024-09-03"),
-                 try PlannedArea.occurrencesBetween(row, "2026-01-01", "2026-01-03")]
+                [try PlannedArea.occurrencesBetween(row, "2024-09-01", "2024-09-03").map(\.date),
+                 try PlannedArea.occurrencesBetween(row, "2026-01-01", "2026-01-03").map(\.date)]
             }
         }
         #expect(windows == [[["2024-09-01", "2024-09-02", "2024-09-03"], []]])

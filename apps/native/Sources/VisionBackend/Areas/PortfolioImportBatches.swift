@@ -540,8 +540,10 @@ enum PortfolioImportBatchesArea {
                 try PortfolioImportBatchesArea.preview(session, id)
             }
         }
+        let snapshots = SnapshotRefresher(database: database)
         backend.serve(OpenAPIOperations.DeletePortfolioImportBatch.self) { request in
             let id = try PortfolioImportBatchesArea.batchId(request)
+            defer { snapshots.schedule() }
             return try await database.run { session in
                 try PortfolioImportBatchesArea.delete(session, id, followUps: followUps)
             }

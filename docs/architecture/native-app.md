@@ -253,8 +253,11 @@ backend.
    whose `ps -o command=` shows another program is never signalled. The migration runner then
    applies the pending migrations (a verified pre-migration copy first for a database that holds
    data), the market-data keys of `runtime.env` are exported, and the in-process connection opens
-   in `APP_TIMEZONE` (the Mac's zone unless `runtime.env` pins one, ADR-264). A failed
-   pre-migration copy shows the localized `app.preMigrationBackupFailed` text.
+   in `APP_TIMEZONE` (the Mac's zone unless `runtime.env` pins one, ADR-264). When the Mac's
+   zone changes while the app is open (`NSSystemTimeZoneDidChange`), the connection opens again in
+   the new zone (`RuntimeSupervisor.systemTimeZoneDidChange`), which also drops the cached answers;
+   an open screen shows them at its next load. A failed pre-migration copy shows the localized
+   `app.preMigrationBackupFailed` text.
 7. After a seed switch, verify the database again (the schema must not have moved backwards, and
    the stable tables keep the seed's row counts) and finalize the switch. Any failure rolls the
    switch back.
@@ -1749,7 +1752,10 @@ are the production collaborators, so Bun's boot behaviour is unchanged. The `fx-
 plan corpus (19 scenarios over scratch migrated schemas: the repair and its tolerance, the
 flag's single run, the 7-day lookback, the weekend on-or-before save, the provenance filters
 of the stamp, the unreachable feeds, the blocked and offline policy, and the set-based
-resolver's persistence) pins them, replayed by `FxBackfillParityTests`.
+resolver's persistence) pins them, replayed by `FxBackfillParityTests`. The warmup calls it through
+`FxBackfill.bringUpToDate` (`Areas/FxLedgerRates.swift`, Swift only), which first stores and corrects
+the daily ECB rates of every currency the ledger uses; see
+[[docs/integrations/currency-conversion|Currency conversion]].
 
 The portfolio performance snapshots run in-process too (`Portfolio/SnapshotBuilder.swift` +
 `SnapshotWalk.swift` + `SnapshotStore.swift`, the twelfth P27 sub-phase): the daily walk of
@@ -1801,8 +1807,8 @@ end-to-end over a migrated database instead.
 The warmup wiring closes the phase (`Startup/WarmupAdapters.swift` + the supervisor hookup,
 the fourteenth P27 sub-phase): the real `WarmupEffects` — the materialized-view preparation
 (`createMaterializedViews`' fill-empty pass with its best-effort ANALYZE, the index ensure,
-the one-transaction refresh), the one-time transfer backfill behind its settings flag, the
-import prune, the network probe (`getifaddrs` for `hasRoutableNetworkInterface`, the policy
+the one-transaction refresh), the transfer matching at every start (its settings flag tells
+whether the stored views may be served before the refresh), the import prune, the network probe (`getifaddrs` for `hasRoutableNetworkInterface`, the policy
 and the synthetic-smoke switch) and the policy JSON the gates read, the exchange-rate warm
 and the inflation warm/clear over the shared `BelgianInflationState`, the FX backfill over
 the shared `FxHistoricalCache` with its repair flag, the Kinesis sanitize, the portfolio
@@ -1812,7 +1818,8 @@ the nightly forecast recompute — plus the Task-backed scheduler, the three dai
 the `user_settings` checkpoint store, and `startWarmup`, the one-call `runWarmupTasks`.
 The two recorded non-ports are documented no-ops in the adapters (`warmInfoCaches`, the
 response-plane ADR-270 decision, and `clearExchangeRateCache`, the rate cache the Swift
-backend keeps none of); the broker-split snapshot wrapper remains the recorded follow-up.
+backend keeps none of). The snapshot effect runs `SnapshotBuilder.refreshHistory`
+(`Portfolio/SnapshotHistory.swift`): the daily snapshots, then today's broker split of ADR-143.
 The hourly quote refresh stores the prices of the active holdings too, and a failed effect goes to
 `main.log` (ADR-286). The boot hookup is `BackgroundWork` (`Startup/BackgroundWork.swift`): since
 ADR-272 no launch starts a compiled backend, and `SupervisorConfiguration.inProcessWarmup` starts

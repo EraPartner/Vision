@@ -198,10 +198,10 @@ public enum WarmupAdapters {
     /// `reconcileTransfers` pass over the existing transactions, then the flag.
     static func backfillTransfersOnce(_ database: BackendDatabase) async throws -> Bool {
         try await database.run { session in
+            _ = try TransferReconciliation.reconcile(session)  // at every start: a quit loses the debounced one
             if try session.row(
                 "SELECT key FROM user_settings WHERE key = 'transfers_backfilled' LIMIT 1") != nil
             { return true }
-            _ = try TransferReconciliation.reconcile(session)
             _ = try session.write(
                 """
                 INSERT INTO user_settings (key, value, updated_at) \
@@ -316,7 +316,7 @@ public enum WarmupAdapters {
             backfillTransfersOnce: { try await backfillTransfersOnce(database) },
             refreshMaterializedViews: { try await services.views.refresh() },
             pruneOldImportBatches: {
-                _ = try? await database.run { session in ImportBatchPruning.prune(session) }
+                _ = try? await database.run { InterruptedImports.settle($0); ImportBatchPruning.prune($0) }
             },
             isInternetReachable: { await internetReachable(database: database) },
             getNetworkPolicy: { await networkPolicy(database: database) },
@@ -334,19 +334,14 @@ public enum WarmupAdapters {
                 inflationState.clear()
             },
             backfillPortfolioHistoricalRates: {
-                _ = try await FxBackfill.backfill(state: fxState, deps: fxDeps)
+                _ = try await FxBackfill.bringUpToDate(state: fxState, deps: fxDeps)
             },
             sanitizePersistedKinesisHistory: {
                 _ = try await database.run { session in
                     _ = try PriceProviders.sanitizePersistedKinesisHistory(session)
                 }
             },
-            computeAndStoreSnapshots: {
-                // The broker-split wrapper (`portfolioPerformanceSnapshotService.ts`) is the
-                // recorded follow-up; the aggregate snapshots land exactly as the warmup's
-                // portfolio chain needs them.
-                _ = try await SnapshotBuilder.computeAndStoreSnapshots("EUR", database: database)
-            },
+            computeAndStoreSnapshots: { try await SnapshotBuilder.refreshHistory(database: database) },
             warmInfoCaches: {
                 // A no-op: TTL response caches in front of the Express routes; the in-process
                 // backend has no response plane to cache (ADR-270 response-memo decision).

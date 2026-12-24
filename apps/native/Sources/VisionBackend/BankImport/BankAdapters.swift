@@ -12,6 +12,20 @@ struct CustomBankParserConfig: Equatable, Sendable {
         var currency: String?
         var balance: String?
         var sourceReference: String?
+
+        /// The same columns under the names the file writes, spaces around them included.
+        func found(in names: [String?]) -> Columns {
+            func written(_ name: String) -> String {
+                let all = names.compactMap(\.self)
+                if all.contains(where: { BankImportText.same($0, name) }) { return name }
+                let wanted = BankImportText.trim(name)
+                return all.first { BankImportText.same(BankImportText.trim($0), wanted) } ?? name
+            }
+            return Columns(
+                date: written(date), recipient: written(recipient), amount: written(amount), memo: memo.map(written),
+                currency: currency.map(written), balance: balance.map(written),
+                sourceReference: sourceReference.map(written))
+        }
     }
 
     var bankName: String?
@@ -201,6 +215,82 @@ enum BankAdapters {
 
     private static func upper(_ text: String) -> String { UnicodeCase.uppercased(text) }
 
+    /// The refusal of a file in which the bank's own column names are missing: another bank's file,
+    /// or an export in another language. Without it such a file passed as an import of nothing
+    /// (A03-16). A file with the column names and no rows is an empty statement. Swift only.
+    private static func unrecognised(_ bank: Bank, dutch: Bool = false) -> StatementImportError {
+        let missing = "\(bank.displayName) export: the row with its column names was not found. Check the chosen bank."
+        return .validation(
+            dutch
+                ? "This is not a Dutch \(missing) For an export in another language, export it again in Dutch"
+                    + " or use a custom CSV setup."
+                : "This is not a \(missing)")
+    }
+
+    // MARK: Row order
+
+    /// Which way the rows of one account and currency run: above zero oldest first, below zero
+    /// newest first, zero when nothing tells. The balances decide, because each one is the balance
+    /// before it plus the row's own amount; then the days.
+    private static func direction(_ rows: [ParsedBankTransaction]) throws -> (sign: Int, eitherWay: Bool) {
+        func follows(_ balance: Double, _ amount: Double, _ before: Double) throws -> Bool {
+            guard balance.isFinite, amount.isFinite, before.isFinite else { return false }
+            return try PrecisionDecimal(before).plus(try PrecisionDecimal(amount)).eq(try PrecisionDecimal(balance))
+        }
+        var chain = 0
+        var days = 0
+        var eitherWay = rows.count > 1
+        for (upper, lower) in zip(rows, rows.dropFirst()) {
+            days += (lower.day - upper.day).signum()
+            guard let first = upper.balance, let second = lower.balance else {
+                eitherWay = false
+                continue
+            }
+            let down = try follows(second, lower.amount, first)
+            let up = try follows(first, upper.amount, second)
+            if !(down && up) { eitherWay = false }
+            chain += (down ? 1 : 0) - (up ? 1 : 0)
+        }
+        return (chain != 0 ? chain.signum() : days.signum(), eitherWay)
+    }
+
+    /// The rows oldest first, for the banks that write a balance on each row. The ledger puts the
+    /// rows of one day in the order they were booked in, so a newest-first file ended each day on
+    /// the balance after its first transaction. Equal rows are also counted in this order: the one
+    /// a later file adds is then the newest of them, with the newest balance.
+    ///
+    /// Each account and currency has its own balance and its own direction. One whose rows do not
+    /// tell follows the rest of the file, then `newestFirst` (how the bank writes its files) when
+    /// its balances fit both ways, and else keeps the file's order. `times` orders the rows
+    /// further where the bank writes more than a day. Swift only.
+    private static func oldestFirst(
+        _ rows: [ParsedBankTransaction], times: [String]? = nil, newestFirst: Bool = false
+    ) throws -> [ParsedBankTransaction] {
+        struct Partition: Hashable {
+            let account: String
+            let currency: String?
+        }
+        var places: [Partition: [Int]] = [:]
+        for (index, row) in rows.enumerated() where row.bankSequence == nil {
+            places[Partition(account: row.bankAccount, currency: row.currency), default: []].append(index)
+        }
+        let partitions = places.values.filter { places in places.contains { rows[$0].balance != nil } }
+        let directions = try partitions.map { places in try direction(places.map { rows[$0] }) }
+        let file = directions.reduce(0) { $0 + $1.sign }
+        var ordered = rows
+        for (places, own) in zip(partitions, directions) {
+            let sign = own.sign != 0 ? own.sign : file != 0 ? file : newestFirst && own.eitherWay ? -1 : 1
+            var order = sign < 0 ? Array(places.reversed()) : places
+            if let times {
+                order = order.enumerated()
+                    .sorted { a, b in (times[a.element], a.offset) < (times[b.element], b.offset) }
+                    .map(\.element)
+            }
+            for (place, source) in zip(places, order) { ordered[place] = rows[source] }
+        }
+        return ordered
+    }
+
     // MARK: Belfius
 
     private struct Sequenced {
@@ -290,13 +380,8 @@ enum BankAdapters {
         return rounds
     }
 
-    /// The statement's closing balance walked back over the rows, newest first.
-    private static func applyRunningBalances(_ rows: inout [Sequenced], lastBalance: Double?) throws {
-        guard let lastBalance, !rows.isEmpty else { return }
-        // A balance or amount that is not finite breaks the row contract whatever is stamped.
-        guard lastBalance.isFinite, rows.allSatisfy({ $0.row.amount.isFinite }) else {
-            throw StatementImportError.contract(adapter: Bank.belfius.rawValue)
-        }
+    /// The places of the rows, newest first.
+    private static func newestFirst(_ rows: [Sequenced]) -> [Int] {
         var order = Array(rows.indices)
         if rows.allSatisfy({ $0.statement.isFinite && $0.transaction.isFinite }) {
             let rounds = statementRounds(rows)
@@ -306,8 +391,18 @@ enum BankAdapters {
                 if rows[a].transaction != rows[b].transaction { return rows[a].transaction > rows[b].transaction }
                 return a < b
             }
-        } else if rows[0].row.day < rows[rows.count - 1].row.day {
+        } else if let first = rows.first, let last = rows.last, first.row.day < last.row.day {
             order.reverse()
+        }
+        return order
+    }
+
+    /// The statement's closing balance walked back over the rows, newest first.
+    private static func applyRunningBalances(_ rows: inout [Sequenced], order: [Int], lastBalance: Double?) throws {
+        guard let lastBalance, !rows.isEmpty else { return }
+        // A balance or amount that is not finite breaks the row contract whatever is stamped.
+        guard lastBalance.isFinite, rows.allSatisfy({ $0.row.amount.isFinite }) else {
+            throw StatementImportError.contract(adapter: Bank.belfius.rawValue)
         }
         var balance = try PrecisionDecimal(lastBalance)
         for index in order {
@@ -316,19 +411,87 @@ enum BankAdapters {
         }
     }
 
+    /// The row with the Dutch column names.
+    private static func isBelfiusHeader(_ line: String) -> Bool {
+        let names = Text.split(line, ";").prefix(2).map { Text.trim($0.filter { $0 != "\"" }) }
+        return names == ["Rekening", "Boekingsdatum"]
+    }
+
+    /// A row that opens with a Belgian account number and has the columns of a transaction.
+    private static func isBelfiusRow(_ line: String) -> Bool {
+        let start = Text.units(Text.canonicalIBAN(String(line.drop { $0 == "\"" }.prefix(8))))  // lint:allow string-literal-compare a quote mark in the line, not a kind
+        return start.count >= 4 && start[0] == 0x42 && start[1] == 0x45 && Text.isDigit(start[2])
+            && Text.isDigit(start[3]) && Text.split(line, ";").count >= 12
+    }
+
+    /// The export's own filters, by name, as its first lines write them: a name and its value on
+    /// one line, or all names on one line and the values below them.
+    private static func belfiusFilters(_ preamble: [String]) -> [String: String] {
+        let names = [
+            "Boekingsdatum vanaf", "Boekingsdatum tot en met", "Bedrag vanaf", "Bedrag tot en met",
+            "Rekeninguittrekselnummer vanaf", "Rekeninguittrekselnummer tot en met", "Mededeling",
+            "Naam tegenpartij bevat", "Rekening tegenpartij",
+        ]
+        var filters: [String: String] = [:]
+        var columns: [String] = []
+        for line in preamble.prefix(while: { !Text.contains($0, "Laatste saldo;") }) {
+            let cells = Text.split(line, ";").map { Text.trim($0.filter { $0 != "\"" }) }
+            if cells.filter(names.contains).count > 1 {
+                columns = cells
+            } else if let name = cells.first, names.contains(name) {
+                if cells.count > 1, !cells[1].isEmpty { filters[name] = cells[1] }
+            } else {
+                for (name, value) in zip(columns, cells) where names.contains(name) && !value.isEmpty {
+                    filters[name] = value
+                }
+            }
+        }
+        return filters
+    }
+
+    /// Whether the rows run without a gap up to the statement's balance, which is the one of the
+    /// moment of the export. An end date before that moment, or a filter on amount, text or
+    /// counterparty, leaves movements out, and the walk back would give every row a wrong balance
+    /// (A03-3); such rows are booked without one.
+    private static func rowsReachBalance(_ preamble: [String]) -> Bool {
+        var filters = belfiusFilters(preamble)
+        filters["Boekingsdatum vanaf"] = nil
+        let end = filters.removeValue(forKey: "Boekingsdatum tot en met")
+        guard filters.isEmpty else { return false }
+        guard let end else { return true }
+        let moment = preamble.first { Text.contains($0, "Datum/uur van het laatste saldo;") }
+        guard let last = Text.dayMonthYear(end), let moment, Text.split(moment, ";").count > 1,
+            let balanceDay = Text.dayMonthYear(Text.splitOnSpaces(Text.trim(Text.split(moment, ";")[1]))[0])
+        else { return false }
+        return last >= balanceDay
+    }
+
     private static func belfius(_ bytes: [UInt8]) throws -> ParsedBankTransactions {
         let content = Text.decode(bytes)
         let lines = Text.lines(content)
+        // 13 lines come before the first transaction, unless the file was saved again without them.
+        let head = lines.prefix(13)
+        let header = lines.firstIndex(where: isBelfiusHeader)
+        let start = header.map { $0 + 1 } ?? head.firstIndex(where: isBelfiusRow) ?? 13
         var options = semicolonOptions
-        options.fromLine = 14
+        options.fromLine = start + 1
         let output = try Text.records(content, options)
+        if header == nil, output.records.isEmpty, output.skipped == 0, lines.contains(where: { !Text.trim($0).isEmpty }) {
+            throw unrecognised(.belfius, dutch: true)
+        }
         var rows: [Sequenced] = []
         var skipped = output.skipped
         for record in output.records {
             if let row = belfiusRow(record) { rows.append(row) } else { skipped += 1 }
         }
-        try applyRunningBalances(&rows, lastBalance: lines.count > 9 ? belfiusLastBalance(Text.trim(lines[9])) : nil)
-        return ParsedBankTransactions(rows: rows.map(\.row), skipped: skipped)
+        let order = newestFirst(rows)
+        let preamble = Array(lines.prefix(start))
+        if rowsReachBalance(preamble) {
+            try applyRunningBalances(
+                &rows, order: order, lastBalance: preamble.lazy.compactMap { belfiusLastBalance(Text.trim($0)) }.first)
+        }
+        // Oldest first, as `oldestFirst` does for the other banks: the bank's own numbers tell here.
+        return ParsedBankTransactions(rows: order.reversed().map { rows[$0].row }, skipped: skipped)
     }
 
     // MARK: BNP Paribas Fortis
@@ -388,6 +551,7 @@ enum BankAdapters {
                 parsed.skipped = (parsed.skipped ?? 0) + 1
             }
         }
+        if !headerSeen, !output.records.isEmpty { throw unrecognised(.bnp, dutch: true) }
         return parsed
     }
 
@@ -430,6 +594,7 @@ enum BankAdapters {
             if !headerSeen { continue }
             if let row = ingRow(record) { parsed.rows.append(row) } else { parsed.skipped = (parsed.skipped ?? 0) + 1 }
         }
+        if !headerSeen, !output.records.isEmpty { throw unrecognised(.ing, dutch: true) }
         return parsed
     }
 
@@ -491,6 +656,7 @@ enum BankAdapters {
             if isKbcHeader(record) { continue }
             if let row = kbcRow(record) { parsed.rows.append(row) } else { parsed.skipped = (parsed.skipped ?? 0) + 1 }
         }
+        parsed.rows = try oldestFirst(parsed.rows, newestFirst: true)
         return parsed
     }
 
@@ -553,6 +719,7 @@ enum BankAdapters {
         options.relaxColumnCount = true
         let output = try Text.records(Text.decode(bytes), options)
         var parsed = ParsedBankTransactions(skipped: 0, excluded: 0)
+        var completed: [String] = []
         for (index, record) in output.records.enumerated() {
             let parts = record.cells
             if index == 0, let first = parts.first, Text.same(Text.trim(first), "Type") { continue }
@@ -561,10 +728,19 @@ enum BankAdapters {
                 parsed.excluded = (parsed.excluded ?? 0) + 1
             } else if let row = try revolutRow(record) {
                 parsed.rows.append(row)
+                // `2026-02-02 11:28:17`, checked by `flexibleDay`: the text sorts by time.
+                completed.append(cell(parts, 3))
             } else {
                 parsed.skipped = (parsed.skipped ?? 0) + 1
             }
         }
+        // Every row of another file counts as not completed, which stops no import.
+        if parsed.rows.isEmpty, !output.records.isEmpty,
+            !output.records.contains(where: { $0.cells.contains { Text.same(upper(Text.trim($0)), "STATE") } })
+        {
+            throw unrecognised(.revolut)
+        }
+        parsed.rows = try oldestFirst(parsed.rows, times: completed)
         return parsed
     }
 
@@ -688,6 +864,7 @@ enum BankAdapters {
                 if (parsed.issues?.count ?? 0) < 10 { parsed.issues?.append("Data row \(index + 1): \(issue.reason)") }
             }
         }
+        parsed.rows = try oldestFirst(parsed.rows)
         return parsed
     }
 
@@ -711,7 +888,32 @@ enum BankAdapters {
         return (own.amount, other.currency.isEmpty ? "USD" : other.currency)
     }
 
-    private static func wiseRow(_ record: CSVParse.Record) -> ParsedBankTransaction? {
+    /// Wise writes the source amount without its fee, which left the account as well. Swift only.
+    private static func wiseAmountWithFee(
+        _ amount: Double, _ fee: (amount: String, currency: String), booked: String
+    ) throws -> Double {
+        let charge = Text.amount(fee.amount)
+        guard charge > 0, fee.currency.isEmpty || Text.same(upper(fee.currency), booked) else { return -abs(amount) }
+        guard amount.isFinite, charge.isFinite else { throw StatementImportError.contract(adapter: Bank.wise.rawValue) }
+        return try PrecisionDecimal(-abs(amount)).minus(try PrecisionDecimal(charge)).toNumber
+    }
+
+    /// What earlier versions booked for an outgoing Wise row: the amount without the fee, which the
+    /// comment names. Rows booked before the fingerprints are recognised by their amount.
+    static func wiseAmountBeforeFee(_ amount: String?, currency: String, comment: String?) -> String? {
+        let mark = "Fee: "
+        guard let amount, let part = Text.split(comment ?? "", " | ").first(where: { Text.hasPrefix($0, mark) }),
+            let fee = Text.splitOnSpaces(String(part.dropFirst(mark.count))).first,
+            let booked = try? PrecisionDecimal(amount), let left = try? PrecisionDecimal(fee), booked.lt(.zero)
+        else { return nil }
+        let feeCurrency = Text.isoCurrency(String(part.dropFirst(mark.count + fee.count)))
+        guard feeCurrency.map({ Text.same($0, currency) }) ?? true else { return nil }
+        return booked.plus(left).description
+    }
+
+    /// The transactions of one record: one, or both sides of a conversion between two own
+    /// balances. Nil when the record cannot be read.
+    private static func wiseRows(_ record: CSVParse.Record) throws -> [ParsedBankTransaction]? {
         guard Text.same(upper(field(record, "Status")), "COMPLETED") else { return nil }
         let finished = record["Finished on"] ?? ""
         let dateText = Text.trim(finished.isEmpty ? record["Created on"] ?? "" : finished)
@@ -729,10 +931,18 @@ enum BankAdapters {
         guard let side = outgoing ? wiseSide(own: source, other: target) : wiseSide(own: target, other: source) else {
             return nil
         }
+        let identifier = field(record, "ID")
+        let fee = (amount: field(record, "Source fee amount"), currency: field(record, "Source fee currency"))
         var amount = Text.amount(side.amount)
         if amount.isNaN { return nil }
-        if outgoing { amount = -abs(amount) } else if Text.same(direction, "IN") { amount = abs(amount) }
         guard let currency = Text.isoCurrency(side.currency) else { return nil }
+        if outgoing {
+            // A row without an ID is told from others by its amount, so that keeps the form the
+            // ledger knows it by; Wise writes an ID on every row.
+            amount = identifier.isEmpty ? -abs(amount) : try wiseAmountWithFee(amount, fee, booked: currency)
+        } else if Text.same(direction, "IN") {
+            amount = abs(amount)
+        }
         let targetName = field(record, "Target name")
         let sourceName = field(record, "Source name")
         let incoming = Text.same(direction, "IN")
@@ -740,35 +950,47 @@ enum BankAdapters {
         let recipient = firstName.isEmpty ? (incoming ? targetName : sourceName) : firstName
         let memoParts = [field(record, "Reference"), field(record, "Category"), field(record, "Note")]
             .filter { !$0.isEmpty }
-        let identifier = field(record, "ID")
-        let fee = field(record, "Source fee amount")
         let rate = field(record, "Exchange rate")
         var comment: [String] = []
         if !identifier.isEmpty { comment.append("ID: \(identifier)") }
         if !direction.isEmpty { comment.append("Direction: \(direction)") }
-        if !fee.isEmpty, Text.parseFloat(fee) > 0 { comment.append("Fee: \(fee) \(field(record, "Source fee currency"))") }
+        if !fee.amount.isEmpty, Text.parseFloat(fee.amount) > 0 { comment.append("Fee: \(fee.amount) \(fee.currency)") }
         if !rate.isEmpty, Text.parseFloat(rate) > 0 { comment.append("Rate: \(rate)") }
         if !Text.same(sourceCurrency, targetCurrency), !sourceCurrency.isEmpty, !targetCurrency.isEmpty {
             comment.append("\(sourceAmount) \(sourceCurrency) → \(targetAmount) \(targetCurrency)")
         }
         if !field(record, "Batch").isEmpty { comment.append("Batch: \(field(record, "Batch"))") }
-        return ParsedBankTransaction(
+        let row = ParsedBankTransaction(
             day: day, bankAccount: "WISE \(currency)",
             recipient: recipient.isEmpty ? "UNKNOWN" : Text.uppercase(Text.cleanRecipient(recipient)),
             memo: Text.uppercase(memoParts.isEmpty ? "WISE TRANSFER" : memoParts.joined(separator: " - ")), amount: amount,
             currency: currency, balance: nil, recipientAccount: nil, recipientAddress: nil, recipientBankName: nil,
             comment: Text.comment(comment), rawData: Text.rawData(record), sourceReference: .some(orNil(identifier)))
+        // A conversion: the money that arrives is booked above, the money that leaves the other
+        // own balance here. The same ID tells both apart by account and currency.
+        guard Text.same(direction, "NEUTRAL"), let left = Text.isoCurrency(sourceCurrency), !Text.same(left, currency),
+            !targetAmount.isEmpty, !targetCurrency.isEmpty, !sourceAmount.isEmpty
+        else { return [row] }
+        let converted = Text.amount(sourceAmount)
+        if converted.isNaN { return nil }
+        var leaving = row
+        leaving.bankAccount = "WISE \(left)"
+        leaving.currency = left
+        leaving.amount = try wiseAmountWithFee(converted, fee, booked: left)
+        return [leaving, row]
     }
 
     private static func wise(_ bytes: [UInt8]) throws -> ParsedBankTransactions {
         let output = try Text.records(Text.decode(bytes), namedColumnOptions)
+        // Every row of another file counts as not completed, which stops no import.
+        if !output.records.isEmpty, output.records.allSatisfy({ $0["Status"] == nil }) { throw unrecognised(.wise) }
         var parsed = ParsedBankTransactions(skipped: 0, excluded: 0)
         for record in output.records {
             if !Text.same(upper(field(record, "Status")), "COMPLETED") {
                 parsed.skipped = (parsed.skipped ?? 0) + 1
                 parsed.excluded = (parsed.excluded ?? 0) + 1
-            } else if let row = wiseRow(record) {
-                parsed.rows.append(row)
+            } else if let rows = try wiseRows(record) {
+                parsed.rows += rows
             } else {
                 parsed.skipped = (parsed.skipped ?? 0) + 1
             }
@@ -817,19 +1039,25 @@ enum BankAdapters {
         options.delimiter = config.separator.flatMap { $0.isEmpty ? nil : $0 } ?? ","
         options.fromLine = config.skipRows + 1
         options.relaxColumnCount = true
+        options.trim = true
         let content = Text.decode(bytes, try Text.encoding(config.encoding))
         let output = try Text.records(content, options)
+        // The form offers the column names without the spaces around them, so they are found
+        // without them (A03-15).
+        var written = config
+        written.columns = config.columns.found(in: output.columns ?? [])
         let bankName = config.bankName.flatMap { $0.isEmpty ? nil : $0 } ?? "CUSTOM"
         let accountType = config.accountType.flatMap { $0.isEmpty ? nil : $0 }
         let bankAccount = Text.uppercase(accountType.map { "\(bankName) \(upper($0))" } ?? bankName)
         var parsed = ParsedBankTransactions(skipped: 0)
         for (index, record) in output.records.enumerated() {
-            if let row = try genericRow(record, config, format: format, bankAccount: bankAccount, rowNumber: index + 1) {
+            if let row = try genericRow(record, written, format: format, bankAccount: bankAccount, rowNumber: index + 1) {
                 parsed.rows.append(row)
             } else {
                 parsed.skipped = (parsed.skipped ?? 0) + 1
             }
         }
+        parsed.rows = try oldestFirst(parsed.rows)
         return parsed
     }
 }

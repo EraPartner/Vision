@@ -331,6 +331,8 @@ struct CategoryPicker: View {
     let pickers: PickerDataModel
     let value: CategoryID?
     var disabled = false
+    /// The first entry's title where clearing does not mean "No category".
+    var noneTitle: String?
     let strings: any Localizing
     let onSelect: (CategoryID?) -> Void
     @State var isOpen = false
@@ -358,7 +360,10 @@ struct CategoryPicker: View {
         var options: [PickerOption] = []
         if query.isEmpty {
             options.append(
-                PickerOption(id: "none", title: strings.t(.comboboxCategoryNone), isSelected: value == nil, isNone: true) {
+                PickerOption(
+                    id: "none", title: noneTitle ?? strings.t(.comboboxCategoryNone), isSelected: value == nil,
+                    isNone: true
+                ) {
                     pick(nil)
                 })
         }

@@ -244,9 +244,15 @@ public struct PortfolioHolding: Decodable, Equatable, Sendable, Identifiable {
     /// This holding's figures per broker account, every contribution kind summed on the server.
     /// The broker filter reads these instead of adding `byAccount` rows.
     public let accountTotals: [OpenAPI.PortfolioSummaryAccountTotals]
-    /// Units held but no stored quote: the server reports no value or return for it and
-    /// leaves it out of the totals (Astra audit-102 #31).
+    /// Units held but no stored quote, or no stored exchange rate: the server reports no value or
+    /// return for it and leaves it out of the totals (Astra audit-102 #31).
     public var valuationUnavailable = false
+    /// The missing part is the exchange rate of the holding's currency.
+    public var rateUnavailable = false
+    /// What stands in the place of the value of a holding that has none.
+    public var missingValueText: NativeTextKey {
+        rateUnavailable ? .portfolioHoldingRateUnavailable : .portfolioHoldingPriceUnavailable
+    }
     /// The server's overall return also includes realized gains, income and expenses.
     /// Only the open position's percentage belongs beside its unrealized amount.
     package var openPositionPercent: Decimal? {
@@ -327,6 +333,7 @@ public struct PortfolioHolding: Decodable, Equatable, Sendable, Identifiable {
         case transactionCount = "transactionCount"
         case summarySource, nativeCurrentPrice, nativeAvgCostBasis, unrealizedGainPercent, estimatedMonthlyRent
         case monthlyRent, feesAndTaxes, propertyReturn, accountTotals, valuationUnavailable
+        case rateUnavailable
     }
     public init(from decoder: any Decoder) throws {
         let values = try decoder.container(keyedBy: CodingKeys.self)
@@ -388,6 +395,7 @@ public struct PortfolioHolding: Decodable, Equatable, Sendable, Identifiable {
         accountTotals =
             try values.decodeIfPresent([OpenAPI.PortfolioSummaryAccountTotals].self, forKey: .accountTotals) ?? []
         valuationUnavailable = try values.decodeIfPresent(Bool.self, forKey: .valuationUnavailable) ?? false
+        rateUnavailable = try values.decodeIfPresent(Bool.self, forKey: .rateUnavailable) ?? false
     }
 }
 

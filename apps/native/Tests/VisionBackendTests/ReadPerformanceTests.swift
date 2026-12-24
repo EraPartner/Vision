@@ -44,7 +44,7 @@ import VisionNativeCore
         let database = try Self.database(Self.ledger)
         try await database.run { (session: BackendSession) throws in
             func changes(from: String, through: String) throws -> [String] {
-                try LedgerBalances.daily(session, accounts: [AccountID(1), AccountID(2)], from: from, through: through)
+                try LedgerBalances.daily(session, accounts: [AccountID(1): nil, AccountID(2): nil], from: from, through: through)
                     .map { daily in
                         "\(daily.partition.account?.rawValue ?? 0) \(daily.partition.currency): "
                             + daily.changes.map { "\($0.day) \($0.balance)" }.joined(separator: ", ")

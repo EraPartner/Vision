@@ -2,8 +2,8 @@
 title: Integration - Bank Adapters
 type: integration
 description: Bank API integrations for CSV imports
-date: 2026-10-28
-updated: 2026-10-28
+date: 2026-12-23
+updated: 2026-12-23
 tags: [integration, bank, csv, import, ing, bnp]
 status: active
 related_code:
@@ -26,6 +26,9 @@ Each bank adapter:
 4. Returns standardized transaction data
 
 ## Supported Banks
+
+The Swift app reads some files differently (row order, missing header rows, Belfius export filters,
+Wise fees and conversions): see [[docs/features/import#Pre-configured Bank Adapters|CSV Import]].
 
 ### Belfius
 

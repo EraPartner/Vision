@@ -6,6 +6,7 @@ public import VisionNativeCore
 /// and run the upload routes' own checks, so a refused upload fails with the route's message.
 public struct BackendPortfolioImportUploads: PortfolioImportUploading {
     let scope: ServiceScope
+    private let snapshots: SnapshotRefresher
 
     public init(dependencies: InProcessBackend.AppDependencies) {
         self.init(database: dependencies.database)
@@ -13,6 +14,7 @@ public struct BackendPortfolioImportUploads: PortfolioImportUploading {
 
     init(database: BackendDatabase) {
         scope = ServiceScope(database)
+        snapshots = SnapshotRefresher(database: database)
     }
 
     public func probe(file: PortfolioImportFile, config: PortfolioImportConfig) async throws -> PortfolioImportProbe {
@@ -34,6 +36,7 @@ public struct BackendPortfolioImportUploads: PortfolioImportUploading {
                     session, file: try PortfolioImportUploadsArea.uploadedFile(file),
                     fields: PortfolioImportUploadsArea.fields(pairs))
             }
+            if case .finished(let result)? = events.last, !result.requiresReview { snapshots.schedule() }
             return try events.map(Self.step)
         }
     }

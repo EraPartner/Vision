@@ -54,8 +54,8 @@ extension QuoteBackfill {
 
     // MARK: - Reads
 
-    /// `getInvestmentsWithHoldingWindows`: every priceable investment with its buy, gift and
-    /// sell legs, walked into its holding windows — only the investments with at least one,
+    /// `getInvestmentsWithHoldingWindows`: every priceable investment with its buy, gift,
+    /// sell and split legs, walked into its holding windows — only the investments with at least one,
     /// in `i.id` order (the TypeScript map's insertion order). Includes inactive investments.
     static func investmentsWithHoldingWindows(
         _ session: BackendSession
@@ -70,7 +70,7 @@ extension QuoteBackfill {
             i.price_provider_history_price_path, \
             pt.id AS tx_id, pt.type AS tx_type, pt.date AS tx_date, COALESCE(pt.units, '0') AS tx_units \
             FROM investments i \
-            JOIN portfolio_transactions pt ON pt.investment_id = i.id AND pt.type IN ('buy', 'gift', 'sell') \
+            JOIN portfolio_transactions pt ON pt.investment_id = i.id AND pt.type IN ('buy', 'gift', 'sell', 'split') \
             WHERE i.asset_class IN (SELECT value FROM json_each(?)) \
             ORDER BY i.id, pt.date, pt.id
             """,

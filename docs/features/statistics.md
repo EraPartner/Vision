@@ -2,9 +2,9 @@
 title: Statistics Feature
 type: feature
 status: active
-date: 2026-11-05
-updated: 2026-11-05
-last_modified: 2026-11-05
+date: 2026-12-23
+updated: 2026-12-23
+last_modified: 2026-12-23
 tags:
   [
     feature,
@@ -107,6 +107,14 @@ comparison day for both the current month and every baseline month. Each categor
 and typical baseline labels. The UI therefore does not imply that a partial month was compared with
 complete prior months.
 
+In the Swift app the insight counts the same rows as the category pivot: by effective category
+(a payee's default category included), without transfers unless "Include transfers" is on, and
+converted at the rate of each day to the display currency, which the finding names in `currency`.
+The EUR 50 floor converts to that currency too.
+
+A dismissed price change hides the changes of that payee up to the day of the dismissal; a later
+change shows again. A "not a new subscription" dismissal stays.
+
 The calculation remains owned by
 `[[apps/node-backend/src/services/categoryOutlierService.ts|categoryOutlierService]]`; the frontend
 only presents the returned boundary. See [[docs/features/ai-chat|AI Chat]] for the separate narration
@@ -202,7 +210,8 @@ without changing the selected date window.
    date's foreign-exchange rate. A transaction whose currency has no stored rate is left out of
    every figure, never added 1:1; the endpoints report it in `unconverted_count` and the page shows
    "N transactions left out: exchange rates unavailable" under its header (the Sankey tab and
-   custom charts show the same note for their own data).
+   custom charts show the same note for their own data). In the Swift app this holds for the Flow
+   tab and the report's category table too.
 3. **Dual payloads**: Filtered and unfiltered results are kept separately when exclusions apply.
 4. **Per-graph exclusions**: Each chart independently chooses the filtered or unfiltered payload
    through `GraphExclusions` state.
@@ -450,7 +459,9 @@ when the expected net cash flow moved significantly from the prior observation f
 month, currency, and forecast method. Vision retains the current and previous two calendar months
 of these derived observations. The first observation is standing; later moves require both a 15%
 change and an absolute EUR 100 floor, which prevents routine small recalculation noise from
-becoming an alert.
+becoming an alert. In the Swift app the baseline of this comparison moves on only when the
+Statistics page shows the finding and the baseline is at least a day old. The sidebar badge and the
+AI tool read it without moving it, so an alert is still there when the page opens.
 
 **June 2026 — All-Years Exclusion Fix:** `useStatistics.ts` now issues a `recipientInsightsFilteredQuery` (keyed on `effectiveExcludedCategoryIds` and `settingsExcludedRecIds`) alongside the baseline unfiltered query. When `filteredEnabled` is true, the filtered payload is used for `topRecipients` in `mapToStatisticsData` so the "all years" bar chart reacts to exclusion toggles in the same way the per-year view does.
 

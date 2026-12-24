@@ -48,6 +48,14 @@ import VisionNativeCore
         #expect(NativeSettingsInsightsQuery.recipients(recipients, search: "RA", excluded: [2]).map(\.id) == [2, 3])
         #expect(NativeSettingsInsightsQuery.recipients(recipients, search: " Zebra", excluded: [2]).isEmpty)
     }
+    @Test func aMergedRecipientIsOfferedOnlyWhileItIsExcluded() {
+        let recipients = [
+            recipient(1, "Alpha"),
+            OpenAPI.Recipient(id: 2, name: "Bravo", primaryRecipientId: 1, isActive: true, links: []),
+        ]
+        #expect(NativeSettingsInsightsQuery.recipients(recipients, search: "", excluded: []).map(\.id) == [1])
+        #expect(NativeSettingsInsightsQuery.recipients(recipients, search: "", excluded: [2]).map(\.id) == [2, 1])
+    }
     @Test func recipientContractKeepsOnlyTheFirstThousandAndStableTies() {
         var recipients = (1...1001).map { recipient(RecipientID(rawValue: $0), "Same") }
         recipients[1000] = recipient(1001, "First", active: false)

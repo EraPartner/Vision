@@ -2,9 +2,9 @@
 title: Aggregations API
 type: endpoint
 status: active
-date: 2026-11-03
-updated: 2026-11-03
-last_modified: 2026-11-03
+date: 2026-12-23
+updated: 2026-12-23
+last_modified: 2026-12-23
 recipient_pivot_added: 2026-04-28
 tag_pivot_added: 2026-06-26
 tags: [endpoint, api, aggregations, backend, phase-2, phase-6, phase-9, phase-10, phase-d, phase-e, phase-f, phase-g, phase-h, phase-h-v2, decimal, money, cashflow-forecast, multi-method-forecast, statistical-forecasting, ensemble-methods, accuracy-persistence, materialized-cache, nightly-job, category-breakdown, fallback-resilience, rolling-window, url-persistence, rolling-cache, rolling-diagnostics, recipient-pivot, tag-pivot, saved-charts, exclusion-filters, ensemble-v2, tags]
@@ -56,6 +56,8 @@ related_code:
 Category exclusions use effective category IDs (transaction, recipient default, then primary
 recipient default). Each selected ID excludes its own assignments and those of all descendants;
 uncategorized rows stay included. This is an ancestor filter, not a display-name prefix test.
+In the Swift app an excluded recipient ID keeps excluding its whole group after that recipient is
+merged into another one.
 
 > **Absent or empty is unchanged and is not an error:** omitting the param, or sending `?excluded_category_ids=`, still means "no filter" and answers 200 with the unfiltered dataset. An empty list and a list with a bad element are deliberately different cases.
 >
@@ -188,7 +190,7 @@ const envelope = await apiClient.getAggregationMonthlySummary({
 
 **Implementation Notes:**
 
-- **MV Fast-Path Optimization**: When `all_time=false`, no explicit date bounds, and no category/recipient exclusions are present, the backend can read from `mv_monthly_summary` (recent months only). Explicit ranges use live SQL.
+- **MV Fast-Path Optimization**: When `all_time=false`, no explicit date bounds, and no category/recipient exclusions are present, the backend can read from `mv_monthly_summary` (recent months only). Explicit ranges use live SQL. The Swift app reads the table only while no row was written since its last refill, so a new transaction or import shows at once.
 - **All-Time Bypass**: When `all_time=true`, the fast path is unconditionally bypassed—live SQL always executes to guarantee complete all-time history. MVs retain only the last 12 months, insufficient for full history queries. See [[docs/performance/materialized-views#mv-monthly-summary]] for details.
 - **Historical FX Conversion**: Each month's transactions are converted using date-specific FX rates (not latest rates), preserving month-over-month stability across restarts and rate cache refreshes.
 
@@ -664,6 +666,9 @@ Aggregated spending data pivoted by category with support for exclusion filters.
 - `categoryPathIds` and `categoryPathSegments` are ordered from root to the
   exact assigned category. Pivot amounts retain exact-category grain. The UI
   uses the arrays for ancestor grouping; it never splits `categoryName`.
+- In the Swift app, transactions without an effective category form a cell with
+  `categoryId: null` and empty paths, so a period adds up to its total in the monthly summary. The
+  deprecated TypeScript backend leaves them out.
 - `meta.source` remains `'live'`; repeated identical requests may reuse the
   five-minute in-process response cache without changing the source label
 
@@ -869,7 +874,7 @@ const envelope = await apiClient.getCashflowForecastRolling({
 
 - **Reuses forecast engine:** Leverages the same 8-method statistical engine as `/api/aggregations/cashflow-forecast-methods` (5 point + 2 MC + 1 ensemble)
 - **Cumulative anchor:** Cumulative net cash flow is computed relative to window start (not absolute account balance), allowing visualization of trend within the rolling window independently
-- **Planned overlay:** When `include_planned=true`, pending planned transactions are interpolated into the response; cumulative includes planned amounts
+- **Planned overlay:** When `include_planned=true`, pending planned transactions are interpolated into the response; cumulative includes planned amounts. The Swift app lists every date of a repeating plan in the window and leaves out plans of excluded categories and recipients
 - **MC seed:** Uses seeded PRNG derived from `hash(userId | todayIso | daysBack | daysForward | filterHash)` for deterministic samples across identical requests; seed changes daily as `today` shifts
 - **Rolling MC defaults:** Backend defaults to 500 paths and [25,75] percentiles (distinct from month view 1000 paths and [10,50,90]). Frontend requests use these defaults; `include_backtest: false` in main chart query allows lighter load
 - **Caching (Phase H v2):** Uses 6-hour TTL `cashflow_forecast_mc_rolling` table when using rolling-window default MC params (500 paths, [25,75] percentiles)
@@ -932,6 +937,9 @@ Balanced income/funding-gap-to-spending flow graph for the Sankey visualization 
   "year": 2026
 }
 ```
+
+The Swift app converts each amount at the rate of its day, the deprecated TypeScript backend with
+the latest stored rate.
 
 **Frontend Usage:**
 

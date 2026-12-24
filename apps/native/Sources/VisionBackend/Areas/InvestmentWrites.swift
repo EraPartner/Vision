@@ -39,10 +39,22 @@ enum InvestmentWrites {
         backend.serve(OpenAPIOperations.DeleteInvestment.self) { request in
             let id = try InvestmentsArea.pathId(request)
             return try await database.run { session in
-                let removed = try session.write("DELETE FROM investments WHERE id = ?", [idValue(id)])
-                guard removed > 0 else { throw BackendHTTPError.notFound("Investment not found") }
+                try remove(session, id)
                 return .noContent
             }
+        }
+    }
+
+    /// Deletes an investment and its trades. The schema keeps one with asset transfers or asset
+    /// adjustments of an import: 409, with what to do instead. Swift only.
+    static func remove(_ session: BackendSession, _ id: InvestmentID) throws {
+        do {
+            let removed = try session.write("DELETE FROM investments WHERE id = ?", [idValue(id)])
+            guard removed > 0 else { throw BackendHTTPError.notFound("Investment not found") }
+        } catch let error as DatabaseError where error.code == "23503" || error.code == "23001" {
+            throw BackendHTTPError.conflict(
+                "This holding has imported transfers or fees between accounts, so it cannot be deleted. "
+                    + "Roll back that import first, or archive the holding instead.")
         }
     }
 
@@ -239,6 +251,7 @@ enum InvestmentWrites {
         guard let existing = try readById(session, id) else {
             throw BackendHTTPError.notFound("Investment not found")
         }
+        let stored = try PricesArea.investment(session, id)
         if let assetClass = body["asset_class"], assetClass != existing["asset_class"].flatMap(asWireValue) {
             throw BackendHTTPError.validation("asset_class cannot be changed")
         }
@@ -284,8 +297,59 @@ enum InvestmentWrites {
             "UPDATE investments SET \(clauses.joined(separator: ", ")), updated_at = now() WHERE id = ? RETURNING *",
             arguments + [idValue(id)])
         guard let row = rows.first else { throw BackendHTTPError.notFound("Investment not found") }
-        if showInTicker != nil { return try reread(session, id) }
+        let pricesChanged = try stored.map {
+            try convertPrices(
+                session, $0, to: AccountsArea.storedCurrencyCode(row.optionalText("currency")),
+                keepsPrice: fields.has("current_price"))
+        }
+        if showInTicker != nil || pricesChanged == true { return try reread(session, id) }
         return HandlerResult(data: .object(try InvestmentsArea.investmentJson(row, includeTicker: false)))
+    }
+
+    /// Kinesis prices of a `*_EUR` pair are stored converted to the holding's currency, unlike the
+    /// numbers of the other providers. A change of that currency converts the stored prices too,
+    /// each close at its own day's rate; one without a rate goes, and the next refresh fetches it.
+    /// Answers whether it converted.
+    private static func convertPrices(
+        _ session: BackendSession, _ stored: PricesArea.Investment,
+        to currency: String, keepsPrice: Bool  // lint:allow raw-currency the normalized stored code
+    ) throws -> Bool {
+        let old = AccountsArea.storedCurrencyCode(stored.currency)
+        guard old != currency, stored.provider == "kinesis",  // lint:allow string-literal-compare the recorded provider name, from the investment column
+            PriceProviders.kinesis(stored.settings).needsUsdToEur
+        else { return false }
+        let id = SQLValue.integer(Int64(stored.id))
+        let latest = try AccountsArea.latestRatesToEur(session)
+        let index = try PricesArea.historicalRateIndex(session, currencies: [old, currency])
+        func converted(_ price: PrecisionDecimal, on day: String?) -> SQLValue? {
+            func rate(_ code: String) -> PrecisionDecimal? {
+                day.flatMap { PricesArea.findRate(index, code, $0) }.flatMap { try? PrecisionDecimal($0) } ?? latest[code]
+            }
+            guard let from = rate(old), let to = rate(currency), to.gt(.zero),
+                let value = try? price.times(from).dividedBy(to)
+            else { return nil }
+            return .text(value.toFixed)
+        }
+        for row in try session.rows(
+            "SELECT id, CAST(price_date AS TEXT) AS day, close_price FROM asset_price_history WHERE investment_id = ?", [id])
+        {
+            let close = SQLValue.integer(try row.int64("id"))
+            let price = try PrecisionDecimal.from(try row.text("close_price"))
+            if let value = converted(price, on: try row.text("day")) {
+                _ = try session.write(
+                    "UPDATE asset_price_history SET close_price = vision_numeric(?, 18, 6), updated_at = now()"
+                        + " WHERE id = ?", [value, close])
+            } else {
+                _ = try session.write("DELETE FROM asset_price_history WHERE id = ?", [close])
+            }
+        }
+        guard !keepsPrice, let price = try session.row(
+            "SELECT current_price FROM investments WHERE id = ? AND current_price IS NOT NULL", [id])
+        else { return true }
+        _ = try session.write(
+            "UPDATE investments SET current_price = vision_numeric(?, 18, 6) WHERE id = ?",
+            [converted(try PrecisionDecimal.from(try price.text("current_price")), on: nil) ?? .null, id])
+        return true
     }
 
     /// `getById` after the write: the joined row, or the service's 404 when it vanished.

@@ -1,6 +1,12 @@
 public import Foundation
 import Observation
 
+/// The limits a planned payment keeps, for the form and the backend.
+package enum PlannedLimits {
+    /// The longest custom interval: ten years.
+    package static let longestIntervalDays = 3650
+}
+
 /// The Direction control: it owns the sign of the stored amount (money out is negative).
 public enum PlannedDirection: String, CaseIterable, Sendable {
     case expense
@@ -220,7 +226,8 @@ public final class PlannedPaymentFormModel: Identifiable {
         case .amount:
             guard !isLoan else { return nil }
             if amount.isEmpty { return "plannedForm.amountRequired" }
-            return LocaleNumber.parse(amount, format: numberFormat) == nil ? Self.numberInvalid : nil
+            guard let value = LocaleNumber.parse(amount, format: numberFormat) else { return Self.numberInvalid }
+            return value.isZero ? "addTxn.zeroAmount" : nil
         case .dueDate:
             return dueDate == nil ? "validation.required" : nil
         case .bank:
@@ -243,7 +250,7 @@ public final class PlannedPaymentFormModel: Identifiable {
         case .customDays:
             guard !isLoan, isRecurring, frequency == .custom else { return nil }
             guard let days = Int(customDays), days >= 1 else { return "plannedForm.customDaysInvalid" }
-            return nil
+            return days > PlannedLimits.longestIntervalDays ? "plannedForm.customDaysTooLong" : nil
         case .maxOccurrences:
             guard showsRecurrenceFields, !maxOccurrences.isEmpty else { return nil }
             guard let count = Int(maxOccurrences), count > 0 else { return "plannedForm.maxInvalid" }
@@ -262,14 +269,15 @@ public final class PlannedPaymentFormModel: Identifiable {
         PlannedFormField.allCases.first { errorKey($0) != nil }
     }
 
-    /// Keep the preview in day space. Like the execution engine, step from the
-    /// preceding occurrence so a short month clamps subsequent months too.
+    /// Keep the preview in day space. Like the execution engine, every date counts from the first
+    /// one, so a short month shortens only itself (ADR-284). A finished plan already paid the
+    /// date it stands on: an edit that gives it room again continues on the next one.
     public var upcomingDates: [PlannedDay]? {
         guard showsRecurrenceFields, let dueDate, errorKey(.customDays) == nil,
             errorKey(.maxOccurrences) == nil else { return nil }
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = .gmt
-        guard var current = dueDate.date(calendar: calendar) else { return nil }
+        guard let first = dueDate.date(calendar: calendar) else { return nil }
         let step: (Calendar.Component, Int)
         switch frequency {
         case .daily: step = (.day, 1)
@@ -285,14 +293,12 @@ public final class PlannedPaymentFormModel: Identifiable {
         let executed = max(0, initial?.wire.executionCount ?? 0)
         let remaining = Int(maxOccurrences).map { max(0, $0 - executed) } ?? 4
         var result: [PlannedDay] = []
-        for _ in 0..<min(4, remaining) {
-            let day = PlannedDay(current, calendar: calendar)
+        let paid = initial.map { $0.isExecuted && dueDate.ymd <= $0.dueDate } == true ? 1 : 0
+        for index in paid..<(paid + min(4, remaining)) {
+            guard let date = calendar.date(byAdding: step.0, value: step.1 * index, to: first) else { break }
+            let day = PlannedDay(date, calendar: calendar)
             guard day.calendarDay != nil, endDate.map({ day.ymd <= $0.ymd }) ?? true else { break }
             result.append(day)
-            // More than the entire representable calendar cannot yield a valid date.
-            guard step.1 <= 3_652_425,
-                let next = calendar.date(byAdding: step.0, value: step.1, to: current), next > current else { break }
-            current = next
         }
         return result
     }

@@ -335,7 +335,8 @@ enum AnalysisFinancialDatasets {
                     ]
                     if broker {
                         pairs.append(("account_key", .string(try row.text("account_key"))))
-                        pairs.append(("account_id", .number(Double(try row.int64("account_id")))))
+                        // Unassigned holdings have no account.
+                        pairs.append(("account_id", try row.optionalInt64("account_id").map { .number(Double($0)) } ?? .null))
                         pairs.append(("account_name", .string(try row.text("account_name"))))
                     }
                     return rowObject(pairs)

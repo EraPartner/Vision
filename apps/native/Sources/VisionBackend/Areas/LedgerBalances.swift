@@ -17,6 +17,8 @@ enum LedgerBalances {
     /// The days a partition's balance changed, in order. Each balance holds until the next one.
     struct DailyBalances {
         let partition: Partition
+        /// The day the account closed: no balance from then on. Nil while it is open.
+        let closingDay: String?
         var changes: [(day: String, balance: ExactDecimal)] = []
     }
 
@@ -31,17 +33,20 @@ enum LedgerBalances {
 
     /// The day-end balances from `first` through `last` of every partition of `accounts` with active
     /// rows, by account and currency. Rows before the range make up the balance `first` starts
-    /// with; a partition has no balance before its first row.
+    /// with; a partition has no balance before its first row. `accounts` holds the closing day of
+    /// a closed account and nil for an open one (ADR-288).
     static func daily(
-        _ session: BackendSession, accounts: Set<AccountID>, from first: String, through last: String
+        _ session: BackendSession, accounts: [AccountID: String?], from first: String, through last: String
     ) throws -> [DailyBalances] {
         guard first <= last else { return [] }
-        return try partitions(session, accounts).map { partition in
+        return try partitions(session, Set(accounts.keys)).compactMap { partition in
+            let closingDay = partition.account.flatMap { accounts[$0] ?? nil }
+            if let closingDay, closingDay <= first { return nil }
             // Newest first, down to the last stamp before the range: older rows cannot matter.
             let entries = try walk(
                 session, partition, from: "transactions t", where: "t.is_active = 1", arguments: [], through: last
             ) { $0.date < first && $0.stamp != nil }
-            var daily = DailyBalances(partition: partition)
+            var daily = DailyBalances(partition: partition, closingDay: closingDay)
             try forEachBalance(entries) { entry, balance in
                 let day = max(entry.date, first)
                 if daily.changes.last?.day == day { daily.changes.removeLast() }

@@ -200,7 +200,7 @@ struct StatisticsDigestView: View {
     }
 
     private func outlierSubtitle(_ row: StatisticsDigest.Outlier) -> some View {
-        let currency = LedgerCurrency.display(settings)
+        let currency = row.currency ?? LedgerCurrency.display(settings)
         let typical = strings.t(
             "insights.panel.vsTypical",
             [

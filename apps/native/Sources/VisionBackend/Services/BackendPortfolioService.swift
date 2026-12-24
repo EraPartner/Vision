@@ -165,7 +165,8 @@ public struct BackendPortfolioService: Sendable, PortfolioService, PortfolioEdit
     // MARK: - PortfolioEditingService
 
     public func portfolioCreateInvestment(_ payload: PortfolioEditingPayload) async throws -> PortfolioInvestment {
-        try await call { session in
+        defer { quotes.snapshots.schedule() }
+        return try await call { session in
             let body = try InvestmentWrites.parseBody(WireValue(try JSONValue(encoding: payload)))
             guard case .object(let fields)? = body else {
                 throw UnhandledJSError("Cannot destructure property 'name' of 'body' as it is undefined.")
@@ -181,7 +182,8 @@ public struct BackendPortfolioService: Sendable, PortfolioService, PortfolioEdit
     public func portfolioUpdateInvestment(id: InvestmentID, payload: PortfolioEditingPayload) async throws
         -> PortfolioInvestment
     {
-        try await call { session in
+        defer { quotes.snapshots.schedule() }
+        return try await call { session in
             let body = try InvestmentWrites.parseBody(WireValue(try JSONValue(encoding: payload)))
             guard case .object(let fields)? = body else {
                 throw UnhandledJSError(
@@ -193,10 +195,9 @@ public struct BackendPortfolioService: Sendable, PortfolioService, PortfolioEdit
     }
 
     public func portfolioDeleteInvestment(id: InvestmentID) async throws {
+        defer { quotes.snapshots.schedule() }
         try await call { session in
-            let removed = try session.write(
-                "DELETE FROM investments WHERE id = ?", [InvestmentWrites.idValue(id)])
-            guard removed > 0 else { throw BackendHTTPError.notFound("Investment not found") }
+            try InvestmentWrites.remove(session, id)
         }
     }
 
@@ -289,7 +290,8 @@ public struct BackendPortfolioService: Sendable, PortfolioService, PortfolioEdit
     public func portfolioRetagLots(_ payload: PortfolioEditingPayload) async throws
         -> OpenAPI.PortfolioBrokerRetagReceipt
     {
-        try await call { session in
+        defer { quotes.snapshots.schedule() }
+        return try await call { session in
             try PortfolioTransactionsArea.retag(session, WireValue(try JSONValue(encoding: payload)))
                 .data.decode(OpenAPI.PortfolioBrokerRetagReceipt.self)
         }

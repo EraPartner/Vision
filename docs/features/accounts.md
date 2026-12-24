@@ -2,8 +2,8 @@
 title: Accounts
 type: feature
 status: active
-date: 2026-11-03
-updated: 2026-11-27
+date: 2026-12-23
+updated: 2026-12-23
 tags:
   [
     feature,
@@ -77,8 +77,9 @@ Ledger creation, import, edits, deletions, import rollback and account closing e
 locks: no other writer can run between the closed-state check and the ledger write. Closing reads
 the active state and the balance, writes the adjustments and closes the account in one
 transaction. A writer that runs after the close sees the closed state and asks the user to reopen
-the account; it cannot add a new balance after closing. Metadata-only edits do not require
-reopening. `tests/accountLifecycleConcurrency.db.test.ts` runs an edit and a create against a
+the account; it cannot add a new balance after closing. In the Swift app the same rule holds for an
+opening balance, a reconcile adjustment and a merge into a closed account; its merge dialog offers
+only open accounts. Metadata-only edits do not require reopening. `tests/accountLifecycleConcurrency.db.test.ts` runs an edit and a create against a
 concurrent close on a real SQLite database.
 
 ## Architecture: Glance → Overview → Ledger
@@ -168,7 +169,8 @@ The drift badge/chip (`selected statement reading − reconcilable_balance`, ADR
 
 If a current exchange rate is missing, `computed_balance` is a partial converted total: the
 unsupported partition is excluded, its native amount remains visible on the account row, and the
-account, group, and net-cash totals are marked incomplete. Merge previews use the same rule. Vision never
+account, group, and net-cash totals are marked incomplete. Merge previews use the same rule. In the
+Swift app a partition of exactly zero misses nothing and marks no total incomplete. Vision never
 treats an unavailable rate as 1:1 for these account surfaces
 ([[docs/adr/127-no-synthetic-fx-for-account-totals|ADR-127]]).
 
@@ -186,12 +188,12 @@ When a fresh reading is entered, both resolutions PUT that currency's reading fi
 All from the detail route's header menu (WP-B4):
 
 - **Edit** — the account form in edit mode (PATCH; emptied fields sent as explicit null to clear).
-- **Set opening balance** — seeds/updates the statement anchor so manual/cash accounts get meaningful balances and drift.
-- **Merge into…** — repoints transactions/planned/holdings/funding onto a surviving account and deletes the source (irreversible; per-tree cache invalidation via `invalidateAccountRepoint`). The merge is rejected before any write when the projected funding links would make the survivor self-funding or close a longer cycle. Create, edit, hard delete, and merge serialize funding-edge validation and mutation with one transaction-scoped graph lock, so a concurrent edit cannot invalidate that decision before the repoint commits. Hard delete participates because its `ON DELETE SET NULL` action removes dependent funding edges.
+- **Set opening balance** — seeds/updates the statement anchor so manual/cash accounts get meaningful balances and drift. In the Swift app the dialog opens with the stored anchor when there is one, and saving it again makes the balance of that day exactly the typed amount, also when the day has other entries.
+- **Merge into…** — repoints transactions/planned/holdings/funding onto a surviving account and deletes the source (irreversible; per-tree cache invalidation via `invalidateAccountRepoint`). The Swift app keeps the source's name and import identity, so its later bank and broker files land on the surviving account ([[docs/adr/288-merged-and-closed-accounts-keep-their-past|ADR-288]]). The merge is rejected before any write when the projected funding links would make the survivor self-funding or close a longer cycle. Create, edit, hard delete, and merge serialize funding-edge validation and mutation with one transaction-scoped graph lock, so a concurrent edit cannot invalidate that decision before the repoint commits. Hard delete participates because its `ON DELETE SET NULL` action removes dependent funding edges.
 
 The account detail page shows active, unexecuted planned transactions in a separate **Upcoming planned transactions** forecast section above the posted ledger. These rows are filtered by the account's canonical `name`. They never enter the posted ledger, running balance, sparkline, load-more count, reconciliation drift, or `?since=` reconciliation view.
 
-- **Close account** — archives the account (`is_active=false`; closed accounts also leave net worth per WP-A3 semantics). For a portfolio account, an exact server preview counts every assigned `buy`, `gift`, and `sell` row. The dialog can keep those rows on the closed account, move the complete set to another active portfolio account, or move it to Unassigned through the broker re-tag endpoint. It never splits a selection above the 500-row atomic limit. Under the configured weighted-average, FIFO, or LIFO method, the server compares the production partitioned totals before and after and rejects a move that would change global units, invested basis, or realized profit/loss. Re-tag runs before close; a re-tag failure leaves the account open, while a later close failure is reported as a partial state and retries reuse the same idempotency key, and the repeated re-tag returns a no-write replay receipt. The cash choice remains separate: the dialog defaults to requesting that the server zero the canonical account balance with one visible, dated adjustment per non-zero currency partition before closing. The server recalculates those partitions, so a stale or zero cached UI balance cannot suppress the adjustment request. When a residual is shown, the user may opt out and preserve it instead. The close and adjustments are atomic and retry-safe; adjustments do not count as income or spending. Holdings-only wallet and crypto-exchange accounts send `preserve` and never show the cash option. Ledger history is preserved. **Archive/Restore** toggles listing without the close workflow.
+- **Close account** — archives the account (`is_active=false`). It leaves every current figure, and the net worth history keeps it for the days before the close; reopening brings it back as it was ([[docs/adr/288-merged-and-closed-accounts-keep-their-past|ADR-288]]). For a portfolio account, an exact server preview counts every assigned `buy`, `gift`, and `sell` row. The dialog can keep those rows on the closed account, move the complete set to another active portfolio account, or move it to Unassigned through the broker re-tag endpoint. It never splits a selection above the 500-row atomic limit. Under the configured weighted-average, FIFO, or LIFO method, the server compares the production partitioned totals before and after and rejects a move that would change global units, invested basis, or realized profit/loss. Re-tag runs before close; a re-tag failure leaves the account open, while a later close failure is reported as a partial state and retries reuse the same idempotency key, and the repeated re-tag returns a no-write replay receipt. The cash choice remains separate: the dialog defaults to requesting that the server zero the canonical account balance with one visible, dated adjustment per non-zero currency partition before closing. The server recalculates those partitions, so a stale or zero cached UI balance cannot suppress the adjustment request. When a residual is shown, the user may opt out and preserve it instead. The close and adjustments are atomic and retry-safe; adjustments do not count as income or spending. Holdings-only wallet and crypto-exchange accounts send `preserve` and never show the cash option. Ledger history is preserved. **Archive/Restore** toggles listing without the close workflow.
 - **Delete** — hard delete; a 409 (still referenced) routes to the close flow instead of dead-ending.
 
 ## Transactions-page account filter

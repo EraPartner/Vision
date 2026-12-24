@@ -8,9 +8,8 @@ import VisionNativeCore
 /// FX-neutral cost-weighted series), the non-unit running states (savings/bond accrual,
 /// real-estate appreciation), the inflation compounding, the spike sanitisation, and the
 /// atomic replace of `portfolio_performance_snapshots`. The recorded scenarios of
-/// `parity/plans/snapshots.jsonl` pin every layer; the broker-split wrapper of
-/// `portfolioPerformanceSnapshotService.ts` (today's `portfolio_broker_snapshots` row over
-/// the summary) is the read-side work that follows.
+/// `parity/plans/snapshots.jsonl` pin every layer. `SnapshotHistory.swift` keeps the stored
+/// history as a whole: these snapshots, then today's value per broker account.
 public enum SnapshotBuilder {
     /// `FIXED_INCOME_ASSET_CLASSES`.
     static let fixedIncomeClasses: Set<String> = ["savings", "bond"]
@@ -49,6 +48,8 @@ public enum SnapshotBuilder {
         public var cryptoValue: Double
         public var metalsValue: Double
         public var cashValue: Double
+        /// The savings, bond and property part of `valueFxNeutral`; not stored.
+        var cashValueFxNeutral: Double
         public var stocksEtfsInvested: Double
         public var cryptoInvested: Double
         public var metalsInvested: Double
@@ -82,14 +83,62 @@ public enum SnapshotBuilder {
         var weightedRate: PrecisionDecimal
     }
 
-    /// `NonUnitRunningState`: one non-unit investment across the walk.
+    /// `NonUnitRunningState`: one non-unit investment across the walk, its amounts in the
+    /// investment's own currency. The day being valued sets the exchange rate, as it does for the
+    /// unit holdings and in the live summary (ADR-074).
     struct NonUnitState: Sendable {
-        var runningInvested: PrecisionDecimal
-        var runningAppreciation: PrecisionDecimal
-        var lastInterestDate: String?
+        /// The money in the holding and its recorded value increases, by the live summary's rule.
+        private(set) var position: PortfolioCore.CarriedPosition
         var firstBuyDate: String?
         var segmentStart: String?
-        var closedPrincipalDays: PrecisionDecimal
+        var closedPrincipalDays = PrecisionDecimal.zero
+        /// The cost-weighted purchase-date rate of the principal, for the FX-neutral value.
+        var purchaseRate = FxNeutral(weight: .zero, weightedRate: .zero)
+
+        init(assetClass: String) { position = PortfolioCore.CarriedPosition(assetClass: assetClass) }
+
+        var runningInvested: PrecisionDecimal { position.principal }
+
+        /// Money put in: `converted` is the same amount in the target currency on its own date.
+        mutating func add(_ amount: PrecisionDecimal, converted: PrecisionDecimal) {
+            position.add(amount, converted: converted)
+            purchaseRate.weight = purchaseRate.weight.plus(amount)
+            purchaseRate.weightedRate = purchaseRate.weightedRate.plus(converted)
+        }
+
+        /// Money taken out on `day`: the rest keeps its average purchase rate. More than the money
+        /// put in takes the interest up to that day along, as an interest payment does.
+        mutating func withdraw(_ amount: PrecisionDecimal, converted: PrecisionDecimal, on day: String) {
+            let before = runningInvested
+            let paidOutInterest = position.withdraw(amount, converted: converted)
+            let rest = runningInvested
+            let factor = rest.gt(.zero) ? (try? rest.dividedBy(before)) ?? .zero : .zero
+            purchaseRate.weight = purchaseRate.weight.times(factor)
+            purchaseRate.weightedRate = purchaseRate.weightedRate.times(factor)
+            if paidOutInterest, segmentStart != nil { restartAccrual(day) }
+        }
+
+        /// An interest payment, which resets the accrual clock to match `calculateAccruedInterest`.
+        mutating func payInterest(_ amount: PrecisionDecimal, converted: PrecisionDecimal, on day: String) {
+            position.credit(interest: amount, converted: converted)
+            restartAccrual(day)
+        }
+
+        mutating func appreciate(_ amount: PrecisionDecimal) { position.appreciate(amount) }
+
+        private mutating func restartAccrual(_ day: String) {
+            segmentStart = day
+            closedPrincipalDays = .zero
+        }
+
+        /// `closePrincipalSegment`: a principal change from `day` on accrues at the new principal.
+        mutating func closePrincipalSegment(_ day: String) {
+            guard let segmentStart, day > segmentStart else { return }
+            let principal = runningInvested.gt(.zero) ? runningInvested : .zero
+            closedPrincipalDays = closedPrincipalDays.plus(
+                principal.times(decimal(Double(calendarDaysBetween(segmentStart, day)))))
+            self.segmentStart = day
+        }
     }
 
     /// `SnapshotTxEntry`: one replayed transaction of the walk.

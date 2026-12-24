@@ -83,10 +83,19 @@ enum Recurrence {
             : try addMonthsClamped(ymd, Int(step.amount), day: anchorDay)
     }
 
+    /// The occurrence before `ymd`: `nextOccurrenceYmd` with the same `anchorDay` leads back to it.
+    static func previousOccurrenceYmd(_ ymd: String, _ pattern: String?, anchorDay: Int? = nil) throws -> String? {
+        guard let step = parseStep(.string(pattern ?? "")) else { return nil }
+        return step.unit == .day
+            ? try CalendarDays.adding(-exactDays(step.amount), to: ymd)
+            : try addMonthsClamped(ymd, -Int(step.amount), day: anchorDay)
+    }
+
     /// `addDaysYmd`'s `Number.isInteger` guard, then a Swift `Int` for the calendar walk; an
     /// amount outside the day grid is the invalid `Date` the TypeScript walks into.
     static func exactDays(_ days: Double) throws -> Int {
-        guard days.rounded() == days, let exact = Int(exactly: days) else {
+        // Far past the calendar's end already, and small enough to add to any day number.
+        guard days.rounded() == days, abs(days) <= 1_000_000_000, let exact = Int(exactly: days) else {
             throw CalendarDays.outOfRange
         }
         return exact
@@ -138,7 +147,9 @@ enum Recurrence {
         var count = 0
         while current <= horizonYmd && count < maxOccurrences {
             occurrences.append(current)
-            guard let next = try nextOccurrenceYmd(current, pattern, anchorDay: day), next > current else { break }
+            // A step past the end of the calendar has no next date; one such plan must not take
+            // the totals of all others down.
+            guard let next = try? nextOccurrenceYmd(current, pattern, anchorDay: day), next > current else { break }
             current = next
             count += 1
         }

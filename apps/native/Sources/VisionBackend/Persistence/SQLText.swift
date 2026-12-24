@@ -16,6 +16,17 @@ public enum SQLText {
 
     // MARK: LIKE
 
+    /// `text` as a part of a LIKE or ILIKE pattern that matches it literally: `%`, `_` and `\`
+    /// lose their pattern meaning.
+    static func likeLiteral(_ text: String) -> String {
+        var out = String.UnicodeScalarView()
+        for scalar in text.unicodeScalars {
+            if scalar == "%" || scalar == "_" || scalar == "\\" { out.append("\\") }  // lint:allow string-literal-compare characters of a pattern
+            out.append(scalar)
+        }
+        return String(out)
+    }
+
     /// like_escape(): rewrite a pattern with a custom escape character (none when empty) into
     /// one that escapes with `\`.
     static func likeEscape(_ pattern: String, _ escape: String) throws -> [Unicode.Scalar] {

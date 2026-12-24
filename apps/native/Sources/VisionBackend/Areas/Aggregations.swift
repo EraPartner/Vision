@@ -174,7 +174,8 @@ enum AggregationsArea {
     /// `getBankBalances` (`repositories/infoRepositoryBanks.ts`): the current balance per
     /// non-liability, in-net-worth bank account with ledger activity (holdings-only wallets and
     /// crypto exchanges excluded, ADR-108), from the same anchor+delta laterals as the accounts
-    /// hub, plus the daily balance history of the last 12 months. Each currency partition converts
+    /// hub, plus the daily balance history of the last 12 months, where a closed account counts
+    /// until its closing day (ADR-288). Each currency partition converts
     /// at the rate of the day it represents (the headline at today); a partition without a stored
     /// rate is left out of the balances and the history and counted as unconverted.
     static func bankBalances(
@@ -202,15 +203,19 @@ enum AggregationsArea {
     ) throws -> [(bankAccount: String, balances: LedgerBalances.DailyBalances)] {
         guard let first = days.first, let last = days.last else { return [] }
         var names: [AccountID: String] = [:]
+        var closingDays: [AccountID: String?] = [:]
         for row in try session.rows(
             """
-            SELECT a.id, a.name FROM accounts a
-            WHERE a.type <> 'liability' AND a.type NOT IN ('crypto_exchange', 'wallet') AND a.in_net_worth = 1
+            SELECT a.id, a.name, \(AccountBalanceSQL.closingDay("a")) AS closing_day FROM accounts a
+            WHERE a.type <> 'liability' AND a.type NOT IN ('crypto_exchange', 'wallet')
+              AND \(AccountBalanceSQL.countsInHistory("a"))
             """)
         {
-            names[AccountID(rawValue: try row.integerId("id"))] = try row.text("name")
+            let id = AccountID(rawValue: try row.integerId("id"))
+            names[id] = try row.text("name")
+            closingDays[id] = .some(try row.optionalText("closing_day"))
         }
-        return try LedgerBalances.daily(session, accounts: Set(names.keys), from: first, through: last).map {
+        return try LedgerBalances.daily(session, accounts: closingDays, from: first, through: last).map {
             ($0.partition.account.flatMap { names[$0] } ?? "", $0)
         }
     }
@@ -269,7 +274,7 @@ enum AggregationsArea {
                 ) tx ON tx.tx_account_id = a.id
                 WHERE a.type <> 'liability'
                   AND a.type NOT IN (\(holdingsOnly))
-                  AND a.in_net_worth = 1
+                  AND \(AccountBalanceSQL.countsNow("a"))
                   AND tx.transaction_count > 0
                 ORDER BY a.name, bal.currency
                 """)
@@ -337,7 +342,7 @@ enum AggregationsArea {
                 accounts[index].parts.append(AccountsArea.Partition(currency: part.currency, balance: part.balance))
                 if let amount = converted[part.accountId]?[part.currency] {
                     balances[index] = (balances[index] ?? PrecisionDecimal.zero).plus(PortfolioSummaryResponse.decimal(amount))
-                } else {
+                } else if !part.balance.isZero {
                     unconverted.count += 1
                     unconverted.currencies.insert(AccountsArea.storedCurrencyCode(part.currency))
                     accounts[index].unconvertedCurrencies.append(AccountsArea.storedCurrencyCode(part.currency))
@@ -367,6 +372,7 @@ enum AggregationsArea {
                 var amount: Double?
                 var converted: (value: Double, decimal: PrecisionDecimal)?
                 for (index, day) in days.enumerated() {
+                    if let closingDay = balances.closingDay, day >= closingDay { break }
                     while next < balances.changes.count, balances.changes[next].day <= day {
                         amount = PortfolioSummaryResponse.decimal(balances.changes[next].balance.description).toNumber
                         next += 1

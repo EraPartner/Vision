@@ -395,6 +395,12 @@ public actor RuntimeSupervisor: BackupSettingsStore {
     /// The variant this supervisor runs.
     public nonisolated var variant: NativeVariant { configuration.variant }
 
+    /// The Mac's time zone changed while the app is open (travel): the backend's "today" follows,
+    /// as the screens' does.
+    public func systemTimeZoneDidChange() async {
+        await runtime?.updateTimeZone()
+    }
+
     // MARK: - Quit
 
     /// The `will-quit` service shutdown; the quit-time backup runs before it

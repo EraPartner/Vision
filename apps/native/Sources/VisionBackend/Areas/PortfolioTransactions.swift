@@ -365,7 +365,7 @@ extension PortfolioTransactionsArea {
     }
 
     /// `normalizeBuySellMath`: any two of amount, units and price give the third; the three
-    /// must agree within one cent.
+    /// must agree within `PortfolioCore.tradeTolerance`.
     static func buySellMath(
         _ amount: Double?, _ units: Double?, _ pricePerUnit: Double?
     ) throws -> (amount: Double, units: Double, pricePerUnit: Double) {
@@ -405,7 +405,7 @@ extension PortfolioTransactionsArea {
         let expectedAmount = product(nextUnits, nextPrice)
         let comparableAmount = roundMoney(nextAmount ?? 0, 4)
         let difference = decimal(expectedAmount).minus(decimal(comparableAmount)).abs
-        if difference.gt(decimal(0.01)) {
+        if difference.gt(PortfolioCore.tradeTolerance(units: nextUnits ?? 0)) {
             throw BackendHTTPError.validation(
                 "amount must equal units * price_per_unit for buy/sell transactions")
         }
@@ -703,8 +703,17 @@ extension PortfolioTransactionsArea {
     static func max0(_ value: Double) -> Double { value < 0 ? 0 : value }
 
     /// `validatePortfolioUnitMutation`: ADR-108 scopes and oversold guards over the projected
-    /// history.
+    /// history. A change that the asset transfers of the holding do not allow, such as deleting a
+    /// purchase whose units were moved, is refused with the reason.
     static func validateUnitMutation(_ session: BackendSession, _ mutation: UnitMutation) throws {
+        do {
+            try checkUnitMutation(session, mutation)
+        } catch let failure as PortfolioCore.Failure {
+            throw BackendHTTPError.validation(failure.message)
+        }
+    }
+
+    private static func checkUnitMutation(_ session: BackendSession, _ mutation: UnitMutation) throws {
         guard let assetClass = mutation.assetClass, unitBasedAssetClasses.contains(assetClass) else { return }
         if (mutation.type == "buy" || mutation.type == "gift"),  // lint:allow string-literal-compare the stored wire value the TypeScript service dispatches on
             mutation.accountId == nil,
@@ -1632,7 +1641,7 @@ extension PortfolioTransactionsArea {
             let events = try retagEvents(session, investmentIds)
             let rates = try historicalRates(session)
             try assertRetagPreservesPartitionUnits(events, Set(ids), request.toAccountId)
-            let method = costBasisMethod(session)
+            let method = PortfolioSummaryService.costBasisMethod(session)
             try assertRetagPreservesPortfolioEconomics(
                 events, Set(ids), request.toAccountId, method, session.today(), rates)
 
@@ -1743,15 +1752,6 @@ extension PortfolioTransactionsArea {
                 currency: try row.text("currency_code"), date: try row.text("rate_date"),
                 rate: PortfolioCore.decimalNumber(.text(try row.text("rate_to_eur"))))
         }
-    }
-
-    /// `resolveCostBasisMethod`: the stored setting, or weighted average.
-    static func costBasisMethod(_ session: BackendSession) -> String {
-        guard let row = try? session.row("SELECT value FROM user_settings WHERE key = 'cost_basis_method'"),
-            let raw = try? row.text("value"), case .string(let value) = WireValue.parse(raw),
-            PortfolioCore.isCostBasisMethod(value)
-        else { return "weighted_avg" }
-        return value
     }
 
     /// Whether a history row is one of the selected transactions.

@@ -4,8 +4,8 @@ type: endpoint
 method: GET, POST, PATCH, DELETE
 path: /api/accounts
 description: Account entity management (ADR-088) — the user's own accounts spanning budgeting cash, portfolio holdings, and liabilities
-date: 2026-12-14
-updated: 2026-12-14
+date: 2026-12-23
+updated: 2026-12-23
 tags: [api, accounts, account-entity, adr-088, net-worth, cash-sleeve, rename-propagation, lifecycle, normalized-identity]
 status: active
 aliases: [accounts-api, account-management, account-entity]
@@ -165,19 +165,19 @@ Lifecycle ([[docs/adr/088-account-entity|ADR-088 addendum]], D5): `{ is_active: 
 `closed_at` server-side (kept on redundant re-archives); `{ is_active: true }` clears it.
 `closed_at` is never accepted from the request body.
 
-**Aggregate semantics on close (WP-A3, §1 F3):** closing an account (`is_active: false` on an
-active account) also sets `in_net_worth = false` server-side, so the account drops out of net
-worth, the by-account table, and the dashboard bank-balances widget the moment it is closed. The
-rule: **`in_net_worth` governs aggregates, `is_active` governs UI listing**. An explicit
-`in_net_worth` in the same PATCH wins (a closed but still-counted tracking account remains
-possible by sending `{ is_active: false, in_net_worth: true }`). Reactivating does **not**
-auto-restore `in_net_worth` — whether a reopened account should count again is an explicit user
-decision (`PATCH { in_net_worth: true }`).
+**Net worth on close ([[docs/adr/288-merged-and-closed-accounts-keep-their-past|ADR-288]]):**
+`in_net_worth` is the user's choice, and closing an account does not change it. `is_active` takes a
+closed account out of every current figure (net worth, the by-account table, the bank balances),
+whatever `in_net_worth` says. The net worth and balance histories still count the account for the days before
+`closed_at`, so closing it changes no past day. Reactivating clears `closed_at`, and the account
+counts as it did before the close. (The deprecated TypeScript backend still sets
+`in_net_worth = false` on close and leaves it off on reopen.)
 
 > [!info] Account rename is identity-safe
 > Transaction and planned-transaction responses project the label from `accounts.name` through
 > `account_id`. Renaming an account therefore updates its displayed label without rewriting owned
-> ledger rows. See [[docs/adr/088-account-entity|ADR-088 addendum]].
+> ledger rows. See [[docs/adr/088-account-entity|ADR-088 addendum]]. The Swift app stores the old
+> name as an import label, so bank files that still use it keep landing on this account.
 
 ### GET /api/accounts/:id/portfolio-lot-retag-preview
 
@@ -214,6 +214,19 @@ FX-converted headline total, so offsetting or temporarily unconvertible currenci
 zeroed. Existing statement readings and future-dated ledger rows are not rewritten. Reopening can
 therefore surface a stale-statement drift or later future-dated activity for explicit review.
 
+No current total contains a closed account, so the Swift app gives it no new balance. An opening
+balance, a reconcile adjustment and a merge into a closed account answer
+`400 Reopen the account before changing its ledger balance`. A closed account can still be merged
+into an open one, and accepting a statement reading stays possible because it adds no ledger row.
+
+### POST /api/accounts/:id/opening-balance
+
+Body `{ balance, date, currency? }`. Stores the one opening anchor of the account and currency; a
+second call replaces it. After either call the balance on `date` is exactly the `balance` sent: when
+other entries of that day already follow the stored anchor, the Swift app stores the anchor again
+after them, with its comment, category, tags, splits and attachments, instead of adding those
+entries on top.
+
 ### DELETE /api/accounts/:id
 
 Returns `204 No Content` with an empty body on success. Delete is only possible with zero referencing rows (the `account_id` FKs are
@@ -240,13 +253,18 @@ reviewed broker destination survives), and any
 `accounts.funding_account_id` — then the sources are deleted. Returns
 `{ into, merged, reassigned: { transactions, planned, portfolio, funding }, stampsInterleaved }`.
 `404` if the survivor or any source is missing. Irreversible (the source rows are gone; identity
-lives on `account_id`). Used to unify e.g. an old literal `'KBC'` account into its IBAN account
+lives on `account_id`). The Swift app also keeps each source's name and import identity in
+`account_import_labels`, so later files of the merged account land on the survivor and an overlapping
+broker file does not book its cash rows again
+([[docs/adr/288-merged-and-closed-accounts-keep-their-past|ADR-288]]). Used to unify e.g. an old literal `'KBC'` account into its IBAN account
 after the ADR-088 adapter change.
 
 Before any repoint, the service evaluates the survivor's projected funding chain with every source
 reference replaced by the survivor. A direct self-reference or longer cycle rejects the whole merge
 with `400 Merging these accounts would create a funding-account cycle`; no references move and no
-source is deleted. This validation and every repoint run in the same write transaction. A pre-existing cycle that the merge does not create remains outside this
+source is deleted. This validation and every repoint run in the same write transaction. In the Swift
+app a merge is followed by the same transfer matching and summary refresh as an edit of a
+transaction, because it releases transfers between the merged accounts. A pre-existing cycle that the merge does not create remains outside this
 guard.
 
 **Overlapping-stamp guard (WP-A3, §1 F2):** per-row `balance` stamps are per-source-bank running
@@ -293,7 +311,8 @@ Read-only dry-run of merging **this** account (`:id`, the source) **into**
   the survivor once the merge lands.
 - `balanceParts` preserves every native partition. When a required source or target exchange rate
   is unavailable, that partition is excluded from `projectedBalance`, its code appears in
-  `unconvertedCurrencies`, and `projectedBalanceIncomplete` is true. No 1:1 rate is invented.
+  `unconvertedCurrencies`, and `projectedBalanceIncomplete` is true. No 1:1 rate is invented. In the
+  Swift app a partition of exactly zero needs no rate, here and in `balance_incomplete` of the list.
 - `stampsInterleaved` — the same detection the merge guard uses: would the merge interleave
   stamped balance histories (and therefore clear the survivor's statement anchor)?
 - `custodyHistory` (Swift backend only, added 2026-12-14, additive) —

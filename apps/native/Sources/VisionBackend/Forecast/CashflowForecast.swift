@@ -73,6 +73,13 @@ enum CashflowForecast {
                 series.map { "\($0.date):\($0.net)" }.joined(separator: ",")
             }.joined(separator: "|")
         }
+
+        /// The series and the amounts left out, as a short stamp: a stored forecast answers only
+        /// while they are what it was computed from.
+        var stamp: String {
+            let text = "\(key)|\(unconvertedCount)|" + unconvertedCurrencies.sorted().joined(separator: ",")
+            return SHA256Digest.hex(Array(text.utf8))
+        }
     }
 
     /// One grouped (date, currency) row of the four `getCashflowForecastData` queries.
@@ -113,15 +120,6 @@ enum CashflowForecast {
             """
         // No transfer predicate on the planned overlays: `planned_transactions` has no
         // `is_transfer` column (ADR-083).
-        let plannedCurrentSql = """
-            SELECT dec_sum(pt.amount) AS amount, count(*) AS "cnt::bigint", pt.currency, pt.planned_date AS date
-            FROM planned_transactions pt
-            WHERE pt.is_active = true
-              AND pt.is_executed = false
-              AND pt.planned_date >= date_trunc('month', ?)
-              AND pt.planned_date <= month_end(?)
-            GROUP BY pt.planned_date, pt.currency
-            """
         let plannedHistorySql = """
             SELECT dec_sum(pt.amount) AS amount, count(*) AS "cnt::bigint", pt.currency, pt.planned_date AS date
             FROM planned_transactions pt
@@ -145,7 +143,9 @@ enum CashflowForecast {
         let anchor: [SQLValue] = [.text(monthAnchor), .text(monthAnchor)]
         let rawHistory = try grouped(historySql, anchor)
         let rawCurrent = try grouped(currentSql, anchor)
-        let rawPlannedCurrent = try grouped(plannedCurrentSql, anchor)
+        let rawPlannedCurrent = try PlannedArea.dueTotals(session, from: monthAnchor, to: all.last ?? today).map {
+            GroupedRow(amount: $0.amount.toNumber, count: $0.count, currency: $0.currency, date: $0.date)
+        }
         let rawPlannedHistory = try grouped(plannedHistorySql, anchor)
 
         let currencies = (rawHistory + rawCurrent + rawPlannedCurrent + rawPlannedHistory).map(\.currency)
@@ -166,11 +166,14 @@ enum CashflowForecast {
         let (histConv, histUnconverted) = try convert(rawHistory)
         let (currentConv, currentUnconverted) = try convert(rawCurrent)
         let (plannedCurConv, plannedCurUnconverted) = try convert(rawPlannedCurrent)
-        _ = try convert(rawPlannedHistory)
+        let (_, plannedHistUnconverted) = try convert(rawPlannedHistory)
 
         var unconvertedCurrencies: Set<String> = []
         var unconvertedCount = 0
-        let unconvertedRows: [(String, Int)] = histUnconverted + currentUnconverted + plannedCurUnconverted
+        // The plans of the history window count too, as in the month route: both answer from the
+        // same stored forecast.
+        let unconvertedRows: [(String, Int)] =
+            histUnconverted + currentUnconverted + plannedCurUnconverted + plannedHistUnconverted
         for (currency, count) in unconvertedRows {
             unconvertedCurrencies.insert(currency)
             unconvertedCount += count
@@ -280,10 +283,13 @@ enum CashflowForecast {
         outputs.append(("ensemble_imse", "Ensemble", ensembleSeries, nil, nil, nil))
         let ensembleWeights = ForecastEnsemble.effectiveWeights(weights, eligible: eligible.map(\.id))
 
+        // The Monte Carlo lines: the median of each method's summed paths, per method.
+        var pathMedians: [String: [ForecastPoint]] = [:]
         for method in mcMethodForecasts(seed) {
             do {
                 let summary = try method.forecast(trainHistory, future)
                 outputs.append((method.id, method.label, summary.series, summary.bands, summary.cumulativeBands, nil))
+                pathMedians[method.id] = summary.cumulativeSeries
             } catch {
                 outputs.append((method.id, method.label, future.map { ForecastPoint(date: $0, value: 0) },
                     nil, nil, "forecast_failed"))
@@ -325,10 +331,19 @@ enum CashflowForecast {
             }
         }
 
+        /// A Monte Carlo line is the middle of its own bands: summing the daily medians would lose
+        /// every rare large day (a salary, the rent) and leave the bands.
+        func cumulativeLine(of method: String, _ daily: [ForecastPoint]) -> [ForecastPoint] {
+            guard let medians = pathMedians[method], let line = overlayBands([(method, medians)]).first else {
+                return cumulativeFor(daily)
+            }
+            return cumulativeFor(daily).prefix(todayIndex) + line.points
+        }
+
         let methods = outputs.map { output in
             MethodResult(
                 id: output.id, label: output.label, daily: output.series,
-                cumulative: cumulativeFor(output.series),
+                cumulative: cumulativeLine(of: output.id, output.series),
                 bands: output.bands,
                 cumulativeBands: output.cumulativeBands.map(overlayBands),
                 error: output.error)
@@ -393,13 +408,12 @@ enum CashflowForecast {
         // `buildSeed`: the FNV-1a hash of `yyyymm|filterHash`.
         let seed = Double(ForecastRandom.hash("\(yyyymm)|\(hash)"))
 
-        // The cache probe: default MC params, so a fresh entry whose payload carries the
-        // backtest diagnostics answers before anything is recomputed.
-        if let cached = try cachedPayload(session, month: yyyymm, hash: hash) {
+        // The cache probe: default MC params, so a fresh entry of the same inputs whose payload
+        // carries the backtest diagnostics answers before anything is simulated.
+        let inputs = try loadInputs(session, today: today, includeTransfers: includeTransfers)
+        if let cached = try cachedPayload(session, month: yyyymm, hash: hash, stamp: inputs.stamp) {
             return cached
         }
-
-        let inputs = try loadInputs(session, today: today, includeTransfers: includeTransfers)
 
         // When no current-month data is imported, forecast the full month.
         let effectiveTodayDay = inputs.currentActual.isEmpty ? 0 : todayDay
@@ -448,7 +462,7 @@ enum CashflowForecast {
         payload["unconverted_currencies"] =
             .array(inputs.unconvertedCurrencies.sorted().map(WireValue.string))
 
-        try writeCache(session, month: yyyymm, hash: hash, payload: payload)
+        try writeCache(session, month: yyyymm, hash: hash, stamp: inputs.stamp, payload: payload)
         return payload
     }
 
@@ -505,8 +519,31 @@ enum CashflowForecast {
 
     // MARK: - The MC cache
 
+    /// Where a stored payload keeps the stamp of its inputs. One row holds one filter's latest
+    /// forecast, so the stamp lives in the row and not in its key.
+    private static let stampField = "inputs_stamp"
+
+    /// A payload as it is stored: with the stamp of what it was computed from.
+    static func stored(_ payload: WireObject, stamp: String) -> String {
+        var stamped = payload
+        stamped[stampField] = .string(stamp)
+        return WireValue.object(stamped).jsonText
+    }
+
+    /// The payload of a stored forecast, or nil when it was computed from other inputs: a new
+    /// planned payment, exchange rate or transaction makes it a miss.
+    static func payload(ofStored text: String, stamp: String) -> WireObject? {
+        guard case .object(var payload)? = WireValue.parse(Data(text.utf8)),
+            payload[stampField] == .string(stamp)
+        else { return nil }
+        payload[stampField] = nil
+        return payload
+    }
+
     /// The `mcCacheRepo.get` probe with `isFresh` and the diagnostics check.
-    static func cachedPayload(_ session: BackendSession, month: String, hash: String) throws -> WireObject? {
+    static func cachedPayload(
+        _ session: BackendSession, month: String, hash: String, stamp: String
+    ) throws -> WireObject? {
         guard let row = try session.row(
             """
             SELECT payload, computed_at FROM cashflow_forecast_mc
@@ -516,16 +553,16 @@ enum CashflowForecast {
         else { return nil }
         let instant = try row.instant("computed_at")
         guard nowMs(session) - Double(epochMilliseconds(instant.date)) < cacheTtlMs else { return nil }
-        guard let parsed = WireValue.parse(Data(try row.text("payload").utf8)),
-            case .object(let payload) = parsed,
+        guard let payload = payload(ofStored: try row.text("payload"), stamp: stamp),
             payload["diagnostics"]?["ensemble_weights"] != nil
         else { return nil }
         return payload
     }
 
     /// The `mcCacheRepo.upsert` of the default-parameter payload.
-    static func writeCache(_ session: BackendSession, month: String, hash: String, payload: WireObject) throws {
-        let json = WireValue.object(payload).jsonText
+    static func writeCache(
+        _ session: BackendSession, month: String, hash: String, stamp: String, payload: WireObject
+    ) throws {
         _ = try session.write(
             """
             INSERT INTO cashflow_forecast_mc (user_id, month, filter_hash, mc_paths, payload, computed_at)
@@ -534,7 +571,7 @@ enum CashflowForecast {
               mc_paths = excluded.mc_paths, payload = excluded.payload, computed_at = now()
             """,
             [.text(userId), .text("\(month)-01"), .text(hash), .integer(Int64(mcPaths)),
-             .text(json)])
+             .text(stored(payload, stamp: stamp))])
     }
 
     // MARK: - Accuracy

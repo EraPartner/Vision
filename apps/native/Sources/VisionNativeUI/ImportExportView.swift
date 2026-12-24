@@ -377,6 +377,7 @@ struct ImportBankCard: View {
                 if model.isImporting {
                     Button(strings.t(.importPageCancelBtn)) { model.cancelImport() }
                         .buttonStyle(.vision(.ghost, size: .default))
+                        .disabled(model.isCancelling)
                 }
                 Button {
                     Task { await model.startImport(strings: strings) }

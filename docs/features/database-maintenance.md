@@ -2,8 +2,8 @@
 title: Database Maintenance UI
 type: feature
 status: active
-date: 2026-11-03
-updated: 2026-11-03
+date: 2026-12-23
+updated: 2026-12-23
 tags:
   [
     feature,
@@ -63,8 +63,10 @@ this process's last maintenance run. The response shape and every field are desc
 ### POST /api/admin/database/vacuum
 
 Run `VACUUM`, then `ANALYZE` on the table in the optional JSON body field `table` (or on all
-tables), then `PRAGMA optimize`. The response is `{ "vacuumed": "<table>" }`, or
-`{ "vacuumed": "all" }`. See [[docs/api/admin|Admin API]].
+tables), then `PRAGMA optimize`. The Swift app then empties the write-ahead log
+(`PRAGMA wal_checkpoint(TRUNCATE)`), because `VACUUM` writes the whole file through it. The
+response is `{ "vacuumed": "<table>" }`, or `{ "vacuumed": "all" }`. See
+[[docs/api/admin|Admin API]].
 
 ---
 
@@ -139,7 +141,7 @@ The editor page (`TableDataEditorPage.tsx`) renders a controlled grid using the 
 
 - **Column sizing**: data columns use a fixed 11rem width and the row-action column uses 3rem. Column names and text values wrap, including long identifiers, instead of widening the grid or truncating values. Tables with many columns still scroll horizontally inside the card.
 - **Column headers** are sortable (click once for ASC, again for DESC). Sorting is paused while uncommitted changes exist to prevent silent loss of dirty state.
-- **Per-column filter inputs** appear below each header with a short “Filter…” hint and a column-specific accessible label. Supported ops: `eq`, `ne`, `lt`, `lte`, `gt`, `gte`, `contains` (ILIKE), `startsWith` (ILIKE), `isnull`, `notnull`. Decimal columns filter and sort by exact value; text sorts bytewise.
+- **Per-column filter inputs** appear below each header with a short “Filter…” hint and a column-specific accessible label. Supported ops: `eq`, `ne`, `lt`, `lte`, `gt`, `gte`, `contains` (ILIKE), `startsWith` (ILIKE), `isnull`, `notnull`. In the Swift app `contains` and `startsWith` match the typed text literally, also `%`, `_` and `\`. Decimal columns filter and sort by exact value; text sorts bytewise.
 - **Pagination** via `limit` (default 100, max 500) and `offset` controls.
 
 The backend endpoint is `GET /api/admin/database/tables/:table/rows` — see [[docs/api/admin|Admin API]].
@@ -148,6 +150,8 @@ The backend endpoint is `GET /api/admin/database/tables/:table/rows` — see [[d
 
 - Click a writable, non-PK, non-generated cell, or focus it and press **Enter** or **Space**, to activate its inline editor. Cells and inputs identify their column and row for assistive technology.
 - **Enter** stages the value and returns focus to the cell; **Escape** reverts the active cell and returns focus to it.
+- In the Swift app, leaving a cell stages its value only when the text was changed. **Enter** on a text cell without a value stages an empty text, which differs from NULL.
+- In the Swift app, a JSON cell shows and takes JSON, so a JSON text keeps its quotes (`"EUR"`).
 - Press **Enter** to stage the active value. Reopen a staged cell and press **Escape** to remove only that cell's pending value and restore its original value; other staged rows and cells remain intact. Escape also reverts staged boolean and new-row cells.
 - A **Set NULL** icon button is shown for writable nullable columns with a non-NULL value.
 - Dirty cells expose a per-cell undo button for pointer users; the same action is available with **Escape** from the active editor or boolean control.
@@ -160,6 +164,7 @@ The backend endpoint is `GET /api/admin/database/tables/:table/rows` — see [[d
 
 - The **Preview SQL** button sends the pending change set to `POST /api/admin/database/tables/:table/mutate` with `dryRun: true`. The server renders exact SQL statements and returns them in a dialog — no DB write occurs.
 - The **Commit to database** button sends the batch with `dryRun: false`. All changes execute in one transaction (all-or-nothing). Any failure rolls back the entire batch.
+- In the Swift app, a new row with a typed ID moves that table's ID sequence (`vision_sequences`) up to it, so later inserts take the next free ID.
 
 ### Optimistic concurrency
 
@@ -180,7 +185,7 @@ Tables that lack a primary key are **read-only** in the data editor — the Comm
 | Raw WHERE clause abuse                                | The raw `where` parameter was removed; only structured, parameterized `filters`                         |
 | Silent concurrent overwrites                          | `__xmin` row-version digest; `409 Conflict` on mismatch                                                 |
 | Values that would break storage CHECKs                | Written through `vision_numeric` / `vision_jsonb` / `vision_ts` / `ts_date`; generated columns read-only |
-| Constraint violations surfaced as raw database errors | SQLSTATEs (`23502/23503/23001/23505/23514/22P02`) mapped to friendly 400/409 messages                   |
+| Constraint violations surfaced as raw database errors | SQLSTATEs (`23502/23503/23001/23505/23514/22P02`) mapped to friendly 400/409 messages; a protecting trigger answers `409` with its own text (Swift app) |
 | Write lock held by another writer                     | A timed-out wait (`55P03`) returns a retryable `503`                                                    |
 | Partial batch application                             | Entire batch runs in one transaction; any failure rolls back all changes                                |
 | Untraceable edits                                     | Each committed change is written to the structured logger (no database change table since ADR-231)      |
@@ -205,7 +210,8 @@ After a successful commit to `transactions`, `recipients`, or `categories` (the 
 ### Change log
 
 After commit, the service emits one structured log line per applied change
-(`db-editor mutation committed`, with table, operation, and primary key). No database table
+(`db-editor mutation committed`, with table, operation, and primary key). The Swift app writes it
+to the unified log (category `data-editor`), with a text key marked private. No database table
 records editor changes: migration `0004_remove_audit_history` dropped `db_editor_audit`, which
 migration `0059_db_editor_audit` had created ([[docs/adr/231-remove-audit-history|ADR-231]]).
 

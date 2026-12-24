@@ -2,7 +2,7 @@
 title: Recipients
 type: feature
 status: active
-date: 2026-11-03
+date: 2026-12-23
 tags: [feature, recipients, transactions, payees, payers, merge, atomic]
 description: Recipient (payee/payer) management with atomic merge, normalization-based fuzzy matching, and UNIQUE constraints
 aliases:
@@ -57,6 +57,14 @@ normalizeForMatching("ABC Supermarket") → "abc supermarket"
 ```
 
 **Service:** [[apps/node-backend/src/services/calculations/normalization.ts|normalization.ts]]
+
+> [!note] Swift app ([[apps/native/Sources/VisionBackend/Areas/RecipientText.swift]])
+> The form is upper case with sorted words, and single letters are dropped as initials
+> ("John F Doe" → "DOE JOHN"). Two cases differ from the TypeScript: letters around an ampersand are
+> one name ("C & A" → "C&A", "H & M" → "H&M"; before, both were "&"), and single letters stay when
+> nothing longer is left ("Q 8" → "8 Q"). The payees stored by earlier versions get the new form
+> once, at the first start (`recipient_names_paired` in `user_settings`). A payee whose new form
+> belongs to another payee keeps its old one, so the two stay apart.
 
 ### Atomic Merge (Phase 6)
 

@@ -106,6 +106,7 @@
     "vision_analysis_transactions_v2.category_path_segments": "string[]"
   },
   "overrides": {
+    "account_import_labels.account_id": "AccountId",
     "account_statement_balances.account_id": "AccountId",
     "account_statement_balances.balance": "MoneyColumn",
     "account_statement_balances.currency": "CurrencyCode",

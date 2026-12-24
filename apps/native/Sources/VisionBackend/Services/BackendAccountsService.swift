@@ -174,6 +174,7 @@ public struct BackendAccountsService: AccountsService, Sendable {
             try AccountsArea.merge(session, target: targetId, sources: sourceIds.map(\.rawValue)).data
                 .decode(JSONValue.self)
         }
+        followUps.scheduleReconcile()
         let reassigned = answer["reassigned"]?.objectValue
         return AccountMergeCounts(
             transactions: reassigned?["transactions"].flatMap(Self.wholeNumber) ?? 0,

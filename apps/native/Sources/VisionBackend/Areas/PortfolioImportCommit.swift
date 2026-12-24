@@ -2299,10 +2299,12 @@ extension PortfolioImportCommitArea {
     static func register(
         _ backend: inout InProcessBackend, database: BackendDatabase, followUps: LedgerFollowUps? = nil
     ) {
+        let snapshots = SnapshotRefresher(database: database)
         backend.serve(OpenAPIOperations.CommitPortfolioImportBatch.self) { request in
             let parsed = try RequestBody.parseWire(request.body)
             let batchId = try PortfolioImportBatchesArea.batchId(request)
             let accountId = try commitBody(parsed)
+            defer { snapshots.schedule() }
             return try await database.run { session in
                 let result = try commitReviewedPortfolioImport(session, batchId, accountId)
                 return HandlerResult(status: 200, data: .object([
@@ -2319,6 +2321,7 @@ extension PortfolioImportCommitArea {
             let result = try await database.run { session in
                 try commitReviewedPortfolioImports(session, scope)
             }
+            snapshots.schedule()
             // Adopted cash transactions changed: refresh the aggregates and the transfer
             // matches, as Bun's `commitReviewedPortfolioImports` does (Astra audit-102 #6).
             if result.adopted > 0, let followUps {

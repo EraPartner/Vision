@@ -9,6 +9,7 @@
   "now": "2026-06-15T09:00:00.000Z",
   "steps": [
     {
+      "swift_divergence": "A05-12: a Monte Carlo line is the median of the summed paths, the middle of its own bands. A10-2 of the 2026-12 bug sweep: a category finding names the currency of its amounts; Bun added amounts of all currencies up and named none.",
       "operationId": "getInsightsDigest",
       "method": "GET",
       "path": "/api/info/insights-digest",
@@ -97,13 +98,14 @@
               "currentAmount": 400,
               "baselineMedian": 100,
               "deviation": 202.35,
-              "direction": "increased"
+              "direction": "increased",
+              "currency": "EUR"
             }
           ],
           "cashForecast": {
             "month": "2026-06",
             "currency": "EUR",
-            "monthEndNetCashflow": 3190.44,
+            "monthEndNetCashflow": 3186.54,
             "monthEndNetCashflowLow": 932.82,
             "monthEndNetCashflowHigh": 5732.55,
             "movedSignificantly": false,
@@ -249,7 +251,7 @@
           "cashForecast": {
             "month": "2026-06",
             "currency": "EUR",
-            "monthEndNetCashflow": 3190.44,
+            "monthEndNetCashflow": 3186.54,
             "monthEndNetCashflowLow": 932.82,
             "monthEndNetCashflowHigh": 5732.55,
             "movedSignificantly": false,
@@ -257,7 +259,8 @@
             "methodId": "monte_carlo_parametric"
           }
         }
-      }
+      },
+      "swift_divergence": "A05-12: a Monte Carlo line is the median of the summed paths, the middle of its own bands."
     },
     {
       "operationId": "getInsightsCount",
@@ -335,7 +338,7 @@
           "cashForecast": {
             "month": "2026-06",
             "currency": "EUR",
-            "monthEndNetCashflow": 3190.44,
+            "monthEndNetCashflow": 3186.54,
             "monthEndNetCashflowLow": 932.82,
             "monthEndNetCashflowHigh": 5732.55,
             "movedSignificantly": false,
@@ -343,7 +346,8 @@
             "methodId": "monte_carlo_parametric"
           }
         }
-      }
+      },
+      "swift_divergence": "A05-12: a Monte Carlo line is the median of the summed paths, the middle of its own bands."
     },
     {
       "operationId": "getInsightsCount",

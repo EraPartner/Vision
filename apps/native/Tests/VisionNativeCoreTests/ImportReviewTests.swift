@@ -519,6 +519,22 @@ enum ReviewFixture {
         #expect(await service.defaults == ["11:8"])
     }
 
+    /// Clearing a payee or category shows what the commit then books: the payee the import found
+    /// and its default category (bug sweep A03-14).
+    @Test func clearingAChoiceShowsWhatTheCommitBooks() async {
+        let service = FakeImportReviewService()
+        let review = ReviewFixture.model(service).review
+        await review.appear(batchId: 42)
+        let before = review.state(for: ReviewFixture.bakery)
+        #expect(before.categoryId != nil && before.recipientId != nil)
+        await review.setCategory(nil, label: nil, for: ReviewFixture.bakery, strings: ImportFixture.strings)
+        #expect(review.state(for: ReviewFixture.bakery).categoryId == before.categoryId)
+        #expect(review.state(for: ReviewFixture.bakery).categoryLabel == before.categoryLabel)
+        await review.setRecipient(nil, name: nil, for: ReviewFixture.bakery, strings: ImportFixture.strings)
+        #expect(review.state(for: ReviewFixture.bakery).recipientId == before.recipientId)
+        #expect(review.state(for: ReviewFixture.bakery).recipientName == before.recipientName)
+    }
+
     @Test func categoryAndDefaultFailuresToastSeparately() async {
         let service = FakeImportReviewService()
         await service.failDefaults(true)

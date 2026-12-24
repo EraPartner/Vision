@@ -477,7 +477,7 @@ enum ImportUploadsArea {
         let form = try ImportUploadsArea.form(request)
         let file = try requireFile(try csvUpload(form.file), stream: true)
         let bankName = try bankName(form.fields, "Missing required parameter: bank_name")
-        let events = streamEvents(session, file: file, bankName: bankName, views: views)
+        let events = try streamEvents(session, file: file, bankName: bankName, views: views)
         return HandlerResult.fileAnswer(
             Data(sseText(events.map(\.wireFrame)).utf8), headers: ["Content-Type": "text/event-stream"])
     }
@@ -486,10 +486,11 @@ enum ImportUploadsArea {
     /// terminal event. A failure after some progress keeps the progress before it.
     /// `onProgress` receives each progress event as the pipeline reports it, before the
     /// whole run returns (Astra report 9 #25).
+    /// A run its caller cancelled throws a `CancellationError` instead of an event.
     static func streamEvents(
         _ session: BackendSession, file: UploadedFile, bankName: String, views: MaterializedViewRefresher? = nil,
         onProgress: ((StreamEvent) -> Void)? = nil
-    ) -> [StreamEvent] {
+    ) throws -> [StreamEvent] {
         var events: [StreamEvent] = []
         var percent = 0
         let result: PipelineResult
@@ -506,6 +507,8 @@ enum ImportUploadsArea {
         } catch let error as BackendHTTPError {
             events.append(failureEvent(error))
             return events
+        } catch let error as CancellationError {
+            throw error
         } catch {
             events.append(.failure(detail: "Import failed", code: "INTERNAL_SERVER_ERROR"))
             return events
@@ -519,10 +522,10 @@ enum ImportUploadsArea {
         return events
     }
 
-    /// `streamImport`'s error event: only the typed validation error keeps its message.
+    /// `streamImport`'s error event. Every refusal (4xx) keeps its message, a closed account's
+    /// too; the TypeScript kept only the validation error's.
     static func failureEvent(_ error: BackendHTTPError) -> StreamEvent {
-        let expected = error.status == 400 && error.code == "VALIDATION_ERROR"  // lint:allow string-literal-compare the typed ValidationError streamImport checks for
-        return expected
+        (400..<500).contains(error.status)
             ? .failure(detail: error.message, code: error.code)
             : .failure(detail: "Import failed", code: "INTERNAL_SERVER_ERROR")
     }
@@ -571,12 +574,15 @@ enum ImportUploadsArea {
     /// `runImportPipeline`: create the batch, prepare it (stage + validate + match), then
     /// auto-commit when every row resolved exactly, followed by `commitImport`'s tail (the
     /// transfer reconcile, the forecast-cache clear and the materialized-view refresh).
+    /// Cancelling the calling task stops the run until the commit starts: the batch is
+    /// discarded and a `CancellationError` thrown. A started commit always runs to its end.
     static func runPipeline(
         _ session: BackendSession, file: UploadedFile, adapterName: String,
         customConfig: CustomBankParserConfig?, filename: String, size: Int,
         views: MaterializedViewRefresher? = nil,
         onProgress: ((PipelineProgress) -> Void)?
     ) throws -> PipelineResult {
+        try Task.checkCancellation()
         let batchId = try createBatch(
             session, adapterName: adapterName, filename: filename, sizeBytes: size,
             customConfig: customConfig)
@@ -607,6 +613,12 @@ enum ImportUploadsArea {
                 imported: committed.imported, duplicates: committed.duplicates,
                 errors: totalErrors, matchSourceCounts: prepared.matchSourceCounts,
                 autoLinkedCount: committed.autoLinked, validateErrors: prepared.validateErrors)
+        } catch is CancellationError {
+            // Discarded as a parked batch is, with the payees it created.
+            _ = try? session.row(
+                "UPDATE import_batches SET status = 'failed' WHERE id = ? RETURNING id", [.integer(Int64(batchId))])
+            _ = try? ImportBatchesArea.delete(session, id: batchId, root: nil)
+            throw CancellationError()
         } catch let error {
             // The failing batch keeps the pipeline's summary, its message truncated to 2000.
             let summary = String(errorMessage(error).prefix(2000))
@@ -709,8 +721,11 @@ enum ImportUploadsArea {
         let staged = try stageBatch(
             session, batchId: batchId, file: file, adapterName: adapterName,
             customConfig: customConfig, onProgress: onProgress)
+        try Task.checkCancellation()
         let validated = try validateBatch(session, batchId: batchId, onProgress: onProgress)
+        try Task.checkCancellation()
         let matched = try matchBatch(session, batchId: batchId, onProgress: onProgress)
+        try Task.checkCancellation()
         let requiresReview =
             matched.matchSourceCounts.fuzzy > 0 || matched.matchSourceCounts.pattern > 0
             || matched.matchSourceCounts.new > 0 || matched.unresolved > 0
@@ -737,9 +752,9 @@ enum ImportUploadsArea {
         // like a bank (Astra report 12 #14). Swift only: the TypeScript took the bank's parser.
         let parsed: ParsedBankTransactions
         if let customConfig {
-            parsed = try BankAdapters.parse(custom: customConfig, file.bytes)
+            parsed = try readingStatement { try BankAdapters.parse(custom: customConfig, file.bytes) }
         } else if let bank = BankAdapters.bank(named: adapterName) {
-            parsed = try BankAdapters.parse(bank, file.bytes)
+            parsed = try readingStatement { try BankAdapters.parse(bank, file.bytes) }
         } else {
             throw PipelineFailure(text: "Unknown adapter: \(adapterName)")
         }
@@ -766,6 +781,7 @@ enum ImportUploadsArea {
         onProgress?(PipelineProgress(phase: "staging", current: 0, total: total, imported: nil, duplicates: nil, errors: nil))
         var start = 0
         while start < total {
+            try Task.checkCancellation()
             let end = min(start + 500, total)
             try session.transaction {
                 try insertStagingChunk(session, batchId: batchId, rows: Array(parsed.rows[start..<end]), startIndex: start)
@@ -774,6 +790,35 @@ enum ImportUploadsArea {
             start = end
         }
         return (total, parsed.skipped ?? 0)
+    }
+
+    /// A statement parse whose refusal reaches the user: the parsers' own errors become the
+    /// validation error the screens show, with the row and column they name. Any other error
+    /// type reads as a lost connection there. Swift only; the portfolio import shares it.
+    static func readingStatement<Parsed>(_ parse: () throws -> Parsed) throws -> Parsed {
+        do {
+            return try parse()
+        } catch let error as StatementImportError {
+            switch error {
+            case .validation(let message), .failed(let message):
+                // The advice in the words of the Number format menu.
+                throw BackendHTTPError.validation(
+                    message.replacingOccurrences(
+                        of: "Select decimal_dot or decimal_comma number_format.",
+                        with: "Choose Decimal point or Decimal comma as the number format."))
+            case .contract:
+                throw BackendHTTPError.validation("The file holds a date or an amount that cannot be read.")
+            }
+        } catch let error as CSVParse.Failure {
+            let problem = switch error.code {
+            case .invalidOpeningQuote: "a quotation mark inside a cell that does not start with one"
+            case .invalidClosingQuote, .nonTrimableCharAfterClosingQuote: "text after a closing quotation mark"
+            case .quoteNotClosed: "a quotation mark that is never closed"
+            case .inconsistentFieldsLength, .inconsistentColumns: "a row with more or fewer columns than the others"
+            case .invalidDelimiter: "a separator that cannot be used"
+            }
+            throw BackendHTTPError.validation("The file is not a readable CSV: it has \(problem).")
+        }
     }
 
     /// `insertStagingChunk` (`stage.ts`): one multi-VALUES statement, the columns in the

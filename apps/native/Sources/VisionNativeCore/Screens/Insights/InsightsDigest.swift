@@ -34,6 +34,8 @@ public struct StatisticsDigest: Decodable, Equatable, Sendable {
         public let comparisonEndDay: Int
         public let currentAmount: Decimal
         public let baselineMedian: Decimal
+        /// The currency of both amounts.
+        public let currency: CurrencyCode?
         public let deviation: Decimal
         public let direction: String
         public var id: String { "\(categoryId.rawValue):\(monthKey)" }

@@ -30,8 +30,15 @@ struct PlannedRow: Sendable {
         let interestAmount: String
         let remainingPrincipal: String
 
-        init(_ row: SQLRow) throws {
-            installmentNumber = try row.integerId("installment_number")
+        /// A plan's stored installments, numbered from 1: a plan that became a loan after some
+        /// payments stores its table behind them (`insertLoanSchedule`).
+        static func table(_ rows: [SQLRow]) throws -> [Installment] {
+            guard let first = try rows.first?.integerId("installment_number") else { return [] }
+            return try rows.map { try Installment($0, paidBefore: first - 1) }
+        }
+
+        private init(_ row: SQLRow, paidBefore: Int) throws {
+            installmentNumber = try row.integerId("installment_number") - paidBefore
             dueDate = try row.text("due_date")
             paymentAmount = try row.text("payment_amount")
             principalAmount = try row.text("principal_amount")
@@ -513,7 +520,7 @@ enum PlannedArea {
                     ORDER BY planned_transaction_id ASC, installment_number ASC
                     """, [.text(loanIds)]),
                 "planned_transaction_id")
-                .mapValues { try $0.map(PlannedRow.Installment.init) }
+                .mapValues { try PlannedRow.Installment.table($0) }
         }
         // Tags, by slug within each planned transaction.
         let tags = try grouped(
@@ -555,6 +562,87 @@ enum PlannedArea {
         return currency
     }
 
+    /// One date of a plan and the amount due that day (signed, in the plan's currency).
+    struct Occurrence: Equatable, Sendable {
+        let date: String
+        let amount: String
+    }
+
+    /// A loan's stored installment table and the plan's place in it: the one source of a loan's
+    /// due dates and amounts, for executing and for every projection. Swift only.
+    struct LoanTable: Sendable {
+        struct Installment: Equatable, Sendable {
+            let due: String
+            let payment: String
+
+            /// The whole payment as the plan stores it: money out.
+            func amount() throws -> String { try PrecisionDecimal.from(payment).abs.negated.description }
+        }
+
+        let installments: [Installment]
+        /// The installments with an execution: the payments made before the plan became a loan
+        /// come before the table's first number and do not count.
+        let paid: Int
+
+        /// The column `init` reads beside `execution_count`, over the `pt` alias.
+        static let column = """
+            CASE WHEN pt.is_loan = 1 THEN (SELECT json_group_array(json_array(\
+            ls.installment_number, ls.due_date, ls.payment_amount)) \
+            FROM planned_transaction_loan_schedule AS ls WHERE ls.planned_transaction_id = pt.id) END AS "loan_table"
+            """
+
+        /// Nil for a plan that is not a loan or has no stored table.
+        init?(_ row: SQLRow) throws {
+            guard let text = try row.optionalText("loan_table") else { return nil }
+            var numbered: [(number: Int, installment: Installment)] = []
+            for entry in WireValue.parse(text)?.arrayValue ?? [] {
+                guard let fields = entry.arrayValue, fields.count == 3, let due = fields[1].stringValue else { continue }
+                numbered.append((Int(fields[0].wireNumber), Installment(due: due, payment: fields[2].wireString)))
+            }
+            numbered.sort { $0.number < $1.number }
+            guard let first = numbered.first else { return nil }
+            installments = numbered.map(\.installment)
+            paid = max(0, Int(try row.int64("execution_count")) - (first.number - 1))
+        }
+
+        /// How many payments the plan still asks for; the current one always counts.
+        var remaining: Int { max(1, installments.count - paid) }
+
+        /// The installment the plan stands on: the one due on its date. A date the user moved
+        /// between its neighbours keeps the next unpaid installment; any other date means the
+        /// installment due nearest to it.
+        func current(on plannedDate: String) throws -> Int {
+            if let exact = installments.firstIndex(where: { $0.due == plannedDate }) { return exact }
+            if installments.indices.contains(paid), paid == 0 || installments[paid - 1].due < plannedDate,
+                paid + 1 == installments.count || plannedDate < installments[paid + 1].due
+            {
+                return paid
+            }
+            guard let later = installments.firstIndex(where: { $0.due > plannedDate }) else { return installments.count - 1 }
+            if later == 0 { return 0 }
+            let before = try CalendarDays.difference(from: installments[later - 1].due, to: plannedDate)
+            let after = try CalendarDays.difference(from: plannedDate, to: installments[later].due)
+            return before < after ? later - 1 : later
+        }
+
+        /// The installment due after the one on `plannedDate` is paid, or nil once every
+        /// installment has an execution, so a planned date moved onto the last installment cannot
+        /// settle the loan in one payment (Astra audit-102 #11).
+        func next(after plannedDate: String) throws -> Installment? {
+            if paid + 1 >= installments.count { return nil }
+            let later = try current(on: plannedDate) + 1
+            return installments[later < installments.count ? later : paid + 1]
+        }
+
+        /// The payments still to come: the plan's own amount on its date, then each later
+        /// installment on its due date.
+        func occurrences(from plannedDate: String, amount: String) throws -> [Occurrence] {
+            let later = installments.dropFirst(try current(on: plannedDate) + 1).prefix(remaining - 1)
+            return [Occurrence(date: plannedDate, amount: amount)]
+                + (try later.map { Occurrence(date: $0.due, amount: try $0.amount()) })
+        }
+    }
+
     /// What `getForCommitmentProjection` reads off a row.
     struct Commitment: Sendable {
         var label: String?
@@ -568,9 +656,8 @@ enum PlannedArea {
         let recurrenceEndDate: String?
         let maxOccurrences: Int?
         let executionCount: Int
-        /// A loan's installments due on or after its planned date; nil for a plan with no
-        /// stored installment table (Astra audit-102 #3).
-        let loanRemaining: Int?
+        /// Nil for a plan with no stored installment table (Astra audit-102 #3).
+        let loan: LoanTable?
 
         init(_ row: SQLRow) throws {
             id = try row.integerId("id")
@@ -585,20 +672,15 @@ enum PlannedArea {
                 maxOccurrences = nil
             }
             executionCount = Int(try row.int64("execution_count"))
-            loanRemaining = try row.optionalInt64("loan_remaining").map(Int.init)
+            loan = try LoanTable(row)
         }
     }
 
-    /// The `loan_remaining` column `Commitment` reads, over the `pt` alias: NULL for a plan
-    /// that is not a loan or has no stored installment table.
-    static let loanRemainingColumn = """
-        CASE WHEN pt.is_loan = 1 AND EXISTS (SELECT 1 FROM planned_transaction_loan_schedule AS ls \
-         WHERE ls.planned_transaction_id = pt.id) THEN (SELECT COUNT(*) FROM planned_transaction_loan_schedule AS ls \
-         WHERE ls.planned_transaction_id = pt.id AND ls.due_date >= pt.planned_date) END AS "loan_remaining"
-        """
-
-    /// `getForCommitmentProjection`: active, unexecuted rows through a day boundary.
-    static func commitments(_ session: BackendSession, horizonEnd: String) throws -> [Commitment] {
+    /// `getForCommitmentProjection`: active, unexecuted rows through a day boundary, without the
+    /// plans of excluded categories and recipients (`exclusions` built over the `pt` alias).
+    static func commitments(
+        _ session: BackendSession, horizonEnd: String, exclusions: AggregationsArea.ExclusionClauses? = nil
+    ) throws -> [Commitment] {
         try session.rows(
             """
             SELECT pt.id, pt.planned_date, pt.amount, pt.currency, pt.is_recurring, \
@@ -606,9 +688,11 @@ enum PlannedArea {
                    pt.recurrence_pattern, pt.recurrence_day, pt.recurrence_end_date, pt.max_occurrences, \
                    (SELECT COUNT(*) FROM planned_transaction_executions AS "pte" \
                     WHERE "pte"."planned_transaction_id" = "pt"."id") AS "execution_count", \
-                   \(loanRemainingColumn) \
+                   \(LoanTable.column) \
             FROM planned_transactions pt \
+            \(exclusions?.joins ?? "") \
             WHERE pt.is_active = 1 AND pt.is_executed = 0 AND pt.planned_date <= ts_date(?) \
+            \(exclusions?.whereClause ?? "") \
             ORDER BY pt.planned_date ASC, pt.id ASC
             """, [.text(horizonEnd)]).map { row in
                 var commitment = try Commitment(row)
@@ -625,14 +709,33 @@ enum PlannedArea {
 
     /// The occurrences the row has left from its planned date, nil when unlimited.
     static func uncappedBudget(_ row: Commitment) -> Int? {
-        if let loanRemaining = row.loanRemaining { return loanRemaining }
+        if let loan = row.loan { return loan.remaining }
         guard let budget = row.maxOccurrences else { return nil }
         return budget - row.executionCount
     }
 
-    /// `occurrencesBetween`: the row's occurrences inside the window, honouring its
-    /// recurrence end date.
-    static func occurrencesBetween(_ row: Commitment, _ fromYmd: String, _ toYmd: String) throws -> [String] {
+    /// The plan still has a payment left on or after `today`: neither its occurrence limit nor
+    /// its end date (Astra audit-102 #21) has passed.
+    static func stillRepeats(_ row: Commitment, today: String) -> Bool {
+        guard remainingOccurrences(row) > 0 else { return false }
+        guard row.loan == nil, let end = row.recurrenceEndDate else { return true }
+        return end >= today
+    }
+
+    /// `occurrencesBetween`: the plan's dates inside the window with the amount due on each. A
+    /// loan with a stored table has its own date and amount per installment (its final one can
+    /// hold the whole principal); any other plan repeats its amount. The totals, the reports, the
+    /// cash estimate, the forecast and the assistant all read this.
+    static func occurrencesBetween(_ row: Commitment, _ fromYmd: String, _ toYmd: String) throws -> [Occurrence] {
+        if let loan = row.loan {
+            return try loan.occurrences(from: row.plannedDate, amount: row.amount)
+                .filter { $0.date >= fromYmd && $0.date <= toYmd }
+        }
+        return try repeatedDates(row, fromYmd, toYmd).map { Occurrence(date: $0, amount: row.amount) }
+    }
+
+    /// The generated dates of a plan inside the window, honouring its recurrence end date.
+    private static func repeatedDates(_ row: Commitment, _ fromYmd: String, _ toYmd: String) throws -> [String] {
         let remaining = remainingOccurrences(row)
         if remaining == 0 { return [] }
         guard row.plannedDate < fromYmd, row.isRecurring,
@@ -654,7 +757,7 @@ enum PlannedArea {
         var current = row.plannedDate
         var steps = 0
         while current < fromYmd {
-            guard let next = try Recurrence.nextOccurrenceYmd(current, pattern, anchorDay: day), next > current
+            guard let next = try? Recurrence.nextOccurrenceYmd(current, pattern, anchorDay: day), next > current
             else { return [] }
             current = next
             steps += 1
@@ -674,15 +777,48 @@ enum PlannedArea {
         }
     }
 
+    /// What the plans ask for on one day, in one currency.
+    struct DueTotal: Sendable {
+        let date: String
+        let currency: String
+        let amount: PrecisionDecimal
+        let count: Int
+    }
+
+    /// Every planned date inside the window, added up per day and currency, day ascending.
+    static func dueTotals(
+        _ session: BackendSession, from: String, to: String, exclusions: AggregationsArea.ExclusionClauses? = nil
+    ) throws -> [DueTotal] {
+        struct Key: Hashable {
+            let date: String
+            let currency: String
+        }
+        var totals: [Key: (amount: PrecisionDecimal, count: Int)] = [:]
+        for row in try commitments(session, horizonEnd: to, exclusions: exclusions) {
+            let currency = AccountsArea.storedCurrencyCode(row.currency)
+            for occurrence in try occurrencesBetween(row, from, to) {
+                let key = Key(date: occurrence.date, currency: currency)
+                let amount = try PrecisionDecimal.from(occurrence.amount)
+                let known = totals[key]
+                totals[key] = (known.map { $0.amount.plus(amount) } ?? amount, (known?.count ?? 0) + 1)
+            }
+        }
+        return totals.map { DueTotal(date: $0.key.date, currency: $0.key.currency, amount: $0.value.amount, count: $0.value.count) }
+            .sorted { ($0.date, $0.currency) < ($1.date, $1.currency) }
+    }
+
     /// A Money figure: the amount with its stored currency (`money()` of `lib/money.ts`).
     struct Money: Sendable {
         let amount: PrecisionDecimal
         let currency: String
     }
 
-    /// `plannedAmount`: `money(row.amount, currencyCode(row.currency))`.
-    static func plannedAmount(_ row: Commitment) throws -> Money {
-        Money(amount: try PrecisionDecimal.from(row.amount), currency: AccountsArea.storedCurrencyCode(row.currency))
+    /// `plannedAmount`: `money(row.amount, currencyCode(row.currency))`, or another of the
+    /// plan's amounts in its currency.
+    static func plannedAmount(_ row: Commitment, _ amount: String? = nil) throws -> Money {
+        Money(
+            amount: try PrecisionDecimal.from(amount ?? row.amount),
+            currency: AccountsArea.storedCurrencyCode(row.currency))
     }
 
     /// `times`: `money(multiply(value.amount, factor), value.currency)`.
@@ -757,17 +893,26 @@ enum PlannedArea {
         let today = session.today()
 
         // Both windows below start today, so each row is expanded once through the later end and
-        // the nearer window is a prefix of it. Its amount is converted once, on first use
+        // the nearer window is a prefix of it. An amount is converted once, on first use
         // (consolidated-95 #81).
         let monthEnd = try CalendarDays.adding(-1, to: CalendarDays.firstOfMonth(today, monthOffset: 1))
         let lastDate = try CalendarDays.adding(7, to: today)
         let upcoming = try rows.map { try occurrencesBetween($0, today, max(monthEnd, lastDate)) }
-        var conversions = [Money??](repeating: nil, count: rows.count)
-        func convertedAmount(_ index: Int) throws -> Money? {
-            if let known = conversions[index] { return known }
-            let converted = try convert(try plannedAmount(rows[index]), to: currency, rates: rates)
-            conversions[index] = .some(converted)
+        var conversions = [[String: Money?]](repeating: [:], count: rows.count)
+        func convertedAmount(_ index: Int, _ amount: String) throws -> Money? {
+            if let known = conversions[index][amount] { return known }
+            let converted = try convert(try plannedAmount(rows[index], amount), to: currency, rates: rates)
+            conversions[index].updateValue(converted, forKey: amount)
             return converted
+        }
+        /// The converted amounts of some of a row's dates, or nil when no rate converts them.
+        func convertedAmounts(_ index: Int, _ occurrences: some Sequence<Occurrence>) throws -> [PrecisionDecimal]? {
+            var amounts: [PrecisionDecimal] = []
+            for occurrence in occurrences {
+                guard let converted = try convertedAmount(index, occurrence.amount) else { return nil }
+                amounts.append(converted.amount)
+            }
+            return amounts
         }
 
         // restOfMonthTotals
@@ -775,17 +920,17 @@ enum PlannedArea {
         var restOutgoing: [PrecisionDecimal] = []
         var restUnconverted = 0
         for (index, row) in rows.enumerated() {
-            let dates = Array(upcoming[index].prefix { $0 <= monthEnd })
-            let count = dates.count
-            if count == 0 { continue }
-            guard let converted = try convertedAmount(index) else {
+            let occurrences = upcoming[index].prefix { $0.date <= monthEnd }
+            if occurrences.isEmpty { continue }
+            let dates = occurrences.map(\.date)
+            guard let amounts = try convertedAmounts(index, occurrences) else {
                 contributions?.restOfMonth.append(Contributions.line(row, dates: dates, amount: nil))
                 restUnconverted += 1
                 continue
             }
-            let total = times(converted, try PrecisionDecimal.from(String(count))).amount
+            let total = sum(amounts)
             contributions?.restOfMonth.append(Contributions.line(row, dates: dates, amount: total))
-            if converted.amount.lt(.zero) { restOutgoing.append(total) } else { restIncoming.append(total) }
+            if total.lt(.zero) { restOutgoing.append(total) } else { restIncoming.append(total) }
         }
 
         // monthlyEquivalent
@@ -794,10 +939,8 @@ enum PlannedArea {
         for (index, row) in rows.enumerated() {
             guard row.isRecurring else { continue }
             guard let factor = try Recurrence.monthlyOccurrenceFactor(row.recurrencePattern) else { continue }
-            if remainingOccurrences(row) == 0 { continue }
-            // A schedule that ended before today no longer recurs (Astra audit-102 #21).
-            if let end = row.recurrenceEndDate, end < today { continue }
-            guard let converted = try convertedAmount(index) else {
+            guard stillRepeats(row, today: today) else { continue }
+            guard let converted = try convertedAmount(index, row.amount) else {
                 contributions?.monthly.append(Contributions.line(row, dates: [], amount: nil))
                 equivalentsUnconverted += 1
                 continue
@@ -818,24 +961,20 @@ enum PlannedArea {
         var days = Dictionary(uniqueKeysWithValues: dates.map { ($0, DayBucket()) })
         var unconvertedRows: Set<Int> = []
         for (index, row) in rows.enumerated() {
-            let occurrences = upcoming[index].prefix { $0 <= lastDate }
+            let occurrences = upcoming[index].prefix { $0.date <= lastDate }
             if occurrences.isEmpty { continue }
-            let converted = try convertedAmount(index)
-            if contributions != nil {
-                let factor = try PrecisionDecimal.from(String(occurrences.count))
-                contributions?.window.append(Contributions.line(
-                    row, dates: Array(occurrences), amount: converted.map { times($0, factor).amount }))
+            let amounts = try convertedAmounts(index, occurrences)
+            contributions?.window.append(Contributions.line(row, dates: occurrences.map(\.date), amount: amounts.map(sum)))
+            guard let amounts else {
+                unconvertedRows.insert(row.id)
+                for occurrence in occurrences { days[occurrence.date]?.unconverted += 1 }
+                continue
             }
-            if converted == nil { unconvertedRows.insert(row.id) }
             // The bucket is changed in place: a copy would duplicate its whole list for every
             // payment of the day (consolidated-95 #80).
-            for date in occurrences {
-                if let converted {
-                    if converted.amount.lt(.zero) { days[date]?.outgoing.append(converted.amount) } else {
-                        days[date]?.incoming.append(converted.amount)
-                    }
-                } else {
-                    days[date]?.unconverted += 1
+            for (occurrence, amount) in zip(occurrences, amounts) {
+                if amount.lt(.zero) { days[occurrence.date]?.outgoing.append(amount) } else {
+                    days[occurrence.date]?.incoming.append(amount)
                 }
             }
         }
@@ -1224,6 +1363,24 @@ enum PlannedArea {
         return object
     }
 
+    /// The limits of an amount and a cadence, for every writer: a zero amount can never be
+    /// matched, and a date past the end of the calendar cannot be projected.
+    static func checkLimits(amount: WireValue?, pattern: WireValue?) throws {
+        if let amount, amount != .null {
+            let value = amount.wireNumber
+            if !value.isFinite || value == 0 {
+                throw BackendHTTPError.validation("amount must be a non-zero finite number")
+            }
+            if abs(value) > 1_000_000_000_000 {
+                throw BackendHTTPError.validation("amount must be between -1000000000000 and 1000000000000")
+            }
+        }
+        if let step = Recurrence.parseStep(pattern), step.unit == .day, step.amount > Double(PlannedLimits.longestIntervalDays) {
+            throw BackendHTTPError.validation(
+                "recurrence_pattern: an interval can be at most \(PlannedLimits.longestIntervalDays) days")
+        }
+    }
+
     /// POST "/": the loan schedule branch of the route, then `plannedTransactionService.create`.
     static func create(_ session: BackendSession, fields input: WireObject) throws -> HandlerResult {
         var data = input
@@ -1250,6 +1407,8 @@ enum PlannedArea {
             if truthy(data["recurrence_end_date"] ?? .null) { data["recurrence_end_date"] = nil }
             if truthy(data["max_occurrences"] ?? .null) { data["max_occurrences"] = nil }
             schedule = generated.schedule
+        } else {
+            try checkLimits(amount: data["amount"], pattern: data["recurrence_pattern"])
         }
 
         // `plannedTransactionService.create`'s normalizations, mirrored field by field.
@@ -1348,9 +1507,11 @@ enum PlannedArea {
         return HandlerResult(status: 201, data: created?.json ?? .null)
     }
 
-    /// `insertLoanScheduleBatch`: the installment rows of a generated schedule.
+    /// `insertLoanScheduleBatch`: the installment rows of a generated schedule, numbered after
+    /// the payments the plan had before it became a loan.
     static func insertLoanSchedule(
-        _ session: BackendSession, id: PlannedTransactionID, _ schedule: [LoanSchedule.Installment]
+        _ session: BackendSession, id: PlannedTransactionID, _ schedule: [LoanSchedule.Installment],
+        paidBefore: Int = 0
     ) throws {
         var values: [SQLValue] = []
         var placeholders: [String] = []
@@ -1359,7 +1520,7 @@ enum PlannedArea {
                 "(?, ?, ts_date(?), vision_numeric(?, 18, 4), vision_numeric(?, 18, 4), "
                     + "vision_numeric(?, 18, 4), vision_numeric(?, 18, 4))")
             values.append(contentsOf: [
-                idValue(id), .integer(Int64(installment.number)), .text(installment.dueDate),
+                idValue(id), .integer(Int64(paidBefore + installment.number)), .text(installment.dueDate),
                 .text(SQLArguments.wireText(installment.paymentAmount)),
                 .text(SQLArguments.wireText(installment.principalAmount)),
                 .text(SQLArguments.wireText(installment.interestAmount)),
@@ -1758,6 +1919,14 @@ enum PlannedArea {
                 fields[key] = .null
             }
         }
+        // A loan ends with its installment table: the limits of the plan it was before go, as in
+        // `create`. Swift only.
+        if resultingIsLoan, generatedSchedule != nil || !existing.loanSchedule.isEmpty {
+            if existing.recurrenceEndDate != nil || fields["recurrence_end_date"] != nil {
+                fields["recurrence_end_date"] = .null
+            }
+            if existing.maxOccurrences != nil || fields["max_occurrences"] != nil { fields["max_occurrences"] = .null }
+        }
         // A loan is a payment: an amount edit cannot turn it into projected income (Astra
         // audit-102 #12). Swift only.
         if resultingIsLoan, let amount = fields["amount"], amount != .null,
@@ -1765,6 +1934,10 @@ enum PlannedArea {
         {
             throw BackendHTTPError.validation("A loan payment amount must be negative")
         }
+        // A loan's amount is its installment's payment, which a loan without interest leaves at 0.
+        try checkLimits(
+            amount: resultingIsLoan ? nil : fields["amount"],
+            pattern: resultingIsLoan ? nil : fields["recurrence_pattern"])
         // The loan schedule directive: the generated rows, [] to clear, nil to leave as is.
         let loanScheduleDirective: [LoanSchedule.Installment]?
         if let generated = generatedSchedule {
@@ -1842,10 +2015,22 @@ enum PlannedArea {
                 guard !updated.isEmpty else { return false }
             }
             if let directive = loanScheduleDirective {
+                let paidBefore = try existing.isLoan
+                    ? session.row(
+                        """
+                        SELECT installment_number - 1 AS v FROM planned_transaction_loan_schedule \
+                        WHERE planned_transaction_id = ? ORDER BY installment_number LIMIT 1
+                        """, [idValue(id)]).map { Int(try $0.int64("v")) } ?? 0
+                    : existing.executionCount ?? 0
                 try session.rows(
                     "DELETE FROM planned_transaction_loan_schedule WHERE planned_transaction_id = ?",
                     [idValue(id)])
-                if !directive.isEmpty { try insertLoanSchedule(session, id: id, directive) }
+                if !directive.isEmpty {
+                    try insertLoanSchedule(session, id: id, directive, paidBefore: paidBefore)
+                }
+            }
+            if fields["is_executed"] == nil {
+                try settleEdit(session, id: id, before: existing, patch: patch)
             }
             if let tags {
                 try setPlannedTransactionTags(session, id, tags)
@@ -1854,6 +2039,97 @@ enum PlannedArea {
         }
         guard found else { throw BackendHTTPError.notFound("Planned transaction \(id.rawValue) not found") }
         return HandlerResult(data: try getById(session, id: id)?.json ?? .null)
+    }
+
+    /// Whether a plan is finished follows from its limits after an edit too, not only after a
+    /// payment: a finished plan that has room again stands on its next date, and one whose last
+    /// date is taken away is finished. A finished plan always stands on its last paid date, so
+    /// undoing the edit brings the same date back. Swift only.
+    private static func settleEdit(
+        _ session: BackendSession, id: PlannedTransactionID, before: PlannedRow, patch: WireObject
+    ) throws {
+        guard
+            let state = try session.row(
+                """
+                SELECT pt.*, (SELECT COUNT(*) FROM planned_transaction_executions AS "e" \
+                              WHERE "e"."planned_transaction_id" = "pt"."id") AS "execution_count", \
+                       \(LoanTable.column) \
+                FROM planned_transactions pt WHERE pt.id = ?
+                """, [idValue(id)])
+        else { return }
+        let plan = try Commitment(state)
+        let loanChanged = plan.loan?.installments != before.loanSchedule.map {
+            LoanTable.Installment(due: $0.dueDate, payment: $0.paymentAmount)
+        } && (plan.loan != nil || before.isLoan)
+        guard loanChanged || plan.plannedDate != before.plannedDate || plan.isRecurring != before.isRecurring
+            || plan.recurrencePattern != before.recurrencePattern || plan.maxOccurrences != before.maxOccurrences
+            || plan.recurrenceEndDate != before.recurrenceEndDate
+        else { return }
+
+        func stand(on date: String, amount: String, finished: Bool, day: Int?) throws {
+            _ = try session.write(
+                """
+                UPDATE planned_transactions \
+                SET planned_date = ?, amount = vision_numeric(?, 18, 4), is_executed = ?, recurrence_day = ? WHERE id = ?
+                """,
+                [.text(date), .text(amount), .integer(finished ? 1 : 0),
+                 day.map { .integer(Int64($0)) } ?? .null, idValue(id)])
+        }
+        // A finished plan whose date the user moved later is due on that date.
+        let moved = patch["planned_date"] != nil && plan.plannedDate > before.plannedDate
+        if let loan = plan.loan {
+            if loan.paid >= loan.installments.count {
+                guard loanChanged, !before.isExecuted, let last = loan.installments.last else { return }
+                return try stand(on: last.due, amount: try last.amount(), finished: true, day: nil)
+            }
+            if before.isExecuted, before.isLoan, !moved {
+                let next = loan.installments[loan.paid]
+                return try stand(on: next.due, amount: try next.amount(), finished: false, day: nil)
+            }
+            // A date moved onto another installment brings that installment's payment along,
+            // unless the edit also gave an amount of its own.
+            var amount = plan.amount
+            let index = try loan.current(on: plan.plannedDate)
+            if !loanChanged, plan.amount == before.amount, index != (try loan.current(on: before.plannedDate)) {
+                amount = try loan.installments[index].amount()
+            }
+            if before.isExecuted || amount != plan.amount {
+                try stand(on: plan.plannedDate, amount: amount, finished: false, day: nil)
+            }
+            return
+        }
+        guard plan.isRecurring, let pattern = plan.recurrencePattern else {
+            if before.isExecuted, moved {
+                // One payment again: the limits of a series it was before would hide it.
+                _ = try session.write(
+                    "UPDATE planned_transactions SET max_occurrences = NULL, recurrence_end_date = NULL WHERE id = ?",
+                    [idValue(id)])
+                try stand(on: plan.plannedDate, amount: plan.amount, finished: false, day: nil)
+            }
+            return
+        }
+        let day = try Recurrence.anchorDay(plan.plannedDate, stored: plan.recurrenceDay)
+        func shortened(_ date: String) throws -> Int? {
+            Recurrence.parseStep(.string(pattern))?.unit == .month
+                ? try Recurrence.shortenedDay(date, anchorDay: day) : nil
+        }
+        let spent = (uncappedBudget(plan) ?? 1) <= 0
+        func ended(before date: String) -> Bool { plan.recurrenceEndDate.map { date > $0 } ?? false }
+        if before.isExecuted {
+            guard !spent,
+                let next = moved
+                    ? plan.plannedDate
+                    : try Recurrence.nextOccurrenceYmd(plan.plannedDate, pattern, anchorDay: day),
+                !ended(before: next)
+            else { return }
+            try stand(on: next, amount: plan.amount, finished: false, day: try shortened(next))
+        } else if plan.executionCount > 0,
+            // A date the user moved past the end date stays due: only a new end date ends a plan.
+            spent || (plan.recurrenceEndDate != before.recurrenceEndDate && ended(before: plan.plannedDate)),
+            let last = try Recurrence.previousOccurrenceYmd(plan.plannedDate, pattern, anchorDay: day)
+        {
+            try stand(on: last, amount: plan.amount, finished: true, day: try shortened(last))
+        }
     }
 
     /// `executeBodySchema`: the executed transaction id and the optional execution date.
@@ -1922,13 +2198,13 @@ enum PlannedArea {
         row.executionCount = executions.count
         row.executedTransactionId = executions.first?.executedTransactionId
         if row.isLoan {
-            row.loanSchedule = try session.rows(
+            row.loanSchedule = try PlannedRow.Installment.table(session.rows(
                 """
                 SELECT installment_number, due_date, payment_amount, principal_amount, interest_amount, \
                        remaining_principal \
                 FROM planned_transaction_loan_schedule WHERE planned_transaction_id = ? \
                 ORDER BY installment_number ASC
-                """, [idValue(row.id)]).map(PlannedRow.Installment.init)
+                """, [idValue(row.id)]))
         }
         row.tags = try session.rows(
             """
@@ -1977,6 +2253,7 @@ enum PlannedArea {
                        COALESCE(r.primary_recipient_id, pt.recipient_id) AS "recipient_cluster_id", \
                        (SELECT COUNT(*) FROM planned_transaction_executions AS "e" \
                         WHERE "e"."planned_transaction_id" = "pt"."id") AS "execution_count", \
+                       \(LoanTable.column), \
                        (SELECT 1 FROM planned_transaction_executions AS "e" \
                         WHERE "e"."planned_transaction_id" = "pt"."id" \
                           AND "e"."executed_transaction_id" = ?) AS "duplicate::bool" \
@@ -1988,6 +2265,7 @@ enum PlannedArea {
             let row = try PlannedRow(state)
             let duplicate = try state.optionalBool("duplicate::bool") ?? false
             let executionCount = Int(try state.int64("execution_count"))
+            let loan = try LoanTable(state)
             let tagIds = try session.rows(
                 "SELECT tag_id AS id FROM planned_transaction_tags WHERE planned_transaction_id = ?",
                 [idValue(id)]
@@ -2001,7 +2279,7 @@ enum PlannedArea {
             guard
                 let transaction = try session.row(
                     """
-                    SELECT t.currency, t.amount, t.is_active, t.date AS transaction_date, \
+                    SELECT t.currency, t.amount, t.is_active, t.account_id, t.date AS transaction_date, \
                            COALESCE(r.primary_recipient_id, t.recipient_id) AS "recipient_cluster_id" \
                     FROM transactions t LEFT JOIN recipients r ON r.id = t.recipient_id \
                     WHERE t.id = ?
@@ -2036,12 +2314,18 @@ enum PlannedArea {
                         currency: (try transaction.optionalText("currency")).map { .string($0) },
                         amount: (try transaction.optionalText("amount")).map { .string($0) },
                         transactionDate: (try transaction.optionalText("transaction_date")).map { .string($0) }))
-                if row.isLoan || row.plannedDate != expectedOccurrence || !txTolerated {
+                // Both automatic matchers, the manual entry's and the import's, end here.
+                let sameAccount = PlannedMatching.accountAllows(
+                    planned: row.accountId, transaction: try transaction.optionalInt64("account_id").map {
+                        AccountID(rawValue: Int($0))
+                    })
+                if row.isLoan || row.plannedDate != expectedOccurrence || !txTolerated || !sameAccount {
                     throw BackendHTTPError.conflict(
                         "Planned match changed; review the current occurrence")
                 }
             }
-            if row.isRecurring, let max = row.maxOccurrences, executionCount >= max {
+            // A loan ends with its table, not with a limit it kept from before it was a loan.
+            if loan == nil, row.isRecurring, let max = row.maxOccurrences, executionCount >= max {
                 throw BackendHTTPError.conflict("Recurring planned transaction is complete")
             }
 
@@ -2055,26 +2339,12 @@ enum PlannedArea {
             // the previous installment), and the plan completes after the last installment
             // (Astra report 4, findings 4 and 6). Swift only. A loan without a stored table
             // keeps the recurrence below.
-            let installments = row.isLoan
-                ? try session.rows(
-                    """
-                    SELECT due_date, payment_amount FROM planned_transaction_loan_schedule \
-                    WHERE planned_transaction_id = ? ORDER BY installment_number
-                    """, [idValue(id)]).map { (due: try $0.text("due_date"), payment: try $0.text("payment_amount")) }
-                : []
-            if !installments.isEmpty {
-                // The plan completes only once every installment has an execution, so a planned
-                // date moved onto the last installment cannot settle the loan in one payment
-                // (Astra audit-102 #11). Swift only.
-                let paid = executionCount + 1
-                let next = paid >= installments.count
-                    ? nil
-                    : installments.first(where: { $0.due > row.plannedDate }) ?? installments[paid]
-                if let next {
+            if let loan {
+                if let next = try loan.next(after: row.plannedDate) {
                     fields[1] = ("is_executed", .integer(0))
                     fields.append(("planned_date", .text(next.due)))
                     // The next installment's whole payment (finding 5).
-                    fields.append(("amount", .text(try PrecisionDecimal.from(next.payment).abs.negated.description)))
+                    fields.append(("amount", .text(try next.amount())))
                 } else {
                     fields[1] = ("is_executed", .integer(1))
                 }
@@ -2171,9 +2441,9 @@ enum PlannedArea {
         let storedCurrency: WireValue =
             (try? recipientRow.optionalText("currency")).map(WireValue.string) ?? .null
         let txAccount = AccountID(rawValue: accountId)
-        // A plan assigned to an account is cleared only by that account's transactions
-        // (Astra audit-102 #13); a plan with no account matches any.
-        let active = try activeUnexecuted(session).filter { $0.account == nil || $0.account == txAccount }
+        let active = try activeUnexecuted(session).filter {
+            PlannedMatching.accountAllows(planned: $0.account, transaction: txAccount)
+        }
         guard !active.isEmpty else { return nil }
         let clusterRoot = try session.row(
             """
@@ -2281,6 +2551,12 @@ struct TxMatchLike: Sendable {
 /// max(1, 5 %) and the dates within ±5 days.
 enum PlannedMatching {
     static let dateWindowDays = 5
+
+    /// A plan assigned to an account is cleared automatically only by that account's
+    /// transactions (Astra audit-102 #13); a plan with no account matches any. Swift only.
+    static func accountAllows(planned: AccountID?, transaction: AccountID?) -> Bool {
+        planned == nil || planned == transaction
+    }
 
     static func matchesTolerance(_ planned: PlannedMatchLike, _ tx: TxMatchLike) -> Bool {
         guard let plannedCluster = planned.recipientClusterId, plannedCluster != .null,
