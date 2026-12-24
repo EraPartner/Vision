@@ -118,7 +118,7 @@ public struct PortfolioImportParser: Codable, Equatable, Sendable, Identifiable 
     }
 }
 
-public struct PortfolioImportPreviewRow: Decodable, Equatable, Sendable, Identifiable {
+public struct PortfolioImportPreviewRow: Codable, Equatable, Sendable, Identifiable {
     public let id: String
     public let rowIndex: Int
     public let status: String
@@ -139,6 +139,36 @@ public struct PortfolioImportPreviewRow: Decodable, Equatable, Sendable, Identif
     public let matchSource: String?
     public let errorMessage: String?
     public let userOverrideInvestmentId: InvestmentID?
+
+    public init(
+        id: String, rowIndex: Int, status: String, route: String? = nil, txDate: String? = nil,
+        type: OpenAPI.PortfolioTxnType? = nil, typeRaw: String? = nil, symbolRaw: String? = nil,
+        nameRaw: String? = nil, units: String? = nil, pricePerUnit: String? = nil, amount: String? = nil,
+        fees: String? = nil, taxes: String? = nil, currency: String? = nil, fxRateToEur: String? = nil,
+        note: String? = nil, matchSource: String? = nil, errorMessage: String? = nil,
+        userOverrideInvestmentId: InvestmentID? = nil
+    ) {
+        self.id = id
+        self.rowIndex = rowIndex
+        self.status = status
+        self.route = route
+        self.txDate = txDate
+        self.type = type
+        self.typeRaw = typeRaw
+        self.symbolRaw = symbolRaw
+        self.nameRaw = nameRaw
+        self.units = units
+        self.pricePerUnit = pricePerUnit
+        self.amount = amount
+        self.fees = fees
+        self.taxes = taxes
+        self.currency = currency
+        self.fxRateToEur = fxRateToEur
+        self.note = note
+        self.matchSource = matchSource
+        self.errorMessage = errorMessage
+        self.userOverrideInvestmentId = userOverrideInvestmentId
+    }
     public var isHoldingResolvable: Bool {
         status == "matched" || (status == "error" && errorMessage == "unresolved instrument — pick or create a holding")
     }
@@ -187,7 +217,7 @@ public struct PortfolioImportPreviewRow: Decodable, Equatable, Sendable, Identif
     }
 }
 
-public struct PortfolioImportPreviewGroup: Decodable, Equatable, Sendable, Identifiable {
+public struct PortfolioImportPreviewGroup: Codable, Equatable, Sendable, Identifiable {
     public let isCash: Bool
     public let investmentId: InvestmentID?
     public let investmentName: String?
@@ -197,6 +227,22 @@ public struct PortfolioImportPreviewGroup: Decodable, Equatable, Sendable, Ident
     public let rawName: String?
     public let rowCount: Int
     public let rows: [PortfolioImportPreviewRow]
+
+    public init(
+        isCash: Bool, investmentId: InvestmentID? = nil, investmentName: String? = nil,
+        investmentSymbol: String? = nil, investmentAssetClass: OpenAPI.AssetClass? = nil,
+        rawSymbol: String? = nil, rawName: String? = nil, rowCount: Int, rows: [PortfolioImportPreviewRow]
+    ) {
+        self.isCash = isCash
+        self.investmentId = investmentId
+        self.investmentName = investmentName
+        self.investmentSymbol = investmentSymbol
+        self.investmentAssetClass = investmentAssetClass
+        self.rawSymbol = rawSymbol
+        self.rawName = rawName
+        self.rowCount = rowCount
+        self.rows = rows
+    }
     public var id: String { investmentId.map { "inv:\($0)" } ?? "raw:\((rawSymbol ?? rawName ?? "?").lowercased())" }
     public var resolvableRowIds: [String] { isCash ? [] : rows.filter(\.isHoldingResolvable).map(\.id) }
     enum CodingKeys: String, CodingKey {
@@ -228,13 +274,25 @@ public struct PortfolioImportPreviewGroup: Decodable, Equatable, Sendable, Ident
     }
 }
 
-public struct PortfolioImportPreview: Decodable, Equatable, Sendable {
+public struct PortfolioImportPreview: Codable, Equatable, Sendable {
     public let batchId: PortfolioImportBatchNumericID
     public let accountId: AccountID?
     public let accountName: String?
     public let accountValid: Bool
     public let groups: [PortfolioImportPreviewGroup]
     public let totals: [String: Int]
+
+    public init(
+        batchId: PortfolioImportBatchNumericID, accountId: AccountID? = nil, accountName: String? = nil,
+        accountValid: Bool, groups: [PortfolioImportPreviewGroup], totals: [String: Int]
+    ) {
+        self.batchId = batchId
+        self.accountId = accountId
+        self.accountName = accountName
+        self.accountValid = accountValid
+        self.groups = groups
+        self.totals = totals
+    }
     public var requiresAccountRepair: Bool {
         (accountId != nil && !accountValid)
             || groups.contains {
@@ -284,12 +342,20 @@ public struct PortfolioImportPreview: Decodable, Equatable, Sendable {
     }
 }
 
-public struct PortfolioImportCommitResult: Decodable, Equatable, Sendable {
+public struct PortfolioImportCommitResult: Codable, Equatable, Sendable {
     public let batchId: PortfolioImportBatchNumericID
     public let total: Int
     public let imported: Int
     public let duplicates: Int
     public let errors: Int
+
+    public init(batchId: PortfolioImportBatchNumericID, total: Int, imported: Int, duplicates: Int, errors: Int) {
+        self.batchId = batchId
+        self.total = total
+        self.imported = imported
+        self.duplicates = duplicates
+        self.errors = errors
+    }
     enum CodingKeys: String, CodingKey {
         case total, imported, duplicates, errors
         case batchId = "batch_id"
@@ -381,6 +447,21 @@ public struct PortfolioImportBatch: Decodable, Equatable, Sendable, Identifiable
     public let rowsTotal: Int
     public let rowsError: Int
     public let customConfig: TaxValue?
+
+    public init(
+        id: PortfolioImportBatchNumericID, adapterName: String, sourceFilename: String? = nil,
+        accountId: AccountID? = nil, status: OpenAPI.PortfolioImportBatch.Status, rowsTotal: Int, rowsError: Int,
+        customConfig: TaxValue? = nil
+    ) {
+        self.id = id
+        self.adapterName = adapterName
+        self.sourceFilename = sourceFilename
+        self.accountId = accountId
+        self.status = status
+        self.rowsTotal = rowsTotal
+        self.rowsError = rowsError
+        self.customConfig = customConfig
+    }
     public var canRollback: Bool { [.complete, .completeWithErrors].contains(status) }
     public init(from decoder: any Decoder) throws {
         let value = try TaxValue(from: decoder)
@@ -419,6 +500,13 @@ public struct PortfolioImportBatchPage: Decodable, Equatable, Sendable {
     public let total: Int
     public let limit: Int
     public let offset: Int
+
+    public init(items: [PortfolioImportBatch], total: Int, limit: Int, offset: Int) {
+        self.items = items
+        self.total = total
+        self.limit = limit
+        self.offset = offset
+    }
     public func validate(limit: Int, offset: Int) throws {
         guard (1...200).contains(limit), offset >= 0, self.limit == limit, self.offset == offset, total >= 0,
             items.count <= limit, Set(items.map(\.id)).count == items.count

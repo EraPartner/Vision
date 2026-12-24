@@ -36,17 +36,11 @@ struct AdminColumnMeta: Sendable, Equatable {
     let generated: Bool
     let writable: Bool
 
-    /// The column as `getTableMeta`'s answer writes it.
-    var json: [String: JSONValue] {
-        [
-            "name": .string(name),
-            "dataType": .string(dataType),
-            "udtName": .string(udtName),
-            "nullable": .bool(nullable),
-            "hasDefault": .bool(hasDefault),
-            "generated": .bool(generated),
-            "writable": .bool(writable),
-        ]
+    /// The column as the editor's screen holds it.
+    var screenValue: OpenAPI.DbEditorColumn {
+        OpenAPI.DbEditorColumn(
+            name: name, dataType: dataType, udtName: udtName, nullable: nullable, hasDefault: hasDefault,
+            generated: generated, writable: writable)
     }
 }
 
@@ -73,13 +67,9 @@ struct AdminTableInfo: Sendable {
     let primaryKey: [String]
     let storage: [String: AdminColumnStorage]
 
-    /// The meta as `getTableMeta`'s answer writes it.
-    var json: JSONValue {
-        .object([
-            "table": .string(table),
-            "columns": .array(columns.map { .object($0.json) }),
-            "primaryKey": .array(primaryKey.map(JSONValue.string)),
-        ])
+    /// The meta as the editor's screen holds it.
+    var screenValue: OpenAPI.DbEditorTableSchema {
+        OpenAPI.DbEditorTableSchema(table: table, columns: columns.map(\.screenValue), primaryKey: primaryKey)
     }
 }
 
@@ -171,7 +161,7 @@ enum AdminDatabaseArea {
         backend.serve(OpenAPIOperations.AdminGetTableSchema.self) { request in
             let table = try requireTable(request)
             return try await database.run { session in
-                HandlerResult(data: try tableInfo(session, table).json)
+                try Answer(try tableInfo(session, table).screenValue)
             }
         }
         backend.serve(OpenAPIOperations.AdminGetTableRows.self) { request in
@@ -799,7 +789,7 @@ extension AdminDatabaseArea {
     /// the actor's serialized session is that snapshot — no other statement interleaves.
     static func readRows(
         _ session: BackendSession, request: InProcessRequest
-    ) throws -> HandlerResult {
+    ) throws -> Answer<OpenAPI.DbEditorRows> {
         let table = try requireTable(request)
         let info = try tableInfo(session, table)
         let safeTable = info.table
@@ -932,10 +922,9 @@ extension AdminDatabaseArea {
         let hasMore = rows.count > limit
         let page = rows.prefix(limit)
         let last = page.last
-        let nextCursor: JSONValue =
+        let nextCursor: String? =
             hasMore && last != nil
-            ? .string(
-                base64URLEncode(
+            ? base64URLEncode(
                     cursorText(
                         table: safeTable, orderColumns: cursorColumns.map(\.contextKey),
                         dir: dir, filtersDigest: digest,
@@ -947,9 +936,9 @@ extension AdminDatabaseArea {
                                     value == .null ? nil : storedText(value)
                                 }
                             }
-                        })))
-            : .null
-        let items: [JSONValue] = try page.map { row in
+                        }))
+            : nil
+        let items: [[String: JSONValue]] = try page.map { row in
             var object: [String: JSONValue] = [:]
             for column in columns {
                 object[column.name] = try wireValue(row, column.name, info.storage)
@@ -957,21 +946,24 @@ extension AdminDatabaseArea {
             for column in cursorColumns { object[column.valueKey] = nil }
             let version = try row.text("__xmin")
             object["__xmin"] = .string(rowVersionToken(version))
-            return .object(object)
+            return object
         }
         // `total` is undefined (the key absent) once a cursor page or a `hasMore` page
         // answers, exactly as the route's `undefined` drops out of the envelope.
-        var answer: [String: JSONValue] = [
-            "table": .string(safeTable),
-            "columns": .array(columns.map { .object($0.json) }),
-            "primaryKey": .array(primaryKey.map(JSONValue.string)),
-            "rows": .array(items),
-            "limit": .int(limit),
-            "hasMore": .bool(hasMore),
-            "nextCursor": nextCursor,
-        ]
-        if request.query("cursor") == nil, !hasMore { answer["total"] = .int(items.count) }
-        return HandlerResult(data: .object(answer))
+        let answer = OpenAPI.DbEditorRows(
+            table: safeTable, columns: columns.map(\.screenValue), primaryKey: primaryKey, rows: items,
+            total: request.query("cursor") == nil && !hasMore ? items.count : nil, limit: limit,
+            hasMore: hasMore, nextCursor: nextCursor)
+        return Answer(value: answer, data: try rowsJSON(answer))
+    }
+
+    /// The page's JSON form, without `total` where it is unknown. A table may have a column of
+    /// that name, so only the page's own field is left out.
+    private static func rowsJSON(_ rows: OpenAPI.DbEditorRows) throws -> JSONValue {
+        guard var fields = try JSONValue.wire(rows).objectValue else { return .null }
+        if rows.total == nil { fields["total"] = nil }
+        fields["rows"] = .array(rows.rows.map(JSONValue.object))
+        return .object(fields)
     }
 
     /// The stored text of a raw value, as the `::text` cursor alias reads it
@@ -1249,22 +1241,22 @@ extension AdminDatabaseArea {
     /// synced columns) change it after RETURNING has already been produced.
     static func readBack(
         _ session: BackendSession, _ table: String, _ row: SQLRow?, _ info: AdminTableInfo
-    ) throws -> JSONValue? {
+    ) throws -> [String: JSONValue]? {
         guard let row else { return nil }
         var statement = BoundStatement(sql: "", arguments: [], literals: [])
         let keyWhere = try rowKeyWhere(row, info, into: &statement)
         return try session.row(
             "SELECT * FROM \(quoteIdent(table)) WHERE \(keyWhere)", statement.arguments
-        ).map { try rowJSON($0, info) }
+        ).map { try storedFields($0, info) }
     }
 
     /// A stored row as the mutate answers hold it (`readBack` + `withWireDates`).
-    static func rowJSON(_ row: SQLRow, _ info: AdminTableInfo) throws -> JSONValue {
+    static func storedFields(_ row: SQLRow, _ info: AdminTableInfo) throws -> [String: JSONValue] {
         var object: [String: JSONValue] = [:]
         for column in row.columns.names {
             object[column] = try wireValue(row, column, info.storage)
         }
-        return .object(object)
+        return object
     }
 
     /// The `ConflictError` of a failed version check, with the route's details.
@@ -1286,14 +1278,11 @@ extension AdminDatabaseArea {
     static func applyOne(
         _ session: BackendSession, _ table: String, _ change: AdminChange,
         _ info: AdminTableInfo, index: Int
-    ) throws -> JSONValue {
+    ) throws -> OpenAPI.DbEditorMutationResult.ResultsItem {
         if change.operation == .insert {
             let statement = try buildMutationSql(table, change, info, index: index)
             let row = try session.row(statement.sql, statement.arguments)
-            // The committed log carries the pk; the answer carries only op and after.
-            var answer: [String: JSONValue] = ["op": .string("insert")]
-            if let after = try readBack(session, table, row, info) { answer["after"] = after }
-            return .object(answer)
+            return .init(op: "insert", after: try readBack(session, table, row, info))
         }
 
         let tbl = quoteIdent(table)
@@ -1315,19 +1304,30 @@ extension AdminDatabaseArea {
         let statement = try buildMutationSql(table, change, info, index: index)
         let row = try session.row(statement.sql, statement.arguments)
         if change.operation == .delete {
-            let answer: [String: JSONValue] = [
-                "op": .string("delete"),
-                "pk": (change.pk ?? WireObject()).envelopeValue,
-            ]
-            return .object(answer)
+            return .init(op: "delete")
         }
-        let after = try readBack(session, table, row, info)
-        let answer: [String: JSONValue] = [
-            "op": .string("update"),
-            "pk": (change.pk ?? WireObject()).envelopeValue,
-            "after": after ?? .null,
-        ]
-        return .object(answer)
+        return .init(op: "update", after: try readBack(session, table, row, info))
+    }
+
+    /// The batch's JSON form: the plan of a dry run, or what each change left behind. An updated
+    /// row that is gone is `null`; the other changes leave `after` out.
+    private static func mutationJSON(_ result: OpenAPI.DbEditorMutationResult) throws -> JSONValue {
+        guard var fields = try JSONValue.wire(result, omitting: ["count", "statements", "applied", "refreshScheduled"])
+            .objectValue
+        else { return .null }
+        fields["results"] = result.results.map { results in
+            .array(
+                results.map { item in
+                    var entry: [String: JSONValue] = ["op": .string(item.op)]
+                    if let after = item.after {
+                        entry["after"] = .object(after)
+                    } else if item.op == "update" {  // lint:allow string-literal-compare the generated answer's op is text
+                        entry["after"] = .null
+                    }
+                    return .object(entry)
+                })
+        }
+        return .object(fields)
     }
 
     /// `applyMutations`: the whole batch. With `dryRun`, the statements that would run
@@ -1337,7 +1337,7 @@ extension AdminDatabaseArea {
     static func applyMutations(
         _ session: BackendSession, table: String, changes: [AdminChange], dryRun: Bool,
         followUps: LedgerFollowUps
-    ) throws -> HandlerResult {
+    ) throws -> Answer<OpenAPI.DbEditorMutationResult> {
         let info = try tableInfo(session, table)
         let safeTable = info.table
         if info.primaryKey.isEmpty {
@@ -1348,24 +1348,17 @@ extension AdminDatabaseArea {
             throw BackendHTTPError.validation("No changes provided")
         }
 
-        var previews: [(op: String, preview: String)] = []
+        var previews: [OpenAPI.DbEditorStatement] = []
         for (index, change) in changes.enumerated() {
             try validateChange(change, info, index: index)
             let statement = try buildMutationSql(safeTable, change, info, index: index)
             previews.append(
-                (change.operation?.rawValue ?? change.op.wireString, renderPreview(statement)))
+                .init(op: change.operation?.rawValue ?? change.op.wireString, preview: renderPreview(statement)))
         }
 
         if dryRun {
-            return HandlerResult(
-                data: .object([
-                    "dryRun": .bool(true),
-                    "count": .int(previews.count),
-                    "statements": .array(
-                        previews.map {
-                            .object(["op": .string($0.op), "preview": .string($0.preview)])
-                        }),
-                ]))
+            let plan = OpenAPI.DbEditorMutationResult(dryRun: true, count: previews.count, statements: previews)
+            return Answer(value: plan, data: try mutationJSON(plan))
         }
 
         // PostgreSQL refused writes to a materialized view; their tables are refilled
@@ -1377,33 +1370,21 @@ extension AdminDatabaseArea {
                 "Table \"\(safeTable)\" is derived from the ledger and cannot be edited")
         }
 
-        let results: [JSONValue]
+        let results: [OpenAPI.DbEditorMutationResult.ResultsItem]
         do {
             results = try session.transaction {
-                var applied: [JSONValue] = []
-                for (index, change) in changes.enumerated() {
-                    // `applied.push({ op, after })`: the pk goes only to the commit log.
-                    var result = try applyOne(session, safeTable, change, info, index: index)
-                    if case .object(var fields) = result {
-                        fields["pk"] = nil
-                        result = .object(fields)
-                    }
-                    applied.append(result)
+                try changes.enumerated().map { index, change in
+                    try applyOne(session, safeTable, change, info, index: index)
                 }
-                return applied
             }
         } catch {
             throw mapDbError(error, table: safeTable)
         }
         let refreshed = matviewBaseTables.contains(safeTable)
         if refreshed { followUps.scheduleAggregationRefresh() }
-        return HandlerResult(
-            data: .object([
-                "dryRun": .bool(false),
-                "applied": .int(results.count),
-                "results": .array(results),
-                "refreshScheduled": .bool(refreshed),
-            ]))
+        let outcome = OpenAPI.DbEditorMutationResult(
+            dryRun: false, applied: results.count, results: results, refreshScheduled: refreshed)
+        return Answer(value: outcome, data: try mutationJSON(outcome))
     }
 }
 
@@ -1503,7 +1484,7 @@ extension AdminDatabaseArea {
     /// table sizes come from dbstat, or read as unknown when the SQLite build lacks it.
     static func stats(
         _ session: BackendSession, path: String?, state: State
-    ) throws -> HandlerResult {
+    ) throws -> Answer<OpenAPI.DbStats> {
         let names = try listUserTables(session).sorted()
         var liveRows: [String: Int64] = [:]
         if !names.isEmpty {
@@ -1516,35 +1497,22 @@ extension AdminDatabaseArea {
             for row in counts { liveRows[try row.text("table_name")] = try row.int64("live_rows::bigint") }
         }
         let sizes = try readTableSizes(session, state: state)
-        var tables: [[String: JSONValue]] = []
-        for name in names {
-            let sizeBytes = sizes?[name]
-            tables.append([
-                "table_name": .string(name),
-                "live_rows": .string(String(liveRows[name] ?? 0)),
-                "last_vacuum": state.runs.lastVacuum().map(JSONValue.string) ?? .null,
-                "last_analyze": state.runs.lastAnalyze(of: name).map(JSONValue.string) ?? .null,
-                "size": sizeBytes == nil ? .string("—") : .string(prettySize(sizeBytes ?? 0)),
-                "size_bytes": .string(String(sizeBytes ?? 0)),
-            ])
-        }
         // Largest first, as `ORDER BY size_bytes DESC`; without dbstat, by rows.
-        func count(_ table: [String: JSONValue], _ key: String) -> Int {
-            Int(table[key]?.stringValue ?? "0") ?? 0
+        let order = names.sorted { a, b in
+            let (sizeA, sizeB) = (sizes?[a] ?? 0, sizes?[b] ?? 0)
+            if sizeA != sizeB { return sizeA > sizeB }
+            let (rowsA, rowsB) = (liveRows[a] ?? 0, liveRows[b] ?? 0)
+            return rowsA != rowsB ? rowsA > rowsB : a < b
         }
-        tables.sort { a, b in
-            let bySize = count(b, "size_bytes") - count(a, "size_bytes")
-            if bySize != 0 { return bySize < 0 }
-            let byRows = count(b, "live_rows") - count(a, "live_rows")
-            if byRows != 0 { return byRows < 0 }
-            return (a["table_name"]?.stringValue ?? "") < (b["table_name"]?.stringValue ?? "")
+        let tables = order.map { name in
+            let sizeBytes = sizes?[name]
+            return OpenAPI.DbTableStat(
+                tableName: name, liveRows: String(liveRows[name] ?? 0), lastVacuum: state.runs.lastVacuum(),
+                lastAnalyze: state.runs.lastAnalyze(of: name), size: sizeBytes.map(prettySize) ?? "—",
+                sizeBytes: String(sizeBytes ?? 0))
         }
         let bytes = try readDatabaseBytes(session, path: path)
-        return HandlerResult(
-            data: .object([
-                "tables": .array(tables.map(JSONValue.object)),
-                "db_size": .string(prettySize(bytes)),
-            ]))
+        return try Answer(OpenAPI.DbStats(tables: tables, dbSize: prettySize(bytes)))
     }
 
     /// `POST /database/vacuum`: SQLite's VACUUM rebuilds the whole file; it must run
@@ -1554,7 +1522,7 @@ extension AdminDatabaseArea {
     /// optimize lets SQLite finish whatever else its planner asks for.
     static func vacuum(
         _ session: BackendSession, table: String?, state: State
-    ) throws -> HandlerResult {
+    ) throws -> Answer<OpenAPI.DbVacuumResult> {
         // The request value is only a lookup key; the catalog's copy is what gets quoted.
         let tables = try listUserTables(session)
         let target = table.flatMap { name in tables.first { $0 == name } }
@@ -1572,7 +1540,7 @@ extension AdminDatabaseArea {
         ).text
         state.runs.vacuumFinished(
             at: finishedAt, tables: target == nil ? tables : [analyzed])
-        return HandlerResult(data: .object(["vacuumed": .string(table ?? "all")]))
+        return try Answer(OpenAPI.DbVacuumResult(vacuumed: table ?? "all"))
     }
 
     /// `mapDbError`: the SQLSTATEs the driver reports, as the friendly typed API errors
