@@ -9,7 +9,7 @@
   "now": "2026-06-15T09:00:00.000Z",
   "steps": [
     {
-      "swift_divergence": "A05-12: a Monte Carlo line is the median of the summed paths, the middle of its own bands. A10-2 of the 2026-12 bug sweep: a category finding names the currency of its amounts; Bun added amounts of all currencies up and named none.",
+      "swift_divergence": "A05-12: a Monte Carlo line is the median of the summed paths, the middle of its own bands. A10-2 of the 2026-12 bug sweep: a category finding names the currency of its amounts; Bun added amounts of all currencies up and named none. A04-7 and A04-8 of the 2026-12 bug sweep: the next payment falls on the usual day of the month, and a series that stopped is no finding.",
       "operationId": "getInsightsDigest",
       "method": "GET",
       "path": "/api/info/insights-digest",
@@ -27,7 +27,7 @@
                 "currency": "EUR",
                 "detectedPattern": "monthly",
                 "intervalDays": 31,
-                "predictedNext": "2026-07-10",
+                "predictedNext": "2026-07-07",
                 "confidence": 85
               },
               {
@@ -38,7 +38,7 @@
                 "currency": "EUR",
                 "detectedPattern": "monthly",
                 "intervalDays": 30,
-                "predictedNext": "2026-06-04",
+                "predictedNext": "2026-06-05",
                 "confidence": 80
               },
               {
@@ -49,19 +49,8 @@
                 "currency": "EUR",
                 "detectedPattern": "monthly",
                 "intervalDays": 31,
-                "predictedNext": "2026-07-11",
+                "predictedNext": "2026-07-05",
                 "confidence": 69
-              },
-              {
-                "recipientId": 1,
-                "recipientName": "GYM",
-                "findingType": "new",
-                "latestAmount": 34.5,
-                "currency": "EUR",
-                "detectedPattern": "weekly",
-                "intervalDays": 7,
-                "predictedNext": "2026-04-20",
-                "confidence": 65
               }
             ],
             "priceChanges": [
@@ -75,17 +64,6 @@
                 "direction": "increased",
                 "currency": "EUR",
                 "confidence": 69
-              },
-              {
-                "recipientId": 1,
-                "recipientName": "GYM",
-                "findingType": "priceChange",
-                "previousAmount": 29.5,
-                "newAmount": 34.5,
-                "percentChange": 16.95,
-                "direction": "increased",
-                "currency": "EUR",
-                "confidence": 65
               }
             ]
           },
@@ -123,11 +101,12 @@
       "response": {
         "ok": true,
         "data": {
-          "count": 7,
+          "count": 5,
           "status": "ready",
           "computed_at": "2026-06-15T09:00:00.000Z"
         }
-      }
+      },
+      "swift_divergence": "A04-8 of the 2026-12 bug sweep: the two findings of a weekly payment that stopped in April are left out."
     },
     {
       "operationId": "dismissInsight",
@@ -207,7 +186,7 @@
                 "currency": "EUR",
                 "detectedPattern": "monthly",
                 "intervalDays": 31,
-                "predictedNext": "2026-07-10",
+                "predictedNext": "2026-07-07",
                 "confidence": 85
               },
               {
@@ -218,7 +197,7 @@
                 "currency": "EUR",
                 "detectedPattern": "monthly",
                 "intervalDays": 30,
-                "predictedNext": "2026-06-04",
+                "predictedNext": "2026-06-05",
                 "confidence": 80
               },
               {
@@ -229,7 +208,7 @@
                 "currency": "EUR",
                 "detectedPattern": "monthly",
                 "intervalDays": 31,
-                "predictedNext": "2026-07-11",
+                "predictedNext": "2026-07-05",
                 "confidence": 69
               }
             ],
@@ -260,7 +239,7 @@
           }
         }
       },
-      "swift_divergence": "A05-12: a Monte Carlo line is the median of the summed paths, the middle of its own bands."
+      "swift_divergence": "A05-12: a Monte Carlo line is the median of the summed paths, the middle of its own bands. A04-7 and A04-8 of the 2026-12 bug sweep: the next payment falls on the usual day of the month, and a series that stopped is no finding."
     },
     {
       "operationId": "getInsightsCount",
@@ -294,7 +273,7 @@
                 "currency": "EUR",
                 "detectedPattern": "monthly",
                 "intervalDays": 31,
-                "predictedNext": "2026-07-10",
+                "predictedNext": "2026-07-07",
                 "confidence": 85
               },
               {
@@ -305,7 +284,7 @@
                 "currency": "EUR",
                 "detectedPattern": "monthly",
                 "intervalDays": 30,
-                "predictedNext": "2026-06-04",
+                "predictedNext": "2026-06-05",
                 "confidence": 80
               },
               {
@@ -316,7 +295,7 @@
                 "currency": "EUR",
                 "detectedPattern": "monthly",
                 "intervalDays": 31,
-                "predictedNext": "2026-07-11",
+                "predictedNext": "2026-07-05",
                 "confidence": 69
               }
             ],
@@ -347,7 +326,7 @@
           }
         }
       },
-      "swift_divergence": "A05-12: a Monte Carlo line is the median of the summed paths, the middle of its own bands."
+      "swift_divergence": "A05-12: a Monte Carlo line is the median of the summed paths, the middle of its own bands. A04-7 and A04-8 of the 2026-12 bug sweep: the next payment falls on the usual day of the month, and a series that stopped is no finding."
     },
     {
       "operationId": "getInsightsCount",

@@ -84,7 +84,7 @@ struct TransactionWhere: Sendable {
         }
         if let bankAccount, !bankAccount.isEmpty {
             add(
-                "t.account_id IN (SELECT fa.id FROM accounts fa WHERE ilike(fa.name, ?))", [.text("%\(bankAccount)%")])
+                "t.account_id IN (SELECT fa.id FROM accounts fa WHERE ilike(fa.name, ?))", [.text(SQLText.contains(bankAccount))])
         } else if let bankAccounts, !bankAccounts.isEmpty {
             let safe = Self.trimmedList(bankAccounts)
             if !safe.isEmpty {
@@ -133,10 +133,10 @@ struct TransactionWhere: Sendable {
                     )
                 """, [group, group, group, group])
         }
-        if let recipientName, !recipientName.isEmpty { add("ilike(r.name, ?)", [.text("%\(recipientName)%")]) }
-        let searchText = search ?? ""
-        if TextWhitespace.trim(searchText).utf16.count >= Self.minSearchLength {
-            let term = SQLValue.text("%\(searchText)%")
+        if let recipientName, !recipientName.isEmpty { add("ilike(r.name, ?)", [.text(SQLText.contains(recipientName))]) }
+        let searchText = TextWhitespace.trim(search ?? "")
+        if searchText.utf16.count >= Self.minSearchLength {
+            let term = SQLValue.text(SQLText.contains(searchText))
             let matchingCategories =
                 "SELECT sc.id FROM categories sc WHERE ilike(sc.path_name, ?) OR ilike(sc.general, ?) OR ilike(sc.detail, ?)"
             var branches = [
@@ -202,6 +202,44 @@ struct TransactionWhere: Sendable {
             }
         }
         return Clause(sql: clauses.joined(separator: " AND "), arguments: arguments)
+    }
+}
+
+extension TransactionWhere {
+    /// The transactions screen's filters (ADR-276), the same for its list and its exports: the
+    /// normalizations the query parse applies, that is the 200-unit search slice, the slug list,
+    /// the unsigned absolute amounts and Needs category, which drops the category filters.
+    init(_ filters: TransactionFilters, search text: String, includeExcluded: Bool) {
+        self.init()
+        transactionId = filters.transactionId
+        startDate = filters.startDate.map(\.description)
+        endDate = filters.endDate.map(\.description)
+        accountId = filters.accountId
+        bankAccount = filters.bankAccount.flatMap { $0.isEmpty ? nil : $0 }
+        recipientId = filters.recipientId
+        search = text.isEmpty ? nil : String(decoding: Array(text.utf16.prefix(200)), as: UTF16.self)
+        transactionType = filters.transactionType?.rawValue
+        amountSigned = filters.amountSigned
+        amountMin = Self.bound(filters.amountMin, signed: amountSigned)
+        amountMax = Self.bound(filters.amountMax, signed: amountSigned)
+        if let tags = filters.tags {
+            let slugs = tags.joined(separator: ",").split(separator: ",", omittingEmptySubsequences: false)
+                .map { TextWhitespace.trim(String($0)).lowercased() }.filter { !$0.isEmpty }
+            tagSlugs = slugs.isEmpty ? nil : slugs
+        }
+        if !filters.uncategorised {
+            categoryId = filters.categoryId
+            categoryIds = filters.categoryIds.map { $0.map(\.rawValue) }
+            active = !includeExcluded
+        }
+    }
+
+    /// A typed amount as `parseAmountFilter` reads its text. The text is the way to the double:
+    /// `NSDecimalNumber.doubleValue` makes 49.989999999999995 of 49.99, which then equals no row
+    /// of 49.99 (A01-4).
+    private static func bound(_ value: Decimal?, signed: Bool) -> Double? {
+        guard let value, let number = Double(value.description) else { return nil }
+        return signed ? number : abs(number)
     }
 }
 

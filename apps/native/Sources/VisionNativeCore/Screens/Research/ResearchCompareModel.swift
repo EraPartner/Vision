@@ -214,8 +214,8 @@ public final class ResearchCompareModel {
                     group.addTask { [service, cache] in
                         do {
                             let snapshot = try await cache.request(
-                                key: ResearchReadKey.scorecard(symbol: symbol, assetClass: nil), freshFor: 86_400,
-                                force: force
+                                key: ResearchReadKey.scorecard(symbol: symbol, assetClass: nil),
+                                freshFor: ResearchReadCache.providerFreshFor, force: force
                             ) {
                                 try await service.researchScorecard(symbol: symbol, assetClass: nil)
                             }

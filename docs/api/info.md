@@ -346,6 +346,9 @@ Detect recurring transaction patterns.
 }
 ```
 
+What counts as a pattern, also in the Swift app, is in
+the detection section of [[docs/features/plannedTransactions|Planned Payments]].
+
 ---
 
 ### GET /api/info/insights-digest

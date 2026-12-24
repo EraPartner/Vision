@@ -183,15 +183,26 @@ public struct BackendPortfolioService: Sendable, PortfolioService, PortfolioEdit
         -> PortfolioInvestment
     {
         defer { quotes.snapshots.schedule() }
-        return try await call { session in
+        let (result, isRepriced) = try await call { session in
             let body = try InvestmentWrites.parseBody(WireValue(try JSONValue(encoding: payload)))
             guard case .object(let fields)? = body else {
                 throw UnhandledJSError(
                     "Cannot read properties of undefined (reading 'price_provider_url')")
             }
             try InvestmentWrites.validateProviderUrls(fields)
-            return try InvestmentWrites.update(session, id, fields).data.decode(PortfolioInvestment.self)
+            func source() throws -> String? {
+                guard let stored = try PricesArea.investment(session, id), let source = PricesArea.closeSource(stored)
+                else { return nil }
+                return "\(QuoteCurrency.own(stored)) \(source)"
+            }
+            let before = try source()
+            let updated = try InvestmentWrites.update(session, id, fields).data.decode(PortfolioInvestment.self)
+            let after = try source()
+            return (updated, after != nil && after != before)
         }
+        // The closes of the new source or in the new currency, in place of the old ones.
+        if isRepriced { quotes.schedule(investment: id.rawValue) }
+        return result
     }
 
     public func portfolioDeleteInvestment(id: InvestmentID) async throws {

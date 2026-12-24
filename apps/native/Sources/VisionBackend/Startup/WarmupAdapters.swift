@@ -242,7 +242,7 @@ public enum WarmupAdapters {
             let prices = await PricesArea.livePricesDetailed(
                 immediate, now: Double(now.ms), service: service, database: database,
                 cachedPrices: cachedPrices)
-            _ = try await PricesArea.storeLivePrices(prices.entries, at: now, database: database)
+            _ = try await PricesArea.storeLivePrices(prices.entries, of: immediate, at: now, database: database)
         }
         guard !deferredKinesis.isEmpty else { return }
         let database = database
@@ -253,7 +253,8 @@ public enum WarmupAdapters {
                 let prices = await PricesArea.livePricesDetailed(
                     deferredKinesis, now: Double(now.ms), service: service, database: database,
                     cachedPrices: [:])
-                _ = try await PricesArea.storeLivePrices(prices.entries, at: now, database: database)
+                _ = try await PricesArea.storeLivePrices(
+                    prices.entries, of: deferredKinesis, at: now, database: database)
             } catch {
                 DiagnosticLog.shared.failure("deferred price refresh", error)
             }
@@ -347,9 +348,15 @@ public enum WarmupAdapters {
                 // backend has no response plane to cache (ADR-270 response-memo decision).
             },
             backfillHistoricalAssetQuotes: {
-                let now = try await database.run { Double($0.currentInstant().ms) }
+                let (now, before) = try await database.run { session in
+                    (Double(session.currentInstant().ms), try QuoteBasis.stored(session))
+                }
                 _ = try await QuoteBackfill.backfillHistoricalAssetQuotes(
                     database: database, service: priceService, now: now)
+                // Renewed closes change the whole history, which was computed before they came.
+                if try await database.run({ session in try QuoteBasis.stored(session) }) != before {
+                    services.quotes.snapshots.schedule()
+                }
             },
             refreshInvestmentPricesOnStartup: {
                 try await refreshInvestmentPricesOnStartup(database: database, service: priceService)

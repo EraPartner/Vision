@@ -67,8 +67,8 @@ import VisionNativeCore
         }
     }
 
-    /// The bank's balance sets the running one, its order decides within a day, and a filter takes
-    /// its rows out of the sums.
+    /// The bank's balance sets the running one, its order decides within a day, and a filter
+    /// changes no balance.
     @Test func everyRowShowsTheBalanceAfterIt() async throws {
         let database = try Self.database(Self.ledger)
         try await database.run { (session: BackendSession) throws in
@@ -90,8 +90,8 @@ import VisionNativeCore
             #expect(
                 try balances { $0.sortBy = "amount"; $0.sortDir = "asc"; $0.limit = IntegralDouble(value: 2) }
                     == [7: "37.0000", 3: "98.5000"])
-            #expect(try balances { $0.filters.transactionType = "expense" } == [3: "-1.5000", 7: "-21.5000"])
-            #expect(try balances { $0.filters.startDate = "2026-01-06" } == [7: "-20.0000"])
+            #expect(try balances { $0.filters.transactionType = "expense" } == [3: "98.5000", 7: "37.0000"])
+            #expect(try balances { $0.filters.startDate = "2026-01-06" } == [7: "37.0000"])
         }
     }
 

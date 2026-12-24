@@ -707,7 +707,8 @@ extension PortfolioImportCommitArea {
                 investment_id, source_account_id, destination_account_id, date, units,
                 fee_units, import_batch_id, staging_row_id, source_record_hash,
                 dedup_fingerprint, dedup_fingerprint_version, fee_basis_allocations
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, vision_jsonb(?)) RETURNING id
+            ) VALUES (?, ?, ?, ?, vision_numeric(?, 18, 8), vision_numeric(?, 18, 8), ?, ?, ?, ?, ?,
+                vision_jsonb(?)) RETURNING id
             """,
             [.integer(Int64(event.investmentID.rawValue)),
              .integer(Int64(event.sourceAccountID.rawValue)),
@@ -909,7 +910,8 @@ extension PortfolioImportCommitArea {
                 investment_id, account_id, date, units, adjustment_kind, basis_policy,
                 basis_allocations, eligible_source_record_hashes, import_batch_id,
                 staging_row_id, source_record_hash, dedup_fingerprint, dedup_fingerprint_version
-            ) VALUES (?, ?, ?, ?, ?, ?, vision_jsonb(?), ?, ?, ?, ?, ?, ?) RETURNING id
+            ) VALUES (?, ?, ?, vision_numeric(?, 18, 8), ?, ?, vision_jsonb(?), ?, ?, ?, ?, ?, ?)
+            RETURNING id
             """,
             [.integer(Int64(event.investmentID.rawValue)),
              .integer(Int64(event.accountID.rawValue)),
@@ -927,7 +929,7 @@ extension PortfolioImportCommitArea {
                 """
                 INSERT INTO portfolio_asset_adjustment_sources (
                     adjustment_id, staging_row_id, source_record_hash
-                ) VALUES (?, ?, ?) RETURNING id
+                ) VALUES (?, ?, ?)
                 """,
                 [.integer(Int64(id)), .integer(Int64(source.stagingRowId)), .text(source.hash)])
         }

@@ -187,21 +187,47 @@ enum QuoteBackfill {
 
     /// `backfillInvestmentQuotes(investment, holdingWindows, { force })`: per window, the
     /// provider series (`fetchHistoricalPrices`, forced only by the gap walk), spike-sanitized
-    /// and re-saved over what the fetch persisted. True when any window had points.
+    /// and re-saved over what the fetch persisted. True when any window had points. Stored closes
+    /// whose basis no longer holds (`QuoteBasis`) are fetched again and replaced.
     @discardableResult
     static func backfillInvestmentQuotes(
         _ investment: PricesArea.Investment, _ windows: [HoldingWindow], force: Bool = false,
         now: Double, database: BackendDatabase, service: PricesService
     ) async throws -> Bool {
         var hasHistory = false
+        let (isStale, basis) = try await database.run { session in
+            (try QuoteBasis.isStale(session, investment), try QuoteBasis.current(session, investment))
+        }
+        if isStale, QuoteBasis.isCoinPair(investment) {
+            try await database.run { session in
+                try session.write(
+                    "DELETE FROM asset_price_history WHERE investment_id = ?", [.integer(Int64(investment.id))])
+                try QuoteBasis.record(session, investment, basis)
+            }
+            return false
+        }
+        var isRenewed = true
         for window in windows {
             // `Date.parse("<from>T00:00:00.000Z")` and `"<to>T23:59:59.999Z"`, or `Date.now()`.
             let fromMs = PriceHistory.noon(window.fromDate) - 12 * 3_600_000
             let toMs = window.toDate.map { PriceHistory.noon($0) + 12 * 3_600_000 - 1 } ?? now
             guard fromMs.isFinite else { continue }
-            let raw = try await PricesArea.historicalPoints(
-                investment, from: fromMs, to: toMs.isFinite ? toMs : nil, dbOnly: false, force: force,
-                now: now, database: database, service: service)
+            let to = toMs.isFinite ? toMs : nil
+            let raw: [PricePoint]
+            if isStale {
+                let cached = try await database.run { session in
+                    try PricesArea.storedPoints(session, investment.id, from: fromMs, to: to)
+                }
+                let renewed = try await PricesArea.fetchedPoints(
+                    investment, cached, from: fromMs, to: to, replacing: true, now: now, database: database,
+                    service: service)
+                raw = renewed.points
+                if !renewed.isAnswered { isRenewed = false }
+            } else {
+                raw = try await PricesArea.historicalPoints(
+                    investment, from: fromMs, to: to, dbOnly: false, force: force, now: now, database: database,
+                    service: service)
+            }
             guard !raw.isEmpty else { continue }
             hasHistory = true
             let clean = sanitizeIsolatedSpikes(raw)
@@ -209,12 +235,14 @@ enum QuoteBackfill {
             // nothing to save again. (Kinesis answers its own repaired points, stored or not.)
             let unchanged = clean == raw && investment.provider != "kinesis"  // lint:allow string-literal-compare the recorded provider name, from the investment column
             try await database.run { session in
+                guard try PricesArea.isUnchanged(session, investment) else { return }
                 if unchanged, let provider = investment.provider,
                     try PricesArea.isStored(session, investment.id, raw, source: provider)
                 { return }
                 try PricesArea.storePoints(session, investment.id, clean, investment.provider)
             }
         }
+        if isRenewed { try await database.run { session in try QuoteBasis.record(session, investment, basis) } }
         return hasHistory
     }
 

@@ -297,33 +297,43 @@ enum InvestmentWrites {
             "UPDATE investments SET \(clauses.joined(separator: ", ")), updated_at = now() WHERE id = ? RETURNING *",
             arguments + [idValue(id)])
         guard let row = rows.first else { throw BackendHTTPError.notFound("Investment not found") }
-        let pricesChanged = try stored.map {
-            try convertPrices(
-                session, $0, to: AccountsArea.storedCurrencyCode(row.optionalText("currency")),
+        let pricesChanged = try stored.map { before -> Bool in
+            if let source = try PricesArea.closeSource(PricesArea.Investment(row)),
+                source != PricesArea.closeSource(before)
+            {
+                // The stored closes are another instrument's. A holding that is priced by hand from
+                // now on keeps them: no source would bring them back.
+                _ = try session.write("DELETE FROM asset_price_history WHERE investment_id = ?", [idValue(id)])
+                return false
+            }
+            return try convertPrices(
+                session, before, to: AccountsArea.storedCurrencyCode(row.optionalText("currency")),
                 keepsPrice: fields.has("current_price"))
         }
         if showInTicker != nil || pricesChanged == true { return try reread(session, id) }
         return HandlerResult(data: .object(try InvestmentsArea.investmentJson(row, includeTicker: false)))
     }
 
-    /// Kinesis prices of a `*_EUR` pair are stored converted to the holding's currency, unlike the
-    /// numbers of the other providers. A change of that currency converts the stored prices too,
-    /// each close at its own day's rate; one without a rate goes, and the next refresh fetches it.
-    /// Answers whether it converted.
+    /// The prices of a provider that names its currency are stored converted to the holding's. A
+    /// change of that currency converts the stored prices too, each close at its own day's rate; one
+    /// without a rate goes, and the next refresh fetches it. A price typed by hand or read from the
+    /// user's own address is only a number and stays. Answers whether it converted.
     private static func convertPrices(
         _ session: BackendSession, _ stored: PricesArea.Investment,
         to currency: String, keepsPrice: Bool  // lint:allow raw-currency the normalized stored code
     ) throws -> Bool {
         let old = AccountsArea.storedCurrencyCode(stored.currency)
-        guard old != currency, stored.provider == "kinesis",  // lint:allow string-literal-compare the recorded provider name, from the investment column
-            PriceProviders.kinesis(stored.settings).needsUsdToEur
+        guard old != currency, PricesArea.cacheKey(stored) != nil,
+            stored.provider != "custom",  // lint:allow string-literal-compare the recorded provider name, from the investment column
+            try !QuoteBasis.isStale(session, stored)  // stored as they came: the next backfill replaces them
         else { return false }
         let id = SQLValue.integer(Int64(stored.id))
         let latest = try AccountsArea.latestRatesToEur(session)
         let index = try PricesArea.historicalRateIndex(session, currencies: [old, currency])
         func converted(_ price: PrecisionDecimal, on day: String?) -> SQLValue? {
             func rate(_ code: String) -> PrecisionDecimal? {
-                day.flatMap { PricesArea.findRate(index, code, $0) }.flatMap { try? PrecisionDecimal($0) } ?? latest[code]
+                guard let day else { return latest[code] }
+                return PricesArea.findRate(index, code, day).flatMap { try? PrecisionDecimal($0) }
             }
             guard let from = rate(old), let to = rate(currency), to.gt(.zero),
                 let value = try? price.times(from).dividedBy(to)

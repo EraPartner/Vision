@@ -474,6 +474,17 @@ Analyzes transaction history to detect recurring payment patterns and suggests p
 
 **Minimum Requirements:** 3 occurrences to consider a pattern.
 
+**Swift app only:**
+
+- Each currency of a payee is its own series, so a payee that changed its currency shows no price
+  change.
+- Transfers between own accounts are left out, unless Settings counts transfers as income and
+  spending.
+- A series is dropped once two intervals plus five days have passed since its last payment.
+- A monthly, quarterly or yearly payment is expected on its usual day of the month; Track plans it
+  on that date.
+- "Already planned" looks at open planned payments only, not at one that was paid.
+
 **Output per Pattern:**
 
 - `detectedPattern` — Pattern name (weekly, monthly, custom, etc.)

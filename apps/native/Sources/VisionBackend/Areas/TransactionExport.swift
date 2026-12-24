@@ -154,11 +154,13 @@ enum TransactionExportArea {
 
     /// `streamExport`'s loop over the keyset chunks, collecting the whole answer.
     static func stream(
-        _ session: BackendSession, selection: TransactionWhere, format: String, includeBalance: Bool
+        _ session: BackendSession, selection: TransactionWhere, uncategorised: Bool = false, format: String,
+        includeBalance: Bool
     ) throws -> (body: String, rowCount: Int) {
         let clause = selection.clause
+        let filter = uncategorised ? "\(clause.sql) AND \(BulkSelection.uncategorisedClause)" : clause.sql
         let probe = try session.row(
-            "SELECT 1 \(BulkSelection.exportJoins) WHERE \(clause.sql) LIMIT 1", clause.arguments)
+            "SELECT 1 \(BulkSelection.exportJoins) WHERE \(filter) LIMIT 1", clause.arguments)
         if probe == nil {
             throw BackendHTTPError.notFound("No transactions found matching filters")
         }
@@ -184,7 +186,7 @@ enum TransactionExportArea {
                    SELECT tg.slug FROM transaction_tags tt JOIN tags tg ON tg.id = tt.tag_id \
                    WHERE tt.transaction_id = t.id AND tg.is_active = 1 ORDER BY tg.slug) tag_slugs) AS "tags::json"
                 \(BulkSelection.exportJoins)
-                WHERE \(clause.sql)
+                WHERE \(filter)
                 """
             var arguments = clause.arguments
             if let cursorDate, let cursorId {
@@ -236,49 +238,15 @@ enum TransactionExportArea {
     /// The export over a typed selection (ADR-276): the native service passes the export
     /// screen's filters directly; the parity envelope keeps the query parse above.
     static func export(
-        _ session: BackendSession, selection: TransactionWhere, includeBalance: Bool, format: String
+        _ session: BackendSession, selection: TransactionWhere, uncategorised: Bool = false, includeBalance: Bool,
+        format: String
     ) throws -> HandlerResult {
-        let (body, _) = try stream(session, selection: selection, format: format, includeBalance: includeBalance)
+        let (body, _) = try stream(
+            session, selection: selection, uncategorised: uncategorised, format: format, includeBalance: includeBalance)
         return HandlerResult.fileAnswer(Data(body.utf8), headers: [
             "Content-Type": format == "csv" ? "text/csv" : "application/x-ndjson",  // lint:allow string-literal-compare the export format name is a fixed literal
             "Content-Disposition": "attachment; filename=\(filename(format: format))",
         ])
-    }
-
-    /// The transactions screen's typed selection (ADR-276): the same normalizations the
-    /// query parse applies — the 200-unit search slice, the unsigned absolute amounts — over
-    /// the URL export's filters, plus the tag filter the screen shows.
-    static func exportSelection(filters: TransactionFilters, search: String) -> TransactionWhere {
-        var selection = TransactionWhere()
-        selection.transactionId = filters.transactionId
-        selection.startDate = filters.startDate.map(\.description)
-        selection.endDate = filters.endDate.map(\.description)
-        selection.accountId = filters.accountId
-        selection.bankAccount = filters.bankAccount.flatMap { $0.isEmpty ? nil : $0 }
-        selection.categoryId = filters.categoryId
-        selection.categoryIds = filters.categoryIds.map { $0.map(\.rawValue) }
-        selection.recipientId = filters.recipientId
-        selection.search = search.isEmpty ? nil : String(decoding: Array(search.utf16.prefix(200)), as: UTF16.self)
-        selection.active = true
-        selection.transactionType = filters.transactionType?.rawValue
-        let signed = filters.amountSigned
-        selection.amountSigned = signed
-        if let min = filters.amountMin {
-            let number = NSDecimalNumber(decimal: min).doubleValue
-            selection.amountMin = signed ? number : abs(number)
-        }
-        if let max = filters.amountMax {
-            let number = NSDecimalNumber(decimal: max).doubleValue
-            selection.amountMax = signed ? number : abs(number)
-        }
-        // The tag filter the banner shows beside the export buttons: without it, untagged rows
-        // of the same account reached the file (Astra report 11 #2). Same slug parse as the list.
-        if let tags = filters.tags {
-            let slugs = tags.joined(separator: ",").split(separator: ",", omittingEmptySubsequences: false)
-                .map { TextWhitespace.trim(String($0)).lowercased() }.filter { !$0.isEmpty }
-            selection.tagSlugs = slugs.isEmpty ? nil : slugs
-        }
-        return selection
     }
 
     /// The export screen's typed selection (ADR-276): the trims and list clamp the query parse

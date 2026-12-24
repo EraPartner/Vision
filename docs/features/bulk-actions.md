@@ -2,8 +2,8 @@
 title: Bulk Transaction Actions
 type: feature
 status: active
-date: 2026-11-03
-updated: 2026-11-03
+date: 2026-12-24
+updated: 2026-12-24
 tags: [feature, transactions, bulk, productivity]
 description: Multi-row checkbox selection drives delete, recategorize, recipient reassignment, activate/deactivate, export, tag, and split operations across many transactions in one atomic call.
 aliases: [bulk-actions, bulk-delete, bulk-update, bulk-export]
@@ -53,6 +53,10 @@ related_code:
 | `filter` | `{ filter: BulkTransactionFilter, expected_count: number }` | 5000 (matched count) | Promoted from ids-mode via "Select all N matching"; `expected_count` preserves the count the user confirmed so the response can report selection drift. The filter mirrors a subset of the list endpoint's fields, and every field is validated (see [Request body shape](#request-body-shape)). |
 
 Resolver: [[apps/node-backend/src/services/bulkSelection.ts]] → `resolveBulkSelection({ ids, filter })`. Filter mode runs a `COUNT(*)` precheck and rejects when the match count exceeds `filterCap`.
+
+> [!note] Swift app
+> The caps of 500 IDs and 5000 matching rows protected HTTP requests. The Swift app has neither: a
+> bulk action takes every selected or matching row, in one database transaction.
 
 ### Backend
 
@@ -143,12 +147,14 @@ Filter shape mirrors a subset of the existing `GET /api/transactions` query fiel
 | `raw_transactions`              | `ON DELETE SET NULL` |
 | `import_batches`                | `ON DELETE SET NULL` |
 
-No orphan rows remain after a successful bulk delete.
+No orphan rows remain after a successful bulk delete. The Swift app's confirmation says that the
+attachments and splits go too, including what people still owe.
 
 ## Bulk Update Validation Rules
 
 - Body must include a non-empty `fields` object with at least one of `category_id`, `recipient_id`, `is_active`.
-- `category_id` accepts a positive integer or `null` (uncategorize).
+- `category_id` accepts a positive integer or `null`. `null` clears the transaction's own category; it
+  then counts in the payee's default category, if there is one. The Swift app words the choice so.
 - `recipient_id` requires a positive integer (`recipient_id` is `NOT NULL` on the column).
 - `is_active` requires a boolean.
 - FK existence is verified before the resolver counts selection rows so the call cheaply fails on bad references.

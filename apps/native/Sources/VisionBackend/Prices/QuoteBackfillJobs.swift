@@ -236,6 +236,7 @@ extension QuoteBackfill {
                     guard !raw.isEmpty else { continue }
                     let clean = sanitizeIsolatedSpikes(raw)
                     try await database.run { session in
+                        guard try PricesArea.isUnchanged(session, entry.investment) else { return }
                         try PricesArea.storePoints(
                             session, entry.investment.id, clean, entry.investment.provider)
                     }

@@ -46,9 +46,11 @@ struct ResearchWatchlistChartSheet: View {
                     ).accessibilityLabel(strings.t(.researchBuilderRange))
                     if model.isChartLoading {
                         ProgressView().frame(maxWidth: .infinity).frame(height: 320)
-                    } else if let points = model.chart?.points, points.contains(where: { $0.close != nil }) {
+                    } else if model.chartPoints.contains(where: { $0.close != nil }) {
                         ResearchWatchlistPriceChart(
-                            points: points, item: item, metrics: model.chartMetrics, shell: shell,
+                            points: model.chartPoints, item: item, unit: model.chartUnit ?? item.currency.rawValue,
+                            // Closes that stay in their own currency have no target to compare with.
+                            metrics: model.chartUnit == nil ? model.chartMetrics : nil, shell: shell,
                             close: model.closeChart)
                     } else {
                         Text(strings.t(.watchlistChartNoData)).foregroundStyle(theme.secondaryLabel)
@@ -115,10 +117,12 @@ struct ResearchWatchlistChartSheet: View {
     private func current(_ item: ResearchWatchlistItem) -> some View {
         ResearchCard {
             Text(strings.t(.watchlistChartCurrentPrice)).visionFigureLabel()
-            if let price = model.chartQuote?.price {
-                Text(ResearchWatchlistUI.money(price, currency: item.currency, shell: shell)).font(
-                    .title2.weight(.semibold)
-                ).monospacedDigit()
+            if let quote = model.chartQuote, let price = quote.price {
+                // In the target's currency, or in the quote's own one when no stored rate converts it.
+                Text(
+                    model.chartPrice.map { ResearchWatchlistUI.money($0, currency: item.currency, shell: shell) }
+                        ?? ResearchMarketDisplay.money(price, currency: quote.currency, shell: shell)
+                ).font(.title2.weight(.semibold)).monospacedDigit()
                 if let metrics = model.chartMetrics, let percent = metrics.absoluteDistancePercent,
                     let signed = metrics.distancePercent
                 {
@@ -144,6 +148,8 @@ struct ResearchWatchlistChartSheet: View {
 private struct ResearchWatchlistPriceChart: View {
     let points: [ResearchChartPoint]
     let item: ResearchWatchlistItem
+    /// The currency of `points`.
+    let unit: String
     let metrics: ResearchWatchlistChartMetrics?
     let shell: NativeShellModel
     let close: () -> Void
@@ -171,11 +177,7 @@ private struct ResearchWatchlistPriceChart: View {
                         }
                     }
                 }
-                .visionChartYAxis(domain: yDomain(plot)) { value in
-                    VisionFormat.currency(
-                        Decimal(value), code: item.currency, locale: shell.settings.numberFormat.locale,
-                        fractionDigits: shell.settings.showDecimalPlaces)
-                }
+                .visionChartYAxis(domain: yDomain(plot)) { value in money(Decimal(value)) }
                 .chartOverlay { proxy in
                     GeometryReader { geometry in
                         let marks = plot.closeMarks
@@ -198,9 +200,7 @@ private struct ResearchWatchlistPriceChart: View {
                             deltaOf: { row in
                                 ChartScrubDelta.text(
                                     start: row.start, end: row.end,
-                                    formatValue: {
-                                        ResearchWatchlistUI.money(Decimal($0), currency: item.currency, shell: shell)
-                                    },
+                                    formatValue: { money(Decimal($0)) },
                                     formatPercent: {
                                         VisionFormat.percent(
                                             Decimal($0), digits: 1, locale: shell.settings.numberFormat.locale)
@@ -228,7 +228,7 @@ private struct ResearchWatchlistPriceChart: View {
                                 items: [
                                     ChartTooltipItem(
                                         id: "close", label: shell.strings.t(.watchlistChartPriceLabel),
-                                        value: ResearchWatchlistUI.money(close, currency: item.currency, shell: shell),
+                                        value: money(close),
                                         color: theme.primary)
                                 ],
                                 anchor: point, bounds: geometry.size)
@@ -274,7 +274,7 @@ private struct ResearchWatchlistPriceChart: View {
     /// What the date and money strings of a point depend on besides the point.
     private var labelContext: String {
         let settings = shell.settings
-        return "\(settings.dateFormat)|\(settings.numberFormat.locale.identifier)|\(item.currency.rawValue)|\(settings.showDecimalPlaces)"
+        return "\(settings.dateFormat)|\(settings.numberFormat.locale.identifier)|\(unit)|\(settings.showDecimalPlaces)"
     }
     @ViewBuilder private func marks(_ plot: ChartLinePlot) -> some View {
         let baseline = yDomain(plot).lowerBound
@@ -304,7 +304,7 @@ private struct ResearchWatchlistPriceChart: View {
                 .accessibilityValue(
                     labelMemo.label("v|\(mark.offset)", context: context) {
                         let value = points[mark.offset].close ?? 0
-                        return ResearchWatchlistUI.money(value, currency: item.currency, shell: shell)
+                        return money(value)
                     })
             }
             if metrics?.hasValidTarget == true {
@@ -330,6 +330,9 @@ private struct ResearchWatchlistPriceChart: View {
                     theme.secondaryLabel.opacity(0.5))
             }
         }
+    }
+    private func money(_ value: Decimal) -> String {
+        ResearchMarketDisplay.money(value, currency: unit, shell: shell)
     }
     private func coordinate(_ value: Decimal) -> Double { NSDecimalNumber(decimal: value).doubleValue }
 }

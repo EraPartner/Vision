@@ -745,7 +745,7 @@ struct TransactionRowView: View, Equatable {
     @ViewBuilder
     private var recipientCell: some View {
         if isEditing {
-            RecipientPicker(pickers: model.pickers, value: row.recipientId, strings: strings) { id in
+            RecipientPicker(pickers: model.pickers, value: row.recipientId, required: true, strings: strings) { id in
                 Task { await model.selectRecipient(row, recipientId: id) }
             }
         } else {
@@ -767,7 +767,7 @@ struct TransactionRowView: View, Equatable {
     @ViewBuilder
     private var categoryCell: some View {
         if isEditing {
-            CategoryPicker(pickers: model.pickers, value: row.categoryId, strings: strings) { id in
+            CategoryPicker(pickers: model.pickers, value: row.categoryId, payee: row.recipientId, strings: strings) { id in
                 Task { await model.selectCategory(row, categoryId: id) }
             }
         } else {
@@ -853,10 +853,10 @@ struct TransactionRowView: View, Equatable {
                 ) { day in
                     model.rowEditor?.day = day
                 }
-                RecipientPicker(pickers: model.pickers, value: row.recipientId, strings: strings) { id in
+                RecipientPicker(pickers: model.pickers, value: row.recipientId, required: true, strings: strings) { id in
                     Task { await model.selectRecipient(row, recipientId: id) }
                 }
-                CategoryPicker(pickers: model.pickers, value: row.categoryId, strings: strings) { id in
+                CategoryPicker(pickers: model.pickers, value: row.categoryId, payee: row.recipientId, strings: strings) { id in
                     Task { await model.selectCategory(row, categoryId: id) }
                 }
             } else {

@@ -333,6 +333,9 @@ struct CategoryPicker: View {
     var disabled = false
     /// The first entry's title where clearing does not mean "No category".
     var noneTitle: String?
+    /// The transaction's payee: without a category of its own, a transaction counts in the
+    /// payee's default category, so the first entry says that when there is one.
+    var payee: RecipientID?
     let strings: any Localizing
     let onSelect: (CategoryID?) -> Void
     @State var isOpen = false
@@ -343,16 +346,22 @@ struct CategoryPicker: View {
             label: value.flatMap { id in
                 pickers.activeCategories.first(where: { $0.id == id }).map { CategoryPathText.display($0.path.joined(separator: ":")) }
             },
-            placeholder: strings.t(value == nil ? .comboboxCategoryNone : .comboboxCategoryPlaceholder),
+            placeholder: value == nil ? emptyTitle : strings.t(.comboboxCategoryPlaceholder),
             disabled: disabled, isOpen: $isOpen
         ) {
             PickerList(
                 search: $search, searchPlaceholder: strings.t(.comboboxCategorySearch),
                 emptyText: strings.t(.comboboxCategoryEmpty), options: options)
         }
+        .task(id: payee) { await pickers.resolveRecipient(payee) }
         .onChange(of: isOpen) { _, open in
             if !open { search = "" }
         }
+    }
+
+    /// What no choice means: the payee's default category, or none.
+    private var emptyTitle: String {
+        strings.t(pickers.hasDefaultCategory(payee) ? .importReviewCategoryFromPayee : .comboboxCategoryNone)
     }
 
     private var options: [PickerOption] {
@@ -361,7 +370,7 @@ struct CategoryPicker: View {
         if query.isEmpty {
             options.append(
                 PickerOption(
-                    id: "none", title: noneTitle ?? strings.t(.comboboxCategoryNone), isSelected: value == nil,
+                    id: "none", title: noneTitle ?? emptyTitle, isSelected: value == nil,
                     isNone: true
                 ) {
                     pick(nil)

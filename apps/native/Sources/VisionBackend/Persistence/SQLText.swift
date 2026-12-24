@@ -4,7 +4,7 @@ import Synchronization
 /// Text functions with PostgreSQL semantics for Vision's C-locale database: a port of
 /// `apps/node-backend/src/database/sqlite/text.ts` (ADR-263, ADR-270). LIKE/ILIKE, POSIX
 /// regular expressions, pg_trgm similarity and C-collation ordering. Case folding and "is
-/// this a letter" tests are ASCII-only, as in PostgreSQL's C locale.
+/// this a letter" tests are ASCII-only, as in PostgreSQL's C locale; ILIKE folds every alphabet.
 public enum SQLText {
     static func asciiLower(_ text: String) -> String {
         String(String.UnicodeScalarView(text.unicodeScalars.map { asciiLower($0) }))
@@ -12,6 +12,15 @@ public enum SQLText {
 
     private static func asciiLower(_ scalar: Unicode.Scalar) -> Unicode.Scalar {
         scalar.value >= 65 && scalar.value <= 90 ? Unicode.Scalar(scalar.value + 32) ?? scalar : scalar
+    }
+
+    /// ILIKE's lower case, of any alphabet: payee names, memos and category paths are stored in
+    /// capitals, so "café" must find CAFÉ (A01-5). Swift only: Bun folds A to Z.
+    private static func searchLower(_ scalar: Unicode.Scalar) -> Unicode.Scalar {
+        if scalar.isASCII { return asciiLower(scalar) }
+        let lower = scalar.properties.lowercaseMapping.unicodeScalars
+        guard lower.count == 1, let only = lower.first else { return scalar }
+        return only
     }
 
     // MARK: LIKE
@@ -26,6 +35,9 @@ public enum SQLText {
         }
         return String(out)
     }
+
+    /// The pattern that finds `text` as typed anywhere in a value.
+    static func contains(_ text: String) -> String { "%\(likeLiteral(text))%" }
 
     /// like_escape(): rewrite a pattern with a custom escape character (none when empty) into
     /// one that escapes with `\`.
@@ -131,18 +143,18 @@ public enum SQLText {
         try matchText(Array(value.unicodeScalars), 0, likeEscape(pattern, escape), 0) == .matched
     }
 
-    /// `value ILIKE pattern [ESCAPE escape]` in the C locale: escape first, then ASCII lower().
+    /// `value ILIKE pattern [ESCAPE escape]`: escape first, then lower case.
     public static func ilike(_ value: String, _ pattern: String, escape: String = "\\") throws -> Bool {
         try ilike(value, folded: foldedPattern(pattern, escape: escape))
     }
 
     /// `ilike`'s pattern, escaped and lower-cased: the same for every row of a query.
     static func foldedPattern(_ pattern: String, escape: String) throws -> [Unicode.Scalar] {
-        try likeEscape(pattern, escape).map(asciiLower)
+        try likeEscape(pattern, escape).map(searchLower)
     }
 
     static func ilike(_ value: String, folded pattern: [Unicode.Scalar]) throws -> Bool {
-        try matchText(value.unicodeScalars.map(asciiLower), 0, pattern, 0) == .matched
+        try matchText(value.unicodeScalars.map(searchLower), 0, pattern, 0) == .matched
     }
 
     // MARK: Regular expressions
@@ -421,8 +433,11 @@ public enum SQLText {
     private static let regexCache = RegexCache()
 
     /// `value ~ pattern`, or `~*` when `insensitive`, in the C locale. An invalid pattern
-    /// raises SQLSTATE 2201B.
-    public static func regexpMatch(_ pattern: String, _ value: String, insensitive: Bool = false) throws -> Bool {
+    /// raises SQLSTATE 2201B. `stopReason` is asked while one match runs long: a pattern such as
+    /// `(a+)+$` can try combinations without an end inside one call, where SQLite cannot stop it.
+    public static func regexpMatch(
+        _ pattern: String, _ value: String, insensitive: Bool = false, stopReason: (() -> (any Error)?)? = nil
+    ) throws -> Bool {
         let key = RegexCache.Key(pattern: pattern, insensitive: insensitive)
         let expression: NSRegularExpression
         if let cached = regexCache.get(key) {
@@ -436,7 +451,17 @@ public enum SQLText {
             }
             regexCache.set(key, expression)
         }
-        return expression.firstMatch(in: value, range: NSRange(value.startIndex..., in: value)) != nil
+        let range = NSRange(value.startIndex..., in: value)
+        guard let stopReason else { return expression.firstMatch(in: value, range: range) != nil }
+        var found = false
+        var stopped: (any Error)?
+        expression.enumerateMatches(in: value, options: [.reportProgress], range: range) { match, _, stop in
+            found = match != nil
+            if !found { stopped = stopReason() }
+            if found || stopped != nil { stop.pointee = true }
+        }
+        if let stopped { throw stopped }
+        return found
     }
 
     // MARK: Ordering

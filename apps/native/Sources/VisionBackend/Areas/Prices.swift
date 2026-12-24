@@ -6,21 +6,59 @@ import VisionNativeCore
 /// `yahooClient.ts`, as one service shared by every prices route of one backend instance (the
 /// TypeScript holds them at module level for the same lifetime).
 final class PricesService: Sendable {
-    /// `PriceCachePayload` of `priceCache.ts`: a live quote (`price`) or a history series
-    /// (`points`), with the source that produced it.
+    /// `PriceCachePayload` of `priceCache.ts`: a live quote with the source that produced it, or a
+    /// history series. Both as the provider quotes them: holdings in different currencies share them.
     struct Payload: Sendable {
-        var price: Double?
-        var points: [PricePoint]?
-        var source: String?
+        var quote: PriceProviders.Quote?
+        var series: PricesArea.Series?
     }
 
     private let cache = Mutex<PriceMemoryCache<Payload>>(PriceMemoryCache())
     let yahoo: YahooClient
     let fetcher: NetworkPolicyFetcher
+    /// Where the daily rates of the currencies the providers quote in come from; nil where none
+    /// are fetched.
+    private let rates: NetworkPolicyFetcher?
+    private let feeds = FxHistoricalCache()
+    /// The last run that fetched rates, and from which day each currency was asked for.
+    private let rateRuns = Mutex<(last: Task<Void, Never>?, asked: [String: String])>((nil, [:]))
 
-    init(fetcher: NetworkPolicyFetcher) {
+    init(fetcher: NetworkPolicyFetcher, rates: NetworkPolicyFetcher? = nil) {
         self.fetcher = fetcher
+        self.rates = rates
         self.yahoo = YahooClient(fetcher: fetcher)
+    }
+
+    /// Stores the ECB's daily rates of `codes` from the week before `day` on, unless they are
+    /// there. The holdings of a backfill all ask at once: one run follows the other, and a currency
+    /// is asked for once per launch and first day.
+    func completeRates(of codes: [String], from day: String, in database: BackendDatabase) async {
+        guard let rates else { return }
+        let run = rateRuns.withLock { runs -> Task<Void, Never>? in
+            let wanted = codes.filter { code in
+                code != "EUR" && runs.asked[code].map { $0 > day } ?? true  // lint:allow string-literal-compare the base currency of the stored rates
+            }
+            guard !wanted.isEmpty else { return runs.last }
+            for code in wanted { runs.asked[code] = day }
+            let before = runs.last
+            let feeds = feeds
+            let task = Task<Void, Never> {
+                await before?.value
+                do {
+                    let from = try await database.run { session in
+                        try session.row("SELECT add_days(?, -7) AS day", [.text(day)])?.text("day") ?? day
+                    }
+                    try await FxBackfill.completeLedgerRates(
+                        state: feeds, deps: FxBackfill.importDeps(database, rates), onlyNew: true,
+                        quoted: wanted.map { (code: $0, from: from) })
+                } catch {
+                    DiagnosticLog.shared.failure("rates of the quoted currencies", error)
+                }
+            }
+            runs.last = task
+            return task
+        }
+        await run?.value
     }
 
     /// `cacheGet(key)`; `Date.now()` is passed by the caller, the fixed clock under replay.
@@ -122,6 +160,22 @@ enum PricesArea {
             .map { try Investment($0) }
     }
 
+    /// Whether the stored holding still has the source and the currency `investment` was read with.
+    /// A provider answers seconds later; the user may have saved another source meanwhile
+    /// (bug sweep A09-15).
+    static func isUnchanged(_ session: BackendSession, _ investment: Investment) throws -> Bool {
+        let id = SQLValue.integer(Int64(investment.id))
+        guard let row = try session.row("SELECT * FROM investments WHERE id = ?", [id]) else { return false }
+        let stored = try Investment(row)
+        // The backfill reads its holdings without the name.
+        var before = investment.settings
+        var after = stored.settings
+        before.name = nil
+        after.name = nil
+        return before == after && stored.providerOrManual == investment.providerOrManual
+            && QuoteCurrency.own(stored) == QuoteCurrency.own(investment)
+    }
+
     /// `hasLivePriceRefreshConfig`.
     static func hasLivePriceRefreshConfig(_ investment: Investment) -> Bool {
         guard let provider = investment.provider, !provider.isEmpty, provider != "manual" else {
@@ -168,7 +222,7 @@ enum PricesArea {
             pricesJSON[String(entry.id)] = WireValue.number(entry.price)
             priceSourcesJSON[String(entry.id)] = .string(entry.source)
         }
-        let updated = try await storeLivePrices(detailed.entries, at: now, database: database)
+        let updated = try await storeLivePrices(detailed.entries, of: toRefresh, at: now, database: database)
         let body = WireObject([
             ("updated", .number(Double(updated))),
             ("total", .number(Double(toRefresh.count))),
@@ -180,21 +234,25 @@ enum PricesArea {
 
     /// Writes the prices a provider just answered to their investments, dated `now`, in one
     /// UPDATE, and answers how many rows it wrote. A stored price or an old close that stood in
-    /// for a missing answer is not written: it would look fresh.
+    /// for a missing answer is not written: it would look fresh. `investments` are the holdings as
+    /// they were asked about: one the user gave another source or currency meanwhile keeps its price.
     static func storeLivePrices(
-        _ entries: [ResolvedEntry], at now: SQLTimestamps.Instant, database: BackendDatabase
+        _ entries: [ResolvedEntry], of investments: [Investment], at now: SQLTimestamps.Instant,
+        database: BackendDatabase
     ) async throws -> Int {
         let stamp = try SQLTimestamps.formatInstant(now)
-        let rows = entries.filter { !$0.price.isNaN && !["cached", "historical_fallback"].contains($0.source) }
-            .map { entry in
+        let fresh = entries.filter { !$0.price.isNaN && !["cached", "historical_fallback"].contains($0.source) }
+        guard !fresh.isEmpty else { return 0 }
+        return try await database.run { session in
+            let unchanged = Set(try investments.filter { try isUnchanged(session, $0) }.map(\.id))
+            let rows = fresh.filter { unchanged.contains($0.id) }.map { entry in
                 WireValue.object(WireObject([
                     ("id", .number(Double(entry.id))),
                     ("current_price", .string(SQLArguments.wireText(entry.price))),
                     ("price_updated_at", .string(stamp)),
                 ]))
             }
-        guard !rows.isEmpty else { return 0 }
-        return try await database.run { session in
+            guard !rows.isEmpty else { return 0 }
             _ = try session.rows(
                 """
                 UPDATE investments SET current_price = vision_numeric(u.value ->> 'current_price', 18, 6), \
@@ -240,11 +298,12 @@ enum PricesArea {
         cachedPrices: [Int: Double]  // lint:allow raw-id investment ids, as above
     ) async -> Resolved {
         var results = Resolved()
+        var quotes: [(investment: Investment, quote: PriceProviders.Quote)] = []
         var stale: [String: [Investment]] = [:]
         for investment in investments {
             guard let key = cacheKey(investment) else { continue }
-            if let cached = service.cached(key, now: now), let price = cached.price, PriceHistory.isValid(price) {
-                results.set(investment.id, price: price, source: cached.source ?? "live")
+            if let quote = service.cached(key, now: now)?.quote {
+                quotes.append((investment, quote))
             } else {
                 stale[investment.providerOrManual, default: []].append(investment)
             }
@@ -255,7 +314,7 @@ enum PricesArea {
             ("binance", { await binanceQuotes(over: $0, service: service) }),
             ("yahoo", { await yahooQuotes(over: $0, now: now, service: service) }),
             ("custom", { await customQuotes(over: $0, service: service) }),
-            ("kinesis", { await kinesisQuotes(over: $0, service: service, database: database) }),
+            ("kinesis", { await kinesisQuotes(over: $0, service: service) }),
         ]
         for provider in providers {
             guard let bucket = stale[provider.name] else { continue }
@@ -264,11 +323,19 @@ enum PricesArea {
                 guard let quote = answer.quotes[investment.id], PriceHistory.isValid(quote.price),
                     let key = cacheKey(investment)
                 else { continue }
-                let source = (quote.source ?? .live).rawValue
-                results.set(investment.id, price: quote.price, source: source)
-                service.store(key, PricesService.Payload(price: quote.price, points: nil, source: source), now: now)
+                quotes.append((investment, quote))
+                service.store(key, PricesService.Payload(quote: quote), now: now)
             }
             await ProviderHealth.record(provider.name, failure: answer.failure, in: database)
+        }
+
+        // Each quote in its holding's currency. One without a stored rate counts as unanswered.
+        let rates = await latestRates(for: quotes, database: database)
+        for (investment, quote) in quotes {
+            guard let price = QuoteCurrency.price(quote.price, in: quote.currency, for: investment, rates: rates),
+                PriceHistory.isValid(price)
+            else { continue }
+            results.set(investment.id, price: price, source: (quote.source ?? .live).rawValue)
         }
 
         // The stored-price tier, then the offline fallback.
@@ -294,19 +361,54 @@ enum PricesArea {
         return results
     }
 
+    /// The latest stored rates, read only when one of `quotes` is in another currency than its
+    /// holding. Rates that cannot be read are missing rates.
+    private static func latestRates(
+        for quotes: [(investment: Investment, quote: PriceProviders.Quote)], database: BackendDatabase
+    ) async -> [String: PrecisionDecimal] {
+        let converts = quotes.contains {
+            QuoteCurrency.unit($0.quote.currency, for: $0.investment).code != QuoteCurrency.own($0.investment)
+        }
+        guard converts else { return [:] }
+        do {
+            return try await database.run { session in try AccountsArea.latestRatesToEur(session) }
+        } catch {
+            DiagnosticLog.shared.failure("rates of the live prices", error)
+            return [:]
+        }
+    }
+
     // MARK: - The live strategies (`PROVIDERS`)
 
-    /// The key of an investment's live quote in the memory cache: one per symbol where holdings can
-    /// share it, else one per investment. Nil for a holding no provider can price.
+    /// The key of an investment's live quote in the memory cache: its provider and what the
+    /// provider is asked, so a changed symbol or address is asked anew. Nil for a holding no
+    /// provider can price.
     static func cacheKey(_ investment: Investment) -> String? {
         let symbol: String
         switch investment.providerOrManual {
-        case "binance": symbol = binanceID(investment)  // lint:allow string-literal-compare the recorded provider name, from the investment column
+        case "binance": symbol = binancePair(investment)  // lint:allow string-literal-compare the recorded provider name, from the investment column
         case "yahoo": symbol = PriceProviders.yahooSymbol(investment.settings)  // lint:allow string-literal-compare the recorded provider name, from the investment column
-        case "custom", "kinesis": symbol = String(investment.id)  // lint:allow string-literal-compare the recorded provider name, from the investment column
+        case "kinesis": symbol = PriceProviders.kinesis(investment.settings).symbol  // lint:allow string-literal-compare the recorded provider name, from the investment column
+        case "custom":  // lint:allow string-literal-compare the recorded provider name, from the investment column
+            let latest = PriceProviders.customLatest(investment.settings)
+            guard !latest.latestURL.isEmpty else { return nil }
+            symbol = "\(latest.latestURL)|\(latest.latestPath)|\(customHistoryKey(investment))"
         default: return nil  // lint:allow switch-default manual holdings and unknown providers have no live price
         }
         return symbol.isEmpty ? nil : "\(investment.providerOrManual):\(symbol)"
+    }
+
+    /// Where a custom provider's closes come from, as one text.
+    private static func customHistoryKey(_ investment: Investment) -> String {
+        let config = PriceProviders.customHistory(investment.settings)
+        return [config.historyURL, config.historyPath, config.timestampPath, config.pricePath].joined(separator: "|")
+    }
+
+    /// What an investment's stored closes were fetched from; nil for one that is priced by hand.
+    /// Closes of another source are another instrument's (bug sweep A09-3).
+    static func closeSource(_ investment: Investment) -> String? {
+        guard investment.providerOrManual == "custom" else { return cacheKey(investment) }  // lint:allow string-literal-compare the recorded provider name, from the investment column
+        return "custom:\(customHistoryKey(investment))"
     }
 
     /// One provider's answer for the holdings it was asked about, by investment id.
@@ -316,18 +418,13 @@ enum PricesArea {
         var failure: (any Error)?
     }
 
-    /// The raw Binance id of an investment, uppercased (`(inv.price_provider_id || "").toUpperCase()`).
-    static func binanceID(_ investment: Investment) -> String {
-        UnicodeCase.uppercased(investment.providerID ?? "")
-    }
-
     /// `PROVIDERS.binance` over one bucket: the batched `/ticker/price` answer.
     static func binanceQuotes(over bucket: [Investment], service: PricesService) async -> ProviderAnswer {
         do {
             let response = try await service.fetcher.fetched(
                 "\(binanceBase)/api/v3/ticker/price", timeout: timeouts.binance)
-            let quotes = PriceProviders.binanceQuotes(try payload(response), ids: bucket.map(binanceID))
-            return bySymbol(Dictionary(quotes.map { ($0.symbol, $0.quote) }) { $1 }, bucket, binanceID)
+            let quotes = PriceProviders.binanceQuotes(try payload(response), ids: bucket.map(binancePair))
+            return bySymbol(Dictionary(quotes.map { ($0.symbol, $0.quote) }) { $1 }, bucket, binancePair)
         } catch {
             return ProviderAnswer(failure: error)
         }
@@ -353,7 +450,9 @@ enum PricesArea {
             let payload = try? await service.yahoo.chart(
                 symbol: symbol, period1Ms: now - 5 * PriceHistory.dayMs, period2Ms: nil, nowMs: now)
             guard let close = PriceProviders.yahooLatestClose(payload), PriceHistory.isValid(close) else { return nil }
-            return Found(key: symbol, value: PriceProviders.Quote(price: close, currency: "USD", source: .close))
+            return Found(
+                key: symbol,
+                value: PriceProviders.Quote(price: close, currency: PriceProviders.yahooUnit(payload), source: .close))
         }
         for close in closes { quotes[close.key] = close.value }
         var answer = bySymbol(quotes, bucket, symbol)
@@ -416,11 +515,8 @@ enum PricesArea {
         return answer
     }
 
-    /// `PROVIDERS.kinesis` over one bucket: the trendline answer, converted at the latest
-    /// stored rate when a EUR symbol was remapped to its USD one.
-    static func kinesisQuotes(
-        over bucket: [Investment], service: PricesService, database: BackendDatabase
-    ) async -> ProviderAnswer {
+    /// `PROVIDERS.kinesis` over one bucket: the latest price of the trendline answer.
+    static func kinesisQuotes(over bucket: [Investment], service: PricesService) async -> ProviderAnswer {
         typealias Turn = (id: Int, quote: PriceProviders.Quote?, failure: (any Error)?)  // lint:allow raw-id investment ids, as above
         let turns = await forEachConcurrent(bucket) { investment -> Turn? in
             let config = PriceProviders.kinesis(
@@ -437,24 +533,11 @@ enum PricesArea {
             } catch {
                 return (investment.id, nil, error)
             }
-            guard let usdPrice = PriceProviders.kinesisLatest(answered, symbol: config.symbol),
-                PriceHistory.isValid(usdPrice)
+            guard let price = PriceProviders.kinesisLatest(answered, symbol: config.symbol),
+                PriceHistory.isValid(price)
             else { return (investment.id, nil, nil) }
-
-            let currency = AccountsArea.storedCurrencyCode(investment.currency)
-            var price = usdPrice
-            if config.needsUsdToEur && currency != "USD" {
-                // `loadLatestRatesToEur()` at the moment of conversion, as the TypeScript reads it.
-                let rates = (try? await database.run { session in
-                    try AccountsArea.latestRatesToEur(session)
-                }) ?? [:]
-                // The quote itself converts; without a stored rate it is skipped, never stored 1:1.
-                guard let converted = latestConvert(usdPrice, "USD", currency, rates) else {
-                    return (investment.id, nil, nil)
-                }
-                price = converted
-            }
-            return (investment.id, PriceProviders.Quote(price: price, currency: currency, source: .live), nil)
+            let unit = PriceProviders.kinesisUnit(config.symbol)
+            return (investment.id, PriceProviders.Quote(price: price, currency: unit, source: .live), nil)
         }
         var answer = ProviderAnswer()
         for turn in turns { answer.quotes[turn.id] = turn.quote }
@@ -606,138 +689,169 @@ enum PricesArea {
 
     // MARK: - fetchHistoricalPrices
 
+    /// A provider's daily closes as it quotes them.
+    struct Series: Sendable {
+        var points: [PricePoint]
+        /// The provider's own text for the currency or hundredth the closes are in; nil when it
+        /// names none.
+        var unit: String?
+        /// The splits the closes are adjusted for.
+        var splits: [Split] = []
+    }
+
     /// `fetchHistoricalPrices(investment, { fromMs, toMs, dbOnly, force })`, its db_only
     /// default applied by the caller.
     static func historicalPoints(
         _ investment: Investment, from: Double?, to: Double?, dbOnly: Bool, force: Bool,
         now: Double, database: BackendDatabase, service: PricesService
     ) async throws -> [PricePoint] {
-        let provider = investment.providerOrManual
+        let isKinesis = investment.providerOrManual == "kinesis"  // lint:allow string-literal-compare the recorded provider name, from the investment column
         let cached = try await database.run { session in
             try storedPoints(session, investment.id, from: from, to: to)
         }
         if dbOnly {
-            if provider == "kinesis" {  // lint:allow string-literal-compare the recorded provider name, from the investment column
-                return filter(PriceProviders.sanitizingKinesisSpikes(cached), from: from, to: to)
-            }
-            return filter(cached, from: from, to: to)
+            return filter(isKinesis ? PriceProviders.sanitizingKinesisSpikes(cached) : cached, from: from, to: to)
         }
 
         let stale = PriceHistory.needsRefresh(normalized: cached, from: from, to: to)
         if !force && !stale {
-            if provider == "kinesis" {  // lint:allow string-literal-compare the recorded provider name, from the investment column
-                let sanitized = PriceProviders.sanitizingKinesisSpikes(cached)
-                let changed = PriceHistory.changedPrices(cached, sanitized)
-                if changed > 0 {
-                    _ = try? await database.run { session in
-                        try storePoints(session, investment.id, sanitized, "kinesis")
-                    }
+            guard isKinesis else { return filter(cached, from: from, to: to) }
+            let sanitized = PriceProviders.sanitizingKinesisSpikes(cached)
+            let changed = PriceHistory.changedPrices(cached, sanitized)
+            if changed > 0 {
+                _ = try? await database.run { session in
+                    try storePoints(session, investment.id, sanitized, "kinesis")
                 }
-                return filter(sanitized, from: from, to: to)
             }
-            return filter(cached, from: from, to: to)
+            return filter(sanitized, from: from, to: to)
         }
+        return try await fetchedPoints(
+            investment, cached, from: from, to: to, now: now, database: database, service: service
+        ).points
+    }
 
-        if provider == "yahoo" {  // lint:allow string-literal-compare the recorded provider name, from the investment column
-            let symbol = PriceProviders.yahooSymbol(investment.settings)
-            guard !symbol.isEmpty else { return [] }
+    /// The provider's closes from `from` to `to`, in the holding's currency, stored and read back;
+    /// `cached`, the stored ones, when the provider has no usable answer. `isAnswered` says which.
+    /// With `replacing` the stored days between the first and the last close that the answer does
+    /// not have go: they were stored from something else.
+    static func fetchedPoints(
+        _ investment: Investment, _ cached: [PricePoint], from: Double?, to: Double?, replacing: Bool = false,
+        now: Double, database: BackendDatabase, service: PricesService
+    ) async throws -> (points: [PricePoint], isAnswered: Bool) {
+        let unanswered = (points: filter(cached, from: from, to: to), isAnswered: false)
+        guard let request = try await historyRequest(investment, from: from, to: to, now: now, database: database)
+        else { return unanswered }
+        let series: Series
+        if let known = service.cached(request.key, now: now)?.series {
+            series = known
+        } else {
+            do {
+                series = try await request.fetch(service)
+            } catch {
+                return unanswered
+            }
+            service.store(request.key, PricesService.Payload(series: series), now: now)
+        }
+        let traded = undoingSplits(series, for: request.units)
+        let converted = try await QuoteCurrency.closes(
+            traded, in: series.unit, for: investment, database: database, service: service)
+        // No rate for any of the closes: the stored series wins over a wrong one.
+        guard converted.isEmpty == traded.isEmpty else { return unanswered }
+
+        let inWindow = filter(converted, from: from, to: to)
+        let answered = filter(traded, from: from, to: to)
+        let isStored = try await database.run { session in
+            try session.transaction {
+                guard try isUnchanged(session, investment) else { return false }
+                if replacing, let first = try answered.first.flatMap({ try PriceHistory.dateOnly($0.timestampMs) }),
+                    let last = try answered.last.flatMap({ try PriceHistory.dateOnly($0.timestampMs) })
+                {
+                    try session.write(
+                        "DELETE FROM asset_price_history WHERE investment_id = ? AND price_date BETWEEN ? AND ?",
+                        [.integer(Int64(investment.id)), .text(first), .text(last)])
+                }
+                try storePoints(session, investment.id, inWindow, investment.providerOrManual)
+                return true
+            }
+        }
+        guard isStored else { return unanswered }
+        let persisted = try await database.run { session in
+            try storedPoints(session, investment.id, from: from, to: to)
+        }
+        // The normalized union when nothing survived persistence.
+        let resolved = !persisted.isEmpty ? persisted : try PriceHistory.normalize(cached + inWindow)
+        return (filter(resolved, from: from, to: to), true)
+    }
+
+    /// What one provider is asked for the closes of an investment.
+    struct HistoryRequest: Sendable {
+        /// The key of the answer in the memory cache.
+        let key: String
+        /// How the bookings count the units, for a provider that adjusts its closes for splits.
+        var units = BookedUnits()
+        let fetch: @Sendable (PricesService) async throws -> Series
+    }
+
+    /// The request for `investment`'s closes; nil for one that is priced by hand or that names
+    /// nothing to ask for.
+    static func historyRequest(
+        _ investment: Investment, from: Double?, to: Double?, now: Double, database: BackendDatabase
+    ) async throws -> HistoryRequest? {
+        guard cacheKey(investment) != nil else { return nil }
+        let settings = investment.settings
+        switch investment.providerOrManual {
+        case "yahoo":  // lint:allow string-literal-compare the recorded provider name, from the investment column
+            let symbol = PriceProviders.yahooSymbol(settings)
+            let units = try await database.run { session in try bookedUnits(session, investment.id) }
             let startDay = Int(((from ?? now - 5 * 365 * PriceHistory.dayMs) / PriceHistory.dayMs).rounded(.down))
-            let endDay = Int(((to ?? now) / PriceHistory.dayMs).rounded(.down))
-            let cacheKey = "yahoo-history:\(symbol):\(startDay):\(endDay)"
-            var points = service.cached(cacheKey, now: now)?.points
-            if points == nil {
-                do {
-                    let payload = try await service.yahoo.chart(
+            // Yahoo adjusts the closes for the splits of all time, but names only those of the days
+            // it is asked for: a holding whose old units may need one asks up to today.
+            let endMs = units.mayPredateSplits ? max(to ?? now, now) : to ?? now
+            let endDay = Int((endMs / PriceHistory.dayMs).rounded(.down))
+            return HistoryRequest(key: "yahoo-history:\(symbol):\(startDay):\(endDay)", units: units) { service in
+                try chartSeries(
+                    try await service.yahoo.chart(
                         symbol: symbol, period1Ms: Double(startDay) * PriceHistory.dayMs,
-                        period2Ms: Double(endDay + 1) * PriceHistory.dayMs, nowMs: now)
-                    points = try chartPoints(payload)
-                    service.store(
-                        cacheKey, PricesService.Payload(price: nil, points: points ?? [], source: "live"),
-                        now: now)
-                } catch {
-                    return filter(cached, from: from, to: to)
-                }
+                        period2Ms: Double(endDay + 1) * PriceHistory.dayMs, nowMs: now))
             }
-            return try await persistAndResolve(
-                investment.id, points ?? [], "yahoo", cached, from: from, to: to, database: database)
-        }
-
-        if provider == "binance" {  // lint:allow string-literal-compare the recorded provider name, from the investment column
-            let symbol = binanceHistorySymbol(investment)
-            guard !symbol.isEmpty else { return [] }
+        case "binance":  // lint:allow string-literal-compare the recorded provider name, from the investment column
+            let pair = binancePair(investment)
             let startMs = from ?? now - 365 * PriceHistory.dayMs
             let endMs = to ?? now
-            let cacheKey = "binance-history:\(symbol):\(Int((startMs / PriceHistory.dayMs).rounded(.down))):\(Int((endMs / PriceHistory.dayMs).rounded(.down)))"
-            var points = service.cached(cacheKey, now: now)?.points
-            if points == nil {
-                do {
-                    let klines = try await binanceKlines(symbol, start: startMs, end: endMs, service: service)
-                    var bare: [PricePoint] = []
-                    for kline in klines {
-                        let timestamp = kline.first?.wireNumber ?? .nan
-                        let price = kline.count > 4 ? PriceHistory.number(kline[4]) : nil
-                        if timestamp.isFinite, PriceHistory.isValid(price), let price {
-                            bare.append(PricePoint(timestampMs: timestamp, price: price))
-                        }
+            let days = [startMs, endMs].map { String(Int(($0 / PriceHistory.dayMs).rounded(.down))) }
+            return HistoryRequest(key: "binance-history:\(pair):\(days.joined(separator: ":"))") { service in
+                let klines = try await binanceKlines(pair, start: startMs, end: endMs, service: service)
+                var points: [PricePoint] = []
+                for kline in klines {
+                    let timestamp = kline.first?.wireNumber ?? .nan
+                    let price = kline.count > 4 ? PriceHistory.number(kline[4]) : nil
+                    if timestamp.isFinite, PriceHistory.isValid(price), let price {
+                        points.append(PricePoint(timestampMs: timestamp, price: price))
                     }
-                    points = try PriceHistory.normalize(bare)
-                    service.store(
-                        cacheKey, PricesService.Payload(price: nil, points: points ?? [], source: "live"),
-                        now: now)
-                } catch {
-                    return filter(cached, from: from, to: to)
                 }
+                return Series(
+                    points: try PriceHistory.normalize(points), unit: PriceProviders.binanceQuoteCurrency(pair))
             }
-            return try await persistAndResolve(
-                investment.id, points ?? [], "binance", cached, from: from, to: to, database: database)
-        }
-
-        if provider == "kinesis" {  // lint:allow string-literal-compare the recorded provider name, from the investment column
+        case "kinesis":  // lint:allow string-literal-compare the recorded provider name, from the investment column
             let config = PriceProviders.kinesis(
-                investment.settings,
-                defaultTimeframe: kinesisDefaultTimeframe, defaultFromDate: kinesisDefaultFromDate)
-            guard !config.symbol.isEmpty else { return filter(cached, from: from, to: to) }
-            let cacheKey = "kinesis-history:\(config.symbol):\(SQLArguments.wireText(config.timeframe))"
-            var points = service.cached(cacheKey, now: now)?.points
-            if points == nil {
-                guard let url = URL(
-                    string: "\(kinesisBase)?symbolIds=\(requestEncoded(config.symbol))&timeFrame=\(SQLArguments.wireText(config.timeframe))&fromDate=\(config.fromDate)"),
-                    let response = try? await service.fetcher.get(url, timeout: timeouts.kinesis),
-                    response.ok,
-                    let payload = WireValue.parse(response.body)
-                else { return filter(cached, from: from, to: to) }
-                points = PriceProviders.kinesisTrendline(payload.objectValue?[config.symbol])
-                service.store(
-                    cacheKey, PricesService.Payload(price: nil, points: points ?? [], source: "live"),
-                    now: now)
+                settings, defaultTimeframe: kinesisDefaultTimeframe, defaultFromDate: kinesisDefaultFromDate)
+            let timeframe = SQLArguments.wireText(config.timeframe)
+            return HistoryRequest(key: "kinesis-history:\(config.symbol):\(timeframe)") { service in
+                let response = try await service.fetcher.fetched(
+                    "\(kinesisBase)?symbolIds=\(requestEncoded(config.symbol))&timeFrame=\(timeframe)&fromDate=\(config.fromDate)",
+                    timeout: timeouts.kinesis)
+                return Series(
+                    points: PriceProviders.kinesisTrendline(try payload(response).objectValue?[config.symbol]),
+                    unit: PriceProviders.kinesisUnit(config.symbol))
             }
-            return try await convertKinesisHistory(
-                points ?? [], investment, cached, from: from, to: to, needsUsdToEur: config.needsUsdToEur,
-                database: database)
-        }
-
-        if provider != "custom" {
-            return filter(cached, from: from, to: to)
-        }
-
-        // The custom strategy: the guarded history fetch, its cache and its persistence.
-        let config = PriceProviders.customHistory(investment.settings)
-        guard !config.historyURL.isEmpty else { return [] }
-        let cacheKey = "custom-history:\(investment.id):\(config.historyURL):\(config.historyPath):\(config.timestampPath):\(config.pricePath)"
-        var points = service.cached(cacheKey, now: now)?.points
-        if points == nil {
-            do {
+        default:  // lint:allow switch-default `cacheKey` left only the custom address
+            // The custom strategy: the guarded history fetch, its cache and its persistence.
+            let config = PriceProviders.customHistory(settings)
+            return HistoryRequest(key: "custom-history:\(customHistoryKey(investment))") { service in
                 let data = try await fetchJSON(config.historyURL, service: service)
-                points = try PriceHistory.normalize(PriceProviders.customPoints(data, config))
-                service.store(
-                    cacheKey, PricesService.Payload(price: nil, points: points ?? [], source: "live"),
-                    now: now)
-            } catch {
-                return filter(cached, from: from, to: to)
+                return Series(points: try PriceHistory.normalize(PriceProviders.customPoints(data, config)))
             }
         }
-        return try await persistAndResolve(
-            investment.id, points ?? [], "custom", cached, from: from, to: to, database: database)
     }
 
     /// `filterPointsByRange(points, { fromMs, toMs })`.
@@ -745,29 +859,119 @@ enum PricesArea {
         PriceHistory.filter(points, from: from.map(WireValue.number), to: to.map(WireValue.number))
     }
 
-    /// The Binance symbol of a historical window (`(provider_id || "").trim().toUpperCase()`,
-    /// the stable-quote suffix deciding the pair).
-    static func binanceHistorySymbol(_ investment: Investment) -> String {
-        let symbol = UnicodeCase.uppercased(TextWhitespace.trim(investment.providerID ?? ""))
-        let suffixes = ["EUR", "USDT", "USDC", "BUSD", "BTC", "ETH"]
-        if suffixes.contains(where: { symbol.hasSuffix($0) }) { return symbol }
-        return symbol.isEmpty ? "" : "\(symbol)USDT"
+    /// The Binance pair an investment's symbol names; empty when it has none that is priced in money.
+    static func binancePair(_ investment: Investment) -> String {
+        PriceProviders.binancePair(investment.providerID)
     }
 
     /// `normalizeHistoryPoints` of a `chart()` answer's bars (`fetchHistoricalPrices`' Yahoo
-    /// branch): one point per bar that survives validation.
-    static func chartPoints(_ payload: WireValue) throws -> [PricePoint] {
-        guard case .array(let bars)? = payload.objectValue?["quotes"] else { return [] }
+    /// branch): one point per bar that survives validation, on the exchange's own calendar day. A
+    /// bar carries the time the exchange opened, which in Sydney is still the day before in UTC.
+    static func chartSeries(_ payload: WireValue) throws -> Series {
+        let fields = payload.objectValue
+        let meta = fields?["meta"]?.objectValue
+        let zone = meta?["exchangeTimezoneName"]?.stringValue.flatMap(TimeZone.init(identifier:))
+        let offset = PriceHistory.number(meta?["gmtoffset"]) ?? 0
+        func local(_ timestampMs: Double) -> Double {
+            let seconds = zone.map { Double($0.secondsFromGMT(for: Date(timeIntervalSince1970: timestampMs / 1000))) }
+            return timestampMs + (seconds ?? offset) * 1000
+        }
+
         var points: [PricePoint] = []
-        for bar in bars {
-            guard let fields = bar.objectValue else { continue }
-            let timestamp = fields["date"]?.wireNumber ?? .nan
-            let price = PriceHistory.number(fields["close"])
+        for bar in fields?["quotes"]?.arrayValue ?? [] {
+            guard let bar = bar.objectValue else { continue }
+            let timestamp = bar["date"]?.wireNumber ?? .nan
+            let price = PriceHistory.number(bar["close"])
             if timestamp.isFinite, PriceHistory.isValid(price), let price {
-                points.append(PricePoint(timestampMs: timestamp, price: price))
+                points.append(PricePoint(timestampMs: local(timestamp), price: price))
             }
         }
-        return try PriceHistory.normalize(points)
+        var splits: [Split] = []
+        for split in fields?["splits"]?.arrayValue ?? [] {
+            guard let split = split.objectValue, let date = PriceHistory.number(split["date"]),
+                let new = PriceHistory.number(split["numerator"]), let old = PriceHistory.number(split["denominator"]),
+                new > 0, old > 0, let day = try PriceHistory.dateOnly(local(date))
+            else { continue }
+            splits.append(Split(day: day, ratio: new / old))
+        }
+        return Series(points: try PriceHistory.normalize(points), unit: PriceProviders.yahooUnit(payload), splits: splits)
+    }
+
+    // MARK: - Splits
+
+    /// A stock split as the provider reports it: `ratio` new units for one old unit.
+    struct Split: Equatable, Sendable {
+        let day: String
+        let ratio: Double
+    }
+
+    /// What the bookings say about the units of an investment before a split.
+    struct BookedUnits: Equatable, Sendable {
+        /// The days a split is booked on.
+        var splits: [String] = []
+        /// The periods in which units were held.
+        var windows: [QuoteBackfill.HoldingWindow] = []
+
+        /// Whether some of the units can be those of before a split.
+        var mayPredateSplits: Bool { !splits.isEmpty || windows.contains { $0.toDate != nil } }
+
+        /// The first day the units are counted in are those of after `split`; nil when every booking
+        /// already counts in them. A booked split says that the units before it are the old ones.
+        /// Brokers book it some days around the day the exchange applied it. A position that was sold
+        /// before the split never had one to book, and its units are the old ones too. Units held
+        /// through a split that is not booked were restated by the broker: they are today's.
+        func firstDay(after split: Split) -> String? {
+            func distance(_ day: String) -> Double { abs(PriceHistory.noon(day) - PriceHistory.noon(split.day)) }
+            if let day = splits.min(by: { distance($0) < distance($1) }), distance(day) <= 30 * PriceHistory.dayMs {
+                return day
+            }
+            let isHeld = windows.contains { window in
+                window.fromDate <= split.day && window.toDate.map { $0 >= split.day } ?? true
+            }
+            return isHeld || windows.isEmpty ? nil : split.day
+        }
+    }
+
+    static func bookedUnits(_ session: BackendSession, _ id: Int) throws -> BookedUnits {  // lint:allow raw-id as above
+        let transactions = try session.rows(
+            """
+            SELECT id, type, date, COALESCE(units, '0') AS units FROM portfolio_transactions \
+            WHERE investment_id = ? AND type IN ('buy', 'gift', 'sell', 'split') ORDER BY date, id
+            """,
+            [.integer(Int64(id))]
+        ).map { row in
+            QuoteBackfill.HoldingTx(
+                id: try row.integerId("id"), type: try row.text("type"), date: String(try row.text("date").prefix(10)),
+                units: NumberText.fromString(try row.text("units")))
+        }
+        return BookedUnits(
+            splits: transactions.filter { $0.type == "split" }.map(\.date),  // lint:allow string-literal-compare the stored portfolio_txn_type value
+            windows: QuoteBackfill.holdingWindows(transactions))
+    }
+
+    /// The closes per unit as the user's bookings count units that day (bug sweep A09-13). Yahoo
+    /// states every close in today's units, so the closes of the days with the old units are
+    /// multiplied back by the split's ratio.
+    static func undoingSplits(_ series: Series, for units: BookedUnits) -> [PricePoint] {
+        var points = series.points
+        for split in series.splits {
+            guard let day = units.firstDay(after: split), !isTraded(series.points, around: split) else { continue }
+            let start = PriceHistory.noon(day) - 12 * 3_600_000
+            for index in points.indices where points[index].timestampMs < start { points[index].price *= split.ratio }
+        }
+        return points
+    }
+
+    /// Whether the closes still jump by the ratio on the day of a split: the provider names the split,
+    /// but has not restated the closes before it yet. A small ratio cannot be told from a day's move
+    /// and counts as restated.
+    private static func isTraded(_ points: [PricePoint], around split: Split) -> Bool {
+        let start = PriceHistory.noon(split.day) - 12 * 3_600_000
+        guard split.ratio >= 1.5 || split.ratio <= 1 / 1.5, let before = points.last(where: { $0.timestampMs < start }),
+            let after = points.first(where: { $0.timestampMs >= start })
+        else { return false }
+        let jump = log(before.price / after.price)
+        return abs(jump - log(split.ratio)) < abs(jump)
     }
 
     /// `_fetchBinanceKlines`: the daily-candle walk over the window, paginating past the
@@ -802,48 +1006,6 @@ enum PricesArea {
         return collected
     }
 
-    /// The remapped Kinesis series' per-point USD conversion (`convertRowsToEur` with
-    /// `useHistoricalRatesByDate`): without the stored latest USD and target rates the stored
-    /// history wins, a point with no rate at its day is dropped, and both sides fall back to
-    /// the latest stored rate when the day has no historical row.
-    static func convertKinesisHistory(
-        _ points: [PricePoint], _ investment: Investment, _ cached: [PricePoint],
-        from: Double?, to: Double?, needsUsdToEur: Bool, database: BackendDatabase
-    ) async throws -> [PricePoint] {
-        let currency = AccountsArea.storedCurrencyCode(investment.currency)
-        guard needsUsdToEur, currency != "USD", !points.isEmpty else {
-            return try await persistAndResolve(
-                investment.id, points, "kinesis", cached, from: from, to: to, database: database)
-        }
-        let latest: [String: PrecisionDecimal]
-        let index: [String: [(day: String, rate: Double)]]
-        do {
-            latest = try await database.run { session in
-                try AccountsArea.latestRatesToEur(session)
-            }
-            guard latestConvert(1, "USD", currency, latest) != nil else {
-                // The stored series wins over persisting USD prices 1:1.
-                return filter(cached, from: from, to: to)
-            }
-            index = try await database.run { session in
-                try historicalRateIndex(session, currencies: ["USD", currency])
-            }
-        } catch {
-            return filter(cached, from: from, to: to)
-        }
-        var converted: [PricePoint] = []
-        for point in points {
-            let day = try PriceHistory.dateOnly(point.timestampMs)
-            let fromRate = day.flatMap { findRate(index, "USD", $0) } ?? latest["USD"]?.toNumber
-            let toRate = day.flatMap { findRate(index, currency, $0) } ?? latest[currency]?.toNumber
-            guard let fromRate, let toRate, fromRate != 0, toRate != 0 else { continue }
-            converted.append(
-                PricePoint(timestampMs: point.timestampMs, price: point.price * fromRate / toRate))
-        }
-        return try await persistAndResolve(
-            investment.id, converted, "kinesis", cached, from: from, to: to, database: database)
-    }
-
     /// `buildHistoricalRateIndex` + `findRateOnOrBeforeInIndex`: the stored rates, per currency in
     /// day order, searched for the rate on or before a day. One screen asks for the same
     /// currencies many times, so the session keeps what it read until a rate changes.
@@ -870,23 +1032,6 @@ enum PricesArea {
             if entries[mid].day < day { lo = mid + 1 } else { hi = mid - 1 }
         }
         return hi >= 0 ? entries[hi].rate : nil
-    }
-
-    /// `_persistAndResolve`: persist the in-window points with the source, then answer the
-    /// persisted series, or the normalized union when nothing survived persistence.
-    static func persistAndResolve(
-        _ id: Int, _ points: [PricePoint], _ source: String, _ cached: [PricePoint],
-        from: Double?, to: Double?, database: BackendDatabase
-    ) async throws -> [PricePoint] {  // lint:allow raw-id investment ids, as above
-        let inWindow = filter(points, from: from, to: to)
-        try await database.run { session in
-            try storePoints(session, id, inWindow, source)
-        }
-        let persisted = try await database.run { session in
-            try storedPoints(session, id, from: from, to: to)
-        }
-        let resolved = !persisted.isEmpty ? persisted : try PriceHistory.normalize(cached + inWindow)
-        return filter(resolved, from: from, to: to)
     }
 
     // MARK: - asset_price_history persistence (`priceCache.ts`)

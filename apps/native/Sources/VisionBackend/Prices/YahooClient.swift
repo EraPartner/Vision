@@ -123,7 +123,16 @@ struct YahooClient: Sendable {
             }
             quotes.append(.object(bar))
         }
-        return .object(WireObject([("meta", chart["meta"] ?? .null), ("quotes", .array(quotes))]))
+        var answer = WireObject([("meta", chart["meta"] ?? .null), ("quotes", .array(quotes))])
+        // `events.splits`, an object by timestamp: the splits the closes are adjusted for.
+        if let splits = chart["events"]?.objectValue?["splits"]?.objectValue {
+            answer["splits"] = .array(splits.entries.map { _, value in
+                guard var split = value.objectValue, let date = split["date"] else { return value }
+                split["date"] = .number(date.wireNumber * 1000)
+                return .object(split)
+            })
+        }
+        return .object(answer)
     }
 
     // MARK: - quote()

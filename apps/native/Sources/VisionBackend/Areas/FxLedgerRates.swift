@@ -48,12 +48,15 @@ extension FxBackfill {
     /// corrects a stored day that differs. The 90-day feed is read every time; the full history
     /// only for a currency whose series does not reach from its first ledger day into that feed.
     /// With `onlyNew` nothing is read while every series starts early enough (after an import).
+    /// `quoted` are currencies a price provider quotes in, each from the first day of the prices: a
+    /// euro holding of a dollar share needs them although no booking is in dollars. Their series is
+    /// kept up to date from then on, as every stored one is.
     /// Answers how many rates were added or corrected; 0 offline, and the next run tries again.
     @discardableResult
     static func completeLedgerRates(
-        state: FxHistoricalCache, deps: Deps, onlyNew: Bool = false
+        state: FxHistoricalCache, deps: Deps, onlyNew: Bool = false, quoted: [(code: String, from: String)] = []
     ) async throws -> Int {
-        let (currencies, marks) = try await deps.database.run { session in
+        let (ledger, marks) = try await deps.database.run { session in
             (
                 try ledgerCurrencies(session),
                 try WarmupAdapters.storedSetting(session, ledgerSeriesKey)?.objectValue ?? WireObject()
@@ -64,6 +67,17 @@ extension FxBackfill {
                 let through = stored["through"]?.stringValue
             else { return nil }
             return (from, through)
+        }
+        var currencies = ledger
+        for extra in quoted {
+            if let place = currencies.firstIndex(where: { $0.code == extra.code }) {
+                currencies[place].from = min(currencies[place].from, extra.from)
+            } else {
+                currencies.append(extra)
+            }
+        }
+        for (code, _) in marks.entries where !currencies.contains(where: { $0.code == code }) {
+            if let stored = mark(code) { currencies.append((code: code, from: stored.from)) }
         }
         if onlyNew, currencies.allSatisfy({ currency in mark(currency.code).map { $0.from <= currency.from } ?? false }) {
             return 0

@@ -1457,7 +1457,8 @@ enum ImportUploadsArea {
             general: UnicodeCase.uppercased(TextWhitespace.trim(text)), detail: "")
     }
 
-    /// `resolveCategories` (`selectCategories` + the upsert): the alias-merging select, the
+    /// `resolveCategories` (`selectCategories` + the upsert): the alias-merging select (also by
+    /// the place in the tree, `CategoriesArea.treeMatch`), the
     /// `ON CONFLICT DO NOTHING` insert and the raced re-select.
     static func resolveCategories(
         _ session: BackendSession, _ pairs: [CategoryPair]
@@ -1471,23 +1472,27 @@ enum ImportUploadsArea {
                      SELECT p.value ->> 0 AS general, p.value ->> 1 AS detail
                        FROM json_each(?) AS p
                    )
-                   SELECT COALESCE(c.id, a.target_category_id) AS id,
+                   SELECT COALESCE(c.id, a.target_category_id,
+                                   \(CategoriesArea.treeMatch(general: "want.general", detail: "want.detail"))) AS id,
                           want.general, want.detail
                      FROM want
                      LEFT JOIN categories c
                        ON c.general = want.general AND c.detail = want.detail
                      LEFT JOIN category_merge_aliases a
                        ON a.general = want.general AND a.detail = want.detail
-                    WHERE c.id IS NOT NULL OR a.target_category_id IS NOT NULL
                 """,
                 [.text(json)])
         }
         let pairsJSON = { (list: [CategoryPair]) in
             WireValue.array(list.map { WireValue.array([.string($0.general), .string($0.detail)]) }).jsonText
         }
-        for row in try select(pairsJSON(pairs)) {
-            resolved[categoryKey(try row.text("general"), try row.text("detail"))] = (try row.int64("id"), false)
+        func keepFound(_ pairs: [CategoryPair]) throws {
+            for row in try select(pairsJSON(pairs)) {
+                guard let id = try row.optionalInt64("id") else { continue }
+                resolved[categoryKey(try row.text("general"), try row.text("detail"))] = (id, false)
+            }
         }
+        try keepFound(pairs)
         let missing = pairs.filter { resolved[categoryKey($0.general, $0.detail)] == nil }
         if missing.isEmpty { return resolved }
         let inserted = try session.rows(
@@ -1505,11 +1510,7 @@ enum ImportUploadsArea {
             resolved[categoryKey(try row.text("general"), try row.text("detail"))] = (try row.int64("id"), true)
         }
         let raced = missing.filter { resolved[categoryKey($0.general, $0.detail)] == nil }
-        if !raced.isEmpty {
-            for row in try select(pairsJSON(raced)) {
-                resolved[categoryKey(try row.text("general"), try row.text("detail"))] = (try row.int64("id"), false)
-            }
-        }
+        if !raced.isEmpty { try keepFound(raced) }
         return resolved
     }
 

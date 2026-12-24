@@ -25,6 +25,11 @@ enum PortfolioProjection {
         let symbol: String?
         let assetClass: String?
         let currentValue: Double
+        /// The holding's ticker at the price source, where it is not `symbol`.
+        var ticker: String? = nil
+
+        /// What the research providers are asked for.
+        var researchSymbol: String? { ticker ?? symbol }
     }
 
     struct Summary: Equatable, Sendable {
@@ -151,7 +156,7 @@ enum PortfolioProjection {
         guard let symbol = holding.symbol, !symbol.isEmpty,
             forwardEligible.contains(UnicodeCase.lowercased(holding.assetClass ?? ""))
         else { return nil }
-        let data = providers(symbol)
+        let data = providers(holding.researchSymbol ?? symbol)
         let price = number(data.quote, "price")
         let target = number(data.analyst, "targetMean")
         guard price > 0, target > 0 else { return nil }

@@ -2,8 +2,8 @@
 title: Currency Conversion
 type: integration
 status: active
-date: 2026-12-23
-updated: 2026-12-23
+date: 2026-12-24
+updated: 2026-12-24
 tags: [integration, currency, exchange-rates, phase-0, phase-1, phase-3-1, offline-resilience, network-reachability, startup-optimization, historical-rates, ecb-full-history, purchase-date-rates, fx-attribution, adr-074]
 description: Multi-currency support with automatic conversion to target currencies using ECB and supplementary exchange rates, including date-aware historical conversion and batch grouped conversion (Phase 3.1+). Startup FX warmup is skipped when offline (2026-05-03). 2026-06-11 (ADR-074): ECB full-history tier (daily since 1999), on-or-before weekend convention, one-time repair of fabricated old rates, and bulk-stamp of fx_rate_to_eur on non-EUR portfolio transactions.
 related_code: ["apps/node-backend/src/services/currency/rateFetcher.ts", "apps/node-backend/src/services/currency/currencyConversionService.ts", "apps/node-backend/src/lib/unconvertedTally.ts", "apps/node-backend/src/services/currency/latestRateConversion.ts", "apps/node-backend/src/repositories/infoRepositoryHelpers.ts", "apps/node-backend/src/lib/network.ts"]
@@ -425,6 +425,8 @@ converted at the current rate.
   each currency covers.
 - A bank import whose rows lie before the stored range fetches the missing rates in the same run,
   before the summaries refresh. A broker import does not: its rates come with the next start.
+- The price history of a holding fetches the rates of the currency its provider quotes in, when they
+  are not stored yet. From then on that currency is kept up to date like the others.
 - Today's rate stays what the latest refresh stored.
 
 Offline, or with exchange rates turned off in Settings, nothing is fetched and the next start tries
