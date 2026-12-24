@@ -1080,7 +1080,7 @@ outflows across 2025/2026 and the inactive/income/out-of-year skips) and the pla
 precedence overlaps, the tokenizer's punctuation and diacritics) hold the replay.
 
 The insights digest stack (`getInsightsDigest`, `getInsightsCount`, `dismissInsight`, P21)
-runs in-process (`Areas/Insights.swift` plus `Forecast/CashflowForecast.swift`): the digest
+runs in-process (`Areas/Insights.swift` plus `Forecast/CashflowForecastRoutes.swift`): the digest
 answers the subscription-creep findings (the recurring-pattern detector reused through
 `InfoArea.detectRecurringPatterns`, filtered by the dismissal records and capped to five
 per list by confidence), the category outliers (the day-1..N like-for-like window over six

@@ -524,8 +524,7 @@ enum InsightsArea {
     /// page shows the finding and the baseline is a day old (`isShown`, see `digest`), or when
     /// the month has none yet.
     static func cashForecastInsight(_ session: BackendSession, isShown: Bool = true) throws -> WireObject? {
-        let includeTransfers = try settingIncludeTransfers(session)
-        let payload = try CashflowForecast.compute(session, includeTransfers: includeTransfers)
+        let payload = try CashflowForecast.computeMonth(session, options: .init()).payload
         guard let initial = buildCashForecastInsight(payload, previousMonthEndNetCashflow: nil) else { return nil }
         let month = initial["month"]?.stringValue ?? ""
         let currency = initial["currency"]?.stringValue ?? ""
