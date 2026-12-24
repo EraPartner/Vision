@@ -59,8 +59,8 @@ routine updates.
 gitleaks and dependency review run in `ci.yml`. `.github/workflows/codeql.yml` scans the workflows
 and is gated by the branch ruleset's `code_scanning` rule.
 `.github/workflows/codeql-swift.yml` scans the Swift app every Monday at 03:00 UTC and when started by
-hand. It needs a traced macOS build, so it does not run on pull requests, and its alerts appear on the
-Security tab.
+hand. The traced macOS build makes it take about 80 minutes, so it does not run on pull requests. Its
+alerts appear on the Security tab.
 
 ## Release workflow
 
