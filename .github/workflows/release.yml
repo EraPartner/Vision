@@ -135,7 +135,7 @@ jobs:
     name: Build the app
     needs: [verify]
     runs-on: macos-26
-    timeout-minutes: 60
+    timeout-minutes: 90
     permissions:
       contents: read
       id-token: write # keyless build attestations are created in the build job

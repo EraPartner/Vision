@@ -61,7 +61,7 @@ body:
     attributes:
       label: Version / commit
       description: App version from Settings > About, or `git rev-parse --short HEAD`.
-      placeholder: "2.1.0 / da7f14e"
+      placeholder: "2.1.0 / 911ae69"
     validations:
       required: true
   - type: textarea

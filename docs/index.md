@@ -219,7 +219,7 @@ LIMIT 10
 ### 2026-12-23 — The JavaScript and TypeScript code is archived (ADR-287)
 
 The Electron app, React frontend, Express backend and Bun tooling left the working tree, CI and the
-release workflow. They stay in Git history at `da7f14e`. See
+release workflow. They stay in Git history at `911ae69`. See
 [[docs/adr/287-archive-the-javascript-code|ADR-287]] for what existed only there and how to bring it
 back.
 
