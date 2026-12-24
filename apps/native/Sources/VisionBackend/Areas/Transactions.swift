@@ -914,13 +914,10 @@ enum TransactionsArea {
         }
 
         // The auto-clear of a matching planned payment; a failure never fails the create.
-        let autoLinked: Int?
-        do {
-            autoLinked = try PlannedArea.autoLink(
+        let autoLinked: Int? = DiagnosticLog.shared.attempt("planned auto-link") {
+            try PlannedArea.autoLink(
                 session, transaction: created, fields: data, txDate: txDate, accountId: account)
-        } catch {
-            autoLinked = nil
-        }
+        } ?? nil
         let row = try TransactionsArea.getById(session, created)
         var fields = row?.json ?? .null
         if case .object(var object) = fields {

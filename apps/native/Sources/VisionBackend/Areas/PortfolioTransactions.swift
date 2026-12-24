@@ -1632,7 +1632,7 @@ extension PortfolioTransactionsArea {
             let events = try retagEvents(session, investmentIds)
             let rates = try historicalRates(session)
             try assertRetagPreservesPartitionUnits(events, Set(ids), request.toAccountId)
-            let method = costBasisMethod(session)
+            let method = try PortfolioSummaryService.costBasisMethod(session)
             try assertRetagPreservesPortfolioEconomics(
                 events, Set(ids), request.toAccountId, method, session.today(), rates)
 
@@ -1743,15 +1743,6 @@ extension PortfolioTransactionsArea {
                 currency: try row.text("currency_code"), date: try row.text("rate_date"),
                 rate: PortfolioCore.decimalNumber(.text(try row.text("rate_to_eur"))))
         }
-    }
-
-    /// `resolveCostBasisMethod`: the stored setting, or weighted average.
-    static func costBasisMethod(_ session: BackendSession) -> String {
-        guard let row = try? session.row("SELECT value FROM user_settings WHERE key = 'cost_basis_method'"),
-            let raw = try? row.text("value"), case .string(let value) = WireValue.parse(raw),
-            PortfolioCore.isCostBasisMethod(value)
-        else { return "weighted_avg" }
-        return value
     }
 
     /// Whether a history row is one of the selected transactions.

@@ -270,7 +270,8 @@ enum ImportCommitArea {
         // per-pair failures are skipped, never failing the import.
         if !insertedRows.isEmpty {
             // Optional work after durable rows: a failure leaves no links, never a failed import.
-            result.autoLinked = (try? autoLink(session, insertedRows)) ?? 0
+            result.autoLinked =
+                DiagnosticLog.shared.attempt("import auto-link") { try autoLink(session, insertedRows) } ?? 0
         }
         return result
     }
@@ -621,17 +622,7 @@ enum ImportCommitArea {
     /// recipient cluster, upper-cased currency, amount sign and day, the mutually
     /// unambiguous pairs, and `executePlanned` with the expected occurrence.
     static func autoLink(_ session: BackendSession, _ inserted: [InsertedRow]) throws -> Int {
-        // `isAutoClearEnabled`: default ON, and a read that fails reads as ON.
-        let autoClear: Bool
-        if let stored = try? session.row("SELECT value FROM user_settings WHERE key = 'app_settings'"),
-            let text = try? stored.optionalText("value"), let value = WireValue.parse(text),
-            case .object(let settings) = value, let flag = settings["autoClearPlannedOnMatch"]
-        {
-            autoClear = flag != .bool(false)
-        } else {
-            autoClear = true
-        }
-        guard autoClear else { return 0 }
+        guard try PlannedArea.isAutoClearEnabled(session) else { return 0 }
         let active = try PlannedArea.activeUnexecuted(session)
         guard !active.isEmpty else { return 0 }
         let txs = inserted.filter { $0.recipient != nil }
@@ -641,11 +632,11 @@ enum ImportCommitArea {
         for tx in txs {
             guard let recipient = tx.recipient else { continue }
             if clusterByRecipient[recipient.rawValue] == nil {
-                let root = try? session.row(
+                let root = try session.row(
                     "SELECT COALESCE(primary_recipient_id, id) AS cluster_root FROM recipients WHERE id = ?",
                     [.integer(Int64(recipient.rawValue))])
                 clusterByRecipient[recipient.rawValue] =
-                    (try? root?.optionalInt64("cluster_root").map { Int($0) }) ?? recipient.rawValue
+                    try root?.optionalInt64("cluster_root").map { Int($0) } ?? recipient.rawValue
             }
         }
 

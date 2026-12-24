@@ -158,10 +158,11 @@ enum PortfolioSummaryService {
             """)
     }
 
-    /// `resolveCostBasisMethod`: the stored setting, `weighted_avg` when missing or malformed.
-    static func costBasisMethod(_ session: BackendSession) -> String {
-        guard let stored = try? SettingsArea.get(session, key: "cost_basis_method"),
-            case .string(let value) = stored,
+    /// `resolveCostBasisMethod`: the stored setting, `weighted_avg` when missing or malformed. A
+    /// failed read throws: every gain on the page depends on the method.
+    static func costBasisMethod(_ session: BackendSession) throws -> String {
+        guard let row = try session.row("SELECT value FROM user_settings WHERE key = 'cost_basis_method'"),
+            case .string(let value)? = WireValue.parse(try row.text("value")),
             PortfolioCore.isCostBasisMethod(value)
         else { return "weighted_avg" }
         return value
@@ -265,7 +266,7 @@ enum PortfolioSummaryService {
         let index = try PricesArea.historicalRateIndex(session, currencies: currencies + [targetCurrency])
         annotate(&rows, investmentCurrency: investmentCurrency, target: targetCurrency, index: index, multipliers: multipliers)
 
-        let method = costBasisMethod(session)
+        let method = try costBasisMethod(session)
         let today = session.today()
         var byId: [Int: [PortfolioCore.Txn]] = [:]  // lint:allow raw-id investment ids
         for row in rows {

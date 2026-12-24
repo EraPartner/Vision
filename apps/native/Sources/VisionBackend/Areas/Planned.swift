@@ -2139,6 +2139,15 @@ enum PlannedArea {
         return CalendarDays.carriedDayNumber(year: year, monthIndex: month - 1, day: day)
     }
 
+    /// `isAutoClearEnabled`: on unless the setting turned it off. A failed read throws: the
+    /// callers then link nothing, instead of paying a plan of someone who turned this off.
+    static func isAutoClearEnabled(_ session: BackendSession) throws -> Bool {
+        guard let stored = try session.row("SELECT value FROM user_settings WHERE key = 'app_settings'"),
+            let text = try stored.optionalText("value"), case .object(let settings)? = WireValue.parse(text)
+        else { return true }
+        return settings["autoClearPlannedOnMatch"] != .bool(false)
+    }
+
     /// `autoLinkTransactions` for one freshly-created transaction: the auto-clear setting,
     /// the ±5-day buckets, the mutually-unambiguous pair, `executePlanned` with the expected
     /// occurrence. A failure never fails the create. Returns the linked planned id.
@@ -2147,29 +2156,17 @@ enum PlannedArea {
         // lint:allow raw-id the TypeScript helper carries the account row id as a plain number
         txDate: String, accountId: Int
     ) throws -> Int? {
-        // `isAutoClearEnabled`: default ON, and a read that fails reads as ON.
-        let autoClear: Bool
-        if let stored = try? session.row("SELECT value FROM user_settings WHERE key = 'app_settings'"),
-            let text = try? stored.optionalText("value"),
-            let value = WireValue.parse(text), case .object(let settings) = value,
-            let flag = settings["autoClearPlannedOnMatch"]
-        {
-            autoClear = flag != .bool(false)
-        } else {
-            autoClear = true
-        }
-        guard autoClear else { return nil }
+        guard try isAutoClearEnabled(session) else { return nil }
 
         // The stored row, as `autoLinkTransactions` reads it: the currency the insert
         // defaulted and the amount the ledger rounded, not the request's raw fields.
-        guard let recipientRow = try? session.row(
+        guard let recipientRow = try session.row(
             "SELECT recipient_id, amount, currency FROM transactions WHERE id = ?",
             [.integer(Int64(transaction.rawValue))]),
-            let recipient = try? recipientRow.optionalInt64("recipient_id")
+            let recipient = try recipientRow.optionalInt64("recipient_id")
         else { return nil }
-        let storedAmount: WireValue = (try? recipientRow.optionalText("amount")).map(WireValue.string) ?? .null
-        let storedCurrency: WireValue =
-            (try? recipientRow.optionalText("currency")).map(WireValue.string) ?? .null
+        let storedAmount = try recipientRow.optionalText("amount").map(WireValue.string) ?? .null
+        let storedCurrency = try recipientRow.optionalText("currency").map(WireValue.string) ?? .null
         let txAccount = AccountID(rawValue: accountId)
         // A plan assigned to an account is cleared only by that account's transactions
         // (Astra audit-102 #13); a plan with no account matches any.
