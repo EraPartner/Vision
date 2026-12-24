@@ -7,8 +7,7 @@ actor FakeAdminService: AdminService {
     var stats: [Result<OpenAPI.DbStats, APIError>]
     var health: [Result<[OpenAPI.ProviderHealth], APIError>]
     var probes: [String: Result<OpenAPI.ProbeResult, APIError>]
-    var metrics: [Result<[OpenAPI.RouteMetric], APIError>]
-    var manifest: [Result<[OpenAPI.EndpointEntry], APIError>]
+    var operations: [Result<[OperationMetric], APIError>]
     private(set) var healthCalls = 0
     private(set) var statsCalls = 0
     private(set) var probeCalls: [String] = []
@@ -23,16 +22,14 @@ actor FakeAdminService: AdminService {
         stats: [Result<OpenAPI.DbStats, APIError>] = [.success(AdminFixture.stats)],
         health: [Result<[OpenAPI.ProviderHealth], APIError>] = [.success(AdminFixture.providers)],
         probes: [String: Result<OpenAPI.ProbeResult, APIError>] = [:],
-        metrics: [Result<[OpenAPI.RouteMetric], APIError>] = [.success(AdminFixture.metrics)],
-        manifest: [Result<[OpenAPI.EndpointEntry], APIError>] = [.success(AdminFixture.manifest)],
+        operations: [Result<[OperationMetric], APIError>] = [.success(AdminFixture.operations)],
         holdProbes: Bool = false,
         holdHealth: Bool = false
     ) {
         self.stats = stats
         self.health = health
         self.probes = probes
-        self.metrics = metrics
-        self.manifest = manifest
+        self.operations = operations
         self.holdProbes = holdProbes
         self.holdHealth = holdHealth
     }
@@ -45,6 +42,11 @@ actor FakeAdminService: AdminService {
     func databaseStats() async throws -> OpenAPI.DbStats {
         statsCalls += 1
         return try Self.next(&stats)
+    }
+
+    func databaseSummary() async throws -> AdminDatabaseSummary {
+        let stats = try await databaseStats()
+        return AdminDatabaseSummary(size: stats.dbSize, tableCount: stats.tables.count)
     }
 
     func providerHealth() async throws -> [OpenAPI.ProviderHealth] {
@@ -64,8 +66,7 @@ actor FakeAdminService: AdminService {
         return try result.get()
     }
 
-    func requestMetrics() async throws -> [OpenAPI.RouteMetric] { try Self.next(&metrics) }
-    func endpointManifest() async throws -> [OpenAPI.EndpointEntry] { try Self.next(&manifest) }
+    func operationMetrics() async throws -> [OperationMetric] { try Self.next(&operations) }
 
     func setHealth(_ value: [Result<[OpenAPI.ProviderHealth], APIError>]) { health = value }
 
@@ -107,24 +108,10 @@ enum AdminFixture {
 
     static let providers = [provider("binance"), provider("ecb", failures: 1, error: "Fetch timeout after 5000ms")]
 
-    static func metric(_ method: String, _ path: String, count: Int, errors: Int, p50: Decimal? = 18)
-        -> OpenAPI.RouteMetric
-    {
-        OpenAPI.RouteMetric(
-            route: "\(method):\(path)", method: method, path: path, count: count, errors: errors,
-            errorRate: count == 0 ? 0 : Decimal(errors) / Decimal(count), p50Ms: p50, p95Ms: p50.map { $0 * 4 },
-            windowMinutes: 15)
-    }
-
-    static let metrics = [
-        metric("GET", "/api/transactions", count: 140, errors: 3),
-        metric("POST", "/api/transactions", count: 10, errors: 1, p50: nil),
-    ]
-
-    static let manifest = [
-        OpenAPI.EndpointEntry(method: "GET", path: "/api/transactions"),
-        OpenAPI.EndpointEntry(method: "POST", path: "/api/transactions"),
-        OpenAPI.EndpointEntry(method: "DELETE", path: "/api/transactions/:id"),
+    static let operations = [
+        OperationMetric(area: "Transactions", operation: "transactions", calls: 140, errors: 3, p50Ms: 18, p95Ms: 72.4),
+        OperationMetric(area: "Transactions", operation: "createTransaction", calls: 10, errors: 1, p50Ms: 0.42, p95Ms: 1),
+        OperationMetric(area: "Accounts", operation: "accounts", calls: 0, errors: 0, p50Ms: nil, p95Ms: nil),
     ]
 
     @MainActor
@@ -190,7 +177,9 @@ enum AdminFixture {
 
     @Test func threeFailingProvidersAndTenPercentErrorsAreErrors() {
         let providers = (1...3).map { AdminFixture.provider("p\($0)", failures: 4, error: "down") }
-        let metrics = [AdminFixture.metric("GET", "/x", count: 10, errors: 1)]
+        let metrics = [
+            OperationMetric(area: "Tags", operation: "tags", calls: 10, errors: 1, p50Ms: 1, p95Ms: 1)
+        ]
         let tiles = AdminOverviewPresentation.tiles(
             database: AdminDatabaseSummary(size: AdminFixture.stats.dbSize, tableCount: AdminFixture.stats.tables.count), providers: providers, providersLoading: false, metrics: metrics,
             metricsLoading: false, settings: .defaults, strings: strings)
@@ -365,52 +354,37 @@ enum AdminFixture {
 
 @MainActor
 @Suite struct EndpointLivenessModelTests {
-    @Test func rowsMergeByMethodAndPath() async {
+    /// The error rate is the share of the calls: 3 of 140 read as 214 % before ADR-289.
+    @Test func eachOperationShowsItsCalls() async {
         let model = EndpointLivenessModel(service: FakeAdminService())
         #expect(model.isLoading)
         await model.appear()
-        let rows = model.rows
-        #expect(rows.map(\.id) == ["GET:/api/transactions", "POST:/api/transactions", "DELETE:/api/transactions/:id"])
+        #expect(!model.isLoading)
+        let rows = model.filteredRows
+        #expect(rows.map(\.id) == ["Transactions.transactions", "Transactions.createTransaction", "Accounts.accounts"])
         let locale = NumberFormat.us.locale
-        #expect(rows[0].requests == "140" && rows[0].errors == "3")
-        #expect(rows[0].errorRate(locale: locale) == "2.1%")
-        #expect(rows[0].rateTone == .warning)
-        #expect(rows[0].p50 == "18ms" && rows[0].p95 == "72ms")
-        #expect(rows[1].errorRate(locale: locale) == "10.0%")
-        #expect(rows[1].rateTone == .destructive)
-        #expect(rows[1].p50 == "—")
-        #expect(rows[2].requests == "—" && rows[2].errorRate(locale: locale) == "—" && rows[2].p95 == "—")
-        #expect(rows[2].rateTone == .secondary)
-        #expect(rows.map(\.methodTone) == [.info, .success, .destructive])
-        #expect(EndpointRow.MethodTone(method: "PATCH") == .warning)
-        #expect(EndpointRow.MethodTone(method: "PUT") == .warning)
-        #expect(EndpointRow.MethodTone(method: "HEAD") == .neutral)
+        #expect(rows.map { $0.errorRate(locale: locale) } == ["2.1%", "10.0%", "—"])
+        #expect(rows.map(\.rateTone) == [.warning, .destructive, .secondary])
+        #expect(OperationMetric.RateTone(percent: 2) == .secondary)
+        #expect(rows.map { $0.p50(locale: locale) } == ["18 ms", "0.4 ms", "—"])
+        #expect(rows.map { $0.p95(locale: locale) } == ["72 ms", "1.0 ms", "—"])
     }
 
-    @Test func theFilterMatchesPathOrMethodIgnoringCase() async {
+    @Test func theFilterMatchesAreaOrOperationIgnoringCase() async {
         let model = EndpointLivenessModel(service: FakeAdminService())
         await model.appear()
-        model.filter = "delete"
-        #expect(model.filteredRows.map(\.method) == ["DELETE"])
-        model.filter = "API/TRANS"
-        #expect(model.filteredRows.count == 3)
+        model.filter = "CREATE"
+        #expect(model.filteredRows.map(\.operation) == ["createTransaction"])
+        model.filter = "transac"
+        #expect(model.filteredRows.count == 2)
         model.filter = "nothing"
         #expect(model.filteredRows.isEmpty)
         model.filter = ""
         #expect(model.filteredRows.count == 3)
-        // Typing filters the joined rows; it does not join them again.
-        #expect(model.rowBuilds == 1)
     }
 
-    @Test func withoutMetricsEveryRouteShowsDashes() {
-        let rows = EndpointLivenessModel.merge(manifest: AdminFixture.manifest, metrics: nil)
-        #expect(rows.allSatisfy { $0.metric == nil })
-        #expect(EndpointLivenessModel.merge(manifest: nil, metrics: AdminFixture.metrics).isEmpty)
-        #expect(EndpointRow.RateTone(percent: 2) == .secondary)
-    }
-
-    @Test func aFailedManifestIsTheEmptyState() async {
-        let model = EndpointLivenessModel(service: FakeAdminService(manifest: [.failure(AdminFixture.auth)]))
+    @Test func aFailedLoadIsTheEmptyState() async {
+        let model = EndpointLivenessModel(service: FakeAdminService(operations: [.failure(AdminFixture.auth)]))
         await model.appear()
         #expect(!model.isLoading)
         #expect(model.filteredRows.isEmpty)

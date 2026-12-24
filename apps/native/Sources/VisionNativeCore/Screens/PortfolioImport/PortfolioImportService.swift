@@ -51,9 +51,8 @@ public struct UnavailablePortfolioImportUploads: PortfolioImportUploading {
     }
 }
 
-/// The app's portfolio import service: the statement uploads go to `uploads`; the parsers,
-/// pickers, batches, review and reconciliation go through the generated client until the
-/// portfolio import area moves onto a native service.
+/// The portfolio import over the request client, for the tests that still send through it
+/// (ADR-289). The app uses `BackendPortfolioImportService`.
 public struct PortfolioImportClientService: PortfolioImportService {
     private let client: APIClient
     private let uploads: any PortfolioImportUploading

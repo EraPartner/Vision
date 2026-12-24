@@ -11,11 +11,16 @@ enum PortfolioImportReconciliationArea {
     /// `reconciliationScopeSchema` (`z.strictObject` through `bareMessages`): every issue joins
     /// into one message with `"; "`, the field checks in shape order first, then the
     /// unrecognized keys in the body's JavaScript key order.
-    static func scopeBody(_ request: InProcessRequest) throws -> (
-        batchIds: [Int], adoptPolicy: String?, batchPolicies: [BatchPolicyInput],
-        rowChoices: [RowChoiceInput]
-    ) {
-        let parsed = try RequestBody.parseWire(request.body)
+    static func scopeBody(_ request: InProcessRequest) throws -> Scope {
+        try scope(parsed: RequestBody.parseWire(request.body))
+    }
+
+    /// The screen's selection as the area's scope, under the route's own rules.
+    static func scope(_ selection: PortfolioImportReconciliationScope) throws -> Scope {
+        try scope(parsed: WireValue(try JSONValue(encoding: selection.request())))
+    }
+
+    private static func scope(parsed: WireValue?) throws -> Scope {
         guard let body = parsed else {
             throw BackendHTTPError.validation("Invalid input: expected object, received undefined")
         }

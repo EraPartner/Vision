@@ -322,28 +322,6 @@ enum DatabaseFixture {
         #expect(NativeScreen.databaseMaintenance.path == "/admin/db")
         #expect(NativeScreen.screen(forPath: "/admin/db/a/b") == nil)
     }
-
-    @Test func rowQueriesEncodeTheFiltersLikeJSONStringify() {
-        #expect(TableRowsQuery().filtersParameter == nil)
-        #expect(TableRowsQuery().limit == 100)
-        let query = TableRowsQuery(filters: [TableFilter(column: "name", value: "fo\"o")])
-        #expect(query.filtersParameter == #"[{"column":"name","op":"contains","value":"fo\"o"}]"#)
-    }
-
-    @Test func changesBecomeTheRequestItems() {
-        let insert = TableChange.insert(values: ["name": .string("x")]).item
-        #expect(insert.op == .insert)
-        #expect(insert.values == JSONValue.object(["name": .string("x")]))
-        #expect(insert.pk == nil && insert.set == nil && insert.xmin == nil)
-        let update = TableChange.update(pk: ["id": .int(1)], xmin: .string("100"), set: ["name": .null]).item
-        #expect(update.op == .update)
-        #expect(update.pk == JSONValue.object(["id": .int(1)]))
-        #expect(update.set == JSONValue.object(["name": .null]))
-        #expect(update.xmin == .string("100"))
-        let delete = TableChange.delete(pk: ["id": .int(2)], xmin: nil).item
-        #expect(delete.op == .delete)
-        #expect(delete.xmin == nil && delete.values == nil)
-    }
 }
 
 @Suite struct TableCellValueTests {
@@ -479,9 +457,8 @@ enum DatabaseFixture {
         #expect(model.appliedFilters == [TableFilter(column: "id", value: "1"), TableFilter(column: "name", value: "fo")])
         let queries = await service.queries
         #expect(queries.count == 2)
-        #expect(
-            queries.last?.filtersParameter
-                == #"[{"column":"id","op":"contains","value":"1"},{"column":"name","op":"contains","value":"fo"}]"#)
+        #expect(queries.last?.filters == model.appliedFilters)
+        #expect(queries.last?.filters.map(\.op) == ["contains", "contains"])
         // The same filters again keep the loaded page.
         await model.applyFilters()
         #expect(await service.queries.count == 2)

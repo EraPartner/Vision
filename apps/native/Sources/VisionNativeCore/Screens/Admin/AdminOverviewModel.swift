@@ -45,8 +45,8 @@ public enum AdminOverviewPresentation {
     }
 
     /// `totalErrors / totalRequests * 100`, or 0 without requests.
-    public static func errorRatePercent(_ metrics: [OpenAPI.RouteMetric]) -> Decimal {
-        let requests = metrics.reduce(0) { $0 + $1.count }
+    public static func errorRatePercent(_ metrics: [OperationMetric]) -> Decimal {
+        let requests = metrics.reduce(0) { $0 + $1.calls }
         let errors = metrics.reduce(0) { $0 + $1.errors }
         guard requests > 0 else { return 0 }
         return Decimal(errors) / Decimal(requests) * 100
@@ -54,12 +54,12 @@ public enum AdminOverviewPresentation {
 
     public static func tiles(
         database: AdminDatabaseSummary?, providers: [OpenAPI.ProviderHealth]?, providersLoading: Bool,
-        metrics: [OpenAPI.RouteMetric]?, metricsLoading: Bool, settings: NativeAppSettings, strings: any Localizing
+        metrics: [OperationMetric]?, metricsLoading: Bool, settings: NativeAppSettings, strings: any Localizing
     ) -> [AdminOverviewTile] {
         let failing = providers?.filter { $0.consecutiveFailures > 0 }.count ?? 0
         let total = providers?.count ?? 0
         let rate = errorRatePercent(metrics ?? [])
-        let requests = metrics?.reduce(0) { $0 + $1.count } ?? 0
+        let requests = metrics?.reduce(0) { $0 + $1.calls } ?? 0
         let percent = VisionFormat.percent(rate, digits: 1, locale: settings.numberFormat.locale)
         return [
             AdminOverviewTile(
@@ -90,18 +90,13 @@ public final class AdminOverviewModel {
     public let dbStats: ScreenQuery<AdminDatabaseSummary>
     /// `adminKeys.providerHealth`, `QUERY_STALE_TIME_MS.FREQUENT`.
     public let providers: ScreenQuery<[OpenAPI.ProviderHealth]>
-    /// `adminKeys.requestMetrics`, 15 s.
-    public let metrics: ScreenQuery<[OpenAPI.RouteMetric]>
+    /// The calls of the app's operations, 15 s.
+    public let metrics: ScreenQuery<[OperationMetric]>
 
-    /// - Parameter summary: reads the database figures directly; the service's statistics count
-    ///   every table's rows and pages for them (consolidated-95 #95).
-    public init(
-        service: any AdminService, now: @escaping @Sendable () -> Date = { Date() },
-        summary: (@Sendable () async throws -> AdminDatabaseSummary)? = nil
-    ) {
-        dbStats = ScreenQuery(staleAfter: 60, now: now, load: summary ?? { try await service.databaseSummary() })
+    public init(service: any AdminService, now: @escaping @Sendable () -> Date = { Date() }) {
+        dbStats = ScreenQuery(staleAfter: 60, now: now) { try await service.databaseSummary() }
         providers = ScreenQuery(staleAfter: 30, now: now) { try await service.providerHealth() }
-        metrics = ScreenQuery(staleAfter: 15, now: now) { try await service.requestMetrics() }
+        metrics = ScreenQuery(staleAfter: 15, now: now) { try await service.operationMetrics() }
     }
 
     /// The skeleton tiles show while the database stats load.
@@ -151,16 +146,15 @@ public struct AdminScreens: Sendable {
     @MainActor
     public static func make(
         service: any AdminService, database: any DatabaseAdminService,
-        now: @escaping @Sendable () -> Date = { Date() },
-        summary: (@Sendable () async throws -> AdminDatabaseSummary)? = nil
+        now: @escaping @Sendable () -> Date = { Date() }
     ) -> AdminScreens {
-        let overview = AdminOverviewModel(service: service, now: now, summary: summary)
+        let overview = AdminOverviewModel(service: service, now: now)
         let providers = ProviderHealthModel(
             service: service, now: now, onProvidersChanged: { [weak overview] in overview?.providers.invalidate() })
         let databaseScreens = DatabaseScreens(
             service: database, onStatsChanged: { [weak overview] in overview?.dbStats.invalidate() })
         return AdminScreens(
-            overview: overview, providers: providers, endpoints: EndpointLivenessModel(service: service),
+            overview: overview, providers: providers, endpoints: EndpointLivenessModel(service: service, now: now),
             database: databaseScreens)
     }
 }

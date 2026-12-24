@@ -297,6 +297,12 @@ enum PortfolioImportBatchesArea {
     static func delete(
         _ session: BackendSession, _ id: Int, followUps: LedgerFollowUps? = nil
     ) throws -> HandlerResult {
+        HandlerResult(data: .object(["deleted": .int(try deleteBatch(session, id, followUps: followUps).deleted)]))
+    }
+
+    static func deleteBatch(
+        _ session: BackendSession, _ id: Int, followUps: LedgerFollowUps? = nil
+    ) throws -> RollbackOutcome {
         guard let advisory = try getBatch(session, id) else {
             throw BackendHTTPError.notFound("Import batch \(id) not found")
         }
@@ -311,7 +317,7 @@ enum PortfolioImportBatchesArea {
         // `rollbackBatch`'s tail: the transfer reconcile after an IBKR cash correction was undone
         // (Astra consolidated C13).
         if outcome.cashScope { followUps?.scheduleReconcile() }
-        return HandlerResult(data: .object(["deleted": .int(outcome.deleted)]))
+        return outcome
     }
 
     /// What a rollback removed, for the route's follow-up work.

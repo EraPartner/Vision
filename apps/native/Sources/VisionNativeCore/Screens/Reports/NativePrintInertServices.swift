@@ -1,9 +1,10 @@
 import Foundation
 
-/// The import, export and attachment services of a frozen print shell: a print renders a
-/// snapshot and never imports, exports or touches attachments, so every call fails as an
-/// absent backend does. These calls left the generated client in ADR-276.
-struct NativePrintInertServices: ImportService, ImportExportService, TransactionAttachmentsService {
+/// The import, export, attachment and admin services of a frozen print shell: a print renders a
+/// snapshot and never asks any of them, so every call fails as an absent backend does.
+struct NativePrintInertServices: ImportService, ImportExportService, TransactionAttachmentsService, AdminService,
+    DatabaseAdminService
+{
     func supportedAdapters() async throws -> [ImportAdapter] { throw APIError.backendUnavailable }
     func customParsers() async throws -> [OpenAPI.CustomParserConfig] { throw APIError.backendUnavailable }
     func createCustomParser(name: String, config: CSVParserConfig) async throws -> OpenAPI.CustomParserConfig {
@@ -45,4 +46,21 @@ struct NativePrintInertServices: ImportService, ImportExportService, Transaction
     }
     func downloadAttachment(id: AttachmentID) async throws -> Data { throw APIError.backendUnavailable }
     func deleteAttachment(id: AttachmentID) async throws { throw APIError.backendUnavailable }
+
+    func databaseSummary() async throws -> AdminDatabaseSummary { throw APIError.backendUnavailable }
+    func providerHealth() async throws -> [OpenAPI.ProviderHealth] { throw APIError.backendUnavailable }
+    func probeProvider(_ provider: String) async throws -> OpenAPI.ProbeResult { throw APIError.backendUnavailable }
+    func operationMetrics() async throws -> [OperationMetric] { throw APIError.backendUnavailable }
+
+    func databaseStats() async throws -> OpenAPI.DbStats { throw APIError.backendUnavailable }
+    func vacuum(table: String?) async throws -> OpenAPI.DbVacuumResult { throw APIError.backendUnavailable }
+    func tableSchema(_ table: String) async throws -> OpenAPI.DbEditorTableSchema { throw APIError.backendUnavailable }
+    func tableRows(_ table: String, _ query: TableRowsQuery) async throws -> OpenAPI.DbEditorRows {
+        throw APIError.backendUnavailable
+    }
+    func mutateTable(_ table: String, changes: [TableChange], dryRun: Bool) async throws
+        -> OpenAPI.DbEditorMutationResult
+    {
+        throw APIError.backendUnavailable
+    }
 }

@@ -427,7 +427,7 @@ public actor BackupService {
     /// bounds the whole step. The outcome drives Electron's `backup.done` / `backup.failed`
     /// notification; `nil` means no quit backup ran.
     @discardableResult
-    public func runQuitBackup(rawSettings: JSONValue?) async -> QuitBackupOutcome? {
+    public func runQuitBackup(stored: BackupSettingsValue?) async -> QuitBackupOutcome? {
         if restoreInFlight {
             logger.log("warn", "[backup] quit: a restore is in progress; skipping the quit backup")
             return nil
@@ -437,7 +437,7 @@ public actor BackupService {
             _ = await running.value
             return nil
         }
-        let effective = BackupSettings.resolved(rawSettings, defaultDirectory: defaultICloudBackupDirectory)
+        let effective = BackupSettings.resolved(stored, defaultDirectory: defaultICloudBackupDirectory)
         guard effective.backupOnQuit, !effective.backupDir.isEmpty else { return nil }
         let result = await runBackup(destination: effective.backupDir, frontendStateJson: nil)
         if result["success"] == .bool(true) {

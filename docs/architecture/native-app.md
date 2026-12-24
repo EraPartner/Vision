@@ -2,8 +2,8 @@
 title: Vision Native App Architecture
 type: architecture-doc
 status: active
-date: 2026-12-23
-updated: 2026-12-23
+date: 2026-12-24
+updated: 2026-12-24
 tags:
   [
     architecture,
@@ -67,7 +67,7 @@ aliases: [vision native, native app, swift app]
 | `apps/native/VisionNative/`                        | AppKit entry point, window, menus, `ShellController` (native shell host) and the SwiftUI launch state                                                                                                  |
 | `apps/native/Package.swift`                        | SwiftPM package (Swift 6), libraries `VisionNativeCore`, `VisionNativeUI` and `VisionBackend`, no deps                                                                                                 |
 | `apps/native/Sources/VisionNativeCore/`            | Non-UI logic (runtime, health, API, screens), testable without the Xcode UI                                                                                                                            |
-| `apps/native/Sources/VisionNativeCore/API/`        | `APIClient` (the Swift `client.ts`) and the hand-maintained OpenAPI models and operations (ADR-280)  |
+| `apps/native/Sources/VisionNativeCore/API/`        | The hand-maintained OpenAPI models and operations (ADR-280), `DomainError`, the call log and `APIClient`, which only tests send with ([[docs/adr/289-the-app-has-no-request-client\|ADR-289]])  |
 | `apps/native/Sources/VisionNativeCore/Design/`     | Design tokens (hand-maintained), `GlassMaterialSpec` and `ThemeSelection` (variant and appearance)                                                                                                             |
 | `apps/native/Sources/VisionNativeCore/Navigation/` | Sidebar registry (hand-maintained), routes, shortcuts and the `NativeShellModel` (phase 2)                                                                                                                     |
 | `apps/native/Sources/VisionNativeCore/Screens/`    | View models of native screens (Exchange rates, Admin, Planned, Imports, Transactions, Owes, Accounts, Categories, Recipients, Home/Insights, Tax, Portfolio/wealth tools, Analysis/Monitors, Research) |
@@ -716,34 +716,25 @@ data files. Models use `Decimal` for numbers, keep dates as strings and use `JSO
 untyped schema; an operation whose response is a bare envelope decodes its `data` as `JSONValue`,
 so typing a response in `openapi.yaml` is only a hint for hand-written models now.
 
-### API client
+### Backend services
 
-`APIClient` is the Swift `apiRequest` of `apps/frontend/src/lib/api/client.ts`: the same
-`Content-Type` and `X-Request-Id` headers, ADR-026 envelope unwrapping,
-`ApiClientError` from the failure envelope with the status fallback codes, and `ApiContractError`
-for a body that does not decode (paths and problems only, never values). The transport is
-in-process ([[docs/adr/272-swift-app-drops-bun|ADR-272]]), so a request is one attempt with no
-timeout and no retry ([[docs/adr/275-de-website-the-native-app|ADR-275]]); the transport is a
-protocol, and the tests use a fake.
+Every screen talks to the backend through a typed service: a protocol in VisionNativeCore, such as
+`TagsService`, that a `Backend…Service` in `Sources/VisionBackend/Services/` serves with Swift values
+in and out and a typed `DomainError` (`validation`, `notFound`, `conflict`, `unavailable`,
+`internal`). `AppBackend.connected` builds the services from one `AppDependencies` per connection, and
+`ShellController` hands them to the screens
+([[docs/adr/275-de-website-the-native-app|ADR-275]], completed by
+[[docs/adr/289-the-app-has-no-request-client|ADR-289]]). There is no request client in the running
+app. `APIClient` and `RoutingAPITransport`, which carry the operations of `openapi.yaml` through the
+ADR-026 envelope, are what the parity replay and older tests send with; a frozen print shell holds a
+client without a backend, because it must never ask for anything.
 
-The app's transport is `RoutingAPITransport` (VisionBackend, [[docs/adr/270-swift-backend-in-process|ADR-270]]).
-It runs the operations listed in `PortedOperations.ids` in-process through their Swift handlers;
-a request no operation serves — or one sent before the database is open — throws
-`APIError.backendUnavailable`. There is no fallback and no loopback HTTP in any build. The settings
-calls (`APISettingsTransport`) take the same in-process
-path. Beside the envelope path, areas move onto native screen services
-([[docs/adr/275-de-website-the-native-app|ADR-275]] phase 1): a typed `DomainError`
-(`validation`, `notFound`, `conflict`, `unavailable`, `internal`), Swift values in and out, no envelope — so far
-the tags (`TagsService`, served by `NativeTagsService` through `ShellPickerService`), the
-settings (`NativeSettingsService`, served by `BackendSettingsService`) and the exchange rates
-(`ExchangeRatesService`, served by `BackendExchangeRatesService`), with the generated client
-keeping the same areas for the parity replay.
 Since phase 3 the client has no stream transport, no event-stream reader and no form encoder
 (`ServerSentEvents.swift` and `MultipartFormData.swift` are deleted). The AI chat turn is an
 `AsyncThrowingStream` of typed `AIChatEvent`s (`AIChatTurnStreaming`, served by
-`BackendAIChatTurns`). The bank import, portfolio import probe and run, research document,
+`BackendAIChatService`). The bank import, portfolio import probe and run, research document,
 attachment, onboarding and payee/category uploads take the typed file and setup directly
-(`BackendImportsService`, `BackendPortfolioImportUploads`, `BackendAIResearchDocumentUploads`,
+(`BackendImportsService`, `BackendPortfolioImportService`, `BackendAIInvestigationService`,
 `BackendTransactionsService`, `BackendOnboardingService`). The areas return typed run events
 (`ImportUploadsArea.StreamEvent`, `PortfolioImportUploadsArea.StreamEvent`,
 `AiChatService.Event`). The event-stream text and `MultipartParts` stay route-side as the
@@ -755,8 +746,8 @@ service goes through `BackendDatabaseService`: `call` for one database body, `re
 screen reads that stop when their load is cancelled, `perform` for an operation with a provider
 request or a file in between. They refuse a service whose database file a restore replaced, turn
 every failure into one with a text for the user (the original goes to `main.log` through
-`DiagnosticLog`) and record the call in `ServiceCallLog` by service and calling method. `APIClient` records each
-generated operation by its operation id. The admin-mode "Calls" overlay
+`DiagnosticLog`), record the call in `ServiceCallLog` by service and calling method, and count it in
+`OperationMetrics` for the Operations page. The admin-mode "Calls" overlay
 (`ServiceCallLogModel`) shows the log; the topbar's refresh cue reads it in every mode. No
 arguments, results, error messages or financial values are recorded. The services themselves,
 with their provider keys, quotas and caches, exist once per connection
@@ -774,8 +765,7 @@ on its way. The
 in-process router's query parser is `WireQueryCodec` (formerly `NodeQueryString`); its
 behaviour is unchanged.
 The paragraphs below record the port's order, when unported operations still went to Bun.
-The API inspector and the data-session fence sit above it, so both see in-process calls
-too. Areas move in the inventory's order; the ported list today is the tags area's `getTags` and
+Areas move in the inventory's order; the ported list today is the tags area's `getTags` and
 `createTag` (`updateTag` and `deleteTag` are not in the generated client and stay on Bun) and the
 settings area's `getSettings`, `getSetting`, `saveSetting` and `saveSettings` (`DELETE
 /api/settings/:key` is not in the client and stays on Bun), and the exchange-rate area's
@@ -1493,7 +1483,7 @@ corpus stubs the loopback Ollama URL the way a deployment points `OLLAMA_URL` at
 The chat turn runs in-process (`Areas/AiChat.swift` over `AI/Chat/`, the third P25 sub-phase):
 `POST /api/ai/chat/stream` — the hand-written `AIChatStreamRequest`, an operation the generator
 has no route for and the client calls by path — answers the whole SSE text of one turn for the parity replay; the app's chat reads the same
-turn as typed events through `BackendAIChatTurns` (ADR-275 phase 3). The area is
+turn as typed events through `BackendAIChatService` (ADR-275 phase 3). The area is
 `routes/ai.ts` phase by phase: the chat body schema with its joined 400s before the headers, the
 `createSseWriter` frames after them (`user_message`, `token`, `tool_call`, `tool_result`,
 `complete`, `error`, with the flush padding first and the service failures riding the `error`
@@ -1540,6 +1530,12 @@ stays local-only against the stubbed Ollama. GET `/:id` of the documents and
 `GET /investigations` are not in the native client's
 allow-list and stay on Bun, like JSON `POST /api/ai/chat`.
 
+The investigation screen uses `BackendAIInvestigationService` instead of these routes. Starting or
+resuming a job answers at once, and `AI/Chat/AiInvestigationRuns.swift` runs it in the background.
+The screen reads the job until it reaches a state in which it stops. Every run therefore leaves such
+a state behind, also when it fails or is cancelled. A cancellation stops the running model request, a
+resumed job goes back to `queued` before the answer, and deleting a job stops its run.
+
 The admin database routes run in-process (`Areas/AdminDatabase.swift`, the first P26
 sub-phase): `adminGetTableSchema`, `adminGetTableRows`, `adminMutateTableRows` over
 `services/dbEditor.ts`, and `adminDatabaseVacuum` over the maintenance half of
@@ -1567,8 +1563,7 @@ its mutations corpus (523 steps) cover the rest, replayed by `ParityTests`.
 
 The admin provider and observability routes run in-process
 (`Areas/AdminMonitoring.swift`, the second P26 sub-phase): the provider health list and
-the probe over `providerHealthService.ts`, the request metrics over
-`middleware/requestMetrics.ts`, and the endpoint manifest over `routeManifest.ts`. The
+the probe over `providerHealthService.ts`. The
 probe looks the provider up in its own table, so an unknown name answers the forwarded
 404 the error handler writes, and a known one runs the same probe the TypeScript does:
 binance through the stubbed fetch, yahoo through the ported `YahooClient` quote URL,
@@ -1577,12 +1572,14 @@ a keyed provider through its adapter's own call (the quote, or FMP's fundamental
 key gate, so one without its key answers the keyed-adapter message; the answer and the
 `provider_health` upserts (the failure counter, the reset, the timestamp) are the TS ones.
 The `adminProviders` corpus (15 steps) and its mutations corpus (210 steps) pin the list
-and the probe, again with the recorder's fetch stubs. `adminMetricsRequests` and
-`adminListEndpoints` are corpus-exempt like the stats: the metrics carry the host's own
-wall-clock latencies and the manifest reports the routes the running app actually mounted,
-so `AdminMonitoringTests` pins their math and shape instead — the 15-minute window, the
-percentile `ceil(p/100*n)-1`, the `error_rate` rounding, the stable count-descending sort,
-and the manifest's `:param` paths in registration order.
+and the probe, again with the recorder's fetch stubs.
+
+The admin screens use `BackendAdminService`. The Swift app has no routes to list, so
+`adminMetricsRequests` and `adminListEndpoints` exist in the TypeScript backend only
+([[docs/adr/289-the-app-has-no-request-client|ADR-289]]). The Operations page (`/admin/endpoints`)
+shows what the app has instead: `Services/OperationMetrics.swift` counts every service operation in
+`BackendDatabaseService`, with its calls, failures and the 50th and 95th percentile of its
+duration over the last 15 minutes. `BackendAdminServiceTests` pins that math.
 
 The background-startup helpers run in-process (`Startup/StartupJobs.swift`, opening P27):
 `createDailyJob` over `startup/dailyJobs.ts` and `prepareViewsAfterBackfill` over
@@ -3058,7 +3055,8 @@ retain the existing save feedback, while theme persistence retains the source si
 Server-only transfer and cash-category controls keep their existing operations. No new backend
 endpoint or financial calculation accompanies this screen port.
 
-One `SettingsWriter` owns writes for `app_settings`, `dashboard_settings` and `theme_settings`.
+One `NativeSettingsPersistence` owns writes for `app_settings`, `dashboard_settings` and
+`theme_settings`; the shell's own settings (`BackupSettings`) go through it as well.
 There is no second (web) writer, so there are no hydration echoes or cross-writer deltas to
 reconcile. The three keys keep their first-read CAS baselines; only a checked server receipt
 advances a baseline, and draft mirrors never do. Appearance changes resolve through
@@ -3099,20 +3097,17 @@ the database switch. A failed/cancelled restore resumes those drafts with the sa
 and sticky failed lanes; it does not reread/rebase them. Successful reload retires callbacks and old
 writers and constructs fresh models/baselines.
 
-`API/NativeDataSession.swift` supplies `NativeSessionAPITransport` to the shared APIClient's HTTP
-and SSE paths. Confirmed restore pauses new mutation admission, waits for accepted transport writes,
-and stops current chat and import streams. New reads are refused while paused, and a read
-admission epoch rejects pre-attempt results/read-stream chunks even if the restore fails and resumes
-the original database. A failed restore resumes the same session. Success retires it, rejecting old
-admissions and late HTTP/SSE delivery; a new client uses a fresh session.
-Transport cancellation does not assert that a server write rolled back. The Main fence has focused
-portable gated tests, and the shared transport has focused cases. The same restore path serves
-native Settings and native onboarding. A UUID owns each entered fence, so an overlapping operation cannot resume or retire
-another operation’s session. The preference writers drain first, chat/import streams stop,
-and the shared transport drains before the existing Backup service switches the database through its
-unfenced transport. A successful restore marks the old graph for retirement; native reload and the
-restore reload share one generation-checked rebuild task. Fresh models, the API session and
-preference writers replace the old graph once.
+A confirmed restore has three fences. The preference writers drain first, and chat and import
+streams stop. The Backup service then stops the backend, which waits for the database body that is
+running, and switches the file. After the switch every service that was built for
+the old file refuses its calls (`DatabaseEpoch`, [[docs/adr/286-one-path-through-the-native-backend|ADR-286]]),
+so a late answer cannot reach the restored database or a new screen. A failed restore puts the same
+file back and the same services go on. A cancelled operation does not assert that its write rolled
+back. The same restore path serves native Settings and native onboarding. A UUID owns each entered
+fence, so an overlapping operation cannot resume or retire another operation's session. A successful
+restore marks the old graph for retirement; native reload and the restore reload share one
+generation-checked rebuild task. Fresh models, services and preference writers replace the old graph
+once.
 
 Startup rechecks the document state, model identity and generation between each awaited stage
 (`ShellController.startNativeDocument`). Reconstructed graphs preserve their route without

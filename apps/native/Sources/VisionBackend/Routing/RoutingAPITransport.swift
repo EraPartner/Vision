@@ -80,7 +80,6 @@ public enum PortedOperations {
         "resumeAiInvestigation", "cancelAiInvestigation",
         "adminDatabaseStats", "adminDatabaseVacuum", "adminGetTableSchema", "adminGetTableRows",
         "adminMutateTableRows", "adminProvidersHealth", "adminProviderProbe",
-        "adminMetricsRequests", "adminListEndpoints",
     ]
 }
 
@@ -254,14 +253,8 @@ public struct InProcessBackend: Sendable {
         AiChatArea.register(&backend, database: database, service: services.chat)
         AiResearchDocumentsArea.register(&backend, database: database, stack: services.ai)
         AiInvestigationsArea.register(&backend, service: services.investigations)
-        AdminDatabaseArea.register(
-            &backend, database: database, state: AdminDatabaseArea.State())
-        let manifest = AdminRouteManifest()
-        AdminMonitoringArea.register(
-            &backend, database: database, network: services.network, keys: services.keys,
-            manifest: manifest)
-        // `buildRouteManifest`: scanned once, after every route is registered.
-        manifest.set(backend.routes.map { ($0.method.rawValue, Self.expressPath($0.segments)) })
+        AdminDatabaseArea.register(&backend, database: database, state: services.maintenance)
+        AdminMonitoringArea.register(&backend, database: database, network: services.network, keys: services.keys)
         return backend
     }
 
@@ -279,15 +272,6 @@ public struct InProcessBackend: Sendable {
 
     static func segments(_ path: String) -> [String] {
         path.split(separator: "/", omittingEmptySubsequences: false).dropFirst().map(String.init)
-    }
-
-    /// The Express spelling of a route template (`:param`), the way the TypeScript route
-    /// manifest and the request metrics' route keys write their paths.
-    static func expressPath(_ segments: [String]) -> String {
-        "/" + segments.map { segment in
-            segment.hasPrefix("{") && segment.hasSuffix("}")
-                ? ":" + String(segment.dropFirst().dropLast()) : segment
-        }.joined(separator: "/")
     }
 
     /// Spec literal paths with no ported operation, beside a ported `{id}` route of the same
@@ -352,23 +336,16 @@ public struct RoutingAPITransport: APITransport {
     }
 
     public func send(_ request: APIRequest) async throws -> APIResponse {
-        let startedMs = AdminRequestMetrics.nowMs()
         guard let (route, parameters) = backend.match(request), await backend.isActive() else {
             throw APIError.backendUnavailable
         }
         let query = URLComponents(url: request.url, resolvingAgainstBaseURL: false)?.percentEncodedQuery ?? ""
         let items = WireQueryCodec.parse(query)
-        let response = try await DatabaseEpoch.$pinned.withValue(backend.epoch()) {
+        return try await DatabaseEpoch.$pinned.withValue(backend.epoch()) {
             try await route.handler(
                 InProcessRequest(
                     operationId: route.operationId, method: request.method, pathParameters: parameters,
                     queryItems: items, headers: request.headers, body: request.body))
         }
-        // The request metrics middleware records what the HTTP plane served itself.
-        AdminRequestMetrics.shared.record(
-            routeKey: "\(route.method.rawValue) \(InProcessBackend.expressPath(route.segments))",
-            status: response.status, startedMs: startedMs,
-            finishedMs: AdminRequestMetrics.nowMs())
-        return response
     }
 }

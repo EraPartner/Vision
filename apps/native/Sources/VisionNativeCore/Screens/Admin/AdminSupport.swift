@@ -1,21 +1,15 @@
 public import Foundation
 import Observation
 
-/// The admin API calls of `/admin`, `/admin/providers` and `/admin/endpoints`
-/// (apps/frontend/src/lib/api/admin.ts), so tests can use a fake.
+/// What `/admin`, `/admin/providers` and `/admin/endpoints` ask of the backend, so tests can use
+/// a fake.
 public protocol AdminService: Sendable {
-    /// `getDbStats()`.
-    func databaseStats() async throws -> OpenAPI.DbStats
     /// The two database figures of the overview.
     func databaseSummary() async throws -> AdminDatabaseSummary
-    /// `getProviderHealth()`: the rows of the `{items, total}` body.
     func providerHealth() async throws -> [OpenAPI.ProviderHealth]
-    /// `probeProvider(provider)`.
     func probeProvider(_ provider: String) async throws -> OpenAPI.ProbeResult
-    /// `getRequestMetrics()`: the rows of the `{items, total}` body.
-    func requestMetrics() async throws -> [OpenAPI.RouteMetric]
-    /// `getEndpointManifest()`: the rows of the `{items, total}` body.
-    func endpointManifest() async throws -> [OpenAPI.EndpointEntry]
+    /// The operations called since the launch, with their calls of the last 15 minutes.
+    func operationMetrics() async throws -> [OperationMetric]
 }
 
 /// What the overview shows of the database: its size on disk and its number of tables.
@@ -26,35 +20,6 @@ public struct AdminDatabaseSummary: Equatable, Sendable {
     public init(size: String?, tableCount: Int) {
         self.size = size
         self.tableCount = tableCount
-    }
-}
-
-extension AdminService {
-    public func databaseSummary() async throws -> AdminDatabaseSummary {
-        let stats = try await databaseStats()
-        return AdminDatabaseSummary(size: stats.dbSize, tableCount: stats.tables.count)
-    }
-}
-
-extension APIClient: AdminService {
-    public func databaseStats() async throws -> OpenAPI.DbStats {
-        try await send(OpenAPIOperations.AdminDatabaseStats())
-    }
-
-    public func providerHealth() async throws -> [OpenAPI.ProviderHealth] {
-        try await send(OpenAPIOperations.AdminProvidersHealth()).items
-    }
-
-    public func probeProvider(_ provider: String) async throws -> OpenAPI.ProbeResult {
-        try await send(OpenAPIOperations.AdminProviderProbe(provider: provider))
-    }
-
-    public func requestMetrics() async throws -> [OpenAPI.RouteMetric] {
-        try await send(OpenAPIOperations.AdminMetricsRequests()).items
-    }
-
-    public func endpointManifest() async throws -> [OpenAPI.EndpointEntry] {
-        try await send(OpenAPIOperations.AdminListEndpoints()).items
     }
 }
 

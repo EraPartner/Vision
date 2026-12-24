@@ -301,29 +301,27 @@ struct AIChatTests {
         #expect(await service.modelReads == 3)
     }
     @Test func coordinatorOfflineGatesBothStatusLanesButKeepsManualDocumentReadAndRetiresRefresh() async throws {
-        let transport = ChatWireTransport()
-        let screens = AIChatScreens(
-            client: APIClient(baseURL: { URL(string: "http://synthetic.invalid") }, transport: transport)
-        )
+        let (chat, investigations) = (ChatFixtureService(), UnansweredInvestigations())
+        let screens = AIChatScreens(chat: chat, investigation: investigations)
         screens.isOnline = false
         await screens.load(route: DestinationURL.Link(path: "/ai-chat"))
-        let requests = await transport.recorded
         #expect(!screens.chat.isOnline)
-        #expect(requests.map(\.url.path) == ["/api/ai-research/documents"])
+        #expect(await chat.reads == 0)
+        #expect(await investigations.documentReads == 1)
         screens.didDisappear()
         await screens.refresh(route: DestinationURL.Link(path: "/ai-chat"))
-        #expect(await transport.recorded.count == requests.count)
+        #expect(await chat.reads == 0)
+        #expect(await investigations.documentReads == 1)
     }
     @Test func cancelledCoordinatorEntryDoesNotStartLatePageReadsOrReactivateChildren() async throws {
-        let transport = ChatWireTransport()
-        let screens = AIChatScreens(
-            client: APIClient(baseURL: { URL(string: "http://synthetic.invalid") }, transport: transport)
-        )
+        let (chat, investigations) = (ChatFixtureService(), UnansweredInvestigations())
+        let screens = AIChatScreens(chat: chat, investigation: investigations)
         let entering = Task { await screens.load(route: DestinationURL.Link(path: "/ai-chat")) }
         entering.cancel()
         screens.didDisappear()
         await entering.value
-        #expect(await transport.recorded.isEmpty)
+        #expect(await chat.reads == 0)
+        #expect(await investigations.documentReads == 0)
     }
     @Test func sameVisitModeAndSelectionUpdateOnlyChangedDetailWhileExplicitRefreshUsesStaleCaches() async throws {
         let service = ChatFixtureService()
@@ -520,6 +518,7 @@ private actor ChatWatchdogClock {
 }
 
 private actor ChatFixtureService: AIChatService {
+    var reads: Int { modelReads + statusReads + detailReads.count + offsets.count }
     var requests: [AIChatSendRequest] = []
     var deleted: [AiConversationID] = []
     var modelReads = 0

@@ -18,6 +18,7 @@ public extension InProcessBackend {
         let ai: AiChatStack
         let chat: AiChatService
         let investigations: AiInvestigationService
+        let maintenance = AdminDatabaseArea.State()
 
         public init(database: BackendDatabase, fetcher: any ProviderFetching = URLSessionProviderFetcher()) {
             self.init(database: database, fetcher: fetcher, caches: BackendResponseCaches())

@@ -74,12 +74,7 @@ enum RecipientsArea {
         }
         backend.serve(OpenAPIOperations.GetRecipient.self) { request in
             let id = try RecipientsArea.pathId(request)
-            return try await database.run { session in
-                guard let recipient = try RecipientsArea.getById(session, id) else {
-                    throw BackendHTTPError.notFound("Recipient not found")
-                }
-                return HandlerResult(data: .object(RecipientsArea.withLinks(recipient.json)))
-            }
+            return try await database.run { HandlerResult(data: try RecipientsArea.detail($0, id)) }
         }
         backend.serve(OpenAPIOperations.CreateRecipient.self) { request in
             let body = try RecipientsArea.parse(createSchema, try RequestBody.parseWire(request.body))
@@ -226,6 +221,13 @@ enum RecipientsArea {
         var defaultCategoryId: CategoryID?
         var active: Bool
         var uncategorized: Bool
+    }
+
+    static func detail(_ session: BackendSession, _ id: RecipientID) throws -> JSONValue {
+        guard let recipient = try getById(session, id) else {
+            throw BackendHTTPError.notFound("Recipient not found")
+        }
+        return .object(withLinks(recipient.json))
     }
 
     /// `listQuery`: `singleQueryString` fields refuse a repeated key, in the schema's order.

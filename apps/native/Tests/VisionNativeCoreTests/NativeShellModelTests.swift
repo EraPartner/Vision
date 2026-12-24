@@ -404,7 +404,7 @@ final class ShellRecorder {
             settings: NativeAppSettings(adminMode: false), recorder: ShellRecorder(),
             research: ResearchScreens(client: client), researchForecast: ResearchForecastScreens(client: client),
             researchChartBuilder: ResearchChartBuilderModel(client: client, store: ResearchChartLayoutMemoryStore()),
-            researchDossiers: ResearchDossiersModel(client: client), aiChat: AIChatScreens(client: client))
+            researchDossiers: ResearchDossiersModel(client: client), aiChat: .unanswered())
         let route = try #require(DestinationURL.decode(path + "?symbol=AAPL&symbol=MSFT&tab=analyst&unrelated=keep"))
         model.show(route)
         await model.settingsSettled()
@@ -419,7 +419,7 @@ final class ShellRecorder {
     }
 
     @Test func coveredAIKeepsBothWorkflowDraftsAndActualExitRetiresPageState() async throws {
-        let screens = AIChatScreens(client: APIClient(baseURL: { nil }))
+        let screens = AIChatScreens.unanswered()
         let model = makeModel(recorder: ShellRecorder(), aiChat: screens)
         let route: DestinationURL.Link = "/ai-chat?mode=investigation&unrelated=keep"
         model.show(route)

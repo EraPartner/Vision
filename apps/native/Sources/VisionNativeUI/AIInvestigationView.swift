@@ -164,7 +164,7 @@ struct AIInvestigationView: View {
             Task { await model.run() }
         } label: {
             HStack(spacing: 8) {
-                if model.busy { ProgressView().controlSize(.small) }
+                if model.busy || model.isInvestigating { ProgressView().controlSize(.small) }
                 Text(strings.t(.aiResearchRun))
             }
         }.buttonStyle(.visionPrimary).disabled(model.runDisabled)

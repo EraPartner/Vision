@@ -30,6 +30,11 @@ public struct BackendRecipientsService: RecipientsService, Sendable {
         }
     }
 
+    /// One payee, hidden or not.
+    func payee(id: RecipientID) async throws -> OpenAPI.Recipient {
+        try await call { try RecipientsArea.detail($0, id).decode(OpenAPI.Recipient.self) }
+    }
+
     public func createPayee(name: String, notes: String?) async throws -> Bool {
         guard !name.isEmpty else { throw DomainError.validation("Missing required field") }
         let input = RecipientsArea.CreateInput(name: name, notes: notes.map { .some($0) })

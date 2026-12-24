@@ -68,28 +68,24 @@ struct ContextTuner: Sendable {
     /// The profile cache and the loaded-window memory `createContextTuner` holds.
     /// Checked Sendable: every field lives behind one `Mutex` (ADR-274).
     final class TunerState: Sendable {
-        struct Entry: Sendable {
-            var at: Date
-            var profile: Task<ModelProfile?, any Error>
-        }
-
         private struct State: Sendable {
-            var profiles: [String: Entry] = [:]
+            var profiles: [String: (at: Date, profile: ModelProfile)] = [:]
             var loadedWindows: [String: Int] = [:]
             var residentModels: [String] = []
         }
 
         private let mutex = Mutex<State>(State())
 
-        func cachedProfile(_ model: String, now: Date, ttl: TimeInterval, load: @escaping @Sendable (String) async throws -> ModelProfile?) -> Task<ModelProfile?, any Error> {
+        /// The remembered profile, unless it is too old.
+        func profile(_ model: String, now: Date) -> ModelProfile? {
             mutex.withLock { state in
-                if let entry = state.profiles[model], now.timeIntervalSince(entry.at) * 1000 < ttl {
-                    return entry.profile
-                }
-                let task = Task { try await load(model) }
-                state.profiles[model] = Entry(at: now, profile: task)
-                return task
+                guard let entry = state.profiles[model] else { return nil }
+                return now.timeIntervalSince(entry.at) < ContextTuner.profileTtl ? entry.profile : nil
             }
+        }
+
+        func setProfile(_ model: String, _ profile: ModelProfile, at: Date) {
+            mutex.withLock { $0.profiles[model] = (at, profile) }
         }
 
         func loadedWindow(_ model: String) -> Int? {
@@ -125,8 +121,8 @@ struct ContextTuner: Sendable {
         }
     }
 
-    /// The profile cache's `PROFILE_TTL_MS`.
-    private static let profileTtlMs = 10 * 60_000.0
+    /// How long a model's profile is remembered, in seconds.
+    private static let profileTtl: TimeInterval = 10 * 60
 
     init(
         loadProfile: @escaping @Sendable (String) async throws -> ModelProfile?,
@@ -145,9 +141,14 @@ struct ContextTuner: Sendable {
         fixedNumCtx == nil && model != AppleFoundationModel.name
     }
 
+    /// The caller's own request asks for the profile, so a cancelled turn does not wait for it. Only
+    /// an answer is remembered: Ollama may still be starting when it is asked first.
     private func profileFor(_ model: String) async -> ModelProfile? {
         let at = now()
-        return try? await state.cachedProfile(model, now: at, ttl: Self.profileTtlMs, load: loadProfile).value
+        if let known = state.profile(model, now: at) { return known }
+        guard let profile = try? await loadProfile(model) else { return nil }
+        state.setProfile(model, profile, at: at)
+        return profile
     }
 
     /// `estimateTokens`: rough token count for text or a JSON-serialisable value.

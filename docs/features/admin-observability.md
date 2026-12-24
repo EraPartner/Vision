@@ -2,8 +2,8 @@
 title: Admin Observability Dashboard
 type: feature
 status: active
-date: 2026-10-28
-updated: 2026-10-28
+date: 2026-12-24
+updated: 2026-12-24
 tags: [feature, admin, observability, provider-health, endpoint-liveness, shadow-divergences, aggregation, migration, phase-f, phase-9-complete, rate-limiting, admin-guard, route-gating]
 description: Unified admin hub — DB maintenance, provider health, endpoint liveness, and request metrics — gated via Settings toggle.
 aliases: [admin dashboard, system observability, admin monitoring, admin hub]
@@ -32,6 +32,11 @@ The admin section provides operational visibility through four focused pages, ac
 2. **Database Maintenance** (`/admin/db`) — Table stats and VACUUM operations
 3. **Data Sources** (`/admin/providers`) — Provider health with passive tracking + active probes
 4. **Endpoints** (`/admin/endpoints`) — Route liveness matrix with rolling metrics
+
+> [!note] Swift app
+> The Swift app serves no routes. Its fourth page is called **Operations** and lists the backend
+> operations that ran since the launch, with their calls, errors and response times over the last 15
+> minutes ([[docs/adr/289-the-app-has-no-request-client|ADR-289]]).
 
 ## Enabling Admin Mode
 

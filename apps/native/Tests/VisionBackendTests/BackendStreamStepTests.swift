@@ -48,7 +48,7 @@ import VisionNativeCore
     }
 
     @Test func portfolioImportStagesAtSeventyAndCommitsAtOneHundred() throws {
-        let staged = try BackendPortfolioImportUploads.step(
+        let staged = try BackendPortfolioImportService.step(
             .finished(
                 PortfolioImportUploadsArea.PipelineResult(
                     batchId: 8, total: 5, skipped: 1, requiresReview: true, matchSourceCounts: [:], imported: nil,
@@ -61,7 +61,7 @@ import VisionNativeCore
                         duplicates: 0, errors: 0, status: "review_required", requiresReview: true),
                     ImportProgress(phase: .reviewRequired, percent: 70)))
 
-        let committed = try BackendPortfolioImportUploads.step(
+        let committed = try BackendPortfolioImportService.step(
             .finished(
                 PortfolioImportUploadsArea.PipelineResult(
                     batchId: 9, total: 3, skipped: 0, requiresReview: false, matchSourceCounts: [:], imported: 2,

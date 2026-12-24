@@ -1,29 +1,9 @@
 public import Foundation
 import Observation
 
-/// A route of the matrix: the manifest entry merged with its metrics by `method:path`.
-public struct EndpointRow: Equatable, Sendable, Identifiable {
-    /// `methodBadgeClass`.
-    public enum MethodTone: Equatable, Sendable {
-        case info
-        case success
-        case warning
-        case destructive
-        case neutral
-
-        public init(method: String) {
-            switch HTTPMethod(rawValue: method) {
-            case .get?: self = .info
-            case .post?: self = .success
-            case .patch?, .put?: self = .warning
-            case .delete?: self = .destructive
-            default: self = .neutral
-            }
-        }
-    }
-
-    /// `errorRateClass`: destructive (medium weight) from 10 %, warning above 2 %, else
-    /// secondary; secondary without metrics.
+/// One operation of the app with its calls of the last 15 minutes: a row of the Endpoints page.
+public struct OperationMetric: Equatable, Sendable, Identifiable {
+    /// The tone of the error rate: destructive from 10 %, a warning above 2 %.
     public enum RateTone: Equatable, Sendable {
         case secondary
         case warning
@@ -34,100 +14,66 @@ public struct EndpointRow: Equatable, Sendable, Identifiable {
         }
     }
 
-    public let method: String
-    public let path: String
-    public let metric: OpenAPI.RouteMetric?
+    /// The service it belongs to, such as `Transactions`.
+    public let area: String
+    public let operation: String
+    public let calls: Int
+    public let errors: Int
+    public let p50Ms: Double?
+    public let p95Ms: Double?
 
-    public var id: String { "\(method):\(path)" }
-    public var methodTone: MethodTone { MethodTone(method: method) }
-
-    public init(method: String, path: String, metric: OpenAPI.RouteMetric?) {
-        self.method = method
-        self.path = path
-        self.metric = metric
+    public init(area: String, operation: String, calls: Int, errors: Int, p50Ms: Double?, p95Ms: Double?) {
+        self.area = area
+        self.operation = operation
+        self.calls = calls
+        self.errors = errors
+        self.p50Ms = p50Ms
+        self.p95Ms = p95Ms
     }
 
-    public var requests: String { metric.map { String($0.count) } ?? "—" }
-    public var errors: String { metric.map { String($0.errors) } ?? "—" }
+    public var id: String { "\(area).\(operation)" }
+
+    /// The share of the calls that failed, from 0 to 100; nil without calls.
+    public var errorPercent: Decimal? { calls > 0 ? Decimal(errors) / Decimal(calls) * 100 : nil }
+    public var rateTone: RateTone { errorPercent.map(RateTone.init) ?? .secondary }
 
     public func errorRate(locale: Locale) -> String {
-        metric.map { VisionFormat.percent($0.errorRate * 100, digits: 1, locale: locale) } ?? "—"
+        errorPercent.map { VisionFormat.percent($0, digits: 1, locale: locale) } ?? "—"
     }
 
-    public var rateTone: RateTone {
-        metric.map { RateTone(percent: $0.errorRate * 100) } ?? .secondary
-    }
+    public func p50(locale: Locale) -> String { Self.milliseconds(p50Ms, locale: locale) }
+    public func p95(locale: Locale) -> String { Self.milliseconds(p95Ms, locale: locale) }
 
-    /// `${p50_ms}ms`, or "—" without metrics or a latency sample.
-    public var p50: String { Self.milliseconds(metric?.p50Ms) }
-    public var p95: String { Self.milliseconds(metric?.p95Ms) }
-
-    static func milliseconds(_ value: Decimal?) -> String {
-        value.map { "\(VisionFormat.plain($0))ms" } ?? "—"
+    /// Most operations take less than a millisecond, so a short time keeps one decimal.
+    private static func milliseconds(_ value: Double?, locale: Locale) -> String {
+        guard let value else { return "—" }
+        return "\(VisionFormat.decimal(Decimal(value), fractionDigits: value < 10 ? 1 : 0, locale: locale)) ms"
     }
 }
 
-/// The state of `/admin/endpoints` (`EndpointLivenessPage`): the route manifest, the
-/// request metrics and the client-side filter.
+/// The state of `/admin/endpoints`: the calls of the app's operations and the filter.
 @MainActor
 @Observable
 public final class EndpointLivenessModel {
-    /// `adminKeys.endpoints`, 5 minutes.
-    public let manifest: ScreenQuery<[OpenAPI.EndpointEntry]>
-    /// `adminKeys.requestMetrics`, 15 s.
-    public let metrics: ScreenQuery<[OpenAPI.RouteMetric]>
+    /// Read again after 15 s.
+    public let operations: ScreenQuery<[OperationMetric]>
     /// The filter field.
     public var filter = ""
 
     public init(service: any AdminService, now: @escaping @Sendable () -> Date = { Date() }) {
-        manifest = ScreenQuery(staleAfter: 300, now: now) { try await service.endpointManifest() }
-        metrics = ScreenQuery(staleAfter: 15, now: now) { try await service.requestMetrics() }
+        operations = ScreenQuery(staleAfter: 15, now: now) { try await service.operationMetrics() }
     }
 
-    public func appear() async {
-        let manifest = manifest
-        let metrics = metrics
-        await withTaskGroup(of: Void.self) { group in
-            group.addTask { await manifest.appear() }
-            group.addTask { await metrics.appear() }
-        }
-    }
+    public func appear() async { await operations.appear() }
 
-    /// The skeleton rows show while the manifest loads.
-    public var isLoading: Bool { manifest.isLoading }
+    /// The skeleton rows show while the operations load.
+    public var isLoading: Bool { operations.isLoading }
 
-    /// Every manifest entry with its metrics, in manifest order.
-    public var rows: [EndpointRow] {
-        let input = RowsInput(manifest: manifest.data, metrics: metrics.data)
-        return rowsMemo.output(for: input) { Self.merge(manifest: input.manifest, metrics: input.metrics) }
-    }
-    private struct RowsInput: Equatable {
-        let manifest: [OpenAPI.EndpointEntry]?
-        let metrics: [OpenAPI.RouteMetric]?
-    }
-    /// The joined rows, kept while the filter changes.
-    @ObservationIgnored private let rowsMemo = ChartDerivedMemo<RowsInput, [EndpointRow]>()
-    /// How often the manifest and the metrics were joined, for tests.
-    var rowBuilds: Int { rowsMemo.builds }
-
-    /// The rows whose path or method contains the filter, ignoring case.
-    public var filteredRows: [EndpointRow] {
-        Self.filter(rows, by: filter)
-    }
-
-    public static func merge(manifest: [OpenAPI.EndpointEntry]?, metrics: [OpenAPI.RouteMetric]?) -> [EndpointRow] {
-        guard let manifest else { return [] }
-        var byKey: [String: OpenAPI.RouteMetric] = [:]
-        // A later metric for the same key replaces an earlier one, like `Map.set`.
-        for metric in metrics ?? [] { byKey["\(metric.method):\(metric.path)"] = metric }
-        return manifest.map { entry in
-            EndpointRow(method: entry.method, path: entry.path, metric: byKey["\(entry.method):\(entry.path)"])
-        }
-    }
-
-    public static func filter(_ rows: [EndpointRow], by text: String) -> [EndpointRow] {
-        guard !text.isEmpty else { return rows }
-        let query = text.lowercased()
-        return rows.filter { $0.path.lowercased().contains(query) || $0.method.lowercased().contains(query) }
+    /// The operations whose area or name contains the filter, ignoring case.
+    public var filteredRows: [OperationMetric] {
+        let rows = operations.data ?? []
+        guard !filter.isEmpty else { return rows }
+        let query = filter.lowercased()
+        return rows.filter { $0.area.lowercased().contains(query) || $0.operation.lowercased().contains(query) }
     }
 }

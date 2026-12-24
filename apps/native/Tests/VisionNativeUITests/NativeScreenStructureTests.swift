@@ -170,9 +170,9 @@ actor StaticAdminService: AdminService {
         if failing { throw APIError.client(APIClientError(status: 401, code: .unauthorized, message: "Unauthorized")) }
     }
 
-    func databaseStats() async throws -> OpenAPI.DbStats {
+    func databaseSummary() async throws -> AdminDatabaseSummary {
         try check()
-        return OpenAPI.DbStats(tables: [], dbSize: "12 MB")
+        return AdminDatabaseSummary(size: "12 MB", tableCount: 0)
     }
 
     func providerHealth() async throws -> [OpenAPI.ProviderHealth] {
@@ -184,20 +184,11 @@ actor StaticAdminService: AdminService {
         OpenAPI.ProbeResult(ok: true, provider: Self.provider)
     }
 
-    func requestMetrics() async throws -> [OpenAPI.RouteMetric] {
+    func operationMetrics() async throws -> [OperationMetric] {
         try check()
         return [
-            OpenAPI.RouteMetric(
-                route: "GET:/api/x", method: "GET", path: "/api/x", count: 10, errors: 1,
-                errorRate: Decimal(string: "0.1")!, p50Ms: 12, p95Ms: nil, windowMinutes: 15)
-        ]
-    }
-
-    func endpointManifest() async throws -> [OpenAPI.EndpointEntry] {
-        try check()
-        return [
-            OpenAPI.EndpointEntry(method: "GET", path: "/api/x"),
-            OpenAPI.EndpointEntry(method: "DELETE", path: "/api/x/:id"),
+            OperationMetric(area: "Tags", operation: "tags", calls: 10, errors: 1, p50Ms: 12, p95Ms: nil),
+            OperationMetric(area: "Tags", operation: "deleteTag", calls: 0, errors: 0, p50Ms: nil, p95Ms: nil),
         ]
     }
 }

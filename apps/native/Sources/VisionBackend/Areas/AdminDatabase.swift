@@ -99,6 +99,25 @@ struct AdminChange: Sendable {
     var operation: Operation? { op.stringValue.flatMap(Operation.init(rawValue:)) }
 }
 
+extension AdminChange {
+    init(_ change: TableChange) {
+        switch change {
+        case .insert(let values):
+            self.init(op: .string(Operation.insert.rawValue), values: Self.object(values))
+        case .update(let pk, let xmin, let set):
+            self.init(
+                op: .string(Operation.update.rawValue), set: Self.object(set), pk: Self.object(pk),
+                xmin: xmin.map(WireValue.init))
+        case .delete(let pk, let xmin):
+            self.init(op: .string(Operation.delete.rawValue), pk: Self.object(pk), xmin: xmin.map(WireValue.init))
+        }
+    }
+
+    private static func object(_ values: [String: JSONValue]) -> WireObject {
+        WireObject(values.sorted { $0.key < $1.key }.map { ($0.key, WireValue($0.value)) })
+    }
+}
+
 /// `routes/admin.ts`'s database-maintenance routes and `services/dbEditor.ts`'s editor:
 /// the stats and VACUUM of the maintenance page, and the schema, browse and mutate of the
 /// JetBrains-style data editor (ADR-101). Identifiers resolve against SQLite's catalog
@@ -134,7 +153,6 @@ enum AdminDatabaseArea {
     ]
 
     /// `String(opts.dir).toLowerCase() === "desc"`.
-    static let descendingWords: Set<String> = ["desc"]
 
     /// The null-presence and LIKE operators of `buildFilterFragment`'s branches.
     static let nullFilterOps: Set<String> = ["isnull"]
@@ -176,8 +194,9 @@ enum AdminDatabaseArea {
             }
         }
         backend.serve(OpenAPIOperations.AdminGetTableRows.self) { request in
-            try await database.run { session in
-                try readRows(session, request: request)
+            let table = try requireTable(request)
+            return try await database.run { session in
+                try readRows(session, table: table, rowsQuery(request))
             }
         }
         backend.serve(OpenAPIOperations.AdminMutateTableRows.self) { request in
@@ -793,43 +812,61 @@ extension AdminDatabaseArea {
         return Data(base64Encoded: base64)
     }
 
+    /// One page of a table's rows as the caller asks for it.
+    struct RowsQuery: Sendable {
+        var limit = defaultPageSize
+        var cursor: String?
+        /// The column to sort by; the primary key breaks the ties.
+        var orderBy: String?
+        var descending = false
+        var filters: [AdminFilter] = []
+        /// The rows route got its former `where` parameter, which is refused after the filters.
+        var hasRawWhere = false
+    }
+
+    /// The page the rows route's parameters ask for.
+    static func rowsQuery(_ request: InProcessRequest) throws -> RowsQuery {
+        let rawWhere = request.query("where") ?? ""
+        return RowsQuery(
+            limit: clampInt(request.query("limit"), fallback: defaultPageSize, min: 1, max: maxPageSize),
+            cursor: request.query("cursor"),
+            orderBy: request.query("orderBy").flatMap { $0.isEmpty ? nil : $0 },
+            descending: (request.query("dir") ?? "").lowercased() == "desc",  // lint:allow string-literal-compare the sort parameter's own word
+            filters: try request.query("filters").map { try parseFilters($0) } ?? [],
+            hasRawWhere: !rawWhere.trimmingCharacters(in: .whitespaces).isEmpty)
+    }
+
     /// `readRows`: one page of rows on the session's serialized connection, with the
-    /// structured filters, the sort, and the opaque cursor the screen before produced. Only
-    /// the `filters[]` path exists: the raw `where` parameter answers the 400 that closed
-    /// the ADR-101 escape hatch. TS reads on a `PRAGMA query_only` snapshot connection;
-    /// the actor's serialized session is that snapshot — no other statement interleaves.
+    /// structured filters, the sort, and the opaque cursor the screen before produced. TS
+    /// reads on a `PRAGMA query_only` snapshot connection; the actor's serialized session is
+    /// that snapshot — no other statement interleaves.
     static func readRows(
-        _ session: BackendSession, request: InProcessRequest
+        _ session: BackendSession, table: String, _ query: RowsQuery
     ) throws -> HandlerResult {
-        let table = try requireTable(request)
         let info = try tableInfo(session, table)
         let safeTable = info.table
         let columns = info.columns
         let primaryKey = info.primaryKey
         let columnNames = Set(columns.map(\.name))
 
-        let limit = clampInt(
-            request.query("limit"), fallback: defaultPageSize, min: 1, max: maxPageSize)
+        let limit = min(max(query.limit, 1), maxPageSize)
         var arguments: [SQLValue] = []
         var whereParts: [String] = []
 
-        let filters = try request.query("filters").map { try parseFilters($0) } ?? []
-        for filter in filters {
+        for filter in query.filters {
             whereParts.append(
                 try buildFilterFragment(
                     filter, into: &arguments, columnNames: columnNames, storage: info.storage))
         }
-
-        if let rawWhere = request.query("where"),
-            !rawWhere.trimmingCharacters(in: .whitespaces).isEmpty
-        {
+        // The 400 that closed the escape hatch of ADR-101.
+        guard !query.hasRawWhere else {
             throw BackendHTTPError.validation(
                 "The raw WHERE parameter has been removed. Use the structured filters[] parameter instead.")
         }
 
-        let dir = descendingWords.contains((request.query("dir") ?? "").lowercased()) ? "DESC" : "ASC"
+        let dir = query.descending ? "DESC" : "ASC"
         var orderColumns: [String] = []
-        if let orderBy = request.query("orderBy"), !orderBy.isEmpty {
+        if let orderBy = query.orderBy {
             guard let orderCol = resolveIdent(orderBy, columnNames) else {
                 throw BackendHTTPError.validation("Unknown sort column: \(orderBy)")
             }
@@ -860,8 +897,8 @@ extension AdminDatabaseArea {
             "ORDER BY "
             + cursorColumns.map { "\($0.expression) \(dir) NULLS LAST" }.joined(separator: ", ")
 
-        let digest = filtersDigest(filters)
-        if let cursor = request.query("cursor") {
+        let digest = filtersDigest(query.filters)
+        if let cursor = query.cursor {
             let decoded: WireValue
             guard let data = base64URLDecode(cursor), let parsed = WireValue.parse(data) else {
                 throw BackendHTTPError.validation("Invalid pagination cursor")
@@ -971,7 +1008,7 @@ extension AdminDatabaseArea {
             "hasMore": .bool(hasMore),
             "nextCursor": nextCursor,
         ]
-        if request.query("cursor") == nil, !hasMore { answer["total"] = .int(items.count) }
+        if query.cursor == nil, !hasMore { answer["total"] = .int(items.count) }
         return HandlerResult(data: .object(answer))
     }
 

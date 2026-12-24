@@ -215,7 +215,7 @@ private struct ServiceFixture {
         defer { fixture.remove() }
         let destination = fixture.backups
         let outcome = await fixture.service.runQuitBackup(
-            rawSettings: .object(["backupDir": .string(destination), "backupOnQuit": .bool(true)]))
+            stored: BackupSettingsValue(backupDir: destination, backupOnQuit: true))
         #expect(outcome == .saved)
         // A fresh service reads the persisted receipt. Its unavailable runtime lets a subsequent
         // failure exercise the same folder without modifying the successful backup.
@@ -502,7 +502,7 @@ private struct ServiceFixture {
         #expect(second == .object(["success": .bool(false), "error": .string("A backup is already in progress")]))
 
         let quit = Task {
-            await service.runQuitBackup(rawSettings: .object(["backupDir": .string(destination), "backupOnQuit": .bool(true)]))
+            await service.runQuitBackup(stored: BackupSettingsValue(backupDir: destination, backupOnQuit: true))
         }
         // Release the first backup only once the quit backup is waiting for it.
         let log = fixture.log
@@ -522,14 +522,14 @@ private struct ServiceFixture {
         let fixture = try ServiceFixture()
         defer { fixture.remove() }
         let disabled = await fixture.service.runQuitBackup(
-            rawSettings: .object(["backupDir": .string(fixture.backups), "backupOnQuit": .bool(false)]))
-        let unset = await fixture.service.runQuitBackup(rawSettings: nil)
+            stored: BackupSettingsValue(backupDir: fixture.backups, backupOnQuit: false))
+        let unset = await fixture.service.runQuitBackup(stored: nil)
         #expect(disabled == nil && unset == nil)
         let before = await fixture.runtime.calls
         #expect(before.isEmpty)
 
         let outcome = await fixture.service.runQuitBackup(
-            rawSettings: .object(["backupDir": .string(fixture.backups), "backupOnQuit": .bool(true)]))
+            stored: BackupSettingsValue(backupDir: fixture.backups, backupOnQuit: true))
         #expect(outcome == .saved)
         let written = try FileManager.default.contentsOfDirectory(atPath: fixture.backups)
         #expect(written.count == 1)
@@ -608,7 +608,7 @@ private struct ServiceFixture {
         let second = await service.restore(path: file, passphrase: nil, confirm: { true })
         #expect(second == .object(["success": .bool(false), "error": .string("A restore is already in progress")]))
         await service.runQuitBackup(
-            rawSettings: .object(["backupDir": .string(fixture.backups), "backupOnQuit": .bool(true)]))
+            stored: BackupSettingsValue(backupDir: fixture.backups, backupOnQuit: true))
         #expect(fixture.log.lines.contains { $0.contains("a restore is in progress; skipping the quit backup") })
 
         release.open()

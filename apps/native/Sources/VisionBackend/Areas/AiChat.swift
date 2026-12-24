@@ -22,67 +22,69 @@ enum AiChatArea {
             let page = PageParams(
                 limit: .clamped(request.query("limit"), min: 1, max: 200, fallback: 50),
                 offset: .clamped(request.query("offset"), min: 0, fallback: 0))
-            return try await database.run { session in
-                let (rows, total) = try AiChatRepository.listConversations(session, page: page)
-                let items = try rows.map { try AiChatRepository.conversationJSON($0) }
-                return HandlerResult(data: .object(listBody(items, total: total, page: page)))
-            }
+            return try await database.run { HandlerResult(data: try conversations($0, page: page)) }
         }
         backend.serve(OpenAPIOperations.CreateAiConversation.self) { request in
             let input = try parseCreate(RequestBody.parse(request.body))
-            return try await database.run { session in
-                let conversation = try AiChatRepository.createConversation(
-                    session,
-                    title: titleOrFallback(truncateTitle(input.title)),
-                    model: input.model ?? AiSettings.defaultModel)
-                return HandlerResult(
-                    status: 201,
-                    data: .object([
-                        "conversation": try AiChatRepository.conversationJSON(conversation),
-                        "messages": .array([]),
-                    ]))
-            }
+            return try await database.run { HandlerResult(status: 201, data: try create($0, input)) }
         }
         backend.serve(OpenAPIOperations.GetAiConversation.self) { request in
-            let id = try pathId(request)
-            return try await database.run { session in
-                guard let row = try AiChatRepository.getConversation(session, id: id) else {
-                    throw BackendHTTPError.notFound("Conversation not found")
-                }
-                let messages = try AiChatRepository.getMessages(session, conversationId: id)
-                    .map { $0.json() }
-                return HandlerResult(
-                    data: .object([
-                        "conversation": try AiChatRepository.conversationJSON(row),
-                        "messages": .array(messages),
-                    ]))
-            }
+            let id = try conversationId(request.pathParameters["id"])
+            return try await database.run { HandlerResult(data: try conversation($0, id: id)) }
         }
         backend.serve(OpenAPIOperations.UpdateAiConversation.self) { request in
-            let id = try pathId(request)
+            let id = try conversationId(request.pathParameters["id"])
             let title = try parseRename(RequestBody.parse(request.body))
-            return try await database.run { session in
-                guard
-                    let row = try AiChatRepository.renameConversation(session, id: id, title: truncateTitle(title))
-                else {
-                    throw BackendHTTPError.notFound("Conversation not found")
-                }
-                return HandlerResult(data: try AiChatRepository.conversationJSON(row))
-            }
+            return try await database.run { HandlerResult(data: try rename($0, id: id, title: title)) }
         }
         backend.serve(OpenAPIOperations.DeleteAiConversation.self) { request in
-            let id = try pathId(request)
-            try await database.run { session in
-                guard try AiChatRepository.deleteConversation(session, id: id) else {
-                    throw BackendHTTPError.notFound("Conversation not found")
-                }
-            }
-            AppleHelperPool.shared.forget(chat: id)
+            try await delete(database, id: conversationId(request.pathParameters["id"]))
             return HandlerResult(status: 204, data: .null)
         }
         backend.serve(AIChatStreamRequest.self) { request in
             try await chatStream(service, request)
         }
+    }
+
+    // MARK: - The conversations
+
+    static func conversations(_ session: BackendSession, page: PageParams) throws -> JSONValue {
+        let (rows, total) = try AiChatRepository.listConversations(session, page: page)
+        let items = try rows.map { try AiChatRepository.conversationJSON($0) }
+        return .object(listBody(items, total: total, page: page))
+    }
+
+    static func create(_ session: BackendSession, _ input: CreateInput) throws -> JSONValue {
+        let conversation = try AiChatRepository.createConversation(
+            session, title: titleOrFallback(truncateTitle(input.title)), model: input.model ?? AiSettings.defaultModel)
+        return .object(["conversation": try AiChatRepository.conversationJSON(conversation), "messages": .array([])])
+    }
+
+    static func conversation(_ session: BackendSession, id: String) throws -> JSONValue {
+        guard let row = try AiChatRepository.getConversation(session, id: id) else {
+            throw BackendHTTPError.notFound("Conversation not found")
+        }
+        return .object([
+            "conversation": try AiChatRepository.conversationJSON(row),
+            "messages": .array(try AiChatRepository.getMessages(session, conversationId: id).map { $0.json() }),
+        ])
+    }
+
+    static func rename(_ session: BackendSession, id: String, title: String) throws -> JSONValue {
+        guard let row = try AiChatRepository.renameConversation(session, id: id, title: truncateTitle(title)) else {
+            throw BackendHTTPError.notFound("Conversation not found")
+        }
+        return try AiChatRepository.conversationJSON(row)
+    }
+
+    /// Deletes a chat, and with it what the Apple model has read of it (ADR-291).
+    static func delete(_ database: BackendDatabase, id: String) async throws {
+        try await database.run { session in
+            guard try AiChatRepository.deleteConversation(session, id: id) else {
+                throw BackendHTTPError.notFound("Conversation not found")
+            }
+        }
+        AppleHelperPool.shared.forget(chat: id)
     }
 
     // MARK: - POST /api/ai/chat/stream
@@ -268,9 +270,8 @@ enum AiChatArea {
 
     /// `requireConversationId`: `parseInput(conversationIdSchema, req.params.id)`, whose
     /// single issue message is the schema's own.
-    static func pathId(_ request: InProcessRequest) throws -> String {
-        guard let id = request.pathParameters["id"], id.range(of: uuidPattern, options: .regularExpression) != nil
-        else {
+    static func conversationId(_ text: String?) throws -> String {
+        guard let id = text, id.range(of: uuidPattern, options: .regularExpression) != nil else {
             throw BackendHTTPError.validation("Invalid conversation id")
         }
         return id

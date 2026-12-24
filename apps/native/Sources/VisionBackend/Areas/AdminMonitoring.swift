@@ -1,154 +1,8 @@
 import Foundation
-import Synchronization
-public import VisionNativeCore
+import VisionNativeCore
 
-/// The route manifest of the in-process backend, for `GET /api/admin/endpoints`
-/// (`services/routeManifest.ts`). The TypeScript backend scans its Express app after every
-/// route is registered; here the box is filled the same way — once, at the end of
-/// `InProcessBackend.live` — and the paths are the Express spelling the manifest's writer
-/// uses (`:param`), so the endpoints page and the request metrics merge by `method:path`.
-public final class AdminRouteManifest: Sendable {
-    private let routes: Mutex<[(method: String, path: String)]> = Mutex([])
-
-    public init() {}
-
-    /// `buildRouteManifest`: the flat list, in registration order.
-    public func set(_ entries: [(method: String, path: String)]) {
-        routes.withLock { $0 = entries }
-    }
-
-    public var entries: [(method: String, path: String)] { routes.withLock { $0 } }
-}
-
-/// The request metrics of `middleware/requestMetrics.ts`: per-route request counts, error
-/// counts and latency percentiles in a rolling 15-minute window of one-minute buckets,
-/// capped and reservoir-sampled exactly as the Express middleware keeps them. The
-/// TypeScript middleware observes the HTTP layer it is mounted in; here the in-process
-/// transport records every request it serves itself (`RoutingAPITransport.send`), which
-/// is the in-process backend's whole HTTP plane. The state is process-wide and resets on
-/// restart, as the middleware's module-level stores do.
-public final class AdminRequestMetrics: Sendable {
-    public static let shared = AdminRequestMetrics()
-
-    /// `WINDOW_MINUTES` and `BUCKET_MS`.
-    static let windowMinutes = 15
-    static let bucketMs: Int64 = 60_000
-    /// `MAX_LATENCY_SAMPLES_PER_BUCKET`.
-    static let maxLatencySamples = 1000
-    /// `MAX_ROUTE_STORES`.
-    static let maxRouteStores = 500
-
-    /// `Bucket`: count, errors, the sampled latencies and the reservoir counter.
-    struct Bucket: Sendable {
-        var count = 0
-        var errors = 0
-        var latencies: [Int64] = []
-        var sampled = 0
-    }
-
-    /// key = bucket start timestamp (floored to BUCKET_MS); the insertion order is the
-    /// route's first-seen order, which the stable count sort keeps for ties.
-    private let stores: Mutex<[String: [Int64: Bucket]]> = Mutex([:])
-
-    public init() {}
-
-    static func bucketKey(_ nowMs: Int64) -> Int64 {
-        (nowMs / bucketMs) * bucketMs
-    }
-
-    static func nowMs() -> Int64 {
-        Int64((Date().timeIntervalSince1970 * 1000).rounded(.down))
-    }
-
-    /// `requestMetrics`'s `res.on('finish')`: one served request, its route key, status
-    /// and latency.
-    public func record(routeKey: String, status: Int, startedMs: Int64, finishedMs: Int64) {
-        let duration = finishedMs - startedMs
-        let now = Self.nowMs()
-        stores.withLock { stores in
-            var store: [Int64: Bucket]
-            if let existing = stores[routeKey] {
-                store = existing
-            } else {
-                guard stores.count < Self.maxRouteStores else { return }
-                store = [:]
-            }
-            // `evictOldBuckets`
-            let cutoff = now - Int64(Self.windowMinutes) * Self.bucketMs
-            for key in store.keys where key < cutoff { store[key] = nil }
-            let key = Self.bucketKey(now)
-            var bucket = store[key] ?? Bucket()
-            bucket.count += 1
-            // `recordLatency`'s reservoir sample: beyond the cap a random observation of
-            // the stream replaces one of the samples.
-            bucket.sampled += 1
-            if bucket.latencies.count < Self.maxLatencySamples {
-                bucket.latencies.append(duration)
-            } else {
-                let index = Int(Double.random(in: 0..<Double(bucket.sampled)).rounded(.down))
-                if index < Self.maxLatencySamples {
-                    bucket.latencies[index] = duration
-                }
-            }
-            if status >= 400 { bucket.errors += 1 }
-            store[key] = bucket
-            stores[routeKey] = store
-        }
-    }
-
-    /// `percentile`: the ceil-index form the middleware's p50/p95 read.
-    static func percentile(_ sorted: [Int64], _ p: Double) -> Int64? {
-        guard !sorted.isEmpty else { return nil }
-        let index = Int((p / 100 * Double(sorted.count)).rounded(.up)) - 1
-        return sorted[Swift.max(0, index)]
-    }
-
-    /// `getMetrics`: the aggregated rows over the rolling window, most requested first.
-    public func metrics() -> [[String: JSONValue]] {
-        let now = Self.nowMs()
-        let cutoff = now - Int64(Self.windowMinutes) * Self.bucketMs
-        var results: [(routeKey: String, count: Int, errors: Int, latencies: [Int64])] = []
-        stores.withLock { stores in
-            for (routeKey, store) in stores {
-                var count = 0
-                var errors = 0
-                var latencies: [Int64] = []
-                for (key, bucket) in store where key >= cutoff {
-                    count += bucket.count
-                    errors += bucket.errors
-                    latencies.append(contentsOf: bucket.latencies)
-                }
-                guard count > 0 else { continue }
-                results.append((routeKey, count, errors, latencies))
-            }
-        }
-        results.sort { $0.count > $1.count }
-        return results.map { entry in
-            // Sorted here, outside the lock every served request takes to record itself.
-            let latencies = entry.latencies.sorted()
-            // `Math.round((errors / count) * 10000) / 100`.
-            let rate = Double(entry.errors) / Double(entry.count) * 10_000
-            let errorRate = (rate.rounded()) / 100
-            let method = entry.routeKey.split(separator: " ", maxSplits: 1).first.map(String.init) ?? ""
-            let path = entry.routeKey.split(separator: " ", maxSplits: 1).dropFirst().joined()
-            return [
-                "route": .string(entry.routeKey),
-                "method": .string(method),
-                "path": .string(path),
-                "count": .int(entry.count),
-                "errors": .int(entry.errors),
-                "error_rate": .double(errorRate),
-                "p50_ms": Self.percentile(latencies, 50).map { .int(Int($0)) } ?? .null,
-                "p95_ms": Self.percentile(latencies, 95).map { .int(Int($0)) } ?? .null,
-                "window_minutes": .int(Self.windowMinutes),
-            ]
-        }
-    }
-}
-
-/// `routes/admin.ts`'s provider-health and endpoint routes over
-/// `services/providerHealthService.ts`: the health list, the on-demand probes, and the
-/// manifest. The probe answers and upserts are the TypeScript ones; a research provider
+/// `routes/admin.ts`'s provider-health routes over `services/providerHealthService.ts`: the
+/// health list and the on-demand probes. The probe answers and upserts are the TypeScript ones; a research provider
 /// with a configured key probes through its native keyed adapter's own HTTP call.
 enum AdminMonitoringArea {
     /// `PROBE_TIMEOUT_MS`.
@@ -193,7 +47,7 @@ enum AdminMonitoringArea {
 
     static func register(
         _ backend: inout InProcessBackend, database: BackendDatabase,
-        network: ProviderNetwork, keys: ResearchProviderKeyService, manifest: AdminRouteManifest
+        network: ProviderNetwork, keys: ResearchProviderKeyService
     ) {
         backend.serve(OpenAPIOperations.AdminProvidersHealth.self) { _ in
             try await database.run { session in
@@ -206,22 +60,6 @@ enum AdminMonitoringArea {
             }
             return try await probe(
                 provider, database: database, network: network, keys: keys)
-        }
-        backend.serve(OpenAPIOperations.AdminMetricsRequests.self) { _ in
-            // One snapshot, so the total counts exactly the listed routes (consolidated-95 #94).
-            let items = AdminRequestMetrics.shared.metrics()
-            return HandlerResult(
-                data: .object([
-                    "items": .array(items.map(JSONValue.object)),
-                    "total": .int(items.count),
-                ]))
-        }
-        backend.serve(OpenAPIOperations.AdminListEndpoints.self) { _ in
-            let items: [JSONValue] = manifest.entries.map {
-                .object(["method": .string($0.method), "path": .string($0.path)])
-            }
-            return HandlerResult(
-                data: .object(["items": .array(items), "total": .int(items.count)]))
         }
     }
 

@@ -188,7 +188,7 @@ private struct ServiceCallRow: View {
 
     var body: some View {
         HStack(spacing: 8) {
-            Text(ServiceCallLogFormat.service(event)).font(.visionCaption.monospaced()).lineLimit(1)
+            Text(ServiceCallEvent.area(of: event.service)).font(.visionCaption.monospaced()).lineLimit(1)
                 .frame(width: 110, alignment: .leading)
                 .foregroundStyle(event.source == .service ? theme.info : theme.secondaryLabel)
             Text(event.operation).font(.visionCaption.monospaced()).lineLimit(1).truncationMode(.middle)
@@ -326,14 +326,6 @@ enum ServiceCallLogFormat {
     /// `< 1000 → "Xms"`, otherwise `"X.XXs"`.
     static func duration(_ milliseconds: Double) -> String {
         milliseconds < 1000 ? "\(Int(milliseconds.rounded()))ms" : String(format: "%.2fs", milliseconds / 1000)
-    }
-
-    /// The service without its `Backend…Service` decoration: `BackendAccountsService` → `Accounts`.
-    static func service(_ event: ServiceCallEvent) -> String {
-        var name = Substring(event.service)
-        if name.hasPrefix("Backend") { name = name.dropFirst("Backend".count) }
-        if name.hasSuffix("Service") { name = name.dropLast("Service".count) }
-        return name.isEmpty ? event.service : String(name)
     }
 
     static func outcome(_ outcome: ServiceCallEvent.Outcome) -> String {

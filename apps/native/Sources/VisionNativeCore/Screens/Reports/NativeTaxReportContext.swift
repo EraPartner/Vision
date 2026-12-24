@@ -146,16 +146,17 @@ public enum NativeTaxReportProfile {
 }
 
 @MainActor public struct NativeTaxReportContextService {
-    private let client: APIClient
+    private let overview: @Sendable (Int) async throws -> TaxValue
     private let localize: @MainActor (String) -> String
     private let projectProfile: (@MainActor (TaxValue, Int) async throws -> TaxValue)?
     /// `projectProfile` nil: the native projection, with the joint-filing answer the overview's
     /// assessment gives (`filesJointly`).
     public init(
-        client: APIClient, localize: @escaping @MainActor (String) -> String,
+        overview: @escaping @Sendable (Int) async throws -> TaxValue,
+        localize: @escaping @MainActor (String) -> String,
         projectProfile: (@MainActor (TaxValue, Int) async throws -> TaxValue)? = nil
     ) {
-        self.client = client
+        self.overview = overview
         self.localize = localize
         self.projectProfile = projectProfile
     }
@@ -163,7 +164,7 @@ public enum NativeTaxReportProfile {
     /// range are the year-pinned live estimate the web report's fallback computes.
     public func context(year: Int) async throws -> TaxValue {
         guard (0...9999).contains(year) else { throw APIError.invalidRequest("Report tax year") }
-        let overview = try await client.send(NativeTaxReportOverviewOperation(year: year))
+        let overview = try await self.overview(year)
         let profile: TaxValue?
         if overview["hasProfile"]?.boolValue == true {
             guard let household = overview["household"] else { throw APIError.invalidRequest("Report household") }
@@ -192,15 +193,4 @@ public enum NativeTaxReportProfile {
         guard let mode = result?["assessment"]?["mode"], mode.stringValue != nil else { return nil }
         return mode == .string("joint")
     }
-}
-
-private struct NativeTaxReportOverviewOperation: APIOperation {
-    typealias Response = TaxValue
-    static let operationId = "getBelgianTaxOverview"
-    static let method = HTTPMethod.get
-    static let pathTemplate = "/api/belgian-tax/overview"
-    let year: Int
-    var path: String { Self.pathTemplate }
-    // The route accepts exactly four digits.
-    var queryItems: [URLQueryItem] { [URLQueryItem(name: "year", value: String(format: "%04d", year))] }
 }

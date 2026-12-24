@@ -48,56 +48,16 @@ public struct TableRowsQuery: Equatable, Hashable, Sendable {
         self.sort = sort
         self.filters = filters
     }
-
-    /// The `filters` query value: `JSON.stringify(filters)`, or nothing for no filters.
-    public var filtersParameter: String? {
-        guard !filters.isEmpty else { return nil }
-        let value = JSONValue.array(
-            filters.map { .object(["column": .string($0.column), "op": .string($0.op), "value": .string($0.value)]) })
-        return TableCellValue.json(value)
-    }
 }
 
-/// One change of `POST .../mutate` (`DbChange`).
+/// One change of a table's rows. `xmin` is the version the row had when it was read.
 public enum TableChange: Equatable, Sendable {
     case insert(values: [String: JSONValue])
     case update(pk: [String: JSONValue], xmin: JSONValue?, set: [String: JSONValue])
     case delete(pk: [String: JSONValue], xmin: JSONValue?)
-
-    public var op: OpenAPIOperations.AdminMutateTableRows.Body.ChangesItem.Op {
-        switch self {
-        case .insert: return .insert
-        case .update: return .update
-        case .delete: return .delete
-        }
-    }
-
-    /// The request item; `xmin` is left out when the row had none, like `JSON.stringify`.
-    public var item: OpenAPIOperations.AdminMutateTableRows.Body.ChangesItem {
-        switch self {
-        case .insert(let values):
-            return .init(op: op, values: .object(values))
-        case .update(let pk, let xmin, let set):
-            return .init(op: op, pk: .object(pk), set: .object(set), xmin: Self.token(xmin))
-        case .delete(let pk, let xmin):
-            return .init(op: op, pk: .object(pk), xmin: Self.token(xmin))
-        }
-    }
-
-    /// The optimistic-concurrency token as the request's string-or-number; any other JSON kind
-    /// is no token.
-    private static func token(_ xmin: JSONValue?) -> OpenAPIOperations.AdminMutateTableRows.Body.ChangesItem.Xmin? {
-        switch xmin {
-        case .int(let number): return .number(Decimal(number))
-        case .double(let number): return .number(Decimal(number))
-        case .string(let text): return .string(text)
-        default: return nil
-        }
-    }
 }
 
-/// The API calls of `/admin/db` and `/admin/db/:table` (apps/frontend/src/lib/api/admin.ts
-/// and dbEditor.ts), so tests can use a fake.
+/// What `/admin/db` and `/admin/db/:table` ask of the backend, so tests can use a fake.
 public protocol DatabaseAdminService: Sendable {
     /// `getDbStats()`.
     func databaseStats() async throws -> OpenAPI.DbStats
@@ -110,33 +70,6 @@ public protocol DatabaseAdminService: Sendable {
     /// `previewTableMutation` (`dryRun: true`) or `commitTableMutation`.
     func mutateTable(_ table: String, changes: [TableChange], dryRun: Bool) async throws
         -> OpenAPI.DbEditorMutationResult
-}
-
-extension APIClient: DatabaseAdminService {
-    public func vacuum(table: String?) async throws -> OpenAPI.DbVacuumResult {
-        try await send(OpenAPIOperations.AdminDatabaseVacuum(body: .init(table: table)))
-    }
-
-    public func tableSchema(_ table: String) async throws -> OpenAPI.DbEditorTableSchema {
-        try await send(OpenAPIOperations.AdminGetTableSchema(table: table))
-    }
-
-    public func tableRows(_ table: String, _ query: TableRowsQuery) async throws -> OpenAPI.DbEditorRows {
-        let cursor = query.cursor.flatMap { $0.isEmpty ? nil : $0 }
-        return try await send(
-            OpenAPIOperations.AdminGetTableRows(
-                table: table, limit: query.limit, cursor: cursor, orderBy: query.sort?.column,
-                dir: query.sort?.direction.rawValue, filters: query.filtersParameter))
-    }
-
-    public func mutateTable(_ table: String, changes: [TableChange], dryRun: Bool) async throws
-        -> OpenAPI.DbEditorMutationResult
-    {
-        // The commit sends `{ changes }` only, as `commitTableMutation` does.
-        try await send(
-            OpenAPIOperations.AdminMutateTableRows(
-                table: table, body: .init(dryRun: dryRun ? true : nil, changes: changes.map(\.item))))
-    }
 }
 
 /// The route of a table's editor: `/admin/db/${encodeURIComponent(table)}`.

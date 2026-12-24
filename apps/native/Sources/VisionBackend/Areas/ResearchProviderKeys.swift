@@ -31,24 +31,14 @@ enum ResearchProviderKeysArea {
     ) {
         backend.serve(OpenAPIOperations.ResearchListProviderKeys.self) { _ in
             await service.hydrateIfNeeded()
-            let items = service.listKeyStatuses()
-            return HandlerResult(
-                data: .object([
-                    "items": .array(items.map { .object($0) }),
-                    "total": .int(items.count),
-                ]))
+            return HandlerResult(data: statuses(service))
         }
         backend.serve(OpenAPIOperations.ResearchSetProviderKey.self) { request in
             await service.hydrateIfNeeded()
             let provider = try Self.provider(request)
             let apiKey = try Self.apiKey(RequestBody.parseWire(request.body))
             try await service.setKey(provider, apiKey: apiKey)
-            let items = service.listKeyStatuses()
-            return HandlerResult(
-                data: .object([
-                    "items": .array(items.map { .object($0) }),
-                    "total": .int(items.count),
-                ]))
+            return HandlerResult(data: statuses(service))
         }
         backend.serve(OpenAPIOperations.ResearchClearProviderKey.self) { request in
             await service.hydrateIfNeeded()
@@ -56,6 +46,12 @@ enum ResearchProviderKeysArea {
             _ = try await service.clearKey(provider)
             return HandlerResult(status: 204, data: .null)
         }
+    }
+
+    /// The masked statuses as the routes answer them.
+    static func statuses(_ service: ResearchProviderKeyService) -> JSONValue {
+        let items = service.listKeyStatuses()
+        return .object(["items": .array(items.map { .object($0) }), "total": .int(items.count)])
     }
 
     /// `providerParamSchema` over one path segment: the refine's own message.
@@ -77,6 +73,10 @@ enum ResearchProviderKeysArea {
         guard case .string(let text)? = value else {
             throw BackendHTTPError.validation("api_key must be a non-empty string")
         }
+        return try apiKey(text: text)
+    }
+
+    static func apiKey(text: String) throws -> String {
         let trimmed = TextWhitespace.trim(text)
         guard !trimmed.isEmpty else {
             throw BackendHTTPError.validation("api_key must be a non-empty string")
