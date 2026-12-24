@@ -48,6 +48,7 @@ let positives: [Positive] = [
     Positive(rule: "public-sendable", source: "public struct Model {"),
     Positive(rule: "raw-lock", source: "private let lock = NSLock()"),
     Positive(rule: "discarded-error", source: "_ = try? await database.run(prune)"),
+    Positive(rule: "hidden-read-failure", source: "let row = try? session.row(sql)"),
     Positive(rule: "system-calendar", source: "let year = Calendar.current.component(.year, from: now)"),
     Positive(rule: "disabled-test", source: #"@Test(.disabled("flaky")) func a() {}"#, file: tests),
     Positive(rule: "test-sleep", source: "try await Task.sleep(for: .seconds(1))", file: tests),
@@ -142,6 +143,20 @@ func ruleFiresAndLintAllowSuppressesIt(_ positive: Positive) {
         "} catch { log(error) }",
     ] {
         #expect(!rulesFor(source).contains("discarded-error"), "\(source)")
+    }
+}
+
+@Test func onlyAReadHidesAReadFailure() {
+    for source in [
+        "let rows = (try? await deps.database.run(read)) ?? 0", "accounts = (try? await service.accounts()) ?? []",
+    ] {
+        #expect(rulesFor(source).contains("hidden-read-failure"), "\(source)")
+    }
+    for source in [
+        "let day = try? session.time.parseInstant(text)", "let row = try session.row(sql)",
+        "let answer = try? await fetcher.get(url)", "let rows = try await database.run(read) ?? []",
+    ] {
+        #expect(!rulesFor(source).contains("hidden-read-failure"), "\(source)")
     }
 }
 

@@ -43,7 +43,6 @@ string-literal-compare	apps/native/Sources/VisionNativeCore/Navigation/NativePal
 string-literal-compare	apps/native/Sources/VisionNativeCore/Navigation/NativeScreen.swift	3
 string-literal-compare	apps/native/Sources/VisionNativeCore/Navigation/NativeShortcuts.swift	7
 string-literal-compare	apps/native/Sources/VisionNativeCore/Navigation/NavigationTypes.swift	1
-string-literal-compare	apps/native/Sources/VisionNativeCore/Numeric/JavaScriptNumberText.swift	2
 string-literal-compare	apps/native/Sources/VisionNativeCore/Runtime/EnvFile.swift	1
 string-literal-compare	apps/native/Sources/VisionNativeCore/Runtime/RuntimeConstants.swift	3
 string-literal-compare	apps/native/Sources/VisionNativeCore/Screens/Admin/DatabaseMaintenanceModel.swift	1
@@ -281,7 +280,7 @@ fire-and-forget-task	apps/native/Sources/VisionNativeUI/ImportSidebarViews.swift
 fire-and-forget-task	apps/native/Sources/VisionNativeUI/NativeOverlayFocusReturn.swift	1
 fire-and-forget-task	apps/native/Sources/VisionNativeUI/NativeShellOverlayHost.swift	1
 fire-and-forget-task	apps/native/Sources/VisionNativeUI/NetWorthView.swift	4
-fire-and-forget-task	apps/native/Sources/VisionNativeUI/OwesView.swift	10
+fire-and-forget-task	apps/native/Sources/VisionNativeUI/OwesView.swift	7
 fire-and-forget-task	apps/native/Sources/VisionNativeUI/PlannedLinkSheet.swift	1
 fire-and-forget-task	apps/native/Sources/VisionNativeUI/PlannedPaymentFormSheet.swift	1
 fire-and-forget-task	apps/native/Sources/VisionNativeUI/PlannedPaymentsView.swift	5

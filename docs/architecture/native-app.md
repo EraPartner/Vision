@@ -2469,7 +2469,7 @@ share a basename.
 
 The lint also covers the app target, the tests and the tools, reports declarations that nothing uses,
 and checks that no target lost its safety settings (ADR-290). `apps/native/AGENTS.md` lists the rules.
-A discarded error (`_ = try?`, a bare `try?`, `catch {}`) is refused: optional work runs in
+A discarded error (`_ = try?`, a bare `try?`, `catch {}`) and a database read behind `try?` are refused: optional work runs in
 `DiagnosticLog.shared.attempt(_:_:)`, which writes the failure to `main.log`. When SQLite ends a whole
 transaction by itself, `BackendSession` refuses every later statement of that transaction's body.
 

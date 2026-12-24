@@ -258,6 +258,15 @@ public let lintRules: [LintRule] = {
         ) { code, _ in
             emptyCatch.test(code) || (discardedTry.test(code) && !cleanup.test(code))
         },
+        // A failed read that turns into a value (ADR-290): the portfolio summary ignored the chosen
+        // cost basis, because a failed read counted as "no setting". Missing data and a failed read
+        // are different answers.
+        simple(
+            "hidden-read-failure", .strict,
+            "a database read behind `try?`, or a failed service read shown as an empty list"
+                + " (throw, show it, or DiagnosticLog.shared.attempt)",
+            needles: ["try?"],
+            #"\btry\?\s+(?:await\s+)?(?:\w+\.)*(?:session|database)\.(?:run|rows?|write)\b|\(try\?\s+await\s.*\)\s*\?\?\s*\["#),
         // Calendar days are Gregorian (ADR-264, ADR-290). The system calendar can be Buddhist or
         // Japanese, and then `.year` is 2569 or 8.
         simple(

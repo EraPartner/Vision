@@ -2,7 +2,7 @@
 title: "ADR-290: Keeping the Swift code rules"
 type: adr
 status: accepted
-date: 2026-12-23
+date: 2026-12-24
 tags: [adr, swift, lint, testing, conventions]
 description: The Swift lint covers the app target and the tests, refuses discarded errors, counts unused code, and guards the safety settings themselves.
 related_code: ["apps/native/AGENTS.md", "apps/native/Tools/Sources/VisionNativeTools/Lint/LintRules.swift", "apps/native/Tools/Sources/VisionNativeTools/Lint/DeadDeclarations.swift", "apps/native/Tools/Sources/VisionNativeTools/Lint/RepositoryChecks.swift", "apps/native/lint-baseline.txt"]
@@ -37,6 +37,8 @@ looked for what those rules do not reach, and compared them with the bugs of the
    scope, app or tests.
 2. **New strict rules**: `system-calendar` (all sites now use `PlannedDates.local`), `disabled-test`
    and `discarded-error`. Optional work runs in `DiagnosticLog.shared.attempt`, which logs a failure.
+   `hidden-read-failure` refuses `try?` on a database read and `(try? await …) ?? []`: the portfolio
+   summary ignored the chosen cost basis because a misread setting counted as "not set".
 3. **New ratchet rules**: `raw-lock`, `dead-declaration`, `unused-allow` and
    `test-sleep`. `fire-and-forget-task` counts every form of an unstructured task.
 4. **`dead-declaration` compares names over the whole tree.** It reports a name that occurs once. It

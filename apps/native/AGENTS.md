@@ -21,7 +21,8 @@ the lint also build in a Linux Swift 6.2 container; report such a run as Linux, 
   if a target loses these settings.
 - **Strict lint rules** (no hit allowed): force unwrap, `try!`, `as!`, `fatalError`, `Any`,
   `@unchecked Sendable`, unsafe pointers, raw `Int` or `String` ids and currencies, `Double` in money
-  files, `Calendar.current`, disabled tests, discarded errors, and more. `LintRules.swift` is the full list.
+  files, `Calendar.current`, disabled tests, discarded errors, reads that hide their failure behind
+  `try?`, and more. `LintRules.swift` is the full list.
 - **Ratchet lint rules** (the total may only fall): `default:` in a switch, unstructured `Task {}`,
   `NSLock`, declarations nothing uses, fixed waits in tests, and more.
 - **Tests:** the ThreadSanitizer job runs every non-UI test.
@@ -35,8 +36,9 @@ with `--update-baseline` and commit the lower numbers.
 ## Not enforced, so check it yourself
 
 - **Errors.** Every failure is shown to the user, written to the log, or handled. Optional work runs in
-  `DiagnosticLog.shared.attempt("what it does") { … }`, which logs the failure and goes on. `let value =
-  try? …` hides a failure as well as `_ = try?` does; the lint only refuses the second.
+  `DiagnosticLog.shared.attempt("what it does") { … }`, which logs the failure and goes on. "Could not
+  be read" is never the same answer as "empty" or "not set". The lint refuses `try?` on a database read
+  and `(try? await …) ?? []`; it does not see the other forms of `let value = try? …`.
 - **Writes that belong together** are one service operation in one `session.transaction`. A model never
   undoes a first write because a second one failed.
 - **Layers.** `VisionNativeUI` draws and `VisionNativeCore/Screens` holds the screen models, which
