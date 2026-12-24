@@ -62,14 +62,25 @@ struct TransactionWhere: Sendable {
         values.prefix(maxListSize).map(TextWhitespace.trim).filter { !$0.isEmpty }
     }
 
-    var clause: Clause {
+    var clause: Clause { clause(active: "t.is_active = 1") }
+
+    /// The same condition for a statement that reads columns of most transactions (`LedgerScan`).
+    var ledgerClause: Clause { clause(active: LedgerScan.active) }
+
+    /// Whether a filter needs the amount of every transaction.
+    var filtersAmounts: Bool {
+        transactionType == "income" || transactionType == "expense" || amountMin?.isFinite == true
+            || amountMax?.isFinite == true
+    }
+
+    private func clause(active activeSQL: String) -> Clause {
         var clauses = ["1=1"]
         var arguments: [SQLValue] = []
         func add(_ sql: String, _ values: [SQLValue] = []) {
             clauses.append(sql)
             arguments += values
         }
-        if active { add("t.is_active = 1") }
+        if active { add(activeSQL) }
         if let transactionId { add("t.id = ?", [transactionId.sqlValue]) }
         if let transactionIds {
             let ids = WireValue.array(transactionIds.map { .int($0.rawValue) }).jsonText
