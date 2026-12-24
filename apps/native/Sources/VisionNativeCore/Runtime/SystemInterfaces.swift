@@ -141,12 +141,6 @@ public protocol RuntimeFileSystem: Sendable {
     /// Recursive removal; a missing path is not an error.
     func remove(_ path: String) throws
     func contentsOfDirectory(_ path: String) throws -> [String]
-    /// `access(path, X_OK) == 0`.
-    func isExecutable(_ path: String) -> Bool
-    /// `realpath`; `nil` when the path does not resolve.
-    func realPath(_ path: String) -> String?
-    /// A new private (0700) directory below the temporary directory.
-    func makeTemporaryDirectory(prefix: String) throws -> String
     /// Byte count and lowercase hex SHA-256 of a file, streamed.
     func sha256(_ path: String) throws -> (bytes: Int, hex: String)
     func readNoFollow(_ path: String) throws -> NoFollowRead

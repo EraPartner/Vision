@@ -33,7 +33,6 @@ import VisionNativeCore
         let name = text(0)
         switch name {
         case "toFixed": return .string(NumberText.toFixed(number(1), integer(2)))
-        case "toPrecision": return .string(NumberText.toPrecision(number(1), integer(2)))
         case "round": return rendered(NumberText.round(number(1)))
         case "roundMoney": return rendered(DecimalMoney.roundMoney(try PrecisionDecimal.from(text(1)), places: integer(2)))
         case "roundToCents": return .string(DecimalMoney.roundToCents(try PrecisionDecimal.from(text(1))).toFixed)

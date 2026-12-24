@@ -639,11 +639,6 @@ public final class AccountsModel {
         ledgerTotal = page.total
     }
 
-    /// The sparkline: up to 100 running balances in the account currency, oldest first.
-    public func sparkPoints(_ account: OpenAPI.Account) -> [Decimal] {
-        datedSparkPoints(account).map(\.amount)
-    }
-
     public func datedSparkPoints(_ account: OpenAPI.Account) -> [(date: String, amount: Decimal)] {
         let rows = (ledger ?? []).lazy.filter { $0.currency == account.currency }
             .prefix(Self.sparklineMaxPoints)

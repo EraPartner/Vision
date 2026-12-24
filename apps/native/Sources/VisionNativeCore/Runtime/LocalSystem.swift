@@ -430,29 +430,6 @@ public struct LocalFileSystem: RuntimeFileSystem {
         }
     }
 
-    public func isExecutable(_ path: String) -> Bool {
-        !path.isEmpty && Darwin.access(path, X_OK) == 0
-    }
-
-    public func realPath(_ path: String) -> String? {
-        guard let resolved = Darwin.realpath(path, nil) else { return nil }
-        defer { free(resolved) }
-        return String(cString: resolved)
-    }
-
-    public func makeTemporaryDirectory(prefix: String) throws -> String {
-        let base = NSTemporaryDirectory()
-        let separator = base.hasSuffix("/") ? "" : "/"
-        var template = Array("\(base)\(separator)\(prefix)XXXXXX".utf8CString)
-        let created = template.withUnsafeMutableBufferPointer { buffer -> Bool in
-            buffer.baseAddress.map { Darwin.mkdtemp($0) != nil } ?? false
-        }
-        guard created else {
-            throw FileSystemError.failed(base, String(cString: strerror(errno)))
-        }
-        return String(decoding: template.prefix { $0 != 0 }.map { UInt8(bitPattern: $0) }, as: UTF8.self)
-    }
-
     public func sha256(_ path: String) throws -> (bytes: Int, hex: String) {
         guard info(path) != nil else { throw FileSystemError.notFound(path) }
         let handle: FileHandle

@@ -103,17 +103,6 @@ enum FormulaSemantics {
         throw AnalysisFormulaError(.typeError, "Expected a decimal, received \(valueText(value))")
     }
 
-    /// `Boolean(value)` for a JSON value; `nil` is `undefined`.
-    static func truthy(_ value: WireValue?) -> Bool {
-        switch value {
-        case nil, .null?: return false
-        case .bool(let flag)?: return flag
-        case .number(let number)?: return number != 0 && !number.isNaN
-        case .string(let text)?: return !text.isEmpty
-        case .array?, .object?: return true
-        }
-    }
-
     /// `/^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:e[+-]?\d+)?$/i`
     private static func looksNumeric(_ text: String) -> Bool {
         text.wholeMatch(of: /[+\-]?(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+)(?:[eE][+\-]?[0-9]+)?/) != nil
@@ -130,7 +119,7 @@ enum FormulaSemantics {
             // A numeric pattern always parses; an exponent out of range is an infinity or zero.
             if case .finite(let decimal) = PrecisionDecimal.parse(text) { return !decimal.isZero }
             return true
-        case .json(let json): return truthy(json)
+        case .json(let json): return json.isTruthy
         }
     }
 

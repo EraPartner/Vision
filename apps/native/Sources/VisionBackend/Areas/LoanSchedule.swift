@@ -36,17 +36,6 @@ enum LoanSchedule {
         }
     }
 
-    /// JavaScript truthiness of a config value.
-    static func truthy(_ value: WireValue) -> Bool {
-        switch value {
-        case .null: return false
-        case .bool(let flag): return flag
-        case .number(let number): return number != 0 && !number.isNaN
-        case .string(let text): return !text.isEmpty
-        default: return true
-        }
-    }
-
     /// `roundMoney(value, 2)`: half-even to two places, doubles in and out.
     static func money(_ value: Double) -> Double { LoanRepaymentSchedule.money(value) }
 
@@ -58,11 +47,6 @@ enum LoanSchedule {
         var loanTermMonths: WireValue?
         var loanStartDate: WireValue?
         var loanPaymentDay: WireValue?
-    }
-
-    /// `nonZeroOr` of `lib/math.ts`.
-    static func nonZeroOr(_ value: Double, _ fallback: Double) -> Double {
-        value == 0 || value.isNaN ? fallback : value
     }
 
     /// `validateLoanConfig`: every field's reasons, in the module's order.
@@ -80,7 +64,7 @@ enum LoanSchedule {
         }
         let termMonths = config.loanTermMonths?.wireNumber ?? .nan
         let paymentDay = config.loanPaymentDay?.wireNumber ?? .nan
-        let loanType = TextWhitespace.trim(truthy(config.loanType ?? .null)
+        let loanType = TextWhitespace.trim(config.loanType.isTruthy
             ? config.loanType?.wireString ?? ""
             : "")
         if loanType.isEmpty { errors.append("loan_type is required for loan planned transactions") }
@@ -94,7 +78,7 @@ enum LoanSchedule {
             errors.append("loan_term_months must be an integer between 1 and 600")
         }
         var startShape: String?
-        if let startDate = config.loanStartDate, truthy(startDate) {
+        if let startDate = config.loanStartDate, startDate.isTruthy {
             startShape = startDate.wireString
         }
         let shape = startShape ?? ""

@@ -10,6 +10,30 @@ public struct SQLFunctionArgumentError: Error, CustomStringConvertible, Sendable
 
 /// The SQLite-value conversions of functions.ts and `toDec` of numeric.ts.
 enum SQLArguments {
+    /// The SQL a raw body value binds: every number a double, a boolean its 1/0 double, arrays
+    /// and objects their JSON text, and NaN an error.
+    static func loose(_ value: WireValue?) throws -> SQLValue {
+        switch value {
+        case nil, .null?:
+            return .null
+        case .bool(let flag)?:
+            return .real(flag ? 1 : 0)
+        case .number(let number)?:
+            if number.isNaN { throw UnhandledJSError("NaN cannot be bound to SQLite") }
+            return .real(number)
+        case .string(let text)?:
+            return .text(text)
+        case .array?, .object?:
+            return .text(value?.jsonText ?? "null")
+        }
+    }
+
+    /// `loose`, with a number bound as its decimal text.
+    static func looseDecimal(_ value: WireValue?) throws -> SQLValue {
+        if case .number(let number)? = value { return .text(wireText(number)) }
+        return try loose(value)
+    }
+
     /// `toDec`: text and integers are exact; a REAL that is not a whole number is refused,
     /// because it means a NUMERIC value already went through floating point.
     static func decimal(_ value: SQLValue, _ function: String = "decimal") throws -> ExactDecimal? {

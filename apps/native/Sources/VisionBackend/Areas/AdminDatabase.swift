@@ -654,7 +654,7 @@ enum AdminDatabaseArea {
         switch value {
         case .null: return .null
         case .bool(let flag): return .integer(flag ? 1 : 0)
-        case .number(let number): return try PlannedArea.looseSQL(.number(number))
+        case .number(let number): return try SQLArguments.loose(.number(number))
         case .string(let text): return .text(text)
         case .array, .object: return .text(value.jsonText)
         }

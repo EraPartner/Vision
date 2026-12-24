@@ -18,16 +18,6 @@ extension Optional where Wrapped == WireValue {
     }
     /// `value == null`.
     var isNullish: Bool { self == nil || self == .some(.null) }
-    /// `Boolean(value)`.
-    var isTruthy: Bool {
-        switch self {
-        case nil, .null?: return false
-        case .bool(let flag)?: return flag
-        case .number(let number)?: return !(number == 0 || number.isNaN)
-        case .string(let text)?: return !text.isEmpty
-        case .array?, .object?: return true
-        }
-    }
 }
 
 extension WireValue {
@@ -35,7 +25,6 @@ extension WireValue {
     var n: Double { wireNumber }
     var s: String { wireString }
     var items: [WireValue] { Optional(self).items }
-    var isTruthy: Bool { Optional(self).isTruthy }
 }
 
 /// The formatting helpers of `services/reports/sectionHelpers.ts`.
