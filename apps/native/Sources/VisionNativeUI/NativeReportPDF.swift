@@ -132,7 +132,7 @@ private nonisolated struct NativeReportCanvas {
         case .headCell: .tableHeaderCell
         case .cell: .tableDataCell
         case .figure: .figure
-        case .decoration: .artifact
+        case .decoration: .nonStructure
         }
     }
 }

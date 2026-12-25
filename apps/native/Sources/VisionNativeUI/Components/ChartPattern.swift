@@ -3,7 +3,7 @@ import SwiftUI
 /// What a series of a chart has besides its colour while macOS asks for it (System Settings ›
 /// Accessibility › Display › Differentiate without colour). The number is the place of the series
 /// in its chart; the first one stays plain.
-enum ChartPattern: Equatable {
+nonisolated enum ChartPattern: Equatable {
     /// A line, told apart by its dashes.
     case line(Int)
     /// A bar or a stacked area, told apart by its hatching.
