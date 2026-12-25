@@ -2,8 +2,8 @@
 title: Architecture Diagrams
 type: architecture-index
 status: active
-date: 2026-11-03
-updated: 2026-11-03
+date: 2026-12-23
+updated: 2026-12-23
 tags:
   [
     architecture,
@@ -69,6 +69,12 @@ aliases:
 
 # Architecture Diagrams
 
+> [!note] Behaviour is current, TypeScript paths are archived
+> These pages were written for the Electron and TypeScript app. The Swift app keeps the behaviour,
+> but paths under `apps/frontend/`, `apps/node-backend/`, `packages/` and `packaging/electron/` are
+> in the archive ([[docs/adr/287-archive-the-javascript-code|ADR-287]]). Swift counterparts are in
+> `apps/native/Sources/`.
+
 > [!abstract] Overview
 > Complete collection of UML diagrams for the Vision project, generated from source code and maintained alongside it. All diagrams use PlantUML and render in Obsidian.
 
@@ -110,9 +116,9 @@ Located in `docs/diagrams/`:
 | Dev Observability      | API event bus → ring buffer → Cmd+Shift+A Inspector                   | `dev-observability-flow.puml`            |
 | Commitment-aware Cash  | Stored-rate bill projection and reserve floor before rebalance        | `commitment-aware-cash-flow.puml`        |
 
-## Interactive Flow Visualizer
+## Conceptual diagrams
 
-Open [the interactive visualizer](../flow-visualizer.html#api-request) for 69 components and 43 flows. Journey view follows ordered handoffs; Architecture map shows their place in the whole system. Five learning paths provide a reading order, with source details and links to the fuller notes. [[docs/guides/visual-learning|Understand Vision Visually]] introduces the main boundaries with compact Mermaid diagrams.
+[[docs/guides/visual-learning|Understand Vision Visually]] introduces the main boundaries with compact Mermaid diagrams.
 
 ![[docs/diagrams/system-architecture.puml]]
 

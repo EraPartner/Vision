@@ -54,7 +54,7 @@ holdings in the browser; see [[docs/api/portfolio-summary|Portfolio Summary API]
 
 
 > [!tip] Historical performance and current totals
-> [Open the journey](../flow-visualizer.html#portfolio-valuation). See [[docs/guides/visual-learning|Understand Vision Visually]] for the reading paths and conceptual diagrams.
+> See [[docs/guides/visual-learning|Understand Vision Visually]] for the conceptual diagrams.
 
 ## Shareable view state
 

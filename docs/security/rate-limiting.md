@@ -2,8 +2,8 @@
 title: Rate Limiting
 type: security
 status: active
-date: 2026-10-28
-updated: 2026-10-28
+date: 2026-12-23
+updated: 2026-12-23
 tags:
   - security
   - rate-limiting
@@ -30,6 +30,12 @@ related_code:
 ---
 
 # Rate Limiting
+
+> [!warning] Archived code
+> This page describes the Electron and TypeScript app, which is archived in Git history
+> ([[docs/adr/287-archive-the-javascript-code|ADR-287]]). Its paths and commands do not exist in
+> the current tree. The app in this repository is the Swift app:
+> [[docs/architecture/native-app|Vision Native App Architecture]].
 
 Vision implements rate limiting to protect against abuse, DoS attacks, and to ensure fair resource usage across all clients.
 

@@ -2,8 +2,8 @@
 title: Reference Documentation Index
 type: reference-index
 status: active
-date: 2026-11-03
-updated: 2026-11-03
+date: 2026-12-23
+updated: 2026-12-23
 tags:
   [
     reference,
@@ -19,6 +19,12 @@ aliases: [reference docs, reference index, code reference]
 ---
 
 # Reference Documentation
+
+> [!note] Behaviour is current, TypeScript paths are archived
+> These pages were written for the Electron and TypeScript app. The Swift app keeps the behaviour,
+> but paths under `apps/frontend/`, `apps/node-backend/`, `packages/` and `packaging/electron/` are
+> in the archive ([[docs/adr/287-archive-the-javascript-code|ADR-287]]). Swift counterparts are in
+> `apps/native/Sources/`.
 
 > [!abstract] Overview
 > Technical reference material for Vision. These documents provide detailed specifications, patterns, and data that developers and AI agents need when working with the codebase.
@@ -63,7 +69,7 @@ SORT title ASC
 | ------------------------------------------------------- | ------------------------------------------------------------------------------------------------------- |
 | [[docs/reference/database-triggers\|Database Triggers]] | All SQLite triggers                                                                                     |
 | [[docs/reference/sqlite-sql-dialect\|SQLite SQL Dialect]] | Storage types, canonical value forms, and SQL rules since [[docs/adr/263-sqlite-replaces-postgresql\|ADR-263]] |
-| [[docs/guides/migrations\|Migration Workflow]]          | Create, check, apply, and roll back `db/migrations/` files; use `bun run db:status` for the current chain |
+| [[docs/guides/migrations\|Migration Workflow]]          | Create, check, apply, and roll back `db/migrations/` files |
 
 ## Configuration
 

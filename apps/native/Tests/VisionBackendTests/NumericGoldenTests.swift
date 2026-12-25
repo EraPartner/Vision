@@ -5,13 +5,12 @@ import Testing
 @testable import VisionBackend
 import VisionNativeCore
 
-/// The TypeScript backend's golden vectors (apps/node-backend/tests/database/sqlite), whose
-/// expected outputs PostgreSQL 18 produced, replayed through the SQL functions a Swift
-/// connection registers: the parity corpus of ADR-270 for the SQL functions.
+/// The golden vectors in `apps/native/parity/sql`, whose expected outputs PostgreSQL 18 produced,
+/// replayed through the SQL functions a Swift connection registers: the parity corpus of ADR-270 for the SQL functions.
 enum GoldenFixtures {
     static let directory = URL(fileURLWithPath: #filePath)
         .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-        .deletingLastPathComponent().appendingPathComponent("node-backend/tests/database/sqlite")
+        .appendingPathComponent("parity/sql")
 
     static func vectors(_ name: String) throws -> [[String: Any]] {
         let data = try Data(contentsOf: directory.appendingPathComponent(name))

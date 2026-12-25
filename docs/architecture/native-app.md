@@ -34,6 +34,8 @@ aliases: [vision native, native app, swift app]
 
 # Vision Native App Architecture
 
+> [!note] Since [[docs/adr/287-archive-the-javascript-code|ADR-287]] (2026-12-23) this is the only app in the repository. The TypeScript, React and Electron code that passages below refer to is archived in Git history, and the backend is Swift code in the app's process ([[docs/adr/272-swift-app-drops-bun|ADR-272]]).
+
 > [!note] Since [[docs/adr/280-swift-app-free-of-javascript|ADR-280]] (2026-12-09) building, running, testing and maintaining the Swift app needs no Bun, Node, JavaScript or TypeScript. The Demo seed is generated in-process, the former code generators and parity recorders are deleted (their outputs are hand-maintained sources and frozen fixtures), and the lint and data tools are Swift executables in `apps/native/Tools`. Older passages below that mention a generator, a recorder or a bundled seed describe the history.
 
 > [!warning] Restarted on 2026-11-05 by [[docs/adr/269-restart-swift-port|ADR-269]] from `7334283`. The runtime, backup and restore sections describe the SQLite runtime ([[docs/adr/263-sqlite-replaces-postgresql|ADR-263]], catch-up phase 1). The screen sections still describe the TypeScript app of 2026-10-26 and are updated as the later catch-up phases land.
@@ -49,7 +51,8 @@ aliases: [vision native, native app, swift app]
 > SQLite database file on synthetic Demo data; every route is a native screen, and the React
 > frontend is not loaded. The only WebKit use is `NativeReportHTMLPrinter`, which prints the server's
 > report HTML off screen (see [[docs/architecture/native-app#Shell overlays and reports (phase 3p)|reports]]).
-> Electron stays the product until a switch-over ADR. The phase 1 hand-over is recorded in
+> The Electron app it was ported from is archived
+> ([[docs/adr/287-archive-the-javascript-code|ADR-287]]). The phase 1 hand-over is recorded in
 > [[docs/adr/205-vision-native-hand-over|ADR-205]], and
 > [[docs/reference/native-parity/phase-1-exit|the phase 1 exit checklist]] maps shell and settings
 > actions to their Swift code. The TypeScript backend keeps the financial calculations,
@@ -580,9 +583,8 @@ or CI build is the standard variant.
 
 The Demo reset follows `native-demo.ts`: a regular `demo-reset-request.json` (`version: 1`) in
 `Vision Native Demo/` makes the next launch generate a fresh seed. `vision-native-data demo-reset
---execute` (the Swift tool in `apps/native/Tools`, ADR-280) writes that file; `bun run
-demo:reset-native` targets Electron's Vision Demo only, and Vision Native has no reset action in
-the app.
+--execute` (the Swift tool in `apps/native/Tools`, ADR-280) writes that file. Vision
+Native has no reset action in the app.
 
 ## Native navigation and screens (phase 2)
 
@@ -2461,10 +2463,9 @@ Net worth. The Belgian tax figures follow the server overview.
 
 Linux cannot build macOS apps. The `swift` job ("Swift app (macOS)") in `.github/workflows/ci.yml`
 compiles the app on the GitHub-hosted `macos-26` runner ([[docs/adr/269-restart-swift-port|ADR-269]]).
-`scripts/ci-classify.ts` sets its `swift` output when the diff touches `apps/native/`; other diffs skip the job and pay nothing
-for it. A diff only under `apps/native/` skips the TypeScript tiers like `docs/` does. When the job
-runs, `CI Complete` requires it to pass. It runs in parallel with the other jobs and times out after
-40 minutes.
+`scripts/ci-classify.sh` lists the paths that cannot affect the app; every other diff runs the job,
+and `CI Complete` then requires it to pass. It times out after 40 minutes. See
+[[docs/guides/cicd-pipelines|CI/CD Pipelines]] for the other jobs.
 
 The job prints `xcodebuild -version`, installs XcodeGen 2.46.0 from its release zip after checking a
 pinned SHA-256, generates the project and builds the Debug app with `CODE_SIGNING_ALLOWED=NO`
@@ -2476,7 +2477,7 @@ separate Core and UI test processes: the Core invocation skips
 `VisionNativeUITests`, and the UI invocation uses `--skip-build --no-parallel --filter
 VisionNativeUITests`, because serial execution keeps process-global AppKit activation, key-window
 ownership and display transactions from racing. Both run before the step fails, and the log shows
-only errors and failed tests. Last, with no Bun set up, it runs the tools' tests (`swift test --package-path apps/native/Tools`)
+only errors and failed tests. Last, it runs the tools' tests (`swift test --package-path apps/native/Tools`)
 and the lint (`swift run --package-path apps/native/Tools vision-native-lint`); it also fails when two `.swift` files in one Sources or Tests target
 share a basename.
 
@@ -2789,8 +2790,7 @@ Portable Core/API/route and golden estimator checks cover these paths. The full 
 and the owner's synthetic Vision Demo visual/keyboard checks remain pending. Implemented action
 mappings are recorded in [[docs/reference/native-parity/portfolio-wealth-tools|Wealth tools parity]];
 [[docs/features/portfolio-import|Portfolio Import]] and [[docs/features/portfolio-tax|Portfolio Tax]]
-retain the shared processing contracts. [[docs/flow-visualizer.html|The flow visualizer]] includes
-native probe/staging, reviewed reconciliation/commit, and Portfolio Tax read/settings journeys.
+retain the shared processing contracts.
 
 ### Analysis workspace and Monitors (phase 3k)
 
@@ -2852,9 +2852,7 @@ evaluate conditions or invoke providers. See [[docs/features/analysis-monitors|A
 Portable Core/presentation, backend route and browser/Node golden checks cover these paths. The full
 macOS package build and synthetic Vision Demo visual/keyboard review remain pending, including
 EN/NL layout, focus, query cancellation, chart/pivot interaction, version/proposal dialogs and monitor
-errors. [[docs/reference/native-parity/analysis|Analysis parity]] records implemented controls;
-[[docs/flow-visualizer.html|the flow visualizer]] includes native execution/refinement, saved-version,
-interchange and monitor journeys.
+errors. [[docs/reference/native-parity/analysis|Analysis parity]] records implemented controls.
 
 ### Research Home, Markets, Lookup, Watchlist and Compare (phase 3l)
 
@@ -2920,8 +2918,7 @@ No migration, fiscal semantics or provider-selection change accompanies these po
 model/transport tests and frontend/backend source goldens cover the paths, including an independent
 comparison against the pre-extraction source. The full macOS package build and synthetic Vision Demo
 visual/keyboard checks remain pending. [[docs/reference/native-parity/research-and-ai-chat|Research
-parity]] records action coverage; [[docs/features/research|Research]] and
-[[docs/flow-visualizer.html|the flow visualizer]] retain the shared processing boundaries.
+parity]] records action coverage; [[docs/features/research|Research]] retains the shared processing boundaries.
 
 ### Research Chart Builder and Forecast (phase 3m)
 
@@ -3445,8 +3442,8 @@ present, shows the primary dot on the sidebar's Settings button when a newer rel
 shows the status, release date, release-notes summary and link, Check for updates and Install
 update in Settings > About. The current version is the runtime payload's `appVersion` (the Vision
 version), which the About section and backups also report; the Demo variant is always up to date
-and does not call GitHub. No release carries a Swift app archive, so the app runs in Electron's
-`source` mode: Install update makes the pre-update backup into `<userData>/pre-update-backups`,
+and does not call GitHub. The app does not install updates
+itself: Install update makes the pre-update backup into `<userData>/pre-update-backups`,
 then opens the release page and shows `update.manualDownload`.
 
 ## Related

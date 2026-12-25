@@ -1,153 +1,122 @@
-# Vision **VERSION** — macOS
+# Vision `__VERSION__` for macOS
 
-Vision is a self-hosted financial transaction manager. The native macOS application keeps its
-database and attachments on your Mac. Normal installation and daily use do not require Homebrew,
-a database server or a separately installed Chrome.
+Vision is a self-hosted personal finance app. It keeps its database and attachments on your Mac.
+You need no Homebrew, database server or browser to install or use it.
 
-> **Coming from Vision 2.0?** Vision 2.0 kept its data in PostgreSQL. This version keeps it in one
-> SQLite file and does not read Vision 2.0 data: it starts empty. Make a backup in Vision 2.0
-> before you install, then convert it with `bun run transition:v2 -- <backup file>` from a
-> checkout of commit `dd4cc71` (https://github.com/EraPartner/Vision/tree/dd4cc71).
+> **Coming from Vision 2.1 or older?** This release is a new app, "Vision Native". It replaces the
+> earlier Electron app, "Vision", which gets no more updates. It installs beside the old app, uses
+> its own data folder and starts empty. See
+> [Move your data from the old app](#move-your-data-from-the-old-app).
 
 ## What's in this release
 
-| File                               | Purpose                                           |
-| ---------------------------------- | ------------------------------------------------- |
-| `Vision-__VERSION__-arm64.dmg`     | Application installer for Apple Silicon           |
-| `Vision-__VERSION__-arm64-mac.zip` | Same application as a ZIP; alternative to the DMG |
-| `README.md`                        | This file                                         |
-| `*.sha256`                         | SHA-256 checksums for each release artifact       |
-
-The application contains Bun, the Vision backend, the production frontend and the migration
-runner. The database is one SQLite file opened by the backend through the SQLite library that
-ships with macOS. PDF reports print with the application's own Electron Chromium. The database
-and attachments are stored outside the application bundle so replacing `Vision.app` does not
-replace user data.
+| File                                    | Purpose                                           |
+| --------------------------------------- | ------------------------------------------------- |
+| `Vision-Native-__VERSION__-arm64.dmg`   | Application installer for Apple silicon           |
+| `Vision-Native-__VERSION__-arm64.zip`   | Same application as a ZIP; alternative to the DMG |
+| `README.md`                             | This file                                         |
+| `*.sha256`                              | SHA-256 checksums for each release artifact       |
 
 ## Requirements
 
-- macOS 13 Ventura or newer
-- Apple Silicon
-- Enough free disk space for the application, the database, attachments, and backups
-- An internet connection only when downloading Vision or using an integration that itself needs it
+- macOS 26 Tahoe or newer
+- Apple silicon
+- Free disk space for the app, the database, attachments, and backups
+- An internet connection only to download Vision, for live prices, and for research
 
 ## Install
 
 ### 1. Verify the download
 
 ```sh
-shasum -a 256 -c Vision-__VERSION__-arm64.dmg.sha256
+shasum -a 256 -c Vision-Native-__VERSION__-arm64.dmg.sha256
 ```
 
-The line must end with `OK`.
-
-When the GitHub CLI is available, also verify the downloaded archive's repository provenance:
+The line must end with `OK`. With the GitHub CLI you can also check that Vision's release workflow
+built the file:
 
 ```sh
-gh attestation verify Vision-__VERSION__-arm64.dmg --repo EraPartner/Vision
+gh attestation verify Vision-Native-__VERSION__-arm64.dmg --repo EraPartner/Vision
 ```
-
-The release workflow attests the DMG and native application ZIP. The checksum
-is the offline integrity check; the attestation binds an artifact to Vision's release workflow.
 
 ### 2. Install the app
 
-1. Open `Vision-__VERSION__-arm64.dmg`.
-2. Drag `Vision.app` to `/Applications`.
+1. Open `Vision-Native-__VERSION__-arm64.dmg`.
+2. Drag `Vision Native.app` to `/Applications`.
 3. Eject the disk image.
-4. Open `/Applications/Vision.app` once, as described below.
 
 Releases use an ad-hoc signature instead of an Apple Developer ID, so macOS blocks the first
-launch. Allow it once; later launches can use a normal double-click.
+launch. Allow it once:
 
-**macOS 15 Sequoia and newer**
-
-1. Double-click `/Applications/Vision.app`. macOS reports that it could not verify Vision. Click
-   **Done**.
+1. Double-click `/Applications/Vision Native.app`. macOS reports that it could not verify the app.
+   Click **Done**.
 2. Open **System Settings → Privacy & Security** and scroll to **Security**.
-3. Next to the message that Vision was blocked, click **Open Anyway** and confirm with your password
-   or Touch ID.
+3. Next to the message that Vision Native was blocked, click **Open Anyway** and confirm with your
+   password or Touch ID.
 4. Click **Open Anyway** in the dialog that follows.
 
-**macOS 13 Ventura and macOS 14 Sonoma**
-
-Right-click `/Applications/Vision.app`, select **Open**, then confirm **Open**.
+The signature changes with every release, so macOS may ask for Keychain access again after an
+update.
 
 ### 3. First launch
 
-Vision verifies its packaged runtime before it creates data. It then:
+Vision verifies its packaged files, creates the SQLite database and opens the window when the
+database is ready.
 
-1. starts the native backend, which creates the SQLite database and runs the Vision migration
-   runner;
-2. waits for detailed readiness; and
-3. opens the UI only after the database is ready.
+## Move your data from the old app
 
-Before migrations change a database that already holds data, the runner writes a copy of it to
-`database/pre-migration-backups/` and keeps the newest three. If that copy cannot be written,
-Vision does not start and changes nothing.
+1. In the old app, open **Settings → Backup** and create a backup (a `.visionbak` file).
+2. In Vision Native, open **Settings → Backup** and restore that file.
+3. Check your accounts and balances, then keep the backup. The old app and its data stay as they
+   are; remove them only when you no longer need them.
 
-## Existing legacy installation
-
-Legacy Electron application-data and container-backed runtimes are unsupported as of 2026-09-13.
-This release does not discover, migrate, import, or block on their state. Recover any intentionally
-retained legacy data outside the current application before installing this release. Current
-encrypted backup and restore support applies to the canonical native runtime.
-
-## Daily use
-
-Open `Vision.app`. Vision starts its backend, checks readiness, and serves the production frontend
-over loopback. By default, quitting Vision cleanly stops the backend. The **Keep services running
-on quit** preference deliberately leaves it running for a faster next launch.
+Vision 2.0 kept its data in PostgreSQL, and its backups are refused. Convert one first with
+`bun run transition:v2 -- <backup file> --to-backup <new file>` from a checkout of commit
+`dd4cc71` (https://github.com/EraPartner/Vision/tree/dd4cc71).
 
 ## Updating
 
-Use Vision's update action or replace `Vision.app` with the application from the new DMG. Native
-updates verify and stage the new application, stop the native backend, atomically replace the app,
-and retain a rollback copy until the new version opens.
+**Settings → About** tells you when a newer version exists. **Install update** makes a backup and
+opens the release page. Download the new version and replace `Vision Native.app`; your data folder
+stays in place.
 
-The durable application-data directory remains in place across updates. Do not delete it as part of
-an application update.
+Before an update changes a database that already holds data, Vision writes a copy of it to
+`database/pre-migration-backups/` and keeps the newest three. If that copy cannot be written,
+Vision does not start and changes nothing.
 
 ## Where data lives
 
-| Location                                                                | Contents                                          |
-| ----------------------------------------------------------------------- | ------------------------------------------------- |
-| `~/Library/Application Support/Vision/database/vision.sqlite3`          | The SQLite database                               |
-| `~/Library/Application Support/Vision/database/pre-migration-backups/`  | Copies written before migrations                  |
-| `~/Library/Application Support/Vision/native/vision/attachments/`       | Transaction attachments                           |
-| `~/Library/Application Support/Vision/native/vision/runtime.env`        | Generated native settings; mode `0600`            |
-| `~/Library/Application Support/Vision/native/vision/logs/`              | Backend logs                                      |
-| `~/Library/Application Support/Vision/native/vision/runtime-state.json` | Active provider and cutover marker                |
+Everything is below `~/Library/Application Support/Vision Native/`:
+
+| Location                              | Contents                                   |
+| ------------------------------------- | ------------------------------------------ |
+| `database/vision.sqlite3`             | The SQLite database                        |
+| `database/pre-migration-backups/`     | Copies written before migrations           |
+| `native/vision_native/attachments/`   | Transaction attachments                    |
+| `native/vision_native/runtime.env`    | Provider keys and settings, mode `0600`    |
+| `logs/`, `native/vision_native/logs/` | Logs                                       |
 
 ## Backup and restore
 
-Use the in-app backup controls to create a `.visionbak` file. A backup holds a copy of the SQLite
-database, the attachments and supported frontend/localStorage state, with optional AES-256-GCM
-encryption. Restore rejects a newer schema, stages a fresh database and attachment tree, and
-activates them only after validation. A failed activation rolls both back. Backups made by
-Vision 2.0 use an older format and are refused; the transition script at `dd4cc71` converts one
-with `--to-backup <new file>`.
-
-Keep at least one backup outside `~/Library/Application Support/Vision` before uninstalling or
-performing a rollback.
+**Settings → Backup** creates `.visionbak` files, which hold the database, the attachments and
+your interface settings, with optional AES-256-GCM encryption. A restore is checked before it
+replaces anything, and a failed one leaves your data as it was. Keep at least one backup outside
+the data folder.
 
 ## Troubleshooting
 
-| Symptom                                                      | Action                                                                                             |
-| ------------------------------------------------------------ | -------------------------------------------------------------------------------------------------- |
-| **macOS could not verify Vision**                            | Allow the first launch once, as described in [Install the app](#2-install-the-app).                |
-| **Vision reports a corrupt or wrong-version native runtime** | Reinstall the same Vision release.                                                                 |
-| **Vision could not back up the database before migrating**   | Fix the reason the message names (often a full disk), then open Vision again. Nothing was changed. |
-| **Backend does not become ready**                            | Open Vision logs from the recovery screen and inspect `backend.log`.                               |
+| Symptom                                                    | Action                                                                                               |
+| ---------------------------------------------------------- | ---------------------------------------------------------------------------------------------------- |
+| **macOS could not verify the app**                         | Allow the first launch once, as described in [Install the app](#2-install-the-app).                  |
+| **Vision reports a corrupt or wrong-version runtime**      | Reinstall the same release.                                                                          |
+| **Vision could not back up the database before migrating** | Fix the reason the message names (often a full disk), then open Vision again. Nothing was changed.   |
+| **Vision does not start**                                  | Choose **Open logs** in the window that reports the error.                                           |
 
 ## Uninstall
 
-Quit Vision, confirm its native services have stopped, and move `/Applications/Vision.app` to the
-Trash. This leaves the application-data directory intact so the database and attachments remain
-recoverable.
-
-Deleting `~/Library/Application Support/Vision` permanently deletes the native database,
-attachments, logs, and migration state. Do that only after verifying a restorable backup.
+Quit the app and move `/Applications/Vision Native.app` to the Trash. Your data stays in the folder
+above. Deleting that folder permanently deletes the database, attachments and logs; do that only
+after you have checked a backup.
 
 ## Source code and issues
 

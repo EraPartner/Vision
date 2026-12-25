@@ -18,20 +18,21 @@ See CONTRIBUTING.md and docs/guides/contributing.md.
 
 ## Checklist
 
-- [ ] Tests pass (`bun run test`) and lint is clean (`bun run lint`)
-- [ ] Types check (`bun run typecheck`)
+- [ ] Tests pass (`swift test --package-path apps/native`)
+- [ ] Lint is clean (`swift run --package-path apps/native/Tools vision-native-lint`)
 - [ ] Conventional Commit title (`type(scope): subject`)
-- [ ] No leftover `console.log` / debug code
+- [ ] No leftover debug code
+- [ ] Swift code follows [`apps/native/AGENTS.md`](../apps/native/AGENTS.md)
 - [ ] Affected `docs/` pages updated (feature docs, `docs/api/`, endpoint matrix)
-- [ ] i18n: new strings added to `i18n/source/` and `bun run validate-locales` passes
+- [ ] New strings exist in English and Dutch (`Resources/Strings/en.json` and `nl.json`)
 
 ## Architecture & data
 
 - [ ] No architectural change — **or** a new ADR is added under `docs/adr/` (append-only)
-- [ ] No API change — **or** `docs/api/` + `docs/reference/api-endpoint-matrix.md` updated
+- [ ] No backend operation change — **or** `openapi.yaml`, `docs/api/` + `docs/reference/api-endpoint-matrix.md` updated
       (note breaking vs. non-breaking)
 - [ ] No schema change — **or** a `db/migrations/` migration **and rollback plan** are included
-      (pending migrations auto-run during backend startup)
+      (pending migrations run at the next app launch)
 
 ## Verification
 
