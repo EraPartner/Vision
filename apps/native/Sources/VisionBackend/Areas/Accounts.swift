@@ -71,6 +71,56 @@ struct AccountRow: Equatable, Sendable {
             "updated_at": .string(updatedAt.text),
         ]
     }
+
+    /// The fields of `OpenAPI.Account` the wire leaves out when they are empty.
+    static let optionalFields: Set = [
+        "statement_balances", "computed_balance", "balance_parts", "balance_incomplete", "unconverted_currencies",
+        "reconcilable_balance", "reconcilable_currency", "anchor_date", "post_anchor_count", "anchored_currencies",
+        "has_transactions", "limit", "offset",
+    ]
+
+    /// What the list adds to a row.
+    struct Listed {
+        let anchorDate: String?
+        let postAnchorCount: Double?
+        let anchoredCurrencies: [String]?
+        let hasTransactions: Bool
+        let statements: [AccountsArea.Statement]
+        let computedBalance: Double
+        let parts: [AccountsArea.Partition]
+        let unconverted: [String]
+        let base: AccountsArea.Partition
+        let baseBalance: Double
+        let drift: Double?
+    }
+
+    /// The row as the screens hold it.
+    func screenValue(_ listed: Listed? = nil) throws -> OpenAPI.Account {
+        OpenAPI.Account(
+            id: id, name: name, displayName: displayName, institution: institution,
+            currency: try ScreenValue.currency(currency), type: .init(rawValue: type),
+            liquidityClass: .init(rawValue: liquidityClass), spendable: spendable, inNetWorth: inNetWorth,
+            taxWrapper: .init(rawValue: taxWrapper), owner: .init(rawValue: owner), multiCurrencyCash: multiCurrencyCash,
+            hasCashSleeve: hasCashSleeve, fundingAccountId: fundingAccountId,
+            statementBalances: try listed?.statements.map {
+                .init(
+                    currency: try ScreenValue.currency($0.currency), balance: try ScreenValue.decimal($0.balance),
+                    balanceDate: try ScreenValue.day($0.date))
+            },
+            computedBalance: try ScreenValue.decimal(ifPresent: listed?.computedBalance),
+            balanceParts: try listed?.parts.map {
+                .init(currency: try ScreenValue.currency($0.currency), balance: try ScreenValue.decimal($0.balance.toNumber))
+            },
+            balanceIncomplete: listed.map { !$0.unconverted.isEmpty },
+            unconvertedCurrencies: try listed?.unconverted.map { try ScreenValue.currency($0) },
+            reconcilableBalance: try ScreenValue.decimal(ifPresent: listed?.baseBalance),
+            reconcilableCurrency: try ScreenValue.currency(ifPresent: listed?.base.currency),
+            drift: try ScreenValue.decimal(ifPresent: listed?.drift), anchorDate: try ScreenValue.day(ifPresent: listed?.anchorDate),
+            postAnchorCount: try listed?.postAnchorCount.map { try ScreenValue.integer($0) },
+            anchoredCurrencies: try listed?.anchoredCurrencies?.map { try ScreenValue.currency($0) },
+            hasTransactions: listed?.hasTransactions, isActive: isActive, closedAt: closedAt, createdAt: createdAt,
+            updatedAt: updatedAt)
+    }
 }
 
 /// `routes/accounts.ts`, `services/accountService.ts` and `repositories/accountRepository.ts` for
@@ -249,7 +299,7 @@ enum AccountsArea {
     /// `accountRepository.getAll` then `accountService.list`.
     static func list(
         _ session: BackendSession, active: Bool?, page: PageParams?, caches: BackendResponseCaches? = nil
-    ) throws -> HandlerResult {
+    ) throws -> Answer<OpenAPI.AccountList> {
         let rows = active == nil && page == nil
             ? try allRows(session, caches: caches) : try getAllRows(session, active: active, page: page)
         let rates = try latestRatesToEur(session)
@@ -268,9 +318,11 @@ enum AccountsArea {
                 "SELECT CAST(COUNT(*) AS TEXT) AS count FROM accounts a\(filter)", countArguments)
             total = try TagsArea.countValue(count, "account count")
         }
-        var body = listBody(items.map(JSONValue.object), total: total, page: page)
-        body["links"] = .array([])
-        return HandlerResult(data: .object(body))
+        return Answer(
+            OpenAPI.AccountList(
+                total: total, limit: try page?.limit.screenValue(), offset: try page?.offset.screenValue(), items: items,
+                links: []),
+            omitting: AccountRow.optionalFields)
     }
 
     // MARK: - GET /api/accounts/totals
@@ -282,8 +334,6 @@ enum AccountsArea {
     /// `HOLDINGS_ONLY_TYPES`: the group's `cash` subtotal skips their ledger balances.
     static let holdingsOnlyTypes = ["crypto_exchange", "wallet"]
 
-    /// `ACCOUNT_GROUP_IDS`, the response's group order.
-    static let accountGroupIds = ["cash", "portfolio", "liabilities", "archived"]
 
     /// `optionalQueryString(req.query, name)`: a repeated key is a 400.
     static func totalsSingle(_ request: InProcessRequest, _ name: String) throws -> String? {
@@ -343,30 +393,18 @@ enum AccountsArea {
         else { return nil }
         var values: [Int: PrecisionDecimal] = [:]
         for row in summary.byAccount {
-            guard let accountId = totalNumber(row["account_id"]),
-                row["contribution_kind"]?.stringValue == "position",  // lint:allow string-literal-compare the contribution kinds of the summary
-                let value = totalNumber(row["currentValue"])
-            else { continue }
-            let current = PortfolioSummaryResponse.decimal(value)
-            values[Int(accountId)] = (values[Int(accountId)] ?? PrecisionDecimal.zero).plus(current)
+            guard let accountId = row.accountId?.rawValue, row.contributionKind == .position else { continue }
+            values[accountId] = (values[accountId] ?? PrecisionDecimal.zero)
+                .plus(PortfolioSummaryResponse.decimal(row.currentValue.description))
         }
         return values
-    }
-
-    /// A summary number the envelope wrote as an integer or a double.
-    static func totalNumber(_ value: JSONValue?) -> Double? {
-        switch value {
-        case .int(let number): return Double(number)
-        case .double(let number): return number
-        default: return nil
-        }
     }
 
     /// `computeAccountTotals` (`services/accountTotalsService.ts`): every account's computed
     /// balance converted into one display currency at the latest stored rates, the per-group
     /// subtotals (ledger cash plus the portfolio summary's position value) and the net-cash line.
     /// A partition without a rate is left out and its account is counted as unconverted.
-    static func accountTotals(_ session: BackendSession, request: InProcessRequest) throws -> HandlerResult {
+    static func accountTotals(_ session: BackendSession, request: InProcessRequest) throws -> Answer<OpenAPI.AccountTotals> {
         try accountTotals(session, target: try totalsCurrency(request))
     }
 
@@ -374,7 +412,7 @@ enum AccountsArea {
     /// native service passes the code.
     static func accountTotals(
         _ session: BackendSession, target: String, caches: BackendResponseCaches? = nil
-    ) throws -> HandlerResult {
+    ) throws -> Answer<OpenAPI.AccountTotals> {
         let rates = try latestRatesToEur(session)
         var accounts: [TotalsAccount] = []
         for row in try allRows(session, caches: caches) {
@@ -401,69 +439,59 @@ enum AccountsArea {
             ? try totalsHoldings(session, target: target, caches: caches)
             : [:]
 
-        var groups: [String: JSONValue] = [:]
-        for id in accountGroupIds {
+        func groupTotal(_ id: String) throws -> OpenAPI.AccountGroupTotal {
             let members = accounts.filter { $0.group == id }
             let cash = totalsSum(members.filter { !holdingsOnlyTypes.contains($0.type) })
             let portfolioMembers = members.filter { portfolioTypes.contains($0.type) }
-            let holdingsUnavailable = !portfolioMembers.isEmpty && holdings == nil
             let holdingsTotal = portfolioMembers.reduce(PrecisionDecimal.zero) { $0.plus(holdings?[$1.id] ?? PrecisionDecimal.zero) }
-            groups[id] = .object([
-                "total": number(PortfolioSummaryResponse.round(cash.sum.plus(holdingsTotal))),
-                "cash": number(PortfolioSummaryResponse.round(cash.sum)),
-                "holdings": number(PortfolioSummaryResponse.round(holdingsTotal)),
-                "holdings_unavailable": .bool(holdingsUnavailable),
-                "unconverted_count": .int(cash.unconvertedCount),
-                "unconverted_currencies": .array(cash.unconvertedCurrencies.map(JSONValue.string)),
-            ])
+            return OpenAPI.AccountGroupTotal(
+                total: try ScreenValue.decimal(PortfolioSummaryResponse.round(cash.sum.plus(holdingsTotal))),
+                cash: try ScreenValue.decimal(PortfolioSummaryResponse.round(cash.sum)),
+                holdings: try ScreenValue.decimal(PortfolioSummaryResponse.round(holdingsTotal)),
+                holdingsUnavailable: !portfolioMembers.isEmpty && holdings == nil,
+                unconvertedCount: cash.unconvertedCount,
+                unconvertedCurrencies: try cash.unconvertedCurrencies.map { try ScreenValue.currency($0) })
         }
-
         let netCash = totalsSum(
             accounts.filter { $0.isActive && $0.inNetWorth && !portfolioTypes.contains($0.type) })
-
-        return HandlerResult(data: .object([
-            "currency": .string(target),
-            "net_cash": .object([
-                "total": number(PortfolioSummaryResponse.round(netCash.sum)),
-                "unconverted_count": .int(netCash.unconvertedCount),
-                "unconverted_currencies": .array(netCash.unconvertedCurrencies.map(JSONValue.string)),
-            ]),
-            "groups": .object(groups),
-            "accounts": .array(accounts.map { account in
-                .object([
-                    "id": .int(account.id),
-                    "group": .string(account.group),
-                    "converted_balance": number(PortfolioSummaryResponse.round(account.balance)),
-                    "unconverted_currencies": .array(account.unconvertedCurrencies.map(JSONValue.string)),
-                ])
-            }),
-        ]))
+        return Answer(
+            OpenAPI.AccountTotals(
+                currency: try ScreenValue.currency(target),
+                netCash: .init(
+                    total: try ScreenValue.decimal(PortfolioSummaryResponse.round(netCash.sum)),
+                    unconvertedCount: netCash.unconvertedCount,
+                    unconvertedCurrencies: try netCash.unconvertedCurrencies.map { try ScreenValue.currency($0) }),
+                groups: .init(
+                    cash: try groupTotal("cash"), portfolio: try groupTotal("portfolio"),
+                    liabilities: try groupTotal("liabilities"), archived: try groupTotal("archived")),
+                accounts: try accounts.map { account in
+                    .init(
+                        id: AccountID(rawValue: account.id), group: .init(rawValue: account.group),
+                        convertedBalance: try ScreenValue.decimal(PortfolioSummaryResponse.round(account.balance)),
+                        unconvertedCurrencies: try account.unconvertedCurrencies.map { try ScreenValue.currency($0) })
+                }))
     }
 
     /// One `accountService.list` item: the row, its partitions converted into the account's
     /// currency at the latest stored rates, and the drift of the reconciliation base.
-    static func listItem(_ row: SQLRow, rates: [String: PrecisionDecimal]) throws -> [String: JSONValue] {
+    static func listItem(_ row: SQLRow, rates: [String: PrecisionDecimal]) throws -> OpenAPI.Account {
         let account = try AccountRow(row)
-        var item = account.json
-        if let anchorDate = try row.optionalText("anchor_date") { item["anchor_date"] = .string(anchorDate) }
-        if let count = try row.optionalText("post_anchor_count") {
+        let postAnchorCount = try row.optionalText("post_anchor_count").map { count in
             // `parseInt(row.post_anchor_count, 10)` of a COUNT(*) cast to text.
             guard let parsed = IntegralDouble.parse(count) else {
                 throw SQLRowDecodingError(column: "post_anchor_count", problem: "\(count) is not an integer")
             }
-            item["post_anchor_count"] = WireValue.number(parsed).envelopeValue
+            return parsed
         }
         // The currencies with a stamped balance, so the opening balance of another currency
         // stays available (Astra report 1, finding 29).
+        var anchoredCurrencies: [String]?
         if let text = try row.optionalText("anchored_currencies"), case .array(let values)? = WireValue.parse(text) {
             let codes = Set(values.map { storedCurrencyCode($0.stringValue) })
             if !codes.isEmpty {
-                item["anchored_currencies"] = .array(
-                    codes.sorted { $0.utf16.lexicographicallyPrecedes($1.utf16) }.map(JSONValue.string))
+                anchoredCurrencies = codes.sorted { $0.utf16.lexicographicallyPrecedes($1.utf16) }
             }
         }
-        item["has_transactions"] = .bool(try row.bool("has_transactions"))
-
         let parts = try balanceParts(try row.optionalText("balance_parts"))
         let accountCurrency = storedCurrencyCode(account.currency)
         var total = PrecisionDecimal.zero
@@ -481,27 +509,15 @@ enum AccountsArea {
         let statements = try statementBalances(try row.optionalText("statement_balances"))
         let statementBalance = statements.first { $0.currency == base.currency }?.balance
 
-        item["statement_balances"] = .array(
-            statements.map { statement in
-                JSONValue.object([
-                    "currency": .string(statement.currency), "balance": number(statement.balance),
-                    "balance_date": .string(statement.date),
-                ])
-            })
-        item["computed_balance"] = number(total.toDecimalPlaces(2).toNumber)
-        item["balance_parts"] = .array(
-            parts.map { JSONValue.object(["currency": .string($0.currency), "balance": number($0.balance.toNumber)]) })
-        item["balance_incomplete"] = .bool(!unconverted.isEmpty)
-        item["unconverted_currencies"] = .array(unconverted.map(JSONValue.string))
-        item["reconcilable_balance"] = number(baseBalance)
-        item["reconcilable_currency"] = .string(base.currency)
-        if let statementBalance {
-            let drift = try PrecisionDecimal(statementBalance).minus(try PrecisionDecimal(baseBalance)).toDecimalPlaces(2)
-            item["drift"] = number(drift.toNumber)
-        } else {
-            item["drift"] = .null
+        let drift = try statementBalance.map {
+            try PrecisionDecimal($0).minus(try PrecisionDecimal(baseBalance)).toDecimalPlaces(2).toNumber
         }
-        return item
+        return try account.screenValue(
+            AccountRow.Listed(
+                anchorDate: try row.optionalText("anchor_date"), postAnchorCount: postAnchorCount,
+                anchoredCurrencies: anchoredCurrencies, hasTransactions: try row.bool("has_transactions"),
+                statements: statements, computedBalance: total.toDecimalPlaces(2).toNumber, parts: parts,
+                unconverted: unconverted, base: base, baseBalance: baseBalance, drift: drift))
     }
 
     /// A JavaScript number as `JSON.stringify` writes it.
@@ -846,7 +862,7 @@ enum AccountsArea {
     }
 
     /// `accountService.create`: 201 with the new row.
-    static func create(_ session: BackendSession, _ fields: Fields) throws -> HandlerResult {
+    static func create(_ session: BackendSession, _ fields: Fields) throws -> Answer<OpenAPI.Account> {
         let account = try fundingGraph(session, fields) { () throws -> AccountRow in
             try assertFundingAccountValid(session, fields.fundingAccountId, of: nil)
             do {
@@ -862,13 +878,13 @@ enum AccountsArea {
                 throw writeError(error, fields)
             }
         }
-        var data = account.json
-        data["links"] = .array([])
-        return HandlerResult(status: 201, data: .object(data))
+        return Answer(
+            status: 201, value: try account.screenValue(),
+            data: .object(account.json.merging(["links": .array([])]) { $1 }))
     }
 
     /// `accountService.update`: the lifecycle stamps, then the changed row.
-    static func update(_ session: BackendSession, id: AccountID, _ input: Fields) throws -> HandlerResult {
+    static func update(_ session: BackendSession, id: AccountID, _ input: Fields) throws -> Answer<OpenAPI.Account> {
         var fields = input
         let account = try session.transaction { () throws -> AccountRow in
             try assertFundingAccountValid(session, fields.fundingAccountId, of: id)
@@ -907,9 +923,8 @@ enum AccountsArea {
             }
             return updated
         }
-        var data = account.json
-        data["links"] = .array([])
-        return HandlerResult(data: .object(data))
+        return Answer(
+            value: try account.screenValue(), data: .object(account.json.merging(["links": .array([])]) { $1 }))
     }
 
     /// `accountService.remove`: 204, 404 when absent, 409 while rows still reference it.
@@ -1072,7 +1087,9 @@ enum AccountsArea {
     }
 
     /// `previewAccountPortfolioLots`: the account-wide lot event selection.
-    static func portfolioLotPreview(_ session: BackendSession, id: AccountID) throws -> HandlerResult {
+    static func portfolioLotPreview(_ session: BackendSession, id: AccountID) throws
+        -> Answer<OpenAPIOperations.PreviewAccountPortfolioLots.Response>
+    {
         guard try getById(session, id) != nil else {
             throw BackendHTTPError.notFound("Account \(id.rawValue) not found")
         }
@@ -1088,12 +1105,10 @@ enum AccountsArea {
             [.integer(Int64(id.rawValue)), .text(types)])
         let eligible = (try rows.first.map { Int(try $0.int64("eligible")) }) ?? 0
         let transactionIds = eligible <= 500 ? try rows.map { try $0.integerId("id") } : []
-        return HandlerResult(
-            data: .object([
-                "account_id": .int(id.rawValue), "eligible_count": .int(eligible),
-                "transaction_ids": .array(transactionIds.map(JSONValue.int)), "limit": .int(500),
-                "links": .array([]),
-            ]))
+        return Answer(
+            .init(
+                accountId: id, eligibleCount: eligible, transactionIds: transactionIds.map { TransactionID(rawValue: $0) },
+                limit: 500), links: true)
     }
 
     /// `closeAccount`: an idempotent close, with one zero-out adjustment per non-zero partition.
@@ -1264,7 +1279,7 @@ enum AccountsArea {
 
     static func mergePreview(
         _ session: BackendSession, source: AccountID, target: AccountID
-    ) throws -> HandlerResult {
+    ) throws -> Answer<OpenAPIOperations.PreviewAccountMerge.Response> {
         if target == source { throw BackendHTTPError.validation("An account cannot be merged into itself") }
         guard let targetRow = try session.row("SELECT id, currency FROM accounts WHERE id = ?", [.integer(Int64(target.rawValue))])
         else { throw BackendHTTPError.notFound("Account \(target.rawValue) not found") }
@@ -1283,30 +1298,27 @@ enum AccountsArea {
                 unconverted.append(part.currency)
             }
         }
-        return HandlerResult(
-            data: .object([
-                "into": .int(target.rawValue), "source": .int(source.rawValue),
-                "reassigned": .object([
-                    "transactions": .int(try referenceCount(session, table: "transactions", column: "account_id", id: source)),
-                    "planned": .int(
-                        try referenceCount(session, table: "planned_transactions", column: "account_id", id: source)),
-                    "portfolio": .int(
-                        try referenceCount(session, table: "portfolio_transactions", column: "account_id", id: source)),
-                    "funding": .int(try referenceCount(session, table: "accounts", column: "funding_account_id", id: source)),
-                ]),
-                "projectedBalance": number(DecimalMoney.roundToCents(total).toNumber),
-                "projectedBalanceCurrency": .string(targetCurrency),
-                "balanceParts": .array(
-                    partitions.map { .object(["currency": .string($0.currency), "balance": number($0.balance.toNumber)]) }),
-                "projectedBalanceIncomplete": .bool(!unconverted.isEmpty),
-                "unconvertedCurrencies": .array(unconverted.map(JSONValue.string)),
-                "stampsInterleaved": .bool(
-                    try stampRangesOverlap(stampRanges(session, ids: union))),
-                "openingAnchorCollision": .bool(
-                    try !collidingAnchorCurrencies(session, ids: union).isEmpty),
-                "custodyHistory": try mergeCustodyHistory(session, source: source),
-                "links": .array([]),
-            ]))
+        func references(_ table: String, _ column: String) throws -> Int {
+            try referenceCount(session, table: table, column: column, id: source)
+        }
+        let preview = OpenAPIOperations.PreviewAccountMerge.Response(
+            into: target.rawValue, source: source.rawValue,
+            reassigned: .init(
+                transactions: try references("transactions", "account_id"),
+                planned: try references("planned_transactions", "account_id"),
+                portfolio: try references("portfolio_transactions", "account_id"),
+                funding: try references("accounts", "funding_account_id")),
+            projectedBalance: try ScreenValue.decimal(DecimalMoney.roundToCents(total).toNumber),
+            projectedBalanceCurrency: try ScreenValue.currency(targetCurrency),
+            balanceParts: try partitions.map {
+                .init(currency: try ScreenValue.currency($0.currency), balance: try ScreenValue.decimal($0.balance.toNumber))
+            },
+            projectedBalanceIncomplete: !unconverted.isEmpty,
+            unconvertedCurrencies: try unconverted.map { try ScreenValue.currency($0) },
+            stampsInterleaved: try stampRangesOverlap(stampRanges(session, ids: union)),
+            openingAnchorCollision: try !collidingAnchorCurrencies(session, ids: union).isEmpty,
+            custodyHistory: try mergeCustodyHistory(session, source: source))
+        return Answer(preview, links: true)
     }
 
     /// The most custody records the merge preview lists; the counts cover them all.
@@ -1315,7 +1327,9 @@ enum AccountsArea {
     /// The imported custody history that makes POST /merge refuse this source (Astra
     /// consolidated C3): the counts `assertNoMergeCustodyHistory` checks, and the records
     /// themselves, newest first, so the person can find the imports to undo.
-    static func mergeCustodyHistory(_ session: BackendSession, source: AccountID) throws -> JSONValue {
+    static func mergeCustodyHistory(_ session: BackendSession, source: AccountID) throws
+        -> OpenAPIOperations.PreviewAccountMerge.Response.CustodyHistory
+    {
         let id = SQLValue.integer(Int64(source.rawValue))
         let counts = try session.row(
             """
@@ -1327,7 +1341,7 @@ enum AccountsArea {
         let adjustments = Int(try counts?.int64("adjustments") ?? 0)
         let transfers = Int(try counts?.int64("transfers") ?? 0)
         guard adjustments + transfers > 0 else {
-            return .object(["adjustments": .int(0), "transfers": .int(0), "records": .array([])])
+            return .init(adjustments: 0, transfers: 0, records: [])
         }
         let rows = try session.rows(
             """
@@ -1349,30 +1363,20 @@ enum AccountsArea {
             ORDER BY c.date DESC, c.id DESC
             LIMIT ?2
             """, [id, .integer(Int64(maxPreviewCustodyRecords))])
-        let records: [JSONValue] = try rows.map { row in
-            func nullableText(_ column: String) throws -> JSONValue {
-                try row.optionalText(column).map(JSONValue.string) ?? .null
-            }
-            func nullableId(_ column: String) throws -> JSONValue {
-                try row.optionalInt64(column).map { JSONValue.int(Int($0)) } ?? .null
-            }
-            return .object([
-                "kind": .string(try row.text("kind")),
-                "id": .int(try row.integerId("id")),
-                "date": .string(try row.text("date")),
-                "units": .string(try row.text("units")),
-                "investmentId": .int(try row.integerId("investment_id")),
-                "investmentName": try nullableText("investment_name"),
-                "investmentSymbol": try nullableText("investment_symbol"),
-                "direction": try nullableText("direction"),
-                "otherAccountId": try nullableId("other_account_id"),
-                "importBatchId": .int(try row.integerId("import_batch_id")),
-                "importFilename": try nullableText("source_filename"),
-            ])
-        }
-        return .object([
-            "adjustments": .int(adjustments), "transfers": .int(transfers), "records": .array(records),
-        ])
+        return .init(
+            adjustments: adjustments, transfers: transfers,
+            records: try rows.map { row in
+                .init(
+                    kind: .init(rawValue: try row.text("kind")) ?? .adjustment, id: try row.integerId("id"),
+                    date: try ScreenValue.day(try row.text("date")), units: try row.text("units"),
+                    investmentId: try row.integerId("investment_id"),
+                    investmentName: try row.optionalText("investment_name"),
+                    investmentSymbol: try row.optionalText("investment_symbol"),
+                    direction: try row.optionalText("direction").flatMap { .init(rawValue: $0) },
+                    otherAccountId: try row.optionalInt64("other_account_id").map { AccountID(rawValue: Int($0)) },
+                    importBatchId: try row.integerId("import_batch_id"),
+                    importFilename: try row.optionalText("source_filename"))
+            })
     }
 
     /// `mergeBody`: every entry validated as sent, so a malformed entry rejects the whole request.
@@ -1449,7 +1453,22 @@ enum AccountsArea {
         }
     }
 
-    static func merge(_ session: BackendSession, target: AccountID, sources: [Int]) throws -> HandlerResult {
+    /// What a merge moved to the surviving account.
+    struct Merged: Codable, Equatable {
+        struct Reassigned: Codable, Equatable {
+            let transactions: Int
+            let planned: Int
+            let portfolio: Int
+            let funding: Int
+        }
+
+        let into: AccountID
+        let merged: [Int]
+        let reassigned: Reassigned
+        let stampsInterleaved: Bool
+    }
+
+    static func merge(_ session: BackendSession, target: AccountID, sources: [Int]) throws -> Answer<Merged> {
         var seen: Set<Int> = []
         let ids = sources.filter { seen.insert($0).inserted }
         // Here as well as in the route: the screens call this directly, and merging an account
@@ -1517,16 +1536,12 @@ enum AccountsArea {
             _ = try session.rows(
                 "DELETE FROM accounts WHERE id IN (SELECT value FROM json_each(?)) AND id <> ?",
                 [.text(sourceJson), .integer(Int64(target.rawValue))])
-            return HandlerResult(
-                data: .object([
-                    "into": .int(target.rawValue),
-                    "merged": .array(ids.map(JSONValue.int)),
-                    "reassigned": .object([
-                        "transactions": .int(transactions), "planned": .int(planned),
-                        "portfolio": .int(portfolio), "funding": .int(funding),
-                    ]),
-                    "stampsInterleaved": .bool(stampsInterleaved), "links": .array([]),
-                ]))
+            return Answer(
+                Merged(
+                    into: target, merged: ids,
+                    reassigned: .init(transactions: transactions, planned: planned, portfolio: portfolio, funding: funding),
+                    stampsInterleaved: stampsInterleaved),
+                links: true)
         }
     }
 
@@ -1586,6 +1601,11 @@ enum AccountsArea {
         dedup_fingerprint, dedup_fingerprint_version, bank_sequence
         """
 
+    /// What the account screen shows of a saved opening balance.
+    struct OpeningBalanceReceipt: Decodable, Equatable {
+        let warning: String?
+    }
+
     /// The stored opening-balance anchor of an account and currency, which the dialog edits.
     static func openingAnchor(
         _ session: BackendSession, id: AccountID, currency: CurrencyCode
@@ -1613,7 +1633,9 @@ enum AccountsArea {
     }
 
     /// `setOpeningBalance`: stamp or refresh the single opening-balance anchor of an account+currency.
-    static func openingBalance(_ session: BackendSession, id: AccountID, body: WireValue?) throws -> HandlerResult {
+    static func openingBalance(_ session: BackendSession, id: AccountID, body: WireValue?) throws
+        -> Answer<OpeningBalanceReceipt>
+    {
         let object = body?.objectValue
         var balance = Double.nan
         if let value = object?["balance"], value != .null, value != .string(""), value.wireNumber.isFinite {
@@ -1632,7 +1654,7 @@ enum AccountsArea {
     /// the parity envelope keeps the WireValue body parse above.
     static func openingBalance(
         _ session: BackendSession, id: AccountID, balance: Double, day: String, currency: String?
-    ) throws -> HandlerResult {
+    ) throws -> Answer<OpeningBalanceReceipt> {
         guard let account = try getById(session, id) else {
             throw BackendHTTPError.notFound("Account \(id.rawValue) not found")
         }
@@ -1667,12 +1689,12 @@ enum AccountsArea {
                  WHERE account_id = ? AND is_active = 1 AND currency = ? AND transfer_source IS NOT 'opening'
                 """,
                 [.integer(Int64(id.rawValue)), .text(anchorCurrency)])
-            let warning: JSONValue
+            let warning: String?
             if let earliest, let first = try earliest.optionalText("earliest"), first <= day {
-                warning = .string(
-                    "Opening-balance date does not precede existing activity; a later import-stamped balance will override this anchor.")
+                warning =
+                    "Opening-balance date does not precede existing activity; a later import-stamped balance will override this anchor."
             } else {
-                warning = .null
+                warning = nil
             }
             let recipient = try systemRecipientId(session)
             // `followed`: rows of the new day sort after the stored anchor, so an anchor updated in
@@ -1743,9 +1765,10 @@ enum AccountsArea {
                 }
                 anchor = row
             }
-            return HandlerResult(
+            return Answer(
+                value: OpeningBalanceReceipt(warning: warning),
                 data: .object([
-                    "transaction": try rawTransactionJSON(anchor), "warning": warning, "links": .array([]),
+                    "transaction": try rawTransactionJSON(anchor), "warning": warning.map(JSONValue.string) ?? .null, "links": .array([]),
                 ]))
         }
     }

@@ -289,6 +289,14 @@ struct InstrumentProviderMapRow: Sendable {
         updatedAt = (try? row.instant("updated_at"))?.text ?? ""
     }
 
+    /// The mapping as the research screens hold it.
+    var screenValue: ResearchMapping {
+        ResearchMapping(
+            id: InstrumentProviderMappingID(rawValue: id), instrumentKey: instrumentKey, keyType: keyType,
+            provider: provider, providerSymbol: providerSymbol, resolvedName: resolvedName, exchange: exchange,
+            currency: currency, verifiedAt: verifiedAt, status: status, createdAt: createdAt, updatedAt: updatedAt)
+    }
+
     /// The row as JSON: the nullable text columns as explicit nulls, the timestamps in their
     /// canonical form.
     var json: [String: JSONValue] {

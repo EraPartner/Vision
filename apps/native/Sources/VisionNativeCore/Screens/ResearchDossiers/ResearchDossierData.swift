@@ -211,7 +211,7 @@ public struct ResearchDossier: Codable, Equatable, Sendable, Identifiable {
     public init(from decoder: any Decoder) throws { try self.init(raw: TaxValue(from: decoder)) }
     public func encode(to encoder: any Encoder) throws { try raw.encode(to: encoder) }
 }
-public struct ResearchDossierListItem: Decodable, Equatable, Sendable, Identifiable {
+public struct ResearchDossierListItem: Codable, Equatable, Sendable, Identifiable {
     public let id: ResearchDossierID
     public let title: String
     public let workspace: AnalysisWorkspace
@@ -220,6 +220,20 @@ public struct ResearchDossierListItem: Decodable, Equatable, Sendable, Identifia
     public let updatedAt: String
     public let question: String?
     public let reviewDate: String?
+
+    public init(
+        id: ResearchDossierID, title: String, workspace: AnalysisWorkspace, version: Int, createdAt: String,
+        updatedAt: String, question: String? = nil, reviewDate: String? = nil
+    ) {
+        self.id = id
+        self.title = title
+        self.workspace = workspace
+        self.version = version
+        self.createdAt = createdAt
+        self.updatedAt = updatedAt
+        self.question = question
+        self.reviewDate = reviewDate
+    }
     public init(from decoder: any Decoder) throws {
         let raw = try TaxValue(from: decoder)
         id = ResearchDossierID(try ResearchDecode.string(raw["id"]))
@@ -236,11 +250,18 @@ public struct ResearchDossierListItem: Decodable, Equatable, Sendable, Identifia
         workspace = known
     }
 }
-public struct ResearchDossierListPage: Decodable, Equatable, Sendable {
+public struct ResearchDossierListPage: Codable, Equatable, Sendable {
     public let items: [ResearchDossierListItem]
     public let total: Int
     public let limit: Int
     public let offset: Int
+
+    public init(items: [ResearchDossierListItem], total: Int, limit: Int, offset: Int) {
+        self.items = items
+        self.total = total
+        self.limit = limit
+        self.offset = offset
+    }
 }
 public struct ResearchDossierVersion: Decodable, Equatable, Sendable, Identifiable {
     public let version: Int
@@ -283,14 +304,19 @@ public struct ResearchDossierPickerItem<ID: Hashable & Sendable>: Equatable, Sen
     }
 }
 public struct ResearchDossierDocument: Decodable, Equatable, Sendable, Identifiable {
-    public let raw: TaxValue
     public let id: ResearchDocumentID
     public let title: String
     public let version: Int
     public let extractionStatus: AIDocumentExtractionStatus
+
+    public init(id: ResearchDocumentID, title: String, version: Int, extractionStatus: AIDocumentExtractionStatus) {
+        self.id = id
+        self.title = title
+        self.version = version
+        self.extractionStatus = extractionStatus
+    }
     public init(from decoder: any Decoder) throws {
         let raw = try TaxValue(from: decoder)
-        self.raw = raw
         id = ResearchDocumentID(try ResearchDecode.string(raw["id"]))
         title = try ResearchDecode.string(raw["title"])
         version = try ResearchDecode.count(raw["version"])

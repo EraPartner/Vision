@@ -64,7 +64,7 @@ import VisionNativeCore
             _ = try session.rows("UPDATE transactions SET amount = '-1.0000' WHERE id = 1")
             return (current, try AggregationsArea.monthlySummaryData(
                 session, target: "EUR", excludedCategoryIds: [], excludedRecipientIds: [], startDate: nil,
-                endDate: nil, allTime: false).data["summary"]?.objectValue?["total_spending"]?.wireNumber)
+                endDate: nil, allTime: false).screenValue.months.last?.total_spending)
         }
         #expect(current)
         #expect(afterWrite == -1001)
@@ -123,8 +123,8 @@ import VisionNativeCore
         let database = try Seed.database([Seed.account(1)], today: "2026-06-15")
         func moved(isShown: Bool) async throws -> Bool? {
             try await database.run { session in
-                try InsightsArea.cashForecastInsight(session, isShown: isShown)?["movedSignificantly"]
-            } == .bool(true)
+                try InsightsArea.cashForecastInsight(session, isShown: isShown)?.movedSignificantly
+            } == true
         }
         #expect(try await moved(isShown: false) == false)
         try await database.run { try $0.rows(Seed.transaction(1, "2026-06-15", "-1200")) }
@@ -287,7 +287,7 @@ import VisionNativeCore
         let monthly = try await database.run { session in
             try AggregationsArea.monthlySummaryData(
                 session, target: "EUR", excludedCategoryIds: [], excludedRecipientIds: [], startDate: "2026-01-01",
-                endDate: "2026-12-31", allTime: false).data
+                endDate: "2026-12-31", allTime: false).json
         }
         let now = try #require(Instant("2026-06-15T11:00:00.000Z")).date
         let html = ReportFinancialSections.executiveSummary(

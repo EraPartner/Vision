@@ -41,8 +41,6 @@ enum PortfolioSummaryResponse {
 
     static func json(_ value: Double) -> JSONValue { InfoArea.number(value) }
 
-    static func optionalText(_ text: String?) -> JSONValue { text.map(JSONValue.string) ?? .null }
-
     /// A stable sort, as `Array.prototype.sort` is.
     static func stableSorted<T>(_ items: [T], by before: (T, T) -> Bool) -> [T] {
         items.enumerated().sorted { left, right in
@@ -85,6 +83,8 @@ enum PortfolioSummaryResponse {
         /// A unit-based holding with units but no stored quote: its value and returns are
         /// unknown, so totals leave it out (Astra audit-102 #31; Tor, 2026-12-13). Swift only.
         var valuationUnavailable = false
+        /// The missing part is the exchange rate of the holding's currency.
+        var rateUnavailable = false
         var totalIncome: Double
         var totalDividends: Double
         var totalInKindIncome: Double
@@ -92,7 +92,8 @@ enum PortfolioSummaryResponse {
         var totalTaxes: Double
         var assetGain: Double
         var fxGain: Double
-        var nativeCurrentValue: Double
+        /// Nil without a quote.
+        var nativeCurrentValue: Double?
         var feesAndTaxes: Double
         var totalAppreciation: Double
         var propertyReturn: Double
@@ -101,19 +102,132 @@ enum PortfolioSummaryResponse {
         var interestRate: Double
         var monthlyRent: Double?
         var usedFallbackRate: Bool
-        var json: [String: JSONValue]
+        let identity: Identity
+        /// The summary's currency, which every figure but the native ones is in.
+        let currency: String
+        let nativeCurrentPrice: Double
+        let nativeAvgCostBasis: Double
+        /// Nil without a quote.
+        var unrealizedGainPercent: Double?
+        let totalUnits: Double
+        var currentPrice: Double
+        var totalSellProceeds: Double
+        var avgCostBasis: Double
+        let fullyAssigned: Bool
+        let oversold: Bool
+        /// What the holding's account rows add up.
+        var contributions: [Contribution]
+
+        /// The figures a holding without a quote lacks.
+        static var quotedFigures: [WritableKeyPath<Summary, Double>] {
+            [\.currentValue, \.unrealizedGain, \.gainLoss, \.gainLossPercent, \.totalGain]
+        }
+
+        /// The figures in the reporting currency, which a holding without an exchange rate lacks.
+        static var convertedFigures: [WritableKeyPath<Summary, Double>] {
+            [
+                \.currentPrice, \.totalInvested, \.totalBuyCost, \.totalSellProceeds, \.currentValue,
+                \.totalFees, \.totalTaxes, \.totalDividends, \.totalIncome, \.totalInKindIncome,
+                \.avgCostBasis, \.realizedGain, \.unrealizedGain, \.totalGain, \.gainLoss,
+                \.gainLossPercent, \.assetGain, \.fxGain, \.accruedInterest, \.projectedAnnualInterest,
+                \.totalAppreciation, \.feesAndTaxes, \.propertyReturn,
+            ]
+        }
+    }
+
+    /// The stored fields of one investment the summary shows beside its figures.
+    struct Identity: Equatable {
+        let id: InvestmentID
+        let name: String
+        let symbol: String?
+        let assetClass: String
+        let isActive: Bool
+        let createdAt: String
+        let updatedAt: String
+        let notes: String?
+        let location: String?
+        let municipality: String?
+        let cadastralIncome: String?
+        let municipalityTaxRate: String?
+        let maturityDate: String?
+        let priceProvider: String
+        let priceProviderId: String?  // lint:allow raw-id provider symbol, not a Vision entity (UNTYPED_IDS)
+        let priceProviderUrl: String?
+        let priceProviderLatestUrl: String?
+        let priceProviderLatestPath: String?
+        let priceProviderHistoryUrl: String?
+        let priceProviderHistoryPath: String?
+        let priceProviderHistoryTsPath: String?
+        let priceProviderHistoryPricePath: String?
+        let priceUpdatedAt: String?
+    }
+
+    /// `aggregateTotals`: the portfolio's figures, each rounded once.
+    struct Totals: Equatable {
+        let totalPortfolioValue: Double
+        let totalInvested: Double
+        let totalGainLoss: Double
+        let totalRealizedGain: Double
+        let totalUnrealizedGain: Double
+        let totalGain: Double
+        let totalIncome: Double
+        let totalDividends: Double
+        let totalInKindIncome: Double
+        let totalFees: Double
+        let totalTaxes: Double
+        let totalAssetGain: Double
+        let totalFxGain: Double
+        let totalReturnPct: Double
+        let usedFallbackRate: Bool
+        /// The holdings without a quote, which the totals leave out.
+        let valuationUnavailableCount: Int
+    }
+
+    /// The totals of some holdings and how many of them have no quote.
+    struct GroupTotals<Model: Codable & Equatable & Sendable>: Equatable, Sendable {
+        let model: Model
+        let valuationUnavailableCount: Int
+
+        func json() throws -> JSONValue {
+            guard case .object(var row) = try JSONValue.wire(model) else { return .null }
+            if valuationUnavailableCount > 0 { row["valuationUnavailableCount"] = .int(valuationUnavailableCount) }
+            return .object(row)
+        }
+    }
+
+    /// What only the summary route shows.
+    struct Presentation {
+        let computedAt: String
+        let accountTotals: [OpenAPI.PortfolioSummaryAccountTotals]
+        let byAssetClass: [GroupTotals<OpenAPI.PortfolioAssetClassTotals>]
+        let byAssetGroup: [GroupTotals<OpenAPI.PortfolioAssetGroupTotals>]
+        let archivedInKindIncome: [(id: InvestmentID, amount: Double)]
+        let brokerageCashFees: PortfolioCashFees
+        let firstInvestmentDate: String?
+        /// The archived holdings replayed on their own, which only the wire form shows.
+        let archived: ArchivedReplay?
+    }
+
+    struct ArchivedReplay {
+        let investments: [SQLRow]
+        let transactions: [PortfolioSummaryService.MathRow]
+        let multipliers: [String: Double]
+        let unavailable: Set<String>
+        let method: String
+        let todayYmd: String
     }
 
     struct Result {
         var currency: String
         var summaries: [Summary]
-        var totals: [String: JSONValue]
-        var totalPortfolioValue: Double
-        var byAccount: [[String: JSONValue]]
+        var totals: Totals
+        var byAccount: [PortfolioPartition]
         /// `brokerSnapshotParity`: the unrounded value of the holdings, and of their account parts.
         var exactValue: PrecisionDecimal
         var exactAccountValue: PrecisionDecimal
-        var json: [String: JSONValue]
+        /// Nil for a build of the figures alone.
+        var presentation: Presentation?
+        var totalPortfolioValue: Double { totals.totalPortfolioValue }
     }
 
     // MARK: - getPortfolioSummary
@@ -209,19 +323,18 @@ enum PortfolioSummaryResponse {
             let built = try summary(
                 session, row, byInvestment[id] ?? [], target: target, multipliers: multipliers,
                 method: method, todayYmd: todayYmd, latestRates: latestRates, unavailable: unavailable)
-            summaries.append(built.summary)
+            summaries.append(built)
             contributions.append(contentsOf: built.contributions)
         }
 
         let totals = aggregateTotals(summaries)
-        let byAccount = aggregateByAccount(contributions)
+        let byAccount = try aggregateByAccount(contributions)
         let exactValue = summaries.reduce(PrecisionDecimal.zero) { $0.plus($1.exactCurrentValue) }
         let exactAccountValue = contributions.reduce(PrecisionDecimal.zero) { $0.plus($1.currentValue) }
         if figuresOnly {
             return Result(
-                currency: target, summaries: summaries, totals: totals,
-                totalPortfolioValue: totals["totalPortfolioValue"].flatMap(numberOf) ?? 0,
-                byAccount: byAccount, exactValue: exactValue, exactAccountValue: exactAccountValue, json: [:])
+                currency: target, summaries: summaries, totals: totals, byAccount: byAccount,
+                exactValue: exactValue, exactAccountValue: exactAccountValue)
         }
 
         var activeIds = Set<Int>()  // lint:allow raw-id investment ids
@@ -233,60 +346,38 @@ enum PortfolioSummaryResponse {
             }
             .map { String($0.date.prefix(10)) }
             .min()
-        let accountTotals = aggregateAccountTotals(contributions)
+        let accountTotals = try aggregateAccountTotals(contributions)
 
-        var archivedInKindIncome: [JSONValue] = []
+        var archivedInKindIncome: [(id: InvestmentID, amount: Double)] = []
         if activeInvestmentsOnly {
             archivedInKindIncome = try archivedIncome(session, target: target, latestRates: latestRates)
         } else {
             for summary in summaries where !summary.isActive {
-                archivedInKindIncome.append(.object([
-                    "id": .int(summary.id), "totalInKindIncome": json(summary.totalInKindIncome),
-                ]))
+                archivedInKindIncome.append((InvestmentID(summary.id), summary.totalInKindIncome))
             }
         }
 
-        let totalGainLoss = totals["totalGainLoss"].flatMap(numberOf) ?? 0
         let fees = try brokerageCashFees(
-            session, target: target, throughDate: throughDate ?? todayYmd, investmentGain: totalGainLoss)
+            session, target: target, throughDate: throughDate ?? todayYmd, investmentGain: totals.totalGainLoss)
 
         let canonicalNow = try SQLTimestamps.formatInstant(session.currentInstant())
-        var body: [String: JSONValue] = [
-            "currency": .string(target),
-            "computed_at": .string(SQLRow.isoMilliseconds(fromCanonical: canonicalNow) ?? canonicalNow),
-            "totals": .object(totals),
-            "summaries": .array(summaries.map { .object($0.json) }),
-            "byAccount": .array(byAccount.map(JSONValue.object)),
-            "accountTotals": .array(accountTotals.map(JSONValue.object)),
-            "byAssetClass": .array(assetClassTotals(summaries).map(JSONValue.object)),
-            "byAssetGroup": .array(assetGroupTotals(summaries).map(JSONValue.object)),
-            "archivedInKindIncome": .array(archivedInKindIncome),
-            "brokerageCashFees": .object(fees),
-        ]
-        if let firstInvestmentDate { body["firstInvestmentDate"] = .string(firstInvestmentDate) }
-        if includeArchivedPresentation {
-            let archivedOrdinaryRows = txnRows.filter {
-                $0.type != "asset_transfer" && $0.type != "asset_adjustment"  // lint:allow string-literal-compare the event types of the TypeScript filter
-            }
-            body["archivedPresentation"] = .array(
-                try archivedPresentation(
-                    investmentRows, archivedOrdinaryRows, summaries, multipliers: multipliers,
-                    unavailable: unavailable, method: method, todayYmd: todayYmd
-                ).map(JSONValue.object))
-        }
+        let presentation = Presentation(
+            computedAt: SQLRow.isoMilliseconds(fromCanonical: canonicalNow) ?? canonicalNow,
+            accountTotals: accountTotals, byAssetClass: try assetClassTotals(summaries),
+            byAssetGroup: try assetGroupTotals(summaries), archivedInKindIncome: archivedInKindIncome,
+            brokerageCashFees: fees, firstInvestmentDate: firstInvestmentDate,
+            archived: includeArchivedPresentation
+                ? ArchivedReplay(
+                    investments: investmentRows,
+                    transactions: txnRows.filter {
+                        $0.type != "asset_transfer" && $0.type != "asset_adjustment"  // lint:allow string-literal-compare the event types of the TypeScript filter
+                    },
+                    multipliers: multipliers, unavailable: unavailable, method: method, todayYmd: todayYmd)
+                : nil)
         return Result(
-            currency: target, summaries: summaries, totals: totals,
-            totalPortfolioValue: totals["totalPortfolioValue"].flatMap(numberOf) ?? 0,
-            byAccount: byAccount, exactValue: exactValue, exactAccountValue: exactAccountValue, json: body)
-    }
-
-    /// A JSON number's value.
-    static func numberOf(_ value: JSONValue) -> Double? {
-        switch value {
-        case .int(let number): return Double(number)
-        case .double(let number): return number
-        default: return nil
-        }
+            currency: target, summaries: summaries, totals: totals, byAccount: byAccount,
+            exactValue: exactValue, exactAccountValue: exactAccountValue,
+            presentation: presentation)
     }
 
     /// `latestMultipliers`: currency → target at the latest stored rates; a currency without
@@ -319,43 +410,33 @@ enum PortfolioSummaryResponse {
 
     static func investmentIdentity(
         _ session: BackendSession, _ row: SQLRow
-    ) throws -> [String: JSONValue] {
-        var maturity: JSONValue = .null
+    ) throws -> Identity {
+        var maturity: String?
         if let text = try row.optionalText("maturity_date"), !text.isEmpty {
             // A DATE is a local-midnight `Date`, which JSON prints as its UTC instant.
             let day = try SQLTimestamps.parseDate(String(text.prefix(10)))
             let canonical = try SQLTimestamps.formatInstant(
                 SQLTimestamps.Instant(ms: session.time.localMidnight(day)))
-            maturity = .string(SQLRow.isoMilliseconds(fromCanonical: canonical) ?? canonical)
+            maturity = SQLRow.isoMilliseconds(fromCanonical: canonical) ?? canonical
         }
-        return [
-            "id": .int(try row.integerId("id")),
-            "name": .string(try row.text("name")),
-            "symbol": optionalText(try row.optionalText("symbol")),
-            "asset_class": .string(try row.text("asset_class")),
-            "assetClass": .string(try row.text("asset_class")),
-            "is_active": .bool(try row.bool("is_active")),
-            "created_at": .string(try row.instant("created_at").text),
-            "updated_at": .string(try row.instant("updated_at").text),
-            "notes": optionalText(try row.optionalText("notes")),
-            "location": optionalText(try row.optionalText("location")),
-            "municipality": optionalText(try row.optionalText("municipality")),
-            "cadastral_income": optionalText(try row.optionalText("cadastral_income")),
-            "municipality_tax_rate": optionalText(try row.optionalText("municipality_tax_rate")),
-            "maturity_date": maturity,
-            "maturityDate": maturity,
-            "price_provider": .string(try row.text("price_provider")),
-            "price_provider_id": optionalText(try row.optionalText("price_provider_id")),
-            "price_provider_url": optionalText(try row.optionalText("price_provider_url")),
-            "price_provider_latest_url": optionalText(try row.optionalText("price_provider_latest_url")),
-            "price_provider_latest_path": optionalText(try row.optionalText("price_provider_latest_path")),
-            "price_provider_history_url": optionalText(try row.optionalText("price_provider_history_url")),
-            "price_provider_history_path": optionalText(try row.optionalText("price_provider_history_path")),
-            "price_provider_history_ts_path": optionalText(try row.optionalText("price_provider_history_ts_path")),
-            "price_provider_history_price_path": optionalText(
-                try row.optionalText("price_provider_history_price_path")),
-            "price_updated_at": try row.instantOrNil("price_updated_at").map { .string($0.text) } ?? .null,
-        ]
+        return Identity(
+            id: InvestmentID(try row.integerId("id")), name: try row.text("name"),
+            symbol: try row.optionalText("symbol"), assetClass: try row.text("asset_class"),
+            isActive: try row.bool("is_active"), createdAt: try row.instant("created_at").text,
+            updatedAt: try row.instant("updated_at").text, notes: try row.optionalText("notes"),
+            location: try row.optionalText("location"), municipality: try row.optionalText("municipality"),
+            cadastralIncome: try row.optionalText("cadastral_income"),
+            municipalityTaxRate: try row.optionalText("municipality_tax_rate"), maturityDate: maturity,
+            priceProvider: try row.text("price_provider"),
+            priceProviderId: try row.optionalText("price_provider_id"),
+            priceProviderUrl: try row.optionalText("price_provider_url"),
+            priceProviderLatestUrl: try row.optionalText("price_provider_latest_url"),
+            priceProviderLatestPath: try row.optionalText("price_provider_latest_path"),
+            priceProviderHistoryUrl: try row.optionalText("price_provider_history_url"),
+            priceProviderHistoryPath: try row.optionalText("price_provider_history_path"),
+            priceProviderHistoryTsPath: try row.optionalText("price_provider_history_ts_path"),
+            priceProviderHistoryPricePath: try row.optionalText("price_provider_history_price_path"),
+            priceUpdatedAt: try row.instantOrNil("price_updated_at")?.text)
     }
 
     static func coreInvestment(_ row: SQLRow) throws -> PortfolioCore.Investment {
@@ -365,19 +446,11 @@ enum PortfolioSummaryResponse {
             interestRate: .text(try row.optionalText("interest_rate") ?? "0"))
     }
 
-    /// The summary fields in the reporting currency, which a holding without an exchange rate lacks.
-    private static let convertedFields = [
-        "currentPrice", "current_price", "totalInvested", "totalBuyCost", "totalSellProceeds", "currentValue",
-        "totalFees", "totalTaxes", "totalDividends", "totalIncome", "totalInKindIncome", "avgCostBasis",
-        "realizedGain", "unrealizedGain", "totalGain", "gainLoss", "gainLossPercent", "assetGain", "fxGain",
-        "accruedInterest", "projectedAnnualInterest", "totalAppreciation", "feesAndTaxes", "propertyReturn",
-    ]
-
     static func summary(
         _ session: BackendSession, _ row: SQLRow, _ txns: [PortfolioSummaryService.MathRow],
         target: String, multipliers: [String: Double], method: String, todayYmd: String,
         latestRates: [String: PrecisionDecimal], unavailable: Set<String>
-    ) throws -> (summary: Summary, contributions: [Contribution]) {
+    ) throws -> Summary {
         let invCurrency = AccountsArea.storedCurrencyCode(try row.optionalText("currency"))
         let multiplier = multipliers[invCurrency] ?? 1
         let currentPriceText = try row.optionalText("current_price") ?? "0"
@@ -425,7 +498,7 @@ enum PortfolioSummaryResponse {
             ? ((try? cv.unrealizedGain.dividedBy(basis))?.times(PrecisionDecimal(100)).toNumber ?? 0)
             : 0
 
-        var contributions = partitioned.partitions.map { partition in
+        let contributions = partitioned.partitions.map { partition in
             Contribution(
                 accountId: partition.accountId, contributionKind: partition.contributionKind,
                 oversold: partition.core.oversold,
@@ -454,72 +527,26 @@ enum PortfolioSummaryResponse {
             accruedInterest: round(conv(core.accruedInterest)),
             projectedAnnualInterest: round(conv(core.projectedAnnualInterest)),
             interestRate: interestRate, monthlyRent: monthlyRent.map { round($0) },
-            usedFallbackRate: usedFallbackRate, json: [:])
-
-        var body = try investmentIdentity(session, row)
-        let currentPrice = round(conv(decimal(nativeCurrentPrice)))
-        let fields: [String: JSONValue] = [
-            "currency": .string(target),
-            "originalCurrency": .string(invCurrency),
-            "nativeCurrentPrice": json(nativeCurrentPrice),
-            "nativeAvgCostBasis": json(core.avgCostBasis.toNumber),
-            "unrealizedGainPercent": json(unrealizedPercent),
-            // In the summary currency, as `monthlyRent` is; nil when the rent cannot be
-            // converted (Astra audit-102 #35). Swift only.
-            "estimatedMonthlyRent": monthlyRent.map { json(round($0)) } ?? .null,
-            "totalUnits": json(totalUnits),
-            "currentPrice": json(currentPrice),
-            "current_price": json(currentPrice),
-            "interestRate": json(interestRate),
-            "interest_rate": json(interestRate),
-            "totalInvested": json(out.totalInvested),
-            "totalBuyCost": json(out.totalBuyCost),
-            "totalSellProceeds": json(round(cv.totalSellProceeds)),
-            "currentValue": json(out.currentValue),
-            "totalFees": json(roundedFees),
-            "totalTaxes": json(roundedTaxes),
-            "totalDividends": json(out.totalDividends),
-            "totalIncome": json(roundedIncome),
-            "totalInKindIncome": json(out.totalInKindIncome),
-            "avgCostBasis": json(avgCost),
-            "realizedGain": json(out.realizedGain),
-            "unrealizedGain": json(unrealized),
-            "totalGain": json(out.totalGain),
-            "gainLoss": json(out.gainLoss),
-            "gainLossPercent": json(out.gainLossPercent),
-            "assetGain": json(out.assetGain),
-            "fxGain": json(out.fxGain),
-            "nativeCurrentValue": json(out.nativeCurrentValue),
-            "usedFallbackRate": .bool(usedFallbackRate),
-            "accruedInterest": json(out.accruedInterest),
-            "projectedAnnualInterest": json(out.projectedAnnualInterest),
-            "totalAppreciation": json(roundedAppreciation),
-            "feesAndTaxes": json(out.feesAndTaxes),
-            "propertyReturn": json(out.propertyReturn),
-            "monthlyRent": out.monthlyRent.map(json) ?? .null,
-            "fullyAssigned": .bool(partitioned.fullyAssigned),
-            "oversold": .bool(core.oversold),
-            "byAccount": .array(aggregateByAccount(contributions).map(JSONValue.object)),
-            "accountTotals": .array(aggregateAccountTotals(contributions).map(JSONValue.object)),
-        ]
-        for (key, value) in fields { body[key] = value }
-        /// Marks the holding as not valued: the totals leave it out, the named figures are 0.
-        func leaveOut(_ keys: [String]) {
+            usedFallbackRate: usedFallbackRate,
+            identity: try investmentIdentity(session, row), currency: target,
+            nativeCurrentPrice: nativeCurrentPrice, nativeAvgCostBasis: core.avgCostBasis.toNumber,
+            unrealizedGainPercent: unrealizedPercent, totalUnits: totalUnits,
+            currentPrice: round(conv(decimal(nativeCurrentPrice))), totalSellProceeds: round(cv.totalSellProceeds),
+            avgCostBasis: avgCost, fullyAssigned: partitioned.fullyAssigned, oversold: core.oversold,
+            contributions: contributions)
+        /// Marks the holding as not valued: the totals leave it out.
+        func leaveOut() {
             out.valuationUnavailable = true
             out.exactCurrentValue = .zero
-            for key in keys { body[key] = json(0) }
-            body["unrealizedGainPercent"] = .null
-            body["valuationUnavailable"] = .bool(true)
+            out.unrealizedGainPercent = nil
             // Its account rows carry no figures either, so broker subtotals and the summary's
             // account totals leave it out too, while its accounts stay listed.
-            contributions = contributions.map {
+            out.contributions = contributions.map {
                 Contribution(
                     accountId: $0.accountId, contributionKind: $0.contributionKind, oversold: $0.oversold,
                     currentValue: .zero, totalInvested: .zero, realizedGain: .zero, unrealizedGain: .zero,
                     gainLoss: .zero)
             }
-            body["byAccount"] = .array(aggregateByAccount(contributions).map(JSONValue.object))
-            body["accountTotals"] = .array(aggregateAccountTotals(contributions).map(JSONValue.object))
         }
         // No quote: no value or return for the holding instead of a -100% loss (Astra
         // audit-102 #31; Tor, 2026-12-13). The figures stay numbers the client decodes.
@@ -527,24 +554,20 @@ enum PortfolioSummaryResponse {
         if PortfolioCore.unitBasedClasses.contains(out.assetClass), core.totalUnits.gt(.zero),
             rawPrice == nil || (try? PrecisionDecimal.from(rawPrice ?? "")) == nil
         {
-            leaveOut(["currentValue", "unrealizedGain", "gainLoss", "gainLossPercent", "totalGain"])
-            body["nativeCurrentValue"] = .null
+            leaveOut()
+            out.nativeCurrentValue = nil
         }
         // No exchange rate: counting the amounts 1:1 would be wrong by any factor (ADR-127), so
         // every converted figure is left out, and the holding says why. Swift only.
         if unavailable.contains(invCurrency), !core.currentValue.isZero || txns.contains(where: \.fellBack) {
-            leaveOut(convertedFields)
+            leaveOut()
             out.usedFallbackRate = false
-            body["usedFallbackRate"] = .bool(false)
-            body["rateUnavailable"] = .bool(true)
+            out.rateUnavailable = true
         }
-        out.json = body
-        return (out, contributions)
+        return out
     }
 
     // MARK: - Aggregates
-
-    static func accountIdJSON(_ id: Double?) -> JSONValue { id.map { json($0) } ?? .null }
 
     /// `String(c.account_id ?? "null")`.
     static func accountKey(_ id: Double?) -> String {
@@ -575,59 +598,63 @@ enum PortfolioSummaryResponse {
         return stableSorted(rows) { round($0.currentValue) > round($1.currentValue) }
     }
 
-    static func rowJSON(_ a: Contribution, withKind: Bool) -> [String: JSONValue] {
-        var row: [String: JSONValue] = [
-            "account_id": accountIdJSON(a.accountId),
-            "assignment": .string(a.accountId == nil ? "unassigned" : "account"),
-            "oversold": .bool(a.oversold),
-            "currentValue": json(round(a.currentValue)),
-            "totalInvested": json(round(a.totalInvested)),
-            "realizedGain": json(round(a.realizedGain)),
-            "unrealizedGain": json(round(a.unrealizedGain)),
-            "gainLoss": json(round(a.gainLoss)),
-        ]
-        if withKind { row["contribution_kind"] = .string(a.contributionKind) }
-        return row
-    }
-
     /// `aggregateByAccount`: per (account, contribution kind), rounded once, by value.
-    static func aggregateByAccount(_ contributions: [Contribution]) -> [[String: JSONValue]] {
-        aggregate(contributions) { "\(accountKey($0.accountId)):\($0.contributionKind)" }
-            .map { rowJSON($0, withKind: true) }
+    static func aggregateByAccount(_ contributions: [Contribution]) throws -> [PortfolioPartition] {
+        try aggregate(contributions) { "\(accountKey($0.accountId)):\($0.contributionKind)" }.map { row in
+            PortfolioPartition(
+                accountId: try accountId(row), assignment: row.accountId == nil ? .unassigned : .account,
+                contributionKind: .init(rawValue: row.contributionKind), oversold: row.oversold,
+                currentValue: try shown(row.currentValue), totalInvested: try shown(row.totalInvested),
+                realizedGain: try shown(row.realizedGain), unrealizedGain: try shown(row.unrealizedGain),
+                gainLoss: try shown(row.gainLoss))
+        }
     }
 
     /// `aggregateAccountTotals`: per account, every contribution kind merged.
-    static func aggregateAccountTotals(_ contributions: [Contribution]) -> [[String: JSONValue]] {
-        aggregate(contributions) { accountKey($0.accountId) }.map { rowJSON($0, withKind: false) }
+    static func aggregateAccountTotals(
+        _ contributions: [Contribution]
+    ) throws -> [OpenAPI.PortfolioSummaryAccountTotals] {
+        try aggregate(contributions) { accountKey($0.accountId) }.map { row in
+            .init(
+                accountId: try accountId(row), assignment: row.accountId == nil ? .unassigned : .account,
+                oversold: row.oversold, currentValue: try shown(row.currentValue),
+                totalInvested: try shown(row.totalInvested), realizedGain: try shown(row.realizedGain),
+                unrealizedGain: try shown(row.unrealizedGain), gainLoss: try shown(row.gainLoss))
+        }
     }
 
+    private static func accountId(_ row: Contribution) throws -> AccountID? {
+        try row.accountId.map { AccountID(try ScreenValue.integer($0)) }
+    }
+
+    /// A figure in cents, as the screens hold it.
+    private static func shown(_ value: PrecisionDecimal) throws -> Decimal { try ScreenValue.decimal(round(value)) }
+
     /// `aggregateTotals`.
-    static func aggregateTotals(_ all: [Summary]) -> [String: JSONValue] {
+    static func aggregateTotals(_ all: [Summary]) -> Totals {
         let summaries = all.filter { !$0.valuationUnavailable }
         func sum(_ pick: (Summary) -> Double) -> PrecisionDecimal { addAll(summaries.map(pick)) }
         let invested = sum(\.totalBuyCost)
         let gainLoss = sum(\.gainLoss)
         let returnPct = invested.gt(.zero)
             ? ((try? gainLoss.dividedBy(invested))?.times(PrecisionDecimal(100)) ?? .zero) : .zero
-        var totals: [String: JSONValue] = [
-            "totalPortfolioValue": json(round(sum(\.currentValue))),
-            "totalInvested": json(round(invested)),
-            "totalGainLoss": json(round(gainLoss)),
-            "totalRealizedGain": json(round(sum(\.realizedGain))),
-            "totalUnrealizedGain": json(round(sum(\.unrealizedGain))),
-            "totalGain": json(round(sum(\.totalGain))),
-            "totalIncome": json(round(sum(\.totalIncome))),
-            "totalDividends": json(round(sum(\.totalDividends))),
-            "totalInKindIncome": json(round(sum(\.totalInKindIncome))),
-            "totalFees": json(round(sum(\.totalFees))),
-            "totalTaxes": json(round(sum(\.totalTaxes))),
-            "totalAssetGain": json(round(sum(\.assetGain))),
-            "totalFxGain": json(round(sum(\.fxGain))),
-            "totalReturnPct": json(round(returnPct)),
-            "usedFallbackRate": .bool(summaries.contains { $0.usedFallbackRate }),
-        ]
-        if all.count > summaries.count { totals["valuationUnavailableCount"] = .int(all.count - summaries.count) }
-        return totals
+        return Totals(
+            totalPortfolioValue: round(sum(\.currentValue)),
+            totalInvested: round(invested),
+            totalGainLoss: round(gainLoss),
+            totalRealizedGain: round(sum(\.realizedGain)),
+            totalUnrealizedGain: round(sum(\.unrealizedGain)),
+            totalGain: round(sum(\.totalGain)),
+            totalIncome: round(sum(\.totalIncome)),
+            totalDividends: round(sum(\.totalDividends)),
+            totalInKindIncome: round(sum(\.totalInKindIncome)),
+            totalFees: round(sum(\.totalFees)),
+            totalTaxes: round(sum(\.totalTaxes)),
+            totalAssetGain: round(sum(\.assetGain)),
+            totalFxGain: round(sum(\.fxGain)),
+            totalReturnPct: round(returnPct),
+            usedFallbackRate: summaries.contains { $0.usedFallbackRate },
+            valuationUnavailableCount: all.count - summaries.count)
     }
 
     /// `ASSET_GROUPS` of `portfolioAssetClassTotals.ts`, in display order.
@@ -639,10 +666,12 @@ enum PortfolioSummaryResponse {
         ("savings_bonds", ["savings", "bond"]),
     ]
 
-    /// `buildHoldingTotals`.
-    static func holdingTotals(_ all: [Summary]) -> [String: JSONValue] {
+    /// `buildHoldingTotals`, and how many of the holdings have no quote.
+    static func holdingTotals(
+        _ all: [Summary], assetClass: String
+    ) throws -> GroupTotals<OpenAPI.PortfolioAssetClassTotals> {
         let rows = all.filter { !$0.valuationUnavailable }
-        func sum(_ pick: (Summary) -> Double) -> Double { round(addAll(rows.map(pick))) }
+        func sum(_ pick: (Summary) -> Double) throws -> Decimal { try shown(addAll(rows.map(pick))) }
         let value = addAll(rows.map(\.currentValue))
         var weighted = PrecisionDecimal.zero
         if value.gt(.zero) {
@@ -651,40 +680,44 @@ enum PortfolioSummaryResponse {
             }
             weighted = (try? numerator.dividedBy(value)) ?? .zero
         }
-        var totals: [String: JSONValue] = [
-            "holdingCount": .int(all.count),
-            "totalPortfolioValue": json(round(value)),
-            "totalInvested": json(sum(\.totalBuyCost)),
-            "totalGainLoss": json(sum(\.gainLoss)),
-            "totalRealizedGain": json(sum(\.realizedGain)),
-            "totalUnrealizedGain": json(sum(\.unrealizedGain)),
-            "totalIncome": json(sum(\.totalIncome)),
-            "totalDividends": json(sum(\.totalDividends)),
-            "totalInKindIncome": json(sum(\.totalInKindIncome)),
-            "totalFees": json(sum(\.totalFees)),
-            "totalTaxes": json(sum(\.totalTaxes)),
-            "totalFeesAndTaxes": json(sum(\.feesAndTaxes)),
-            "netReturnExcludingIncome": json(round(
-                rows.reduce(PrecisionDecimal.zero) { $0.plus(decimal($1.gainLoss).minus(decimal($1.totalIncome))) })),
-            "netReturnWithDividends": json(round(
-                rows.reduce(PrecisionDecimal.zero) {
-                    $0.plus(decimal($1.gainLoss).minus(decimal($1.totalIncome)).plus(decimal($1.totalDividends)))
-                })),
-            "totalAppreciation": json(sum(\.totalAppreciation)),
-            "totalPropertyReturn": json(sum(\.propertyReturn)),
-            "totalAccruedInterest": json(sum(\.accruedInterest)),
-            "totalProjectedAnnualInterest": json(sum(\.projectedAnnualInterest)),
-            "valueWeightedInterestRate": json(round(weighted, 8)),
-            "estimatedMonthlyRent": json(sum { $0.monthlyRent ?? 0 }),
-            "monthlyRentRateMissing": .bool(rows.contains { $0.monthlyRent == nil }),
-            "usedFallbackRate": .bool(rows.contains { $0.usedFallbackRate }),
-        ]
-        if all.count > rows.count { totals["valuationUnavailableCount"] = .int(all.count - rows.count) }
-        return totals
+        // The return without any income, and with the dividends as its only income.
+        let excludingIncome = rows.reduce(PrecisionDecimal.zero) {
+            $0.plus(decimal($1.gainLoss).minus(decimal($1.totalIncome)))
+        }
+        let withDividends = rows.reduce(PrecisionDecimal.zero) {
+            $0.plus(decimal($1.gainLoss).minus(decimal($1.totalIncome)).plus(decimal($1.totalDividends)))
+        }
+        let totals = OpenAPI.PortfolioAssetClassTotals(
+            assetClass: assetClass,
+            holdingCount: all.count,
+            totalPortfolioValue: try shown(value),
+            totalInvested: try sum(\.totalBuyCost),
+            totalGainLoss: try sum(\.gainLoss),
+            totalRealizedGain: try sum(\.realizedGain),
+            totalUnrealizedGain: try sum(\.unrealizedGain),
+            totalIncome: try sum(\.totalIncome),
+            totalDividends: try sum(\.totalDividends),
+            totalInKindIncome: try sum(\.totalInKindIncome),
+            totalFees: try sum(\.totalFees),
+            totalTaxes: try sum(\.totalTaxes),
+            totalFeesAndTaxes: try sum(\.feesAndTaxes),
+            netReturnExcludingIncome: try shown(excludingIncome),
+            netReturnWithDividends: try shown(withDividends),
+            totalAppreciation: try sum(\.totalAppreciation),
+            totalPropertyReturn: try sum(\.propertyReturn),
+            totalAccruedInterest: try sum(\.accruedInterest),
+            totalProjectedAnnualInterest: try sum(\.projectedAnnualInterest),
+            valueWeightedInterestRate: try ScreenValue.decimal(round(weighted, 8)),
+            estimatedMonthlyRent: try sum { $0.monthlyRent ?? 0 },
+            monthlyRentRateMissing: rows.contains { $0.monthlyRent == nil },
+            usedFallbackRate: rows.contains { $0.usedFallbackRate })
+        return GroupTotals(model: totals, valuationUnavailableCount: all.count - rows.count)
     }
 
     /// `buildAssetClassTotals`: canonical class order, then the class name.
-    static func assetClassTotals(_ summaries: [Summary]) -> [[String: JSONValue]] {
+    static func assetClassTotals(
+        _ summaries: [Summary]
+    ) throws -> [GroupTotals<OpenAPI.PortfolioAssetClassTotals>] {
         var order: [String] = []
         var byClass: [String: [Summary]] = [:]
         for summary in summaries {
@@ -697,20 +730,43 @@ enum PortfolioSummaryResponse {
             if rank(a) != rank(b) { return rank(a) < rank(b) }
             return a.localizedCompare(b) == .orderedAscending
         }
-        return sorted.map { assetClass in
-            var row = holdingTotals(byClass[assetClass] ?? [])
-            row["assetClass"] = .string(assetClass)
-            return row
-        }
+        return try sorted.map { try holdingTotals(byClass[$0] ?? [], assetClass: $0) }
     }
 
     /// `buildAssetGroupTotals`: every group, zero totals included.
-    static func assetGroupTotals(_ summaries: [Summary]) -> [[String: JSONValue]] {
-        assetGroups.map { group in
-            var row = holdingTotals(summaries.filter { group.classes.contains($0.assetClass) })
-            row["group"] = .string(group.group)
-            row["assetClasses"] = .array(group.classes.map(JSONValue.string))
-            return row
+    static func assetGroupTotals(
+        _ summaries: [Summary]
+    ) throws -> [GroupTotals<OpenAPI.PortfolioAssetGroupTotals>] {
+        try assetGroups.map { group in
+            let totals = try holdingTotals(
+                summaries.filter { group.classes.contains($0.assetClass) }, assetClass: group.group)
+            let model = totals.model
+            return GroupTotals(
+                model: .init(
+                    group: .init(rawValue: group.group), assetClasses: group.classes,
+                    holdingCount: model.holdingCount,
+                    totalPortfolioValue: model.totalPortfolioValue,
+                    totalInvested: model.totalInvested,
+                    totalGainLoss: model.totalGainLoss,
+                    totalRealizedGain: model.totalRealizedGain,
+                    totalUnrealizedGain: model.totalUnrealizedGain,
+                    totalIncome: model.totalIncome,
+                    totalDividends: model.totalDividends,
+                    totalInKindIncome: model.totalInKindIncome,
+                    totalFees: model.totalFees,
+                    totalTaxes: model.totalTaxes,
+                    totalFeesAndTaxes: model.totalFeesAndTaxes,
+                    netReturnExcludingIncome: model.netReturnExcludingIncome,
+                    netReturnWithDividends: model.netReturnWithDividends,
+                    totalAppreciation: model.totalAppreciation,
+                    totalPropertyReturn: model.totalPropertyReturn,
+                    totalAccruedInterest: model.totalAccruedInterest,
+                    totalProjectedAnnualInterest: model.totalProjectedAnnualInterest,
+                    valueWeightedInterestRate: model.valueWeightedInterestRate,
+                    estimatedMonthlyRent: model.estimatedMonthlyRent,
+                    monthlyRentRateMissing: model.monthlyRentRateMissing,
+                    usedFallbackRate: model.usedFallbackRate),
+                valuationUnavailableCount: totals.valuationUnavailableCount)
         }
     }
 
@@ -719,7 +775,7 @@ enum PortfolioSummaryResponse {
     /// The archived `included_in_units` income at its transaction-date FX.
     static func archivedIncome(
         _ session: BackendSession, target: String, latestRates: [String: PrecisionDecimal]
-    ) throws -> [JSONValue] {
+    ) throws -> [(id: InvestmentID, amount: Double)] {
         let rows = try session.rows(
             """
             SELECT pt.investment_id, pt.amount, pt.currency,
@@ -754,9 +810,7 @@ enum PortfolioSummaryResponse {
             totals[row.investmentId] = (totals[row.investmentId] ?? .zero)
                 .plus(decimal(row.amount).times(decimal(row.fxMultiplier ?? 1)))
         }
-        return order.map { id in
-            .object(["id": .int(id), "totalInKindIncome": json(round(totals[id] ?? .zero))])
-        }
+        return order.map { (InvestmentID($0), round(totals[$0] ?? .zero)) }
     }
 
     // MARK: - Brokerage cash fees
@@ -773,7 +827,7 @@ enum PortfolioSummaryResponse {
     /// them, where a plan that starts at the ledger probes every transaction.
     static func brokerageCashFees(
         _ session: BackendSession, target: String, throughDate: String, investmentGain: Double
-    ) throws -> [String: JSONValue] {
+    ) throws -> PortfolioCashFees {
         func receipt(_ path: String) -> String { jsonbText("r.receipt", path) }
         let rows = try session.rows(
             """
@@ -901,14 +955,13 @@ enum PortfolioSummaryResponse {
                 .plus(decimal(try row.optionalText("amount")).times(decimal(multiplier)))
         }
         let total = round(order.reduce(PrecisionDecimal.zero) { $0.plus(accounts[$1] ?? .zero) })
-        return [
-            "total": json(total),
-            "gainAfterFees": json(round(decimal(investmentGain).minus(decimal(total)))),
-            "usedFallbackRate": .bool(usedFallbackRate),
-            "byAccount": .array(order.map { id in
-                .object(["account_id": .int(id), "total": json(round(accounts[id] ?? .zero))])
-            }),
-        ]
+        return PortfolioCashFees(
+            total: try ScreenValue.decimal(total),
+            gainAfterFees: try shown(decimal(investmentGain).minus(decimal(total))),
+            usedFallbackRate: usedFallbackRate,
+            byAccount: try order.map {
+                PortfolioCashFeeAccount(accountId: AccountID($0), total: try shown(accounts[$0] ?? .zero))
+            })
     }
 
     // MARK: - Archived presentation
@@ -921,13 +974,12 @@ enum PortfolioSummaryResponse {
     /// `buildArchivedPortfolioPresentation`: the archived holdings replayed at the latest
     /// quote FX, over the canonical summary.
     static func archivedPresentation(
-        _ investments: [SQLRow], _ transactions: [PortfolioSummaryService.MathRow], _ canonical: [Summary],
-        multipliers: [String: Double], unavailable: Set<String>, method: String, todayYmd: String
+        _ replay: ArchivedReplay, _ canonical: [Summary]
     ) throws -> [[String: JSONValue]] {
         var out: [[String: JSONValue]] = []
-        let transactionsById = Dictionary(grouping: transactions, by: \.investmentId)
+        let transactionsById = Dictionary(grouping: replay.transactions, by: \.investmentId)
         let canonicalById = Dictionary(canonical.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
-        for inv in investments {
+        for inv in replay.investments {
             if try inv.bool("is_active") { continue }
             let id = try inv.integerId("id")
             let own = transactionsById[id] ?? []
@@ -938,19 +990,19 @@ enum PortfolioSummaryResponse {
             let txns = Array(ordered.prefix(1000))
             let partitioned = try PortfolioCore.buildInvestmentSummaryCorePartitioned(
                 try coreInvestment(inv), txns.map(PortfolioSummaryService.txn),
-                opts: PortfolioCore.Options(costBasisMethod: method, todayYmd: todayYmd))
+                opts: PortfolioCore.Options(costBasisMethod: replay.method, todayYmd: replay.todayYmd))
             let core = partitioned.core
             guard let current = canonicalById[id] else {
                 throw MissingCanonicalSummary(investmentId: id)
             }
             let invCurrency = AccountsArea.storedCurrencyCode(try inv.optionalText("currency"))
-            let m = decimal(multipliers[invCurrency] ?? 1)
+            let m = decimal(replay.multipliers[invCurrency] ?? 1)
             func conv(_ value: PrecisionDecimal) -> JSONValue { json(value.times(m).toNumber) }
             let nativePrice = numberOrZero(try inv.optionalText("current_price"))
             let basis = core.avgCostBasis.times(core.totalUnits)
             let unrealizedPercent = basis.gt(.zero)
                 ? ((try? core.unrealizedGain.dividedBy(basis))?.times(PrecisionDecimal(100)).toNumber ?? 0) : 0
-            var row = current.json
+            var row = try current.json
             let fields: [String: JSONValue] = [
                 "totalUnits": json(core.totalUnits.toNumber),
                 "totalInvested": conv(core.totalInvested),
@@ -991,7 +1043,7 @@ enum PortfolioSummaryResponse {
             row["assetGain"] = nil
             row["fxGain"] = nil
             row["nativeCurrentValue"] = nil
-            row["usedFallbackRate"] = unavailable.contains(invCurrency) ? .bool(true) : nil
+            row["usedFallbackRate"] = replay.unavailable.contains(invCurrency) ? .bool(true) : nil
             out.append(row)
         }
         return out

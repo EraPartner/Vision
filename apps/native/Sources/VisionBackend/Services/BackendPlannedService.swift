@@ -31,7 +31,7 @@ public struct BackendPlannedService: Sendable, PlannedPaymentsService, PlannedEd
             }
             // Apply the relationship before pagination, even if the linked payment is archived.
             let page = try PlannedArea.getAll(session, filters, limit: -1, offset: 0)
-            return try JSONValue.array(page.0.map(\.json)).decode([OpenAPI.PlannedTransaction].self)
+            return try page.0.map { try $0.screenValue() }
         }
     }
 
@@ -40,7 +40,7 @@ public struct BackendPlannedService: Sendable, PlannedPaymentsService, PlannedEd
             var filters = PlannedArea.Filters()
             filters.active = !includePaused
             let page = try PlannedArea.getAll(session, filters, limit: 1000, offset: 0)
-            return try JSONValue.array(page.0.map(\.json)).decode([OpenAPI.PlannedTransaction].self)
+            return try page.0.map { try $0.screenValue() }
         }
     }
 
@@ -49,15 +49,14 @@ public struct BackendPlannedService: Sendable, PlannedPaymentsService, PlannedEd
             var lines: PlannedArea.Contributions? = .init()
             let result = try PlannedArea.totals(session, currency: currency.rawValue, contributions: &lines)
             return PlannedCalculation(
-                totals: try result.data.decode(OpenAPI.PlannedTotals.self), window: lines?.window,
+                totals: result.value, window: lines?.window,
                 monthly: lines?.monthly, restOfMonth: lines?.restOfMonth, records: lines?.records ?? [])
         }
     }
 
     public func plannedTotals(currency: CurrencyCode) async throws -> OpenAPI.PlannedTotals? {
         try await call { session in
-            return try PlannedArea.totals(session, currency: currency.rawValue).data
-                .decode(OpenAPI.PlannedTotals.self)
+            return try PlannedArea.totals(session, currency: currency.rawValue).value
         }
     }
 
@@ -66,8 +65,7 @@ public struct BackendPlannedService: Sendable, PlannedPaymentsService, PlannedEd
     ) async throws -> OpenAPI.PlannedTransaction {
         try await call { session in
             try PlannedArea.update(
-                session, id: id, fields: WireObject([("is_active", .bool(isActive))]))
-                .data.decode(OpenAPI.PlannedTransaction.self)
+                session, id: id, fields: WireObject([("is_active", .bool(isActive))])).value
         }
     }
 
@@ -82,8 +80,7 @@ public struct BackendPlannedService: Sendable, PlannedPaymentsService, PlannedEd
             var query = TransactionsArea.ListQuery()
             query.filters.transactionId = id
             query.limit = IntegralDouble(value: 1)
-            return try TransactionsArea.list(session, query).data
-                .decode(OpenAPI.TransactionList.self).items.first
+            return try TransactionsArea.list(session, query).value.items.first
         }
     }
 
@@ -94,7 +91,7 @@ public struct BackendPlannedService: Sendable, PlannedPaymentsService, PlannedEd
                 query.filters.transactionIds = ids
                 query.limit = IntegralDouble(value: Double(ids.count))
                 return try TransactionsArea.attachTags(session, TransactionsArea.page(session, query))
-                    .map { try $0.json.decode(OpenAPI.Transaction.self) }
+                    .map { try $0.screenValue() }
             }
             let byID = Dictionary(found.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
             return Dictionary(ids.map { ($0, .success(byID[$0])) }, uniquingKeysWith: { first, _ in first })
@@ -110,8 +107,7 @@ public struct BackendPlannedService: Sendable, PlannedPaymentsService, PlannedEd
         -> OpenAPI.PlannedTransaction
     {
         try await call { session in
-            return try PlannedArea.create(session, fields: PlannedArea.createFields(of: body)).data
-                .decode(OpenAPI.PlannedTransaction.self)
+            return try PlannedArea.create(session, fields: PlannedArea.createFields(of: body)).value
         }
     }
 
@@ -119,15 +115,13 @@ public struct BackendPlannedService: Sendable, PlannedPaymentsService, PlannedEd
         id: PlannedTransactionID, patch: PlannedPaymentPatch
     ) async throws -> OpenAPI.PlannedTransaction {
         try await call { session in
-            return try PlannedArea.update(session, id: id, fields: PlannedArea.patchFields(of: patch)).data
-                .decode(OpenAPI.PlannedTransaction.self)
+            return try PlannedArea.update(session, id: id, fields: PlannedArea.patchFields(of: patch)).value
         }
     }
 
     public func trackPlannedPayment(_ body: PlannedTrackBody) async throws -> OpenAPI.PlannedTransaction {
         try await call { session in
-            return try PlannedArea.create(session, fields: PlannedArea.createFields(of: body)).data
-                .decode(OpenAPI.PlannedTransaction.self)
+            return try PlannedArea.create(session, fields: PlannedArea.createFields(of: body)).value
         }
     }
 
@@ -138,15 +132,13 @@ public struct BackendPlannedService: Sendable, PlannedPaymentsService, PlannedEd
             let body = PlannedArea.ExecuteBody(
                 executedTransactionId: transactionId,
                 executionDate: try executionDate.map { try CalendarDay(validating: $0).description })
-            return try PlannedArea.execute(session, id: id, body: body)
-                .data.decode(OpenAPI.PlannedTransaction.self)
+            return try PlannedArea.execute(session, id: id, body: body).value
         }
     }
 
     public func matchSuggestions() async throws -> [PlannedMatchSuggestion] {
         try await call { session in
-            try PlannedArea.matchSuggestions(session).data
-                .decode(OpenAPIOperations.GetPlannedMatchSuggestions.Response.self).items
+            try PlannedArea.matchSuggestions(session).value.items
         }
     }
 
@@ -154,8 +146,7 @@ public struct BackendPlannedService: Sendable, PlannedPaymentsService, PlannedEd
         do {
             return try await call { session in
                 // The detector answers `{ patterns, total }`, not a bare array (Astra report 9 #7).
-                return try InfoArea.recurringPatterns(session, caches: caches).data
-                    .decode(RecurringPatternsAnswer.self).patterns
+                return try InfoArea.recurringPatterns(session, caches: caches).value.patterns
             }
         } catch is CancellationError {
             throw CancellationError()
@@ -190,17 +181,13 @@ public struct BackendPlannedService: Sendable, PlannedPaymentsService, PlannedEd
                 list.filters.active = query.active
             }
             list.limit = IntegralDouble(value: 50)
-            return try TransactionsArea.list(session, list).data
-                .decode(OpenAPI.TransactionList.self).items
+            return try TransactionsArea.list(session, list).value.items
         }
     }
 
     public func setting(key: SettingKey) async throws -> OpenAPI.Setting {
         try await call { session in
-            guard try SettingsArea.get(session, key: key.rawValue).objectValue != nil else {
-                throw DomainError.internal("the setting record lost its shape")
-            }
-            return try SettingsArea.get(session, key: key.rawValue).envelopeValue.decode(OpenAPI.Setting.self)
+            try SettingsArea.screenRecord(try SettingsArea.get(session, key: key.rawValue))
         }
     }
 
@@ -215,16 +202,9 @@ public struct BackendPlannedService: Sendable, PlannedPaymentsService, PlannedEd
             // One write: a second `replace` with the same baseline would conflict with the first
             // and report a failure for a save that landed (Astra report 9 #6).
             let saved = try SettingsArea.replace(session, key: key.rawValue, value: validated, expected: baseline)
-            guard saved.objectValue != nil
-            else { throw DomainError.internal("the saved setting record lost its shape") }
-            return try saved.envelopeValue.decode(OpenAPI.Setting.self)
+            return try SettingsArea.screenRecord(saved)
         }
     }
 
     // MARK: - The seam's helpers
-}
-
-/// `GET /api/info/recurring-patterns`' data: the detected patterns and their count.
-private struct RecurringPatternsAnswer: Decodable {
-    let patterns: [PlannedRecurringPattern]
 }

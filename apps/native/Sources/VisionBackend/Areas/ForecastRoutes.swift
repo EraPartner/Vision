@@ -46,7 +46,7 @@ enum ForecastRoutesArea {
         _ session: BackendSession, options: CashflowForecast.MonthOptions, caches: BackendResponseCaches? = nil
     ) throws -> HandlerResult {
         let (payload, source, computedAt) = try CashflowForecast.computeMonth(session, options: options, caches: caches)
-        return try AggregationsArea.envelope(session, data: .object(payload), source: source, computedAt: computedAt)
+        return try AggregationsArea.envelope(session, document: payload, source: source, computedAt: computedAt)
     }
 
     /// `forecastRollingQuery`.
@@ -83,7 +83,7 @@ enum ForecastRoutesArea {
     ) throws -> HandlerResult {
         let (payload, source, computedAt) = try CashflowForecast.computeRolling(
             session, options: options, caches: caches)
-        return try AggregationsArea.envelope(session, data: .object(payload), source: source, computedAt: computedAt)
+        return try AggregationsArea.envelope(session, document: payload, source: source, computedAt: computedAt)
     }
 
     /// `req.get("x-actor")` — a case-insensitive header read — else "anonymous".
@@ -111,7 +111,7 @@ enum ForecastRoutesArea {
 
     /// `forecastAccuracyQuery` and the route's grouping: every method's latest row plus its
     /// full history, newest month first.
-    static func accuracy(_ session: BackendSession, request: InProcessRequest) throws -> HandlerResult {
+    static func accuracy(_ session: BackendSession, request: InProcessRequest) throws -> AggregationsArea.Enveloped<InsightForecastAccuracy> {
         try accuracy(
             session,
             limitMonths: AggregationsArea.clampedInt(request, "limit_months", max: 48, fallback: 24),
@@ -120,7 +120,9 @@ enum ForecastRoutesArea {
 
     /// The accuracy history over typed options (ADR-276): the native service passes the
     /// values directly; the parity envelope keeps the query parse above.
-    static func accuracy(_ session: BackendSession, limitMonths: Int, userId: String) throws -> HandlerResult {  // lint:allow raw-id the route's x-actor label, not an entity identifier
+    static func accuracy(
+        _ session: BackendSession, limitMonths: Int, userId: String  // lint:allow raw-id the stored profile text of the forecast tables
+    ) throws -> AggregationsArea.Enveloped<InsightForecastAccuracy> {
         let rows = try CashflowForecast.allAccuracyHistory(session, userId: userId, limitMonths: limitMonths)
 
         var byMethod: [String: [CashflowForecast.AccuracyHistoryRow]] = [:]
@@ -130,41 +132,51 @@ enum ForecastRoutesArea {
             byMethod[row.methodId, default: []].append(row)
         }
 
-        var methods: [WireValue] = []
-        for methodId in order {
-            guard let history = byMethod[methodId] else { continue }
-            let sorted = history.sorted {
+        let methods = order.map { methodId in
+            (id: methodId, history: (byMethod[methodId] ?? []).sorted {
                 $1.asOfMonth.utf16.lexicographicallyPrecedes($0.asOfMonth.utf16)
-            }
-            guard let latest = sorted.first else { continue }
-            methods.append(.object(WireObject([
-                ("method_id", .string(methodId)),
-                ("as_of_month", .string(latest.asOfMonth)),
-                ("mae", ForecastJSON.number(latest.mae)),
-                ("rmse", ForecastJSON.number(latest.rmse)),
-                ("mape", latest.mape.map { ForecastJSON.number($0) } ?? .null),
-                ("sample_days", .number(Double(latest.sampleDays))),
-                ("history", .array(sorted.map { row in
-                    .object(WireObject([
-                        ("month", .string(row.asOfMonth)),
-                        ("mae", ForecastJSON.number(row.mae)),
-                        ("rmse", ForecastJSON.number(row.rmse)),
-                        ("mape", row.mape.map { ForecastJSON.number($0) } ?? .null),
-                        ("sample_days", .number(Double(row.sampleDays))),
-                    ]))
-                })),
-            ])))
+            })
         }
+        return Answer(
+            value: AggregationEnvelope(data: InsightForecastAccuracy(methods: try methods.map { method in
+                .init(method_id: method.id, history: try method.history.map { row in
+                    .init(
+                        month: row.asOfMonth, mae: try ScreenValue.decimal(row.mae),
+                        rmse: try ScreenValue.decimal(row.rmse), mape: try ScreenValue.decimal(ifPresent: row.mape),
+                        sample_days: row.sampleDays)
+                })
+            })),
+            data: accuracyJSON(methods, limitMonths: limitMonths, userId: userId))
+    }
 
-        return HandlerResult(data: WireValue.object(WireObject([
+    private static func accuracyJSON(
+        _ methods: [(id: String, history: [CashflowForecast.AccuracyHistoryRow])], limitMonths: Int, userId: String  // lint:allow raw-id the route's x-actor label, not an entity identifier
+    ) -> JSONValue {
+        func fields(_ row: CashflowForecast.AccuracyHistoryRow, month: String) -> WireObject {
+            WireObject([
+                (month, .string(row.asOfMonth)),
+                ("mae", ForecastJSON.number(row.mae)),
+                ("rmse", ForecastJSON.number(row.rmse)),
+                ("mape", row.mape.map { ForecastJSON.number($0) } ?? .null),
+                ("sample_days", .number(Double(row.sampleDays))),
+            ])
+        }
+        let listed: [WireValue] = methods.compactMap { method in
+            guard let latest = method.history.first else { return nil }
+            var answer = fields(latest, month: "as_of_month")
+            answer["method_id"] = .string(method.id)
+            answer["history"] = .array(method.history.map { .object(fields($0, month: "month")) })
+            return .object(answer)
+        }
+        return WireValue.object(WireObject([
             ("data", .object(WireObject([
-                ("methods", .array(methods)),
+                ("methods", .array(listed)),
                 ("limit_months", .number(Double(limitMonths))),
             ]))),
             ("meta", .object(WireObject([
                 ("source", .string("db")),  // lint:allow string-literal-compare the accuracy route's fixed source label
                 ("userId", .string(userId)),
             ]))),
-        ])).envelopeValue)
+        ])).envelopeValue
     }
 }

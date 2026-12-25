@@ -134,6 +134,9 @@ struct IntegralDouble: Equatable, Sendable {
         return .double(value)
     }
 
+    /// The number as a screen type's `Int`; refused beyond its range.
+    func screenValue() throws -> Int { try ScreenValue.integer(value) }
+
     /// `parseInt(String(raw), 10)`; nil for NaN.
     static func parse(_ raw: String?) -> Double? {
         guard let raw else { return nil }

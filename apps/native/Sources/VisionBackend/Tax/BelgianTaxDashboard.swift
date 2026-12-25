@@ -152,7 +152,7 @@ enum BelgianTaxDashboard {
         var ownersByMonth: [String: WireObject] = [:]
         var ownersOrder: [String] = []
         var transactionYears = Set<Double>()
-        for (period, cells) in object(pivot["categoryPivot"]).entries {
+        for (period, cells) in object(pivot["categoryPivot"]).entries.sorted(by: { $0.0 < $1.0 }) {
             for cell in cells.arrayValue?.map({ $0.objectValue ?? WireObject() }) ?? [] {
                 let pathIds = (cell["categoryPathIds"]?.arrayValue ?? []).map(\.wireNumber)
                 var path = pathIds
@@ -350,7 +350,7 @@ enum BelgianTaxDashboard {
             liveCalculation = calculated
         } else {
             let model = TaxHousehold(object(overview["liveHousehold"]))
-            liveCalculation = try BelgianTaxCalculation.json(HouseholdTax.compute(model), model)
+            liveCalculation = try BelgianTaxCalculation(HouseholdTax.compute(model), model).jsonValue
         }
         let yearCalculations: [WireValue] = try years
             .sorted { $0 > $1 }
@@ -363,7 +363,7 @@ enum BelgianTaxDashboard {
                     calculation = liveCalculation
                 } else {
                     let model = TaxHousehold(householdForYear(year))
-                    calculation = try BelgianTaxCalculation.json(HouseholdTax.compute(model), model)
+                    calculation = try BelgianTaxCalculation(HouseholdTax.compute(model), model).jsonValue
                 }
                 return .object(
                     WireObject([

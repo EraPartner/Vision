@@ -12,7 +12,7 @@ extension AggregationsArea {
 
     /// `getRecipientInsights`: top merchants by total spend plus the month-over-month card,
     /// both converted per (recipient, date, currency) group at that date's stored rate.
-    static func recipientInsights(_ session: BackendSession, request: InProcessRequest) throws -> HandlerResult {
+    static func recipientInsights(_ session: BackendSession, request: InProcessRequest) throws -> Enveloped<StatisticsRecipientInsights> {
         var issues: [String] = []
         let target = targetCurrency(request)
         let excludedCategoryIds = idList(request, "excluded_category_ids", &issues)
@@ -29,11 +29,11 @@ extension AggregationsArea {
     static func recipientInsights(
         _ session: BackendSession, target: String, excludedCategoryIds: [Int], excludedRecipientIds: [Int],  // lint:allow raw-currency the normalized target currency of the route
         startDate: String?, endDate: String?
-    ) throws -> HandlerResult {
+    ) throws -> Enveloped<StatisticsRecipientInsights> {
         let data = try recipientInsightsData(
             session, target: target, excludedCategoryIds: excludedCategoryIds,
             excludedRecipientIds: excludedRecipientIds, startDate: startDate, endDate: endDate)
-        return try envelope(session, data: .object(data), source: "live")
+        return try envelope(session, data.value, data: data.json)
     }
 
     /// `computeRecipientInsights(options)` with options already parsed: the route's, or the
@@ -42,7 +42,7 @@ extension AggregationsArea {
     static func recipientInsightsData(
         _ session: BackendSession, target: String, excludedCategoryIds: [Int], excludedRecipientIds: [Int],  // lint:allow raw-currency the normalized target currency of the route
         startDate: String?, endDate: String?
-    ) throws -> WireObject {
+    ) throws -> Tallied<StatisticsRecipientInsights> {
         let excl = ExclusionClauses.build(
             excludedCategoryIds: excludedCategoryIds, excludedRecipientIds: excludedRecipientIds)
         let rows = try dailyRecipientSpending(
@@ -60,8 +60,8 @@ extension AggregationsArea {
         let currentPeriod = monthStart.prefix(7)
         let prevPeriod = previousStart.prefix(7)
 
-        var topMerchants: [(totalSpend: Double, json: WireValue)] = []
-        var monthOverMonth: [(currentSpend: Double, json: WireValue)] = []
+        var topMerchants: [StatisticsRecipientInsights.Merchant] = []
+        var monthOverMonth: [StatisticsRecipientInsights.Change] = []
         for run in periodRuns(converted, periodLength: 0) {
             var spend = 0.0
             var current = 0.0
@@ -85,35 +85,31 @@ extension AggregationsArea {
                 }
             }
             guard let days, let name = run.rows.first?.label else { continue }
+            let recipientId = RecipientID(run.entityId)
             let totalSpend = try roundMoney(spend)
-            topMerchants.append((totalSpend, .object(WireObject([
-                ("recipientId", .number(Double(run.entityId))),
-                ("name", .string(name)),
-                ("totalSpend", ForecastJSON.number(totalSpend)),
-                ("transactionCount", .number(Double(count))),
-                ("firstSeen", .string(days.first)),
-                ("lastSeen", .string(days.last)),
-                ("avgAmount", ForecastJSON.number(try roundMoney(totalSpend / Double(count)))),
-            ]))))
+            topMerchants.append(
+                .init(
+                    recipientId: recipientId, name: name, totalSpend: try ScreenValue.decimal(totalSpend),
+                    transactionCount: count,
+                    avgAmount: try ScreenValue.decimal(roundMoney(totalSpend / Double(count))),
+                    firstSeen: days.first, lastSeen: days.last))
             guard previous > 0, current > 0 else { continue }
             let currentSpend = try roundMoney(current)
             let previousSpend = try roundMoney(previous)
-            monthOverMonth.append((currentSpend, .object(WireObject([
-                ("recipientId", .number(Double(run.entityId))),
-                ("name", .string(name)),
-                ("currentSpend", ForecastJSON.number(currentSpend)),
-                ("previousSpend", ForecastJSON.number(previousSpend)),
-                ("changePercent", .number((((currentSpend - previousSpend) / previousSpend) * 100 * 10).rounded() / 10)),
-            ]))))
+            monthOverMonth.append(
+                .init(
+                    recipientId: recipientId, name: name, currentSpend: try ScreenValue.decimal(currentSpend),
+                    previousSpend: try ScreenValue.decimal(previousSpend),
+                    changePercent: try ScreenValue.decimal(
+                        (((currentSpend - previousSpend) / previousSpend) * 100 * 10).rounded() / 10)))
         }
-        topMerchants.sort { $0.totalSpend > $1.totalSpend }
-        monthOverMonth.sort { $0.currentSpend > $1.currentSpend }
+        topMerchants = PortfolioSummaryResponse.stableSorted(topMerchants) { $0.totalSpend > $1.totalSpend }
+        monthOverMonth = PortfolioSummaryResponse.stableSorted(monthOverMonth) { $0.currentSpend > $1.currentSpend }
 
-        var data = WireObject()
-        data["topMerchants"] = .array(topMerchants.map { $0.json })
-        data["monthOverMonth"] = .array(monthOverMonth.prefix(10).map { $0.json })
-        tally.fields(&data)
-        return data
+        return Tallied(
+            value: StatisticsRecipientInsights(
+                topMerchants: topMerchants, monthOverMonth: Array(monthOverMonth.prefix(10))),
+            tally: tally)
     }
 
     /// `AND t.date >= ts_date(?) AND t.date <= ts_date(?)` for whichever bounds are set.
@@ -130,7 +126,7 @@ extension AggregationsArea {
     /// (recipient, year, date, currency) group at each date's stored rate.
     static func recipientByYear(
         _ session: BackendSession, request: InProcessRequest, caches: BackendResponseCaches? = nil
-    ) throws -> HandlerResult {
+    ) throws -> Enveloped<StatisticsRecipientYears> {
         var issues: [String] = []
         let target = targetCurrency(request)
         let excludedCategoryIds = idList(request, "excluded_category_ids", &issues)
@@ -147,8 +143,8 @@ extension AggregationsArea {
     static func recipientByYear(
         _ session: BackendSession, target: String, excludedCategoryIds: [Int], excludedRecipientIds: [Int],  // lint:allow raw-currency the normalized target currency of the route
         startDate: String?, endDate: String?, caches: BackendResponseCaches? = nil
-    ) throws -> HandlerResult {
-        let build = { () throws -> HandlerResult in
+    ) throws -> Enveloped<StatisticsRecipientYears> {
+        let build = { () throws -> Enveloped<StatisticsRecipientYears> in
 
             let excl = ExclusionClauses.build(
                 excludedCategoryIds: excludedCategoryIds, excludedRecipientIds: excludedRecipientIds)
@@ -157,7 +153,7 @@ extension AggregationsArea {
             var tally = UnconvertedTally()
             let converted = try convert(session, rows: rows, target: target, tally: &tally)
 
-            var byYear: [Substring: [(total: Double, json: WireValue)]] = [:]
+            var byYear: [Substring: [StatisticsRecipientYears.Merchant]] = [:]
             for run in periodRuns(converted, periodLength: 4) {
                 var spend = 0.0
                 var count = 0
@@ -167,28 +163,21 @@ extension AggregationsArea {
                     count += row.count
                 }
                 guard count > 0, let name = run.rows.first?.label else { continue }
-                let total = try roundMoney(spend)
-                byYear[run.period, default: []].append((total, .object(WireObject([
-                    ("recipientId", .number(Double(run.entityId))),
-                    ("name", .string(name)),
-                    ("totalSpend", ForecastJSON.number(total)),
-                    ("transactionCount", .number(Double(count))),
-                ]))))
+                byYear[run.period, default: []].append(
+                    .init(
+                        recipientId: RecipientID(run.entityId), name: name,
+                        totalSpend: try ScreenValue.decimal(roundMoney(spend)), transactionCount: count))
             }
-            var recipientsByYear = WireObject()
-            for (year, recipients) in byYear.sorted(by: { $0.key < $1.key }) {
-                let top = recipients.sorted { $0.total > $1.total }.prefix(20)
-                recipientsByYear[String(year)] = .array(top.map { $0.json })
+            var recipientsByYear: [String: [StatisticsRecipientYears.Merchant]] = [:]
+            for (year, recipients) in byYear {
+                recipientsByYear[String(year)] = Array(
+                    PortfolioSummaryResponse.stableSorted(recipients) { $0.totalSpend > $1.totalSpend }.prefix(20))
             }
-
-            var data = WireObject()
-            data["recipientsByYear"] = .object(recipientsByYear)
-            tally.fields(&data)
-            return try envelope(session, data: .object(data), source: "live")
-
+            let years = Tallied(value: StatisticsRecipientYears(recipientsByYear: recipientsByYear), tally: tally)
+            return try envelope(session, years.value, data: years.json)
         }
         guard let caches else { return try build() }
-        return try caches.statistics.resolve(
+        return try caches.recipientYears.resolve(
             key: "rby|\(target)|r:\(statsKeyPart(excludedRecipientIds))|c:\(statsKeyPart(excludedCategoryIds))"
             + "|s:\(startDate ?? "")|e:\(endDate ?? "")", ttlMs: 300_000,
             nowMs: session.currentInstant().ms, stamp: session.changeStamp(), build)
@@ -199,7 +188,7 @@ extension AggregationsArea {
     /// One converted pivot row's conversion contract (`PeriodPivotConversion`): whether any
     /// row fell back to the latest stored rate, which currencies that touched, and the rows
     /// left out for want of a stored rate.
-    static func periodPivotConversion(_ rows: [ConvertibleRow]) -> WireObject {
+    static func periodPivotConversion(_ rows: [ConvertibleRow]) throws -> CustomRecipientPivot.Conversion {
         var fellBack: Set<String> = []
         var tally = UnconvertedTally()
         for row in rows {
@@ -209,20 +198,18 @@ extension AggregationsArea {
             }
             if row.amountEur == nil { tally.note(row.currency, row.count) }
         }
-        var conversion = WireObject()
-        conversion["usedHistoricalFallback"] = .bool(!fellBack.isEmpty)
-        conversion["affectedCurrencies"] = .array(fellBack.sorted { $0.utf16.lexicographicallyPrecedes($1.utf16) }.map(WireValue.string))
-        conversion["unconvertedCount"] = .int(tally.count)
-        conversion["unconvertedCurrencies"] = .array(tally.currencies.sorted { $0.utf16.lexicographicallyPrecedes($1.utf16) }.map(WireValue.string))
-        return conversion
+        func codes(_ codes: Set<String>) throws -> [CurrencyCode] {
+            try codes.sorted { $0.utf16.lexicographicallyPrecedes($1.utf16) }.map { try ScreenValue.currency($0) }
+        }
+        return CustomRecipientPivot.Conversion(
+            usedHistoricalFallback: !fellBack.isEmpty, affectedCurrencies: try codes(fellBack),
+            unconvertedCount: tally.count, unconvertedCurrencies: try codes(tally.currencies))
     }
 
     /// `buildPeriodPivot`: per period, per entity totals of the absolute converted amounts,
     /// rounded to cents and sorted ascending by total. The rows come by entity and day.
-    static func periodPivot(
-        _ converted: [ConvertibleRow], bucketName: String, idKey: String, labelKey: String
-    ) throws -> WireObject {
-        var periods: [Substring: [(total: Double, json: WireValue)]] = [:]
+    static func periodPivot(_ converted: [ConvertibleRow], bucketName: String) throws -> [String: [PivotEntity]] {
+        var periods: [Substring: [PivotEntity]] = [:]
         let yearly = bucketName == "yearly"  // lint:allow string-literal-compare the bucket query's two fixed spellings
         for run in periodRuns(converted, periodLength: yearly ? 4 : 7) {
             var sum = 0.0
@@ -233,26 +220,80 @@ extension AggregationsArea {
                 count += row.count
             }
             guard count > 0, let label = run.rows.first?.label else { continue }
-            let total = try roundMoney(sum)
-            periods[run.period, default: []].append((total, .object(WireObject([
-                (idKey, .number(Double(run.entityId))),
-                (labelKey, .string(label)),
-                ("total", ForecastJSON.number(total)),
-                ("transactionCount", .number(Double(count))),
-            ]))))
+            periods[run.period, default: []].append(
+                PivotEntity(id: run.entityId, label: label, total: try roundMoney(sum), transactionCount: count))
         }
-        var pivot = WireObject()
-        for (period, entities) in periods.sorted(by: { $0.key < $1.key }) {
-            pivot[String(period)] = .array(entities.sorted { $0.total < $1.total }.map { $0.json })
+        return periods.reduce(into: [:]) { pivot, period in
+            pivot[String(period.key)] = PortfolioSummaryResponse.stableSorted(period.value) { $0.total < $1.total }
         }
-        return pivot
+    }
+
+    /// One entity of a period: its total in the target currency and its number of rows.
+    struct PivotEntity {
+        let id: Int
+        let label: String
+        let total: Double
+        let transactionCount: Int
+    }
+
+    /// The wire form of a period pivot, whose rows also count their transactions.
+    private static func pivotJSON(
+        _ pivot: [String: [PivotEntity]], conversion: CustomRecipientPivot.Conversion, key: String, idKey: String,
+        labelKey: String
+    ) throws -> WireObject {
+        var periods = WireObject()
+        for (period, entities) in pivot {
+            periods[period] = .array(entities.map { entity in
+                .object(WireObject([
+                    (idKey, .int(entity.id)), (labelKey, .string(entity.label)),
+                    ("total", ForecastJSON.number(entity.total)),
+                    ("transactionCount", .int(entity.transactionCount)),
+                ]))
+            })
+        }
+        return WireObject([
+            (key, .object(periods)), ("conversion", WireValue(try JSONValue.wire(conversion))),
+        ])
+    }
+
+    private static func recipientPivotAnswer(
+        _ session: BackendSession, _ rows: [ConvertibleRow], bucketName: String
+    ) throws -> Enveloped<CustomRecipientPivot> {
+        let pivot = try periodPivot(rows, bucketName: bucketName)
+        let conversion = try periodPivotConversion(rows)
+        return try envelope(
+            session,
+            CustomRecipientPivot(
+                recipientPivot: try pivot.mapValues { entities in
+                    try entities.map {
+                        .init(recipientId: RecipientID($0.id), name: $0.label, total: try ScreenValue.decimal($0.total))
+                    }
+                }, conversion: conversion),
+            data: pivotJSON(
+                pivot, conversion: conversion, key: "recipientPivot", idKey: "recipientId", labelKey: "name"))
+    }
+
+    private static func tagPivotAnswer(
+        _ session: BackendSession, _ rows: [ConvertibleRow], bucketName: String
+    ) throws -> Enveloped<CustomTagPivot> {
+        let pivot = try periodPivot(rows, bucketName: bucketName)
+        let conversion = try periodPivotConversion(rows)
+        return try envelope(
+            session,
+            CustomTagPivot(
+                tagPivot: try pivot.mapValues { entities in
+                    try entities.map {
+                        .init(tagId: TagID($0.id), slug: $0.label, total: try ScreenValue.decimal($0.total))
+                    }
+                }, conversion: conversion),
+            data: pivotJSON(pivot, conversion: conversion, key: "tagPivot", idKey: "tagId", labelKey: "slug"))
     }
 
     /// `getRecipientPivot` (`recipientPivotQuery`): per-recipient spending per period, with the
     /// optional alias-resolved inclusion narrowing (ADR-041 amendment).
     static func recipientPivot(
         _ session: BackendSession, request: InProcessRequest, caches: BackendResponseCaches? = nil
-    ) throws -> HandlerResult {
+    ) throws -> Enveloped<CustomRecipientPivot> {
         var issues: [String] = []
         let target = targetCurrency(request)
         let excludedRecipientIds = idList(request, "excluded_recipient_ids", &issues)
@@ -270,8 +311,8 @@ extension AggregationsArea {
     static func recipientPivot(
         _ session: BackendSession, target: String, excludedRecipientIds: [Int], recipientIds: [Int],  // lint:allow raw-currency the normalized target currency of the route
         bucketName: String, startDate: String?, endDate: String?, caches: BackendResponseCaches? = nil
-    ) throws -> HandlerResult {
-        let build = { () throws -> HandlerResult in
+    ) throws -> Enveloped<CustomRecipientPivot> {
+        let build = { () throws -> Enveloped<CustomRecipientPivot> in
 
             let excl = ExclusionClauses.build(excludedCategoryIds: [], excludedRecipientIds: excludedRecipientIds)
 
@@ -293,10 +334,7 @@ extension AggregationsArea {
                     """)
                 let memberIds = Array(Set(memberRows.compactMap { (try? $0.optionalInt64("id")).flatMap { Int($0) } }))
                 if memberIds.isEmpty {
-                    var empty = WireObject()
-                    empty["recipientPivot"] = .object(WireObject())
-                    empty["conversion"] = .object(periodPivotConversion([]))
-                    return try envelope(session, data: .object(empty), source: "live")
+                    return try recipientPivotAnswer(session, [], bucketName: bucketName)
                 }
                 let members = memberIds.map(String.init).joined(separator: ", ")
                 recipientInclude = "AND t.recipient_id IN (SELECT value FROM json_each('[\(members)]'))"
@@ -306,16 +344,11 @@ extension AggregationsArea {
                 session, filter: "\(excl.whereClause) \(recipientInclude) \(dateRangeClause(startDate, endDate))")
             var discardedTally = UnconvertedTally()
             let converted = try convert(session, rows: rows, target: target, tally: &discardedTally)
-
-            var data = WireObject()
-            data["recipientPivot"] = .object(
-                try periodPivot(converted, bucketName: bucketName, idKey: "recipientId", labelKey: "name"))
-            data["conversion"] = .object(periodPivotConversion(converted))
-            return try envelope(session, data: .object(data), source: "live")
+            return try recipientPivotAnswer(session, converted, bucketName: bucketName)
 
         }
         guard let caches else { return try build() }
-        return try caches.statistics.resolve(
+        return try caches.recipientPivots.resolve(
             key: "rpv|\(target)|b:\(bucketName)|s:\(startDate ?? "")|e:\(endDate ?? "")"
             + "|ri:\(statsKeyPart(recipientIds))|xr:\(statsKeyPart(excludedRecipientIds))", ttlMs: 300_000,
             nowMs: session.currentInstant().ms, stamp: session.changeStamp(), build)
@@ -325,7 +358,7 @@ extension AggregationsArea {
     /// `all` flag there is nothing to chart, so the route short-circuits.
     static func tagPivot(
         _ session: BackendSession, request: InProcessRequest, caches: BackendResponseCaches? = nil
-    ) throws -> HandlerResult {
+    ) throws -> Enveloped<CustomTagPivot> {
         var issues: [String] = []
         let target = targetCurrency(request)
         let (startDate, endDate) = dateRange(request, &issues)
@@ -346,14 +379,11 @@ extension AggregationsArea {
     static func tagPivot(
         _ session: BackendSession, target: String, startDate: String?, endDate: String?,  // lint:allow raw-currency the normalized target currency of the route
         bucketName: String, tagIds: [Int], all: Bool, caches: BackendResponseCaches? = nil
-    ) throws -> HandlerResult {
-        let build = { () throws -> HandlerResult in
+    ) throws -> Enveloped<CustomTagPivot> {
+        let build = { () throws -> Enveloped<CustomTagPivot> in
 
             if !all && tagIds.isEmpty {
-                var empty = WireObject()
-                empty["tagPivot"] = .object(WireObject())
-                empty["conversion"] = .object(periodPivotConversion([]))
-                return try envelope(session, data: .object(empty), source: "live")
+                return try tagPivotAnswer(session, [], bucketName: bucketName)
             }
 
             var filters = ""
@@ -369,15 +399,11 @@ extension AggregationsArea {
             var discardedTally = UnconvertedTally()
             let converted = try convert(session, rows: rows, target: target, tally: &discardedTally)
 
-            var data = WireObject()
-            data["tagPivot"] = .object(
-                try periodPivot(converted, bucketName: bucketName, idKey: "tagId", labelKey: "slug"))
-            data["conversion"] = .object(periodPivotConversion(converted))
-            return try envelope(session, data: .object(data), source: "live")
+            return try tagPivotAnswer(session, converted, bucketName: bucketName)
 
         }
         guard let caches else { return try build() }
-        return try caches.statistics.resolve(
+        return try caches.tagPivots.resolve(
             key: "tag|\(target)|b:\(bucketName)|s:\(startDate ?? "")|e:\(endDate ?? "")"
             + "|ti:\(statsKeyPart(tagIds))|all:\(all ? 1 : 0)", ttlMs: 300_000,
             nowMs: session.currentInstant().ms, stamp: session.changeStamp(), build)
@@ -389,9 +415,9 @@ extension AggregationsArea {
     /// 3-level effective category, the ADR-201 owner legs, and both conversion legs per group.
     static func categoryPivot(
         _ session: BackendSession, request: InProcessRequest, caches: BackendResponseCaches? = nil
-    ) throws -> HandlerResult {
-        try envelope(
-            session, data: .object(categoryPivotData(session, request: request, caches: caches)), source: "live")
+    ) throws -> Enveloped<StatisticsCategoryPivot> {
+        let data = try categoryPivotData(session, request: request, caches: caches)
+        return try envelope(session, data.value, data: data.json)
     }
 
     /// The category pivot over typed options (ADR-276): the native service passes the values
@@ -399,20 +425,18 @@ extension AggregationsArea {
     static func categoryPivot(
         _ session: BackendSession, target: String, excludedCategoryIds: [Int], excludedRecipientIds: [Int],  // lint:allow raw-currency the normalized target currency of the route
         startDate: String?, endDate: String?, caches: BackendResponseCaches? = nil
-    ) throws -> HandlerResult {
-        try envelope(
-            session,
-            data: .object(try categoryPivotData(
-                session, target: target, excludedCategoryIds: excludedCategoryIds,
-                excludedRecipientIds: excludedRecipientIds, startDate: startDate, endDate: endDate, caches: caches)),
-            source: "live")
+    ) throws -> Enveloped<StatisticsCategoryPivot> {
+        let data = try categoryPivotData(
+            session, target: target, excludedCategoryIds: excludedCategoryIds,
+            excludedRecipientIds: excludedRecipientIds, startDate: startDate, endDate: endDate, caches: caches)
+        return try envelope(session, data.value, data: data.json)
     }
 
     /// The route's data alone, for the tax dashboard's in-process call.
     static func categoryPivotData(
         _ session: BackendSession, request: InProcessRequest, caches: BackendResponseCaches? = nil,
         withUncategorised: Bool = true
-    ) throws -> WireObject {
+    ) throws -> Tallied<StatisticsCategoryPivot> {
         var issues: [String] = []
         let target = targetCurrency(request)
         let excludedCategoryIds = idList(request, "excluded_category_ids", &issues)
@@ -432,8 +456,8 @@ extension AggregationsArea {
     static func categoryPivotData(
         _ session: BackendSession, target: String, excludedCategoryIds: [Int], excludedRecipientIds: [Int],  // lint:allow raw-currency the normalized target currency of the route
         startDate: String?, endDate: String?, caches: BackendResponseCaches? = nil, withUncategorised: Bool = true
-    ) throws -> WireObject {
-        let build = { () throws -> WireObject in
+    ) throws -> Tallied<StatisticsCategoryPivot> {
+        let build = { () throws -> Tallied<StatisticsCategoryPivot> in
 
             let includeTransfers = try InsightsArea.settingIncludeTransfers(session)
             let excl = ExclusionClauses.build(
@@ -451,7 +475,7 @@ extension AggregationsArea {
             var tally = UnconvertedTally()
             let converter = try RateConverter(session, target: target, currencies: groups.map { $0.currency })
 
-            var periods: [Substring: [(total: Double, json: WireValue)]] = [:]
+            var periods: [Substring: [StatisticsCategoryPivot.Item]] = [:]
             var next = groups.startIndex
             while next < groups.endIndex {
                 let categoryId = groups[next].categoryId
@@ -463,18 +487,13 @@ extension AggregationsArea {
                     next += 1
                 }
                 guard cell.transactionCount > 0, let category = categoryId.map({ categories[$0] }) ?? .uncategorised else { continue }
-                let total = try roundMoney(cell.total)
-                periods[period, default: []].append((total, .object(try cell.json(categoryId, category, total: total))))
+                periods[period, default: []].append(try cell.screenValue(categoryId, category))
             }
-            var categoryPivotJson = WireObject()
-            for (period, cells) in periods.sorted(by: { $0.key < $1.key }) {
-                categoryPivotJson[String(period)] = .array(cells.sorted { $0.total < $1.total }.map { $0.json })
+            let pivot = periods.reduce(into: [String: [StatisticsCategoryPivot.Item]]()) { pivot, period in
+                pivot[String(period.key)] = PortfolioSummaryResponse.stableSorted(period.value) { $0.total < $1.total }
             }
-
-            var data = WireObject()
-            data["categoryPivot"] = .object(categoryPivotJson)
-            tally.fields(&data)
-            return data
+            return Tallied(
+                value: StatisticsCategoryPivot(categoryPivot: pivot), tally: tally, omitting: ["incomeByOwner"])
 
         }
         guard let caches else { return try build() }
@@ -488,12 +507,12 @@ extension AggregationsArea {
 
     /// How a category appears in the pivot, ready to be repeated in every month.
     private struct PivotCategory {
-        let name: WireValue
-        let pathIds: WireValue
-        let pathSegments: WireValue
+        let name: String
+        let pathIds: [CategoryID]
+        let pathSegments: [String]
 
         /// The cell of the rows without a category.
-        static let uncategorised = PivotCategory(name: .string("Uncategorised"), pathIds: .array([]), pathSegments: .array([]))
+        static let uncategorised = PivotCategory(name: "Uncategorised", pathIds: [], pathSegments: [])
     }
 
     private static func pivotCategories(_ session: BackendSession) throws -> [Int: PivotCategory] {
@@ -509,12 +528,14 @@ extension AggregationsArea {
             """, []
         ) { values in
             guard case .integer(let id) = values[0], case .text(let name) = values[1] else { return true }
-            func list(_ value: SQLValue) -> WireValue {
-                guard case .text(let text) = value, case .array(let items)? = WireValue.parse(text) else { return .array([]) }
-                return .array(items)
+            func list(_ value: SQLValue) -> [WireValue] {
+                guard case .text(let text) = value, case .array(let items)? = WireValue.parse(text) else { return [] }
+                return items
             }
             categories[Int(id)] = PivotCategory(
-                name: .string(name.isEmpty ? "Uncategorised" : name), pathIds: list(values[2]), pathSegments: list(values[3]))
+                name: name.isEmpty ? "Uncategorised" : name,
+                pathIds: try list(values[2]).map { CategoryID(try ScreenValue.integer($0.wireNumber)) },
+                pathSegments: list(values[3]).compactMap(\.stringValue))
             return true
         }
         return categories
@@ -608,24 +629,16 @@ extension AggregationsArea {
             return true
         }
 
-        func json(_ categoryId: Int?, _ category: PivotCategory, total: Double) throws -> WireObject {  // lint:allow raw-id a pivot cell's grouping key, not a stored entity id
-            var json = WireObject([
-                ("categoryId", categoryId.map { .number(Double($0)) } ?? .null),
-                ("categoryName", category.name),
-                ("categoryPathIds", category.pathIds),
-                ("categoryPathSegments", category.pathSegments),
-                ("total", ForecastJSON.number(total)),
-                ("income", ForecastJSON.number(try AggregationsArea.roundMoney(income))),
-                ("expense", ForecastJSON.number(try AggregationsArea.roundMoney(expense))),
-                ("transactionCount", .number(Double(transactionCount))),
-            ])
-            if incomePartner != nil || incomeJoint != nil {
-                var owners = WireObject()
-                if let incomeJoint { owners["joint"] = ForecastJSON.number(try AggregationsArea.roundMoney(incomeJoint)) }
-                if let incomePartner { owners["partner"] = ForecastJSON.number(try AggregationsArea.roundMoney(incomePartner)) }
-                json["incomeByOwner"] = .object(owners)
-            }
-            return json
+        func screenValue(_ categoryId: Int?, _ category: PivotCategory) throws -> StatisticsCategoryPivot.Item {  // lint:allow raw-id a pivot cell's grouping key, not a stored entity id
+            func money(_ amount: Double) throws -> Decimal { try ScreenValue.decimal(AggregationsArea.roundMoney(amount)) }
+            var owners: [String: Decimal] = [:]
+            if let incomeJoint { owners["joint"] = try money(incomeJoint) }
+            if let incomePartner { owners["partner"] = try money(incomePartner) }
+            return .init(
+                categoryId: categoryId.map { CategoryID($0) }, categoryName: category.name, categoryPathIds: category.pathIds,
+                categoryPathSegments: category.pathSegments, total: try money(total), income: try money(income),
+                expense: try money(expense), transactionCount: transactionCount,
+                incomeByOwner: owners.isEmpty ? nil : owners)
         }
     }
 }

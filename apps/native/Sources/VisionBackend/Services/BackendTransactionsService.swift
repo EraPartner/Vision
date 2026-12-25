@@ -31,8 +31,7 @@ public struct BackendTransactionsService: Sendable, TransactionsService, Transac
 
     public func transactionPage(_ query: TransactionListQuery, offset: Int) async throws -> TransactionPage {
         try await call { session in
-            let list = try TransactionsArea.list(session, Self.listQuery(query, offset: offset), counts: counts).data
-                .decode(OpenAPI.TransactionList.self)
+            let list = try TransactionsArea.list(session, Self.listQuery(query, offset: offset), counts: counts).value
             return TransactionPage(items: list.items, total: list.total)
         }
     }
@@ -50,8 +49,7 @@ public struct BackendTransactionsService: Sendable, TransactionsService, Transac
     public func updateTransaction(id: TransactionID, patch: TransactionPatch) async throws -> OpenAPI.Transaction {
         let updated = try await call { session in
             let fields = try TransactionsArea.patchFields(WireValue(try JSONValue(encoding: patch)))
-            return try TransactionsArea.update(session, id: id, fields: fields).data
-                .decode(OpenAPI.Transaction.self)
+            return try TransactionsArea.update(session, id: id, fields: fields).value
         }
         // Transfers pair by date, account, amount and currency among active rows, so another
         // field changes the totals' views and the forecast but no pair (consolidated-95 #71).
@@ -66,8 +64,7 @@ public struct BackendTransactionsService: Sendable, TransactionsService, Transac
     public func createTransaction(_ body: OpenAPI.TransactionCreate) async throws -> OpenAPI.Transaction {
         let created = try await call { session in
             let fields = try TransactionsArea.createFields(WireValue(try JSONValue(encoding: body)))
-            return try TransactionsArea.create(session, fields: fields).data
-                .decode(OpenAPI.Transaction.self)
+            return try TransactionsArea.create(session, fields: fields).value
         }
         followUps.scheduleReconcile()
         return created
@@ -84,18 +81,16 @@ public struct BackendTransactionsService: Sendable, TransactionsService, Transac
     public func categorizeUncategorised(
         recipientId: RecipientID, categoryId: CategoryID, expectedCount: Int
     ) async throws -> BulkUpdateResult {
-        try await perform {
-            let result = try await run { session in
-                let body = TransactionBulkCategoryRequest.Body(
-                    filter: TransactionBulkCategoryRequest.Body.Filter(recipientId: recipientId),
-                    expectedCount: expectedCount,
-                    fields: TransactionBulkCategoryRequest.Body.Fields(categoryId: categoryId))
-                return try TransactionBulkArea.update(session, body: WireValue(try JSONValue(encoding: body)))
-            }
-            // Only the category changed, which no transfer pair depends on (consolidated-95 #71).
-            if TransactionBulkArea.count(result, "updated") > 0 { followUps.scheduleAggregationRefresh() }
-            return try result.data.decode(BulkUpdateResult.self)
+        let updated = try await call { session in
+            let body = TransactionBulkCategoryRequest.Body(
+                filter: TransactionBulkCategoryRequest.Body.Filter(recipientId: recipientId),
+                expectedCount: expectedCount,
+                fields: TransactionBulkCategoryRequest.Body.Fields(categoryId: categoryId))
+            return try TransactionBulkArea.update(session, body: WireValue(try JSONValue(encoding: body))).value
         }
+        // Only the category changed, which no transfer pair depends on (consolidated-95 #71).
+        if updated.updated > 0 { followUps.scheduleAggregationRefresh() }
+        return updated
     }
 
     public func setRecipientDefaultCategory(recipientId: RecipientID, categoryId: CategoryID) async throws {
@@ -115,15 +110,13 @@ public struct BackendTransactionsService: Sendable, TransactionsService, Transac
             guard let recipient = try RecipientsArea.getById(session, id) else {
                 throw DomainError.notFound("Recipient not found")
             }
-            return try JSONValue.object(RecipientsArea.withLinks(recipient.json))
-                .decode(OpenAPI.Recipient.self)
+            return recipient.screenValue
         }
     }
 
     public func allAccounts() async throws -> [OpenAPI.Account] {
         try await call { session in
-            try AccountsArea.list(session, active: nil, page: nil).data["items"]
-                .map { try $0.decode([OpenAPI.Account].self) } ?? []
+            try AccountsArea.list(session, active: nil, page: nil).value.items
         }
     }
 
@@ -143,10 +136,7 @@ public struct BackendTransactionsService: Sendable, TransactionsService, Transac
 
     public func setting(key: SettingKey) async throws -> OpenAPI.Setting {
         try await call { session in
-            guard try SettingsArea.get(session, key: key.rawValue).objectValue != nil else {
-                throw DomainError.internal("the setting record lost its shape")
-            }
-            return try SettingsArea.get(session, key: key.rawValue).envelopeValue.decode(OpenAPI.Setting.self)
+            try SettingsArea.screenRecord(try SettingsArea.get(session, key: key.rawValue))
         }
     }
 
@@ -161,9 +151,7 @@ public struct BackendTransactionsService: Sendable, TransactionsService, Transac
             // One write: a second `replace` with the same baseline would conflict with the first
             // and report a failure for a save that landed (Astra report 9 #6).
             let saved = try SettingsArea.replace(session, key: key.rawValue, value: validated, expected: baseline)
-            guard saved.objectValue != nil
-            else { throw DomainError.internal("the saved setting record lost its shape") }
-            return try saved.envelopeValue.decode(OpenAPI.Setting.self)
+            return try SettingsArea.screenRecord(saved)
         }
     }
 
@@ -172,26 +160,22 @@ public struct BackendTransactionsService: Sendable, TransactionsService, Transac
     // The bulk writes schedule the reconcile as the routes do, so a recategorize refreshes the
     // totals' views too (Astra report 9 #16).
     public func bulkUpdate(_ selector: BulkSelector, fields: BulkUpdateFields) async throws -> BulkUpdateResult {
-        try await perform {
-            let result = try await run { session in
-                let body = WireValue(try JSONValue(encoding: BulkRequestBody(selector: selector, fields: fields)))
-                return try TransactionBulkArea.update(session, body: body)
-            }
-            if TransactionBulkArea.count(result, "updated") > 0 { followUps.scheduleReconcile() }
-            return try result.data.decode(BulkUpdateResult.self)
+        let updated = try await call { session in
+            let body = WireValue(try JSONValue(encoding: BulkRequestBody(selector: selector, fields: fields)))
+            return try TransactionBulkArea.update(session, body: body).value
         }
+        if updated.updated > 0 { followUps.scheduleReconcile() }
+        return updated
     }
 
     public func bulkDelete(_ selector: BulkSelector) async throws -> BulkDeleteResult {
-        try await perform {
-            let root = await awaitSelfAttachmentsRoot()
-            let result = try await run { session in
-                let body = WireValue(try JSONValue(encoding: BulkRequestBody(selector: selector)))
-                return try TransactionBulkArea.delete(session, body: body, root: root)
-            }
-            if TransactionBulkArea.count(result, "deleted") > 0 { followUps.scheduleReconcile() }
-            return try result.data.decode(BulkDeleteResult.self)
+        let root = await awaitSelfAttachmentsRoot()
+        let deleted = try await call { session in
+            let body = WireValue(try JSONValue(encoding: BulkRequestBody(selector: selector)))
+            return try TransactionBulkArea.delete(session, body: body, root: root).value
         }
+        if deleted.deleted > 0 { followUps.scheduleReconcile() }
+        return deleted
     }
 
     public func bulkExport(_ selector: BulkSelector, format: ExportFormat) async throws -> BulkExportFile {
@@ -212,8 +196,7 @@ public struct BackendTransactionsService: Sendable, TransactionsService, Transac
                 session,
                 ids: ids.map { WireValue.number(Double($0.rawValue)) },
                 add: add.map(WireValue.string),
-                remove: remove.map(WireValue.string)).data
-                .decode(OpenAPI.BulkTagResult.self)
+                remove: remove.map(WireValue.string)).value
         }
         followUps.scheduleReconcile()
         return result
@@ -230,8 +213,7 @@ public struct BackendTransactionsService: Sendable, TransactionsService, Transac
         guard !name.isEmpty else { throw DomainError.validation("Missing required field") }
         let input = RecipientsArea.CreateInput(name: name)
         return try await call { session in
-            try RecipientsArea.create(session, input).data
-                .decode(CreatedRecipient.self)
+            try RecipientsArea.create(session, input).value
         }
     }
 
@@ -239,8 +221,7 @@ public struct BackendTransactionsService: Sendable, TransactionsService, Transac
 
     public func attachments(transactionId: TransactionID) async throws -> [OpenAPI.Attachment] {
         try await call { session in
-            try AttachmentsArea.list(session, transactionId: transactionId.rawValue, page: nil).data
-                .decode(OpenAPIOperations.GetTransactionAttachments.Response.self).items
+            try AttachmentsArea.list(session, transactionId: transactionId.rawValue, page: nil).value.items
         }
     }
 
@@ -249,8 +230,7 @@ public struct BackendTransactionsService: Sendable, TransactionsService, Transac
     ) async throws -> OpenAPI.Attachment {
         let root = await awaitSelfAttachmentsRoot()
         return try await call { session in
-            return try AttachmentsArea.upload(session, transactionId: transactionId, file: file, root: root)
-                .data.decode(OpenAPI.Attachment.self)
+            return try AttachmentsArea.upload(session, transactionId: transactionId, file: file, root: root).value
         }
     }
 
@@ -288,5 +268,4 @@ public struct BackendTransactionsService: Sendable, TransactionsService, Transac
     private func awaitSelfAttachmentsRoot() async -> String? {
         await database.attachmentsDirectory
     }
-
 }

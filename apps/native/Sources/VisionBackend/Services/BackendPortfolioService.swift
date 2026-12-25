@@ -29,8 +29,7 @@ public struct BackendPortfolioService: Sendable, PortfolioService, PortfolioEdit
 
     public func portfolioSummary(currency: CurrencyCode, includeArchived: Bool) async throws -> PortfolioSummaryData {
         try await read { session in
-            try InfoFiguresArea.portfolioSummary(session, target: currency.rawValue, all: includeArchived, caches: caches)
-                .data.decode(PortfolioSummaryData.self)
+            try InfoFiguresArea.portfolioSummary(session, target: currency.rawValue, all: includeArchived, caches: caches).value
         }
     }
 
@@ -42,8 +41,7 @@ public struct BackendPortfolioService: Sendable, PortfolioService, PortfolioEdit
                 assetClass: nil,
                 // `false` means all rows; inactive holdings are selected from their explicit flag.
                 active: false)
-            return try InvestmentsArea.list(session, options, caches: caches).data
-                .decode(PortfolioPage<PortfolioInvestment>.self)
+            return try InvestmentsArea.list(session, options, caches: caches).value
         }
     }
 
@@ -56,8 +54,7 @@ public struct BackendPortfolioService: Sendable, PortfolioService, PortfolioEdit
                 type: nil,
                 limit: IntegralDouble.clamped(String(limit), min: 1, max: 1000, fallback: 200),
                 offset: IntegralDouble.clamped(String(offset), min: 0, fallback: 0))
-            return try InvestmentsArea.transactions(session, options).data
-                .decode(PortfolioPage<PortfolioTransaction>.self)
+            return try InvestmentsArea.transactions(session, options).value
         }
     }
 
@@ -93,8 +90,7 @@ public struct BackendPortfolioService: Sendable, PortfolioService, PortfolioEdit
 
     public func portfolioAccounts() async throws -> [OpenAPI.Account] {
         try await call { session in
-            let page = try AccountsArea.list(session, active: QueryInput.activeOrAll("all"), page: nil, caches: caches)
-            return try Self.items(of: page).decode([OpenAPI.Account].self)
+            return try AccountsArea.list(session, active: QueryInput.activeOrAll("all"), page: nil, caches: caches).value.items
         }
     }
 
@@ -102,15 +98,13 @@ public struct BackendPortfolioService: Sendable, PortfolioService, PortfolioEdit
         -> PortfolioPerformanceData
     {
         try await read { session in
-            try InfoFiguresArea.performance(session, target: currency.rawValue, period: period.rawValue, caches: caches)
-                .data.decode(PortfolioPerformanceData.self)
+            try InfoFiguresArea.performance(session, target: currency.rawValue, period: period.rawValue, caches: caches).value
         }
     }
 
     public func portfolioBrokerPerformance(currency: CurrencyCode) async throws -> PortfolioBrokerPerformance {
         try await read { session in
-            try InfoArea.brokerPerformance(session, target: currency.rawValue, from: nil, to: nil).data
-                .decode(PortfolioBrokerPerformance.self)
+            try InfoArea.brokerPerformance(session, target: currency.rawValue, from: nil, to: nil).value
         }
     }
 
@@ -118,8 +112,7 @@ public struct BackendPortfolioService: Sendable, PortfolioService, PortfolioEdit
         try await read { session in
             let summary = try PortfolioSummaryService.summary(session, target: currency.rawValue)
             let stored = try ExposureArea.sources(session)
-            return try HandlerResult(data: .object(try ExposureArea.aggregate(summary, stored))).data
-                .decode(PortfolioExposureData.self)
+            return try ExposureArea.aggregate(summary, stored).value
         }
     }
 
@@ -145,8 +138,7 @@ public struct BackendPortfolioService: Sendable, PortfolioService, PortfolioEdit
 
     public func portfolioRefreshPrices() async throws -> PortfolioPriceRefresh {
         try await perform {
-            try await PricesArea.refresh(database: database, service: prices).data
-                .decode(PortfolioPriceRefresh.self)
+            try await PricesArea.refresh(database: database, service: prices).value
         }
     }
 
@@ -175,7 +167,7 @@ public struct BackendPortfolioService: Sendable, PortfolioService, PortfolioEdit
                 throw BackendHTTPError.validation("name and asset_class are required")
             }
             try InvestmentWrites.validateProviderUrls(fields)
-            return try InvestmentWrites.create(session, fields).data.decode(PortfolioInvestment.self)
+            return try InvestmentWrites.create(session, fields).value
         }
     }
 
@@ -196,7 +188,7 @@ public struct BackendPortfolioService: Sendable, PortfolioService, PortfolioEdit
                 return "\(QuoteCurrency.own(stored)) \(source)"
             }
             let before = try source()
-            let updated = try InvestmentWrites.update(session, id, fields).data.decode(PortfolioInvestment.self)
+            let updated = try InvestmentWrites.update(session, id, fields).value
             let after = try source()
             return (updated, after != nil && after != before)
         }
@@ -218,7 +210,7 @@ public struct BackendPortfolioService: Sendable, PortfolioService, PortfolioEdit
         let result: PortfolioTransaction = try await call { session in
             try PortfolioTransactionsArea.create(
                 session, investmentId.rawValue, WireValue(try JSONValue(encoding: payload))
-            ).data.decode(PortfolioTransaction.self)
+            ).inserted()
         }
         quotes.schedule(investment: Int(investmentId.rawValue))
         return result
@@ -230,7 +222,7 @@ public struct BackendPortfolioService: Sendable, PortfolioService, PortfolioEdit
         let result: PortfolioTransaction = try await call { session in
             let row = try PortfolioTransactionsArea.updatedRow(
                 session, id.rawValue, WireValue(try JSONValue(encoding: payload)))
-            return try JSONValue.object(row.json).decode(PortfolioTransaction.self)
+            return try row.screenValue
         }
         quotes.schedule(investment: result.investmentId.rawValue)
         return result
@@ -244,18 +236,7 @@ public struct BackendPortfolioService: Sendable, PortfolioService, PortfolioEdit
     }
 
     public func portfolioPriceProviders() async throws -> [PortfolioPriceProvider] {
-        try await perform {
-            try HandlerResult(
-                data: .object([
-                    "providers": .array(Self.priceProviders.map { provider in
-                        .object([
-                            "key": .string(provider.key), "name": .string(provider.name),
-                            "description": .string(provider.description),
-                        ])
-                    })
-                ])
-            ).data.decode(PortfolioProviders.self).providers
-        }
+        InvestmentsArea.priceProviders
     }
 
     public func portfolioEditingTransactions(investmentIds: [InvestmentID]) async throws -> [PortfolioTransaction] {
@@ -266,8 +247,7 @@ public struct BackendPortfolioService: Sendable, PortfolioService, PortfolioEdit
                 for id in investmentIds where !distinct.contains(id) { distinct.append(id) }
                 let options = InvestmentsArea.BulkOptions(
                     investmentIds: distinct, type: nil, perInvestmentLimit: 1000, limit: nil, offset: 0)
-                return try InvestmentsArea.bulk(session, options, caches: caches).data
-                    .decode(PortfolioPage<PortfolioTransaction>.self).items
+                return try InvestmentsArea.bulk(session, options, caches: caches).value.items
             }
         } catch {
             try Task.checkCancellation()
@@ -279,8 +259,7 @@ public struct BackendPortfolioService: Sendable, PortfolioService, PortfolioEdit
                                 investmentId: id, type: nil,
                                 limit: IntegralDouble.clamped("1000", min: 1, max: 1000, fallback: 200),
                                 offset: IntegralDouble(value: 0))
-                            return try InvestmentsArea.transactions(session, options).data
-                                .decode(PortfolioPage<PortfolioTransaction>.self).items
+                            return try InvestmentsArea.transactions(session, options).value.items
                         }
                     }
                 }
@@ -293,8 +272,7 @@ public struct BackendPortfolioService: Sendable, PortfolioService, PortfolioEdit
 
     public func portfolioEditingAccounts() async throws -> [OpenAPI.Account] {
         try await call { session in
-            let page = try AccountsArea.list(session, active: QueryInput.activeOrAll("true"), page: nil, caches: caches)
-            return try Self.items(of: page).decode([OpenAPI.Account].self)
+            return try AccountsArea.list(session, active: QueryInput.activeOrAll("true"), page: nil, caches: caches).value.items
         }
     }
 
@@ -303,26 +281,23 @@ public struct BackendPortfolioService: Sendable, PortfolioService, PortfolioEdit
     {
         defer { quotes.snapshots.schedule() }
         return try await call { session in
-            try PortfolioTransactionsArea.retag(session, WireValue(try JSONValue(encoding: payload)))
-                .data.decode(OpenAPI.PortfolioBrokerRetagReceipt.self)
+            try PortfolioTransactionsArea.retag(session, WireValue(try JSONValue(encoding: payload))).value
         }
     }
 
     public func portfolioImportExposure(_ data: Data) async throws -> Int {
-        let result = try await call { session in
+        try await call { session in
             let bundle = try ExposureArea.bundleBody(try RequestBody.parseWire(data))
-            return try ExposureArea.upsert(session, bundle)
+            // Imports skip classifications set by hand and report them (ADR-267).
+            return try ExposureArea.upsert(session, bundle).value.keptManualInvestmentIds.count
         }
-        // Imports skip classifications set by hand and report them (ADR-267).
-        return result.data["keptManualInvestmentIds"]?.arrayValue?.count ?? 0
     }
 
     // MARK: - PortfolioClassificationService
 
     public func portfolioClassifications() async throws -> OpenAPI.PortfolioExposureClassifications {
         try await call { session in
-            try HandlerResult(data: .object(try ExposureArea.classifications(session))).data
-                .decode(OpenAPI.PortfolioExposureClassifications.self)
+            try ExposureArea.classifications(session)
         }
     }
 
@@ -331,8 +306,7 @@ public struct BackendPortfolioService: Sendable, PortfolioService, PortfolioEdit
     {
         try await call { session in
             let parsed = try ExposureArea.changesBody(WireValue(try JSONValue(encoding: changes.body)))
-            return try ExposureArea.save(session, parsed).data
-                .decode(OpenAPI.PortfolioExposureClassifications.self)
+            return try ExposureArea.save(session, parsed).value
         }
     }
 
@@ -342,7 +316,7 @@ public struct BackendPortfolioService: Sendable, PortfolioService, PortfolioEdit
         try await perform {
             let result: RebalanceResult = try await run { session in
                 let body = try CrossWorkspaceArea.rebalanceBody(WireValue(try JSONValue(encoding: request)))
-                return try CrossWorkspaceArea.rebalance(session, body).data.decode(RebalanceResult.self)
+                return try CrossWorkspaceArea.rebalance(session, body).screenValue()
             }
             guard result.currency == request.currency,
                 result.cashAccounts.allSatisfy({ $0.id.rawValue > 0 && $0.balanceCurrency == result.currency })
@@ -359,8 +333,7 @@ public struct BackendPortfolioService: Sendable, PortfolioService, PortfolioEdit
             let body = RebalanceCashBody(currency: currency, reserveFloor: reserveFloor)
             let result: RebalanceCashProjection = try await run { session in
                 let input = try CrossWorkspaceArea.commitmentAwareCashBody(WireValue(try JSONValue(encoding: body)))
-                return try CrossWorkspaceArea.commitmentAwareCash(session, input).data
-                    .decode(RebalanceCashProjection.self)
+                return try CrossWorkspaceArea.commitmentAwareCash(session, input).value
             }
             guard result.currency == currency, result.horizonDays > 0,
                 result.occurrenceCount >= 0, result.candidateCashCap >= 0, result.reserveFloor == reserveFloor
@@ -373,8 +346,7 @@ public struct BackendPortfolioService: Sendable, PortfolioService, PortfolioEdit
 
     public func rebalancePlans() async throws -> OpenAPI.Setting {
         try await call { session in
-            try SettingsArea.get(session, key: SettingKey.rebalancePlans.rawValue).envelopeValue
-                .decode(OpenAPI.Setting.self)
+            try SettingsArea.screenRecord(try SettingsArea.get(session, key: SettingKey.rebalancePlans.rawValue))
         }
     }
 
@@ -387,8 +359,7 @@ public struct BackendPortfolioService: Sendable, PortfolioService, PortfolioEdit
 
     public func ratesToEur() async throws -> [CurrencyCode: Decimal] {
         try await perform {
-            let listed = try await run { session in try ExchangeRatesArea.list(session) }
-            let rates = try listed.body.envelopeValue.decode(OpenAPI.ExchangeRates.self)
+            let rates = try await run { session in try ExchangeRatesArea.list(session).screenValue() }
             var result: [CurrencyCode: Decimal] = [.eur: 1]
             for rate in rates.rates where rate.rateToEur > 0 { result[rate.currency] = rate.rateToEur }
             return result
@@ -407,15 +378,13 @@ public struct BackendPortfolioService: Sendable, PortfolioService, PortfolioEdit
                     limit: IntegralDouble.clamped(limit.map(String.init), min: 1, max: 5000, fallback: 50),
                     offset: IntegralDouble.clamped(offset.map(String.init), min: 0, fallback: 0))
             }
-            return try InfoFiguresArea.netWorth(session, target: currency.rawValue, page: page, caches: caches).data
-                .decode(OpenAPI.NetWorthResponse.self)
+            return try InfoFiguresArea.netWorth(session, target: currency.rawValue, page: page, caches: caches).value
         }
     }
 
     public func netWorthByAccount(currency: CurrencyCode) async throws -> OpenAPI.NetWorthByAccountResponse {
         try await read { session in
-            try InfoFiguresArea.netWorthByAccount(session, target: currency.rawValue).data
-                .decode(OpenAPI.NetWorthByAccountResponse.self)
+            try InfoFiguresArea.netWorthByAccount(session, target: currency.rawValue).value
         }
     }
 
@@ -430,15 +399,18 @@ public struct BackendPortfolioService: Sendable, PortfolioService, PortfolioEdit
                         limit: IntegralDouble.clamped("1000", min: 1, max: 1000, fallback: 200),
                         offset: IntegralDouble.clamped(String(current), min: 0, fallback: 0),
                         assetClass: nil, active: true)
-                    return try InvestmentsArea.list(session, options).data
-                        .decode(NetWorthPricePage.self)
+                    return try InvestmentsArea.list(session, options).value
                 }
-                guard page.offset == offset, page.total >= offset + page.items.count, page.limit > 0,
+                guard page.offset == offset, page.total >= offset + page.items.count, (page.limit ?? 0) > 0,
                     !page.items.isEmpty || offset >= page.total
                 else {
                     throw DomainError.internal("Incomplete investment price history")
                 }
-                rows += page.items
+                rows += page.items.map {
+                    NetWorthInvestmentPrice(
+                        id: $0.id, priceProvider: $0.priceProvider, priceUpdatedAt: $0.priceUpdatedAt,
+                        isActive: $0.isActive)
+                }
                 offset += page.items.count
                 if offset >= page.total { return rows }
             }
@@ -447,8 +419,7 @@ public struct BackendPortfolioService: Sendable, PortfolioService, PortfolioEdit
 
     public func refreshNetWorthPrices() async throws -> PortfolioPriceRefresh {
         try await perform {
-            try await PricesArea.refresh(database: database, service: prices).data
-                .decode(PortfolioPriceRefresh.self)
+            try await PricesArea.refresh(database: database, service: prices).value
         }
     }
 
@@ -490,17 +461,10 @@ public struct BackendPortfolioService: Sendable, PortfolioService, PortfolioEdit
 
     // MARK: - The seam's helpers
 
-    private static func items(of page: HandlerResult) throws -> JSONValue {
-        guard let items = page.data.objectValue?["items"] else {
-            throw DomainError.internal("the accounts page lost its shape")
-        }
-        return items
-    }
-
     /// `GET /api/settings/:key`, as the widget and plan readers see it.
     private func readTaxWidgets(key: String) async throws -> OpenAPI.Setting {
         try await run { session in
-            try SettingsArea.get(session, key: key).envelopeValue.decode(OpenAPI.Setting.self)
+            try SettingsArea.screenRecord(try SettingsArea.get(session, key: key))
         }
     }
 
@@ -514,8 +478,8 @@ public struct BackendPortfolioService: Sendable, PortfolioService, PortfolioEdit
                 value: value, expected: try OpenAPI.SettingBaseline(json: expected))
             let (value, baseline) = try SettingsArea.putBody(WireValue(try JSONValue(encoding: body)))
             let validated = try SettingsArea.validate(key: key, value: value)
-            return try SettingsArea.replace(session, key: key, value: validated, expected: baseline)
-                .envelopeValue.decode(OpenAPI.Setting.self)
+            return try SettingsArea.screenRecord(
+                try SettingsArea.replace(session, key: key, value: validated, expected: baseline))
         }
     }
 
@@ -531,26 +495,6 @@ public struct BackendPortfolioService: Sendable, PortfolioService, PortfolioEdit
             return validated.entries.count
         }
     }
-
-    /// The price providers the route lists, as the editing sheet reads them.
-    private static let priceProviders: [(key: String, name: String, description: String)] = [
-        ("manual", "Manual", "Set price manually"),
-        ("binance", "Binance", "Free crypto prices (use symbol, e.g. \"BTCUSDT\", \"ETHUSDT\", \"BNBEUR\")"),
-        ("yahoo", "Yahoo Finance", "Stocks, ETFs & metals (use ticker, e.g. \"AAPL\", \"VWCE.DE\", \"GC=F\")"),
-        ("custom", "Custom JSON", "Any JSON endpoint with a configurable price path"),
-        ("kinesis", "Kinesis", "Precious metals & commodities (use symbol, e.g. \"KAU_USD\", \"XAU_USD\", \"XAG_USD\")"),
-    ]
-}
-
-private struct PortfolioProviders: Decodable, Sendable {
-    let providers: [PortfolioPriceProvider]
-}
-
-private struct NetWorthPricePage: Decodable, Sendable {
-    let items: [NetWorthInvestmentPrice]
-    let total: Int
-    let limit: Int
-    let offset: Int
 }
 
 /// The rebalance cash projection's body, as the route's schema reads it.

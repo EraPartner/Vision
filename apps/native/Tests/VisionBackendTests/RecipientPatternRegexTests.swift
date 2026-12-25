@@ -215,7 +215,7 @@ import VisionNativeCore
         #expect(stamps.count == 1)
 
         let list = try await database.run { session in try RecipientPatterns.list(session, RecipientID(rawValue: 1)) }
-        let items = list.data.objectValue?["items"]?.arrayValue ?? []
+        let items = try list.data.objectValue?["items"]?.arrayValue ?? []
         let flagged = items.compactMap { item -> Int? in
             guard let object = item.objectValue, case .bool(true)? = object["needs_review"] else { return nil }
             return object["id"]?.intValue

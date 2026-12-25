@@ -61,7 +61,7 @@ enum ImportReviewArea {
 
     /// `buildImportBatchPreview`'s group map: one group per effective recipient in
     /// insertion order, each group's identity fields taken from its first row.
-    static func preview(_ session: BackendSession, batch: Int) throws -> HandlerResult {
+    static func preview(_ session: BackendSession, batch: Int) throws -> Answer<ImportPreview> {
         let rows = try session.rows(
             """
             SELECT
@@ -120,112 +120,79 @@ enum ImportReviewArea {
             return inLedger.contains(try row.int64("id"))
         }
 
-        struct PreviewGroup {
-            let key: Int?
-            var fields: [String: JSONValue]
-            var rows: [JSONValue] = []
+        let optionalId: (SQLRow, String) throws -> Int? = { row, column in
+            try row.optionalInt64(column).map { Int($0) }
         }
 
-        let optionalTextValue: (SQLRow, String) throws -> JSONValue = { row, column in
-            try row.optionalText(column).map(JSONValue.string) ?? .null
-        }
-        let optionalIdValue: (SQLRow, String) throws -> JSONValue = { row, column in
-            try row.optionalInt64(column).map { JSONValue.int(Int($0)) } ?? .null
-        }
-
-        var groups: [PreviewGroup] = []
+        // Each group's first staged row, whose joined columns describe the group.
+        var groups: [(first: SQLRow, rows: [ImportStagingRow])] = []
         // The group of each effective recipient (nil: unresolved), as the TypeScript `groupMap`
         // keeps it, so grouping stays linear in the staged rows.
         var groupIndex: [Int?: Int] = [:]
         var totals: [String: Int] = [:]
         var alreadyImported = 0
         for row in rows {
-            let stagingRow: (SQLRow) throws -> JSONValue = { row in
-                .object([
-                    "id": .string(String(try row.int64("id"))),
-                    "row_index": .int(Int(try row.int64("row_index"))),
-                    "recipient_raw": try optionalTextValue(row, "recipient_raw"),
-                    "amount": try optionalTextValue(row, "amount"),
-                    "currency": try optionalTextValue(row, "currency"),
-                    "tx_date": try optionalTextValue(row, "tx_date"),
-                    "memo": try optionalTextValue(row, "memo"),
-                    "bank_account": try optionalTextValue(row, "bank_account"),
-                    "match_source": try optionalTextValue(row, "match_source"),
-                    "match_similarity":
-                        try row.optionalDouble("match_similarity").map { JSONValue.double($0) }
-                        ?? .null,
-                    "matched_pattern_id": try optionalIdValue(row, "matched_pattern_id"),
-                    "user_override_recipient_id": try optionalIdValue(row, "user_override_recipient_id"),
-                    "override_category_id": try optionalIdValue(row, "override_category_id"),
-                    "already_imported": .bool(try isImported(row)),
-                ])
-            }
-            let effective =
-                try row.optionalInt64("effective_recipient_id").map { Int($0) }
+            let imported = try isImported(row)
+            let stagingRow = ImportStagingRow(
+                id: ImportStagingRowID(rawValue: String(try row.int64("id"))),
+                rowIndex: Int(try row.int64("row_index")), recipientRaw: try row.optionalText("recipient_raw"),
+                amount: try row.optionalText("amount"),
+                currency: try ScreenValue.currency(ifPresent: try row.optionalText("currency")),
+                txDate: try row.optionalText("tx_date"), memo: try row.optionalText("memo"),
+                bankAccount: try row.optionalText("bank_account"), matchSource: try row.optionalText("match_source"),
+                matchSimilarity: try row.optionalDouble("match_similarity"),
+                matchedPatternId: try optionalId(row, "matched_pattern_id").map(RecipientPatternID.init(rawValue:)),
+                userOverrideRecipientId: try optionalId(row, "user_override_recipient_id")
+                    .map(RecipientID.init(rawValue:)),
+                overrideCategoryId: try optionalId(row, "override_category_id").map(CategoryID.init(rawValue:)),
+                alreadyImported: imported)
+            let effective = try optionalId(row, "effective_recipient_id")
             if let index = groupIndex[effective] {
-                groups[index].rows.append(try stagingRow(row))
+                groups[index].rows.append(stagingRow)
             } else {
-                let defaultLabel =
-                    try row.optionalText("recipient_default_category_path")
-                    ?? categoryLabel(
-                        try row.optionalText("recipient_default_category_general"),
-                        try row.optionalText("recipient_default_category_detail"))
-                let overrideLabel =
-                    try row.optionalText("override_category_path")
-                    ?? categoryLabel(
-                        try row.optionalText("override_category_general"),
-                        try row.optionalText("override_category_detail"))
-                let overrideCategoryId = try row.optionalInt64("override_category_id").map { Int($0) }
-                let defaultCategoryId = try row.optionalInt64("recipient_default_category_id").map { Int($0) }
-                let group = PreviewGroup(
-                    key: effective,
-                    fields: [
-                        "recipient_id": try optionalIdValue(row, "effective_recipient_id"),
-                        "recipient_name": try optionalTextValue(row, "recipient_name"),
-                        "recipient_default_category_id":
-                            defaultCategoryId.map { JSONValue.int($0) } ?? .null,
-                        "recipient_default_category_label":
-                            defaultLabel.map(JSONValue.string) ?? .null,
-                        "override_category_id": overrideCategoryId.map { JSONValue.int($0) } ?? .null,
-                        "current_category_id":
-                            (overrideCategoryId ?? defaultCategoryId).map { JSONValue.int($0) } ?? .null,
-                        "current_category_label":
-                            (overrideLabel ?? defaultLabel).map(JSONValue.string) ?? .null,
-                        "matched_pattern_id": try optionalIdValue(row, "matched_pattern_id"),
-                        "matched_pattern_text": try optionalTextValue(row, "matched_pattern_text"),
-                        "matched_pattern_kind": try optionalTextValue(row, "matched_pattern_kind"),
-                    ],
-                    rows: [try stagingRow(row)])
                 groupIndex[effective] = groups.count
-                groups.append(group)
+                groups.append((first: row, rows: [stagingRow]))
             }
             let source = try row.optionalText("match_source") ?? "unresolved"
             totals[source, default: 0] += 1
-            if try isImported(row) { alreadyImported += 1 }
+            if imported { alreadyImported += 1 }
         }
 
-        var totalsJSON: [String: JSONValue] = [:]
-        for source in ["exact", "fuzzy", "pattern", "new", "unresolved"] {
-            totalsJSON[source] = .int(totals[source] ?? 0)
-        }
-        let groupJSON = groups.map { group -> JSONValue in
-            var fields = group.fields
-            fields["rows"] = .array(group.rows)
-            fields["row_count"] = .int(group.rows.count)
-            return .object(fields)
-        }
-        var data: [String: JSONValue] = [
-            "batch_id": .int(batch),
-            "groups": .array(groupJSON),
-            "totals": .object(totalsJSON),
-            "already_imported": .int(alreadyImported),
-        ]
+        let shownTotals = ["exact", "fuzzy", "pattern", "new", "unresolved"].map { ($0, totals[$0] ?? 0) }
         // Labels of merged or renamed accounts, which commit books on the account they became
         // (ADR-288): the review must not announce a new account for them. Swift only.
         let known = try Set(rows.compactMap { try $0.optionalText("bank_account") }).sorted()
             .filter { try AccountImportLabels.accountName(session, forLabel: $0) != nil }
-        if !known.isEmpty { data["known_account_labels"] = .array(known.map(JSONValue.string)) }
-        return HandlerResult(data: .object(data))
+        let preview = ImportPreview(
+            batchId: ImportBatchNumericID(rawValue: batch),
+            groups: try groups.map { try previewGroup($0.first, rows: $0.rows) },
+            totals: Dictionary(uniqueKeysWithValues: shownTotals), alreadyImported: alreadyImported,
+            knownAccountLabels: known.isEmpty ? nil : known)
+        return Answer(preview, omitting: ["known_account_labels"])
+    }
+
+    /// One group of the preview: the effective recipient and the category it is filed under.
+    private static func previewGroup(_ row: SQLRow, rows: [ImportStagingRow]) throws -> ImportPreviewGroup {
+        func id(_ column: String) throws -> Int? { try row.optionalInt64(column).map { Int($0) } }
+        let defaultLabel =
+            try row.optionalText("recipient_default_category_path")
+            ?? categoryLabel(
+                try row.optionalText("recipient_default_category_general"),
+                try row.optionalText("recipient_default_category_detail"))
+        let overrideLabel =
+            try row.optionalText("override_category_path")
+            ?? categoryLabel(
+                try row.optionalText("override_category_general"), try row.optionalText("override_category_detail"))
+        let overrideCategory = try id("override_category_id").map(CategoryID.init(rawValue:))
+        let defaultCategory = try id("recipient_default_category_id").map(CategoryID.init(rawValue:))
+        return ImportPreviewGroup(
+            recipientId: try id("effective_recipient_id").map(RecipientID.init(rawValue:)),
+            recipientName: try row.optionalText("recipient_name"), recipientDefaultCategoryId: defaultCategory,
+            recipientDefaultCategoryLabel: defaultLabel, overrideCategoryId: overrideCategory,
+            currentCategoryId: overrideCategory ?? defaultCategory, currentCategoryLabel: overrideLabel ?? defaultLabel,
+            matchedPatternId: try id("matched_pattern_id").map(RecipientPatternID.init(rawValue:)),
+            matchedPatternText: try row.optionalText("matched_pattern_text"),
+            matchedPatternKind: try row.optionalText("matched_pattern_kind"), rowCount: rows.count, rows: rows)
     }
 
     // MARK: - Overrides

@@ -167,6 +167,16 @@ public struct NetWorthInvestmentPrice: Decodable, Equatable, Sendable {
     public let priceProvider: OpenAPI.PriceProvider?
     public let priceUpdatedAt: String?
     public let isActive: Bool
+
+    public init(
+        id: InvestmentID, priceProvider: OpenAPI.PriceProvider? = nil, priceUpdatedAt: String? = nil,
+        isActive: Bool
+    ) {
+        self.id = id
+        self.priceProvider = priceProvider
+        self.priceUpdatedAt = priceUpdatedAt
+        self.isActive = isActive
+    }
     public var isLive: Bool { isActive && (priceProvider ?? .manual) != .manual }
     enum CodingKeys: String, CodingKey {
         case id

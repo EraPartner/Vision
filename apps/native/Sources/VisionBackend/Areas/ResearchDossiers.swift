@@ -705,41 +705,37 @@ extension ResearchDossiersArea {
         return item
     }
 
+    /// The dossiers' summaries, newest first.
+    static func list(_ session: BackendSession, limit: Int, offset: Int) throws -> Answer<ResearchDossierListPage> {
+        let rows = try session.rows(
+            """
+            SELECT id, version, workspace, title,
+              content_json ->> 'question' AS question,
+              content_json ->> 'reviewDate' AS review_date,
+              created_at, updated_at
+            FROM research_dossiers ORDER BY updated_at DESC, id DESC LIMIT ? OFFSET ?
+            """,
+            [.integer(Int64(limit)), .integer(Int64(offset))])
+        let items = try rows.map { row in
+            guard let workspace = AnalysisWorkspace(rawValue: try row.text("workspace")) else {
+                throw ResearchDecode.failure("Invalid dossier list summary")
+            }
+            return ResearchDossierListItem(
+                id: ResearchDossierID(try row.text("id")), title: try row.text("title"), workspace: workspace,
+                version: try row.integerId("version"), createdAt: try row.instant("created_at").text,
+                updatedAt: try row.instant("updated_at").text, question: try? row.optionalText("question"),
+                reviewDate: try? row.optionalText("review_date"))
+        }
+        let total = try TagsArea.countValue(
+            try session.row("SELECT CAST(count(*) AS TEXT) AS count FROM research_dossiers"), "dossier count")
+        return Answer(ResearchDossierListPage(items: items, total: total, limit: limit, offset: offset))
+    }
+
     static func register(_ backend: inout InProcessBackend, database: BackendDatabase) {
         backend.serve(OpenAPIOperations.ListResearchDossiers.self) { request in
             let page = try Self.listPage(request)
             return try await database.run { session in
-                let rows = try session.rows(
-                    """
-                    SELECT id, version, workspace, title,
-                      content_json ->> 'question' AS question,
-                      content_json ->> 'reviewDate' AS review_date,
-                      created_at, updated_at
-                    FROM research_dossiers ORDER BY updated_at DESC, id DESC LIMIT ? OFFSET ?
-                    """,
-                    [.integer(Int64(page.limit)), .integer(Int64(page.offset))])
-                let items: [JSONValue] = try rows.map { row in
-                    .object([
-                        "id": .string(try row.text("id")),
-                        "version": .int(try row.integerId("version")),
-                        "workspace": .string(try row.text("workspace")),
-                        "title": .string(try row.text("title")),
-                        "question": (try? row.optionalText("question")).map(JSONValue.string) ?? .null,
-                        "reviewDate": (try? row.optionalText("review_date")).map(JSONValue.string) ?? .null,
-                        "createdAt": .string(try row.instant("created_at").text),
-                        "updatedAt": .string(try row.instant("updated_at").text),
-                    ])
-                }
-                let total = try TagsArea.countValue(
-                    try session.row("SELECT CAST(count(*) AS TEXT) AS count FROM research_dossiers"),
-                    "dossier count")
-                return HandlerResult(
-                    data: .object([
-                        "items": .array(items),
-                        "total": .int(total),
-                        "limit": .int(page.limit),
-                        "offset": .int(page.offset),
-                    ]))
+                try Self.list(session, limit: page.limit, offset: page.offset)
             }
         }
         backend.serve(OpenAPIOperations.CreateResearchDossier.self) { request in

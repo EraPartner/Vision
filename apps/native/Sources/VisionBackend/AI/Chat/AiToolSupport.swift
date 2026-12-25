@@ -214,18 +214,9 @@ enum AiToolSupport {
     private static func monthlySummaryData(
         _ session: BackendSession, currency: String, from: String, to: String, accountIds: [Int]  // lint:allow raw-id the chat scope's account ids
     ) throws -> [WireObject] {
-        let (data, _) = try AggregationsArea.monthlySummaryData(
+        let summary = try AggregationsArea.monthlySummaryData(
             session, target: currency, excludedCategoryIds: [], excludedRecipientIds: [],
             startDate: from, endDate: to, allTime: false, accountIds: accountIds)
-        var months: [WireObject] = []
-        if case .array(let items)? = data["months"] {
-            for item in monthsItems(items) { months.append(item) }
-        }
-        return months
-    }
-
-    /// The months array's objects, as the tally emitted them.
-    private static func monthsItems(_ items: [WireValue]) -> [WireObject] {
-        items.compactMap { $0.objectValue }
+        return summary.months.compactMap { AggregationsArea.monthJson($0).objectValue }
     }
 }

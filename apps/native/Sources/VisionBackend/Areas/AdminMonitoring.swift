@@ -104,7 +104,7 @@ public final class AdminRequestMetrics: Sendable {
     }
 
     /// `getMetrics`: the aggregated rows over the rolling window, most requested first.
-    public func metrics() -> [[String: JSONValue]] {
+    public func metrics() -> [OpenAPI.RouteMetric] {
         let now = Self.nowMs()
         let cutoff = now - Int64(Self.windowMinutes) * Self.bucketMs
         var results: [(routeKey: String, count: Int, errors: Int, latencies: [Int64])] = []
@@ -127,21 +127,13 @@ public final class AdminRequestMetrics: Sendable {
             // Sorted here, outside the lock every served request takes to record itself.
             let latencies = entry.latencies.sorted()
             // `Math.round((errors / count) * 10000) / 100`.
-            let rate = Double(entry.errors) / Double(entry.count) * 10_000
-            let errorRate = (rate.rounded()) / 100
+            let rate = (Double(entry.errors) / Double(entry.count) * 10_000).rounded()
             let method = entry.routeKey.split(separator: " ", maxSplits: 1).first.map(String.init) ?? ""
             let path = entry.routeKey.split(separator: " ", maxSplits: 1).dropFirst().joined()
-            return [
-                "route": .string(entry.routeKey),
-                "method": .string(method),
-                "path": .string(path),
-                "count": .int(entry.count),
-                "errors": .int(entry.errors),
-                "error_rate": .double(errorRate),
-                "p50_ms": Self.percentile(latencies, 50).map { .int(Int($0)) } ?? .null,
-                "p95_ms": Self.percentile(latencies, 95).map { .int(Int($0)) } ?? .null,
-                "window_minutes": .int(Self.windowMinutes),
-            ]
+            return OpenAPI.RouteMetric(
+                route: entry.routeKey, method: method, path: path, count: entry.count, errors: entry.errors,
+                errorRate: Decimal(rate) / 100, p50Ms: Self.percentile(latencies, 50).map { Decimal($0) },
+                p95Ms: Self.percentile(latencies, 95).map { Decimal($0) }, windowMinutes: Decimal(Self.windowMinutes))
         }
     }
 }
@@ -210,18 +202,11 @@ enum AdminMonitoringArea {
         backend.serve(OpenAPIOperations.AdminMetricsRequests.self) { _ in
             // One snapshot, so the total counts exactly the listed routes (consolidated-95 #94).
             let items = AdminRequestMetrics.shared.metrics()
-            return HandlerResult(
-                data: .object([
-                    "items": .array(items.map(JSONValue.object)),
-                    "total": .int(items.count),
-                ]))
+            return Answer(OpenAPI.RouteMetricList(items: items, total: items.count))
         }
         backend.serve(OpenAPIOperations.AdminListEndpoints.self) { _ in
-            let items: [JSONValue] = manifest.entries.map {
-                .object(["method": .string($0.method), "path": .string($0.path)])
-            }
-            return HandlerResult(
-                data: .object(["items": .array(items), "total": .int(items.count)]))
+            let items = manifest.entries.map { OpenAPI.EndpointEntry(method: $0.method, path: $0.path) }
+            return Answer(OpenAPI.EndpointList(items: items, total: items.count))
         }
     }
 
@@ -230,47 +215,39 @@ enum AdminMonitoringArea {
     /// A stored `provider_health` row, as the health answers hold it.
     struct HealthRow: Sendable {
         var provider: String
-        var lastSuccessAt: String?
-        var lastErrorAt: String?
+        var lastSuccessAt: Instant?
+        var lastErrorAt: Instant?
         var lastError: String?
         var consecutiveFailures: Int
-        var updatedAt: String?
+        var updatedAt: Instant?
 
         init(_ row: SQLRow) throws {
             provider = try row.text("provider")
-            lastSuccessAt = try Self.wireTimestamp(row, "last_success_at")
-            lastErrorAt = try Self.wireTimestamp(row, "last_error_at")
+            lastSuccessAt = try Self.timestamp(row, "last_success_at")
+            lastErrorAt = try Self.timestamp(row, "last_error_at")
             lastError = try row.optionalText("last_error")
             consecutiveFailures = Int(try row.int64("consecutive_failures"))
-            updatedAt = try Self.wireTimestamp(row, "updated_at")
+            updatedAt = try Self.timestamp(row, "updated_at")
         }
 
-        /// A driver-read TIMESTAMPTZ as the wire's millisecond instant text.
-        static func wireTimestamp(_ row: SQLRow, _ column: String) throws -> String? {
+        /// A driver-read TIMESTAMPTZ.
+        static func timestamp(_ row: SQLRow, _ column: String) throws -> Instant? {
             guard (try? row.value(column)) != .null else { return nil }
-            return try row.instant(column).text
+            return try row.instant(column)
         }
     }
 
     /// `enrichRow` and `listProviderHealth`'s merged entry, in the definition's field order.
-    static func healthJSON(
-        _ definition: ProviderDefinition, _ stored: HealthRow?
-    ) -> [String: JSONValue] {
-        [
-            "provider": .string(definition.provider),
-            "label": .string(definition.label),
-            "kind": .string(definition.kind),
-            "last_success_at": stored?.lastSuccessAt.map(JSONValue.string) ?? .null,
-            "last_error_at": stored?.lastErrorAt.map(JSONValue.string) ?? .null,
-            "last_error": stored?.lastError.map(JSONValue.string) ?? .null,
-            "consecutive_failures": .int(stored?.consecutiveFailures ?? 0),
-            "updated_at": stored?.updatedAt.map(JSONValue.string) ?? .null,
-        ]
+    static func health(_ definition: ProviderDefinition, _ stored: HealthRow?) -> OpenAPI.ProviderHealth {
+        OpenAPI.ProviderHealth(
+            provider: definition.provider, kind: definition.kind, label: definition.label,
+            lastSuccessAt: stored?.lastSuccessAt, lastErrorAt: stored?.lastErrorAt, lastError: stored?.lastError,
+            consecutiveFailures: stored?.consecutiveFailures ?? 0, updatedAt: stored?.updatedAt)
     }
 
     /// `listProviderHealth`: all known providers with their stored state, providers
     /// without a row carrying null timestamps.
-    static func listHealth(_ session: BackendSession) throws -> HandlerResult {
+    static func listHealth(_ session: BackendSession) throws -> Answer<OpenAPI.ProviderHealthList> {
         let rows = try session.rows(
             """
             SELECT provider, kind, last_success_at, last_error_at, last_error,
@@ -283,10 +260,8 @@ enum AdminMonitoringArea {
             let stored = try HealthRow(row)
             byProvider[stored.provider] = stored
         }
-        let items: [JSONValue] = definitions.map { definition in
-            .object(healthJSON(definition, byProvider[definition.provider]))
-        }
-        return HandlerResult(data: .object(["items": .array(items), "total": .int(items.count)]))
+        let items = definitions.map { health($0, byProvider[$0.provider]) }
+        return Answer(OpenAPI.ProviderHealthList(items: items, total: items.count))
     }
 
     /// The stored row of one provider, as the probe's enriched answer holds it.
@@ -309,7 +284,7 @@ enum AdminMonitoringArea {
     static func probe(
         _ provider: String, database: BackendDatabase, network: ProviderNetwork,
         keys: ResearchProviderKeyService
-    ) async throws -> HandlerResult {
+    ) async throws -> Answer<OpenAPI.ProbeResult> {
         // Own keys only: a caller-supplied name such as "constructor" must not resolve to
         // anything but a definition.
         guard let definition = definitions.first(where: { $0.provider == provider }) else {
@@ -326,33 +301,26 @@ enum AdminMonitoringArea {
                 try ProviderHealth.record(session, definition.provider, failure: nil)
                 return try storedRow(session, definition.provider)
             }
-            return HandlerResult(
-                data: .object([
-                    "ok": .bool(true),
-                    "provider": .object(healthJSON(definition, stored)),
-                ]))
+            return probed(definition, failure: nil, stored)
         } catch let blocked as NetworkBlockedError {
             // Nothing was asked, so the provider's record stays as it is.
             let stored = try await database.run { session in try storedRow(session, definition.provider) }
-            return failedProbe(definition, blocked.failureMessage, stored)
+            return probed(definition, failure: blocked.failureMessage, stored)
         } catch let error as ProbeError {
             let stored = try await database.run { session in
                 try ProviderHealth.record(session, definition.provider, failure: error.message)
                 return try storedRow(session, definition.provider)
             }
-            return failedProbe(definition, error.message, stored)
+            return probed(definition, failure: error.message, stored)
         }
     }
 
-    private static func failedProbe(
-        _ definition: ProviderDefinition, _ message: String, _ stored: HealthRow?
-    ) -> HandlerResult {
-        HandlerResult(
-            data: .object([
-                "ok": .bool(false),
-                "error": .string(message),
-                "provider": .object(healthJSON(definition, stored)),
-            ]))
+    private static func probed(
+        _ definition: ProviderDefinition, failure: String?, _ stored: HealthRow?
+    ) -> Answer<OpenAPI.ProbeResult> {
+        Answer(
+            OpenAPI.ProbeResult(ok: failure == nil, provider: health(definition, stored), error: failure),
+            omitting: ["error"])
     }
 
     /// The Settings › Privacy source a provider's requests belong to.

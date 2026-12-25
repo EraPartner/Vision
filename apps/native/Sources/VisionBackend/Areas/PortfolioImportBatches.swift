@@ -80,65 +80,71 @@ enum PortfolioImportBatchesArea {
         ])
     }
 
+    /// The summary row as the import history holds it.
+    static func screenBatch(_ row: SQLRow) throws -> PortfolioImportBatch {
+        let status = try row.text("status")
+        let known = OpenAPI.PortfolioImportBatch.Status(rawValue: status)
+        if case .unknown = known { throw ScreenValue.refused(status) }
+        return PortfolioImportBatch(
+            id: PortfolioImportBatchNumericID(Int(try row.int64("id"))), adapterName: try row.text("adapter_name"),
+            sourceFilename: try row.optionalText("source_filename"),
+            accountId: try row.optionalInt64("account_id").map { AccountID(Int($0)) }, status: known,
+            rowsTotal: Int(try row.int64("rows_total")), rowsError: Int(try row.int64("rows_error")),
+            customConfig: nil)
+    }
+
     // MARK: - Handlers
 
     /// `GET /batches` (`listBatches`): newest first, always paginated.
     static func list(
         _ session: BackendSession, limit: IntegralDouble, offset: IntegralDouble
-    ) throws -> HandlerResult {
+    ) throws -> Answer<PortfolioImportBatchPage> {
         let rows = try session.rows(
             """
             SELECT \(columns) FROM portfolio_import_batches
             ORDER BY started_at DESC LIMIT ? OFFSET ?
             """,
             [limit.sqlValue, offset.sqlValue])
-        let items = try rows.map { row -> JSONValue in .object(try batchJSON(row)) }
         let total = try session
             .row("SELECT COUNT(*) AS n FROM portfolio_import_batches")
             .flatMap { try? Int($0.int64("n")) } ?? 0
-        return HandlerResult(data: .object([
-            "items": .array(items),
-            "total": .int(total),
-            "limit": limit.json,
-            "offset": offset.json,
-        ]))
+        return Answer(
+            value: PortfolioImportBatchPage(
+                items: try rows.map(screenBatch), total: total, limit: limit.intValue, offset: offset.intValue),
+            data: .object([
+                "items": .array(try rows.map { .object(try batchJSON($0)) }),
+                "total": .int(total),
+                "limit": limit.json,
+                "offset": offset.json,
+            ]))
     }
 
     /// `GET /batches/:id`: the summary row, the 404 of `registerImportBatchRoutes`.
-    static func read(_ session: BackendSession, _ id: Int) throws -> HandlerResult {
+    static func read(_ session: BackendSession, _ id: Int) throws -> Answer<PortfolioImportBatch> {
         guard let row = try getBatch(session, id) else {
             throw BackendHTTPError.notFound("Import batch \(id) not found")
         }
-        return HandlerResult(data: .object(try batchJSON(row)))
+        return Answer(value: try screenBatch(row), data: .object(try batchJSON(row)))
     }
 
     /// `GET /batches/:id/preview`: the review groups, the match-source totals and the
     /// account routing of `buildPortfolioImportPreviewRouting`.
-    static func preview(_ session: BackendSession, _ id: Int) throws -> HandlerResult {
+    static func preview(_ session: BackendSession, _ id: Int) throws -> Answer<PortfolioImportPreview> {
         guard let batch = try getBatch(session, id) else {
             throw BackendHTTPError.notFound("Import batch \(id) not found")
         }
         let rows = try previewRows(session, id)
-        let groups = groups(rows)
-        let totals = totals(rows)
         let accountId = try batch.optionalInt64("account_id").flatMap { Int(exactly: $0) }
         let account = try accountId.flatMap { id in
             try session.row("SELECT is_active, type, name, display_name FROM accounts WHERE id = ?", [
                 .integer(Int64(id)),
             ])
         }
-        var accountName: JSONValue = .null
-        if let account {
-            accountName = .string(try account.optionalText("display_name") ?? account.text("name"))
-        }
-        return HandlerResult(data: .object([
-            "batch_id": .int(id),
-            "account_id": accountId.map { .int($0) } ?? .null,
-            "account_name": accountName,
-            "account_valid": .bool(isValidAccount(account)),
-            "groups": .array(groups),
-            "totals": .object(totals),
-        ]))
+        return Answer(
+            PortfolioImportPreview(
+                batchId: PortfolioImportBatchNumericID(id), accountId: accountId.map { AccountID($0) },
+                accountName: try account.map { try $0.optionalText("display_name") ?? $0.text("name") },
+                accountValid: isValidAccount(account), groups: groups(rows), totals: totals(rows)))
     }
 
     /// `getPreviewRows`: the staging rows joined to their effective investment.
@@ -166,11 +172,13 @@ enum PortfolioImportBatchesArea {
 
     /// `buildPortfolioImportBatchPreview`'s groups: by effective investment (cash its own),
     /// insertion order.
-    static func groups(_ rows: [SQLRow]) -> [JSONValue] {
+    static func groups(_ rows: [SQLRow]) -> [PortfolioImportPreviewGroup] {
         struct Group {
-            var key: String
-            var json: [String: JSONValue]
-            var rows: [JSONValue] = []
+            /// The group's first row, which names the group.
+            var first: SQLRow
+            var isCash: Bool
+            var investmentId: InvestmentID?
+            var rows: [PortfolioImportPreviewRow] = []
         }
         var byKey: [String: Group] = [:]
         var order: [String] = []
@@ -180,8 +188,9 @@ enum PortfolioImportBatchesArea {
                 .flatMap { Int(exactly: $0) }
             let symbol = (try? row.optionalText("symbol_raw")) ?? nil
             let name = (try? row.optionalText("name_raw")) ?? nil
+            let isCash = route == "cash"  // lint:allow string-literal-compare the staging-row route values
             let key: String
-            if route == "cash" {  // lint:allow string-literal-compare the staging-row route values
+            if isCash {
                 key = "cash"
             } else if let effective {
                 key = "inv:\(effective)"
@@ -199,70 +208,42 @@ enum PortfolioImportBatchesArea {
             // would copy its growing row array on every row (Astra consolidated C14).
             if byKey[key] == nil {
                 order.append(key)
-                byKey[key] = Group(key: key, json: [
-                    "is_cash": .bool(route == "cash"),  // lint:allow string-literal-compare the staging-row route values
-                    "investment_id": effective.map { .int($0) } ?? .null,
-                    "investment_name": (try? row.optionalText("investment_name")).flatMap { $0 }
-                        .map { .string($0) } ?? .null,
-                    "investment_symbol": (try? row.optionalText("investment_symbol")).flatMap { $0 }
-                        .map { .string($0) } ?? .null,
-                    "investment_asset_class": (try? row.optionalText("investment_asset_class"))
-                        .flatMap { $0 }.map { .string($0) } ?? .null,
-                    "raw_symbol": route == "cash" ? .null : symbol.map { .string($0) } ?? .null,  // lint:allow string-literal-compare the staging-row route values
-                    "raw_name": route == "cash" ? .null : name.map { .string($0) } ?? .null,  // lint:allow string-literal-compare the staging-row route values
-                ])
+                byKey[key] = Group(first: row, isCash: isCash, investmentId: effective.map { InvestmentID($0) })
             }
-            byKey[key]?.rows.append(rowJSON(row))
+            byKey[key]?.rows.append(previewRow(row))
         }
-        var out: [JSONValue] = []
-        for key in order {
-            guard let group = byKey[key] else { continue }
-            var json = group.json
-            json["rows"] = .array(group.rows)
-            json["row_count"] = .int(group.rows.count)
-            out.append(.object(json))
+        return order.compactMap { key in
+            byKey[key].map { group in
+                func text(_ column: String) -> String? { (try? group.first.optionalText(column)) ?? nil }
+                return PortfolioImportPreviewGroup(
+                    isCash: group.isCash, investmentId: group.investmentId,
+                    investmentName: text("investment_name"), investmentSymbol: text("investment_symbol"),
+                    investmentAssetClass: text("investment_asset_class").map { OpenAPI.AssetClass(rawValue: $0) },
+                    rawSymbol: group.isCash ? nil : text("symbol_raw"),
+                    rawName: group.isCash ? nil : text("name_raw"), rowCount: group.rows.count, rows: group.rows)
+            }
         }
-        return out
     }
 
     /// One preview row, `buildPortfolioImportBatchPreview`'s projection of a joined row.
-    static func rowJSON(_ row: SQLRow) -> JSONValue {
-        func text(_ column: String) -> JSONValue {
-            ((try? row.optionalText(column)) ?? nil).map { .string($0) } ?? .null
-        }
-        func id(_ column: String) -> JSONValue {
-            ((try? row.optionalInt64(column)) ?? nil).flatMap { Int(exactly: $0) }
-                .map { .int($0) } ?? .null
-        }
-        return .object([
-            "id": .string(String((try? row.int64("id")) ?? 0)),
-            "row_index": .int(Int((try? row.int64("row_index")) ?? 0)),
-            "status": .string((try? row.text("status")) ?? ""),
-            "route": text("route"),
-            "tx_date": text("tx_date"),
-            "type": text("type"),
-            "type_raw": text("type_raw"),
-            "symbol_raw": text("symbol_raw"),
-            "name_raw": text("name_raw"),
-            "units": text("units"),
-            "price_per_unit": text("price_per_unit"),
-            "amount": text("amount"),
-            "fees": text("fees"),
-            "taxes": text("taxes"),
-            "currency": text("currency"),
-            "fx_rate_to_eur": text("fx_rate_to_eur"),
-            "note": text("note"),
-            "match_source": text("match_source"),
-            "error_message": text("error_message"),
-            "user_override_investment_id": id("user_override_investment_id"),
-        ])
+    static func previewRow(_ row: SQLRow) -> PortfolioImportPreviewRow {
+        func text(_ column: String) -> String? { (try? row.optionalText(column)) ?? nil }
+        return PortfolioImportPreviewRow(
+            id: String((try? row.int64("id")) ?? 0), rowIndex: Int((try? row.int64("row_index")) ?? 0),
+            status: (try? row.text("status")) ?? "", route: text("route"), txDate: text("tx_date"),
+            type: text("type").map { OpenAPI.PortfolioTxnType(rawValue: $0) }, typeRaw: text("type_raw"),
+            symbolRaw: text("symbol_raw"), nameRaw: text("name_raw"), units: text("units"),
+            pricePerUnit: text("price_per_unit"), amount: text("amount"), fees: text("fees"), taxes: text("taxes"),
+            currency: text("currency"), fxRateToEur: text("fx_rate_to_eur"), note: text("note"),
+            matchSource: text("match_source"), errorMessage: text("error_message"),
+            userOverrideInvestmentId: ((try? row.optionalInt64("user_override_investment_id")) ?? nil)
+                .flatMap { Int(exactly: $0) }.map { InvestmentID($0) })
     }
 
     /// The match-source totals: `symbol`, `name_exact`, `unresolved`, `error`, then any
     /// other source the rows carry.
-    static func totals(_ rows: [SQLRow]) -> [String: JSONValue] {
+    static func totals(_ rows: [SQLRow]) -> [String: Int] {
         var counts: [String: Int] = ["symbol": 0, "name_exact": 0, "unresolved": 0, "error": 0]
-        var sources: [String] = []
         for row in rows {
             let status = (try? row.text("status")) ?? ""
             if status == "error" {  // lint:allow string-literal-compare the staging-row status values
@@ -270,17 +251,9 @@ enum PortfolioImportBatchesArea {
                 continue
             }
             let source = ((try? row.optionalText("match_source")) ?? nil) ?? "unresolved"
-            if counts[source] == nil { sources.append(source) }
             counts[source] = (counts[source] ?? 0) + 1
         }
-        var totals: [String: JSONValue] = [
-            "symbol": .int(counts["symbol"] ?? 0),
-            "name_exact": .int(counts["name_exact"] ?? 0),
-            "unresolved": .int(counts["unresolved"] ?? 0),
-            "error": .int(counts["error"] ?? 0),
-        ]
-        for source in sources where totals[source] == nil { totals[source] = .int(counts[source] ?? 0) }
-        return totals
+        return counts
     }
 
     /// `isValidPortfolioImportAccount`: an active account of a portfolio type.

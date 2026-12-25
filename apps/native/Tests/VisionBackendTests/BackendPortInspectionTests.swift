@@ -71,7 +71,7 @@ import VisionNativeCore
             Self.batch(status: "awaiting_review", fingerprints: staged) + Self.ledger(ledger))
         try await database.run { session throws in
             let preview = try ImportReviewArea.preview(session, batch: 30)
-            #expect(preview.data.objectValue?["already_imported"] == .int(2))
+            #expect(preview.value.alreadyImported == 2)
             let result = try ImportCommitArea.commit(session, batch: 30).data.objectValue
             #expect(result?["imported"] == .int(0))
             #expect(result?["duplicates"] == .int(2))

@@ -40,7 +40,7 @@ enum InvestmentWrites {
             let id = try InvestmentsArea.pathId(request)
             return try await database.run { session in
                 try remove(session, id)
-                return .noContent
+                return HandlerResult.noContent
             }
         }
     }
@@ -152,7 +152,7 @@ enum InvestmentWrites {
 
     /// `investmentRepository.create`: the trimmed name, the supported class, the normalised and
     /// unique symbol, then the INSERT with each column's default.
-    static func create(_ session: BackendSession, _ fields: WireObject) throws -> HandlerResult {
+    static func create(_ session: BackendSession, _ fields: WireObject) throws -> Answer<PortfolioInvestment> {
         var name = fields["name"] ?? .null
         if case .string(let text) = name { name = .string(TextWhitespace.trim(text)) }
         guard isTruthy(name) else { throw BackendHTTPError.validation("name is required") }
@@ -214,7 +214,7 @@ enum InvestmentWrites {
         guard let row = try session.rows(sql, columns.map(\.1)).first else {
             throw UnhandledJSError("INSERT ... RETURNING returned no row")
         }
-        return HandlerResult(status: 201, data: .object(try InvestmentsArea.investmentJson(row, includeTicker: false)))
+        return InvestmentsArea.answer(status: 201, try InvestmentsArea.investment(row, includeTicker: false))
     }
 
     // MARK: - Update
@@ -239,7 +239,7 @@ enum InvestmentWrites {
 
     /// `investmentRepository.update`: the existing row (else 404), the fixed asset class, the
     /// normalised unique symbol, the ticker preference upsert, then the allowed SET clauses.
-    static func update(_ session: BackendSession, _ id: InvestmentID, _ body: WireObject) throws -> HandlerResult {
+    static func update(_ session: BackendSession, _ id: InvestmentID, _ body: WireObject) throws -> Answer<PortfolioInvestment> {
         // One transaction: a refused update no longer leaves its ticker preference written
         // (Astra report 9 #10).
         try session.transaction { try unguardedUpdate(session, id, body) }
@@ -247,12 +247,12 @@ enum InvestmentWrites {
 
     private static func unguardedUpdate(
         _ session: BackendSession, _ id: InvestmentID, _ body: WireObject
-    ) throws -> HandlerResult {
+    ) throws -> Answer<PortfolioInvestment> {
         guard let existing = try readById(session, id) else {
             throw BackendHTTPError.notFound("Investment not found")
         }
         let stored = try PricesArea.investment(session, id)
-        if let assetClass = body["asset_class"], assetClass != existing["asset_class"].flatMap(asWireValue) {
+        if let assetClass = body["asset_class"], assetClass != .string(existing.assetClass.rawValue) {
             throw BackendHTTPError.validation("asset_class cannot be changed")
         }
         let showInTicker = body["show_in_ticker"]
@@ -290,7 +290,7 @@ enum InvestmentWrites {
             }
         }
         if clauses.isEmpty {
-            if showInTicker == nil { return HandlerResult(data: .object(existing)) }
+            if showInTicker == nil { return InvestmentsArea.answer(existing) }
             return try reread(session, id)
         }
         let rows = try session.rows(
@@ -311,7 +311,7 @@ enum InvestmentWrites {
                 keepsPrice: fields.has("current_price"))
         }
         if showInTicker != nil || pricesChanged == true { return try reread(session, id) }
-        return HandlerResult(data: .object(try InvestmentsArea.investmentJson(row, includeTicker: false)))
+        return InvestmentsArea.answer(try InvestmentsArea.investment(row, includeTicker: false))
     }
 
     /// The prices of a provider that names its currency are stored converted to the holding's. A
@@ -363,17 +363,17 @@ enum InvestmentWrites {
     }
 
     /// `getById` after the write: the joined row, or the service's 404 when it vanished.
-    static func reread(_ session: BackendSession, _ id: InvestmentID) throws -> HandlerResult {
+    static func reread(_ session: BackendSession, _ id: InvestmentID) throws -> Answer<PortfolioInvestment> {
         guard let row = try readById(session, id) else { throw BackendHTTPError.notFound("Investment not found") }
-        return HandlerResult(data: .object(row))
+        return InvestmentsArea.answer(row)
     }
 
     /// `investmentRepository.getById`: the row with its ticker preference.
-    static func readById(_ session: BackendSession, _ id: InvestmentID) throws -> [String: JSONValue]? {
+    static func readById(_ session: BackendSession, _ id: InvestmentID) throws -> PortfolioInvestment? {
         guard let row = try session.row(PricesArea.investmentSelect + " WHERE i.id = ?", [idValue(id)]) else {
             return nil
         }
-        return try InvestmentsArea.investmentJson(row)
+        return try InvestmentsArea.investment(row)
     }
 
     // MARK: - Shared rules
@@ -432,12 +432,6 @@ enum InvestmentWrites {
         case .string(let text)?: return !text.isEmpty
         case .array?, .object?: return true
         }
-    }
-
-    /// The stored `asset_class` as the body value it is compared with (`!==`).
-    static func asWireValue(_ json: JSONValue) -> WireValue? {
-        if case .string(let text) = json { return .string(text) }
-        return nil
     }
 
     static func idValue(_ id: InvestmentID) -> SQLValue {

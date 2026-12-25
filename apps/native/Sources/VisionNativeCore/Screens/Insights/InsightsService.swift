@@ -28,7 +28,11 @@ public struct InsightRequest<Operation: APIOperation, Value: Decodable & Sendabl
 /// one level deeper than for other endpoints.
 public struct AggregationEnvelope<Value: Decodable & Sendable>: Decodable, Sendable {
     public let data: Value
+
+    public init(data: Value) { self.data = data }
 }
+
+extension AggregationEnvelope: Equatable where Value: Equatable {}
 
 extension APIClient {
     /// Sends an aggregation operation and returns the payload inside its `{ data, meta }`.

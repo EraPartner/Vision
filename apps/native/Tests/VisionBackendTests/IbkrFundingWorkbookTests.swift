@@ -55,12 +55,13 @@ import VisionNativeCore
     @Test func theProbeNamesTheFundingParserOnlyWhenEveryRowIsProven() throws {
         for recorded in try Self.corpus() {
             let isXLS = PortfolioUpload.format(of: recorded.bytes) == .xls
-            let answer = PortfolioImportProbeArea.probe(
+            let detected = try PortfolioImportProbeArea.probe(
                 recorded.bytes, filename: isXLS ? "transactions.xls" : "transactions.xlsx",
-                options: .init(encoding: "utf-8", skipRows: 0))
-            #expect(answer["detected"]?["presetKey"]?.stringValue == recorded.detected.objectValue?["presetKey"]?.stringValue, "\(recorded.name)")
+                options: .init(encoding: "utf-8", skipRows: 0)
+            ).value.detected
+            #expect(detected?.presetKey?.rawValue == recorded.detected.objectValue?["presetKey"]?.stringValue, "\(recorded.name)")
             #expect(
-                answer["detected"]?["source"]?.stringValue == recorded.detected.objectValue?["source"]?.stringValue,
+                detected?.source.rawValue == recorded.detected.objectValue?["source"]?.stringValue,
                 "\(recorded.name)")
         }
     }

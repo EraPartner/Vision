@@ -198,16 +198,17 @@ enum PricesArea {
 
     // MARK: - POST /refresh-prices (`refreshPrices`)
 
-    static func refresh(database: BackendDatabase, service: PricesService) async throws -> HandlerResult {
+    static func refresh(database: BackendDatabase, service: PricesService) async throws
+        -> Answer<PortfolioPriceRefresh>
+    {
         let investments = try await database.run { session in
             try activeInvestments(session)
         }
         let toRefresh = investments.filter(hasLivePriceRefreshConfig)
         if toRefresh.isEmpty {
-            return HandlerResult(data: .object([
-                "updated": .int(0),
-                "message": .string("No investments with live price providers"),
-            ]))
+            return Answer(
+                .init(updated: 0, message: "No investments with live price providers"),
+                omitting: ["total", "prices", "priceSources"])
         }
 
         // One instant for the whole refresh, as the recorder's `setSystemTime` pinned it.
@@ -216,20 +217,16 @@ enum PricesArea {
             toRefresh, now: Double(now.ms), service: service, database: database,
             cachedPrices: Dictionary(uniqueKeysWithValues: toRefresh.map { ($0.id, $0.currentPrice ?? 0) }))
 
-        var pricesJSON = WireObject()
-        var priceSourcesJSON = WireObject()
+        var prices: [String: Decimal?] = [:]
+        var priceSources: [String: String] = [:]
         for entry in detailed.entries where !entry.price.isNaN {
-            pricesJSON[String(entry.id)] = WireValue.number(entry.price)
-            priceSourcesJSON[String(entry.id)] = .string(entry.source)
+            prices[String(entry.id)] = .some(entry.price.isFinite ? try ScreenValue.decimal(entry.price) : nil)
+            priceSources[String(entry.id)] = entry.source
         }
         let updated = try await storeLivePrices(detailed.entries, of: toRefresh, at: now, database: database)
-        let body = WireObject([
-            ("updated", .number(Double(updated))),
-            ("total", .number(Double(toRefresh.count))),
-            ("prices", .object(pricesJSON)),
-            ("priceSources", .object(priceSourcesJSON)),
-        ])
-        return HandlerResult(data: WireValue.object(body).envelopeValue)
+        return Answer(
+            .init(updated: updated, total: toRefresh.count, prices: prices, priceSources: priceSources),
+            omitting: ["message"])
     }
 
     /// Writes the prices a provider just answered to their investments, dated `now`, in one
@@ -646,6 +643,30 @@ enum PricesArea {
 
     // MARK: - GET /:id/price-history (`getPriceHistory`)
 
+    struct History: Sendable {
+        let investment: InvestmentID
+        let provider: String?
+        let points: [PricePoint]
+
+        /// The history as the research chart holds it, which names the provider.
+        func screenValue() throws -> ResearchPriceHistoryData {
+            guard let provider else { throw ResearchDecode.failure("Expected research string") }
+            return ResearchPriceHistoryData(
+                investmentId: investment, provider: provider,
+                points: try points.map {
+                    .init(timestampMs: try ScreenValue.decimal($0.timestampMs), price: try ScreenValue.decimal($0.price))
+                })
+        }
+
+        var handlerResult: HandlerResult {
+            HandlerResult(data: .object([
+                "investment_id": .int(investment.rawValue),
+                "provider": provider.map(JSONValue.string) ?? .null,
+                "points": .array(points.map { $0.jsonValue.envelopeValue }),
+            ]))
+        }
+    }
+
     static func history(
         _ request: InProcessRequest, database: BackendDatabase, service: PricesService
     ) async throws -> HandlerResult {
@@ -653,14 +674,15 @@ enum PricesArea {
             id: try InvestmentsArea.pathId(request),
             from: queryMs(request, "from_ms"), to: queryMs(request, "to_ms"),
             dbOnly: QueryInput.boolean(request.query("db_only"), default: true),
-            database: database, service: service)
+            database: database, service: service
+        ).handlerResult
     }
 
     /// The price history over typed options (ADR-276): the native service passes the
     /// investment and its bounds directly; the parity envelope keeps the query parse above.
     static func history(
         id: InvestmentID, from: Double?, to: Double?, dbOnly: Bool, database: BackendDatabase, service: PricesService
-    ) async throws -> HandlerResult {
+    ) async throws -> History {
         let investment = try await database.run { session in
             try PricesArea.investment(session, id)
         }
@@ -672,11 +694,7 @@ enum PricesArea {
             dbOnly: dbOnly,
             force: false, now: Double(now.ms), database: database, service: service)
 
-        return HandlerResult(data: .object([
-            "investment_id": .int(id.rawValue),
-            "provider": investment.provider.map(JSONValue.string) ?? .null,
-            "points": .array(points.map { $0.jsonValue.envelopeValue }),
-        ]))
+        return History(investment: id, provider: investment.provider, points: points)
     }
 
     /// `Number(req.query.<bound>)` of a possibly repeated parameter: absent, and every value

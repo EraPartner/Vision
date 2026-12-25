@@ -85,8 +85,8 @@ public enum StatisticsMetric: String, CaseIterable, Sendable {
     }
 }
 
-public struct StatisticsCategoryPivot: Decodable, Equatable, Sendable {
-    public struct Item: Decodable, Equatable, Sendable {
+public struct StatisticsCategoryPivot: Codable, Equatable, Sendable {
+    public struct Item: Codable, Equatable, Sendable {
         public let categoryId: CategoryID?
         public let categoryName: String
         public let categoryPathIds: [CategoryID]?
@@ -96,6 +96,22 @@ public struct StatisticsCategoryPivot: Decodable, Equatable, Sendable {
         public let expense: Decimal?
         public let transactionCount: Int
         public let incomeByOwner: [String: Decimal]?
+
+        public init(
+            categoryId: CategoryID? = nil, categoryName: String, categoryPathIds: [CategoryID]? = nil,
+            categoryPathSegments: [String]? = nil, total: Decimal, income: Decimal? = nil,
+            expense: Decimal? = nil, transactionCount: Int, incomeByOwner: [String: Decimal]? = nil
+        ) {
+            self.categoryId = categoryId
+            self.categoryName = categoryName
+            self.categoryPathIds = categoryPathIds
+            self.categoryPathSegments = categoryPathSegments
+            self.total = total
+            self.income = income
+            self.expense = expense
+            self.transactionCount = transactionCount
+            self.incomeByOwner = incomeByOwner
+        }
         public func amount(for metric: StatisticsMetric) -> Decimal {
             switch metric {
             case .absolute: return abs(total)
@@ -106,10 +122,14 @@ public struct StatisticsCategoryPivot: Decodable, Equatable, Sendable {
         }
     }
     public let categoryPivot: [String: [Item]]
+
+    public init(categoryPivot: [String: [Item]]) {
+        self.categoryPivot = categoryPivot
+    }
 }
 
-public struct StatisticsRecipientInsights: Decodable, Equatable, Sendable {
-    public struct Merchant: Decodable, Equatable, Sendable, Identifiable {
+public struct StatisticsRecipientInsights: Codable, Equatable, Sendable {
+    public struct Merchant: Codable, Equatable, Sendable, Identifiable {
         public let recipientId: RecipientID
         public let name: String
         public let totalSpend: Decimal
@@ -117,6 +137,19 @@ public struct StatisticsRecipientInsights: Decodable, Equatable, Sendable {
         public let avgAmount: Decimal
         public let firstSeen: String
         public let lastSeen: String
+
+        public init(
+            recipientId: RecipientID, name: String, totalSpend: Decimal, transactionCount: Int,
+            avgAmount: Decimal, firstSeen: String, lastSeen: String
+        ) {
+            self.recipientId = recipientId
+            self.name = name
+            self.totalSpend = totalSpend
+            self.transactionCount = transactionCount
+            self.avgAmount = avgAmount
+            self.firstSeen = firstSeen
+            self.lastSeen = lastSeen
+        }
         public var id: RecipientID { recipientId }
         public static let tableKeys = ["name", "totalSpend", "transactionCount", "avgAmount", "firstSeen", "lastSeen"]
         public func rawValue(_ key: String) -> TableRawValue {
@@ -131,39 +164,78 @@ public struct StatisticsRecipientInsights: Decodable, Equatable, Sendable {
             }
         }
     }
-    public struct Change: Decodable, Equatable, Sendable, Identifiable {
+    public struct Change: Codable, Equatable, Sendable, Identifiable {
         public let recipientId: RecipientID
         public let name: String
         public let currentSpend: Decimal
         public let previousSpend: Decimal
         public let changePercent: Decimal
+
+        public init(
+            recipientId: RecipientID, name: String, currentSpend: Decimal, previousSpend: Decimal,
+            changePercent: Decimal
+        ) {
+            self.recipientId = recipientId
+            self.name = name
+            self.currentSpend = currentSpend
+            self.previousSpend = previousSpend
+            self.changePercent = changePercent
+        }
         public var id: RecipientID { recipientId }
     }
     public let topMerchants: [Merchant]
     public let monthOverMonth: [Change]
+
+    public init(topMerchants: [Merchant], monthOverMonth: [Change]) {
+        self.topMerchants = topMerchants
+        self.monthOverMonth = monthOverMonth
+    }
 }
 
-public struct StatisticsRecipientYears: Decodable, Equatable, Sendable {
-    public struct Merchant: Decodable, Equatable, Sendable, Identifiable {
+public struct StatisticsRecipientYears: Codable, Equatable, Sendable {
+    public struct Merchant: Codable, Equatable, Sendable, Identifiable {
         public let recipientId: RecipientID
         public let name: String
         public let totalSpend: Decimal
         public let transactionCount: Int
+
+        public init(recipientId: RecipientID, name: String, totalSpend: Decimal, transactionCount: Int) {
+            self.recipientId = recipientId
+            self.name = name
+            self.totalSpend = totalSpend
+            self.transactionCount = transactionCount
+        }
         public var id: RecipientID { recipientId }
     }
     public let recipientsByYear: [String: [Merchant]]
+
+    public init(recipientsByYear: [String: [Merchant]]) {
+        self.recipientsByYear = recipientsByYear
+    }
 }
 
-public struct StatisticsFlow: Decodable, Equatable, Sendable {
-    public struct Node: Decodable, Equatable, Sendable, Identifiable {
+public struct StatisticsFlow: Codable, Equatable, Sendable {
+    public struct Node: Codable, Equatable, Sendable, Identifiable {
         public let id: String
         public let label: String
         public let value: Decimal
+
+        public init(id: String, label: String, value: Decimal) {
+            self.id = id
+            self.label = label
+            self.value = value
+        }
     }
-    public struct Link: Decodable, Equatable, Sendable, Identifiable {
+    public struct Link: Codable, Equatable, Sendable, Identifiable {
         public let source: String
         public let target: String
         public let value: Decimal
+
+        public init(source: String, target: String, value: Decimal) {
+            self.source = source
+            self.target = target
+            self.value = value
+        }
         public var id: String { source + "→" + target }
     }
     public let nodes: [Node]
@@ -171,6 +243,13 @@ public struct StatisticsFlow: Decodable, Equatable, Sendable {
     public let year: Int
     /// Transactions left out of the flow for want of a stored rate (ADR-216).
     public let unconverted_count: Int?
+
+    public init(nodes: [Node], links: [Link], year: Int, unconverted_count: Int? = nil) {
+        self.nodes = nodes
+        self.links = links
+        self.year = year
+        self.unconverted_count = unconverted_count
+    }
     public var unconvertedCount: Int { unconverted_count ?? 0 }
 }
 

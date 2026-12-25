@@ -16,6 +16,10 @@ struct TransactionRow: Sendable {
                 "is_active": .bool(isActive),
             ])
         }
+
+        var screenValue: OpenAPI.TransactionTagRef {
+            OpenAPI.TransactionTagRef(id: TagID(rawValue: id), slug: slug, color: color, isActive: isActive)
+        }
     }
 
     let id: TransactionID
@@ -108,6 +112,23 @@ struct TransactionRow: Sendable {
         if let runningBalance { fields["running_balance"] = Self.json(Self.number(runningBalance)) }
         return .object(fields)
     }
+
+    /// The row as the screens hold it.
+    func screenValue() throws -> OpenAPI.Transaction {
+        func nonEmpty(_ value: String?) -> String? { value.flatMap { $0.isEmpty ? nil : $0 } }
+        let amountNumber = Self.number(amount)
+        let screenAmount = try ScreenValue.decimal(amountNumber)
+        return OpenAPI.Transaction(
+            id: id, transactionDate: try ScreenValue.day(date), accountId: accountId, isTransfer: isTransfer,
+            transferPeerId: transferPeerId, transferSource: transferSource, bankAccount: bankAccount,
+            recipientId: recipientId, recipientName: nonEmpty(recipientName), memo: memo, amount: screenAmount,
+            amountEur: try amountEur.map { try ScreenValue.decimal($0) } ?? screenAmount,
+            amountEurUnconverted: amountEurUnconverted ? true : nil, currency: try ScreenValue.currency(ifPresent: currency),
+            balance: try ScreenValue.decimal(ifPresent: balance.map(Self.number)),
+            runningBalance: try ScreenValue.decimal(ifPresent: runningBalance.map(Self.number)),
+            categoryId: effectiveCategoryId ?? categoryId, categoryName: nonEmpty(categoryName), comment: comment,
+            isActive: isActive, tags: tags.map(\.screenValue), createdAt: createdAt, updatedAt: updatedAt, links: [])
+    }
 }
 
 /// `routes/transactions.ts` over `transactionService` and `transactionRepository.ts` for the
@@ -127,7 +148,7 @@ enum TransactionsArea {
                 guard let row = try TransactionsArea.getById(session, id) else {
                     throw BackendHTTPError.notFound("Transaction with ID \(id.rawValue) not found")
                 }
-                return HandlerResult(data: row.json)
+                return Answer(value: try row.screenValue(), data: row.json)
             }
         }
         backend.serve(OpenAPIOperations.CreateTransaction.self) { request in
@@ -565,11 +586,11 @@ enum TransactionsArea {
         return TextWhitespace.trim(value.uppercased())
     }
 
-    /// `convertRowsToEur` at the latest rates, marking each row it cannot convert; returns the
-    /// `unconverted_count` / `unconverted_currencies` fields.
+    /// `convertRowsToEur` at the latest rates, marking each row it cannot convert; returns what it
+    /// left out.
     static func normalize(
         _ rows: inout [TransactionRow], to target: String?, rates: [String: Double]
-    ) -> [String: JSONValue] {
+    ) -> Unconverted {
         let targetKey = currencyKey(target)
         func rate(_ code: String) -> Double? { code == "EUR" ? 1 : rates[code] }
         var count = 0
@@ -589,32 +610,48 @@ enum TransactionsArea {
             }
             rows[index].amountEur = (amount * from) / to
         }
-        return [
-            "unconverted_count": .int(count),
-            "unconverted_currencies": .array(RecipientText.sortedUTF16(Array(currencies)).map(JSONValue.string)),
-        ]
+        return Unconverted(count: count, currencies: RecipientText.sortedUTF16(Array(currencies)))
+    }
+
+    /// The rows a normalized read could not convert, and their currencies.
+    struct Unconverted: Sendable {
+        let count: Int
+        let currencies: [String]
+
+        var json: [String: JSONValue] {
+            ["unconverted_count": .int(count), "unconverted_currencies": .array(currencies.map(JSONValue.string))]
+        }
     }
 
     // MARK: - GET /api/transactions
 
     static func list(
         _ session: BackendSession, _ query: ListQuery, counts: ResponseMemo<Int>? = nil
-    ) throws -> HandlerResult {
+    ) throws -> Answer<OpenAPI.TransactionList> {
         let page = try
             (query.uncategorised
             ? uncategorisedWithCount(session, query) : allWithCount(session, query, counts: counts))
         var rows = page.0
         let total = page.1
-        var body: [String: JSONValue] = [
-            "total": .int(total), "limit": query.limit.json, "offset": query.offset.json, "links": .array([]),
-        ]
+        let unconverted: Unconverted?
         if query.normalizeToEur {
             let target = query.targetCurrency.flatMap { $0.isEmpty ? nil : $0 } ?? "EUR"
             let rates = try latestRates(session)
-            body.merge(normalize(&rows, to: target, rates: rates)) { $1 }
+            unconverted = normalize(&rows, to: target, rates: rates)
+        } else {
+            unconverted = nil
         }
-        body["items"] = .array(rows.map(\.json))
-        return HandlerResult(data: .object(body))
+        let shown = rows
+        return Answer(
+            value: OpenAPI.TransactionList(
+                total: total, limit: try query.limit.screenValue(),
+                offset: try query.offset.screenValue(), items: try shown.map { try $0.screenValue() },
+                links: [], unconvertedCount: unconverted?.count,
+                unconvertedCurrencies: try unconverted?.currencies.map { try ScreenValue.currency($0) }),
+            data: .object([
+                "total": .int(total), "limit": query.limit.json, "offset": query.offset.json, "links": .array([]),
+                "items": .array(shown.map(\.json)),
+            ].merging(unconverted?.json ?? [:]) { $1 }))
     }
 
     // MARK: - POST / (create, port 11)
@@ -831,7 +868,7 @@ enum TransactionsArea {
 
     /// POST "/": the manual dedup claim chain, the insert and the auto-link of
     /// `createManualTransaction`.
-    static func create(_ session: BackendSession, fields data: WireObject) throws -> HandlerResult {
+    static func create(_ session: BackendSession, fields data: WireObject) throws -> Answer<OpenAPI.Transaction> {
         guard let txValue = orNull(data["transaction_date"]) ?? orNull(data["date"]) else {
             throw UnhandledJSError("createManualTransaction: transaction_date missing")
         }
@@ -916,12 +953,19 @@ enum TransactionsArea {
             autoLinked = nil
         }
         let row = try TransactionsArea.getById(session, created)
-        var fields = row?.json ?? .null
-        if case .object(var object) = fields {
-            object["auto_linked"] = autoLinked.map { WireValue.int($0).envelopeValue } ?? .null
-            fields = .object(object)
-        }
-        return HandlerResult(status: 201, data: fields)
+        return Answer(
+            status: 201, value: try written(row),
+            data: {
+                guard case .object(var object)? = row?.json else { return .null }
+                object["auto_linked"] = autoLinked.map(JSONValue.int) ?? .null
+                return .object(object)
+            }())
+    }
+
+    /// The row a write reads back; one that vanished meanwhile is refused.
+    static func written(_ row: TransactionRow?) throws -> OpenAPI.Transaction {
+        guard let row else { throw DomainError.internal("the written transaction is gone") }
+        return try row.screenValue()
     }
 
     /// A truthy string body value, upper-cased; `toUpperCase` raised a TypeError on
@@ -1064,7 +1108,7 @@ enum TransactionsArea {
     /// one write transaction.
     static func update(
         _ session: BackendSession, id: TransactionID, request: InProcessRequest
-    ) throws -> HandlerResult {
+    ) throws -> Answer<OpenAPI.Transaction> {
         try update(session, id: id, fields: try patchFields(request))
     }
 
@@ -1072,7 +1116,7 @@ enum TransactionsArea {
     /// parsed fields directly; the parity envelope keeps the body parse above.
     static func update(
         _ session: BackendSession, id: TransactionID, fields: WireObject
-    ) throws -> HandlerResult {
+    ) throws -> Answer<OpenAPI.Transaction> {
         var fields = fields
         // `resolveRecipientIdByName` / `resolveCategoryIdByName` — only when the id is
         // nullish (not merely falsy), as the service reads it.
@@ -1254,7 +1298,8 @@ enum TransactionsArea {
             return true
         }
         guard found else { throw BackendHTTPError.notFound("Transaction with ID \(id.rawValue) not found") }
-        return HandlerResult(data: try getById(session, id)?.json ?? .null)
+        let row = try getById(session, id)
+        return Answer(value: try written(row), data: row?.json ?? .null)
     }
 
     /// An opening balance keeps its figure in `balance`, so nothing would read a new amount, and

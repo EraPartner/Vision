@@ -26,7 +26,7 @@ enum InsightsArea {
                 catch {
                     // The route's `logger.error("Error building insights digest; ...")`.
                     DiagnosticLog.shared.failure("insights digest", error)
-                    return InsightsArea.emptyDigest()
+                    return InsightsArea.emptyDigest
                 }
             }
         }
@@ -46,14 +46,21 @@ enum InsightsArea {
     // MARK: - The digest
 
     /// The route's degraded answer: the empty digest.
-    static func emptyDigest() -> HandlerResult {
-        HandlerResult(data: .object([
+    static let emptyDigest = Answer(
+        value: StatisticsDigest(
+            subscriptionCreep: .init(new: [], priceChanges: []), categoryOutliers: [], cashForecast: nil),
+        data: try digestJSON(SubscriptionCreep(), outliers: [], cashForecast: nil))
+
+    private static func digestJSON(
+        _ creep: SubscriptionCreep, outliers: [OutlierFinding], cashForecast: OpenAPI.CashForecastInsight?
+    ) throws -> JSONValue {
+        .object([
             "subscriptionCreep": .object([
-                "new": .array([]), "priceChanges": .array([]),
+                "new": .array(creep.new.map(\.json)), "priceChanges": .array(creep.priceChanges.map(\.json)),
             ]),
-            "categoryOutliers": .array([]),
-            "cashForecast": .null,
-        ]))
+            "categoryOutliers": .array(outliers.map { outlierJson($0).envelopeValue }),
+            "cashForecast": try cashForecast.map { try JSONValue.wire($0) } ?? .null,
+        ])
     }
 
     /// `getInsightsDigest`: the three detectors over the shared dismissal list, with the
@@ -62,7 +69,7 @@ enum InsightsArea {
     /// still there when the user opens Statistics (A10-4).
     static func digest(
         _ session: BackendSession, caches: BackendResponseCaches? = nil, isShown: Bool = true
-    ) throws -> HandlerResult {
+    ) throws -> Answer<StatisticsDigest> {
         let state = try countState(session)
         let version = state.map { (try? $0.int64("dirty_version")) ?? 0 } ?? 0
         let dismissals = try listDismissals(session)
@@ -73,23 +80,18 @@ enum InsightsArea {
         let outliers = try detectCategoryOutliers(session, records: outlierRecords, caches: caches)
         let cashForecast = try cashForecastInsight(session, isShown: isShown)
 
-        var digest = WireObject()
-        digest["subscriptionCreep"] = .object(WireObject([
-            ("new", .array(creep.new)),
-            ("priceChanges", .array(creep.priceChanges)),
-        ]))
-        digest["categoryOutliers"] = .array(outliers.map(outlierJson))
-        digest["cashForecast"] = cashForecast.map { .object($0) } ?? .null
-
         // `countDigest`: the two creep lists, the outliers, and an alert forecast.
-        let isAlert = cashForecast?["prominence"]?.stringValue.map { AlertProminence.contains($0) } ?? false
+        let isAlert = cashForecast?.prominence == .alert
         let digestCount = creep.new.count + creep.priceChanges.count + outliers.count + (isAlert ? 1 : 0)
         try saveCountIfVersion(session, count: digestCount, version: version)
-        return HandlerResult(data: WireValue.object(digest).envelopeValue)
+        return Answer(
+            value: StatisticsDigest(
+                subscriptionCreep: .init(
+                    new: try creep.new.map { try $0.screenValue() },
+                    priceChanges: try creep.priceChanges.map { try $0.screenValue() }),
+                categoryOutliers: try outliers.map(outlierScreenValue), cashForecast: cashForecast),
+            data: try digestJSON(creep, outliers: outliers, cashForecast: cashForecast))
     }
-
-    /// `getInsightsCount`'s status values for `prominence: "alert"`.
-    private static let AlertProminence: Set<String> = ["alert"]
 
     /// The dismissal body's discriminated-union `kind` values.
     static let SubscriptionNewKind = "subscription_new"
@@ -142,94 +144,107 @@ enum InsightsArea {
 
     // MARK: - Subscription creep
 
+    /// A payee the detector found no plan or dismissal for.
+    struct NewSubscription: Sendable {
+        let pattern: InfoArea.RecurringPattern
+
+        func screenValue() throws -> StatisticsDigest.NewSubscription {
+            .init(
+                recipientId: pattern.recipientId, recipientName: pattern.recipientName,
+                latestAmount: try ScreenValue.decimal(pattern.latestAmount),
+                currency: try ScreenValue.currency(pattern.currency), detectedPattern: pattern.detectedPattern,
+                predictedNext: pattern.predictedNext)
+        }
+
+        var json: JSONValue {
+            .object([
+                "recipientId": .int(pattern.recipientId.rawValue),
+                "recipientName": .string(pattern.recipientName),
+                "findingType": .string("new"),
+                "latestAmount": InfoArea.number(pattern.latestAmount),
+                "currency": .string(pattern.currency),
+                "detectedPattern": .string(pattern.detectedPattern),
+                "intervalDays": .int(pattern.intervalDays),
+                "predictedNext": .string(pattern.predictedNext),
+                "confidence": .int(pattern.confidence),
+            ])
+        }
+    }
+
+    /// A payee whose latest amount differs from the ones before.
+    struct SubscriptionPriceChange: Sendable {
+        let pattern: InfoArea.RecurringPattern
+        let change: InfoArea.AmountChange
+
+        func screenValue() throws -> StatisticsDigest.PriceChange {
+            .init(
+                recipientId: pattern.recipientId, recipientName: pattern.recipientName,
+                previousAmount: try ScreenValue.decimal(change.previousAmount),
+                newAmount: try ScreenValue.decimal(change.newAmount),
+                percentChange: try ScreenValue.decimal(change.percentChange),
+                direction: change.increased ? "increased" : "decreased",
+                currency: try ScreenValue.currency(pattern.currency))
+        }
+
+        var json: JSONValue {
+            .object([
+                "recipientId": .int(pattern.recipientId.rawValue),
+                "recipientName": .string(pattern.recipientName),
+                "findingType": .string("priceChange"),
+                "previousAmount": InfoArea.number(change.previousAmount),
+                "newAmount": InfoArea.number(change.newAmount),
+                "percentChange": InfoArea.number(change.percentChange),
+                "direction": .string(change.increased ? "increased" : "decreased"),
+                "currency": .string(pattern.currency),
+                "confidence": .int(pattern.confidence),
+            ])
+        }
+    }
+
     /// `buildSubscriptionCreep`'s answer.
-    struct SubscriptionCreep {
-        var new: [WireValue] = []
-        var priceChanges: [WireValue] = []
+    struct SubscriptionCreep: Sendable {
+        var new: [NewSubscription] = []
+        var priceChanges: [SubscriptionPriceChange] = []
     }
 
     /// `buildSubscriptionCreep`: the expense patterns that are not dismissed, their
     /// latest amount change, each list capped to five by confidence descending. A dismissed price
     /// change hides the changes up to its own day, never a later one (A10-5).
     static func buildSubscriptionCreep(
-        _ patterns: [WireValue], records: [(recipient: Int64, isNew: Bool, day: String)]
+        _ patterns: [InfoArea.RecurringPattern], records: [(recipient: Int64, isNew: Bool, day: String)]
     ) -> SubscriptionCreep {
         var dismissedNew = Set<Int64>()
         var dismissedChange: [Int64: String] = [:]
         for record in records {
             if record.isNew { dismissedNew.insert(record.recipient) } else { dismissedChange[record.recipient] = record.day }
         }
-        var new: [(index: Int, confidence: Double, json: WireValue)] = []
-        var changes: [(index: Int, confidence: Double, json: WireValue)] = []
-        for (index, pattern) in patterns.enumerated() {
-            guard case .object(let fields) = pattern,
-                fields["direction"]?.stringValue.map({ ExpenseDirection.contains($0) }) ?? false
-            else { continue }
-            let recipient = fields["recipientId"]?.wireNumber
-            let confidence = fields["confidence"]?.wireNumber ?? 0
-            let recipientJson = recipient.map { WireValue.number($0) } ?? .null
-            if let recipient, !dismissedNew.contains(Int64(recipient)) {
-                new.append((index, confidence, .object(WireObject([
-                    ("recipientId", recipientJson),
-                    ("recipientName", .string(fields["recipientName"]?.stringValue ?? "")),
-                    ("findingType", .string("new")),
-                    ("latestAmount", fields["latestAmount"] ?? .null),
-                    ("currency", fields["currency"] ?? .null),
-                    ("detectedPattern", fields["detectedPattern"] ?? .null),
-                    ("intervalDays", fields["intervalDays"] ?? .null),
-                    ("predictedNext", fields["predictedNext"] ?? .null),
-                    ("confidence", fields["confidence"] ?? .null),
-                ]))))
+        let expenses = patterns.enumerated()
+            .filter { !$0.element.income }
+            .sorted {
+                $0.element.confidence != $1.element.confidence
+                    ? $0.element.confidence > $1.element.confidence : $0.offset < $1.offset
             }
+            .map(\.element)
+        return SubscriptionCreep(
+            new: expenses.lazy.filter { !dismissedNew.contains(Int64($0.recipientId.rawValue)) }
+                .prefix(5).map(NewSubscription.init),
             // The LAST element of `amountChanges` is the most recent change.
-            if case .array(let changes_) = fields["amountChanges"], let change = changes_.last,
-                case .object(let changeFields) = change, let recipient,
-                dismissedChange[Int64(recipient)].map({ $0 < (changeFields["date"]?.stringValue?.prefix(10) ?? "") }) ?? true
-            {
-                changes.append((index, confidence, .object(WireObject([
-                    ("recipientId", recipientJson),
-                    ("recipientName", .string(fields["recipientName"]?.stringValue ?? "")),
-                    ("findingType", .string("priceChange")),
-                    ("previousAmount", changeFields["previousAmount"] ?? .null),
-                    ("newAmount", changeFields["newAmount"] ?? .null),
-                    ("percentChange", changeFields["percentChange"] ?? .null),
-                    ("direction", changeFields["direction"] ?? .null),
-                    ("currency", fields["currency"] ?? .null),
-                    ("confidence", fields["confidence"] ?? .null),
-                ]))))
+            priceChanges: expenses.lazy.compactMap { pattern in
+                guard let change = pattern.amountChanges.last,
+                    dismissedChange[Int64(pattern.recipientId.rawValue)].map({ $0 < change.date.prefix(10) }) ?? true
+                else { return nil }
+                return SubscriptionPriceChange(pattern: pattern, change: change)
             }
-        }
-        func top(_ findings: [(index: Int, confidence: Double, json: WireValue)]) -> [WireValue] {
-            findings
-                .sorted { $0.confidence != $1.confidence ? $0.confidence > $1.confidence : $0.index < $1.index }
-                .prefix(5)
-                .map(\.json)
-        }
-        return SubscriptionCreep(new: top(new), priceChanges: top(changes))
+            .prefix(5).map { $0 })
     }
-
-    /// The `direction` value the creep filters on.
-    private static let ExpenseDirection: Set<String> = ["expense"]
 
     /// `detectSubscriptionCreep`: the recurring-pattern detector with the creep
     /// diff/filter on top.
     static func detectSubscriptionCreep(
         _ session: BackendSession, records: [(recipient: Int64, isNew: Bool, day: String)], caches: BackendResponseCaches? = nil
     ) throws -> SubscriptionCreep {
-        let patterns = try recurringPatterns(session, caches: caches)
+        let patterns = try InfoArea.detectRecurringPatterns(session, caches: caches)
         return buildSubscriptionCreep(patterns, records: records)
-    }
-
-    /// The recurring-pattern detector's patterns (the port in `Areas/Info.swift`), as the
-    /// JavaScript values the route answers — the JSON text the handler's `res.json` writes,
-    /// parsed back, the same round-trip the TypeScript service makes over the route's answer.
-    static func recurringPatterns(_ session: BackendSession, caches: BackendResponseCaches? = nil) throws -> [WireValue] {
-        let result = try InfoArea.detectRecurringPatterns(session, caches: caches)
-        guard let data = try? JSONEncoder().encode(result.data),
-            case .object(let fields)? = WireValue.parse(data),
-            case .array(let patterns)? = fields["patterns"]
-        else { return [] }
-        return patterns
     }
 
     // MARK: - Category outliers
@@ -253,6 +268,16 @@ enum InsightsArea {
         let deviation: Double
         /// The currency of both amounts; `computeOutliers` leaves it to the caller that converted.
         var currency = "EUR"
+    }
+
+    static func outlierScreenValue(_ finding: OutlierFinding) throws -> StatisticsDigest.Outlier {
+        .init(
+            categoryId: CategoryID(rawValue: finding.categoryId), categoryName: finding.categoryName,
+            monthKey: finding.monthKey, comparisonEndDay: finding.comparisonEndDay,
+            currentAmount: try ScreenValue.decimal(roundMoney(finding.currentAmount.toNumber)),
+            baselineMedian: try ScreenValue.decimal(roundMoney(finding.baselineMedian)),
+            currency: try ScreenValue.currency(finding.currency),
+            deviation: try ScreenValue.decimal(roundMoney(finding.deviation)), direction: "increased")
     }
 
     static func outlierJson(_ finding: OutlierFinding) -> WireValue {
@@ -457,7 +482,7 @@ enum InsightsArea {
     /// `buildCashForecastInsight`'s answer, as the digest's `cashForecast` slice.
     static func buildCashForecastInsight(
         _ payload: WireObject, previousMonthEndNetCashflow: Double?
-    ) -> WireObject? {
+    ) throws -> OpenAPI.CashForecastInsight? {
         guard case .array(let methods)? = payload["methods"] else { return nil }
         // `pickPrimaryMethod`: the first Monte Carlo method with bands, else the ensemble,
         // else the first error-free method.
@@ -491,16 +516,14 @@ enum InsightsArea {
             abs(monthEndNetCashflow - previous) >= max(100, 0.15 * abs(previous))
         } ?? false
 
-        var out = WireObject()
-        out["month"] = payload["month"] ?? .null
-        out["currency"] = payload["currency"] ?? .null
-        out["monthEndNetCashflow"] = ForecastJSON.number(roundMoney(monthEndNetCashflow))
-        out["monthEndNetCashflowLow"] = low.map { ForecastJSON.number(roundMoney($0)) } ?? .null
-        out["monthEndNetCashflowHigh"] = high.map { ForecastJSON.number(roundMoney($0)) } ?? .null
-        out["movedSignificantly"] = .bool(movedSignificantly)
-        out["prominence"] = .string(movedSignificantly ? "alert" : "standing")
-        out["methodId"] = methodObject["id"] ?? .null
-        return out
+        return OpenAPI.CashForecastInsight(
+            month: payload["month"]?.stringValue ?? "",
+            currency: try ScreenValue.currency(payload["currency"]?.stringValue ?? ""),
+            monthEndNetCashflow: try ScreenValue.decimal(roundMoney(monthEndNetCashflow)),
+            monthEndNetCashflowLow: try ScreenValue.decimal(ifPresent: low.map(roundMoney)),
+            monthEndNetCashflowHigh: try ScreenValue.decimal(ifPresent: high.map(roundMoney)),
+            movedSignificantly: movedSignificantly, prominence: movedSignificantly ? .alert : .standing,
+            methodId: methodObject["id"]?.stringValue ?? "")
     }
 
     /// The last point of one cumulative band, `p10?.at(-1)?.value`.
@@ -523,20 +546,20 @@ enum InsightsArea {
     /// projection as the comparison. That baseline moves to the new projection only when the
     /// page shows the finding and the baseline is a day old (`isShown`, see `digest`), or when
     /// the month has none yet.
-    static func cashForecastInsight(_ session: BackendSession, isShown: Bool = true) throws -> WireObject? {
+    static func cashForecastInsight(_ session: BackendSession, isShown: Bool = true) throws -> OpenAPI.CashForecastInsight? {
         let includeTransfers = try settingIncludeTransfers(session)
         let payload = try CashflowForecast.compute(session, includeTransfers: includeTransfers)
-        guard let initial = buildCashForecastInsight(payload, previousMonthEndNetCashflow: nil) else { return nil }
-        let month = initial["month"]?.stringValue ?? ""
-        let currency = initial["currency"]?.stringValue ?? ""
-        let methodId = initial["methodId"]?.stringValue ?? ""
+        guard let initial = try buildCashForecastInsight(payload, previousMonthEndNetCashflow: nil) else { return nil }
+        let month = initial.month
+        let currency = initial.currency.rawValue
+        let methodId = initial.methodId
         let previous = try getProjection(session, month: month, currency: currency, methodId: methodId)
-        guard let finding = buildCashForecastInsight(payload, previousMonthEndNetCashflow: previous?.value)
+        guard let finding = try buildCashForecastInsight(payload, previousMonthEndNetCashflow: previous?.value)
         else { return nil }
         if previous == nil || (isShown && previous?.isDayOld == true) {
             try saveProjection(
                 session, month: month, currency: currency, methodId: methodId,
-                value: finding["monthEndNetCashflow"]?.wireNumber ?? 0)
+                value: NumberText.fromString(finding.monthEndNetCashflow.description))
         }
         return finding
     }
@@ -761,7 +784,7 @@ enum InsightsArea {
     // MARK: - The count
 
     /// `getInsightsCount`'s response.
-    static func count(_ session: BackendSession) throws -> HandlerResult {
+    static func count(_ session: BackendSession) throws -> Answer<OpenAPI.InsightsCountData> {
         let state = try countState(session)
         let now = CashflowForecast.nowMs(session)
         if let state,
@@ -774,20 +797,13 @@ enum InsightsArea {
         {
             let canonical = try state.text("computed_at")
             let computedAt = SQLRow.isoMilliseconds(fromCanonical: canonical) ?? canonical
-            return HandlerResult(data: .object([
-                "count": .int(Int(undismissed)),
-                "status": .string("ready"),
-                "computed_at": .string(computedAt),
-            ]))
+            return Answer(.init(
+                count: Int(undismissed), status: .ready, computedAt: try ScreenValue.instant(computedAt)))
         }
         // The pending refresh the TypeScript starts in the background; the corpus never
         // observes its completion (every count follows a digest that saved the state), so
         // the answer is the state's own status.
-        return HandlerResult(data: .object([
-            "count": .null,
-            "status": .string(state == nil ? "unavailable" : "pending"),
-            "computed_at": .null,
-        ]))
+        return Answer(.init(status: state == nil ? .unavailable : .pending))
     }
 
     /// `getCountState`.
@@ -825,8 +841,8 @@ enum InsightsCountRefresh {
     private static let state = Mutex(State())
 
     /// Starts the refresh when the answer is `pending` and none is running or waiting.
-    static func ensure(_ result: HandlerResult, database: BackendDatabase, caches: BackendResponseCaches?) {
-        guard result.data.objectValue?["status"] == .string("pending") else { return }
+    static func ensure(_ result: Answer<OpenAPI.InsightsCountData>, database: BackendDatabase, caches: BackendResponseCaches?) {
+        guard result.value.status == .pending else { return }
         let key = ObjectIdentifier(database)
         let start = state.withLock { state -> Bool in
             if state.inFlight.contains(key) { return false }

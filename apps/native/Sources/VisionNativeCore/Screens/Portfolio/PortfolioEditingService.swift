@@ -1,6 +1,6 @@
 public import Foundation
 
-public struct PortfolioPriceProvider: Decodable, Equatable, Sendable, Identifiable {
+public struct PortfolioPriceProvider: Codable, Equatable, Sendable, Identifiable {
     public var id: OpenAPI.PriceProvider { key }
     public let key: OpenAPI.PriceProvider
     public let name: String

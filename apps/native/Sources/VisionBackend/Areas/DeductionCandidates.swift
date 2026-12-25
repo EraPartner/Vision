@@ -173,20 +173,20 @@ enum DeductionCandidates {
     /// The route: the validated (or defaulted) year, with the service's graceful degradation.
     /// The typed read (ADR-276): the year the screen chose; the request parse stays for the
     /// parity envelope.
-    static func deductionCandidates(_ session: BackendSession, year: Int) throws -> HandlerResult {
+    static func deductionCandidates(_ session: BackendSession, year: Int) throws -> Answer<TaxDeductionCandidates> {
         guard (1970...3000).contains(year) else {
             throw BackendHTTPError.validation("year must be an integer between 1970 and 3000")
         }
         do {
-            return HandlerResult(data: try compute(session, year: year))
+            return try compute(session, year: year)
         } catch {
-            return HandlerResult(data: emptyAnswer(year))
+            return answer(year, [])
         }
     }
 
     static func deductionCandidates(
         _ session: BackendSession, request: InProcessRequest
-    ) throws -> HandlerResult {
+    ) throws -> Answer<TaxDeductionCandidates> {
         var year = 0
         if let explicit = try optionalYear(request) {
             year = explicit
@@ -196,25 +196,27 @@ enum DeductionCandidates {
             throw BackendHTTPError.validation("year must be an integer between 1970 and 3000")
         }
         do {
-            return HandlerResult(data: try compute(session, year: year))
+            return try compute(session, year: year)
         } catch {
-            return HandlerResult(data: emptyAnswer(year))
+            return answer(year, [])
         }
     }
 
-    /// The degraded answer: the route's own empty candidate list.
-    static func emptyAnswer(_ year: Int) -> JSONValue {
-        .object([
-            "year": .int(year),
-            "from": .string("\(year)-01-01"),
-            "to": .string("\(year)-12-31"),
-            "currency": .string("EUR"),
-            "byDeductionType": .array([]),
-        ])
+    /// The year's answer; without groups, the route's degraded one.
+    static func answer(
+        _ year: Int, _ groups: [TaxDeductionGroup], unconvertedCount: Int = 0,
+        unconvertedCurrencies: [CurrencyCode] = []
+    ) -> Answer<TaxDeductionCandidates> {
+        Answer(
+            TaxDeductionCandidates(
+                year: year, from: "\(year)-01-01", to: "\(year)-12-31", currency: .eur, byDeductionType: groups,
+                unconvertedCount: unconvertedCount > 0 ? unconvertedCount : nil,
+                unconvertedCurrencies: unconvertedCount > 0 ? unconvertedCurrencies : nil),
+            omitting: ["unconvertedCount", "unconvertedCurrencies"])
     }
 
     /// `computeDeductionCandidates`.
-    static func compute(_ session: BackendSession, year: Int) throws -> JSONValue {
+    static func compute(_ session: BackendSession, year: Int) throws -> Answer<TaxDeductionCandidates> {
         let from = "\(year)-01-01"
         let to = "\(year)-12-31"
 
@@ -353,20 +355,14 @@ enum DeductionCandidates {
             byType[entry.deductionType] = agg
         }
 
-        var groups: [(index: Int, json: JSONValue, total: Double)] = []
-        for (index, type) in typeOrder.enumerated() {
+        var groups: [TaxDeductionGroup] = []
+        for type in typeOrder {
             guard let agg = byType[type] else { continue }
             let partner = DecimalMoney.roundToCents(agg.byOwner["partner"] ?? PrecisionDecimal.zero)
             let joint = DecimalMoney.roundToCents(agg.byOwner["joint"] ?? PrecisionDecimal.zero)
             let total = DecimalMoney.roundToCents(agg.total)
             let me = total.minus(partner).minus(joint)
             let totalNumber = total.toNumber
-            // `roundOwnerTotals`: me takes the rounding remainder.
-            let byOwner = JSONValue.object([
-                "me": WireValue.number(me.toNumber).envelopeValue,
-                "partner": WireValue.number(partner.toNumber).envelopeValue,
-                "joint": WireValue.number(joint.toNumber).envelopeValue,
-            ])
             // `attributeToPartners(total, byOwner, true)`.
             let shares = RecordedIncomeAttribution.attribute(
                 totalNumber,
@@ -376,53 +372,27 @@ enum DeductionCandidates {
                     ("joint", .number(joint.toNumber)),
                 ]),
                 hasPartnerB: true)
-            let categories = agg.categories
-                .enumerated()
-                .map { entry in
-                    (
-                        entry.offset,
-                        JSONValue.object([
-                            "category": .string(entry.element.name),
-                            "total": WireValue.number(DecimalMoney.roundToCents(entry.element.total).toNumber)
-                                .envelopeValue,
-                            "count": .int(entry.element.count),
-                        ]),
-                        DecimalMoney.roundToCents(entry.element.total).toNumber
-                    )
-                }
-                .sorted { a, b in a.2 != b.2 ? a.2 > b.2 : a.0 < b.0 }
-                .map { $0.1 }
-            groups.append((
-                index,
-                JSONValue.object([
-                    "deductionType": .string(type),
-                    "total": WireValue.number(totalNumber).envelopeValue,
-                    "byOwner": byOwner,
-                    "categoryCount": .int(categories.count),
-                    "categories": .array(categories),
-                    "partnerShares": JSONValue.object([
-                        "A": WireValue.number(shares.a).envelopeValue,
-                        "B": WireValue.number(shares.b).envelopeValue,
-                    ]),
-                ]),
-                totalNumber
-            ))
+            let categories = try agg.categories.map { category in
+                TaxDeductionGroup.Category(
+                    category: category.name,
+                    total: try ScreenValue.decimal(DecimalMoney.roundToCents(category.total)), count: category.count)
+            }
+            groups.append(
+                TaxDeductionGroup(
+                    deductionType: type, total: try ScreenValue.decimal(total),
+                    // `roundOwnerTotals`: me takes the rounding remainder.
+                    byOwner: [
+                        "me": try ScreenValue.decimal(me), "partner": try ScreenValue.decimal(partner),
+                        "joint": try ScreenValue.decimal(joint),
+                    ],
+                    partnerShares: ["A": try ScreenValue.decimal(shares.a), "B": try ScreenValue.decimal(shares.b)],
+                    categoryCount: categories.count,
+                    categories: PortfolioSummaryResponse.stableSorted(categories) { $0.total > $1.total }))
         }
         // `toDecimal(b.total).comparedTo(a.total)`: total descending, stable for ties.
-        let byDeductionType = groups.sorted { a, b in a.total != b.total ? a.total > b.total : a.index < b.index }
-            .map { $0.json }
-
-        var answer: [String: JSONValue] = [
-            "year": .int(year),
-            "from": .string(from),
-            "to": .string(to),
-            "currency": .string("EUR"),
-            "byDeductionType": .array(byDeductionType),
-        ]
-        if unconverted.count > 0 {
-            answer["unconvertedCount"] = .int(unconverted.count)
-            answer["unconvertedCurrencies"] = .array(unconverted.currencies.sorted().map(JSONValue.string))
-        }
-        return .object(answer)
+        return answer(
+            year, PortfolioSummaryResponse.stableSorted(groups) { $0.total > $1.total },
+            unconvertedCount: unconverted.count,
+            unconvertedCurrencies: try unconverted.currencies.sorted().map { try ScreenValue.currency($0) })
     }
 }

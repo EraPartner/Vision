@@ -292,6 +292,21 @@ import VisionNativeCore
         return .object(fields)
     }
 
+    /// How a typed answer's value differs from its JSON form decoded (ADR-292), or nil. A value
+    /// the screen type refuses must be refused by the decoder too.
+    static func typedDifference(_ answer: any InProcessAnswer) throws -> String? {
+        let data = try answer.wireData()
+        let value = answer.screenValue
+        func compare<Value: Decodable & Equatable>(_ value: Value) -> String? {
+            do {
+                let decoded = try data.decode(Value.self)
+                return decoded == value ? nil : "typed \(value) is not \(decoded)"
+            } catch { return "typed \(value), but its JSON form does not decode: \(error)" }
+        }
+        guard let comparable = value as? any (Decodable & Equatable) else { return "\(type(of: value)) cannot be compared" }
+        return compare(comparable)
+    }
+
     static func replay(_ area: String, relativeTolerance: Double = 0) async throws {
         let data = try Data(contentsOf: corpusDirectory.appendingPathComponent("\(area).json"))
         // The AI corpora were recorded with `OLLAMA_URL` at `AiSettings`' default. It is not set
@@ -387,6 +402,10 @@ import VisionNativeCore
             #expect(
                 response.status == step.status,
                 "\(label): \(response.status == step.status ? "" : String(decoding: response.body, as: UTF8.self))")
+            if let answer = response.answer {
+                let differs = try Self.typedDifference(answer)
+                #expect(differs == nil, "\(label): \(differs ?? "")")
+            }
             // Headers the route set itself, such as execute's `Idempotent-Replay`.
             for (wanted, value) in step.headers ?? [:] {
                 let got = response.headers.first { $0.key.lowercased() == wanted.lowercased() }?.value

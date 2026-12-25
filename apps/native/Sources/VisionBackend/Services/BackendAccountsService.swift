@@ -25,24 +25,28 @@ public struct BackendAccountsService: AccountsService, Sendable {
 
     public func accounts(active: String) async throws -> [OpenAPI.Account] {
         try await call { session in
-            let page = try AccountsArea.list(session, active: QueryInput.activeOrAll(active), page: nil, caches: caches)
-            return try Self.items(of: page).decode([OpenAPI.Account].self)
+            return try AccountsArea.list(session, active: QueryInput.activeOrAll(active), page: nil, caches: caches).value.items
         }
     }
 
     public func portfolioAccountRows(currency: CurrencyCode) async throws -> AccountPortfolioSummary {
         try await call { session in
             let summary = try InfoFiguresArea.portfolioSummary(
-                session, target: currency.rawValue, all: false, caches: caches)
-            let rows = try summary.data.decode(PortfolioAccountRowsRequest.Response.self)
-            return AccountPortfolioSummary(byAccount: rows.byAccount, accountTotals: rows.accountTotals)
+                session, target: currency.rawValue, all: false, caches: caches).value
+            return AccountPortfolioSummary(
+                byAccount: summary.byAccount.map {
+                    PortfolioAccountRow(
+                        accountId: $0.accountId, contributionKind: $0.contributionKind, currentValue: $0.currentValue)
+                },
+                accountTotals: summary.accountTotals.map {
+                    PortfolioAccountTotalsRow(accountId: $0.accountId, oversold: $0.oversold, gainLoss: $0.gainLoss)
+                })
         }
     }
 
     public func accountTotals(currency: CurrencyCode) async throws -> OpenAPI.AccountTotals {
         try await call { session in
-            let totals = try AccountsArea.accountTotals(session, target: currency.rawValue, caches: caches)
-            return try totals.data.decode(OpenAPI.AccountTotals.self)
+            return try AccountsArea.accountTotals(session, target: currency.rawValue, caches: caches).value
         }
     }
 
@@ -56,8 +60,7 @@ public struct BackendAccountsService: AccountsService, Sendable {
             query.sortBy = "date"
             query.sortDir = "desc"
             query.includeBalance = true
-            let page = try TransactionsArea.list(session, query)
-            let list = try page.data.decode(OpenAPI.TransactionList.self)
+            let list = try TransactionsArea.list(session, query).value
             return AccountLedgerPage(rows: list.items.map(AccountLedgerRow.init), total: list.total)
         }
     }
@@ -70,7 +73,7 @@ public struct BackendAccountsService: AccountsService, Sendable {
             filters.active = true
             let page = try PlannedArea.getAll(session, filters, limit: 5000, offset: 0)
             // `getAll` answers the rows themselves, not a list object (Astra report 9 #5).
-            let rows = try JSONValue.array(page.0.map(\.json)).decode([OpenAPI.PlannedTransaction].self)
+            let rows = try page.0.map { try $0.screenValue() }
             return AccountPlannedPage(rows: rows.map(AccountPlannedRow.init), total: page.1)
         }
     }
@@ -80,7 +83,7 @@ public struct BackendAccountsService: AccountsService, Sendable {
             let fields = try AccountsArea.sanitize(body)
             return try await run { session in
                 let created = try AccountsArea.create(session, fields)
-                return try created.data.decode(OpenAPIOperations.CreateAccount.Response.self).id
+                return created.value.id
             }
         }
     }
@@ -108,7 +111,7 @@ public struct BackendAccountsService: AccountsService, Sendable {
                 session, id: id, balance: NSDecimalNumber(decimal: balance).doubleValue, day: date, currency: currency.rawValue)
         }
         followUps.scheduleAggregationRefresh()
-        return result.data["warning"]?.stringValue.flatMap { $0.isEmpty ? nil : $0 }
+        return result.value.warning
     }
 
     public func statementHistory(
@@ -150,8 +153,7 @@ public struct BackendAccountsService: AccountsService, Sendable {
 
     public func mergePreview(sourceId: AccountID, targetId: AccountID) async throws -> AccountMergePreview {
         try await call { session in
-            let data = try AccountsArea.mergePreview(session, source: sourceId, target: targetId).data
-                .decode(OpenAPIOperations.PreviewAccountMerge.Response.self)
+            let data = try AccountsArea.mergePreview(session, source: sourceId, target: targetId).value
             return AccountMergePreview(
                 into: data.into.map(AccountID.init(rawValue:)) ?? targetId,
                 source: data.source.map(AccountID.init(rawValue:)) ?? sourceId,
@@ -170,15 +172,14 @@ public struct BackendAccountsService: AccountsService, Sendable {
     }
 
     public func merge(targetId: AccountID, sourceIds: [AccountID]) async throws -> AccountMergeCounts {
-        let answer = try await call { session in
-            try AccountsArea.merge(session, target: targetId, sources: sourceIds.map(\.rawValue)).data
-                .decode(JSONValue.self)
+        let counts = try await call { session in
+            let reassigned = try AccountsArea.merge(session, target: targetId, sources: sourceIds.map(\.rawValue))
+                .value.reassigned
+            return AccountMergeCounts(
+                transactions: reassigned.transactions, planned: reassigned.planned)
         }
         followUps.scheduleReconcile()
-        let reassigned = answer["reassigned"]?.objectValue
-        return AccountMergeCounts(
-            transactions: reassigned?["transactions"].flatMap(Self.wholeNumber) ?? 0,
-            planned: reassigned?["planned"].flatMap(Self.wholeNumber) ?? 0)
+        return counts
     }
 
     public func closeAccount(id: AccountID, balanceHandling: CloseBalanceHandling) async throws {
@@ -190,8 +191,7 @@ public struct BackendAccountsService: AccountsService, Sendable {
 
     public func lotPreview(accountId: AccountID) async throws -> AccountLotPreview {
         try await call { session in
-            let data = try AccountsArea.portfolioLotPreview(session, id: accountId).data
-                .decode(OpenAPIOperations.PreviewAccountPortfolioLots.Response.self)
+            let data = try AccountsArea.portfolioLotPreview(session, id: accountId).value
             return AccountLotPreview(
                 accountId: data.accountId, eligibleCount: data.eligibleCount,
                 transactionIds: data.transactionIds, limit: data.limit)
@@ -205,26 +205,8 @@ public struct BackendAccountsService: AccountsService, Sendable {
             toAccountId: request.toAccountId?.rawValue,
             idempotencyKey: request.idempotencyKey)
         return try await call { session in
-            let receipt = try PortfolioTransactionsArea.retag(session, input).data
-                .decode(LotRetagOperation.Response.self)
+            let receipt = try PortfolioTransactionsArea.retag(session, input).value
             return LotRetagReceipt(movedCount: receipt.movedCount)
         }
-    }
-
-    // MARK: - The seam's helpers
-
-
-    /// A typed request body as the area's JS schema reads it.
-    static func items(of page: HandlerResult) throws -> JSONValue {
-        guard let items = page.data["items"] else {
-            throw DomainError.internal("the account page lost its shape")
-        }
-        return items
-    }
-
-    static func wholeNumber(_ value: JSONValue?) -> Int? {
-        if case .int(let number) = value { return number }
-        if case .double(let number) = value { return number.isFinite ? IntegralDouble.saturating(number) : nil }
-        return nil
     }
 }

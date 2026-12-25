@@ -32,14 +32,6 @@ import VisionNativeCore
             queryItems: query.map { URLQueryItem(name: $0.key, value: $0.value) }, headers: [:], body: nil)
     }
 
-    static func items(_ result: HandlerResult) -> [[String: JSONValue]] {
-        guard case .object(let body) = result.data, case .array(let items)? = body["items"] else { return [] }
-        return items.compactMap { item in
-            if case .object(let fields) = item { return fields }
-            return nil
-        }
-    }
-
     /// Finding 12: Needs category sorted by category answered a 500 (missing joins).
     @Test func needsCategorySortedByCategoryLists() async throws {
         let database = try Self.database([
@@ -55,7 +47,7 @@ import VisionNativeCore
                     ])))
         }
         #expect(result.status == 200)
-        #expect(Self.items(result).count == 2)
+        #expect(result.value.items.count == 2)
     }
 
     /// Finding 49: same-day rows list in bank order, so the running balances read in order.
@@ -69,8 +61,7 @@ import VisionNativeCore
             try TransactionsArea.list(
                 session, try TransactionsArea.listQuery(Self.listRequest(["include_balance": "true"])))
         }
-        let ids: [JSONValue] = Self.items(result).map { $0["id"] ?? .null }
-        #expect(ids == [.int(1), .int(2)])
+        #expect(result.value.items.map(\.id) == [1, 2])
     }
 
     /// Findings 5 and 34: euro thresholds and the (euro) manual adjustments scale into the
@@ -269,7 +260,7 @@ import VisionNativeCore
             func create(_ name: String) throws -> CategoryID {
                 let result = try CategoriesArea.createNode(
                     session, try CategoriesArea.nodeCreateBody(WireObject([("name", .string(name))])))
-                guard case .object(let node) = result.data, case .int(let id)? = node["id"] else {
+                guard case .object(let node) = try result.data, case .int(let id)? = node["id"] else {
                     throw BackendHTTPError.notFound("no node id")
                 }
                 return CategoryID(rawValue: id)

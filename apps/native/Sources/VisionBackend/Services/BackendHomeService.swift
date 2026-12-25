@@ -25,33 +25,36 @@ public struct BackendHomeService: Sendable, HomeService {
         -> InsightMonthlySummary
     {
         try await read { session in
-            let (data, _) = try AggregationsArea.monthlySummaryData(
+            return try AggregationsArea.monthlySummaryData(
                 session, target: currency.rawValue,
                 excludedCategoryIds: exclusions.categoryIds.map(\.rawValue),
                 excludedRecipientIds: exclusions.recipientIds.map(\.rawValue),
-                startDate: nil, endDate: nil, allTime: false)
-            return try WireValue.object(data).envelopeValue.decode(InsightMonthlySummary.self)
+                startDate: nil, endDate: nil, allTime: false).screenValue
         }
     }
 
     public func homePace(currency: CurrencyCode) async throws -> HomeSpendingPace {
         try await read { session in
-            try AggregationsArea.averageVsCurrent(session, target: currency.rawValue).data
-                .decode(AggregationEnvelope<HomeSpendingPace>.self).data
+            try AggregationsArea.averageVsCurrent(session, target: currency.rawValue).value.data
         }
     }
 
     public func homeBalances(currency: CurrencyCode) async throws -> HomeBankBalances {
         try await read { session in
-            try AggregationsArea.bankBalances(session, target: currency.rawValue, caches: caches).data
-                .decode(AggregationEnvelope<HomeBankBalances>.self).data
+            try AggregationsArea.bankBalances(session, target: currency.rawValue, caches: caches).value.data
         }
     }
 
     public func homeNetWorth(currency: CurrencyCode) async throws -> HomeNetWorth {
         try await read { session in
-            try InfoFiguresArea.netWorth(session, target: currency.rawValue, page: nil, caches: caches).data
-                .decode(HomeNetWorth.self)
+            let answer = try InfoFiguresArea.netWorth(session, target: currency.rawValue, page: nil, caches: caches).value
+            return HomeNetWorth(
+                current: .init(
+                    liquid: answer.current.liquid, liabilities: answer.current.liabilities,
+                    investments: answer.current.investments, netWorth: answer.current.netWorth),
+                monthlyChange: answer.monthlyChange, monthlyChangePercent: answer.monthlyChangePercent,
+                snapshots: answer.snapshots.map { .init(date: $0.date.description, netWorth: $0.netWorth) },
+                unconvertedCurrencies: answer.unconvertedCurrencies)
         }
     }
 
@@ -98,17 +101,13 @@ public struct BackendHomeService: Sendable, HomeService {
 
     public func homeForecastAccuracy() async throws -> InsightForecastAccuracy {
         try await read { session in
-            try ForecastRoutesArea.accuracy(session, limitMonths: 24, userId: "anonymous").data  // lint:allow string-literal-compare the in-process caller's fixed actor label
-                .decode(AggregationEnvelope<InsightForecastAccuracy>.self).data
+            try ForecastRoutesArea.accuracy(session, limitMonths: 24, userId: "anonymous").value.data  // lint:allow string-literal-compare the in-process caller's fixed actor label
         }
     }
 
     public func homeTransactionCount() async throws -> Int {
         try await call { session in
-            guard let count = try InfoArea.transactionCount(session, account: nil).data
-                .decode(JSONValue.self)["total_transactions"]?.intValue
-            else { throw DomainError.internal("the transaction count lost its shape") }
-            return count
+            try InfoArea.transactionCount(session, account: nil).value.count
         }
     }
 
@@ -126,16 +125,14 @@ public struct BackendHomeService: Sendable, HomeService {
             var query = TransactionsArea.ListQuery()
             query.limit = IntegralDouble(value: Double(limit))
             query.offset = IntegralDouble(value: Double(offset))
-            let page = try TransactionsArea.list(session, query).data
-                .decode(OpenAPI.TransactionList.self)
+            let page = try TransactionsArea.list(session, query).value
             return HomeTransactionPage(items: page.items, total: page.total)
         }
     }
 
     public func homeAccounts() async throws -> [OpenAPI.Account] {
         try await call { session in
-            let page = try AccountsArea.list(session, active: QueryInput.activeOrAll("all"), page: nil, caches: caches)
-            return try Self.items(of: page).decode([OpenAPI.Account].self)
+            return try AccountsArea.list(session, active: QueryInput.activeOrAll("all"), page: nil, caches: caches).value.items
         }
     }
 
@@ -151,7 +148,7 @@ public struct BackendHomeService: Sendable, HomeService {
             if let issue = issues.first { throw BackendHTTPError.validation(issue) }
             let clamped = min(max(limit, 1), 5000)
             let page = try PlannedArea.getAll(session, filters, limit: clamped, offset: 0)
-            return try JSONValue.array(page.0.map(\.json)).decode([OpenAPI.PlannedTransaction].self)
+            return try page.0.map { try $0.screenValue() }
         }
     }
 
@@ -160,22 +157,20 @@ public struct BackendHomeService: Sendable, HomeService {
             var lines: PlannedArea.Contributions? = .init()
             let result = try PlannedArea.totals(session, currency: currency.rawValue, contributions: &lines)
             return PlannedCalculation(
-                totals: try result.data.decode(OpenAPI.PlannedTotals.self), restOfMonth: lines?.restOfMonth,
+                totals: result.value, restOfMonth: lines?.restOfMonth,
                 records: lines?.records ?? [])
         }
     }
 
     public func homePlannedTotals(currency: CurrencyCode) async throws -> OpenAPI.PlannedTotals? {
         try await call { session in
-            return try PlannedArea.totals(session, currency: currency.rawValue).data
-                .decode(OpenAPI.PlannedTotals.self)
+            return try PlannedArea.totals(session, currency: currency.rawValue).value
         }
     }
 
     public func homeAccountTotals(currency: CurrencyCode) async throws -> OpenAPI.AccountTotals? {
         try await call { session in
-            return try AccountsArea.accountTotals(session, target: currency.rawValue, caches: caches).data
-                .decode(OpenAPI.AccountTotals.self)
+            return try AccountsArea.accountTotals(session, target: currency.rawValue, caches: caches).value
         }
     }
 
@@ -218,13 +213,11 @@ public struct BackendHomeService: Sendable, HomeService {
                 let (tree, legacy) = try await run { session in
                     // The area answers the envelope's `data` (`{ items, total }`), not the envelope,
                     // which needs `ok` (Astra report 9 #15).
-                    let tree = try CategoriesArea.tree(session).data
-                        .decode(OpenAPI.CategoryTreeEnvelope.Data.self)
+                    let tree = try CategoriesArea.tree(session).value
                     let filters = CategoriesArea.ListFilters(
                         general: nil, detail: nil, search: nil, active: false,
                         page: PageParams(limit: IntegralDouble(value: 1000), offset: IntegralDouble(value: 0)))
-                    let legacy = try CategoriesArea.list(session, filters)
-                        .data.decode(OpenAPIOperations.GetCategories.Response.self)
+                    let legacy = try CategoriesArea.list(session, filters).value
                     return (tree, legacy)
                 }
                 hidden =
@@ -257,27 +250,16 @@ public struct BackendHomeService: Sendable, HomeService {
         return record
     }
 
-    private static func items(of page: HandlerResult) throws -> JSONValue {
-        guard let items = page.data.objectValue?["items"] else {
-            throw DomainError.internal("the accounts page lost its shape")
-        }
-        return items
-    }
-
     private func matchSuggestions() async throws -> [PlannedMatchSuggestion] {
         try await run { session in
-            try PlannedArea.matchSuggestions(session).data
-                .decode(OpenAPIOperations.GetPlannedMatchSuggestions.Response.self).items
+            try PlannedArea.matchSuggestions(session).value.items
         }
     }
 
     /// The settings reads of the planned service, on the same settings area.
     private func setting(key: SettingKey) async throws -> OpenAPI.Setting {
         try await run { session in
-            guard try SettingsArea.get(session, key: key.rawValue).objectValue != nil else {
-                throw DomainError.internal("the setting record lost its shape")
-            }
-            return try SettingsArea.get(session, key: key.rawValue).envelopeValue.decode(OpenAPI.Setting.self)
+            try SettingsArea.screenRecord(try SettingsArea.get(session, key: key.rawValue))
         }
     }
 
@@ -294,9 +276,7 @@ public struct BackendHomeService: Sendable, HomeService {
             // One write: a second `replace` with the same baseline would conflict with the first
             // and report a failure for a save that landed (Astra report 9 #6).
             let saved = try SettingsArea.replace(session, key: key.rawValue, value: validated, expected: baseline)
-            guard saved.objectValue != nil
-            else { throw DomainError.internal("the saved setting record lost its shape") }
-            return try saved.envelopeValue.decode(OpenAPI.Setting.self)
+            return try SettingsArea.screenRecord(saved)
         }
     }
 }

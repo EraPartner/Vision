@@ -217,9 +217,9 @@ import VisionNativeCore
         return (FxBackfillParityTests.deps(database, fetcher, scenario), fetcher)
     }
 
-    static func liquid(_ session: BackendSession, on day: String) throws -> Double? {
-        try NetWorthSeries.build(session, target: "EUR", liveInvestments: nil)["snapshots"]?.arrayValue?
-            .first { $0["date"]?.stringValue == day }?["liquid"]?.doubleValue
+    static func liquid(_ session: BackendSession, on day: String) throws -> Decimal? {
+        try NetWorthSeries.build(session, target: "EUR", liveInvestments: nil).snapshots
+            .first { $0.date.description == day }?.liquid
     }
 
     /// A02-1: a dollar row from before the first stored rate counts at the rate of its own day,
@@ -311,8 +311,8 @@ import VisionNativeCore
             _ = try AccountsArea.close(session, id: Self.id(1), handling: "adjustment")
             #expect(try Self.liquid(session, on: "2026-12-02") == 12_000)
             let series = try NetWorthSeries.build(session, target: "EUR", liveInvestments: nil)
-            #expect(series["monthlyChange"]?.doubleValue == 0)
-            #expect(series["current"]?["netWorth"]?.doubleValue == 12_000)
+            #expect(series.monthlyChange == 0)
+            #expect(series.current.netWorth == 12_000)
             let banks = try #require(try AggregationsArea.bankBalances(session, target: "EUR").data["data"])
             #expect(banks["accounts"]?.arrayValue?.count == 1)
             #expect(banks["history"]?["Account 1"]?.arrayValue?.last?["date"]?.stringValue == "2026-12-03")
@@ -422,7 +422,7 @@ import VisionNativeCore
         try await database.run { session in
             _ = try AccountsArea.setStatementBalance(session, id: Self.id(1), currency: "EUR", balance: 12, date: "2026-06-10")
             _ = try AccountsArea.close(session, id: Self.id(1), handling: "preserve")
-            func refused(_ write: () throws -> HandlerResult) {
+            func refused(_ write: () throws -> any BackendAnswer) {
                 #expect {
                     _ = try write()
                 } throws: { error in
@@ -455,7 +455,7 @@ import VisionNativeCore
             let preview = try AccountsArea.mergePreview(session, source: Self.id(1), target: Self.id(2)).data
             #expect(preview["projectedBalanceIncomplete"]?.boolValue == false)
             let series = try NetWorthSeries.build(session, target: "EUR", liveInvestments: nil)
-            #expect(series["unconvertedCurrencies"]?.arrayValue?.isEmpty == true)
+            #expect(series.unconvertedCurrencies.isEmpty)
             let banks = try AggregationsArea.bankBalances(session, target: "EUR").data["data"]
             #expect(banks?["unconverted_count"]?.intValue == 0)
             let cash = try CrossWorkspaceArea.assembleRebalanceInputs(session, currency: "EUR", rates: nil)

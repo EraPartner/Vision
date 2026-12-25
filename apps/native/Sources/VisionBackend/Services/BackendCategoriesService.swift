@@ -23,7 +23,7 @@ public struct BackendCategoriesService: CategoriesService, Sendable {
 
     public func categoryTree() async throws -> [OpenAPI.CategoryNode] {
         try await call { session in
-            try CategoriesArea.tree(session).data.decode(CategoryTreeRequest.Response.self).items
+            try CategoriesArea.tree(session).value.items
         }
     }
 

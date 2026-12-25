@@ -22,9 +22,9 @@ enum RecipientPatterns {
             let kind = body["pattern_kind"]?.stringValue ?? RecipientPatternKind.literalPrefix
             let caseSensitive = body["case_sensitive"] == .bool(true)
             return try await database.run { session in
-                let preview = try RecipientPatterns.preview(
-                    session, pattern: pattern, kind: kind, caseSensitive: caseSensitive)
-                return HandlerResult(data: preview.json)
+                Answer(
+                    try RecipientPatterns.preview(session, pattern: pattern, kind: kind, caseSensitive: caseSensitive),
+                    omitting: ["truncated"])
             }
         }
         backend.serve(OpenAPIOperations.UpdateRecipientPattern.self) { request in
@@ -116,24 +116,13 @@ enum RecipientPatterns {
         }
     }
 
-    struct Preview {
-        let ids: [Int]
-        let truncated: Bool?
-
-        var json: JSONValue {
-            var fields: [String: JSONValue] = ["matchCount": .int(ids.count), "recipientIds": .array(ids.map { .int($0) })]
-            if let truncated { fields["truncated"] = .bool(truncated) }
-            return .object(fields)
-        }
-    }
-
     /// `PREVIEW_REGEX_SCAN_CAP`.
     static let previewScanCap = 10_000
 
     /// `previewPatternMatches`: the active recipients whose upper-cased name matches. Regex
     /// patterns match with `RecipientPatternRegex` over at most 10,000 rows; the others as SQL AREs.
     static func preview(_ session: BackendSession, pattern: String, kind: String, caseSensitive: Bool) throws
-        -> Preview
+        -> OpenAPIOperations.PreviewRecipientPattern.Response
     {
         try validate(pattern: pattern, kind: kind, caseSensitive: caseSensitive)
         if kind == RecipientPatternKind.regex {
@@ -143,19 +132,22 @@ enum RecipientPatterns {
             let scanned = Array(rows.prefix(previewScanCap))
             let names = try scanned.map { try $0.text("name") }
             let matches = RecipientPatternRegex.test(pattern, ignoresCase: !caseSensitive, names, upperCased: true)
-            var ids: [Int] = []
-            for (row, matched) in zip(scanned, matches) where matched { ids.append(try row.integerId("id")) }
-            return Preview(ids: ids, truncated: truncated)
+            var ids: [RecipientID] = []
+            for (row, matched) in zip(scanned, matches) where matched { ids.append(RecipientID(rawValue: try row.integerId("id"))) }
+            return .init(matchCount: ids.count, recipientIds: ids, truncated: truncated)
         }
         let source = RecipientText.patternSource(pattern, kind: kind)
         let match = caseSensitive ? "UPPER(name) REGEXP ?" : "regexp_i(UPPER(name), ?)"
         let rows = try session.rows("SELECT id FROM recipients WHERE is_active = 1 AND \(match)", [.text(source)])
-        return Preview(ids: try rows.map { try $0.integerId("id") }, truncated: nil)
+        return .init(
+            matchCount: rows.count, recipientIds: try rows.map { RecipientID(rawValue: try $0.integerId("id")) })
     }
 
     // MARK: - Routes
 
-    static func list(_ session: BackendSession, _ recipient: RecipientID) throws -> HandlerResult {
+    static func list(_ session: BackendSession, _ recipient: RecipientID) throws
+        -> Answer<OpenAPIOperations.GetRecipientPatterns.Response>
+    {
         let rows = try session.rows(
             """
             SELECT p.id, p.pattern, p.pattern_kind, p.case_sensitive, p.priority, p.is_active, p.source, p.notes,
@@ -164,21 +156,17 @@ enum RecipientPatterns {
               LEFT JOIN recipient_pattern_reviews r ON r.pattern_id = p.id
              WHERE p.recipient_id = ? ORDER BY p.priority ASC, p.id ASC
             """, [recipient.sqlValue])
-        let items = try rows.map { row -> JSONValue in
-            var fields: [String: JSONValue] = [
-                "id": .int(try row.integerId("id")), "pattern": .string(try row.text("pattern")),
-                "pattern_kind": .string(try row.text("pattern_kind")),
-                "case_sensitive": .bool(try row.bool("case_sensitive")), "priority": .int(Int(try row.int64("priority"))),
-                "is_active": .bool(try row.bool("is_active")), "source": .string(try row.text("source")),
-                "notes": try row.optionalText("notes").map(JSONValue.string) ?? .null,
-                "created_at": .string(try row.instant("created_at").text),
-                "updated_at": .string(try row.instant("updated_at").text),
-            ]
-            // Present only on a pattern the regex engine review flagged (ADR-277).
-            if try row.bool("needs_review") { fields["needs_review"] = .bool(true) }
-            return .object(fields)
+        let items = try rows.map { row in
+            OpenAPI.RecipientPattern(
+                id: RecipientPatternID(rawValue: try row.integerId("id")), pattern: try row.text("pattern"),
+                patternKind: .init(rawValue: try row.text("pattern_kind")), caseSensitive: try row.bool("case_sensitive"),
+                priority: Int(try row.int64("priority")), isActive: try row.bool("is_active"),
+                source: .init(rawValue: try row.text("source")), notes: try row.optionalText("notes"),
+                createdAt: try row.instant("created_at"), updatedAt: try row.instant("updated_at"),
+                // Present only on a pattern the regex engine review flagged (ADR-277).
+                needsReview: try row.bool("needs_review") ? true : nil)
         }
-        return HandlerResult(data: .object(["items": .array(items), "total": .int(items.count)]))
+        return Answer(.init(items: items, total: items.count), omitting: ["needs_review"])
     }
 
     /// The typed create input (ADR-276): the form's rule without the wire parse; a nil note

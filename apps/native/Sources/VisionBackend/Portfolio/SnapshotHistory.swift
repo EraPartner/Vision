@@ -63,16 +63,13 @@ extension SnapshotBuilder {
         var order: [String] = []
         var parts: [String: Part] = [:]
         for row in summary.byAccount {
-            func money(_ field: String) -> PrecisionDecimal {
-                decimal(row[field].flatMap(PortfolioSummaryResponse.numberOf) ?? 0)
-            }
-            let account = row["account_id"].flatMap(PortfolioSummaryResponse.numberOf).map { Int64($0) }
+            let account = row.accountId.map { Int64($0.rawValue) }
             let key = account.map { "account:\($0)" } ?? "unassigned"
             if parts[key] == nil { order.append(key) }
             var part = parts[key] ?? Part(account: account)
-            part.value = part.value.plus(money("currentValue"))
-            part.invested = part.invested.plus(money("totalInvested"))
-            part.gainLoss = part.gainLoss.plus(money("gainLoss"))
+            part.value = part.value.plus(try PrecisionDecimal.from(row.currentValue.description))
+            part.invested = part.invested.plus(try PrecisionDecimal.from(row.totalInvested.description))
+            part.gainLoss = part.gainLoss.plus(try PrecisionDecimal.from(row.gainLoss.description))
             parts[key] = part
         }
         var names: [Int64: String] = [:]

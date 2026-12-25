@@ -15,8 +15,7 @@ public struct BackendSplitsService: SplitsService, Sendable {
 
     public func splits(transactionId: TransactionID) async throws -> [OpenAPI.Split] {
         try await call { session in
-            try SplitsArea.splitsByTransaction(session, transaction: transactionId, page: nil).data
-                .decode(OpenAPIOperations.GetSplitsByTransaction.Response.self).items
+            try SplitsArea.splitsByTransaction(session, transaction: transactionId, page: nil).value.items
         }
     }
 
@@ -40,15 +39,14 @@ public struct BackendSplitsService: SplitsService, Sendable {
     ) async throws -> OpenAPI.BulkSplitResult {
         try await call { session in
             try SplitsArea.createBulk(
-                session, transactions: transactionIds, recipient: recipientId, mode: mode.rawValue, note: nil)
-                .data.decode(OpenAPI.BulkSplitResult.self)
+                session, transactions: transactionIds, recipient: recipientId, mode: mode.rawValue, note: nil
+            ).value
         }
     }
 
     public func owedSummary(currency: CurrencyCode) async throws -> OwedSummaryPage {
         try await call { session in
-            let page = try SplitsArea.owedSummaryResult(session, target: currency.rawValue, page: nil).data
-                .decode(OpenAPIOperations.GetSplitsOwed.Response.self)
+            let page = try SplitsArea.owedSummaryResult(session, target: currency.rawValue, page: nil).value
             return OwedSummaryPage(items: page.items, summary: page.summary)
         }
     }
@@ -56,8 +54,8 @@ public struct BackendSplitsService: SplitsService, Sendable {
     public func owed(recipientId: RecipientID, currency: CurrencyCode) async throws -> OwedDetailPage {
         try await call { session in
             let page = try SplitsArea.owedByRecipientResult(
-                session, recipient: recipientId, target: currency.rawValue, page: nil)
-                .data.decode(OpenAPIOperations.GetSplitOwedByRecipient.Response.self)
+                session, recipient: recipientId, target: currency.rawValue, page: nil
+            ).value
             return OwedDetailPage(items: page.items, summary: page.summary)
         }
     }
@@ -73,8 +71,7 @@ public struct BackendSplitsService: SplitsService, Sendable {
 
     public func repayments(splitId: SplitID) async throws -> [OpenAPI.SplitPayment] {
         try await call { session in
-            try SplitsArea.payments(session, split: splitId, page: nil).data
-                .decode(OpenAPIOperations.GetSplitPayments.Response.self).items
+            try SplitsArea.payments(session, split: splitId, page: nil).value.items
         }
     }
 
@@ -93,9 +90,7 @@ public struct BackendSplitsService: SplitsService, Sendable {
 
     public func settleAll(recipientId: RecipientID) async throws -> Int {
         try await call { session in
-            let answer = try SplitsArea.settleAll(session, recipient: recipientId).data
-                .decode(JSONValue.self)
-            return answer["settled_count"].flatMap(Self.wholeNumber) ?? 0
+            try SplitsArea.settleAll(session, recipient: recipientId).value.count
         }
     }
 
@@ -115,16 +110,8 @@ public struct BackendSplitsService: SplitsService, Sendable {
             query.offset = IntegralDouble(value: Double(offset))
             query.sortBy = "transaction_date"
             query.sortDir = "desc"
-            let list = try TransactionsArea.list(session, query).data.decode(OpenAPI.TransactionList.self)
+            let list = try TransactionsArea.list(session, query).value
             return TransactionPage(items: list.items, total: list.total)
         }
-    }
-
-    // MARK: - The seam's helpers
-
-    static func wholeNumber(_ value: JSONValue?) -> Int? {
-        if case .int(let number) = value { return number }
-        if case .double(let number) = value { return number.isFinite ? IntegralDouble.saturating(number) : nil }
-        return nil
     }
 }

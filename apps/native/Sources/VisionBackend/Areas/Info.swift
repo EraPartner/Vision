@@ -1,6 +1,11 @@
 import Foundation
 import VisionNativeCore
 
+/// The recurring-pattern detector's answer as the planned screen reads it.
+struct RecurringPatternsAnswer: Decodable, Equatable {
+    let patterns: [PlannedRecurringPattern]
+}
+
 /// `routes/info/statistics.ts`'s three metadata the Import screen reads: the adapter registry
 /// (`listAdapters`), the account labels (`infoRepository.getBanks`) and the recurring-pattern
 /// detector (`services/recurringDetectionService.ts`).
@@ -46,35 +51,39 @@ enum InfoArea {
     /// in registry order.
     static func supportedAdapters(
         _ session: BackendSession, request: InProcessRequest
-    ) throws -> HandlerResult {
+    ) throws -> Answer<OpenAPIOperations.GetSupportedAdapters.Response> {
         try supportedAdapters(session)
     }
 
     /// The adapter list over no options (ADR-276): the native service needs no request
     /// value; the parity envelope keeps the route shape above.
-    static func supportedAdapters(_ session: BackendSession) throws -> HandlerResult {
+    static func supportedAdapters(_ session: BackendSession) throws
+        -> Answer<OpenAPIOperations.GetSupportedAdapters.Response>
+    {
         let items = BankAdapters.Bank.allCases.map { bank in
-            JSONValue.object(["key": .string(bank.rawValue), "name": .string(bank.displayName)])
+            OpenAPIOperations.GetSupportedAdapters.Response.ItemsItem(key: bank.rawValue, name: bank.displayName)
         }
-        return HandlerResult(data: .object(["items": .array(items), "total": .int(items.count)]))
+        return Answer(.init(items: items, total: items.count), omitting: ["adapterClass", "adapter_class"])
     }
 
     /// `GET /banks`: account names with at least one active transaction (the `info_get_banks`
     /// query), `a.name` ascending.
-    static func banks(_ session: BackendSession, request: InProcessRequest) throws -> HandlerResult {
+    static func banks(_ session: BackendSession, request: InProcessRequest) throws
+        -> Answer<OpenAPIOperations.GetInfoBanks.Response>
+    {
         try banks(session)
     }
 
     /// The bank labels over no options (ADR-276): the native service needs no request value;
     /// the parity envelope keeps the route shape above.
-    static func banks(_ session: BackendSession) throws -> HandlerResult {
+    static func banks(_ session: BackendSession) throws -> Answer<OpenAPIOperations.GetInfoBanks.Response> {
         let rows = try session.rows(
             "select \"a\".\"name\" as \"bank_account\" from \"accounts\" as \"a\" where \"a\".\"id\" in"
                 + " (select \"t\".\"account_id\" from \"transactions\" as \"t\" where \"t\".\"is_active\" = ?"
                 + " and \"t\".\"account_id\" is not null) order by \"a\".\"name\"",
             [.integer(1)])
-        let items = try rows.map { JSONValue.string(try $0.text("bank_account")) }
-        return HandlerResult(data: .object(["items": .array(items), "total": .int(items.count)]))
+        let items = try rows.map { try $0.text("bank_account") }
+        return Answer(.init(items: items, total: items.count))
     }
 
     // MARK: - The broker performance series
@@ -96,7 +105,9 @@ enum InfoArea {
     }
 
     /// `GET /portfolio-performance/by-broker`: the stored broker snapshot series.
-    static func brokerPerformance(_ session: BackendSession, request: InProcessRequest) throws -> HandlerResult {
+    static func brokerPerformance(_ session: BackendSession, request: InProcessRequest) throws
+        -> Answer<PortfolioBrokerPerformance>
+    {
         func single(_ name: String, _ issues: inout [String]) -> String? {
             let values = request.queryItems.filter { $0.name == name }.map { $0.value ?? "" }
             if values.count > 1 {
@@ -135,7 +146,9 @@ enum InfoArea {
     /// The broker performance over typed options (ADR-276): the native service passes the
     /// target currency and the optional bounds directly; the parity envelope keeps the query
     /// parse above.
-    static func brokerPerformance(_ session: BackendSession, target: String, from: String?, to: String?) throws -> HandlerResult {  // lint:allow raw-currency the normalized target currency of the route
+    static func brokerPerformance(_ session: BackendSession, target: String, from: String?, to: String?) throws  // lint:allow raw-currency the normalized target currency of the route
+        -> Answer<PortfolioBrokerPerformance>
+    {
         let startDate = from ?? "2000-01-01"
         let endDate = to ?? session.today()
         let rows = try session.rows(
@@ -149,50 +162,38 @@ enum InfoArea {
             [.text(target), .text(startDate), .text(endDate)])
         var dates: [String] = []
         var seriesKeys: [String] = []
-        var series: [(String, JSONValue)] = []
-        var mapped: [JSONValue] = []
+        var series: [PortfolioBrokerSeries] = []
+        var mapped: [PortfolioBrokerRow] = []
         for row in rows {
             let date = String(try row.text("snapshot_date").prefix(10))
             if !dates.contains(date) { dates.append(date) }
             let accountKey = try row.text("account_key")
             // A JavaScript Map keeps each key's first position and its last value.
             let entryId = (try row.optionalInt64("account_id")).flatMap { Int(exactly: $0) }
-            let entry: JSONValue = .object([
-                "accountKey": .string(accountKey),
-                "accountId": entryId.map { JSONValue.int($0) } ?? .null,
-                "accountName": .string(try row.text("account_name")),
-                "assignment": .string(entryId == nil ? "unassigned" : "account"),
-            ])
+            let entry = PortfolioBrokerSeries(
+                accountKey: accountKey, accountId: entryId.map { AccountID(rawValue: $0) },
+                accountName: try row.text("account_name"), assignment: entryId == nil ? .unassigned : .account)
             if let position = seriesKeys.firstIndex(of: accountKey) {
-                series[position] = (accountKey, entry)
+                series[position] = entry
             } else {
                 seriesKeys.append(accountKey)
-                series.append((accountKey, entry))
+                series.append(entry)
             }
-            let accountId = (try row.optionalInt64("account_id")).flatMap { Int(exactly: $0) }
-            mapped.append(.object([
-                "date": .string(date),
-                "currency": .string(try row.text("currency")),
-                "accountKey": .string(accountKey),
-                "accountId": accountId.map { JSONValue.int($0) } ?? .null,
-                "accountName": .string(try row.text("account_name")),
-                "assignment": .string(accountId == nil ? "unassigned" : "account"),
-                "value": .double(NumberText.fromString(try row.text("value"))),
-                "invested": .double(NumberText.fromString(try row.text("invested"))),
-                "gainLoss": .double(NumberText.fromString(try row.text("gain_loss"))),
-                // `Date#toISOString()`: the stored instant cut to milliseconds.
-                "computedAt": .string(
-                    try SQLRow.isoMilliseconds(fromCanonical: row.text("computed_at")) ?? row.text("computed_at")),
-            ]))
+            mapped.append(
+                PortfolioBrokerRow(
+                    date: date, currency: try ScreenValue.currency(try row.text("currency")), accountKey: accountKey,
+                    accountId: entry.accountId, accountName: entry.accountName, assignment: entry.assignment,
+                    value: try ScreenValue.decimal(NumberText.fromString(try row.text("value"))),
+                    invested: try ScreenValue.decimal(NumberText.fromString(try row.text("invested"))),
+                    gainLoss: try ScreenValue.decimal(NumberText.fromString(try row.text("gain_loss"))),
+                    // `Date#toISOString()`: the stored instant cut to milliseconds.
+                    computedAt: try SQLRow.isoMilliseconds(fromCanonical: row.text("computed_at"))
+                        ?? row.text("computed_at")))
         }
-        return HandlerResult(data: .object([
-            "currency": .string(target),
-            "startDate": .string(startDate),
-            "endDate": .string(endDate),
-            "dates": .array(dates.map { JSONValue.string($0) }),
-            "series": .array(series.map { $1 }),
-            "rows": .array(mapped),
-        ]))
+        return Answer(
+            PortfolioBrokerPerformance(
+                currency: try ScreenValue.currency(target), startDate: startDate, endDate: endDate, dates: dates,
+                series: series, rows: mapped))
     }
 
     /// `GET /transaction-count`: one `count(*)` over the active transactions, with the
@@ -202,7 +203,7 @@ enum InfoArea {
     /// `account_id must be a positive integer`.
     static func transactionCount(
         _ session: BackendSession, request: InProcessRequest
-    ) throws -> HandlerResult {
+    ) throws -> Answer<TransactionCount> {
         let values = request.queryItems.filter { $0.name == Self.accountFilterKey }.map { $0.value ?? "" }
         var account: Int? = nil
         if values.count > 1 {
@@ -219,7 +220,7 @@ enum InfoArea {
 
     /// The count over the typed optional account filter (ADR-276): the native service passes
     /// the value directly; the parity envelope keeps the query parse above.
-    static func transactionCount(_ session: BackendSession, account: Int?) throws -> HandlerResult {
+    static func transactionCount(_ session: BackendSession, account: Int?) throws -> Answer<TransactionCount> {
         let rows: [SQLRow]
         if let account {
             rows = try session.rows(
@@ -236,8 +237,13 @@ enum InfoArea {
         guard let first = rows.first, let text = try first.optionalText("count") else {
             throw MissingCountRow()
         }
-        let count = NumberText.fromString(text)
-        return HandlerResult(data: .object(["total_transactions": number(count)]))
+        return Answer(TransactionCount(count: try ScreenValue.integer(NumberText.fromString(text))))
+    }
+
+    struct TransactionCount: Codable, Equatable {
+        let count: Int
+
+        private enum CodingKeys: String, CodingKey { case count = "total_transactions" }
     }
 
     // MARK: - The recurring-pattern detection
@@ -257,6 +263,66 @@ enum InfoArea {
         let categoryName: String?
     }
 
+    /// One detected pattern: a payee and a flow direction with a regular interval.
+    struct RecurringPattern: Sendable {
+        let recipientId: RecipientID
+        let recipientName: String
+        let income: Bool
+        let detectedPattern: String
+        let intervalDays: Int
+        let consistency: Int
+        let occurrences: Int
+        let averageAmount: Double
+        let latestAmount: Double
+        let currency: String
+        let categoryId: CategoryID?
+        let categoryName: String?
+        let bankAccount: String?
+        let accountId: AccountID?
+        let firstSeen: String?
+        let lastSeen: String
+        let predictedNext: String
+        let amountChanges: [AmountChange]
+        let isAlreadyPlanned: Bool
+        let confidence: Int
+
+        /// The pattern as the planned screen holds it.
+        func screenValue() throws -> PlannedRecurringPattern {
+            PlannedRecurringPattern(
+                recipientId: recipientId, recipientName: recipientName, direction: income ? .income : .expense,
+                detectedPattern: detectedPattern, intervalDays: intervalDays, occurrences: occurrences,
+                latestAmount: try ScreenValue.decimal(latestAmount), currency: try ScreenValue.currency(currency),
+                categoryId: categoryId, categoryName: categoryName, accountId: accountId, predictedNext: predictedNext,
+                amountChanges: try amountChanges.map { try $0.screenValue() }, isAlreadyPlanned: isAlreadyPlanned,
+                confidence: Decimal(confidence))
+        }
+
+        var json: JSONValue {
+            .object([
+                "recipientId": .int(recipientId.rawValue),
+                "recipientName": .string(recipientName),
+                "direction": .string(income ? "income" : "expense"),
+                "detectedPattern": .string(detectedPattern),
+                "intervalDays": .int(intervalDays),
+                "consistency": .int(consistency),
+                "occurrences": .int(occurrences),
+                "averageAmount": number(averageAmount),
+                "latestAmount": number(latestAmount),
+                "currency": .string(currency),
+                "categoryId": categoryId.map { JSONValue.int($0.rawValue) } ?? .null,
+                "categoryName": categoryName.map { JSONValue.string($0) } ?? .null,
+                "bankAccount": bankAccount.map { JSONValue.string($0) } ?? .null,
+                "accountId": accountId.map { JSONValue.int($0.rawValue) } ?? .null,
+                "firstSeen": firstSeen.map { JSONValue.string($0) } ?? .null,
+                "lastSeen": .string(lastSeen),
+                "predictedNext": .string(predictedNext),
+                "amountChanges": .array(amountChanges.map { $0.json }),
+                "isAlreadyPlanned": .bool(isAlreadyPlanned),
+                "confidence": .int(confidence),
+            ])
+        }
+    }
+
     /// One detected amount change of `detectAmountChanges`.
     struct AmountChange: Sendable {
         let date: String
@@ -264,6 +330,13 @@ enum InfoArea {
         let newAmount: Double
         let percentChange: Double
         let increased: Bool
+
+        func screenValue() throws -> PlannedRecurringPattern.AmountChange {
+            .init(
+                date: date, previousAmount: try ScreenValue.decimal(previousAmount),
+                newAmount: try ScreenValue.decimal(newAmount), percentChange: try ScreenValue.decimal(percentChange),
+                direction: increased ? .increased : .decreased)
+        }
 
         var json: JSONValue {
             .object([
@@ -286,19 +359,19 @@ enum InfoArea {
     /// detection answers the successful empty result, so the screen stays usable.
     static func recurringPatterns(
         _ session: BackendSession, request: InProcessRequest, caches: BackendResponseCaches? = nil
-    ) throws -> HandlerResult {
+    ) throws -> Answer<RecurringPatternsAnswer> {
         try recurringPatterns(session, caches: caches)
     }
 
     /// The typed read (ADR-276): the detector needs no request value.
     static func recurringPatterns(_ session: BackendSession, caches: BackendResponseCaches? = nil) throws
-        -> HandlerResult
+        -> Answer<RecurringPatternsAnswer>
     {
-        do {
-            return try detectRecurringPatterns(session, caches: caches)
-        } catch {
-            return HandlerResult(data: .object(["patterns": .array([]), "total": .int(0)]))
-        }
+        let patterns: [RecurringPattern]
+        do { patterns = try detectRecurringPatterns(session, caches: caches) } catch { patterns = [] }
+        return Answer(
+            value: RecurringPatternsAnswer(patterns: try patterns.map { try $0.screenValue() }),
+            data: .object(["patterns": .array(patterns.map(\.json)), "total": .int(patterns.count)]))
     }
 
     /// `detectRecurringPatterns`: groups the last three years of transactions by resolved
@@ -307,8 +380,8 @@ enum InfoArea {
     /// stopped is no pattern. Swift only: Bun mixes the currencies and keeps both.
     static func detectRecurringPatterns(
         _ session: BackendSession, caches: BackendResponseCaches? = nil
-    ) throws -> HandlerResult {
-        let detect = { () throws -> HandlerResult in
+    ) throws -> [RecurringPattern] {
+        let detect = { () throws -> [RecurringPattern] in
             let today = session.today()
             let includeTransfers = try InsightsArea.settingIncludeTransfers(session)
             // The compiled Kysely query: one big join, the effective category as the canonical
@@ -393,7 +466,7 @@ enum InfoArea {
                 }
             }
 
-            var patterns: [JSONValue] = []
+            var patterns: [RecurringPattern] = []
             for key in groupOrder {
                 guard let group = groups[key] else { continue }
                 let txns = group.transactions
@@ -425,45 +498,26 @@ enum InfoArea {
                     Double(detected.consistency) * 0.5
                         + (min(Double(txns.count), 12) / 12) * 30
                         + (amountChanges.isEmpty ? 20 : 10))))
-                let item: [String: JSONValue] = [
-                    "recipientId": .int(group.recipient.rawValue),
-                    "recipientName": .string(group.recipientName),
-                    "direction": .string(group.income ? "income" : "expense"),
-                    "detectedPattern": .string(detected.pattern),
-                    "intervalDays": .int(detected.medianDays),
-                    "consistency": .int(detected.consistency),
-                    "occurrences": .int(txns.count),
-                    "averageAmount": number(average),
-                    "latestAmount": number(latestAmount),
-                    "currency": .string(currency),
-                    "categoryId": latest.effectiveCategoryId.map { JSONValue.int($0.rawValue) } ?? .null,
-                    "categoryName": latest.categoryName.map { JSONValue.string($0) } ?? .null,
-                    "bankAccount": latest.bankAccount.map { JSONValue.string($0) } ?? .null,
-                    "accountId": latest.accountId.map { JSONValue.int($0.rawValue) } ?? .null,
-                    "firstSeen": first.date.map { JSONValue.string($0) } ?? .null,
-                    "lastSeen": .string(lastSeen),
-                    "predictedNext": .string(next),
-                    "amountChanges": .array(amountChanges.map { $0.json }),
-                    "isAlreadyPlanned": .bool(plannedIds.contains(group.recipient)),
-                    "confidence": .int(confidence),
-                ]
-                patterns.append(.object(item))
+                patterns.append(
+                    RecurringPattern(
+                        recipientId: group.recipient, recipientName: group.recipientName, income: group.income,
+                        detectedPattern: detected.pattern, intervalDays: detected.medianDays,
+                        consistency: detected.consistency, occurrences: txns.count, averageAmount: average,
+                        latestAmount: latestAmount, currency: currency, categoryId: latest.effectiveCategoryId,
+                        categoryName: latest.categoryName, bankAccount: latest.bankAccount, accountId: latest.accountId,
+                        firstSeen: first.date, lastSeen: lastSeen, predictedNext: next, amountChanges: amountChanges,
+                        isAlreadyPlanned: plannedIds.contains(group.recipient), confidence: confidence))
             }
 
             // `patterns.sort((a, b) => b.confidence - a.confidence)`: a stable descending sort.
-            patterns = Array(
+            return Array(
                 patterns
                     .enumerated()
                     .sorted { a, b in
-                        let left = a.element.objectValue?["confidence"]?.intValue ?? 0
-                        let right = b.element.objectValue?["confidence"]?.intValue ?? 0
-                        return left == right ? a.offset < b.offset : left > right
+                        a.element.confidence == b.element.confidence
+                            ? a.offset < b.offset : a.element.confidence > b.element.confidence
                     }
                     .map { $0.element })
-
-            return HandlerResult(data: .object([
-                "patterns": .array(patterns), "total": .int(patterns.count),
-            ]))
         }
         guard let caches else { return try detect() }
         return try caches.recurringPatterns.resolve(
