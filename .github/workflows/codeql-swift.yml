@@ -68,3 +68,19 @@ jobs:
 
       - name: Perform CodeQL Analysis
         uses: github/codeql-action/analyze@915412ff23e8b7659517e607487dbeae018f2934 # v4
+        with:
+          upload: never
+          output: ${{ runner.temp }}/sarif
+
+      # The ruleset lets a pull request merge only when it has every CodeQL result that main has. A
+      # weekly scan can never meet that, so its results go in under a tool name of their own.
+      - name: Name the results "CodeQL Swift"
+        run: |
+          set -euo pipefail
+          jq '.runs[].tool.driver.name = "CodeQL Swift"' "$RUNNER_TEMP/sarif/swift.sarif" > "$RUNNER_TEMP/swift.sarif"
+
+      - name: Upload the results
+        uses: github/codeql-action/upload-sarif@915412ff23e8b7659517e607487dbeae018f2934 # v4
+        with:
+          sarif_file: ${{ runner.temp }}/swift.sarif
+          category: /language:swift
