@@ -14,6 +14,7 @@ struct TransactionAddSheet: View {
     @FocusState private var amountFocused: Bool
     @State private var ledger: [OpenAPI.Account] = []
     @State private var readAt: Date?
+    @State private var isDropTarget = false
     @Environment(\.visionTheme) private var theme
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
@@ -58,6 +59,16 @@ struct TransactionAddSheet: View {
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .foregroundStyle(theme.foreground)
+        .contentShape(Rectangle())
+        .dropDestination(for: AttachmentDrop.self) { drops, _ in
+            let files = drops.compactMap(\.file)
+            if files.isEmpty { form.refuseFiles() }
+            addReceipts(files)
+            return !files.isEmpty
+        } isTargeted: { targeted in
+            isDropTarget = targeted
+        }
+        .attachmentTarget(addReceipts)
         .task { await model.pickers.load() }
         .onAppear { amountFocused = true }
     }
@@ -84,6 +95,7 @@ struct TransactionAddSheet: View {
             .frame(maxWidth: .infinity)
             .accessibilityLabel(strings.t(.addTxnKind))
             amountRow
+            TransactionAddReceipts(model: model, form: form, strings: strings, isDropTarget: isDropTarget)
             if draft.kind == .transfer {
                 field("addTxn.fromAccount", error: .account) {
                     AccountPicker(
@@ -130,6 +142,17 @@ struct TransactionAddSheet: View {
                         onCreate: { name in Task { await model.createRecipientForAdd(named: name) } })
                     .focused($focused, equals: .recipient)
                     .accessibilityHint(errorText(.recipient))
+                    if let name = form.suggestedPayee {
+                        // The shop on the receipt is not a payee yet.
+                        Button {
+                            // lint:allow fire-and-forget-task a submitted write must finish
+                            Task { await model.createRecipientForAdd(named: name) }
+                        } label: {
+                            Label(strings.t(.comboboxRecipientCreate, ["name": name]), systemImage: "plus")
+                                .lineLimit(1)
+                        }
+                        .buttonStyle(.vision(.ghost, size: .sm))
+                    }
                 }
                 field("addTxn.categoryOptional") {
                     CategoryPicker(pickers: pickers, value: draft.categoryId, payee: draft.recipientId, strings: strings) { id in
@@ -394,6 +417,12 @@ struct TransactionAddSheet: View {
         }
         .padding(.horizontal, 24)
         .padding(.vertical, 16)
+    }
+
+    private func addReceipts(_ files: [AttachmentUpload]) {
+        guard !files.isEmpty else { return }
+        // lint:allow fire-and-forget-task ends with the reading; the form keeps the files
+        Task { await model.addReceipts(files) }
     }
 
     private func submit() {

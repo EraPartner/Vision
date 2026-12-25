@@ -246,7 +246,11 @@ public actor BackupService {
         if restoreInFlight {
             return .object(["success": .bool(false), "error": .string("A restore is in progress")])
         }
-        let task = Task { await self.backupResult(destination: destination, frontendStateJson: frontendStateJson) }
+        let task = Task {
+            await keepingAwake("Backup") {
+                await self.backupResult(destination: destination, frontendStateJson: frontendStateJson)
+            }
+        }
         backupTask = task
         let result = await task.value
         backupTask = nil
@@ -450,6 +454,30 @@ public actor BackupService {
         }
     }
 
+    /// A day's backup counts for this long, so one made a little earlier every day still comes daily.
+    static let dailyInterval: TimeInterval = 20 * 3600
+
+    /// The backup of an app that stays open for days, where quitting never makes one: when the
+    /// effective settings ask for it and the newest one in the folder is about a day old. `nil`
+    /// means nothing was due.
+    public func runDailyBackup(rawSettings: JSONValue?) async -> QuitBackupOutcome? {
+        let effective = BackupSettings.resolved(rawSettings, defaultDirectory: defaultICloudBackupDirectory)
+        guard effective.backupDaily, !effective.backupDir.isEmpty, !restoreInFlight, backupTask == nil else {
+            return nil
+        }
+        let last = await backupHistory(directory: effective.backupDir).file?.completed
+        // A clock that was ahead must not hold the next backup back.
+        if let last, (0..<Self.dailyInterval).contains(now().timeIntervalSince(last)) { return nil }
+        guard !restoreInFlight, backupTask == nil else { return nil }
+        let result = await runBackup(destination: effective.backupDir, frontendStateJson: nil)
+        guard result["success"] == .bool(true) else {
+            logger.log("error", "[backup] Daily backup failed: \(result["error"]?.stringValue ?? "unknown error")")
+            return .failed
+        }
+        logger.log("log", "[backup] daily backup saved: \(result["file"]?.stringValue ?? "")")
+        return .saved
+    }
+
     // MARK: - Restore
 
     /// `backup:is-encrypted` for a picked path.
@@ -491,8 +519,11 @@ public actor BackupService {
         let lower = path.lowercased()
         let isBundle = lower.hasSuffix(".visionbak") || lower.hasSuffix(".visionbak.enc")
         do {
-            if isBundle { return try await runBundleRestore(path, passphrase: passphrase) }
-            return try await runRestore(path, passphrase: passphrase)
+            return try await keepingAwake("Restore") {
+                isBundle
+                    ? try await runBundleRestore(path, passphrase: passphrase)
+                    : try await runRestore(path, passphrase: passphrase)
+            }
         } catch {
             logger.log("error", "[backup] restore failed: \(backupErrorMessage(error))")
             return .object(["success": .bool(false), "error": .string(backupErrorString(error))])

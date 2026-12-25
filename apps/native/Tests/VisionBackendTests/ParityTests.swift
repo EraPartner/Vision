@@ -415,6 +415,11 @@ import VisionNativeCore
                 continue
             }
             let parsedBody = response.body.isEmpty ? JSONValue.object([:]) : try JSONDecoder().decode(JSONValue.self, from: response.body)
+            if step.operationId == NativeReportPDFOperation.operationId, step.status == 200 {
+                let found = try Self.reportDifference(step.response, parsedBody)
+                #expect(found == nil, "\(label): \(found ?? "")")
+                continue
+            }
             let found = difference(
                 step.response, withoutRequestId(parsedBody), at: "response", seedTimes: seedTimes, today: today,
                 relativeTolerance: relativeTolerance)
@@ -424,6 +429,22 @@ import VisionNativeCore
                 #expect(response.headers["x-request-id"] != nil, "\(label)")
             }
         }
+    }
+
+    /// The recorded answer is the HTML the reports were printed from; the report has to say the same.
+    private static func reportDifference(_ recorded: JSONValue, _ answer: JSONValue) throws -> String? {
+        let recorded = WireValue(recorded)["data"]
+        let document = try answer["data"]?.decode(NativeReportDocument.self)
+        guard let document else { return "no document" }
+        let html = recorded["html"].s
+        let words = ReportWords.recorded(html.components(separatedBy: "<body>").last ?? "")
+        let told = ReportWords.told(document.cover) + ReportWords.told(document.chapters)
+        if recorded["filename"].s != document.filename { return "filename \(document.filename)" }
+        if words != told {
+            let common = words.commonPrefix(with: told).count
+            return "want …\(words.dropFirst(max(0, common - 40)).prefix(160))\n  got  …\(told.dropFirst(max(0, common - 40)).prefix(160))"
+        }
+        return ReportWords.difference(ReportWords.recordedShapes(html), ReportWords.toldShapes(document.chapters))
     }
 
     /// The path as `fetch` sends it: characters a URL cannot hold are percent-encoded and

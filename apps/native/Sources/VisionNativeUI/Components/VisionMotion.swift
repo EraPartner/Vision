@@ -191,10 +191,11 @@ struct ChartEntrance: ViewModifier {
     let style: Style?
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.visionTheme) private var theme
+    @Environment(\.chartIsStill) private var isStill
     @State private var progress: CGFloat = 0
 
     func body(content: Content) -> some View {
-        let shown = style == nil || reduceMotion || theme.isPrintReport ? 1 : progress
+        let shown = style == nil || reduceMotion || isStill || theme.isPrintReport ? 1 : progress
         content
             .chartPlotStyle { plot in
                 plot.mask {

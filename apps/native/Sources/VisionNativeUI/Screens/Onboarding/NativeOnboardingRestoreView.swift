@@ -46,26 +46,19 @@ struct NativeOnboardingRestoreView: View {
             }
             .padding(16)
             .visionCardBackground()
-            // The web `useConfirmDialog` AlertDialog (default, non-destructive variant).
-            .sheet(isPresented: $confirming) {
-                NativeSettingsConfirmSheet(
-                    title: strings.t(.settingsRestoreConfirmTitle),
-                    message: strings.t(.settingsRestoreConfirmDesc),
-                    detail: confirmedFile.map { URL(fileURLWithPath: $0).lastPathComponent },
-                    confirmLabel: strings.t(.settingsRestoreConfirmButton),
-                    cancelLabel: strings.t(.settingsRestoreCancelButton),
-                    destructive: false,
-                    onConfirm: {
-                        confirming = false
-                        Task {
-                            if let file = confirmedFile { await model.startRestore(file: file) }
-                            confirmedFile = nil
-                        }
-                    },
-                    onCancel: {
-                        confirming = false
+            // There is nothing to lose yet, so Return restores.
+            .visionAlert(
+                title: strings.t(.settingsRestoreConfirmTitle),
+                message: VisionAlertContent.message(strings.t(.settingsRestoreConfirmDesc), file: confirmedFile),
+                isPresented: $confirming
+            ) {
+                VisionDialogAction(strings.t(.settingsRestoreCancelButton), role: .cancel) { confirmedFile = nil }
+                VisionDialogAction(strings.t(.settingsRestoreConfirmButton)) {
+                    Task {
+                        if let file = confirmedFile { await model.startRestore(file: file) }
                         confirmedFile = nil
-                    })
+                    }
+                }
             }
             .sheet(
                 isPresented: Binding(

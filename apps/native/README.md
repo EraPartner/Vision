@@ -143,9 +143,10 @@ storage. The window hosts SwiftUI screens, and the backend is reached over HTTP.
   `raw-state.json` in the runtime directory (`NativeRawStateStore`). A missing file is an empty
   store and the app starts on defaults; nothing is imported from browser storage. A file that
   cannot be read shows the unavailable state and is never overwritten.
-- The menu bar, dock menu, dock badge, window frame (`windowBounds` in `settings.json`), hide on
-  close, full screen and vibrancy follow the archived Electron shell. Menu labels come from
-  `i18n/source/{en,nl}.json`, copied to `Contents/Resources/i18n/` by a build phase.
+- The window frame (`windowBounds` in `settings.json`), hide on close and vibrancy follow
+  the archived Electron shell. The menu bar, toolbar, Settings window, Undo, notifications,
+  Shortcuts, Spotlight and Services follow
+  [ADR-294](../../docs/adr/294-mac-app-behaviour.md). Their texts come from the String Catalog.
 - The launch screen uses the splash palette and shows the runtime status, or the error with Open
   logs.
 

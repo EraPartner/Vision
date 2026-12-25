@@ -2,8 +2,8 @@
 title: Settings Feature
 type: feature
 status: active
-date: 2026-12-22
-updated: 2026-11-26
+date: 2026-12-24
+updated: 2026-12-24
 tags:
   [
     feature,
@@ -137,6 +137,10 @@ The persisted `app_settings` and `dashboard_settings` blobs are untrusted JSON f
 - `migrateDashboardSettings` (ZOD-11) parses the blob with `storedDashboardSettingsSchema` — a Zod `looseObject` (unknown keys survive and are persisted back) with per-field `.catch` to the default, so one malformed field never poisons the merge.
 - `migrateAppSettings` does the same via `storedAppSettingsSchema`. It validates the canonical `visualEffects` tier directly; the retired `enhancedEffects` boolean no longer changes hydration. The money-formatting fields get value-level bounds because bad values make `Intl.NumberFormat` throw `RangeError` (crashing pages into the error boundary, or degrading guarded money surfaces to raw unlocalised numbers): `defaultCurrency` must be a well-formed 3-letter ISO-4217 code, `showDecimalPlaces` an integer 0–20, and `numberFormat` one of `eu`, `us`, `ch`, or `in`. `dateFormat` is limited to the five values offered by Settings; malformed or hand-edited values recover to `DD/MM/YYYY` instead of reaching a locale-sensitive fallback. A retired `openAiDefaultModel` field in an older blob is dropped and not carried forward ([[docs/adr/229-remove-cloud-ai-codex-and-agentcloak|ADR-229]]). A blob that is not an object at all falls back to `DEFAULT_APP_SETTINGS` wholesale.
 
+In the Swift app a new database starts with the currency, number format, date format, first day of the
+week and language of the Mac's Language & Region instead of the fixed defaults below, and Reset
+Preferences returns to them ([[docs/adr/295-mac-app-second-pass|ADR-295]]).
+
 Since the 2026-09-11 compatibility cutoff, dashboard hydration reads only the server-backed
 `dashboard_settings` value and otherwise uses defaults. It no longer imports
 `vision_dashboardSettings` from browser storage. See
@@ -160,7 +164,7 @@ A well-formed (possibly partial) blob produces exactly the pre-validation `{ ...
 | `theme_settings`               | object                 | `{variant: 'default', mode: 'system'}` | Theme variant and mode preferences                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
 | `widget_visibility`            | object                 | `{}`                                   | Per-page widget visibility                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
 | `portfolio_tax_adjustments_v1` | object                 | `{}`                                   | Manual tax adjustments                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
-| `backup_settings`              | object                 | `{}`                                   | Backup configuration                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
+| `backup_settings`              | object                 | `{}`                                   | Backup configuration: `backupDir`, `backupOnQuit`, and in the Swift app `backupDaily` ([[docs/adr/295-mac-app-second-pass\|ADR-295]])                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
 | `rebalance_plans`              | array                  | `[]`                                   | Saved custom rebalancing plans (max 50); each entry `{ id, name, targetWeights, cashCap? }` — see [[docs/adr/098-cross-workspace-features\|ADR-098]]                                                                                                                                                                                                                                                                                                                                                                                                                 |
 | `startupSection`               | `StartupSection`       | `'budgeting'`                          | Section the app navigates to at launch (field within the `app_settings` JSONB blob)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
 | `autoClearPlannedOnMatch`      | boolean                | `true`                                 | When `true`, automatically links and executes a planned payment when an ingested transaction unambiguously matches it. When `false`, auto-link is disabled entirely (no suggestions surface either). See [[docs/features/plannedTransactions#auto-link--auto-clear-on-ingest-june-2026\|Planned Transactions: Auto-Link on Ingest]].                                                                                                                                                                                                                                 |
@@ -374,7 +378,8 @@ The Swift app has a Privacy section between AI & research and Backup
 (`apps/native/Sources/VisionNativeUI/Screens/Settings/NativeSettingsPrivacyView.swift`,
 [[docs/adr/271-privacy-settings-network-policy|ADR-271]]). The React app has no Privacy pane, but
 its backend obeys the same network fields and its settings store keeps them. `hideBalances` and
-`appLock` ([[docs/adr/285-hidden-balances-and-app-lock|ADR-285]]) have no effect outside the Swift app.
+`appLock` ([[docs/adr/285-hidden-balances-and-app-lock|ADR-285]]) and `spotlightIndex`
+([[docs/adr/294-mac-app-behaviour|ADR-294]]) have no effect outside the Swift app.
 
 | Field (`app_settings`)  | Default  | Effect                                                                                                         |
 | ----------------------- | -------- | -------------------------------------------------------------------------------------------------------------- |
@@ -385,10 +390,23 @@ its backend obeys the same network fields and its settings store keeps them. `hi
 | `priceRefresh`          | `hourly` | `hourly`, `daily` or `manual` automatic price fetching; the user's own refresh always works                     |
 | `updateCheck`           | `daily`  | `daily` checks GitHub at launch and once a day; `manual` only from About                                       |
 | `aiLocalOnly`           | `false`  | Refuse an Ollama endpoint that is not on this Mac                                                               |
-| `hideBalances`          | `false`  | Money amounts are drawn as dots; also View › Hide Balances (⇧⌘H)                                               |
+| `hideBalances`          | `false`  | Money amounts are drawn as dots; also View › Hide Balances (⇧⌘H), or a Focus with Vision's filter              |
 | `appLock`               | `off`    | `launch`, `idle1`, `idle5` or `idle15`: the window asks for Touch ID or the Mac password                       |
+| `spotlightIndex`        | `false`  | Spotlight finds accounts, payees and categories by name; never an amount. Off deletes the index               |
 
 Reset Preferences in the Swift app keeps these fields.
+
+### Mac behaviour (Swift app only)
+
+In the Swift app Settings is a window of its own with a search field, and a `?settings=` link opens it
+without touching the page history ([[docs/adr/294-mac-app-behaviour|ADR-294]]). The Behavior section
+has three settings the React app lacks.
+
+| Setting                    | Stored in                         | Default     | Effect                                                                                  |
+| -------------------------- | --------------------------------- | ----------- | --------------------------------------------------------------------------------------- |
+| Payment reminders          | `app_settings.paymentReminders`   | `dayBefore` | `off`, `dueDay`, `dayBefore` or `weekBefore`: a notification at 09:00, also while Vision is closed |
+| Show Vision in the menu bar | `app_settings.menuBarItem`       | `false`     | An icon in the menu bar with this week's payments and New transaction                   |
+| Open Vision at login       | macOS (`SMAppService`)            | off         | The same record as System Settings › General › Login Items                              |
 
 ### Instant-Apply Model
 

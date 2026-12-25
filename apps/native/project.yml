@@ -49,21 +49,11 @@ targets:
       Debug: Config/Signing.xcconfig
       Release: Config/Signing.xcconfig
     scheme: {}
-    # Both scripts copy into Contents/Resources before Xcode signs the app.
+    # The script copies into Contents/Resources before Xcode signs the app.
     # install-native.sh passes VISION_NATIVE_PAYLOAD_DIR (containing native-runtime/); without
     # it (CI, quick UI builds) the app is built without a payload. The Demo generates its seed
     # in-process (ADR-280), so no seed is bundled.
     postBuildScripts:
-      # The shell's menu, dock and launch-screen labels.
-      - name: Stage shell locales
-        basedOnDependencyAnalysis: false
-        script: |
-          set -eo pipefail
-          locales="$TARGET_BUILD_DIR/$UNLOCALIZED_RESOURCES_FOLDER_PATH/i18n"
-          mkdir -p "$locales"
-          for language in en nl; do
-            cp "$SRCROOT/../../i18n/source/$language.json" "$locales/$language.json"
-          done
       - name: Stage runtime payload
         basedOnDependencyAnalysis: false
         # Plain $VAR references only: XcodeGen expands ${VAR} when it generates the project.
@@ -103,8 +93,10 @@ targets:
         MARKETING_VERSION: "2.1.0"
         CURRENT_PROJECT_VERSION: "1"
         CODE_SIGN_STYLE: Automatic
-        ENABLE_HARDENED_RUNTIME: "NO"
-        # No App Sandbox: the app supervises the bundled PostgreSQL runtime and backend.
+        # Other processes cannot load code into the app or read its memory, which holds the finances.
+        # Xcode leaves it off for ad-hoc signing (CI).
+        ENABLE_HARDENED_RUNTIME: "YES"
+        # No App Sandbox: the data folder, the backup folder and the Ollama process are outside a container.
         ENABLE_APP_SANDBOX: "NO"
         GENERATE_INFOPLIST_FILE: "NO"
         # The payload staging script reads VISION_NATIVE_PAYLOAD_DIR outside the project.
@@ -122,7 +114,7 @@ targets:
         CFBundleIdentifier: $(PRODUCT_BUNDLE_IDENTIFIER)
         CFBundleExecutable: $(EXECUTABLE_NAME)
         CFBundleIconName: $(ASSETCATALOG_COMPILER_APPICON_NAME)
-        # The languages of the string tables and the shell locales.
+        # The languages of the string tables.
         CFBundleLocalizations: [en, nl]
         CFBundlePackageType: APPL
         CFBundleShortVersionString: $(MARKETING_VERSION)
@@ -135,6 +127,55 @@ targets:
             CFBundleTypeRole: Viewer
             CFBundleURLSchemes:
               - $(VISION_NATIVE_URL_SCHEME)
+        # Finder's Open With, drops on the Dock icon and Open Recent (`OpenedFileKind`). Vision
+        # never becomes the default app for CSV and Excel files; it is the owner of its backups.
+        CFBundleDocumentTypes:
+          - CFBundleTypeName: Bank export
+            CFBundleTypeRole: Viewer
+            LSHandlerRank: Alternate
+            LSItemContentTypes: [public.comma-separated-values-text]
+          - CFBundleTypeName: Excel statement
+            CFBundleTypeRole: Viewer
+            LSHandlerRank: Alternate
+            LSItemContentTypes: [org.openxmlformats.spreadsheetml.sheet, com.microsoft.excel.xls]
+          - CFBundleTypeName: Vision backup
+            CFBundleTypeRole: Viewer
+            LSHandlerRank: Owner
+            LSItemContentTypes: [com.vaultvoyager.vision.backup]
+          # Drops on the Dock icon only: Vision stays out of Open With for every picture and PDF.
+          - CFBundleTypeName: Receipt
+            CFBundleTypeRole: Viewer
+            LSHandlerRank: None
+            LSItemContentTypes: [com.adobe.pdf, public.image]
+        UTExportedTypeDeclarations:
+          - UTTypeIdentifier: com.vaultvoyager.vision.backup
+            UTTypeDescription: Vision backup
+            UTTypeConformsTo: [public.data]
+            UTTypeTagSpecification:
+              public.filename-extension: [visionbak]
+          # A category dragged onto another one (`CategoryDrag`).
+          - UTTypeIdentifier: com.vaultvoyager.vision.category
+            UTTypeDescription: Vision category
+            UTTypeConformsTo: [public.data]
+        # The page on screen, for Siri and Quick Note (`ShellController.updateShownPage`).
+        NSUserActivityTypes:
+          - $(PRODUCT_BUNDLE_IDENTIFIER).page
+        # Services › Search in Vision (`ShellController.searchInVision`) and, for files in Finder, New
+        # Transaction in Vision (`newTransactionInVision`); the titles' Dutch texts are in
+        # nl.lproj/ServicesMenu.strings.
+        NSServices:
+          - NSMenuItem:
+              default: Search in Vision
+            NSMessage: searchInVision
+            NSPortName: $(PRODUCT_NAME)
+            NSSendTypes: [public.utf8-plain-text]
+            NSRequiredContext: {}
+          - NSMenuItem:
+              default: New Transaction in Vision
+            NSMessage: newTransactionInVision
+            NSPortName: $(PRODUCT_NAME)
+            NSSendFileTypes: [com.adobe.pdf, public.image]
+            NSRequiredContext: {}
         NSHumanReadableCopyright: AGPL-3.0-only
         NSPrincipalClass: NSApplication
         NSAppTransportSecurity:

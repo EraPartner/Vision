@@ -73,15 +73,23 @@ extension AccountsModel {
     }
 
     private func saveEdit(_ draft: AccountFormDraft, id: AccountID) async {
+        guard await write(draft.patch, to: id) else { return }
+        notices.recordEdit(.undoEditAccount, from: draft.savedPatch, to: draft.patch) { [weak self] patch in
+            await self?.write(patch, to: id) ?? false
+        }
+        if form?.mode == .edit(id: id) { closeForm() }
+    }
+
+    private func write(_ patch: AccountPatch, to id: AccountID) async -> Bool {
         do {
-            try await service.updateAccount(id: id, patch: draft.patch)
+            try await service.updateAccount(id: id, patch: patch)
         } catch {
             post(.error, "accounts.updateFailedTitle", detail: errorText(error))
-            return
+            return false
         }
         post(.success, "accounts.updated")
         await refreshAfterWrite()
-        if form?.mode == .edit(id: id) { closeForm() }
+        return true
     }
 
     /// `setOpeningBalance` with the saved / warning / failed notice.

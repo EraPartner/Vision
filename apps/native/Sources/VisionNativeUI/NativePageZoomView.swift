@@ -6,6 +6,7 @@ import VisionNativeCore
 struct NativePageZoomView<Content: View>: View {
     private let factor: CGFloat
     private let content: Content
+    @Environment(\.visionToolbarHeight) private var toolbarHeight
     init(factor: Double, @ViewBuilder content: () -> Content) {
         self.factor = CGFloat(factor.isFinite ? min(PageZoom.maximumFactor, max(PageZoom.minimumFactor, factor)) : 1)
         self.content = content()
@@ -13,6 +14,7 @@ struct NativePageZoomView<Content: View>: View {
     var body: some View {
         GeometryReader { geometry in
             content
+                .environment(\.visionToolbarHeight, toolbarHeight / factor)
                 .frame(
                     width: max(1, geometry.size.width / factor), height: max(1, geometry.size.height / factor),
                     alignment: .topLeading

@@ -1,4 +1,6 @@
+import CoreTransferable
 public import SwiftUI
+import UniformTypeIdentifiers
 public import VisionNativeCore
 
 /// `/categories` (apps/frontend/src/pages/CategoriesPage.tsx) in SwiftUI: the category tree
@@ -9,6 +11,7 @@ public import VisionNativeCore
 public struct CategoriesView: View {
     private let model: CategoriesModel
     private let shell: NativeShellModel
+    @State private var selection = ListSelection<CategoryID>()
     @Environment(\.visionTheme) private var theme
 
     public init(model: CategoriesModel, shell: NativeShellModel) {
@@ -23,6 +26,14 @@ public struct CategoriesView: View {
     }
 
     public var body: some View {
+        ScrollViewReader { proxy in page { proxy.scrollTo($0) } }
+    }
+
+    private func copiedText(_ rows: [CategoryTreeRow]) -> String {
+        rows.map { CategoryTree.pathLabel($0.node) }.joined(separator: "\n")
+    }
+
+    private func page(reveal: @escaping (CategoryID) -> Void) -> some View {
         AdminPage {
             VisionPageHeader(
                 title: strings.t(.categoriesTitle), subtitle: model.nodes == nil ? "" : model.subtitle,
@@ -38,7 +49,7 @@ public struct CategoriesView: View {
                     .buttonStyle(.visionPrimary)
                 }
             }
-            content
+            content(reveal: reveal)
         }
         .task { await model.appear() }
         .onDisappear { model.disappear() }
@@ -79,7 +90,7 @@ public struct CategoriesView: View {
     }
 
     @ViewBuilder
-    private var content: some View {
+    private func content(reveal: @escaping (CategoryID) -> Void) -> some View {
         if model.isLoading {
             AdminCard {
                 VStack(alignment: .leading, spacing: 8) {
@@ -107,17 +118,70 @@ public struct CategoriesView: View {
                     let tree = model.tree
                     let expanded = model.expanded
                     let palette = shell.statistics?.model.categoryListPalette ?? [:]
-                    LazyVStack(alignment: .leading, spacing: 0) {
-                        ForEach(Array(rows.enumerated()), id: \.element.id) { index, row in
-                            if index > 0 { Divider().opacity(0.5) }
-                            CategoryTreeRowView(
-                                model: model, row: row, tree: tree, isExpanded: expanded.contains(row.id),
-                                strings: strings, rootHue: palette[row.node.id])
+                    SelectableRows(
+                        rows: rows, selection: selection, text: copiedText, open: { model.openEdit($0.node) },
+                        delete: { if !model.isDeleting, !$0.isBranch { model.requestDelete($0.node) } },
+                        sideways: { model.outlineStep(from: $0.id, opens: $1) }, reveal: reveal
+                    ) {
+                        LazyVStack(alignment: .leading, spacing: 0) {
+                            ForEach(Array(rows.enumerated()), id: \.element.id) { index, row in
+                                if index > 0 { Divider().opacity(0.5) }
+                                CategoryTreeRowView(
+                                    model: model, row: row, tree: tree, isExpanded: expanded.contains(row.id),
+                                    strings: strings, rootHue: palette[row.node.id]
+                                )
+                                .onTapGesture(count: 2) { model.openEdit(row.node) }
+                                .onTapGesture { selection.click(row.id, in: rows.map(\.id)) }
+                                .modifier(RowSelectionFill(id: row.id, selection: selection))
+                                .modifier(CategoryRowMove(node: row.node, model: model))
+                            }
                         }
                     }
+                    .overlay { ListFocusRing(selection: selection) }
                 }
             }
         }
+    }
+}
+
+/// Drags a category onto another one to put it there, as folders move in a Mac outline. Dragged out
+/// of the window it is the category's name.
+private struct CategoryRowMove: ViewModifier {
+    let node: OpenAPI.CategoryNode
+    let model: CategoriesModel
+    @State private var isTarget = false
+    @Environment(\.visionTheme) private var theme
+
+    func body(content: Content) -> some View {
+        content
+            .overlay {
+                if isTarget {
+                    RoundedRectangle(cornerRadius: DesignTokens.Radius.sm, style: .continuous)
+                        .strokeBorder(theme.primary, lineWidth: 2)
+                        .padding(2)
+                        .allowsHitTesting(false)
+                        .accessibilityHidden(true)
+                }
+            }
+            .draggable(CategoryDrag(id: node.id, name: CategoryTree.pathLabel(node)))
+            .dropDestination(for: CategoryDrag.self) { drops, _ in
+                guard let drop = drops.first, model.canMove(drop.id, under: node.id) else { return false }
+                // lint:allow fire-and-forget-task a write that started runs to its end
+                Task { await model.move(drop.id, under: node.id) }
+                return true
+            } isTargeted: {
+                isTarget = $0
+            }
+    }
+}
+
+nonisolated private struct CategoryDrag: Codable, Transferable, Sendable {
+    let id: CategoryID
+    let name: String
+
+    static var transferRepresentation: some TransferRepresentation {
+        CodableRepresentation(contentType: UTType(exportedAs: "com.vaultvoyager.vision.category"))
+        ProxyRepresentation(exporting: \.name)
     }
 }
 
@@ -178,7 +242,7 @@ struct CategoryTreeRowView: View {
             }
             .buttonStyle(.plain)
             .pointerStyle(.link)
-            .visionTooltip(label)
+            .help(label)
             .accessibilityAddTraits(.isLink)
             if !node.isActive {
                 VisionBadge(text: strings.t(.categoriesPageStatusInactive), tone: .muted, small: true)
@@ -203,6 +267,8 @@ struct CategoryTreeRowView: View {
         .padding(.trailing, 12)
         .padding(.vertical, 6)
         .frame(minHeight: 44)
+        .contentShape(Rectangle())
+        .contextMenu { rowActions }
         .accessibilityElement(children: .contain)
     }
 
@@ -211,44 +277,50 @@ struct CategoryTreeRowView: View {
         return row.level == 0 ? theme.foreground : theme.secondaryLabel
     }
 
+    /// The row's actions, in its ••• menu and on a right click.
+    @ViewBuilder
+    private var rowActions: some View {
+        Button {
+            model.openEdit(node)
+        } label: {
+            Label(strings.t(.commonEdit), systemImage: "pencil")
+        }
+        Button {
+            model.openMerge(node)
+        } label: {
+            Label(strings.t(.categoriesPageMergeTitle), systemImage: "arrow.triangle.merge")
+        }
+        .disabled(!tree.canMerge(node))
+        Button {
+            Task { await model.toggleStatus(node) }
+        } label: {
+            Label(
+                strings.t(node.isActive ? "categoriesPage.markInactive" : "categoriesPage.markActive"),
+                systemImage: node.isActive ? "eye.slash" : "eye")
+        }
+        .disabled(model.isTogglingStatus)
+        Divider()
+        Button(role: .destructive) {
+            model.requestDelete(node)
+        } label: {
+            Label {
+                Text(strings.t(.commonDelete))
+                if row.isBranch {
+                    // The web helper line: `type-footnote text-label-secondary`.
+                    Text(strings.t(.categoriesPageDeleteChildrenFirst))
+                        .font(.visionFootnote).foregroundStyle(theme.secondaryLabel)
+                }
+            } icon: {
+                Image(systemName: "trash")
+            }
+        }
+        .disabled(model.isDeleting || row.isBranch)
+    }
+
     /// The ••• menu: Edit, Merge category, Mark inactive / active, then Delete.
     private var rowMenu: some View {
-        VisionMenu {
-            Button {
-                model.openEdit(node)
-            } label: {
-                Label(strings.t(.commonEdit), systemImage: "pencil")
-            }
-            Button {
-                model.openMerge(node)
-            } label: {
-                Label(strings.t(.categoriesPageMergeTitle), systemImage: "arrow.triangle.merge")
-            }
-            .disabled(!tree.canMerge(node))
-            Button {
-                Task { await model.toggleStatus(node) }
-            } label: {
-                Label(
-                    strings.t(node.isActive ? "categoriesPage.markInactive" : "categoriesPage.markActive"),
-                    systemImage: node.isActive ? "eye.slash" : "eye")
-            }
-            .disabled(model.isTogglingStatus)
-            Divider()
-            Button(role: .destructive) {
-                model.requestDelete(node)
-            } label: {
-                Label {
-                    Text(strings.t(.commonDelete))
-                    if row.isBranch {
-                        // The web helper line: `type-footnote text-label-secondary`.
-                        Text(strings.t(.categoriesPageDeleteChildrenFirst))
-                            .font(.visionFootnote).foregroundStyle(theme.secondaryLabel)
-                    }
-                } icon: {
-                    Image(systemName: "trash")
-                }
-            }
-            .disabled(model.isDeleting || row.isBranch)
+        Menu {
+            rowActions
         } label: {
             Image(systemName: "ellipsis")
         }
@@ -256,7 +328,7 @@ struct CategoryTreeRowView: View {
         .buttonStyle(.vision(.ghost, size: .iconSm))
         .menuIndicator(.hidden)
         .fixedSize()
-        .visionTooltip(strings.t(.categoriesPageRowMenu, ["name": label]))
+        .help(strings.t(.categoriesPageRowMenu, ["name": label]))
         .accessibilityLabel(strings.t(.categoriesPageRowMenu, ["name": label]))
     }
 }

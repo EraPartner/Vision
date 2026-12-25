@@ -161,10 +161,8 @@ private struct ServiceCallLogPanel: View {
                     Text("No calls yet").foregroundStyle(theme.secondaryLabel)
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
                 } else {
-                    List(events) { event in
-                        ServiceCallRow(event: event, isSelected: model.selectedID == event.id)
-                            .contentShape(Rectangle())
-                            .onTapGesture { model.selectedID = event.id }
+                    List(events, selection: $model.selectedID) { event in
+                        ServiceCallRow(event: event)
                             .listRowInsets(EdgeInsets(top: 0, leading: 8, bottom: 0, trailing: 8))
                     }
                     .listStyle(.plain)
@@ -183,7 +181,6 @@ private struct ServiceCallLogPanel: View {
 /// One call: its service, operation, and the in-flight ellipsis or outcome and duration.
 private struct ServiceCallRow: View {
     let event: ServiceCallEvent
-    let isSelected: Bool
     @Environment(\.visionTheme) private var theme
 
     var body: some View {
@@ -206,7 +203,6 @@ private struct ServiceCallRow: View {
             }
         }
         .frame(height: 30)
-        .background(isSelected ? theme.primary.opacity(0.08) : Color.clear)
     }
 
     private var outcomeColor: Color {

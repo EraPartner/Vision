@@ -16,7 +16,7 @@ struct NativeSettingsGeneralView: View {
                     title: strings.t(.settingsGeneralCurrency),
                     description: strings.t(.settingsGeneralCurrencyHint),
                     value: string("defaultCurrency", fallback: "EUR"),
-                    options: currencies.map { .init(value: $0, label: $0) })
+                    options: currencyChoices.map { .init(value: $0, label: $0) })
                 Divider()
                 NativeSettingsSelectRow(
                     title: strings.t(.settingsGeneralNumberFormat), value: string("numberFormat", fallback: "eu"),
@@ -84,6 +84,11 @@ struct NativeSettingsGeneralView: View {
             Text(VisionFormat.percent(Decimal.literal("12.34"), digits: 2, locale: locale))
             Text(VisionFormat.appDate(year: 2024, month: 12, day: 31, format: date))
         }.monospacedDigit()
+    }
+    /// The list, and the Mac's own currency when it is another one.
+    private var currencyChoices: [String] {
+        let current = model.appString("defaultCurrency", fallback: "EUR")
+        return currencies.contains(current) ? currencies : [current] + currencies
     }
     private var decimalOptions: [NativeSettingsOption] {
         let locale =

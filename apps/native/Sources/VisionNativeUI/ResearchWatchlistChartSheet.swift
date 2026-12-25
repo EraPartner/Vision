@@ -84,7 +84,7 @@ struct ResearchWatchlistChartSheet: View {
                 Button(ResearchWatchlistUI.money(item.targetPrice, currency: item.currency, shell: shell)) {
                     model.beginTargetEdit(numberFormat: shell.settings.numberFormat)
                 }.buttonStyle(.visionLink).font(.title2.weight(.semibold)).monospacedDigit()
-                    .visionTooltip(editLabel(item)).accessibilityLabel(
+                    .help(editLabel(item)).accessibilityLabel(
                         editLabel(item) + ", "
                             + ResearchWatchlistUI.money(item.targetPrice, currency: item.currency, shell: shell)
                     )
@@ -241,6 +241,24 @@ private struct ResearchWatchlistPriceChart: View {
                     ChartAccessibility.series(
                         strings, kind: .area, categoryCount: points.count,
                         seriesLabels: [strings.t(.watchlistChartPriceLabel)])
+                }
+                .chartAudioGraph {
+                    ChartAudioGraph(
+                        title: item.name,
+                        categories: plot.closeMarks.map {
+                            VisionFormat.appDate($0.time, format: shell.settings.dateFormat, timeZone: .current)
+                        },
+                        series: [
+                            ChartAudioGraph.Series(
+                                name: shell.strings.t(.watchlistChartPriceLabel),
+                                points: plot.closeMarks.enumerated().map { position, mark in
+                                    ChartAudioGraph.Point(
+                                        position: position, value: mark.close,
+                                        text: points[mark.offset].close.map {
+                                            ResearchWatchlistUI.money($0, currency: item.currency, shell: shell)
+                                        } ?? "")
+                                })
+                        ])
                 }
                 .onKeyPress(phases: .down) { press in
                     // A range claims Escape ahead of the dialog, so the next Escape closes it.

@@ -2,24 +2,21 @@ import AppKit
 import SwiftUI
 import VisionNativeCore
 
-/// What a presenter draws: the three Radix surfaces of components/ui.
+/// What a presenter draws. Alerts are the system's (VisionAlert.swift).
 enum VisionModalKind {
     /// `Dialog` (dialog.tsx): centred glass panel, `modal-overlay`.
     case dialog
-    /// `AlertDialog` (alert-dialog.tsx): centred glass panel, `modal-overlay-strong`, no scrim dismissal.
-    case alert
     /// `Sheet side="right"` (sheet.tsx): edge drawer, `modal-overlay`.
     case sideSheet
 }
 
 /// Presents a panel over the view it modifies, in the same window: a scrim, the glass panel, the
-/// enter and exit motion, key handling and accessibility. The shared engine of `visionDialog`,
-/// `visionAlert`, `visionConfirmationDialog` and `visionSideSheet`.
+/// enter and exit motion, key handling and accessibility. The shared engine of `visionDialog` and
+/// `visionSideSheet`.
 ///
 /// - Scrim: `--background` at `Overlay.scrim` (`.modal-overlay`, index.css). With Full effects on
-///   (`visionFullEffects`) or the enhanced tier it is `Overlay.scrimFrosted` (`Overlay.scrimFrostedStrong`
-///   for alerts) and the presenting view is blurred by `Overlay.blur` (`:root.fx-full .modal-overlay`
-///   and the enhanced-tier rule, index.css). SwiftUI has no backdrop filter with a chosen radius,
+///   (`visionFullEffects`) or the enhanced tier it is `Overlay.scrimFrosted` and the presenting view
+///   is blurred by `Overlay.blur` (`:root.fx-full .modal-overlay` and the enhanced-tier rule, index.css). SwiftUI has no backdrop filter with a chosen radius,
 ///   so the blur is on the content under the scrim, not on the scrim.
 /// - Enter: scale `Overlay.enterScale` and `Overlay.enterOffsetY` to rest on `Spring.smooth`
 ///   (`animate-dialog-in`). Exit: `Overlay.exitScale`/`exitOffsetY` over `Duration.dismiss` on
@@ -33,8 +30,8 @@ enum VisionModalKind {
 ///   `--card` at `Glass.reducedTransparencyOpacity`.
 /// - Keys and focus: the presenting view is disabled and hidden from VoiceOver while the panel is
 ///   up, so focus cannot leave it. Escape closes (unless dismissal is disabled) after any
-///   handler inside the panel has had its turn. A click on the scrim closes dialogs and sheets,
-///   unless dismissal is disabled; never an alert.
+///   handler inside the panel has had its turn. A click on the scrim closes too, unless dismissal
+///   is disabled.
 /// - Accessibility: the panel is a modal container with the title as its label, and the title is
 ///   announced when it appears.
 struct VisionModalPresenter<Panel: View>: ViewModifier {
@@ -80,13 +77,13 @@ struct VisionModalPresenter<Panel: View>: ViewModifier {
     @Environment(\.visionFullEffects) private var fullEffects
     @Environment(\.visionVisualEffects) private var visualEffects
     @Environment(\.visionTheme) private var theme
+    @Environment(\.visionToolbarHeight) private var toolbarHeight
 
     /// `:root.fx-full .modal-overlay` or the enhanced tier's frosted rule.
     private var frosted: Bool { !reduceTransparency && !theme.isPrintReport && (fullEffects || visualEffects == .enhanced) }
 
     private var scrimOpacity: Double {
-        guard frosted else { return DesignTokens.Overlay.scrim }
-        return kind == .alert ? DesignTokens.Overlay.scrimFrostedStrong : DesignTokens.Overlay.scrimFrosted
+        frosted ? DesignTokens.Overlay.scrimFrosted : DesignTokens.Overlay.scrim
     }
 
     private var enterAnimation: Animation? {
@@ -162,7 +159,7 @@ struct VisionModalPresenter<Panel: View>: ViewModifier {
         Color(token: theme.palette.background, opacity: scrimOpacity)
             .opacity(shown ? 1 : 0)
             .contentShape(Rectangle())
-            .onTapGesture { if kind != .alert { requestDismiss() } }
+            .onTapGesture { requestDismiss() }
             .accessibilityHidden(true)
     }
 
@@ -170,19 +167,23 @@ struct VisionModalPresenter<Panel: View>: ViewModifier {
     private func placed(in size: CGSize) -> some View {
         switch kind {
         case .sideSheet:
-            VisionSideSheet(available: size, metrics: metrics) { panelContent }
+            VisionSideSheet(available: size, metrics: metrics, topInset: toolbarHeight) { panelContent }
                 .modifier(modalTraits)
                 .offset(x: shown ? 0 : (metrics.sideEdge == .leading ? -size.width : size.width))
-        case .dialog, .alert:
+        case .dialog:
             let genie = leaving && !reduceMotion ? GenieOrigin.anchor(genieOrigin, in: panelFrame) : nil
-            VisionGlassDialog(metrics: metrics, available: size) { panelContent }
-                .modifier(modalTraits)
-                .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { panelFrame = $0 }
-                .opacity(shown ? 1 : 0)
-                .scaleEffect(
-                    shown ? 1 : (leaving ? (genie == nil ? exitScale : GenieOrigin.scale) : enterScale),
-                    anchor: genie ?? .center)
-                .offset(y: shown ? 0 : (leaving ? (genie == nil ? exitOffset : 0) : enterOffset))
+            VisionBelowToolbarLayout(toolbarHeight: toolbarHeight) {
+                VisionGlassDialog(
+                    metrics: metrics, available: CGSize(width: size.width, height: max(0, size.height - toolbarHeight))
+                ) { panelContent }
+                    .modifier(modalTraits)
+                    .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { panelFrame = $0 }
+                    .opacity(shown ? 1 : 0)
+                    .scaleEffect(
+                        shown ? 1 : (leaving ? (genie == nil ? exitScale : GenieOrigin.scale) : enterScale),
+                        anchor: genie ?? .center)
+                    .offset(y: shown ? 0 : (leaving ? (genie == nil ? exitOffset : 0) : enterOffset))
+            }
         }
     }
 
@@ -386,5 +387,34 @@ struct VisionItemModal<Item: Identifiable, Panel: View>: ViewModifier {
     nonisolated static func anchor(_ origin: CGPoint?, in frame: CGRect) -> UnitPoint? {
         guard let origin, frame.width > 0, frame.height > 0 else { return nil }
         return UnitPoint(x: (origin.x - frame.minX) / frame.width, y: (origin.y - frame.minY) / frame.height)
+    }
+}
+
+extension EnvironmentValues {
+    /// The window toolbar's height over this view, in the view's own points: 0 without a toolbar.
+    /// The toolbar takes the clicks there, so panels keep their buttons below it.
+    @Entry var visionToolbarHeight: CGFloat = 0
+}
+
+/// Centres one panel in the window, and moves it down when it would reach under the toolbar.
+struct VisionBelowToolbarLayout: Layout {
+    let toolbarHeight: CGFloat
+    static let gap: CGFloat = 8
+
+    static func top(container: CGFloat, panel: CGFloat, toolbarHeight: CGFloat) -> CGFloat {
+        max(toolbarHeight > 0 ? toolbarHeight + gap : 0, (container - panel) / 2)
+    }
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        proposal.replacingUnspecifiedDimensions()
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        guard let panel = subviews.first else { return }
+        let proposed = ProposedViewSize(width: bounds.width, height: bounds.height)
+        let size = panel.sizeThatFits(proposed)
+        let top = Self.top(container: bounds.height, panel: size.height, toolbarHeight: toolbarHeight)
+        panel.place(
+            at: CGPoint(x: bounds.midX, y: bounds.minY + top), anchor: .top, proposal: proposed)
     }
 }

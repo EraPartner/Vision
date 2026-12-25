@@ -1,48 +1,55 @@
 import SwiftUI
 import VisionNativeCore
 
-struct PortfolioHoldingActionsMenu: View {
+/// What can be done with a holding: the items of its ••• menu and of a right click.
+struct PortfolioHoldingActions: View {
     let holding: PortfolioHolding
     let model: PortfolioModel
     let editing: PortfolioEditingModel
     let shell: NativeShellModel
     var page = PortfolioHoldingsPage.stocks
     private var strings: any Localizing { shell.strings }
-    var body: some View {
-        VisionMenu {
-            Button(strings.t(.invDetailTrigger), systemImage: "info.circle") {
-                Task { await model.openDetail(id: holding.id) }
-            }
-            if holding.isActive, let investment = model.investment(id: holding.id) {
-                Button(strings.t(.formAddTransactionTitle), systemImage: "plus") {
-                    Task {
-                        guard await model.loadHistory(investmentId: investment.id),
-                            model.historyInvestmentId == investment.id
-                        else { return }
-                        editing.bindTransactions(model.transactions)
-                        editing.beginAddTransaction(investment: investment, bookingCurrency: holding.currency)
-                    }
-                }
-                Button(strings.t(.portfolioClassifyMenu), systemImage: "tag") {
-                    Task { await editing.classification.open(investmentIds: [holding.id]) }
-                }
-                Divider()
-                Button(strings.t(.portfolioArchiveInvestment), systemImage: "archivebox") {
-                    editing.confirmArchive(investment: investment)
-                }
-                Button(strings.t(deleteKey), systemImage: "trash", role: .destructive) {
-                    editing.confirmDeleteInvestment(
-                        investment: investment, titleKey: deleteKey, descriptionKey: deleteKey + "Desc")
-                }
-            }
-        } label: {
-            Image(systemName: "ellipsis")
-        }
-        .buttonStyle(.vision(.ghost, size: .iconSm)).menuStyle(.button).menuIndicator(.hidden).fixedSize()
-        .accessibilityLabel(strings.t(.portfolioRowMenu, ["name": holding.name]))
-        .visionTooltip(strings.t(.portfolioRowMenu, ["name": holding.name]))
-    }
     private var deleteKey: String { page.deleteKey }
+
+    var body: some View {
+        Button(strings.t(.invDetailTrigger), systemImage: "info.circle") {
+            Task { await model.openDetail(id: holding.id) }
+        }
+        if holding.isActive, let investment = model.investment(id: holding.id) {
+            Button(strings.t(.formAddTransactionTitle), systemImage: "plus") {
+                Task {
+                    guard await model.loadHistory(investmentId: investment.id),
+                        model.historyInvestmentId == investment.id
+                    else { return }
+                    editing.bindTransactions(model.transactions)
+                    editing.beginAddTransaction(investment: investment, bookingCurrency: holding.currency)
+                }
+            }
+            Button(strings.t(.portfolioClassifyMenu), systemImage: "tag") {
+                Task { await editing.classification.open(investmentIds: [holding.id]) }
+            }
+            Divider()
+            Button(strings.t(.portfolioArchiveInvestment), systemImage: "archivebox") {
+                editing.confirmArchive(investment: investment)
+            }
+            Button(strings.t(deleteKey), systemImage: "trash", role: .destructive) {
+                editing.confirmDeleteInvestment(
+                    investment: investment, titleKey: deleteKey, descriptionKey: deleteKey + "Desc")
+            }
+        }
+    }
+}
+
+struct PortfolioHoldingActionsMenu: View {
+    let actions: PortfolioHoldingActions
+
+    var body: some View {
+        let label = actions.shell.strings.t(.portfolioRowMenu, ["name": actions.holding.name])
+        Menu { actions } label: { Image(systemName: "ellipsis") }
+            .buttonStyle(.vision(.ghost, size: .iconSm)).menuStyle(.button).menuIndicator(.hidden).fixedSize()
+            .accessibilityLabel(label)
+            .help(label)
+    }
 }
 
 struct PortfolioAssetCard: View {
@@ -73,11 +80,12 @@ struct PortfolioAssetCard: View {
         MoneyTone(VisionFormat.displayValue(amount, fractionDigits: shell.settings.showDecimalPlaces))
             .color(theme, neutral: theme.foreground)
     }
-    private var actionsMenu: some View {
-        PortfolioHoldingActionsMenu(
+    private var actions: PortfolioHoldingActions {
+        PortfolioHoldingActions(
             holding: holding, model: model, editing: editing, shell: shell,
             page: isProperty ? .realEstate : .savings)
     }
+    private var actionsMenu: some View { PortfolioHoldingActionsMenu(actions: actions) }
     /// The web property `CardHeader`: a 40 pt icon tile, the serif title and the location.
     private var propertyHeader: some View {
         HStack(alignment: .top, spacing: 12) {
@@ -305,6 +313,7 @@ struct PortfolioAssetCard: View {
             RoundedRectangle(cornerRadius: DesignTokens.Radius.card).stroke(
                 isProperty ? Color.clear : isMatured ? theme.accent.opacity(0.6)
                     : maturingSoon ? theme.primary.opacity(0.6) : .clear))
+        .contextMenu { actions }
     }
 }
 

@@ -95,7 +95,7 @@ final class ShellRecorder {
         researchChartBuilder: ResearchChartBuilderModel? = nil, researchDossiers: ResearchDossiersModel? = nil,
         aiChat: AIChatScreens? = nil, nativeSettings: NativeSettingsModel? = nil,
         commandPalette: NativeCommandPaletteModel? = nil, reports: NativeReportModel? = nil,
-        nativeNavigation: NativeNavigationHistory? = nil,
+        initialLink: DestinationURL.Link = NativeNavigationHistory.home,
         loadSettings: (@Sendable () async throws -> NativeAppSettings)? = nil
     ) -> NativeShellModel {
         NativeShellModel(
@@ -121,7 +121,7 @@ final class ShellRecorder {
             nativeSettings: nativeSettings,
             commandPalette: commandPalette,
             reports: reports,
-            nativeNavigation: nativeNavigation,
+            initialLink: initialLink,
             hiddenSections: hidden,
             loadSettings: loadSettings ?? { settings },
             saveHiddenSections: { recorder.saved.append($0) },
@@ -140,8 +140,7 @@ final class ShellRecorder {
     }
 
     @Test func startupAndFailureCannotRevealOrPrintCachedNativePage() async throws {
-        let history = NativeNavigationHistory(initial: try #require(DestinationURL.decode("/planned")))
-        let model = makeModel(recorder: ShellRecorder(), nativeNavigation: history)
+        let model = makeModel(recorder: ShellRecorder(), initialLink: "/planned")
         #expect(model.detail == .loading && model.printDisposition == .unavailable)
         model.reloadSettings()
         await model.settingsSettled()
@@ -160,14 +159,14 @@ final class ShellRecorder {
     }
 
     @Test func missingOwnersAndUnknownRoutesShowTheNativeFallbacks() async throws {
-        let model = makeModel(recorder: ShellRecorder(), nativeNavigation: NativeNavigationHistory())
+        let model = makeModel(recorder: ShellRecorder())
         model.reloadSettings()
         await model.settingsSettled()
         model.setNativeDocumentState(.ready)
-        // The fixture deliberately has no Home, Tax, Settings, or report owner.
+        // The fixture deliberately has no Home, Tax or report owner.
         #expect(model.detail == .unavailable)
         // The Planned page has no report, so only a report page's `export=pdf` asks for the owner.
-        for route in ["/tax", "/planned?settings=general", "/portfolio?export=pdf", "/tax?export=pdf"] {
+        for route in ["/tax", "/portfolio?export=pdf", "/tax?export=pdf"] {
             model.navigate(to: route)
             #expect(model.detail == .unavailable && model.printDisposition == .unavailable)
         }
@@ -178,9 +177,8 @@ final class ShellRecorder {
 
     @Test func initialSettingsFailureIsNativeAndRetryCanRecover() async throws {
         let script = ShellInitialSettingsFailure()
-        let history = NativeNavigationHistory(initial: try #require(DestinationURL.decode("/planned")))
         let model = makeModel(
-            recorder: ShellRecorder(), nativeNavigation: history, loadSettings: { try await script.read() })
+            recorder: ShellRecorder(), initialLink: "/planned", loadSettings: { try await script.read() })
         model.setNativeDocumentState(.ready)
         model.reloadSettings()
         await model.settingsSettled()
@@ -192,7 +190,7 @@ final class ShellRecorder {
         #expect(model.detail == .native(.plannedPayments) && !model.canRetryInitialSettings)
     }
 
-    @Test func nativeOverlayPriorityPreservesSettingsRouteAndPaletteCopyAcknowledgement() async throws {
+    @Test func overlayPriorityLeavesTheRouteAloneAndCopiesAreAcknowledged() async throws {
         let recorder = ShellRecorder()
         let client = APIClient(baseURL: { nil })
         let model = makeModel(
@@ -200,15 +198,17 @@ final class ShellRecorder {
         let route: DestinationURL.Link = "/planned?settings=general&unrelated=keep"
         model.show(route)
         await model.settingsSettled()
-        #expect(model.detail == .native(.plannedPayments) && model.nativeOverlayKind == .settings)
+        #expect(model.detail == .native(.plannedPayments) && model.nativeOverlayKind == nil)
+        #expect(model.isPresentingNativeSettings)
         model.openShortcuts()
         #expect(model.nativeOverlayKind == .shortcuts)
         model.openPalette()
-        #expect(model.nativeOverlayKind == .palette && model.link == "/planned?settings=general&unrelated=keep")
+        #expect(model.nativeOverlayKind == .palette && model.link == "/planned?unrelated=keep")
         await model.closeNativeOverlay()
         #expect(model.nativeOverlayKind == .shortcuts)
         await model.closeNativeOverlay()
-        #expect(model.nativeOverlayKind == .settings && model.link == "/planned?settings=general&unrelated=keep")
+        #expect(model.nativeOverlayKind == nil && model.isPresentingNativeSettings)
+        #expect(model.link == "/planned?unrelated=keep")
         recorder.acceptsClipboard = false
         model.activatePaletteAction(.copy("123.45"))
         #expect(model.notices.entries.isEmpty && recorder.clipboard.isEmpty)
@@ -288,7 +288,7 @@ final class ShellRecorder {
         #expect(model.settingsRevision == revision + 1)
     }
 
-    @Test func nativeSettingsSectionChangesPreserveTheRouteAndCloseThroughHistory() async throws {
+    @Test func settingsSectionChangesLeaveTheRouteAlone() async throws {
         let preferences = NativeSettingsModel(client: APIClient(baseURL: { nil }))
         let model = makeModel(recorder: ShellRecorder(), nativeSettings: preferences)
         let route: DestinationURL.Link = "/planned?settings=general&unrelated=keep"
@@ -296,10 +296,9 @@ final class ShellRecorder {
         await model.settingsSettled()
         #expect(model.isPresentingNativeSettings && model.detail == .native(.plannedPayments))
         model.selectSettingsSection("backup")
-        #expect(model.link == "/planned?settings=backup&unrelated=keep")
-        let location = model.link
+        #expect(model.settingsSection == "backup" && model.link == "/planned?unrelated=keep")
         model.selectSettingsSection("unknown")
-        #expect(model.link == location)
+        #expect(model.settingsSection == "backup")
         model.closeSettings()
         #expect(!model.isPresentingNativeSettings && model.detail == .native(.plannedPayments))
         #expect(model.link == "/planned?unrelated=keep")
@@ -420,7 +419,7 @@ final class ShellRecorder {
 
     @Test func coveredAIKeepsBothWorkflowDraftsAndActualExitRetiresPageState() async throws {
         let screens = AIChatScreens(client: APIClient(baseURL: { nil }))
-        let model = makeModel(recorder: ShellRecorder(), aiChat: screens)
+        let model = makeModel(recorder: ShellRecorder(), aiChat: screens, commandPalette: makePalette())
         let route: DestinationURL.Link = "/ai-chat?mode=investigation&unrelated=keep"
         model.show(route)
         await model.settingsSettled()
@@ -428,7 +427,7 @@ final class ShellRecorder {
         let retainedStreams = screens.chat.streams
         screens.chat.draft = "Synthetic unsent chat"
         screens.investigation.question = "Synthetic investigation"
-        model.openSettings()
+        model.openShortcuts()
         #expect(model.isTemporarilyCovered(route.path))
         #expect(screens.chat.draft == "Synthetic unsent chat")
         #expect(screens.investigation.question == "Synthetic investigation")
@@ -440,7 +439,7 @@ final class ShellRecorder {
 
     @Test func coveredDossierRetainsItsEditorWithoutAddingARouteLeaveGuard() async throws {
         let dossiers = ResearchDossiersModel(client: APIClient(baseURL: { nil }))
-        let model = makeModel(recorder: ShellRecorder(), researchDossiers: dossiers)
+        let model = makeModel(recorder: ShellRecorder(), researchDossiers: dossiers, commandPalette: makePalette())
         let route: DestinationURL.Link = "/research/dossiers"
         model.show(route)
         await model.settingsSettled()
@@ -449,7 +448,7 @@ final class ShellRecorder {
         dossiers.draft?.title = "Synthetic draft"
         #expect(dossiers.hasUnsavedChanges)
         #expect(!model.hasGuardedUnsavedChanges)
-        model.openSettings()
+        model.openShortcuts()
         #expect(model.isTemporarilyCovered(route.path))
         #expect(dossiers.draft?.title == "Synthetic draft")
         model.show("/ai-chat")
@@ -459,13 +458,13 @@ final class ShellRecorder {
 
     @Test func coveredForecastRetainsInputsAndActualRouteExitResetsTheVisit() async throws {
         let screens = ResearchForecastScreens(client: APIClient(baseURL: { nil }))
-        let model = makeModel(recorder: ShellRecorder(), researchForecast: screens)
+        let model = makeModel(recorder: ShellRecorder(), researchForecast: screens, commandPalette: makePalette())
         let route: DestinationURL.Link = "/research/forecast"
         model.show(route)
         await model.settingsSettled()
         await screens.didAppear()
         screens.model.contributionText = "250"
-        model.openSettings()
+        model.openShortcuts()
         #expect(model.isTemporarilyCovered(route.path))
         #expect(screens.model.contributionText == "250")
         model.show("/research/charts")
@@ -476,7 +475,7 @@ final class ShellRecorder {
     @Test func chartLibrarySurvivesExitAndSharedQueryReplacementKeepsOtherParameters() async throws {
         let charts = ResearchChartBuilderModel(
             client: APIClient(baseURL: { nil }), store: ResearchChartLayoutMemoryStore())
-        let model = makeModel(recorder: ShellRecorder(), researchChartBuilder: charts)
+        let model = makeModel(recorder: ShellRecorder(), researchChartBuilder: charts, commandPalette: makePalette())
         let route: DestinationURL.Link = "/research/charts?chart=invalid&unrelated=keep"
         model.show(route)
         await model.settingsSettled()
@@ -487,7 +486,7 @@ final class ShellRecorder {
         charts.addSeries(symbol: "AAPL")
         await charts.flushStorage()
         let savedState = charts.state
-        model.openSettings()
+        model.openShortcuts()
         #expect(model.isTemporarilyCovered(route.path))
         #expect(charts.state == savedState)
         model.show("/research")
@@ -495,7 +494,7 @@ final class ShellRecorder {
         #expect(!charts.isSearchOpen)
     }
 
-    @Test func settingsAndPaletteCoveragePreserveAnalysisDraftUntilARealRouteExit() async throws {
+    @Test func overlayCoveragePreservesTheAnalysisDraftUntilARealRouteExit() async throws {
         let screens = AnalysisScreens(client: APIClient(baseURL: { nil }))
         let model = makeModel(recorder: ShellRecorder(), analysis: screens, commandPalette: makePalette())
         let route: DestinationURL.Link = "/analysis"
@@ -503,11 +502,11 @@ final class ShellRecorder {
         await model.settingsSettled()
         await screens.didAppear(route.destination)
         screens.workspace.name = "Synthetic unsaved query"
-        model.openSettings()
+        model.openShortcuts()
         #expect(model.isTemporarilyCovered("/analysis"))
         #expect(!model.isTemporarilyCovered("/research"))
         #expect(screens.workspace.name == "Synthetic unsaved query")
-        model.closeSettings()
+        model.closeShortcuts()
         #expect(!model.isTemporarilyCovered("/analysis"))
         #expect(model.handleKey("k", command: true))
         #expect(model.isTemporarilyCovered("/analysis"))
@@ -518,7 +517,7 @@ final class ShellRecorder {
 
     @Test func coveredLookupRetainsItsDirtyGuardAndLeavingRetiresTheVisit() async throws {
         let screens = ResearchScreens(client: APIClient(baseURL: { nil }))
-        let model = makeModel(recorder: ShellRecorder(), research: screens)
+        let model = makeModel(recorder: ShellRecorder(), research: screens, commandPalette: makePalette())
         let route: DestinationURL.Link = "/research/market"
         model.show(route)
         await model.settingsSettled()
@@ -528,11 +527,11 @@ final class ShellRecorder {
             NativeLeaveGuard(
                 id: route.path, hasUnsavedChanges: { screens.lookup.action.isDirty },
                 discard: { screens.lookup.action.discardDrafts() }))
-        model.openSettings()
+        model.openShortcuts()
         #expect(model.isTemporarilyCovered(route.path))
         #expect(model.hasGuardedUnsavedChanges)
         #expect(screens.lookup.action.investment.name == "Synthetic unsaved holding")
-        model.closeSettings()
+        model.closeShortcuts()
         // The guard holds the navigation until the user leaves.
         model.navigate(to: "/research/watchlist")
         #expect(model.leaveConfirmation?.path == "/research/watchlist" && model.link.path == route.path)

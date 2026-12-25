@@ -1,8 +1,8 @@
 import Foundation
 import VisionNativeCore
 
-/// `POST /api/reports/{financial|portfolio|tax}` (`routes/reports.ts`): the print-ready report
-/// document `{ filename, html, footerTemplate }` the app prints to PDF itself.
+/// `POST /api/reports/{financial|portfolio|tax}`: the report as a `NativeReportDocument`, which
+/// the app draws as a PDF itself.
 enum ReportsArea {
     static func register(_ backend: inout InProcessBackend, database: BackendDatabase) {
         backend.serve(NativeReportPDFOperation.self) { request in
@@ -14,10 +14,14 @@ enum ReportsArea {
             let body = try parseBody(try RequestBody.parseWire(request.body))
             return try await ReportSlots.shared.run {
                 try await database.run { session in
-                    HandlerResult(data: try generate(session, kind: kind, body: body).envelopeValue)
+                    HandlerResult(data: try json(generate(session, kind: kind, body: body)))
                 }
             }
         }
+    }
+
+    private static func json(_ document: NativeReportDocument) throws -> JSONValue {
+        try JSONDecoder().decode(JSONValue.self, from: JSONEncoder().encode(document))
     }
 
     // MARK: - The body schema (`reportBodySchema`)
@@ -184,7 +188,7 @@ enum ReportsArea {
 
     // MARK: - Generation (`generateReportInner`)
 
-    static func generate(_ session: BackendSession, kind: ReportKind, body: WireObject) throws -> WireValue {
+    static func generate(_ session: BackendSession, kind: ReportKind, body: WireObject) throws -> NativeReportDocument {
         let currency = body["currency"]?.stringValue ?? "EUR"
         let period = body["period"]
         let sections = (body["sections"]).items.map(\.s)
@@ -197,9 +201,9 @@ enum ReportsArea {
         let pricesAsOf = kind == .financial ? nil : ReportData.pricesAsOf(session)
 
         let selected = ReportDocument.selectedSections(kind, sections)
-        let bodyHtml: String
+        let chapters: [NativeReportChapter]
         if selected.isEmpty {
-            bodyHtml = ReportDocument.body(kind, sections: sections, data: nil, context: context)
+            chapters = ReportDocument.chapters(kind, sections: sections, data: nil, context: context)
         } else {
             let data: WireValue
             switch kind {
@@ -212,18 +216,13 @@ enum ReportsArea {
             case .tax:
                 data = try ReportData.tax(session, currency: currency, period: period, body: body)
             }
-            bodyHtml = ReportDocument.body(kind, sections: sections, data: data, context: context)
+            chapters = ReportDocument.chapters(kind, sections: sections, data: data, context: context)
         }
-        let document = ReportDocument.assemble(
+        return ReportDocument.assemble(
             ReportDocument.Request(
                 kind: kind, context: context, theme: body["theme"], generatedAtMs: nowMs, pricesAsOf: pricesAsOf,
                 excludedCategoryCount: excludedCategoryIds.count, excludedRecipientCount: excludedRecipientIds.count),
-            body: bodyHtml)
-        return .object(
-            WireObject([
-                ("filename", .string(document.filename)), ("html", .string(document.html)),
-                ("footerTemplate", .string(document.footerTemplate)),
-            ]))
+            chapters: chapters)
     }
 }
 

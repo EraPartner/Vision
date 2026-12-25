@@ -9,6 +9,7 @@ struct AnalysisReusableView: View {
     @State private var filesOpen = false
     @State private var proposalOpen = false
     @State private var nameMissing = false
+    @State private var proposalFocused = false
     @Environment(\.visionTheme) private var theme
     private var strings: any Localizing { shell.strings }
 
@@ -131,8 +132,11 @@ struct AnalysisReusableView: View {
     private var proposal: some View {
         VStack(alignment: .leading, spacing: 10) {
             Text(strings.t(.analysisAiEditProposalPlaceholder)).font(.visionFootnote).foregroundStyle(theme.secondaryLabel)
-            TextEditor(text: text(\.proposalJson)).font(.visionCaption.monospaced()).visionTextEditor(minHeight: 150)
-                .accessibilityLabel(strings.t(.analysisAiEditProposalPlaceholder))
+            CodeTextEditor(
+                text: text(\.proposalJson), label: strings.t(.analysisAiEditProposalPlaceholder),
+                fontSize: CGFloat(DesignTokens.Typography.caption.size), isFocused: $proposalFocused
+            )
+            .frame(height: 150).visionTextEditor(isFocused: proposalFocused, minHeight: 150)
             ViewThatFits(in: .horizontal) {
                 HStack { proposalButtons }
                 VStack(alignment: .leading) { proposalButtons }
@@ -210,13 +214,7 @@ struct AnalysisSavedLibraryView: View {
                             }.frame(maxWidth: .infinity, alignment: .leading).contentShape(Rectangle())
                         }.buttonStyle(.plain).accessibilityLabel(saved.name)
                         Menu {
-                            Button(strings.t(.analysisRefresh), systemImage: "play") {
-                                Task { await model.runSaved(id: saved.id) }
-                            }
-                            Divider()
-                            Button(strings.t(.analysisDelete), systemImage: "trash", role: .destructive) {
-                                deletion = saved
-                            }
+                            rowActions(saved)
                         } label: {
                             Image(systemName: "ellipsis")
                         }
@@ -228,6 +226,8 @@ struct AnalysisSavedLibraryView: View {
                             model.selectedSaved?.id == saved.id ? theme.primary.opacity(0.07) : Color.clear,
                             in: RoundedRectangle(cornerRadius: DesignTokens.Radius.md)
                         )
+                        .contentShape(Rectangle())
+                        .contextMenu { rowActions(saved).disabled(model.savedAction || model.isSaving) }
                         .accessibilityElement(children: .contain)
                     if saved.id != model.saved.last?.id { Divider() }
                 }
@@ -244,6 +244,18 @@ struct AnalysisSavedLibraryView: View {
             }
         }
     }
+    /// The row's actions, in its ••• menu and on a right click.
+    @ViewBuilder
+    private func rowActions(_ saved: AnalysisSaved) -> some View {
+        Button(strings.t(.analysisRefresh), systemImage: "play") {
+            Task { await model.runSaved(id: saved.id) }
+        }
+        Divider()
+        Button(strings.t(.analysisDelete), systemImage: "trash", role: .destructive) {
+            deletion = saved
+        }
+    }
+
     /// The saved analysis `refreshStatus` wire value through its locale key, or as-is.
     private func refreshStatusLabel(_ status: String) -> String {
         let key = "analysis.refreshStatus." + status

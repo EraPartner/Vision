@@ -11,6 +11,7 @@ struct ResearchCompareChartView: View {
     @FocusState private var focused: Bool
     @State private var plotCache = ComparePlotCache()
     @Environment(\.visionTheme) private var theme
+    @Environment(\.accessibilityDifferentiateWithoutColor) private var withoutColor
     var body: some View {
         // Converted once per result: a hover re-renders this body for every row it crosses.
         let plot = plotCache.plot(for: data)
@@ -21,6 +22,7 @@ struct ResearchCompareChartView: View {
         return VStack(alignment: .leading, spacing: 12) {
             Chart {
                 ForEach(plot.lines, id: \.symbol) { line in
+                    let strokes = dash(line.symbol)
                     ForEach(line.marks, id: \.offset) { mark in
                         LineMark(
                             x: .value(dateTitle, mark.time),
@@ -28,7 +30,7 @@ struct ResearchCompareChartView: View {
                             series: .value(symbolTitle, line.symbol)
                         )
                         .foregroundStyle(by: .value(symbolTitle, line.symbol))
-                        .lineStyle(StrokeStyle(lineWidth: 2)).interpolationMethod(.monotone)
+                        .lineStyle(StrokeStyle(lineWidth: 2, dash: strokes)).interpolationMethod(.monotone)
                     }
                 }
                 RuleMark(y: .value("100", 100.0)).lineStyle(StrokeStyle(lineWidth: 1, dash: [5, 4])).foregroundStyle(
@@ -131,7 +133,27 @@ struct ResearchCompareChartView: View {
                 ChartAccessibility.series(
                     strings, kind: .line, categoryCount: data.rows.count, seriesLabels: data.symbols)
             }
+            .chartAudioGraph {
+                ChartAudioGraph(
+                    title: rebasedTitle, categories: data.rows.indices.map(rowTitle),
+                    series: data.symbols.map { symbol in
+                        ChartAudioGraph.Series(
+                            name: symbol,
+                            points: data.rows.enumerated().compactMap { position, row in
+                                row.values[symbol].map {
+                                    ChartAudioGraph.Point(
+                                        position: position, value: NSDecimalNumber(decimal: $0).doubleValue,
+                                        text: ResearchCompareStyle.fixed(
+                                            $0, locale: shell.settings.numberFormat.locale))
+                                }
+                            })
+                    })
+            }
         }
+        .chartImageActions(title: shell.strings.t(.researchCompareRebased))
+    }
+    private func dash(_ symbol: String) -> [CGFloat] {
+        withoutColor ? ChartPattern.line(data.symbols.firstIndex(of: symbol) ?? 0).dash : []
     }
     private func rowTitle(_ index: Int) -> String {
         guard data.rows.indices.contains(index) else { return "" }

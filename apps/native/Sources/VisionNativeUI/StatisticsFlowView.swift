@@ -26,7 +26,7 @@ struct StatisticsFlowView: View {
         _hoveredLink = State(initialValue: initialLink)
         self.onHoverChange = onHoverChange
     }
-    var body: some View { diagram }
+    var body: some View { diagram.chartImageActions(title: strings.t(.statsPageSankeyTitle)) }
 
     private var diagram: some View {
         GeometryReader { geometry in

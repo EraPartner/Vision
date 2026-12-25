@@ -92,6 +92,8 @@ public final class PlannedPaymentFormModel: Identifiable {
     public private(set) var focusToken = 0
 
     private let initialSnapshot: Snapshot
+    /// Edit mode: the patch that writes the payment as it was when the sheet opened.
+    @ObservationIgnored public private(set) var savedPatch: PlannedPaymentPatch?
 
     public init(id: Int, initial: PlannedPayment?, settings: NativeAppSettings, today: PlannedDay, calendar: Calendar) {
         let wire = initial?.wire
@@ -143,6 +145,7 @@ public final class PlannedPaymentFormModel: Identifiable {
         tags = start.tags
         notes = start.notes
         url = start.url
+        if initial != nil, firstInvalidField == nil { savedPatch = submit()?.patch }
     }
 
     private static func magnitude(_ value: Decimal) -> Decimal { value < 0 ? -value : value }

@@ -263,12 +263,14 @@ struct AnalysisResultCharts: View {
                 selectedSeries = nil
                 if let selected { AccessibilityNotification.Announcement(readout(points[selected])).post() }
                 return .handled
-            }.accessibilityLabel(strings.t("analysis.ext.chart.\(kind.rawValue)"))
+            }.accessibilityLabel(kindTitle)
                 .accessibilityValue(
                     selected.flatMap { points.indices.contains($0) ? readout(points[$0], series: selectedSeries) : nil }
                         ?? "")
         }.frame(height: 330)
+            .chartImageActions(title: kindTitle)
     }
+    private var kindTitle: String { strings.t("analysis.ext.chart.\(kind.rawValue)") }
     private func clearSelection() {
         selected = nil
         selectedSeries = nil

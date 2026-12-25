@@ -309,7 +309,7 @@ struct ResearchDossiersTests {
         await model.exportAll()
         #expect(model.error != nil && model.notice == nil)
     }
-    @Test func leavingDuringReadsCannotReopenTheEditorOrStartHiddenReconnectReads() async throws {
+    @Test func leavingDuringReadsCannotReopenTheEditor() async throws {
         let transport = DossiersTransport()
         let model = dossierModel(transport)
         await model.load()
@@ -320,11 +320,6 @@ struct ResearchDossiersTests {
         await transport.release()
         await old.value
         #expect(model.selectedId == nil && model.draft == nil && !model.detailLoading)
-        let count = await transport.requests.count
-        model.isOnline = false
-        model.isOnline = true
-        for _ in 0..<20 { await Task.yield() }
-        #expect(await transport.requests.count == count)
     }
     private func dossierModel(_ transport: DossiersTransport) -> ResearchDossiersModel {
         .init(client: .init(baseURL: { URL(string: "http://127.0.0.1:3002") }, transport: transport))

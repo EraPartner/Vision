@@ -171,7 +171,6 @@ Vision/
 │   ├── Tools/             # Developer tools: lint, data copy and compare
 │   └── AppleAI/           # Apple Foundation Models helper
 ├── db/migrations/         # SQLite migrations
-├── i18n/source/           # Menu labels, copied into the app
 ├── packaging/release/     # README shipped with a release
 ├── scripts/               # Repository checks for CI and the Git hooks
 ├── docs/                  # Obsidian knowledge base (ADRs, features, guides, reference)

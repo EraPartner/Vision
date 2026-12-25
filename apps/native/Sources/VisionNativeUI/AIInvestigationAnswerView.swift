@@ -68,7 +68,7 @@ struct AIInvestigationAnswerView: View {
             let evidence = answer.evidence.last { $0.id == id }
             Button(evidence?.label ?? id) { selectedEvidenceID = id }
                 .buttonStyle(.visionLink).font(.visionCaption).multilineTextAlignment(.leading)
-                .visionTooltip(evidence?.excerpt ?? "")
+                .help(evidence?.excerpt ?? "")
         }
     }
     private func annotation(_ key: String, lines: [String], warning: Bool) -> some View {

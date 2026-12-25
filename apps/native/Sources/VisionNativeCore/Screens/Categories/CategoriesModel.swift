@@ -315,16 +315,66 @@ public final class CategoriesModel {
             }
             post(.success, "categories.created")
         case .edit(let id):
-            do {
-                try await service.updateCategoryNode(id: id, body: body)
-            } catch {
-                post(.error, "categories.updateFailedTitle", detail: errorText(error))
-                return
-            }
-            post(.success, "categories.updated")
+            guard await edit(id, from: draft.editing, to: body) else { return }
         }
         if form?.mode == draft.mode { form = nil }
         await refreshAfterWrite()
+    }
+
+    /// Saves a changed category and offers Undo.
+    private func edit(_ id: CategoryID, from old: OpenAPI.CategoryNode?, to body: CategoryNodeBody) async -> Bool {
+        guard await write(body, to: id) else { return false }
+        notices.recordEdit(
+            .undoEditCategory, from: old.flatMap { CategoryNodeDraft(editing: $0).body }, to: body
+        ) { [weak self] body in
+            guard let self, await write(body, to: id) else { return false }
+            await refreshAfterWrite()
+            return true
+        }
+        return true
+    }
+
+    // MARK: The tree as an outline
+
+    /// Whether a category can be dropped on another one: any active one that is not its parent
+    /// already and not in its own subtree.
+    public func canMove(_ id: CategoryID, under parent: CategoryID) -> Bool {
+        guard let node = tree.node(id), node.parentId != parent else { return false }
+        return tree.parentOptions(editing: node).contains { $0.id == parent }
+    }
+
+    /// Puts a category dropped on another one under it, and opens that one to show it.
+    public func move(_ id: CategoryID, under parent: CategoryID) async {
+        guard canMove(id, under: parent), !isSavingForm, let node = tree.node(id) else { return }
+        var draft = CategoryNodeDraft(editing: node)
+        draft.parentId = parent
+        guard let body = draft.body else { return }
+        isSavingForm = true
+        defer { isSavingForm = false }
+        guard await edit(id, from: node, to: body) else { return }
+        if !expanded.contains(parent) { toggleExpanded(parent) }
+        await refreshAfterWrite()
+    }
+
+    /// The right arrow opens a branch, then goes to its first child; the left one closes it, then
+    /// goes to its parent. Nil when the chosen row stays.
+    public func outlineStep(from id: CategoryID, opens: Bool) -> CategoryID? {
+        let children = tree.children(of: id)
+        let isOpen = !children.isEmpty && expanded.contains(id)
+        if isOpen == opens { return opens ? children.first?.id : tree.node(id)?.parentId }
+        if !children.isEmpty { toggleExpanded(id) }
+        return nil
+    }
+
+    private func write(_ body: CategoryNodeBody, to id: CategoryID) async -> Bool {
+        do {
+            try await service.updateCategoryNode(id: id, body: body)
+        } catch {
+            post(.error, "categories.updateFailedTitle", detail: errorText(error))
+            return false
+        }
+        post(.success, "categories.updated")
+        return true
     }
 
     // MARK: Merge category
@@ -391,7 +441,11 @@ public final class CategoriesModel {
             .success, nextActive ? "categoriesPage.toast.active" : "categoriesPage.toast.inactive", ["name": node.name])
         self.notice = notice
         pendingUndo = (notice.id, node, !nextActive)
-        notices.offerAction(for: notice, titleKey: "common.undo", lifetime: 8, isUndo: true) { [weak self] in
+        notices.offerAction(
+            for: notice, titleKey: "common.undo", lifetime: 8, isUndo: true,
+            undoName: nextActive ? .undoMarkActive : .undoMarkInactive,
+            redo: { [weak self] in await self?.restoreStatus(id: node.id, active: nextActive) ?? false }
+        ) { [weak self] in
             await self?.restoreStatus(id: node.id, active: !nextActive)
         }
         await refreshAfterWrite()
@@ -405,16 +459,18 @@ public final class CategoriesModel {
         await restoreStatus(id: pending.node.id, active: pending.restore)
     }
 
-    private func restoreStatus(id: CategoryID, active: Bool) async {
+    @discardableResult
+    private func restoreStatus(id: CategoryID, active: Bool) async -> Bool {
         isTogglingStatus = true
         defer { isTogglingStatus = false }
         do {
             try await service.setCategoryActive(id: id, isActive: active)
         } catch {
             post(.error, "categoriesPage.toggleFailed")
-            return
+            return false
         }
         await refreshAfterWrite()
+        return true
     }
 
     public func attachNotices(_ center: NativeNoticeCenter) {

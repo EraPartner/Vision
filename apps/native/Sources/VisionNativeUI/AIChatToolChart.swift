@@ -10,6 +10,7 @@ struct AIChatToolChart: View {
     @State private var selected: Int?
     @FocusState private var focused: Bool
     @Environment(\.visionTheme) private var theme
+    @Environment(\.accessibilityDifferentiateWithoutColor) private var withoutColor
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     private var strings: any Localizing { shell.strings }
     private var colors: [Color] {
@@ -19,6 +20,13 @@ struct AIChatToolChart: View {
         ].map { Color(token: $0) }
     }
     private func color(_ index: Int) -> Color { colors[index % colors.count] }
+    private func pattern(_ index: Int) -> ChartPattern? {
+        guard withoutColor, presentation.yKeys.count > 1 else { return nil }
+        return presentation.renderAs == .bar ? .fill(index) : .line(index)
+    }
+    private func style(_ index: Int) -> AnyShapeStyle {
+        pattern(index)?.style(color(index), ink: theme.background) ?? AnyShapeStyle(color(index))
+    }
     private var noData: Bool { presentation.rows.isEmpty || presentation.yKeys.isEmpty }
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
@@ -31,13 +39,14 @@ struct AIChatToolChart: View {
                 if presentation.yKeys.count > 1 {
                     ChartLegendRow(
                         items: presentation.yKeys.enumerated().map { index, key in
-                            ChartLegendItem(id: String(index) + key, label: key, color: color(index))
+                            ChartLegendItem(id: String(index) + key, label: key, color: color(index), pattern: pattern(index))
                         }, centered: true)
                 }
             }
             // The readout floats over the chart (a tooltip, or the donut's hollow), so exploring a
             // result never changes the transcript's height.
         }.onChange(of: presentation) { _, _ in selected = nil }
+            .chartImageActions(title: strings.t(.aiChatToolResult), isEnabled: !noData)
     }
     /// One plotted value; `segment` counts the gaps before it, so a line breaks at each.
     private struct PlottedPoint {
@@ -117,6 +126,7 @@ struct AIChatToolChart: View {
                     strings, kind: presentation.renderAs == .bar ? .bar : .line,
                     categoryCount: presentation.rows.count, seriesLabels: presentation.yKeys)
             }
+            .chartAudioGraph { audioGraph }
     }
     @ChartContentBuilder private func cartesianMark(_ point: PlottedPoint, key: String, series: Int) -> some ChartContent {
         if presentation.renderAs == .bar {
@@ -127,7 +137,8 @@ struct AIChatToolChart: View {
     }
     private func barMark(index: Int, key: String, series: Int, value: Double) -> some ChartContent {
         BarMark(x: .value(presentation.xKey, Double(index)), y: .value(key, value))
-            .foregroundStyle(color(series)).position(by: .value("series", String(series)))
+            .foregroundStyle(style(series))
+            .position(by: .value("series", String(series)))
             .cornerRadius(4)
             .accessibilityLabel(axisLabel(index)).accessibilityValue(key + ": " + rawValue(index, key: key))
     }
@@ -137,7 +148,8 @@ struct AIChatToolChart: View {
             x: .value(presentation.xKey, Double(point.index)), y: .value(key, point.value),
             series: .value("series", segmentKey)
         )
-        .foregroundStyle(color(series)).lineStyle(StrokeStyle(lineWidth: 2)).interpolationMethod(.monotone)
+        .foregroundStyle(color(series)).lineStyle(StrokeStyle(lineWidth: 2, dash: pattern(series)?.dash ?? []))
+        .interpolationMethod(.monotone)
         .accessibilityLabel(axisLabel(point.index)).accessibilityValue(key + ": " + rawValue(point.index, key: key))
     }
     private var pie: some View {
@@ -206,6 +218,22 @@ struct AIChatToolChart: View {
             return ChartTooltipItem(
                 id: String(series) + key, label: key, value: rawValue(index, key: key), color: color(series))
         }
+    }
+    private var audioGraph: ChartAudioGraph {
+        ChartAudioGraph(
+            title: strings.t(.aiChatToolResult), categories: presentation.rows.indices.map(axisLabel),
+            series: presentation.yKeys.map { key in
+                ChartAudioGraph.Series(
+                    name: key,
+                    points: presentation.rows.indices.compactMap { index in
+                        AIChatToolPresentation.value(presentation.rows[index], key: key)?.decimalValue.map {
+                            ChartAudioGraph.Point(
+                                position: index, value: NSDecimalNumber(decimal: $0).doubleValue,
+                                text: rawValue(index, key: key))
+                        }
+                    })
+            },
+            isContinuous: presentation.renderAs != .bar)
     }
     private func axisLabel(_ index: Int) -> String {
         AIChatToolDisplay.axis(AIChatToolPresentation.value(presentation.rows[index], key: presentation.xKey))

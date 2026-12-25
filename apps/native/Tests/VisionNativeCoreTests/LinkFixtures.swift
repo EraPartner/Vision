@@ -80,7 +80,6 @@ extension AIChatModel {
 
 extension AIChatScreens {
     func load(route: DestinationURL.Link, force: Bool = false) async { await load(route.destination, force: force) }
-    func refresh(route: DestinationURL.Link) async { await refresh(route.destination) }
 }
 
 extension ResearchScreens {

@@ -1,33 +1,15 @@
 public import SwiftUI
 public import VisionNativeCore
 
-/// `DashboardSettingsDialog` (features/settings/DashboardSettingsDialog.tsx) as the content of an
-/// in-window glass dialog: `flex h-[82vh] w-full max-w-4xl p-0 gap-0`, a `md:w-64` rail on
-/// `bg-foreground/[0.025]`, a `h-12` pane header, and `px-6 py-6` body. The panel (glass, corners,
-/// scrim) comes from `VisionGlassDialog`; this view fills it.
+/// The content of the Settings window (ADR-294): the sections in a source list with a search field,
+/// and the section's rows beside it. The window's title is the section's name.
 public struct NativeSettingsWindow: View {
-    /// Geometry and alphas of DashboardSettingsDialog.tsx; none has a design token.
     nonisolated enum Layout {
-        /// `max-w-4xl`.
-        static let maxWidth: CGFloat = 896
-        /// `h-[82vh]`.
-        static let heightFraction = 0.82
-        /// `md:w-64` on the `aside`.
-        static let railWidth: CGFloat = 256
-        /// A `SettingsRow` item: 42 pt tall in the web rail.
-        static let railRowHeight: CGFloat = 42
-        /// `md:gap-0.5` between rail items.
-        static let railGap: CGFloat = 2
-        /// `md:pt-10` on the section list.
-        static let railTopInset: CGFloat = 40
-        /// `aria-selected:bg-primary/10`.
-        static let selectedAlpha = 0.10
-        /// `aria-selected:hover:bg-primary/15`.
-        static let selectedHoverAlpha = 0.15
-        /// `border-border/60` on the aside and the header.
-        static let borderAlpha = 0.6
-        /// `h-12` on the header.
-        static let headerHeight: CGFloat = 48
+        static let sidebarWidth: CGFloat = 216
+        static let paneWidth: CGFloat = 640
+        static let height: CGFloat = 640
+        static let minimumPaneWidth: CGFloat = 460
+        static let minimumHeight: CGFloat = 420
     }
 
     let model: NativeSettingsModel
@@ -40,9 +22,10 @@ public struct NativeSettingsWindow: View {
     let onClose: () -> Void
     let restartOnboarding: @MainActor () async -> Void
     let resetPreferences: @MainActor () async -> Void
-    @State private var selected: NativeSettingsWindowSection
-    @FocusState private var focused: NativeSettingsWindowSection?
+    @State private var query = ""
+    @FocusState private var isSearching: Bool
     @Environment(\.visionTheme) private var theme
+
     public init(
         model: NativeSettingsModel, shell: NativeShellModel,
         ai: NativeSettingsAIModel, backup: NativeSettingsBackupModel, about: NativeSettingsAboutModel,
@@ -60,83 +43,89 @@ public struct NativeSettingsWindow: View {
         self.onClose = onClose
         self.restartOnboarding = restartOnboarding
         self.resetPreferences = resetPreferences
-        _selected = State(initialValue: NativeSettingsWindowSection(rawValue: section) ?? .general)
     }
+
     private var strings: any Localizing { shell.strings }
+    private var selected: NativeSettingsWindowSection { NativeSettingsWindowSection(rawValue: section) ?? .general }
+
+    private var selection: Binding<NativeSettingsWindowSection?> {
+        Binding(get: { selected }, set: { if let next = $0 { onSelectSection(next.rawValue) } })
+    }
+
     public var body: some View {
-        HStack(spacing: 0) {
-            VStack(alignment: .leading, spacing: 0) {
-                VStack(spacing: Layout.railGap) {
-                    ForEach(NativeSettingsWindowSection.allCases, id: \.rawValue) { item in
-                        Button {
-                            select(item)
-                        } label: {
-                            NativeSettingsRailRow(
-                                title: strings.t(item.titleKey), symbol: item.symbol, isSelected: selected == item)
-                        }.buttonStyle(.plain)
-                            .accessibilityAddTraits(selected == item ? [.isSelected] : [])
-                            .focusable(selected == item)
-                            .focused($focused, equals: item)
-                            .onKeyPress { press in
-                                let move: NativeSettingsWindowSection.Movement
-                                switch press.key {
-                                case .upArrow, .leftArrow: move = .previous
-                                case .downArrow, .rightArrow: move = .next
-                                case .home: move = .first
-                                case .end: move = .last
-                                default: return .ignored
-                                }
-                                let next = item.moving(move)
-                                select(next)
-                                focused = next
-                                return .handled
+        NavigationSplitView(columnVisibility: .constant(.all)) {
+            sections
+                .navigationSplitViewColumnWidth(
+                    min: Layout.sidebarWidth, ideal: Layout.sidebarWidth, max: Layout.sidebarWidth * 1.5)
+                .toolbar(removing: .sidebarToggle)
+        } detail: {
+            detail.navigationTitle(strings.t(selected.titleKey))
+        }
+        .foregroundStyle(theme.foreground)
+        // Escape closed the dialog this window replaced.
+        .onExitCommand(perform: onClose)
+    }
+
+    private var sections: some View {
+        List(selection: selection) {
+            ForEach(NativeSettingsWindowSection.allCases) { item in
+                if let found = item.matches(query, strings: strings) {
+                    Label {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(strings.t(item.titleKey))
+                            if !found.isEmpty {
+                                Text(found.formatted(.list(type: .and, width: .narrow)))
+                                    .font(.caption).foregroundStyle(.secondary).lineLimit(2)
                             }
+                        }
+                    } icon: {
+                        Image(systemName: item.symbol)
                     }
-                }.padding(.horizontal, 12).padding(.top, Layout.railTopInset)
-                Spacer()
+                    .tag(item)
+                }
+            }
+        }
+        .listStyle(.sidebar)
+        .searchable(text: $query, placement: .sidebar, prompt: strings.t(.settingsSearch))
+        .searchFocused($isSearching)
+        .findTarget($isSearching)
+        .onSubmit(of: .search) {
+            if let first = NativeSettingsWindowSection.allCases.first(where: {
+                $0.matches(query, strings: strings) != nil
+            }) {
+                onSelectSection(first.rawValue)
+            }
+        }
+        .accessibilityLabel(strings.t(.settingsTitle))
+    }
+
+    private var detail: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 18) {
+                if model.isLoading && !model.isLoaded {
+                    ProgressView().accessibilityLabel(strings.t(.commonLoading))
+                }
+                if let error = model.loadError {
+                    Text(strings.t(error)).font(.visionCallout).foregroundStyle(theme.destructive)
+                        .task(id: error) { AccessibilityNotification.Announcement(strings.t(error)).post() }
+                }
+                pane
                 // Supporting text (`type-footnote`, secondary label), not a faint caption.
                 Text(strings.t(.settingsAutosaveHint))
                     .visionTextRole(DesignTokens.Typography.footnote, relativeTo: .footnote)
                     .foregroundStyle(theme.secondaryLabel)
                     .fixedSize(horizontal: false, vertical: true)
-                    .padding(18)
-            }.frame(width: Layout.railWidth).background(theme.foreground.opacity(0.025))
-                .accessibilityElement(children: .contain).accessibilityLabel(strings.t(.settingsTitle))
-            NativeSettingsHairline(vertical: true)
-            VStack(spacing: 0) {
-                HStack {
-                    Text(strings.t(selected.titleKey)).font(Font.visionTitle3)
-                        .lineLimit(1).accessibilityAddTraits(.isHeader)
-                    Spacer()
-                    // The web DialogContent close control, shared with every native dialog.
-                    VisionDialogCloseButton(label: strings.t(.commonClose), action: onClose)
-                        .keyboardShortcut(.cancelAction)
-                }.padding(.horizontal, DesignTokens.Overlay.dialogPadding)
-                    .frame(height: Layout.headerHeight)
-                NativeSettingsHairline(vertical: false)
-                ScrollView {
-                    VStack(alignment: .leading, spacing: 18) {
-                        if model.isLoading && !model.isLoaded {
-                            ProgressView().accessibilityLabel(strings.t(.commonLoading))
-                        }
-                        if let error = model.loadError {
-                            Text(strings.t(error)).font(.visionCallout).foregroundStyle(theme.destructive)
-                                .task(id: error) { AccessibilityNotification.Announcement(strings.t(error)).post() }
-                        }
-                        pane
-                    }.padding(DesignTokens.Overlay.dialogPadding).frame(maxWidth: .infinity, alignment: .leading)
-                }.accessibilityLabel(strings.t(selected.titleKey))
-            }.frame(maxWidth: .infinity)
-        // The glass dialog supplies the panel (`max-w-4xl`, `h-[82vh]`) and its material.
-        }.frame(maxWidth: .infinity, maxHeight: .infinity)
-            .foregroundStyle(theme.foreground)
-            .accessibilityElement(children: .contain).accessibilityLabel(strings.t(.settingsTitle))
-            .onChange(of: section) { _, next in selected = NativeSettingsWindowSection(rawValue: next) ?? .general }
+            }
+            .padding(DesignTokens.Overlay.dialogPadding).frame(maxWidth: .infinity, alignment: .leading)
+            // View Zoom (audit 9): the settings zoom with the pages.
+            .shellZoom(shell.pageZoom)
+        }
+        .background(theme.background)
+        .accessibilityLabel(strings.t(selected.titleKey))
+        // A new section starts at its top.
+        .id(selected)
     }
-    private func select(_ item: NativeSettingsWindowSection) {
-        selected = item
-        onSelectSection(item.rawValue)
-    }
+
     @ViewBuilder private var pane: some View {
         switch selected {
         case .general: NativeSettingsGeneralView(model: model, shell: shell).disabled(!model.isLoaded)

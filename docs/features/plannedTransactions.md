@@ -2,8 +2,8 @@
 title: Planned Transactions
 type: feature
 status: active
-date: 2026-12-23
-updated: 2026-12-23
+date: 2026-12-24
+updated: 2026-12-24
 tags: [feature, planned, recurring, bills, loans, phase-3, phase-12, calculations, immutability, error-handling, toast, atomic-patch, virtual-data-table, i18n-toasts, upcoming-payments-hook, occurrence-key-dismissal, june-2026, auto-link, planned-match, exchange-rates, fx]
 aliases: [planned-payments, scheduled-payments, recurring-payments, bills, subscriptions, loan-amortization]
 description: "Scheduled and recurring payment tracking - manage bills, subscriptions, and future expenses. June 2026: auto-link & auto-clear planned payments on match — ingested transactions are automatically linked to matching planned payments (same recipient cluster, same sign, ±5% amount, ±5 days); ambiguous matches surface as confirmable suggestions. PlannedPaymentsPage migrated from DataTable to VirtualDataTable; native alert() replaced with toast.error (new i18n keys plannedPage.toggleFailed/deleteFailed). V11: useUpcomingPlannedPayments shared hook (single fetch + shared dismissed-ID store); UpcomingPaymentsNotification renders its dashboard reminder without duplicating the planned-payments page, while native badge synchronization remains active throughout AppLayout. June 2026 (B1 fix): dismissals now keyed per occurrence (id:YYYY-MM-DD) so recurring reminders re-surface each cycle; past-dated keys pruned on load; legacy id-only entries silently dropped on next load. August 2026: Planned aggregates omit payments whose exchange rate is unavailable and visibly report the omission instead of blending currencies."
@@ -596,6 +596,8 @@ When a planned transaction is executed:
 
 - The page is titled "Planned". Header actions are a View menu (checkbox item "Include paused"), a ••• menu (`plannedPage.menu`) holding "Payment history", and the primary "Add payment" button.
 - `PlannedPaymentsTable` has no status column. Each row carries a worded "Mark as paid" button (disabled for paused rows; replaced by a "Paid" badge that links to `/transactions?transaction_id=…` once executed), a "Paused" badge when `is_active` is false, and a row ••• menu (`plannedPage.rowMenu`, "Actions for {name}") with Edit, Pause or Resume, and Delete.
+- Add to Calendar… in the Swift app's row menu, or a drag of the payment's name, hands the payment to the Mac's calendar app as an all-day event
+  (`PaymentCalendarFile`): it repeats and ends as the payment does and leaves out the amount ([[docs/adr/295-mac-app-second-pass|ADR-295]]).
 - Pause and Resume act immediately and confirm with an undo toast ("Payment paused" / "Payment resumed" with the payment name and an Undo action that flips the row back). Delete keeps its destructive confirm dialog because the backend has no restore endpoint for a deleted planned transaction.
 - "Mark as paid" opens `LinkTransactionDialog`, titled "Mark {name} as paid", whose description explains in one sentence that the chosen transaction is linked and the payment recorded on the transaction's date. The backend `POST /api/planned-transactions/:id/execute` still requires `executed_transaction_id`, so marking as paid always goes through the link dialog.
 - The empty state ("Nothing planned yet") offers one "Add payment" action; with the active-only filter hiding every row it offers "Include paused" instead. The old empty-state key no longer reads "New payment".

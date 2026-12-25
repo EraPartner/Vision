@@ -1,7 +1,7 @@
-public import Foundation
+import Foundation
 
-/// Localized shell strings from the same `i18n/source/<lang>.json` the Electron shell ships
-/// (as `packaging/electron/i18n`); the app bundle carries copies in `Resources/i18n/`.
+/// The texts of the menu bar, the launch screen and notifications, over the app's one string
+/// table (`CatalogStrings.shell`).
 public struct ShellStrings: Sendable, Equatable {
     public let language: NativeLanguage
     private let table: [String: String]
@@ -18,23 +18,12 @@ public struct ShellStrings: Sendable, Equatable {
         return preferredLanguages.first?.lowercased().hasPrefix("nl") == true ? .nl : .en
     }
 
-    /// Flat `{ key: string }` JSON; non-string values are ignored.
-    public static func parseTable(_ data: Data) -> [String: String]? {
-        guard let value = try? JSONValue.parse(data), case .object(let fields) = value else { return nil }
-        return fields.compactMapValues { $0.stringValue }
-    }
-
-    /// `loadI18nAsync`: the requested language, else English, else no strings (labels then
-    /// fall back to their keys or the given fallback, like `t()`).
-    public static func load(language: NativeLanguage, directory: String?) -> ShellStrings {
-        func table(_ name: String) -> [String: String]? {
-            guard let directory else { return nil }
-            let path = PathUtilities.join(directory, "\(name).json")
-            guard let data = FileManager.default.contents(atPath: path) else { return nil }
-            return parseTable(data)
-        }
-        if let localized = table(language.rawValue) { return ShellStrings(language: language, table: localized) }
-        return ShellStrings(language: language, table: table(NativeLanguage.en.rawValue) ?? [:])
+    /// The app's own `AppleLanguages` after the in-app choice: the user's list with `language`
+    /// moved to the front, keeping the region of an entry that already has it ("nl-BE").
+    public static func preferredLanguages(_ current: [String], first language: NativeLanguage) -> [String] {
+        let isChosen = { (tag: String) in tag.lowercased().split(separator: "-").first.map(String.init) == language.rawValue }
+        let chosen = current.first(where: isChosen) ?? language.rawValue
+        return [chosen] + current.filter { $0 != chosen }
     }
 
     /// `t(key, vars, fallback)`: the translation, else the fallback, else the key; `{name}`

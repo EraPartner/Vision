@@ -171,7 +171,7 @@ struct ResearchCompareFundamentalsView: View {
                                         .background(
                                             model.state.sort == metric.id ? theme.foreground.opacity(0.04) : .clear
                                         )
-                                        .visionTooltip(flag?.reason ?? "")
+                                        .help(flag?.reason ?? "")
                                 }
                             }
                         }
@@ -218,12 +218,21 @@ struct ResearchCompareFundamentalsView: View {
 struct ResearchCompareSymbolLabel: View {
     let symbol: String
     let index: Int
-    @Environment(\.visionTheme) private var theme
     var body: some View {
         HStack(spacing: 7) {
-            Circle().fill(ResearchCompareStyle.color(index, palette: theme.palette)).frame(width: 8, height: 8)
-                .accessibilityHidden(true)
+            ResearchCompareSwatch(index: index)
             Text(symbol).font(.visionCallout.monospaced()).fixedSize()
         }
+    }
+}
+/// The look of a symbol's line in the compare chart, beside its name.
+struct ResearchCompareSwatch: View {
+    let index: Int
+    @Environment(\.visionTheme) private var theme
+    @Environment(\.accessibilityDifferentiateWithoutColor) private var withoutColor
+    var body: some View {
+        ChartSeriesSwatch(
+            color: ResearchCompareStyle.color(index, palette: theme.palette),
+            pattern: withoutColor ? .line(index) : nil, diameter: 8)
     }
 }

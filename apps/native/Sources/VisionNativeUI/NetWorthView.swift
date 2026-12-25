@@ -95,7 +95,7 @@ public struct NetWorthView: View {
             if model.isRefreshingPrices { ProgressView().controlSize(.small) }
             Label(strings.t(.portfolioRefreshPrices), systemImage: "arrow.clockwise")
         }.buttonStyle(.visionOutline).disabled(!model.isOnline || model.isRefreshingPrices)
-            .visionTooltip(model.isOnline ? strings.t(.portfolioRefreshPrices) : strings.t(.portfolioRefreshPricesOffline))
+            .help(model.isOnline ? strings.t(.portfolioRefreshPrices) : strings.t(.portfolioRefreshPricesOffline))
     }
     @ViewBuilder private var stalePrices: some View {
         if model.stalePriceCount > 0 {
@@ -417,8 +417,8 @@ public struct NetWorthView: View {
                     title: strings.t(.networthDailyBreakdown), subtitle: "", columns: columns, rows: model.tableRows,
                     totalCount: model.tableSnapshots.count,
                     query: Binding(get: { model.tableQuery }, set: { model.tableQuery = $0 }),
-                    filterValues: model.tableFilterValues, strings: strings, serverTotal: model.tableTotal,
-                    isFetchingMore: model.isFetchingMore, hasMore: model.hasMore
+                    filterValues: model.tableFilterValues, strings: strings, savesWidthsAs: "netWorth",
+                    serverTotal: model.tableTotal, isFetchingMore: model.isFetchingMore, hasMore: model.hasMore
                 ) {
                     Text(strings.t(model.tableQuery.isNarrowed ? "table.noFilterResults" : "table.noData"))
                 }.rowAppeared { id in
@@ -426,6 +426,7 @@ public struct NetWorthView: View {
                 }
                 // `VirtualDataTable maxHeight={520}`: the rows scroll under the fixed header.
                 .bodyMaxHeight(520)
+                .selectableRows { row, key in row.rawValue(key) }
             }
             if let error = model.tableError {
                 Text(error).foregroundStyle(theme.destructive)

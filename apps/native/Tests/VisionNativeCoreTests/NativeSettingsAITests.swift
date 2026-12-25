@@ -52,65 +52,6 @@ struct NativeSettingsAITests {
         #expect(model.ollamaStatus?.ok == false)
         model.didDisappear()
     }
-    @Test(.timeLimit(hangGuard(minutes: 1)))
-    func newerSiblingReceiptsResolvePausedSharedQueriesWithoutAForcedReread() async throws {
-        let service = SettingsAIFixtureService()
-        let date = Date(timeIntervalSince1970: 100)
-        let model = NativeSettingsAIModel(service: service, now: { date })
-        model.isOnline = false
-        model.isForeground = false
-        await model.load()
-        model.seedSharedStatus(try settingsAIStatusFixture(), fetchedAt: date)
-        model.seedSharedModels([], fetchedAt: date)
-        let providers = AsyncStream<Void>.makeStream()
-        defer {
-            model.didDisappear()
-            providers.continuation.finish()
-        }
-        withObservationTracking { _ = model.providerStatuses } onChange: { providers.continuation.yield(()) }
-        model.isOnline = true
-        model.isForeground = true
-        var providerUpdates = providers.stream.makeAsyncIterator()
-        _ = await providerUpdates.next()
-        let reads = await service.counts()
-        #expect(reads.status == 0 && reads.models == 0)
-        #expect(reads.providers == 1)
-        #expect(model.providerStatuses != nil)
-    }
-    @Test(.timeLimit(hangGuard(minutes: 1)))
-    func reconnectAndFocusCannotReplayALaneAlreadyResumedByTheReconnect() async throws {
-        let service = SettingsAIFixtureService()
-        let clock = SettingsAIClock(Date(timeIntervalSince1970: 100))
-        let model = NativeSettingsAIModel(service: service, now: { clock.value() })
-        model.isOnline = false
-        await model.load()
-        model.seedSharedStatus(try settingsAIStatusFixture(), fetchedAt: clock.value())
-        model.seedSharedModels([], fetchedAt: clock.value())
-        var starts = await service.pausePrivateStatusReads().makeAsyncIterator()
-        let reconnectCompleted = AsyncStream<Void>.makeStream()
-        defer {
-            model.didDisappear()
-            reconnectCompleted.continuation.finish()
-            Task { await service.releasePrivateStatusReads() }
-        }
-        model.didReceiveStatus = { _ in reconnectCompleted.continuation.yield(()) }
-        model.isOnline = true
-        let first = try #require(await starts.next())
-        #expect(first == .providers)
-        model.isForeground = false
-        model.isForeground = true
-
-        // Only Ollama status expires. Its receipt follows the reconnect's entire paused-read loop,
-        // so the final counts include any replay of the already resumed providers lane.
-        clock.advance(16)
-        await service.releasePrivateStatusRead(first)
-        var completed = reconnectCompleted.stream.makeAsyncIterator()
-        _ = await completed.next()
-        let reads = await service.counts()
-        #expect(reads.providers == 1)
-        #expect(reads.status == 1 && reads.models == 0)
-        #expect(model.providerStatuses != nil)
-    }
     @Test func saveClearsImmediatelyOnFailureWithoutLeakingTheErrorAndDoesNotClearEnv() async throws {
         let service = SettingsAIFixtureService()
         await service.setSaveFailure(true)
@@ -133,28 +74,6 @@ struct NativeSettingsAITests {
         await model.clearProviderKey("env")
         #expect(await service.clearCount() == 0)
         model.didDisappear()
-    }
-    @Test func offlineSubmittedMutationWaitsForFocusedReconnectAfterPaneUnmount() async throws {
-        let service = SettingsAIFixtureService()
-        let model = NativeSettingsAIModel(service: service)
-        await model.load()
-        model.isOnline = false
-        model.isForeground = false
-        model.setKeyInput("settings", "synthetic")
-        let write = Task { await model.saveProviderKey("settings") }
-        let deadline = ContinuousClock.now.advanced(by: .seconds(10))
-        while !model.isSavingKey && ContinuousClock.now < deadline { await Task.yield() }
-        #expect(model.isSavingKey && model.keyInput("settings").isEmpty)
-        #expect(await service.savedInput() == nil)
-        model.didDisappear()
-        model.isOnline = true
-        await Task.yield()
-        #expect(await service.savedInput() == nil)
-        model.isForeground = true
-        await service.waitForWrite()
-        await service.releaseWrite()
-        await write.value
-        #expect(await service.savedInput() == "synthetic")
     }
     @Test func modelsStartAfterHealthyStatusWithoutWaitingForOtherStatusQueries() async throws {
         let service = SettingsAIFixtureService()
@@ -191,19 +110,13 @@ struct NativeSettingsAITests {
         #expect(model.statusPollInterval == nil)
         model.didDisappear()
     }
-    @Test func providerRetryKeepsSourceDelayAndWaitsForFocusToContinueBackgroundFailure() async throws {
+    @Test func providerRetryKeepsSourceDelayAlsoInTheBackground() async throws {
         let service = SettingsAIFixtureService()
         await service.setProviderFailures(1)
         let delays = SleepRecorder()
         let model = NativeSettingsAIModel(service: service, sleep: { await delays.record($0) })
         model.isForeground = false
         await model.load()
-        #expect(await service.counts().providers == 1)
-        #expect(model.providerStatuses == nil)
-        #expect(await delays.delays == [.seconds(1)])
-        model.isForeground = true
-        let deadline = ContinuousClock.now.advanced(by: .seconds(10))
-        while model.providerStatuses == nil && ContinuousClock.now < deadline { await Task.yield() }
         #expect(model.providerStatuses?.total == 2)
         #expect(await service.counts().providers == 2)
         #expect(await delays.delays == [.seconds(1)])

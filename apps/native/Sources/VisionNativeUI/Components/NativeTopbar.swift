@@ -2,13 +2,13 @@ import AppKit
 import SwiftUI
 import VisionNativeCore
 
-/// AppLayout's topbar over native screens, drawn in the transparent titlebar strip: the
-/// page header's title once the screen has scrolled past 96 pt, and the bar veil
-/// once it has scrolled past 8 pt. The web's search button is `md:hidden` (phones only); the
-/// sidebar and its icon rail keep the search entry. It never takes clicks outside its buttons,
-/// so the strip still drags the window.
+/// What the page draws under the window's transparent toolbar: the page header's title once the
+/// screen has scrolled past 96 pt, and the bar veil once it has scrolled past 8 pt. The buttons over
+/// it are the toolbar's own (`WindowToolbarItem`).
 struct NativeTopbar: View {
     let model: NativeShellModel
+    /// The window toolbar's height; the title sits on its centre line.
+    var toolbarHeight: CGFloat = 0
     let height: CGFloat
     /// `scrolled` (`scrollY > 8`): the veil and its hairline show.
     let veiled: Bool
@@ -49,13 +49,16 @@ struct NativeTopbar: View {
     static let titleThreshold: CGFloat = 96
     /// AppLayout's `setScrolled(window.scrollY > 8)`.
     static let veilThreshold: CGFloat = 8
+    /// Back and Forward with the space around them; the title starts after them.
+    static let navigationWidth: CGFloat = 96
     /// Room for the traffic lights when the sidebar no longer holds them: the icon rail
-    /// under them already takes its own width of it.
-    /// The traffic lights end about 74 pt in (`trafficLightPosition` x 20); the trigger keeps a
-    /// 12 pt gap after them.
-    /// The rail grows with View Zoom, so the room left beside it shrinks.
+    /// under them already takes its own width of it, more of it with View Zoom.
     private var trafficLightsWidth: CGFloat {
-        max(0, 86 - NativeSidebarRail.width * ShellZoomLayout.clamped(model.pageZoom))
+        max(0, 80 - NativeSidebarRail.width * ShellZoomLayout.clamped(model.pageZoom))
+    }
+    private var titleLeading: CGFloat {
+        guard toolbarHeight > 0 else { return model.isSidebarVisible ? 16 : trafficLightsWidth }
+        return Self.navigationWidth + (model.isSidebarVisible ? 0 : trafficLightsWidth)
     }
     /// The inline title zooms with the page (audit 9) as far as the fixed-height bar holds it.
     static let maximumTitleZoom = 2.5
@@ -79,12 +82,12 @@ struct NativeTopbar: View {
             }
             Spacer(minLength: 0)
         }
-        // `px-4`.
-        .padding(.leading, model.isSidebarVisible ? 16 : trafficLightsWidth)
+        .padding(.leading, titleLeading)
         .padding(.trailing, 16)
-        .frame(height: height)
+        .frame(height: toolbarHeight > 0 ? min(toolbarHeight, height) : height)
+        .frame(height: height, alignment: .top)
         .frame(maxWidth: .infinity)
-        // The strip drags the window like a titlebar; buttons above it take their own clicks.
+        // Drags the window where the toolbar does not take the press itself.
         .background { WindowDragArea() }
         .background {
             // `.app-topbar::before` (index.css): a `--background` gradient (0.82 → 0.68 light,

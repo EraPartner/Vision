@@ -1,20 +1,28 @@
 import Testing
+import VisionNativeCore
 
 @testable import VisionNativeUI
 
 struct NativeSettingsWindowNavigationTests {
-    @Test func sectionKeysRetainSourceRoutesAndOrder() {
-        #expect(
-            NativeSettingsWindowSection.allCases.map(\.rawValue) == [
-                "general", "appearance", "statistics", "behavior", "ai", "privacy", "backup", "about",
-            ])
+    private let strings = CatalogStrings(language: .en)
+
+    @Test func theSectionsAreTheOnesLinksName() {
+        #expect(NativeSettingsWindowSection.allCases.map(\.rawValue) == DestinationURL.settingsSections)
         #expect(NativeSettingsWindowSection(rawValue: "insights") == nil)
-        #expect(NativeSettingsWindowSection(rawValue: "statistics")?.titleKey == "settings.section.statistics")
+        #expect(NativeSettingsWindowSection(rawValue: "statistics")?.titleKey == .settingsSectionStatistics)
     }
-    @Test func railNavigationWrapsAndSupportsBothEndpoints() {
-        #expect(NativeSettingsWindowSection.general.moving(.previous) == .about)
-        #expect(NativeSettingsWindowSection.about.moving(.next) == .general)
-        #expect(NativeSettingsWindowSection.behavior.moving(.first) == .general)
-        #expect(NativeSettingsWindowSection.ai.moving(.last) == .about)
+
+    @Test func aSearchFindsSectionsByNameAndByTheirSettings() {
+        #expect(NativeSettingsWindowSection.general.matches("", strings: strings) == [])
+        #expect(NativeSettingsWindowSection.general.matches("  ", strings: strings) == [])
+        #expect(NativeSettingsWindowSection.general.matches("gen", strings: strings) == [])
+        #expect(NativeSettingsWindowSection.general.matches("langu", strings: strings) == ["Language"])
+        #expect(NativeSettingsWindowSection.backup.matches("folder", strings: strings) == ["Backup folder"])
+        #expect(NativeSettingsWindowSection.backup.matches("language", strings: strings) == nil)
+    }
+
+    @Test func everySettingBelongsToOneSection() {
+        let keys = NativeSettingsWindowSection.allCases.flatMap(\.settingKeys)
+        #expect(Set(keys).count == keys.count)
     }
 }

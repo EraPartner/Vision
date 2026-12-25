@@ -8,6 +8,7 @@ struct PortfolioClassifySheet: View {
     let editing: PortfolioEditingModel
     let portfolio: PortfolioModel
     let shell: NativeShellModel
+    @FocusState private var searchFocused: Bool
     @Environment(\.visionTheme) private var theme
     private var strings: any Localizing { shell.strings }
     private var locale: Locale { LanguageLocale.locale(strings.language) }
@@ -39,11 +40,12 @@ struct PortfolioClassifySheet: View {
                     }
                 }
                 .buttonStyle(.visionPrimary)
+                .keyboardShortcut(.defaultAction)
                 .disabled(model.changes.count == 0 || model.isSaving)
             }
         }
         .padding(24)
-        .frame(width: 896)
+        .frame(idealWidth: 896, maxWidth: 896)
         .frame(maxHeight: 760)
     }
 
@@ -65,6 +67,7 @@ struct PortfolioClassifySheet: View {
             HStack(spacing: 8) {
                 Image(systemName: "magnifyingglass").foregroundStyle(theme.tertiaryLabel).accessibilityHidden(true)
                 TextField(strings.t(.portfolioClassifySearch), text: $model.search).textFieldStyle(.vision)
+                    .focused($searchFocused).findTarget($searchFocused)
                     .accessibilityLabel(strings.t(.portfolioClassifySearch))
             }
             if !model.selected.isEmpty {

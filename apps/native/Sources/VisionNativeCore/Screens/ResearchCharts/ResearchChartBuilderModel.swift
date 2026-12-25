@@ -492,6 +492,7 @@ public enum ResearchChartConfirmation: String, Sendable { case new, share }
         if let notice {
             noticeCenter?.publish(
                 notice, source: noticeSource, lifetime: 8, actionTitleKey: "common.undo", isUndo: true,
+                undoName: .undoDeleteLayout,
                 action: { [weak self] in _ = await self?.restoreDeletedLibrary(previous, visit: visit) },
                 clear: { [weak self] in self?.clearNotice(notice.id) })
         }

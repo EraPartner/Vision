@@ -1,26 +1,29 @@
+import AppKit
 import SwiftUI
+import UniformTypeIdentifiers
 import VisionNativeCore
 
+/// The rows of an analysis result in a macOS table: columns are resized, moved and hidden from the
+/// header, rows are selected with the mouse or the arrow keys, ⌘C copies them for a spreadsheet,
+/// and a double click or Return shows the records behind a row.
 struct AnalysisResultTable: View {
     let result: AnalysisResult
     var datasets: [AnalysisDataset] = []
     let shell: NativeShellModel
-    /// Nil where the result cannot be re-sorted (SQL results, source-row drill-downs): the
-    /// headers are then plain text instead of sort buttons that do nothing.
+    /// Nil where the result cannot be re-sorted (SQL results, source-row drill-downs): a click on a
+    /// header then does nothing.
     var onSort: ((String) -> Void)? = nil
     /// The result's current order, for the header arrow.
     var sort: AnalysisOrder? = nil
     var onDrill: ((AnalysisRow) -> Void)? = nil
     @State private var mode = AnalysisValueDisplayMode.exact
-    @State private var page = 0
+    @State private var selection: Set<Int> = []
+    @State private var layout = TableColumnCustomization<AnalysisTableLine>()
+    @State private var widths = AnalysisColumnWidths()
     @Environment(\.visionTheme) private var theme
     private var columns: [AnalysisColumn] {
         result.effectiveColumns
     }
-    private var pageSize: Int { max(1, shell.settings.defaultPageSize) }
-    private var pages: Int { max(1, (result.rows.count + pageSize - 1) / pageSize) }
-    private var current: Int { min(page, pages - 1) }
-    private var loaded: ArraySlice<AnalysisRow> { result.rows.dropFirst(current * pageSize).prefix(pageSize) }
     private var strings: any Localizing { shell.strings }
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
@@ -32,88 +35,128 @@ struct AnalysisResultTable: View {
                 .visionAccessibilityLabel(strings.t(.analysisDisplayValues)).fixedSize()
                 Text(strings.t(.analysisDisplayPrecisionHelp)).font(.visionCaption).foregroundStyle(theme.secondaryLabel)
             }
-            ScrollView(.horizontal) {
-                Grid(alignment: .leading, horizontalSpacing: 18, verticalSpacing: 0) {
-                    GridRow {
-                        ForEach(columns) { column in
-                            header(column)
-                        }
-                    }
-                    ForEach(Array(loaded.enumerated()), id: \.offset) { _, row in
-                        GridRow {
-                            ForEach(columns) { column in
-                                Text(verbatim: display(row[column.id], column: column))
-                                    .font(mode == .raw ? .visionCallout.monospaced() : .visionCallout)
-                                    .monospacedDigit().lineLimit(1).truncationMode(.tail).frame(
-                                        maxWidth: 300, alignment: .leading
-                                    )
-                                    .help(
-                                        AnalysisPresentation.rawText(
-                                            row[column.id] == .null ? .string("") : row[column.id])
-                                    )
-                                    .padding(.vertical, 9)
-                                    .gridColumnAlignment(
-                                        AnalysisPresentation.isNumeric(column.type) ? .trailing : .leading)
-                            }
-                        }.contentShape(Rectangle()).onTapGesture(count: 2) { onDrill?(row) }
-                            .focusable(onDrill != nil).onKeyPress(.return) {
-                                guard let onDrill else { return .ignored }
-                                onDrill(row)
-                                return .handled
-                            }.accessibilityElement(children: .contain)
-                            .accessibilityActions {
-                                if let onDrill {
-                                    Button(strings.t(.analysisSourceRows)) { onDrill(row) }
-                                }
-                            }
-                    }
-                }.padding(.horizontal, 12).textSelection(.enabled)
-            }.overlay(RoundedRectangle(cornerRadius: DesignTokens.Radius.md).stroke(theme.border))
-            if result.rows.count > pageSize {
-                HStack {
-                    Text(
-                        strings.t(
-                            "analysis.loadedPage",
-                            [
-                                "start": String(current * pageSize + 1),
-                                "end": String(min((current + 1) * pageSize, result.rows.count)),
-                                "total": String(result.rows.count),
-                            ])
-                    )
-                    .font(.visionCaption).foregroundStyle(theme.secondaryLabel)
-                    Spacer()
-                    Button(strings.t(.analysisPrevious)) { page = max(0, current - 1) }.disabled(current == 0)
-                    Button(strings.t(.analysisNext)) { page = current + 1 }.disabled(current + 1 == pages)
-                }.buttonStyle(.visionOutline).controlSize(.small).accessibilityElement(children: .contain).accessibilityLabel(strings.t(.analysisLoadedRows))
-            }
-        }.onChange(of: result) { page = 0 }
+            table
+                .tableStyle(.inset)
+                .alternatingRowBackgrounds(.disabled)
+                .scrollContentBackground(.hidden)
+                .scrollBounceBehavior(.basedOnSize)
+                .contextMenu(forSelectionType: Int.self) { ids in
+                    rowMenu(ids)
+                } primaryAction: { ids in
+                    drill(ids)
+                }
+                .onCopyCommand(perform: selection.isEmpty ? nil : { [copied(selection)] })
+                .accessibilityLabel(strings.t(.analysisLoadedRows))
+                .frame(height: Self.height(rows: result.rows.count))
+                .clipShape(RoundedRectangle(cornerRadius: DesignTokens.Radius.md))
+                .overlay(RoundedRectangle(cornerRadius: DesignTokens.Radius.md).stroke(theme.border))
+        }.onChange(of: result) { selection = [] }
     }
-    @ViewBuilder private func header(_ column: AnalysisColumn) -> some View {
-        let active = sort?.id == column.id ? sort : nil
-        if let onSort {
-            Button {
-                onSort(column.id)
-            } label: {
-                Text(label(column.id))
-                Image(systemName: Self.sortSymbol(active)).font(.caption2)
-                    .foregroundStyle(active == nil ? theme.tertiaryLabel : theme.primary)
-                    .accessibilityHidden(true)
-            }.buttonStyle(.plain).font(.visionCaption.weight(.medium))
-                .padding(.vertical, 10).accessibilityLabel(label(column.id))
-                .accessibilityAddTraits(.isHeader)
-                .accessibilityValue(
-                    Text(verbatim: TableAccessibility.sortValue(ascending: active.map { $0.direction != "desc" }, strings: strings)))
+
+    // MARK: Table
+
+    @ViewBuilder private var table: some View {
+        let lines = result.rows.enumerated().map { AnalysisTableLine(id: $0.offset, row: $0.element) }
+        let ideal = widths.ideal(columns: columns, rows: result.rows) {
+            label($0)
+        } text: {
+            display($0, column: $1)
+        }
+        if onSort != nil {
+            Table(lines, selection: $selection, sortOrder: order, columnCustomization: $layout) {
+                TableColumnForEach(columns) { column in
+                    TableColumn(label(column.id), sortUsing: AnalysisTableOrder(column: column.id)) { line in
+                        cell(line, column)
+                    }
+                    .width(min: 48, ideal: ideal[column.id])
+                    .alignment(AnalysisPresentation.isNumeric(column.type) ? .numeric : .leading)
+                    .customizationID(column.id)
+                }
+            }
         } else {
-            Text(label(column.id)).font(.visionCaption.weight(.medium)).padding(.vertical, 10)
-                .accessibilityAddTraits(.isHeader)
+            Table(lines, selection: $selection, columnCustomization: $layout) {
+                TableColumnForEach(columns) { column in
+                    TableColumn(label(column.id)) { line in
+                        cell(line, column)
+                    }
+                    .width(min: 48, ideal: ideal[column.id])
+                    .alignment(AnalysisPresentation.isNumeric(column.type) ? .numeric : .leading)
+                    .customizationID(column.id)
+                }
+            }
         }
     }
 
-    /// The header arrow: up or down for the sorted column, the neutral pair otherwise.
-    static func sortSymbol(_ order: AnalysisOrder?) -> String {
-        guard let order else { return "arrow.up.arrow.down" }
-        return order.direction == "desc" ? "arrow.down" : "arrow.up"  // lint:allow string-literal-compare the plan's wire spelling of the sort direction
+    private func cell(_ line: AnalysisTableLine, _ column: AnalysisColumn) -> some View {
+        let value = line.row[column.id]
+        return Text(verbatim: display(value, column: column))
+            .font(mode == .raw ? .visionCallout.monospaced() : .visionCallout)
+            .monospacedDigit().lineLimit(1).truncationMode(.tail)
+            .padding(.vertical, 4)
+            .help(AnalysisPresentation.rawText(value == .null ? .string("") : value))
     }
+
+    /// The table shows the order of the result, and a click on a header asks for another one.
+    private var order: Binding<[AnalysisTableOrder]> {
+        Binding {
+            guard let sort else { return [] }
+            let down = sort.direction == "desc"  // lint:allow string-literal-compare the plan's wire spelling of the sort direction
+            return [AnalysisTableOrder(column: sort.id, order: down ? .reverse : .forward)]
+        } set: { orders in
+            if let column = orders.first?.column { onSort?(column) }
+        }
+    }
+
+    /// A short result is shown whole; a long one scrolls inside the table.
+    private static func height(rows: Int) -> CGFloat { min(520, 40 + CGFloat(max(rows, 2)) * 30) }
+
+    // MARK: Actions
+
+    @ViewBuilder private func rowMenu(_ ids: Set<Int>) -> some View {
+        if !ids.isEmpty {
+            if onDrill != nil, ids.count == 1 {
+                Button(strings.t(.analysisSourceRows), systemImage: "list.bullet.rectangle") { drill(ids) }
+                Divider()
+            }
+            Button(strings.t(.menuTransactionCopy), systemImage: "tablecells") { write(text(ids)) }
+            if let row = ids.first.flatMap({ result.rows.indices.contains($0) ? result.rows[$0] : nil }), ids.count == 1 {
+                Menu(strings.t(.menuCopy), systemImage: "doc.on.doc") {
+                    ForEach(columns) { column in
+                        Button(label(column.id)) { write(AnalysisTableText.value(row[column.id], column: column)) }
+                    }
+                }
+            }
+        }
+    }
+
+    private func drill(_ ids: Set<Int>) {
+        guard let onDrill, ids.count == 1, let id = ids.first, result.rows.indices.contains(id) else { return }
+        onDrill(result.rows[id])
+    }
+
+    private func text(_ ids: Set<Int>) -> String {
+        let rows = ids.sorted().filter(result.rows.indices.contains).map { result.rows[$0] }
+        return AnalysisTableText.text(rows, columns: columns, titles: columns.map { label($0.id) })
+    }
+
+    private func write(_ text: String) {
+        NSPasteboard.general.clearContents()
+        NSPasteboard.general.setString(text, forType: .string)
+    }
+
+    /// The rows as a table for spreadsheets and as plain text for everything else.
+    private func copied(_ ids: Set<Int>) -> NSItemProvider {
+        let text = text(ids)
+        let provider = NSItemProvider(object: text as NSString)
+        let data = Data(text.utf8)
+        provider.registerDataRepresentation(for: .utf8TabSeparatedText, visibility: .all) { @Sendable completion in
+            completion(data, nil)
+            return nil
+        }
+        return provider
+    }
+
+    // MARK: Text
 
     private static func modeKey(_ mode: AnalysisValueDisplayMode) -> String {
         switch mode {
@@ -140,5 +183,46 @@ struct AnalysisResultTable: View {
             .object(["fields": .array($0.fields.map(\.raw)), "measures": .array($0.measures.map(\.raw))])
         }
         return AnalysisPresentation.columnLabel(result: result.raw, id: id, datasets: catalog, strings: strings)
+    }
+}
+
+/// One row of the table, by its place in the result.
+nonisolated struct AnalysisTableLine: Identifiable, Sendable {
+    let id: Int
+    let row: AnalysisRow
+}
+
+/// Which column a header stands for. The rows come sorted, so it never compares them.
+private nonisolated struct AnalysisTableOrder: SortComparator, Sendable {
+    let column: String
+    var order: SortOrder = .forward
+
+    func compare(_ lhs: AnalysisTableLine, _ rhs: AnalysisTableLine) -> ComparisonResult { .orderedSame }
+}
+
+/// The width each column starts with: its title and its first rows, measured once per result.
+private final class AnalysisColumnWidths {
+    private static let sample = 100
+    private var columns: [AnalysisColumn] = []
+    private var rows: [AnalysisRow] = []
+    private var widths: [String: CGFloat] = [:]
+
+    func ideal(
+        columns: [AnalysisColumn], rows: [AnalysisRow], title: (String) -> String,
+        text: (AnalysisValue?, AnalysisColumn) -> String
+    ) -> [String: CGFloat] {
+        if !widths.isEmpty, rows == self.rows, columns == self.columns { return widths }
+        self.columns = columns
+        self.rows = rows
+        let font = NSFont.monospacedDigitSystemFont(
+            ofSize: CGFloat(DesignTokens.Typography.callout.size), weight: .regular)
+        func width(_ text: String) -> CGFloat { (text as NSString).size(withAttributes: [.font: font]).width }
+        widths = [:]
+        for column in columns {
+            // The arrow of the sorted column needs its place beside the title.
+            let widest = rows.prefix(Self.sample).map { width(text($0[column.id], column)) }.max() ?? 0
+            widths[column.id] = min(300, max(widest, width(title(column.id)) + 20) + 14).rounded(.up)
+        }
+        return widths
     }
 }

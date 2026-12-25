@@ -86,7 +86,7 @@ struct PortfolioStalePriceIndicator: View {
             } label: {
                 Image(systemName: "clock").foregroundStyle(theme.warning)
             }
-            .buttonStyle(.vision(.ghost, size: .iconXs)).visionTooltip(message).accessibilityLabel(message)
+            .buttonStyle(.vision(.ghost, size: .iconXs)).help(message).accessibilityLabel(message)
             .popover(isPresented: $presented) { Text(message).padding(16).frame(maxWidth: 300) }
         }
     }
@@ -104,7 +104,7 @@ struct PortfolioPriceDisclosure: View {
             presented.toggle()
         } label: {
             if label.isEmpty { Image(systemName: symbol) } else { Label(label, systemImage: symbol) }
-        }.buttonStyle(.visionLink).focused($focused).visionTooltip(explanation)
+        }.buttonStyle(.visionLink).focused($focused).help(explanation)
             .accessibilityLabel(label.isEmpty ? explanation : label + ". " + explanation)
             .popover(isPresented: $presented) { Text(explanation).padding(16).frame(maxWidth: 320) }
             .onChange(of: focused) { _, value in if value { presented = true } }

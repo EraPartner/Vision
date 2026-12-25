@@ -5,7 +5,6 @@ import Observation
 @MainActor @Observable public final class AIChatScreens {
     public let chat: AIChatModel
     public let investigation: AIInvestigationModel
-    public var isOnline = true { didSet { chat.isOnline = isOnline } }
     @ObservationIgnored private var isActive = false
     @ObservationIgnored private var visitRevision = UUID()
     public init(
@@ -34,23 +33,11 @@ import Observation
         async let research: Void = loadInvestigation(visit: visit)
         _ = await (transcript, research)
     }
-    public func refresh(_ destination: Destination) async {
-        guard case .aiChat = destination, isActive, !Task.isCancelled else { return }
-        let visit = visitRevision
-        await loadChat(destination, visit: visit, force: false)
-        async let transcript: Void = refreshChat(visit: visit)
-        async let research: Void = loadInvestigation(visit: visit)
-        _ = await (transcript, research)
-    }
     private func loadChat(_ destination: Destination, visit: UUID, force: Bool) async {
         guard isActive, visit == visitRevision, !Task.isCancelled,
             case .aiChat(let conversation, let mode) = destination
         else { return }
         await chat.load(conversation: conversation, mode: mode, force: force)
-    }
-    private func refreshChat(visit: UUID) async {
-        guard isActive, visit == visitRevision, !Task.isCancelled else { return }
-        await chat.refreshPageReads()
     }
     private func loadInvestigation(visit: UUID) async {
         guard isActive, visit == visitRevision, !Task.isCancelled else { return }

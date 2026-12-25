@@ -47,13 +47,13 @@
             defer { fixture.close() }
             let graph = NSObject()
             let context = NativeOverlayFocusContext(graph: ObjectIdentifier(graph), destination: .home(.init()))
-            let coordinator = NativeOverlayFocusBridge.Coordinator(kind: .settings, context: context)
+            let coordinator = NativeOverlayFocusBridge.Coordinator(kind: .report, context: context)
             coordinator.attach(fixture.marker)
             defer { coordinator.stop() }
             try #require(fixture.window.makeFirstResponder(fixture.opener))
             coordinator.update(.palette, context: context)
             try #require(fixture.window.makeFirstResponder(fixture.other))
-            await coordinator.update(.settings, context: context)?.value
+            await coordinator.update(.report, context: context)?.value
             #expect(fixture.window.firstResponder === fixture.opener)
             await coordinator.update(.palette, context: context)?.value
             #expect(fixture.window.firstResponder === fixture.other)

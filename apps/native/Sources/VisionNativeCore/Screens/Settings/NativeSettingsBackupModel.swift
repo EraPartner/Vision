@@ -20,6 +20,7 @@ import Observation
     @ObservationIgnored private var historyRevision = UUID()
     @ObservationIgnored private let historyService: BackupService?
     public private(set) var backupOnQuit = false
+    public private(set) var backupDaily = false
     public private(set) var loaded = false
     public private(set) var settingsLoading = false
     public private(set) var encryptionLoading = false
@@ -126,6 +127,7 @@ import Observation
             guard isActive, captured == visit, revision == settingsRevision else { return }
             backupDir = value.backupDir
             backupOnQuit = value.backupOnQuit
+            backupDaily = value.backupDaily
             loaded = true
             settingsError = nil
             await refreshHistory()
@@ -152,7 +154,7 @@ import Observation
             settingsRevision = UUID()
             backupDir = chosen
             loaded = true
-            persist(.init(backupDir: chosen, backupOnQuit: backupOnQuit))
+            persist(.init(backupDir: chosen, backupOnQuit: backupOnQuit, backupDaily: backupDaily))
             await refreshHistory()
         } catch { enqueue("settings.backup.failed", kind: .error, detail: error.localizedDescription) }
     }
@@ -160,7 +162,13 @@ import Observation
         guard loaded || !backupDir.isEmpty else { return }
         settingsRevision = UUID()
         backupOnQuit = value
-        persist(.init(backupDir: backupDir, backupOnQuit: value))
+        persist(.init(backupDir: backupDir, backupOnQuit: value, backupDaily: backupDaily))
+    }
+    public func setBackupDaily(_ value: Bool) {
+        guard loaded || !backupDir.isEmpty else { return }
+        settingsRevision = UUID()
+        backupDaily = value
+        persist(.init(backupDir: backupDir, backupOnQuit: backupOnQuit, backupDaily: value))
     }
     private func persist(_ settings: BackupSettingsValue) {
         let previous = saveTask
@@ -260,6 +268,11 @@ import Observation
                 restoreFile = path
             }
         } catch { enqueue("settings.restore.failed", kind: .error, detail: error.localizedDescription) }
+    }
+    /// A backup the user opened from Finder or File › Open… is chosen like one from the picker.
+    public func chooseRestoreFile(_ path: String) {
+        guard !restoreRunning, !path.isEmpty else { return }
+        restoreFile = path
     }
     public func requestRestoreConfirmation() {
         if !restoreRunning, !restoreFile.isEmpty { pendingConfirmationFile = restoreFile }
@@ -367,6 +380,7 @@ import Observation
         loaded = false
         backupDir = ""
         backupOnQuit = false
+        backupDaily = false
         encryptionStatus = nil
         reminderDismissed = false
         restoreFile = ""

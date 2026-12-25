@@ -116,7 +116,24 @@ import Testing
         // A window smaller than the minimum still grows to it when the work area allows.
         #expect(
             WindowFrame.clamp(CGRect(x: 10, y: 10, width: 300, height: 200), to: CGRect(x: 0, y: 0, width: 1512, height: 944))
-                == CGRect(x: 10, y: 10, width: 800, height: 600))
+                == CGRect(x: 10, y: 10, width: 640, height: 600))
+    }
+
+    @Test func aNarrowWindowFoldsTheSidebarAndBringsItBack() {
+        var sidebar = NarrowWindowSidebar()
+        #expect(sidebar.change(width: 1280, isVisible: true) == nil)
+        #expect(sidebar.change(width: 735, isVisible: true) == false)
+        #expect(sidebar.change(width: 700, isVisible: false) == nil)
+        #expect(sidebar.change(width: 1280, isVisible: false) == true)
+
+        // Closed by hand before: it stays closed.
+        #expect(sidebar.change(width: 735, isVisible: false) == nil)
+        #expect(sidebar.change(width: 1280, isVisible: false) == nil)
+
+        // Opened by hand in the narrow window: the window grows and the sidebar stays.
+        #expect(sidebar.change(width: 735, isVisible: true) == false)
+        #expect(sidebar.change(width: 800, isVisible: true) == nil)
+        #expect(sidebar.change(width: 800, isVisible: true) == nil)
     }
 
     @Test func workAreaIsTheMostOverlappingScreen() {

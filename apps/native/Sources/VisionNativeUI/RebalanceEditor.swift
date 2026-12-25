@@ -121,7 +121,7 @@ extension RebalanceView {
                 Image(systemName: "trash")
             }
             .buttonStyle(.vision(.ghost, size: .iconSm)).accessibilityLabel(removeLabel)
-            .visionTooltip(removeLabel)
+            .help(removeLabel)
         }
     }
 }

@@ -181,7 +181,7 @@ public struct PlannedPaymentsView: View {
             Image(systemName: "ellipsis")
         }
         .visionMoreActionsMenu()
-        .visionTooltip(strings.t(.plannedPageMenu))
+        .help(strings.t(.plannedPageMenu))
         .accessibilityLabel(strings.t(.plannedPageMenu))
     }
 
@@ -564,7 +564,7 @@ public struct PlannedPaymentsView: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .visionTooltip(strings.t(.plannedPageNext7ItemTitle, ["name": payment.name]))
+        .help(strings.t(.plannedPageNext7ItemTitle, ["name": payment.name]))
         .accessibilityLabel(strings.t(.plannedPageNext7ItemTitle, ["name": payment.name]))
         // The amount and the paid mark are drawn but were not spoken.
         .accessibilityValue(
@@ -598,12 +598,19 @@ public struct PlannedPaymentsView: View {
             subtitle: strings.t(.plannedPageTableSubtitle, ["n": String(model.tablePayments.count)]),
             columns: columns, rows: model.visibleRows, totalCount: model.tablePayments.count, query: queryBinding,
             filterValues: { key in PlannedColumn(rawValue: key).map { model.filterValues($0) } ?? [] },
-            strings: strings
+            strings: strings, savesWidthsAs: "planned"
         ) {
             emptyState
         }
         // `PlannedPaymentsTable` keeps `VirtualDataTable`'s default `maxHeight` (600).
         .bodyMaxHeight(600)
+        .rowContextMenu { payment in rowActions(payment).disabled(model.actionLoading) }
+        .rowDoubleClicked { payment in model.openEditor(for: payment, settings: settings) }
+        .rowDeleted { payment in if !model.actionLoading { model.requestDelete(payment) } }
+        .selectableRows { payment, key in
+            // Copied as it reads in the list, not as yes or no.
+            key == PlannedColumn.recurrence.rawValue ? .text(payment.recurrenceText(strings)) : payment.rawValue(key)
+        }
     }
 
     @ViewBuilder
@@ -679,6 +686,7 @@ public struct PlannedPaymentsView: View {
                     .foregroundStyle(payment.isStruckThrough ? theme.secondaryLabel : theme.foreground)
                     .lineLimit(1)
                     .truncationMode(.tail)
+                    .paymentCalendarDrag(payment)
                 if payment.isLoan {
                     VisionBadge(text: strings.t(.plannedPageLoanBadge), tone: .secondary, small: true)
                 }
@@ -695,7 +703,7 @@ public struct PlannedPaymentsView: View {
                     }
                     .buttonStyle(.vision(.ghost, size: .iconXs))
                     .foregroundStyle(theme.secondaryLabel)
-                    .visionTooltip(label)
+                    .help(label)
                     .accessibilityLabel(label)
                 }
             }
@@ -771,28 +779,41 @@ public struct PlannedPaymentsView: View {
         }
     }
 
+    /// The row's actions, in its ••• menu and on a right click.
+    @ViewBuilder
+    private func rowActions(_ payment: PlannedPayment) -> some View {
+        Button {
+            model.openEditor(for: payment, settings: settings)
+        } label: {
+            Label(strings.t(.commonEdit), systemImage: "pencil")
+        }
+        Button {
+            Task { await model.toggleActive(payment) }
+        } label: {
+            Label(
+                strings.t(payment.isActive ? "plannedPage.pause" : "plannedPage.resume"),
+                systemImage: payment.isActive ? "pause" : "play")
+        }
+        if PaymentCalendarFile.isAvailable(payment) {
+            Button {
+                if !PaymentCalendarDrag(payment: payment).openInCalendar() { model.calendarDidFail() }
+            } label: {
+                Label(strings.t(.plannedPageAddToCalendar), systemImage: "calendar.badge.plus")
+            }
+        }
+        Divider()
+        Button(role: .destructive) {
+            model.requestDelete(payment)
+        } label: {
+            Label(strings.t(.commonDelete), systemImage: "trash")
+        }
+    }
+
     /// `plannedPage.rowMenu`: Edit, Pause or Resume, then Delete.
     private func rowMenu(_ payment: PlannedPayment) -> some View {
         let label = strings.t(.plannedPageRowMenu, ["name": payment.name])
         return Menu {
-            Button {
-                model.openEditor(for: payment, settings: settings)
-            } label: {
-                Label(strings.t(.commonEdit), systemImage: "pencil")
-            }
-            Button {
-                Task { await model.toggleActive(payment) }
-            } label: {
-                Label(
-                    strings.t(payment.isActive ? "plannedPage.pause" : "plannedPage.resume"),
-                    systemImage: payment.isActive ? "pause" : "play")
-            }
-            Divider()
-            Button(role: .destructive) {
-                model.requestDelete(payment)
-            } label: {
-                Label(strings.t(.commonDelete), systemImage: "trash")
-            }
+            rowActions(payment)
         } label: {
             Image(systemName: "ellipsis")
         }
@@ -802,7 +823,7 @@ public struct PlannedPaymentsView: View {
         .fixedSize()
         .disabled(model.actionLoading)
         .accessibilityLabel(label)
-        .visionTooltip(label)
+        .help(label)
     }
 }
 
@@ -864,7 +885,7 @@ struct PlannedHistorySheet: View {
             }
         }
         .visionDialogPadding()
-        .frame(minWidth: 680, idealWidth: 896, minHeight: 320)
+        .frame(minWidth: 0, idealWidth: 896, maxWidth: 896, minHeight: 320)
         .foregroundStyle(theme.foreground)
         .task(id: model.payments) {
             await history.load(payments: model.payments)
@@ -937,7 +958,7 @@ struct PlannedHistorySheet: View {
                     Image(systemName: "arrow.up.right.square")
                 }
                 .buttonStyle(.vision(.ghost, size: .iconSm))
-                .visionTooltip(strings.t(.plannedPageHistoryOpenTransaction))
+                .help(strings.t(.plannedPageHistoryOpenTransaction))
                 .accessibilityLabel(strings.t(.plannedPageHistoryOpenTransaction))
             }
             .gridColumnAlignment(.trailing)

@@ -11,6 +11,18 @@ struct AIChatConversationRail: View {
     @Environment(\.accessibilityReduceMotion) private var reducedMotion
     private var strings: any Localizing { shell.strings }
 
+    /// The row's actions, in its ••• menu and on a right click.
+    @ViewBuilder
+    private func rowActions(_ conversation: AIChatConversation) -> some View {
+        Button(strings.t(.aiChatRename), systemImage: "pencil") {
+            renameTarget = conversation
+        }
+        Divider()
+        Button(strings.t(.aiChatDelete), systemImage: "trash", role: .destructive) {
+            deleteTarget = conversation
+        }
+    }
+
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             HStack {
@@ -63,13 +75,7 @@ struct AIChatConversationRail: View {
                             }.buttonStyle(.plain).accessibilityAddTraits(
                                 model.selectedID == conversation.id ? [.isSelected] : [])
                             Menu {
-                                Button(strings.t(.aiChatRename), systemImage: "pencil") {
-                                    renameTarget = conversation
-                                }
-                                Divider()
-                                Button(strings.t(.aiChatDelete), systemImage: "trash", role: .destructive) {
-                                    deleteTarget = conversation
-                                }
+                                rowActions(conversation)
                             } label: {
                                 Image(systemName: "ellipsis").frame(width: 20, height: 24)
                             }
@@ -80,6 +86,7 @@ struct AIChatConversationRail: View {
                             .background(
                                 model.selectedID == conversation.id ? theme.primary.opacity(0.12) : .clear,
                                 in: RoundedRectangle(cornerRadius: DesignTokens.Radius.md))
+                            .contextMenu { rowActions(conversation) }
                     }
                     if model.hasMore {
                         Button(strings.t(model.isLoadingMore ? "aiChat.loading" : "aiChat.loadMore")) {

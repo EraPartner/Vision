@@ -207,7 +207,9 @@ public final class SavedChartsModel {
         if let snapshot, let strings { await appear(snapshot: snapshot, currency: currency, strings: strings) }
     }
     public func confirmDelete() async {
-        guard let chart = pendingDelete, !isSaving else { return }
+        guard let chart = pendingDelete else { return }
+        pendingDelete = nil
+        guard !isSaving else { return }
         revision = UUID()
         isLoading = false
         isSaving = true
@@ -218,7 +220,6 @@ public final class SavedChartsModel {
             charts.removeAll { $0.id == chart.id }
             datasets.removeValue(forKey: chart.id)
             errors.removeValue(forKey: chart.id)
-            pendingDelete = nil
             post(.success, "charts.deleted")
         } catch {
             mutationError = error.localizedDescription

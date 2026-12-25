@@ -62,6 +62,11 @@ struct NativeSettingsBackupTests {
         await model.flushSettings()
         #expect(host.savedSettings.suffix(2).map(\.backupOnQuit) == [true, false])
         #expect(host.savedSettings.last?.backupDir == "/synthetic/chosen")
+        model.setBackupDaily(true)
+        await model.flushSettings()
+        #expect(
+            host.savedSettings.last
+                == .init(backupDir: "/synthetic/chosen", backupOnQuit: false, backupDaily: true))
         host.filePick = "/synthetic/kept.visionbak"
         await model.selectRestoreFile()
         host.filePick = nil

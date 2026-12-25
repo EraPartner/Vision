@@ -47,11 +47,11 @@ public struct PortfolioOverviewView: View {
                             }
                         }.buttonStyle(.vision(.outline, size: .iconSm))
                             .accessibilityLabel(strings.t(.portfolioRefreshPrices))
-                            .visionTooltip(
+                            .help(
                                 strings.t(model.isOnline ? "portfolio.refreshPrices" : "portfolio.refreshPricesOffline")
                             )
                             .disabled(model.isRefreshingPrices || !model.isOnline)
-                        VisionMenu {
+                        Menu {
                             Button(strings.t(.portfolioMenuExportPdf), systemImage: "arrow.down.doc") {
                                 shell.openPortfolioReport()
                             }
@@ -428,7 +428,7 @@ public struct PortfolioOverviewView: View {
                                     strings.t(.portfolioOversoldLabel),
                                     systemImage: "exclamationmark.triangle"
                                 )
-                                .font(.visionCaption).foregroundStyle(theme.warning).visionTooltip(
+                                .font(.visionCaption).foregroundStyle(theme.warning).help(
                                     strings.t(.portfolioOversoldDescription))
                             }
                         }
@@ -456,8 +456,13 @@ public struct PortfolioOverviewView: View {
             }
             .buttonStyle(.plain).frame(maxWidth: .infinity, alignment: .leading)
             .accessibilityLabel(strings.t(.invDetailTrigger) + ": " + holding.name)
-            PortfolioHoldingActionsMenu(holding: holding, model: model, editing: editing, shell: shell)
+            PortfolioHoldingActionsMenu(actions: actions(holding))
         }.padding(.horizontal, 16).padding(.vertical, 10)
+            .contentShape(Rectangle())
+            .contextMenu { actions(holding) }
+    }
+    private func actions(_ holding: PortfolioHolding) -> PortfolioHoldingActions {
+        PortfolioHoldingActions(holding: holding, model: model, editing: editing, shell: shell)
     }
     private struct AllocationSlice {
         let key: String
@@ -638,7 +643,7 @@ private struct PortfolioFigureInfo: View {
         } label: {
             Image(systemName: symbol).font(.visionCaption)
         }
-        .buttonStyle(.plain).visionTooltip(text).accessibilityLabel(title)
+        .buttonStyle(.plain).help(text).accessibilityLabel(title)
         .popover(isPresented: $open) { Text(text).font(.visionCallout).padding(16).frame(maxWidth: 340) }
     }
 }

@@ -1,6 +1,6 @@
 ---
 name: i18n
-description: Add or change Vision user-facing strings and English or Dutch content. Use for translation keys, string tables, Dutch translation, or any change under i18n/ or Resources/Strings/.
+description: Add or change Vision user-facing strings and English or Dutch content. Use for translation keys, string tables, Dutch translation, or any change under Resources/Strings/.
 ---
 
 # Vision localization
@@ -8,8 +8,7 @@ description: Add or change Vision user-facing strings and English or Dutch conte
 The app's strings are in `apps/native/Sources/VisionNativeUI/Resources/Strings/en.json` and
 `nl.json`. Each key also has a case in
 `apps/native/Sources/VisionNativeCore/Localization/Generated/NativeTextKey.swift`; despite the
-folder name, that file is maintained by hand (ADR-280). Menu labels come from
-`i18n/source/en.json` and `nl.json`, which a build phase copies into the app.
+folder name, that file is maintained by hand (ADR-280). The menus use the same tables.
 
 For a new string:
 

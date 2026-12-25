@@ -687,37 +687,40 @@ enum ReportData {
 
     /// `periodToTaxContext(period)`: the tax year whose tables apply, the bounds, and a note
     /// when the period spans years.
-    static func taxContext(_ period: WireValue?, today: String) -> (taxYear: Double, startDate: String, endDate: String, note: String?) {
+    static func taxContext(_ period: WireValue?, today: String) -> (
+        taxYear: Double, startDate: String, endDate: String, note: WireValue
+    ) {
         let currentYear = Double(Int(today.prefix(4)) ?? 1970)
         let current = NumberText.text(currentYear)
         switch period["kind"]?.stringValue {
         case "ytd":  // lint:allow string-literal-compare the request period kinds
-            return (currentYear, "\(current)-01-01", today, nil)
+            return (currentYear, "\(current)-01-01", today, .null)
         case "year":  // lint:allow string-literal-compare the request period kinds
             let year = NumberText.text(period["year"].n)
-            return (period["year"].n, "\(year)-01-01", "\(year)-12-31", nil)
+            return (period["year"].n, "\(year)-01-01", "\(year)-12-31", .null)
         case "rolling":  // lint:allow string-literal-compare the request period kinds
             let months = period["months"].n
             let startDate = BelgianTaxArea.firstOfMonthYmd(today, -(Int(months) - 1))
             let startYear = Double(Int(startDate.prefix(4)) ?? 1970)
-            let note =
-                startYear != currentYear
-                ? "Rolling \(NumberText.text(months))-month window spans \(NumberText.text(startYear))–\(current); brackets use \(current) rates."
-                : nil
+            let note = startYear != currentYear ? spanNote(from: startYear, to: currentYear, ratesOf: currentYear, months: months) : .null
             return (currentYear, startDate, today, note)
         case "custom":  // lint:allow string-literal-compare the request period kinds
             let from = period["from"].s
             let to = period["to"].s
             let fromYear = NumberText.fromString(String(from.prefix(4)))
             let toYear = NumberText.fromString(String(to.prefix(4)))
-            let note =
-                fromYear != toYear
-                ? "Custom date range spans \(NumberText.text(fromYear))–\(NumberText.text(toYear)); brackets use \(NumberText.text(fromYear)) rates."
-                : nil
+            let note = fromYear != toYear ? spanNote(from: fromYear, to: toYear, ratesOf: fromYear) : .null
             return (fromYear, from, to, note)
         default:
-            return (currentYear, "\(current)-01-01", "\(current)-12-31", nil)
+            return (currentYear, "\(current)-01-01", "\(current)-12-31", .null)
         }
+    }
+
+    /// A period over two tax years, and the year whose rates it uses. `months` for a rolling one.
+    private static func spanNote(from: Double, to: Double, ratesOf year: Double, months: Double? = nil) -> WireValue {
+        var note = WireObject([("from", .number(from)), ("to", .number(to)), ("year", .number(year))])
+        if let months { note["months"] = .number(months) }
+        return .object(note)
     }
 
     /// `getTaxTable(year)` of `services/reports/belgianTaxTables.ts`: the year's reference
@@ -761,7 +764,7 @@ enum ReportData {
         data["endDate"] = .string(context.endDate)
         data["currency"] = .string(currency)
         data["period"] = period ?? .null
-        data["periodNote"] = context.note.map(WireValue.string) ?? .null
+        data["periodNote"] = context.note
         data["taxTables"] = taxTable(context.taxYear)
         for key in ["taxProfile", "precomputedPIT", "household", "precomputedHousehold"] {
             if annualTaxApplies, let value = body[key] { data[key] = value }

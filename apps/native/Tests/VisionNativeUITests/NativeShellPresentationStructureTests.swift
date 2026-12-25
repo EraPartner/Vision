@@ -112,7 +112,6 @@ struct NativeShellPresentationStructureTests {
             recipients: RecipientsModel(service: StaticRecipientsService()),
             // Home without its owner: a ready document that still shows no native page (ADR-278
             // refuses unknown links, so the old not-found route no longer exists).
-            nativeNavigation: NativeNavigationHistory(),
             loadSettings: { .defaults })
     }
 }

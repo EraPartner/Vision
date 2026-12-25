@@ -11,6 +11,8 @@ import Observation
     public private(set) var messageAdditions: [AiConversationID: [AIChatMessage]] = [:]
     public var didInvalidate: (@MainActor (AiConversationID) async -> Void)?
     public var didError: (@MainActor (any Error) -> Void)?
+    /// A turn ended with an answer.
+    @ObservationIgnored public var didAnswer: (@MainActor (AiConversationID) -> Void)?
     @ObservationIgnored private let service: any AIChatService
     @ObservationIgnored private let now: @Sendable () -> Date
     @ObservationIgnored private var tasks: [AiConversationID: Task<AIChatComplete, any Error>] = [:]
@@ -240,6 +242,7 @@ import Observation
             snapshots[id] = nil
             synchronizeActiveIDs()
             Task { await didInvalidate?(id) }
+            didAnswer?(id)
             return
         }
         snapshots[id] = current

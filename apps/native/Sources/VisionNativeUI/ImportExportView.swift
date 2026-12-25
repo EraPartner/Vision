@@ -167,7 +167,7 @@ struct ImportCommitReceiptCard: View {
             }
             .buttonStyle(.vision(.ghost, size: .iconSm))
             .accessibilityLabel(strings.t(.importPageDismissCommitReceipt))
-            .visionTooltip(strings.t(.importPageDismissCommitReceipt))
+            .help(strings.t(.importPageDismissCommitReceipt))
         }
         .padding(24)
         .frame(maxWidth: .infinity, alignment: .leading)

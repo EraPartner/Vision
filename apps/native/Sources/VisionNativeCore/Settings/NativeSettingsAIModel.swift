@@ -11,22 +11,8 @@ import Observation
     public private(set) var isClearingKey = false
     public private(set) var benchmarkError = false
     public var benchmarkDraft = ""
-    public var isOnline = true {
-        didSet {
-            if isOnline && !oldValue {
-                resumePausedMutations()
-                if active { Task { [weak self] in await self?.reconnect() } }
-            }
-        }
-    }
-    public var isForeground = true {
-        didSet {
-            if isForeground && !oldValue {
-                resumePausedMutations()
-                if active && !pausedReads.isEmpty { Task { [weak self] in await self?.resumePausedReads() } }
-            }
-        }
-    }
+    /// The status is asked for again and again only while the app is in front.
+    public var isForeground = true
     public var didNotice: (@MainActor (String) -> Void)?
     public var didReceiveStatus: (@MainActor (NativeSettingsAIReceipt<AIChatOllamaStatus>) -> Void)?
     public var didReceiveModels: (@MainActor (NativeSettingsAIReceipt<[AIChatOllamaModel]>) -> Void)?
@@ -42,7 +28,6 @@ import Observation
     public func seedSharedStatus(_ value: AIChatOllamaStatus, fetchedAt: Date) {
         guard dates[.status].map({ fetchedAt > $0 }) ?? true else { return }
         retire(.status)
-        pausedReads.remove(.status)
         ollamaStatus = value
         dates[.status] = fetchedAt
         statusFailed = false
@@ -50,7 +35,6 @@ import Observation
     public func seedSharedModels(_ value: [AIChatOllamaModel], fetchedAt: Date) {
         guard dates[.models].map({ fetchedAt > $0 }) ?? true else { return }
         retire(.models)
-        pausedReads.remove(.models)
         ollamaModels = value
         dates[.models] = fetchedAt
     }
@@ -68,12 +52,9 @@ import Observation
     @ObservationIgnored private var rawApp: TaxValue?
     @ObservationIgnored private var keyInputs: [String: String] = [:]
     @ObservationIgnored private var fetching: Set<Lane> = []
-    @ObservationIgnored private var pausedReads: Set<Lane> = []
     @ObservationIgnored private var dates: [Lane: Date] = [:]
     @ObservationIgnored private var revisions: [Lane: UUID] = [:]
     @ObservationIgnored private var tasks: [Lane: Task<Void, Never>] = [:]
-    @ObservationIgnored private var onlineWaiters: [CheckedContinuation<Void, Never>] = []
-    @ObservationIgnored private var providerRetryPending = false
     @ObservationIgnored private var fitModel: String?
     @ObservationIgnored private var fitDate: Date?
     @ObservationIgnored private var fitRevision = UUID()
@@ -138,7 +119,7 @@ import Observation
     }
     /// The model fit: fresh for 60 s, no retry, keyed by model; a model change drops the shown data.
     func refreshFit() {
-        guard active, isOnline, let target = fitTarget else { return }
+        guard active, let target = fitTarget else { return }
         if fitModel != target {
             fitModel = target
             fitDate = nil
@@ -178,8 +159,6 @@ import Observation
         fitTask = nil
         fitRevision = UUID()
         fetching = []
-        pausedReads = []
-        providerRetryPending = false
         for lane in Lane.allCases { revisions[lane] = UUID() }
         keyInputs = [:]
         benchmarkDraft = ""
@@ -202,24 +181,8 @@ import Observation
             if ollamaStatus?.ok == true { await read(.models) }
         }
     }
-    private func reconnect() async {
-        guard active else { return }
-        // Paused queries need focus to continue; a new stale query can start online in background.
-        if isForeground { await resumePausedReads() }
-        let candidates = Lane.allCases.filter { !pausedReads.contains($0) }
-        for lane in candidates where lane != .models || ollamaStatus?.ok == true { await read(lane) }
-    }
-    private func resumePausedReads() async {
-        guard active, isOnline, isForeground else { return }
-        let pending = pausedReads
-        for lane in pending where lane != .models || ollamaStatus?.ok == true {
-            // A concurrent reconnect/focus continuation may have resumed this lane while we awaited another.
-            guard pausedReads.contains(lane) else { continue }
-            await read(lane, force: true)
-        }
-    }
     public func pollStatus() async {
-        guard active, isOnline, isForeground, statusPollInterval != nil else { return }
+        guard active, isForeground, statusPollInterval != nil else { return }
         await read(.status, force: true)
         if ollamaStatus?.ok == true { await read(.models) }
     }
@@ -238,7 +201,6 @@ import Observation
         let scope = visit
         isSavingKey = true
         retire(.providers)
-        await waitForOnline()
         do {
             _ = try await service.settingsAISetProviderKey(provider: provider, input: input)
             dates[.providers] = nil
@@ -258,7 +220,6 @@ import Observation
         let scope = visit
         isClearingKey = true
         retire(.providers)
-        await waitForOnline()
         do {
             try await service.settingsAIClearProviderKey(provider: provider)
             dates[.providers] = nil
@@ -288,20 +249,7 @@ import Observation
         edit(nil)
     }
     public func updateBenchmarkDraft(_ value: String) { benchmarkDraft = NativeSettingsAIText.limitBenchmark(value) }
-    private func waitForOnline() async {
-        // An online mutation can start in the background. Once paused offline, source retryer
-        // continuation requires both online and focused, including after this pane unmounts.
-        guard !isOnline else { return }
-        await withCheckedContinuation { onlineWaiters.append($0) }
-    }
-    private func resumePausedMutations() {
-        guard isOnline, isForeground else { return }
-        let pending = onlineWaiters
-        onlineWaiters = []
-        for continuation in pending { continuation.resume() }
-    }
     private func retire(_ lane: Lane) {
-        if lane == .providers { providerRetryPending = false }
         revisions[lane] = UUID()
         tasks[lane]?.cancel()
         tasks[lane] = nil
@@ -315,14 +263,7 @@ import Observation
             return
         }
         if !force, let date = dates[lane], now().timeIntervalSince(date) < ttl(lane) { return }
-        guard isOnline else {
-            pausedReads.insert(lane)
-            return
-        }
-        pausedReads.remove(lane)
         let scope = visit
-        let continuingRetry = lane == .providers && providerRetryPending
-        if lane == .providers { providerRetryPending = false }
         let revision = UUID()
         revisions[lane] = revision
         fetching.insert(lane)
@@ -332,18 +273,13 @@ import Observation
                 try await performRead(lane, scope: scope, revision: revision)
             } catch {
                 // Provider status inherits QueryClient retry: 1; the other source queries explicitly disable it.
-                if lane == .providers, !continuingRetry, active, visit == scope, revisions[lane] == revision,
+                if lane == .providers, active, visit == scope, revisions[lane] == revision,
                     !Task.isCancelled
                 {
                     do {
                         try await sleep(.seconds(1))
                         guard active, visit == scope, revisions[lane] == revision, !Task.isCancelled else { return }
-                        if isOnline && isForeground {
-                            try await performRead(lane, scope: scope, revision: revision)
-                        } else {
-                            pausedReads.insert(.providers)
-                            providerRetryPending = true
-                        }
+                        try await performRead(lane, scope: scope, revision: revision)
                     } catch {}
                 } else if active, visit == scope, revisions[lane] == revision {
                     if lane == .status { statusFailed = true }

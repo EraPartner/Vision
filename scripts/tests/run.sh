@@ -61,7 +61,7 @@ for path in docs/guide.md docs/adr/index.md README.md .agents/skills/x/SKILL.md 
   expect "classify: $path" "false" "$(classify "$path")"
 done
 for path in apps/native/Sources/VisionNativeUI/RootView.swift apps/native/README.md db/migrations/0007_x.sql \
-  openapi.yaml i18n/source/en.json install-native.sh scripts/lib/mac-install.sh scripts/ci-classify.sh \
+  openapi.yaml install-native.sh scripts/lib/mac-install.sh scripts/ci-classify.sh \
   .github/workflows/ci.yml something/new; do
   expect "classify: $path" "true" "$(classify "$path")"
 done

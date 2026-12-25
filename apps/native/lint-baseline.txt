@@ -798,7 +798,6 @@ public-sendable	apps/native/Sources/VisionNativeUI/ImportExportView.swift	1
 public-sendable	apps/native/Sources/VisionNativeUI/ImportReviewView.swift	1
 public-sendable	apps/native/Sources/VisionNativeUI/NativeCommandPaletteView.swift	1
 public-sendable	apps/native/Sources/VisionNativeUI/NativeNotFoundView.swift	1
-public-sendable	apps/native/Sources/VisionNativeUI/NativeReportHTMLPrinter.swift	2
 public-sendable	apps/native/Sources/VisionNativeUI/NativeShortcutsHelpView.swift	1
 public-sendable	apps/native/Sources/VisionNativeUI/NetWorthView.swift	1
 public-sendable	apps/native/Sources/VisionNativeUI/OwesView.swift	1

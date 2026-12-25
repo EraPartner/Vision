@@ -1,5 +1,7 @@
 import AppKit
+import CoreTransferable
 import SwiftUI
+import UniformTypeIdentifiers
 import VisionNativeCore
 
 /// `TransactionsTable` in server mode (`VirtualDataTable`): the search field with its
@@ -16,7 +18,7 @@ struct TransactionsTableCard: View {
     /// current language and with the current filter labels.
     @State private var toolbarIdealWidth: CGFloat = 0
     @State private var resetWidth: CGFloat = 0
-    @State private var widths: [String: CGFloat] = [:]
+    @State private var widths = ColumnWidths(name: "transactions")
     @State private var openFilter: String?
     @State private var tableWidth: CGFloat = 1000
     @State private var suggestionsOpen = false
@@ -131,11 +133,26 @@ struct TransactionsTableCard: View {
         }
         .onChange(of: model.focusRequest) { _, request in
             guard let request else { return }
-            focusedRow = request
+            moveFocus(to: request)
         }
+        .onChange(of: model.columnResets) { widths.reset() }
         .onChange(of: focusedRow) { _, id in
             guard let id else { return }
             model.rowFocused(id)
+        }
+    }
+
+    /// Focus on a row that may not be drawn yet (Home, End, Page Up and Page Down): the list has to
+    /// scroll to it first, because a lazy stack has no view to focus until then.
+    private func moveFocus(to id: TransactionID) {
+        focusedRow = id
+        // lint:allow fire-and-forget-task ends after one 60 ms wait
+        Task { @MainActor in
+            await Task.yield()
+            guard focusedRow != id else { return }
+            topRowId = id
+            try? await Task.sleep(for: .milliseconds(60))
+            focusedRow = id
         }
     }
 
@@ -159,6 +176,7 @@ struct TransactionsTableCard: View {
                 )
                 .textFieldStyle(.plain)
                 .focused($searchFocused)
+                .findTarget($searchFocused)
                 .accessibilityLabel(strings.t(.txPageSearchPlaceholder))
                 .onExitCommand { suggestionsOpen = false }
                 .onSubmit { suggestionsOpen = false }
@@ -170,7 +188,7 @@ struct TransactionsTableCard: View {
                     }
                     .buttonStyle(.borderless)
                     .foregroundStyle(theme.tertiaryLabel)
-                    .visionTooltip(strings.t(.ariaClearSearch))
+                    .help(strings.t(.ariaClearSearch))
                     .accessibilityLabel(strings.t(.ariaClearSearch))
                 }
             }
@@ -242,7 +260,7 @@ struct TransactionsTableCard: View {
                             .imageScale(.small)
                     }
                     .buttonStyle(.borderless)
-                    .visionTooltip(strings.t(.ariaClearNamedFilter, ["name": name]))
+                    .help(strings.t(.ariaClearNamedFilter, ["name": name]))
                     .accessibilityLabel(strings.t(.ariaClearNamedFilter, ["name": name]))
                 }
                 .font(.visionFootnote.weight(.medium))
@@ -272,7 +290,7 @@ struct TransactionsTableCard: View {
     /// The column widths that fit `tableWidth` (resized ones kept).
     private var fittedWidths: [String: CGFloat] {
         TransactionColumn.fittedWidths(
-            dataColumns, resized: widths.mapValues(Double.init), available: Double(tableWidth),
+            dataColumns, resized: widths.values, available: Double(tableWidth),
             chrome: Double(Self.selectWidth + Self.editWidth + 32) + (isCompact ? Double(Self.summaryWidth) : 0)
         ).mapValues { CGFloat($0) }
     }
@@ -293,6 +311,25 @@ struct TransactionsTableCard: View {
         Binding(
             get: { width(column, fitted: fitted) },
             set: { widths[column.rawValue] = min(LocalDataTableMetrics.maximumWidth, max(CGFloat(column.minWidth), $0)) })
+    }
+
+    /// A double click on a divider: the column takes the width of its widest text or its heading.
+    private func fit(_ column: TransactionColumn, title: String, fitted: [String: CGFloat]) {
+        let rows = Array(model.visibleRows.prefix(ColumnWidths.measuredRows))
+        let labels = model.labels
+        let accountNames = model.accountNames
+        let width = ColumnWidths.fitting(
+            Group {
+                Text(title).font(.visionCallout.weight(.medium)).padding(.trailing, LocalDataTableMetrics.headerControls)
+                ForEach(rows) { row in
+                    TransactionColumnText(
+                        row: row, column: column, labels: labels, accountNames: accountNames, strings: strings,
+                        settings: settings)
+                }
+            }
+            .environment(\.visionTheme, theme))
+        widthBinding(column, fitted: fitted).wrappedValue = width
+        widths.save()
     }
 
     /// The category column takes the remaining width.
@@ -380,7 +417,10 @@ struct TransactionsTableCard: View {
                         .accessibilityAddTraits(.isHeader)
                 }
                 if column != .amount && column != .runningBalance { Spacer(minLength: 0) }
-                ColumnResizeHandle(label: title, width: widthBinding(column, fitted: fitted))
+                ColumnResizeHandle(
+                    label: title, width: widthBinding(column, fitted: fitted), save: { widths.save() },
+                    fit: { fit(column, title: title, fitted: fitted) }
+                )
                     .padding(.leading, column == .amount || column == .runningBalance ? -4 : 0)
             }
         }
@@ -432,7 +472,7 @@ struct TransactionsTableCard: View {
         .opacity(hasFilter || hovered || openFilter == key || focusedFilter == key ? 1 : 0)
         .focused($focusedFilter, equals: key)
         .visionFocusRing(focusedFilter == key, cornerRadius: 4)
-        .visionTooltip(label)
+        .help(label)
         .accessibilityLabel(label)
         .popover(
             isPresented: Binding(
@@ -488,7 +528,7 @@ struct TransactionsTableCard: View {
                                 model: model, shell: shell, row: row, columns: columns, compact: isCompact,
                                 widths: fitted, labels: labels, accountNames: accountNames,
                                 isSelected: selectedId == row.id, isEditing: editingId == row.id,
-                                checked: selection.contains(row.id), focusedRow: $focusedRow
+                                checked: selection.contains(row.id), focusedRow: $focusedRow, moveFocus: moveFocus
                             )
                             .equatable()
                             Divider()
@@ -511,6 +551,7 @@ struct TransactionsTableCard: View {
             }
             .onChange(of: topRowId) { _, id in model.scrollAnchor = id }
             .frame(maxHeight: Self.bodyMaxHeight)
+            .modifier(TransactionListCommands(model: model))
         }
     }
 
@@ -544,6 +585,94 @@ struct TransactionsTableCard: View {
     }
 }
 
+/// Edit › Copy, Delete and Select All while the list has the focus. A view of its own, so a changed
+/// selection redraws it and not the list.
+private struct TransactionListCommands: ViewModifier {
+    let model: TransactionsModel
+
+    func body(content: Content) -> some View {
+        let actions = model.menuActions
+        content
+            .onCopyCommand(perform: actions.contains(.copy) ? { [copied()] } : nil)
+            .onDeleteCommand(perform: actions.contains(.delete) ? { perform(.delete) } : nil)
+            .onCommand(#selector(NSResponder.selectAll(_:)), perform: model.rowEditor == nil ? { model.selectAll() } : nil)
+    }
+
+    private func perform(_ action: TransactionMenuAction) {
+        Task { await model.perform(action) { _ in } }
+    }
+
+    /// The rows as a table for spreadsheets and as plain text for everything else.
+    private func copied() -> NSItemProvider {
+        let text = TransactionTable.text(model.commandRows, labels: model.labels, accountNames: model.accountNames)
+        let provider = NSItemProvider(object: text as NSString)
+        let data = Data(text.utf8)
+        provider.registerDataRepresentation(for: .utf8TabSeparatedText, visibility: .all) { @Sendable completion in
+            completion(data, nil)
+            return nil
+        }
+        return provider
+    }
+}
+
+/// Rows on their way out of the window: a CSV file for the Finder and a table for a document.
+nonisolated struct TransactionDrag: Transferable, Sendable {
+    let text: String
+    let csv: String
+    let fileName: String
+
+    static var transferRepresentation: some TransferRepresentation {
+        FileRepresentation(exportedContentType: .commaSeparatedText) { drag in
+            SentTransferredFile(try HandedOutFiles.write(Data(drag.csv.utf8), name: drag.fileName))
+        }
+        ProxyRepresentation(exporting: \.text)
+    }
+}
+
+/// The text of one cell alone, which a double click on a column's divider measures.
+private struct TransactionColumnText: View {
+    let row: TransactionRow
+    let column: TransactionColumn
+    let labels: TransactionLabels
+    let accountNames: [AccountID: String]
+    let strings: any Localizing
+    let settings: NativeAppSettings
+
+    var body: some View {
+        content
+            .lineLimit(1)
+            .padding(.trailing, 8)
+    }
+
+    @ViewBuilder private var content: some View {
+        switch column {
+        case .date: Text(VisionFormat.appDate(row.date, format: settings.dateFormat)).monospacedDigit()
+        case .recipient:
+            Text(row.recipient(labels)).fontWeight(.medium)
+            if let memo = row.memo { Text(memo).font(.visionFootnote) }
+        case .category:
+            // The dot and its gap come before the name.
+            Text(CategoryPathText.display(row.category(labels))).padding(.leading, 16)
+        case .bank: Text(row.accountLabel(accountNames))
+        case .tags:
+            HStack(spacing: 4) { ForEach(row.tags.prefix(3), id: \.id) { TagChip(slug: $0.slug, color: $0.color) } }
+        case .currency: Text(row.displayCurrency.rawValue)
+        case .amount:
+            MoneyText(amount: row.amount, currency: row.displayCurrency, settings: settings, alignedCurrency: true)
+                .fontWeight(.medium)
+        case .runningBalance:
+            if let balance = row.runningBalance {
+                MoneyText(
+                    amount: balance, currency: row.displayCurrency, settings: settings, signed: false, colored: false,
+                    alignedCurrency: true)
+            }
+        case .isActive:
+            Text(strings.t(row.isActive ? .txPageStatusActive : .txPageStatusInactive))
+                .font(.visionFootnote.weight(.medium)).padding(.horizontal, 12)
+        }
+    }
+}
+
 /// One row: the select box, the cells (or the stacked summary), the Edit column, and while
 /// editing the Date, Amount, Payee and Category editors with Save and Cancel.
 struct TransactionRowView: View, Equatable {
@@ -561,6 +690,8 @@ struct TransactionRowView: View, Equatable {
     let isEditing: Bool
     let checked: Bool
     var focusedRow: FocusState<TransactionID?>.Binding
+    /// Scrolls to a row and focuses it.
+    let moveFocus: (TransactionID) -> Void
     @State private var hovered = false
     @FocusState private var editFocused: Bool
     @Environment(\.visionTheme) private var theme
@@ -615,8 +746,8 @@ struct TransactionRowView: View, Equatable {
             .focusEffectDisabled()
             .focused(focusedRow, equals: row.id)
             .onKeyPress(phases: .down) { press in
-                guard !isEditing, let key = Self.rowKey(press.key) else { return .ignored }
-                if let next = model.handleRowKey(key, from: row.id) { focusedRow.wrappedValue = next }
+                guard !isEditing, let key = Self.rowKey(press.key, modifiers: press.modifiers) else { return .ignored }
+                if let next = model.handleRowKey(key, from: row.id) { moveFocus(next) }
                 return .handled
             }
             editCell(label: rowLabel)
@@ -640,15 +771,22 @@ struct TransactionRowView: View, Equatable {
             click()
         }
         .contextMenu { contextMenu }
+        .modifier(TransactionRowDrag(isOn: !isEditing, drag: drag))
+        .modifier(TransactionRowFileDrop(row: row, model: model, shell: shell))
         .task { await model.rowAppeared(row.id) }
         .accessibilityElement(children: .contain)
         .accessibilityLabel(rowLabel)
         .accessibilityAddTraits(isSelected ? .isSelected : [])
     }
 
-    static func rowKey(_ key: SwiftUI.KeyEquivalent) -> TransactionRowKey? {
-        if key == .upArrow { return .up }
-        if key == .downArrow { return .down }
+    static func rowKey(_ key: SwiftUI.KeyEquivalent, modifiers: SwiftUI.EventModifiers) -> TransactionRowKey? {
+        let extends = modifiers.contains(.shift)
+        if key == .upArrow { return extends ? .extendUp : .up }
+        if key == .downArrow { return extends ? .extendDown : .down }
+        if key == .home { return .first }
+        if key == .end { return .last }
+        if key == .pageUp { return .pageUp }
+        if key == .pageDown { return .pageDown }
         if key == .return { return .open }
         if key == .space { return .quickLook }
         if key == .escape { return .close }
@@ -667,6 +805,15 @@ struct TransactionRowView: View, Equatable {
         } else {
             model.select(row.id)
         }
+    }
+
+    /// This row, or every checked row when it is one of them.
+    private func drag() -> TransactionDrag {
+        let rows = model.dragRows(from: row)
+        return TransactionDrag(
+            text: TransactionTable.text(rows, labels: labels, accountNames: accountNames),
+            csv: TransactionTable.csv(rows, labels: labels, accountNames: accountNames, strings: strings),
+            fileName: strings.t(.navTransactions) + ".csv")
     }
 
     private func width(_ column: TransactionColumn) -> CGFloat {
@@ -894,7 +1041,7 @@ struct TransactionRowView: View, Equatable {
                 .buttonStyle(.vision(.ghost, size: .iconXs))
                 .foregroundStyle(theme.primary)
                 .disabled(model.rowEditor?.amountInvalid(format: settings.numberFormat) ?? false)
-                .visionTooltip("\(strings.t(.ariaSave)): \(label)")
+                .help("\(strings.t(.ariaSave)): \(label)")
                 .accessibilityLabel("\(strings.t(.ariaSave)): \(label)")
                 Button {
                     model.cancelEditing()
@@ -903,7 +1050,7 @@ struct TransactionRowView: View, Equatable {
                 }
                 .buttonStyle(.vision(.ghost, size: .iconXs))
                 .foregroundStyle(theme.secondaryLabel)
-                .visionTooltip("\(strings.t(.ariaCancel)): \(label)")
+                .help("\(strings.t(.ariaCancel)): \(label)")
                 .accessibilityLabel("\(strings.t(.ariaCancel)): \(label)")
             }
         } else {
@@ -916,7 +1063,7 @@ struct TransactionRowView: View, Equatable {
             .focused($editFocused)
             .foregroundStyle(theme.secondaryLabel)
             .opacity(hovered || editFocused || isSelected || focusedRow.wrappedValue == row.id ? 1 : 0.48)
-            .visionTooltip("\(strings.t(.ariaEdit)): \(label)")
+            .help("\(strings.t(.ariaEdit)): \(label)")
             .accessibilityLabel("\(strings.t(.ariaEdit)): \(label)")
         }
     }
@@ -982,6 +1129,60 @@ struct TransactionRowView: View, Equatable {
         } label: {
             Label(strings.t(.contextMenuDelete), systemImage: "trash")
         }
+    }
+}
+
+/// A row can be dragged out of the window, except while its fields are being edited.
+private struct TransactionRowDrag: ViewModifier {
+    let isOn: Bool
+    let drag: () -> TransactionDrag
+
+    func body(content: Content) -> some View {
+        if isOn { content.draggable(drag()) } else { content }
+    }
+}
+
+/// A picture or PDF dropped on a row goes on its transaction. Any other file opens, as it does
+/// anywhere else on the page.
+private struct TransactionRowFileDrop: ViewModifier {
+    let row: TransactionRow
+    let model: TransactionsModel
+    let shell: NativeShellModel
+    @State private var isTarget = false
+    @Environment(\.visionTheme) private var theme
+
+    func body(content: Content) -> some View {
+        content
+            .overlay {
+                if isTarget {
+                    RoundedRectangle(cornerRadius: DesignTokens.Radius.sm, style: .continuous)
+                        .strokeBorder(theme.primary, style: StrokeStyle(lineWidth: 2, dash: [6, 4]))
+                        .padding(2)
+                        .allowsHitTesting(false)
+                        .accessibilityHidden(true)
+                }
+            }
+            .dropDestination(for: AttachmentDrop.self) { drops, _ in
+                take(drops)
+            } isTargeted: {
+                isTarget = $0
+            }
+    }
+
+    private func take(_ drops: [AttachmentDrop]) -> Bool {
+        let files = drops.compactMap(\.file)
+        if !files.isEmpty {
+            // lint:allow fire-and-forget-task an upload that started runs to its end
+            Task { await model.attach(files, toRow: row) }
+            return true
+        }
+        let others = drops.compactMap(\.address).filter { $0.isFileURL && OpenedFileKind(path: $0.path) != nil }
+        guard !others.isEmpty else {
+            model.refuseAttachments()
+            return false
+        }
+        shell.openFiles(others)
+        return true
     }
 }
 

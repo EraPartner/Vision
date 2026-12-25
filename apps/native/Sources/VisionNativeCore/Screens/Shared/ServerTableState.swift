@@ -118,6 +118,27 @@ public struct ServerTableSelection<ID: Hashable & Sendable>: Equatable, Sendable
         for index in range { ids.insert(order[index]) }
     }
 
+    /// Shift with an arrow key, from the focused row to the next one: the range that starts at the
+    /// anchor now ends at `target`, so walking back unchecks what was checked on the way.
+    public mutating func stretch(from id: ID, to target: ID, in order: [ID]) {
+        if mode == .filter || !ids.contains(id) || anchor == nil {
+            mode = .ids
+            anchor = id
+            ids.insert(id)
+        }
+        guard let start = anchor.flatMap(order.firstIndex(of:)), let last = order.firstIndex(of: id),
+            let end = order.firstIndex(of: target)
+        else { return }
+        for index in min(start, last)...max(start, last) { ids.remove(order[index]) }
+        for index in min(start, end)...max(start, end) { ids.insert(order[index]) }
+    }
+
+    /// Edit › Select All: every loaded row is checked.
+    public mutating func selectAll(_ order: [ID]) {
+        guard mode == .ids else { return }
+        ids.formUnion(order)
+    }
+
     /// Every loaded row is checked.
     public func allSelected(_ order: [ID]) -> Bool {
         mode == .filter || (!order.isEmpty && order.allSatisfy { ids.contains($0) })
