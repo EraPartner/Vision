@@ -2,9 +2,9 @@
 title: Feature - CSV Import, Export, Attachments & Deduplication
 type: feature
 status: active
-date: 2026-12-22
-updated: 2026-12-22
-last_modified: 2026-12-22
+date: 2026-12-23
+updated: 2026-12-23
+last_modified: 2026-12-23
 tags:
   [
     feature,
@@ -330,14 +330,30 @@ KBC's signature and resolves to ING. Signatures live in
 The Swift app ([[apps/native/Sources/VisionBackend/BankImport/BankAdapters.swift]]) differs from the
 TypeScript adapters in these cases:
 
+- **Row order:** where the file holds a balance per row (KBC, Revolut, Vision, custom) or a closing
+  balance (Belfius), the rows are read oldest first, per account and currency. The ledger orders the
+  rows of one day by insertion, so a newest-first file would end each day on the balance after its
+  first transaction. The direction follows from the balances (each one is the previous balance plus
+  the row's amount), then from the days; Revolut rows sort on the full completion time. A file that
+  tells neither keeps its order. Rows imported earlier keep the order they have.
+- **Missing column names:** a file without the bank's own header row is refused with that reason. A
+  French or English ING or BNP export, or the file of another bank, no longer counts as an import of
+  0 transactions. A file with only the header row is an empty statement.
 - **Belfius:** a `BE..` row does not make a file Belfius when the file has KBC's signature. The
   running balance is walked back per numbering round, because statement numbers restart each year.
+  The rows start after the header row, wherever that is. They get no balance when the export filters
+  in the first lines leave movements out: an end date before the date of `Laatste saldo`, or any
+  filter besides the start date.
 - **KBC:** only a real header or filler line is passed over. A row whose text mentions
   `Vrije Mededeling` is imported, or counted as skipped when it cannot be read.
 - **Wise:** the amount and the currency come from the same side of the transfer. A row that would
-  mix the two sides is counted as skipped.
+  mix the two sides is counted as skipped. The source fee is part of an outgoing amount when it is in
+  the booked currency, because the export writes the source amount without it. A conversion between two
+  own balances (`NEUTRAL`, two currencies) books both sides. A transfer that an earlier version booked
+  without its fee is still recognised as a duplicate, and is not corrected.
 - **Vision:** column names are read in any letter case, as detection already does.
-- **Custom:** a custom setup is read with its own columns, also when it is named like a bank.
+- **Custom:** a custom setup is read with its own columns, also when it is named like a bank. Spaces
+  around the column names do not matter.
 
 ## Import Service Architecture (Phase C Refactor)
 
@@ -376,7 +392,8 @@ Each phase is idempotent at its boundary. On error, the batch is marked `failed`
 - Parse CSV via bank adapter (Belfius, Revolut, KBC, SABB, Wise, Vision, or custom)
 - The Belfius, KBC, ING, BNP, Revolut, Vision, and generic adapters normalize ISO-shaped currency
   cells to uppercase. Blank or malformed free text becomes `EUR` immediately for Vision; the other
-  six stage `NULL`, which the commit phase defaults to `EUR`, instead of reaching the database
+  six stage `NULL`, which the commit phase defaults to `EUR` (in the Swift app: to the account's
+  currency), instead of reaching the database
   currency constraint as a raw error.
 - Reject the entire file if any data row cannot be parsed, before inserting staging rows or matching recipients. Explicitly excluded non-settled payments do not trigger rejection.
 - Store parsed rows in `import_staging_rows`. `raw_data` retains the exact logical CSV record,
@@ -442,11 +459,36 @@ sequence. Their adapters and staging INSERT schemas remain domain-specific.
 After committed rows are inserted, `commit.ts` calls `autoLinkTransactions(insertedRows)` from [[apps/node-backend/src/services/plannedMatchService.ts]]. Transfer reconciliation and the asynchronous materialized-view refresh follow at the orchestrator boundary:
 
 - Runs only when `app_settings.autoClearPlannedOnMatch` is `true` (default).
-- Checks each newly committed transaction against active, unexecuted planned payments using the moderate tolerance rule (same recipient cluster, same sign, ±5 % amount, ±5 calendar days). See [[docs/features/plannedTransactions#auto-link--auto-clear-on-ingest-june-2026|Auto-Link on Ingest]] for the full matching spec.
+- Checks each newly committed transaction against active, unexecuted planned payments using the moderate tolerance rule (same recipient cluster, same sign, ±5 % amount, ±5 calendar days; in the Swift app also the plan's own account, when it has one). See [[docs/features/plannedTransactions#auto-link--auto-clear-on-ingest-june-2026|Auto-Link on Ingest]] for the full matching spec.
 - **Never fails the import**: any error in the auto-link step is caught and logged; the import result is still returned as successful.
-- **Mutually-unambiguous rule**: if two imported rows match the same planned payment, or one row matches two planned payments, neither is auto-linked.
+- **Mutually-unambiguous rule**: if two imported rows match the same planned payment, or one row matches two planned payments, neither is auto-linked. The Swift app repeats the matching while it links something, so one file can clear several due dates of a repeating plan.
 - The commit result and the upload summary both include `auto_linked_count` (integer, 0 when none matched or when the setting is off).
 - `ImportReviewPage` shows a toast when `auto_linked_count > 0` (i18n key `importReview.toast.autoLinked`) and invalidates the `["plannedMatchSuggestions"]` React Query cache so the suggestions banner on `PlannedPaymentsPage` refreshes.
+
+### Where the Swift import differs
+
+- **Merged payees:** a staged row whose payee was merged into another one is reviewed and booked under
+  that primary payee, with its default category. This also holds for a merge made while the batch waits
+  for review (`ImportCommitArea.effectiveRecipientJoins`, shared by the preview and the commit).
+- **Currency:** a row without a currency takes the currency of the account it is booked on. An account
+  the import creates takes the currency its rows share, else `EUR`. The duplicate fingerprint still
+  counts a blank currency as `EUR`, so an earlier import is recognised.
+- **Closed accounts:** all accounts of the batch are checked before its first chunk is booked, and the
+  message says that the account must be reopened.
+- **Messages:** a refusal of the file parser (an ambiguous number with its row and column, a broken
+  quotation mark, a missing header) is a validation error with that text, for bank and portfolio files.
+- **Cancel:** the import stops until it starts booking. The batch is then discarded together with the
+  payees it created. A run that was already booking ends normally, and the screen reports its result.
+- **Clearing a review choice** removes the override. The card then shows the payee the import found and
+  that payee's default category, which are what the commit books.
+- **Roll back and discard** delete a payee the import created only when nothing else uses it: no
+  transaction, planned payment, split, match rule, saved chart, dismissed insight, merged payee or other
+  waiting import, and no default category or note. The files attached to the deleted transactions are
+  removed. The transfer reconciliation then runs, so the other half of a transfer counts again. An
+  import that failed after booking a part of its rows can be rolled back too.
+- **Cut-off imports:** at the next start, a bank or portfolio batch that a crash or force quit left while
+  booking returns to review with its open rows (or is complete when none are left). One left in an
+  earlier phase is marked failed (`Startup/InterruptedImports.swift`).
 
 ### Legacy Services (Removed)
 
@@ -496,7 +538,7 @@ Text processing utilities for import and recipient matching:
 | `cleanRecipientName()`    | Strips common prefixes ("Payment from", "Transfer to", etc.)                                                                                |
 | `cleanKbcRecipientName()` | KBC-specific parsing (handles Dutch/French transaction types and separators)                                                                |
 | `normalizeToUppercase()`  | Uppercase + trim validation                                                                                                                 |
-| `normalizeForMatching()`  | Canonical form for recipient matching — filters initials, sorts tokens alphabetically, removes punctuation. E.g., "John F Doe" → "DOE JOHN" |
+| `normalizeForMatching()`  | Canonical form for recipient matching — filters initials, sorts tokens alphabetically, removes punctuation. E.g., "John F Doe" → "DOE JOHN". The Swift app keeps names of single letters apart, see [[docs/features/recipients#Normalization & Matching (Phase 6)\|Recipients]] |
 | `formatAmountString()`    | Handles European decimal formats (comma as decimal separator)                                                                               |
 | `extractCurrencyCode()`   | Extracts 3-letter currency code from strings                                                                                                |
 
@@ -534,7 +576,7 @@ Field-based deduplication for transactions. Uses SHA-256 hash of `date|amount|re
 - Currency cells from Belfius, KBC, ING, BNP, Revolut, Vision, and generic imports are normalized
   through the shared `normalizeIsoCurrency()` boundary: ISO-shaped values are uppercased. Blank or
   malformed values use `EUR`; Vision applies that default in its adapter, while the other six stage
-  `NULL` for the commit boundary to default. SABB derives a fixed or embedded code. Wise keeps its
+  `NULL` for the commit boundary to default (the Swift app uses the account's currency). SABB derives a fixed or embedded code. Wise keeps its
   source/target currency choice (falling back to `USD` when both cells are blank) and passes the
   result through `normalizeIsoCurrency()`; a row whose currency is not an ISO-4217-shaped code is
   counted as an invalid row and causes the uploaded file to be rejected before staging.
@@ -580,6 +622,7 @@ The review page (`ImportReviewPage`) discloses, before commit, which accounts th
 - The preview endpoint (`GET /api/import/batches/:id/preview`) now returns each staged row's `bank_account` label (the account label parsed from the CSV; already stored by `stage.ts`, previously not exposed).
 - The page groups staged rows by that label and renders a per-account summary line — "{n} transactions → **{account}**" — near the match-source totals. Rows without a label are bucketed under a muted "unspecified account" line.
 - Each distinct label is cross-referenced against the existing accounts list (`GET /api/accounts?active=all`) under the D1 normalized identity (`lower(btrim(name))`). A label matching no existing account gets a "new account will be created" badge — committing such rows auto-creates the account via the DB trigger from migration `0056`.
+- The Swift app also knows the labels of merged and renamed accounts ([[docs/adr/288-merged-and-closed-accounts-keep-their-past|ADR-288]]). The preview lists the ones in the file as `known_account_labels`, they get no badge, and the commit books their rows on the account they became.
 - **Read-only**: the disclosure has no account override/picker; it only states where the batch will land.
 - **Post-commit nudge**: when the committed batch created ≥1 new account, a follow-up success toast ("This import created {n} new account(s)") carries a "Review accounts" action that navigates to the accounts hub (`/accounts`) so the user can classify/name the new accounts. Account-derived query caches are invalidated so the hub shows them immediately.
 - i18n keys: `importReview.accounts.*` (line, newBadge, unspecified) and `importReview.toast.newAccounts` / `importReview.toast.reviewAccounts` (en + nl).

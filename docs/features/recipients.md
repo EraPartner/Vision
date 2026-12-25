@@ -2,7 +2,7 @@
 title: Recipients
 type: feature
 status: active
-date: 2026-11-03
+date: 2026-12-24
 tags: [feature, recipients, transactions, payees, payers, merge, atomic]
 description: Recipient (payee/payer) management with atomic merge, normalization-based fuzzy matching, and UNIQUE constraints
 aliases:
@@ -58,6 +58,14 @@ normalizeForMatching("ABC Supermarket") → "abc supermarket"
 
 **Service:** [[apps/node-backend/src/services/calculations/normalization.ts|normalization.ts]]
 
+> [!note] Swift app ([[apps/native/Sources/VisionBackend/Areas/RecipientText.swift]])
+> The form is upper case with sorted words, and single letters are dropped as initials
+> ("John F Doe" → "DOE JOHN"). Two cases differ from the TypeScript: letters around an ampersand are
+> one name ("C & A" → "C&A", "H & M" → "H&M"; before, both were "&"), and single letters stay when
+> nothing longer is left ("Q 8" → "8 Q"). The payees stored by earlier versions get the new form
+> once, at the first start (`recipient_names_paired` in `user_settings`). A payee whose new form
+> belongs to another payee keeps its old one, so the two stay apart.
+
 ### Atomic Merge (Phase 6)
 
 Merging recipients is now transactional and atomic. When recipient A is merged into primary recipient P:
@@ -69,6 +77,14 @@ Merging recipients is now transactional and atomic. When recipient A is merged i
 5. Recipient A's `primary_recipient_id` is stamped with P's ID for historical traceability.
 
 If any step fails, the entire merge rolls back.
+
+In the Swift app a merge changes no category. Before step 1, P takes the default category of the
+first merged recipient that has one, when P has none. The transactions and planned payments of A
+that have no category of their own get the default of A as their category when P has another default.
+
+A merge keeps no list of what it moved, so it cannot be undone. **Unmerge** (in the Swift app
+**Unlink**) only clears `primary_recipient_id`: A is a payee of its own again for later imports, and
+everything the merge moved stays with P. The merge dialog and the notice of the Swift app say so.
 
 **Guarantees:**
 
@@ -161,7 +177,7 @@ Pattern preview counts belong to the current text, pattern type, and case-sensit
 ### Unicode search and table headings
 
 The payee list matches accented case equivalents, such as `Café` and `CAFÉ`, in both the name
-filter and general search. Vision's `ilike()` folds ASCII only, so the repository turns the
+filter and general search. Bun's `ilike()` folds ASCII only (the Swift app's folds every alphabet), so the repository turns the
 search pattern into a `REGEXP` that matches the same values PostgreSQL 18's `pg_unicode_fast`
 ILIKE matched, with Unicode case mapping. Two context-dependent cases differ: the three Greek
 sigmas count as one letter, and `İ` (U+0130) stays one character. This changes neither stored

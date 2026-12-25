@@ -2,8 +2,8 @@
 title: SQLite SQL Dialect and Porting Rules
 type: reference
 status: active
-date: 2026-11-04
-updated: 2026-11-04
+date: 2026-12-24
+updated: 2026-12-24
 tags: [reference, database, sqlite, sql, decimal, migrations]
 description: How Vision stores PostgreSQL types in SQLite, which SQL functions every connection registers, and the rules for writing or porting SQL after ADR-263
 aliases: [sqlite-dialect, sqlite-porting-guide]
@@ -169,7 +169,7 @@ timestamp, or convert one side with `ts_date` or `date_ts`.
 | PostgreSQL | SQLite |
 | --- | --- |
 | `a LIKE b` | `a LIKE b`: case-sensitive, `\` escapes, as PostgreSQL |
-| `a ILIKE b` | `ilike(a, b)`: ASCII case folding (the C locale) |
+| `a ILIKE b` | `ilike(a, b)`: ASCII case folding (the C locale); the Swift app folds every alphabet |
 | `a ~ b`, `a ~* b` | `a REGEXP b`, `regexp_i(a, b)` |
 | `similarity(a, b)`, `a % b` (pg_trgm) | `similarity(a, b)`, `similarity(a, b) >= 0.3` |
 | `lower`, `upper` | `lower`, `upper`: ASCII only, as the C locale |
@@ -276,7 +276,9 @@ compare them with values PostgreSQL 18 computed. These differences remain, by de
   double of its shortest text, which is the number node-postgres gave Vision 2.0.
 - **Enum ordering** is text ordering. No query in the 2.0.0 sources ordered by an enum column
   (checked with `git grep` on 2026-11-03), so no result changes.
-- **`lower`, `upper` and `ilike()`** fold ASCII only, as PostgreSQL's C locale did.
+- **`lower`, `upper` and `ilike()`** fold ASCII only, as PostgreSQL's C locale did. In the Swift app
+  `ilike()` folds every alphabet, so a search for `café` finds the stored `CAFÉ`; it still tells
+  `é` from `e`.
 
 ## Related
 

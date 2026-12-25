@@ -114,9 +114,12 @@ struct ResearchMarketMappingSheet: View {
                     }
                     if model.isAuditing { ProgressView().frame(maxWidth: .infinity) }
                     if let audit = model.audit {
-                        if audit.discrepancies.isEmpty {
+                        if audit.ok {
                             Label(strings.t(.researchMappingAuditClean), systemImage: "checkmark.circle")
                                 .foregroundStyle(theme.success)
+                        } else if audit.discrepancies.isEmpty {
+                            Label(strings.t(.researchMappingAuditIncomplete), systemImage: "exclamationmark.triangle")
+                                .foregroundStyle(theme.warning)
                         } else {
                             Text(strings.t(.researchMappingDiscrepancies)).font(.headline)
                             ForEach(Array(audit.discrepancies.enumerated()), id: \.offset) { _, issue in
@@ -127,6 +130,10 @@ struct ResearchMarketMappingSheet: View {
                                                 ? "research.mapping.currencyMismatch" : "research.mapping.priceOutlier")
                                 ).foregroundStyle(theme.warning)
                             }
+                        }
+                        ForEach(Array(audit.unanswered.enumerated()), id: \.offset) { _, quote in
+                            Text((quote["provider"]?.stringValue ?? "").uppercased() + " · " + missingPrice(quote))
+                                .font(.visionCaption).foregroundStyle(theme.secondaryLabel)
                         }
                     }
                     if let key = model.noticeKey {
@@ -143,6 +150,12 @@ struct ResearchMarketMappingSheet: View {
                     model.selectedCount == 0 || model.isSaving || model.isResolving)
             }
         }.visionDialogPadding().frame(width: 672).frame(maxHeight: 760)
+    }
+    /// Why a provider gave no price in the audit.
+    private func missingPrice(_ quote: TaxValue) -> String {
+        if let error = quote["error"]?.stringValue { return error }
+        return strings.t(
+            quote["skipped"] == nil ? .researchMappingStatusUnavailable : .researchMappingStatusSkipped)
     }
     private func status(_ value: String) -> String {
         switch value {

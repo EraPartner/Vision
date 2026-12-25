@@ -6,7 +6,8 @@ public import Foundation
 public enum ResearchMoney {
     /// Provider units quoted in a currency's hundredth: 250 `GBp` is £2.50, not £250
     /// (Astra report 11 #8). Matched exactly, since `GBp` and `GBP` differ only in case.
-    static let minorUnits: [String: String] = ["GBp": "GBP", "GBX": "GBP", "ZAc": "ZAR", "ILA": "ILS"]
+    /// The backend stores prices by the same table.
+    public static let minorUnits: [String: String] = ["GBp": "GBP", "GBX": "GBP", "ZAc": "ZAR", "ILA": "ILS"]
 
     public static func code(_ text: String) -> CurrencyCode? {
         CurrencyCode(rawValue: minorUnits[text] ?? text.uppercased())

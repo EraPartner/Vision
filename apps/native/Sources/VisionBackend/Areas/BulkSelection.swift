@@ -4,11 +4,10 @@ import VisionNativeCore
 /// `bulkSelection.ts`: the `{ ids } | { filter }` selector of the bulk routes — the dual-shape
 /// filter normalization (camelCase and snake_case are one field; both at once is rejected),
 /// the unknown-key rejection, the unset convention (absent, `null` and `""` all mean "no
-/// filter"), the id and row caps, and the `expected_count` semantics of filter mode.
+/// filter"), and the `expected_count` semantics of filter mode. Swift only: no cap on the ids or
+/// the matching rows. Bun's 500 and 5000 kept its requests small, and stopped every bulk action
+/// on a longer list (A01-6); the user confirms the count.
 enum BulkSelection {
-    static let idCap = 500
-    static let filterCap = 5000
-
     /// `EXPORT_JOINS_SQL` of `transactionJoins.ts` — the list endpoint's own join shape, which
     /// the uncategorised predicate's `r`/`pr` joins require.
     static let exportJoins = """
@@ -260,10 +259,6 @@ enum BulkSelection {
 
         // ids mode: strict elements, no `Number()` coercion of the whole array.
         if !idItems.isEmpty {
-            if idItems.count > idCap {
-                throw BackendHTTPError.validation(
-                    "`ids` must contain at most \(idCap) entries (received \(idItems.count))")
-            }
             var resolved: [Int] = []
             for item in idItems {
                 guard let id = TransactionsArea.validId(item) else {
@@ -281,23 +276,17 @@ enum BulkSelection {
         let (filters, uncategorised) = try normalize(filterObject ?? WireObject())
         let clause = filters.clause
         let sql = uncategorised ? "\(clause.sql) AND \(uncategorisedClause)" : clause.sql
-        let countRows = try session.rows(
-            "SELECT COUNT(*) AS n \(exportJoins) WHERE \(sql)", clause.arguments)
-        let matched = Int(try countRows[0].int64("n"))
-        if matched == 0 && !allowEmpty {
-            throw BackendHTTPError.validation("Filter matches no transactions")
-        }
-        if matched > filterCap {
-            throw BackendHTTPError.validation(
-                "Filter matches \(matched) transactions; cap is \(filterCap)")
-        }
-        return try session.rows(
+        let matched = try session.rows(
             "SELECT t.id \(exportJoins) WHERE \(sql) ORDER BY t.id", clause.arguments
         ).map { try $0.integerId("id") }
+        if matched.isEmpty && !allowEmpty {
+            throw BackendHTTPError.validation("Filter matches no transactions")
+        }
+        return matched
     }
 
     /// `parseBulkExpectedCount` of the route: only valid with `filter`, and in filter mode a
-    /// positive integer up to the row cap.
+    /// positive integer.
     static func expectedCount(_ value: WireValue?, filter: WireValue?) throws -> Int? {
         if filter == nil || filter == .null {
             if value != nil {
@@ -306,10 +295,9 @@ enum BulkSelection {
             return nil
         }
         let count = value?.wireNumber ?? .nan
-        guard count.isFinite, count == count.rounded(), count >= 1, count <= 5000 else {
-            throw BackendHTTPError.validation(
-                "`expected_count` must be an integer between 1 and 5000 in filter mode")
+        guard count >= 1, let whole = Int(exactly: count) else {
+            throw BackendHTTPError.validation("`expected_count` must be a positive integer in filter mode")
         }
-        return Int(count)
+        return whole
     }
 }

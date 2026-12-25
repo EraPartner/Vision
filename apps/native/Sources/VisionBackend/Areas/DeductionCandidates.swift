@@ -223,7 +223,7 @@ enum DeductionCandidates {
         // order, the 100 000-row page.
         let rows = try session.rows(
             """
-            select "t"."amount", "t"."account_id",
+            select "t"."amount", "t"."currency", to_char("t"."date", 'YYYY-MM-DD') as "day", "t"."account_id",
                    coalesce("t"."category_id", "r"."default_category_id", "pr"."default_category_id") as "effective_category_id",
                    CASE WHEN "c"."id" IS NOT NULL THEN "c"."path_name"
                         WHEN "rc"."id" IS NOT NULL THEN "rc"."path_name"
@@ -243,6 +243,8 @@ enum DeductionCandidates {
 
         struct Row: Sendable {
             let amount: PrecisionDecimal
+            let currency: String
+            let day: String
             let account: Int?
             let effectiveCategory: Int?
             let categoryName: String?
@@ -250,6 +252,8 @@ enum DeductionCandidates {
         let source: [Row] = try rows.map { row in
             Row(
                 amount: try PrecisionDecimal.from(try row.text("amount")),
+                currency: AccountsArea.storedCurrencyCode(try row.optionalText("currency")),
+                day: try row.text("day"),
                 account: (try? row.optionalInt64("account_id")).flatMap { Int(exactly: $0) },
                 effectiveCategory: (try? row.optionalInt64("effective_category_id")).flatMap { Int(exactly: $0) },
                 categoryName: try? row.optionalText("category_name"))
@@ -299,11 +303,24 @@ enum DeductionCandidates {
             classifications[key] = .some(type)
             return type
         }
+        // Every outflow counts in euros at the rate of its own day; one without a stored rate
+        // stays out and is named (A02-5). Swift only: Bun adds the amounts of all currencies.
+        let converter = try AggregationsArea.RateConverter(
+            session, target: "EUR", currencies: Array(Set(source.map { $0.currency })))
+        var unconverted = (count: 0, currencies: Set<String>())
         for row in source {
             guard row.amount.gte(.zero) == false else { continue }
             guard let categoryName = row.categoryName else { continue }
             guard let deductionType = deductionType(row, named: categoryName) else { continue }
-            let spend = row.amount.lt(.zero) ? PrecisionDecimal.zero.minus(row.amount) : row.amount
+            var spend = row.amount.lt(.zero) ? PrecisionDecimal.zero.minus(row.amount) : row.amount
+            if row.currency != converter.target {
+                guard let euros = converter.convert(spend.toNumber, from: row.currency, on: row.day) else {
+                    unconverted.count += 1
+                    unconverted.currencies.insert(row.currency)
+                    continue
+                }
+                spend = PortfolioSummaryResponse.decimal(euros)
+            }
             let accountOwner = row.account.flatMap { ownerById[$0] } ?? "me"
             if byCategory[categoryName] == nil {
                 categoryOrder.append(categoryName)
@@ -395,12 +412,17 @@ enum DeductionCandidates {
         let byDeductionType = groups.sorted { a, b in a.total != b.total ? a.total > b.total : a.index < b.index }
             .map { $0.json }
 
-        return .object([
+        var answer: [String: JSONValue] = [
             "year": .int(year),
             "from": .string(from),
             "to": .string(to),
             "currency": .string("EUR"),
             "byDeductionType": .array(byDeductionType),
-        ])
+        ]
+        if unconverted.count > 0 {
+            answer["unconvertedCount"] = .int(unconverted.count)
+            answer["unconvertedCurrencies"] = .array(unconverted.currencies.sorted().map(JSONValue.string))
+        }
+        return .object(answer)
     }
 }

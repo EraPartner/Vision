@@ -419,13 +419,14 @@ public struct ReconcileDraft: Equatable, Sendable {
         return readingDate.ymd < today
     }
 
-    /// Set as opening balance: no statement anchor yet, and a reading or a stored statement.
+    /// Set as opening balance: an open account, no statement anchor yet, and a reading or a stored
+    /// statement.
     public var canBackfill: Bool {
         // Per currency: a stamped EUR balance leaves the USD opening balance open (Astra report
         // 1, finding 29). A backend without the list falls back to any stamp.
         let anchored = account.anchoredCurrencies.map { $0.contains(selectedCurrency) } ?? (account.anchorDate != nil)
         let storedAvailable = reading.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && selectedStatement != nil
-        return !anchored && (canSaveReading || storedAvailable)
+        return account.isActive && !anchored && (canSaveReading || storedAvailable)
     }
 
     public var backfillBalance: Decimal {
@@ -457,15 +458,19 @@ public struct OpeningBalanceDraft: Equatable, Sendable {
     public var date: PlannedDay?
     public var isSaving = false
 
-    /// Pre-filled from the stored statement, else the reconcilable balance, else the computed
-    /// balance; dated on the statement, else today.
-    public init(account: OpenAPI.Account, today: PlannedDay, numberFormat: NumberFormat, calendar: Calendar) {
+    /// Pre-filled from the stored opening balance (`anchor`), which this dialog changes, else the
+    /// stored statement, else the reconcilable balance, else the computed balance; dated on the
+    /// first two, else today.
+    public init(
+        account: OpenAPI.Account, today: PlannedDay, numberFormat: NumberFormat, calendar: Calendar,
+        anchor: OpenAPI.Account.StatementBalancesItem? = nil
+    ) {
         accountId = account.id
         accountName = AccountKinds.label(account)
         let currency = account.reconcilableCurrency ?? account.currency
         self.currency = currency
         self.numberFormat = numberFormat
-        let statement = account.statementBalances?.first { $0.currency == currency }
+        let statement = anchor ?? account.statementBalances?.first { $0.currency == currency }
         let prefill = statement?.balance ?? account.reconcilableBalance ?? account.computedBalance
         balance = LocaleNumber.editable(prefill, format: numberFormat)
         if let stored = statement?.balanceDate {

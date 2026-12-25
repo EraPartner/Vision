@@ -13,4 +13,7 @@ public protocol InProcessDatabaseHolder: Sendable {
     /// `resume`, computing business dates in `timeZone`: the IANA zone the Bun backend runs
     /// with as `APP_TIMEZONE`, so both writers agree on "today" (nil: keep the current zone).
     func resume(databasePath: String, attachmentsDirectory: String?, timeZone: String?) async
+    /// Computes business dates in `timeZone` from now on, when the Mac moves to another zone
+    /// while the app is open. A suspended connection stays suspended: its `resume` brings the zone.
+    func changeTimeZone(_ timeZone: String) async
 }

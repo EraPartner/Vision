@@ -602,13 +602,17 @@ enum ResearchMath {
         let effectivePrice = price ?? derivedPrice
         var isConsistent = false
         if derive, providedCount >= 2, let effectiveAmount, let effectiveUnits, let effectivePrice {
+            // `unitMathTolerance`, or the rounding of the price over that many units.
+            let units = effectiveUnits.isFinite ? Decimal(effectiveUnits) : 0
+            let tolerance = max(
+                unitMathTolerance, NSDecimalNumber(decimal: PortfolioUnitInput.tolerance(units: units)).doubleValue)
             // Round the difference before comparing: float subtraction at the exact boundary yields
             // 0.010000000000005 > 0.01, wrongly rejecting the one-cent case.
             isConsistent =
                 roundUnitMath(
                     abs(
                         roundUnitMath(effectiveUnits * effectivePrice, unitMathAmountDP)
-                            - roundUnitMath(effectiveAmount, unitMathAmountDP)), unitMathAmountDP) <= unitMathTolerance
+                            - roundUnitMath(effectiveAmount, unitMathAmountDP)), unitMathAmountDP) <= tolerance
         }
         return UnitMathResult(
             derivedAmount: derivedAmount, derivedUnits: derivedUnits, derivedPrice: derivedPrice,

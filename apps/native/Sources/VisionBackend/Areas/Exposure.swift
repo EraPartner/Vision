@@ -801,13 +801,13 @@ extension SQLValue {
 // MARK: - Service operations (`portfolioExposureService.ts`)
 
 extension ExposureArea {
-    /// `identifierKey` of a JSON identifier object (`type:exchange?:value`, nullish → "").
+    /// `identifierKey` of a JSON identifier object (`type:exchange?:value`, nullish → ""). A fund
+    /// document is stored as it was sent, so the texts are trimmed here as its validation reads
+    /// them.
     static func key(_ identifier: WireValue) -> String {
         guard let fields = identifier.objectValue else { return "" }
-        let type = fields["type"]?.stringValue ?? ""
-        let value = fields["value"]?.stringValue ?? ""
-        let exchange = fields["exchange"]?.stringValue ?? ""
-        return "\(type):\(exchange):\(value)"
+        func text(_ field: String) -> String { TextWhitespace.trim(fields[field]?.stringValue ?? "") }
+        return "\(text("type")):\(text("exchange")):\(text("value"))"
     }
 
     private static func bundleInvalid() -> BackendHTTPError {

@@ -11,8 +11,8 @@ import Synchronization
 /// The TypeScript executor runs one child-process sandbox at a time behind a slot and
 /// queue; the Swift sandbox is in-process, so a request runs within its own database
 /// session and the queue behaviour (and its 30 s wait) does not arise. A cancel marks
-/// the job and fails it before the sandbox starts; a statement already running inside
-/// the process is bounded by the sandbox's own deadline instead of a kill.
+/// the job and fails it before the sandbox starts; a statement that already runs stops at
+/// the sandbox's next look at the mark or at its own deadline (`AnalysisSandbox`).
 enum AnalysisExecutor {
     /// A service Error with the optional SQLSTATE and SQL character position it carries.
     struct Failure: Error {

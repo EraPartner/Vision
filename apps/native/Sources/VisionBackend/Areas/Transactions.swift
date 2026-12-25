@@ -413,12 +413,9 @@ enum TransactionsArea {
         )
     }
 
-    /// The rows with the running balance of the rows `condition` keeps.
-    private static func withBalances(
-        _ session: BackendSession, _ rows: [TransactionRow], joins: String, where condition: String, arguments: [SQLValue]
-    ) throws -> [TransactionRow] {
-        let balances = try LedgerBalances.balances(
-            session, after: rows, from: "transactions t\n\(joins)", where: condition, arguments: arguments)
+    /// The rows with the running balance of their account and currency after each.
+    private static func withBalances(_ session: BackendSession, _ rows: [TransactionRow]) throws -> [TransactionRow] {
+        let balances = try LedgerBalances.balances(session, after: rows)
         return rows.map { row in
             var row = row
             row.runningBalance = balances[row.id]?.description
@@ -467,7 +464,7 @@ enum TransactionsArea {
             limit: query.limit.sqlValue, offset: query.offset.sqlValue)
         let rows = try session.rows(pageSQL, arguments).map(TransactionRow.init)
         guard query.includeBalance else { return rows }
-        return try withBalances(session, rows, joins: joins, where: clause.sql, arguments: clause.arguments)
+        return try withBalances(session, rows)
     }
 
     /// `getAllWithCount`: the screen and the filtered count. The pages of one list share the count
@@ -547,10 +544,7 @@ enum TransactionsArea {
         let rows = try session.rows(sql, arguments)
         let total = Int(try rows.first?.optionalInt64("total_count") ?? 0)
         var page = try rows.filter { try $0.optionalInt64("id") != nil }.map(TransactionRow.init)
-        if query.includeBalance {
-            page = try withBalances(
-                session, page, joins: uncategorisedJoins, where: uncategorisedWhere, arguments: clause.arguments)
-        }
+        if query.includeBalance { page = try withBalances(session, page) }
         return (try attachTags(session, page), total)
     }
 
@@ -1051,6 +1045,10 @@ enum TransactionsArea {
                 issues.append("\(field): \(field) must be a positive integer")
             }
         }
+        // Every transaction has a payee. Swift only: Bun answers a database error.
+        if object["recipient_id"] == .null, orNull(object["recipient_name"]) == nil {
+            issues.append("recipient_id: recipient_id cannot be cleared")
+        }
         guard issues.isEmpty else { throw BackendHTTPError.validation(issues.joined(separator: "; ")) }
         return object
     }
@@ -1224,6 +1222,8 @@ enum TransactionsArea {
                 }
             }
             if !changes.isEmpty {
+                try assertNoOpeningChange(session, id, changes)
+                let reading = try bankReading(session, id)
                 // The amount goes through vision_numeric(…, 18, 4), as the TypeScript update
                 // assigns it, so a longer fraction rounds to the ledger's four places.
                 let assignments = changes.map {
@@ -1243,6 +1243,7 @@ enum TransactionsArea {
                         "Amount cannot be lower than the total already split from this transaction")
                 }
                 guard !updated.isEmpty else { return false }
+                if let reading { try moveBankReading(session, id, from: reading) }
             } else {
                 let exists = try session.row("SELECT id FROM transactions WHERE id = ?", [id.sqlValue])
                 guard exists != nil else { return false }
@@ -1254,6 +1255,114 @@ enum TransactionsArea {
         }
         guard found else { throw BackendHTTPError.notFound("Transaction with ID \(id.rawValue) not found") }
         return HandlerResult(data: try getById(session, id)?.json ?? .null)
+    }
+
+    /// An opening balance keeps its figure in `balance`, so nothing would read a new amount, and
+    /// an account has one per currency: Set opening balance in Accounts changes it (A01-10).
+    /// Swift only: Bun stores the amount and answers a second one with a database error.
+    static func assertNoOpeningChange(
+        _ session: BackendSession, _ id: TransactionID, _ changes: [(String, SQLValue)]
+    ) throws {
+        let same = [
+            "amount": "dec_eq(amount, vision_numeric(?, 18, 4))", "currency": "currency IS ?",
+            "account_id": "account_id IS ?",
+        ]
+        let tested = changes.compactMap { change in same[change.0].map { (sql: $0, value: change.1) } }
+        guard !tested.isEmpty else { return }
+        let moved = try session.row(
+            """
+            SELECT 1 AS n FROM transactions WHERE id = ? AND transfer_source = 'opening'
+               AND NOT (\(tested.map(\.sql).joined(separator: " AND ")))
+            """, [id.sqlValue] + tested.map(\.value))
+        if moved != nil {
+            throw BackendHTTPError.validation(
+                "This is the account's opening balance. Change it in Accounts, with Set opening balance.")
+        }
+    }
+
+    // MARK: - The bank balance of an edited row
+
+    /// A row with the bank's balance after it, and the place that balance was read at.
+    struct BankReading {
+        let account: Int64?
+        let currency: String
+        let date: String
+        let chronology: SQLValue
+        let isActive: Bool
+        let amount: Decimal
+        let balance: Decimal
+    }
+
+    static func exact(_ row: SQLRow, _ column: String) throws -> Decimal {
+        guard let value = Decimal(string: try row.text(column), locale: Locale(identifier: "en_US_POSIX")) else {
+            throw SQLRowDecodingError(column: column, problem: "not a decimal amount")
+        }
+        return value
+    }
+
+    /// The row's bank balance; nil without one, and for an opening balance, which the user states
+    /// for the day it has.
+    static func bankReading(_ session: BackendSession, _ id: TransactionID) throws -> BankReading? {
+        let row = try session.row(
+            """
+            SELECT t.account_id, t.currency, t.date, t.is_active, t.amount, t.balance,
+                   \(AccountBalanceSQL.chronology("t")) AS chronology
+              FROM transactions t
+             WHERE t.id = ? AND t.balance IS NOT NULL AND t.transfer_source IS NOT 'opening'
+            """, [id.sqlValue])
+        return try row.map {
+            BankReading(
+                account: try $0.optionalInt64("account_id"), currency: try $0.text("currency"),
+                date: try $0.text("date"), chronology: try $0.value("chronology"), isActive: try $0.bool("is_active"),
+                amount: try exact($0, "amount"), balance: try exact($0, "balance"))
+        }
+    }
+
+    /// Keeps the account balances right after an edit of a row with a bank balance. A balance is
+    /// the newest bank balance plus the rows after it, so the row must not take its own to
+    /// another account or currency. On another day of the same account it hands its amount to the
+    /// bank balances it crosses, and gets the balance of its new place: the account's balance
+    /// stays the same, and moving the row back restores every number. Swift only.
+    static func moveBankReading(_ session: BackendSession, _ id: TransactionID, from old: BankReading) throws {
+        guard let account = old.account, let new = try bankReading(session, id) else { return }
+        let sameLedger = new.account == account && new.currency == old.currency
+        if sameLedger, new.date == old.date { return }
+        // The bank's sequence orders the rows of one day of one file, so it goes in any case.
+        try session.write("UPDATE transactions SET balance = NULL, bank_sequence = NULL WHERE id = ?", [id.sqlValue])
+        guard sameLedger, old.isActive, new.isActive else { return }
+
+        let place = "(t.date, \(AccountBalanceSQL.chronology("t")), t.id)"
+        let crossed = try session.rows(
+            """
+            SELECT t.id, t.amount, t.balance
+              FROM transactions r
+              JOIN transactions t ON t.account_id = r.account_id AND t.currency = r.currency
+             WHERE r.id = ?1 AND t.id <> r.id AND t.is_active = 1
+               AND t.date BETWEEN min(?2, r.date) AND max(?2, r.date)
+               AND (\(place) > (?2, ?3, r.id)) <> (\(place) > (r.date, \(AccountBalanceSQL.chronology("r")), r.id))
+             ORDER BY t.date, \(AccountBalanceSQL.chronology("t")), t.id
+            """, [id.sqlValue, .text(old.date), old.chronology])
+        let later = new.date > old.date
+        // The balance after the rows seen so far: from the row's own old place when it moves
+        // later, from the balance before its new place (once a bank balance tells it) otherwise.
+        var running = later ? old.balance : 0
+        var before: Decimal?
+        for row in crossed {
+            running += try exact(row, "amount")
+            guard try row.optionalText("balance") != nil else { continue }
+            let balance = try exact(row, "balance")
+            if later { running = balance } else if before == nil { before = balance - running }
+            try session.write(
+                "UPDATE transactions SET balance = vision_numeric(?, 18, 4) WHERE id = ?",
+                [
+                    .text("\(later ? balance - old.amount : balance + old.amount)"),
+                    .integer(try row.int64("id")),
+                ])
+        }
+        let reading = later ? running : (before ?? old.balance - old.amount - running) + old.amount
+        try session.write(
+            "UPDATE transactions SET balance = vision_numeric(?, 18, 4) WHERE id = ?",
+            [.text("\(reading)"), id.sqlValue])
     }
 
     // MARK: - DELETE /:id (port 11)

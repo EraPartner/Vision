@@ -130,6 +130,9 @@ enum MarketLookupArea {
     /// The chart ranges `rangeToDate` reads: the calendar offsets from today's
     /// year/month/day (`1mo` the default the unknown ranges fall back to).
     static let dayRanges: [String: Int] = ["1d": 1, "5d": 5]
+    /// The days an exchange can be closed in a row, such as Easter or the turn of the year. Yahoo
+    /// gives bars of one minute for at most eight days, so "1d" cannot look further back.
+    static let longestClosure = 6
     static let calendarRanges: [String: (years: Int, months: Int)] = [
         "1mo": (0, 1), "3mo": (0, 3), "6mo": (0, 6),
         "1y": (1, 0), "2y": (2, 0), "5y": (5, 0),
@@ -624,19 +627,31 @@ final class MarketLookupService: Sendable {
     // MARK: - chart
 
     /// `rangeToDate`: the range's boundary in the app timezone, as `period1`'s epoch
-    /// milliseconds (`Date.UTC` carries the month and year arithmetic).
+    /// milliseconds (`Date.UTC` carries the month and year arithmetic). A range in days starts
+    /// earlier, so it still holds its trading days when the exchange is closed (`lastSessions`).
     static func rangeToDate(_ range: String?, nowMs: Double, parts: (year: Int, month: Int, day: Int))
         -> Double
     {
         let (year, month, day) = parts
         if let days = MarketLookupArea.dayRanges[range ?? ""] {
-            return nowMs - Double(days) * 86_400_000
+            return nowMs - Double(days + MarketLookupArea.longestClosure) * 86_400_000
         }
         if range == MarketLookupArea.maxRange { return 0 }
         let calendar = MarketLookupArea.calendarRanges[range ?? ""] ?? (0, 1)
         return Double(
             CalendarDays.carriedEpochMilliseconds(
                 year: year - calendar.years, monthIndex: month - 1 - calendar.months, day: day))
+    }
+
+    /// The bars of the last `count` trading days, which on a Sunday are not the last days: "1D" is
+    /// Friday then. A market that never closes keeps the full last `count` times 24 hours. A day is
+    /// one at the exchange, `utcOffset` seconds from UTC.
+    static func lastSessions(_ count: Int, of bars: [WireObject], utcOffset: Double) -> [WireObject] {
+        func time(_ bar: WireObject) -> Double { bar["date"]?.wireNumber ?? 0 }
+        func day(_ bar: WireObject) -> Double { ((time(bar) + utcOffset * 1000) / 86_400_000).rounded(.down) }
+        guard let last = bars.map(time).max(), let first = Set(bars.map(day)).sorted().suffix(count).first
+        else { return bars }
+        return bars.filter { day($0) >= first || time($0) > last - Double(count) * 86_400_000 }
     }
 
     /// `getChart`: the `{ symbol, currency, items, total }` payload of
@@ -654,9 +669,14 @@ final class MarketLookupService: Sendable {
         guard let result = payload.objectValue else {
             return ["items": .array([]), "total": .int(0)]
         }
+        let meta = result["meta"]?.objectValue
+        var bars = (result["quotes"]?.arrayValue ?? []).compactMap(\.objectValue)
+            .filter { $0["close"]?.numberValue != nil }
+        if let days = MarketLookupArea.dayRanges[range ?? ""] {
+            bars = Self.lastSessions(days, of: bars, utcOffset: meta?["gmtoffset"]?.numberValue ?? 0)
+        }
         var points: [JSONValue] = []
-        for entry in result["quotes"]?.arrayValue ?? [] {
-            guard let bar = entry.objectValue else { continue }
+        for bar in bars {
             guard case .number(let close)? = bar["close"] else { continue }
             var point: [String: JSONValue] = [
                 "time": Self.yahooDate(bar["date"]),
@@ -671,7 +691,7 @@ final class MarketLookupService: Sendable {
             "items": .array(points),
             "total": .int(points.count),
         ]
-        if let meta = result["meta"]?.objectValue {
+        if let meta {
             if let symbol = Self.looseLeaf(meta["symbol"])?.json { out["symbol"] = symbol }
             if let currency = Self.looseLeaf(meta["currency"])?.json { out["currency"] = currency }
         }

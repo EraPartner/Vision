@@ -16,6 +16,9 @@ export interface TableWriteInfo {
 }
 
 export const TABLE_WRITE_INFO: Readonly<Record<string, TableWriteInfo>> = {
+  account_import_labels: {
+    timestamps: ["created_at"],
+  },
   account_statement_balances: {
     decimals: {
       balance: [18, 4],

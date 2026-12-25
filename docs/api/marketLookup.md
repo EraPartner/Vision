@@ -2,8 +2,8 @@
 title: Market Lookup API
 type: endpoint
 status: active
-date: 2026-10-20
-updated: 2026-10-20
+date: 2026-12-24
+updated: 2026-12-24
 tags:
   - api
   - market
@@ -205,7 +205,8 @@ Get historical price chart data for a symbol.
 
 `interval` must be one of Yahoo Finance's chart intervals: `1m`, `2m`, `5m`, `15m`, `30m`, `60m`,
 `90m`, `1h`, `1d`, `5d`, `1wk`, `1mo`, or `3mo`. Any other value returns `400 VALIDATION_ERROR`.
-An unknown `range` falls back to `1mo`. A missing `symbol` returns `400`. A repeated `symbol`,
+An unknown `range` falls back to `1mo`. In the Swift app `1d` and `5d` are the last one and five
+trading days, so a weekend or a holiday shows the sessions before it. A missing `symbol` returns `400`. A repeated `symbol`,
 `range`, or `interval` returns `400 VALIDATION_ERROR`.
 
 **Response:** `200 OK`

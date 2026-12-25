@@ -5,11 +5,12 @@ extension SQLiteConnection {
     ///
     /// The schema's own functions (`registerSchemaFunctions`) come after these.
     public func registerVisionFunctions(
-        time: SQLTimestamps = SQLTimestamps(), clock: SQLConnectionClock = SQLConnectionClock()
+        time: SQLTimestamps = SQLTimestamps(), clock: SQLConnectionClock = SQLConnectionClock(),
+        stopReason: (() -> (any Error)?)? = nil
     ) throws {
         try registerNumericFunctions()
         try registerTimestampFunctions(time, clock: clock)
-        try registerTextFunctions()
+        try registerTextFunctions(stopReason: stopReason)
         try registerSearchFunctions()
     }
 }

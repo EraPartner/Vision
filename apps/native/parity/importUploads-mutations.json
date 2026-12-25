@@ -5085,15 +5085,15 @@
           }
         ]
       },
-      "status": 500,
+      "status": 400,
       "response": {
         "ok": false,
         "error": {
-          "code": "INTERNAL_SERVER_ERROR",
-          "message": "An internal server error occurred. Please try again later."
+          "code": "VALIDATION_ERROR",
+          "message": "The file is not a readable CSV: it has a quotation mark that is never closed."
         }
       },
-      "swift_divergence": "Astra report 12 #14: Swift reads a custom setup with its own columns, also when it is named like a bank, so a missing column answers as in step 381; Bun used the bank's parser."
+      "swift_divergence": "Bug sweep A03-10: an unreadable CSV is a validation error that says what is wrong with the file; the TypeScript answered its parser's error as a masked 500."
     },
     {
       "operationId": "importCsv",
@@ -9254,15 +9254,15 @@
           }
         ]
       },
-      "status": 500,
+      "status": 400,
       "response": {
         "ok": false,
         "error": {
-          "code": "INTERNAL_SERVER_ERROR",
-          "message": "An internal server error occurred. Please try again later."
+          "code": "VALIDATION_ERROR",
+          "message": "The file is not a readable CSV: it has a quotation mark that is never closed."
         }
       },
-      "swift_divergence": "Astra report 12 #14: Swift reads a custom setup with its own columns, also when it is named like a bank, so a missing column answers as in step 381; Bun used the bank's parser."
+      "swift_divergence": "Bug sweep A03-10: an unreadable CSV is a validation error that says what is wrong with the file; the TypeScript answered its parser's error as a masked 500."
     },
     {
       "operationId": "importCsvCustom",
@@ -13347,14 +13347,15 @@
           }
         ]
       },
-      "status": 500,
+      "status": 400,
       "response": {
         "ok": false,
         "error": {
-          "code": "INTERNAL_SERVER_ERROR",
-          "message": "An internal server error occurred. Please try again later."
+          "code": "VALIDATION_ERROR",
+          "message": "The file is not a readable CSV: it has a quotation mark that is never closed."
         }
-      }
+      },
+      "swift_divergence": "Bug sweep A03-10: an unreadable CSV is a validation error that says what is wrong with the file; the TypeScript answered its parser's error as a masked 500."
     },
     {
       "operationId": "getImportBatches",

@@ -180,6 +180,14 @@ public final class PickerDataModel {
         return nil
     }
 
+    /// Whether the payee, or the payee it was merged into, has a default category: a transaction
+    /// without a category of its own counts in that one (A01-7).
+    public func hasDefaultCategory(_ id: RecipientID?) -> Bool {
+        guard let id, let payee = knownRecipient(id) else { return false }
+        if payee.defaultCategoryId != nil { return true }
+        return payee.primaryRecipientId.flatMap { knownRecipient($0) }?.defaultCategoryId != nil
+    }
+
     /// `RecipientCombobox active`: the listed recipients that are active.
     public func activeRecipients(matching search: String) -> [OpenAPI.Recipient] {
         recipients(matching: search).filter(\.isActive)

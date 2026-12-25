@@ -319,6 +319,12 @@ enum ResearchDossiersArea {
         UUID().uuidString.lowercased()
     }
 
+    /// `content_json` keeps its own key order, so an unchanged citation comes back in another one
+    /// than the request has.
+    private static func hasSameProperties(_ one: WireObject, _ other: WireObject) -> Bool {
+        one.count == other.count && one.keys.allSatisfy { one[$0] == other[$0] }
+    }
+
     /// `validateDocuments`: the provenance checks over the cited documents, pinning the
     /// version and digest of a live citation into the content that is stored. A citation
     /// identical to the stored one is a provenance snapshot and stays editable.
@@ -345,7 +351,7 @@ enum ResearchDossiersArea {
             let previouslySaved = previousEvidence.contains { stored in
                 guard let storedItem = stored.objectValue else { return false }
                 return storedItem["id"]?.stringValue == id
-                    && storedItem["source"] == .object(source)
+                    && storedItem["source"]?.objectValue.map { Self.hasSameProperties($0, source) } == true
             }
             if previouslySaved { continue }
             guard let document = try document(documentId) else {

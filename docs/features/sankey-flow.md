@@ -2,7 +2,7 @@
 title: Sankey Flow Diagram
 type: feature
 status: active
-date: 2026-10-22
+date: 2026-12-23
 tags: [feature, statistics, visualization, d3, sankey, flow, phase-7, analytics]
 description: Interactive Sankey diagram showing income and funding-gap flow through spending categories for a selected year; displays top 12 categories and any savings or funding gap; available as "Flow" tab in Statistics page.
 aliases: [flow diagram, sankey, income flow, spending allocation]
@@ -13,7 +13,7 @@ related_code:
   - apps/frontend/src/features/statistics/SankeyChart.tsx
   - apps/frontend/src/features/statistics/SankeyTab.tsx
   - apps/frontend/src/lib/api/aggregations.ts
-updated: 2026-10-08
+updated: 2026-12-23
 ---
 
 # Sankey Flow Diagram (Phase 7)
@@ -138,10 +138,13 @@ Located in the Statistics page (`/statistics`) as the fourth tab:
 **Algorithm:**
 
 1. `infoRepositorySankey` aggregates the selected year by effective category
-   ID, display label, currency, and sign. It applies the canonical category and
-   primary-recipient exclusions and the shared include-transfers setting.
-2. Convert each currency aggregate with the current latest-rate conversion
-   policy, then sum income and spending without using display labels as keys.
+   ID, display label, currency, and sign; the Swift app
+   ([[apps/native/Sources/VisionBackend/Areas/Sankey.swift]]) also by day. It applies the
+   canonical category and primary-recipient exclusions and the shared include-transfers setting.
+2. Convert each aggregate at the rate of its own day, as the monthly summary and the category
+   pivot do, then sum income and spending without using display labels as keys. A closed year
+   therefore keeps its figures when rates change. The deprecated TypeScript backend converts with
+   the latest stored rate instead.
 3. Sort spending categories by total, retain the top 12, and merge the rest
    under the reserved `__other__` identity. NULL effective categories use
    `__uncategorised__`; a real category with the same display name remains a

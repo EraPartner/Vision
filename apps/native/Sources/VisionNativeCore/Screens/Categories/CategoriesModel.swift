@@ -369,6 +369,7 @@ public final class CategoriesModel {
         if merge?.source.id == draft.source.id { merge = nil }
         // useMergeCategoryNode: a merge also moves payee defaults, so recipients refetch too.
         shell?.recipients.invalidate()
+        await shell?.nativeSettings?.reloadCategoryIds()
         await refreshAfterWrite()
     }
 
@@ -469,6 +470,7 @@ public final class CategoriesModel {
             return
         }
         post(.success, "categories.deleted")
+        await shell?.nativeSettings?.reloadCategoryIds()
         await refreshAfterWrite()
     }
 

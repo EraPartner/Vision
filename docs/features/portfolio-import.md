@@ -2,9 +2,9 @@
 title: Feature - Portfolio Import
 type: feature
 status: active
-date: 2026-11-03
-updated: 2026-11-03
-last_modified: 2026-11-03
+date: 2026-12-23
+updated: 2026-12-23
+last_modified: 2026-12-23
 tags:
   [
     feature,
@@ -718,7 +718,10 @@ The identity includes currency, route, and source account identity, but not the 
 When the source does not provide an account, the destination account's stable
 `accounts.import_identity` UUID is used. This keeps cross-account and cash-versus-trade rows
 separate while allowing the same export to move between parser paths. Repeated identical fills
-receive different fingerprints, while a full re-import reproduces the same fingerprint set.
+receive different fingerprints, while a full re-import reproduces the same fingerprint set. After an
+account merge the Swift app also checks the identities of the merged accounts, so a row the ledger
+already holds under one of them is a duplicate
+([[docs/adr/288-merged-and-closed-accounts-keep-their-past|ADR-288]]).
 
 Commit first checks the exact fingerprint. Historical rows without migration 0103 metadata use the
 previous occurrence-count field match. The canonical partial unique fingerprint index is the race
@@ -903,6 +906,8 @@ Migration 0040 introduced the two portfolio import tables:
 **`portfolio_import_batches`** — mirrors `import_batches` with portfolio-specific defaults:
 
 - Standard status lifecycle (`pending → staging → … → complete | failed | aborted | awaiting_review`)
+- The Swift app settles a batch that a crash left unfinished at its next start: see
+  [[docs/features/import#where-the-swift-import-differs|Where the Swift import differs]]
 - `default_asset_class` and `default_type` columns store batch-level config defaults
 - `account_id` FK → `accounts` (nullable) — destination brokerage account; committed lots inherit this value (**migration 0057**)
 - Included in the whole-database backup copy (`db.sqlite3`)

@@ -45,6 +45,14 @@ export type Numeric = ColumnType<string, number | string, number | string>;
 
 export type Timestamp = ColumnType<Date, Date | string, Date | string>;
 
+export interface AccountImportLabels {
+  account_id: AccountId;
+  created_at: Generated<Timestamp>;
+  id: Generated<number>;
+  kind: string;
+  label: string;
+}
+
 export interface AccountStatementBalances {
   account_id: AccountId;
   balance: MoneyColumn;
@@ -1233,6 +1241,7 @@ export interface Watchlist {
 }
 
 export interface DB {
+  account_import_labels: AccountImportLabels;
   account_statement_balances: AccountStatementBalances;
   account_statement_history: AccountStatementHistory;
   accounts: Accounts;

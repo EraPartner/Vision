@@ -2,9 +2,9 @@
 title: Integration - Price Providers
 type: integration
 description: Live and historical price feeds for stocks, crypto, and other investments. Startup price refresh is skipped when the host is offline (2026-05-03).
-date: 2026-11-26
-last_modified: 2026-11-03
-updated: 2026-11-03
+date: 2026-12-24
+last_modified: 2026-12-24
+updated: 2026-12-24
 tags:
   [
     integration,
@@ -163,13 +163,50 @@ process-wide traffic limits are separate concerns.
   result; a later call can retry. This is a per-page bound, with at most 30 pages per fetch.
 - Startup live refresh now prioritizes fast availability for Kinesis-backed investments: when a valid persisted `current_price` exists, it is used immediately and the external Kinesis refresh is deferred to background execution.
 - If provider fetch fails, history requests fall back to persisted DB rows.
-- `fetchLivePricesDetailed` uses provider-consistent cache keys, including investment-scoped keys for `custom`/`kinesis` to keep cache reads and writes aligned.
+- `fetchLivePricesDetailed` uses provider-consistent cache keys, including investment-scoped keys for `custom`/`kinesis` to keep cache reads and writes aligned. In the Swift app the key is the provider with what it is asked (symbol, or address and path), so a corrected symbol or address is asked at once.
 - Live refresh keeps an explicit Binance batch fetch block in `fetchLivePricesDetailed` for crypto provider efficiency.
 - Kinesis sanitization is applied before latest extraction and before historical cache/persist writes so cached history avoids isolated trendline needles ([[apps/node-backend/src/services/priceProviderService.ts]]).
 - `fetchHistoricalPrices` sanitizes Kinesis points and persists through `saveHistoricalPointsToDatabase()` before returning (moved from `_saveHistoricalPointsToDatabase`, now exported) ([[apps/node-backend/src/services/priceProviderService.ts]]).
 - Persisted Kinesis history can be re-sanitized in place via `sanitizePersistedKinesisHistory()`: it scans `investments.price_provider='kinesis'`, loads persisted `asset_price_history` points, applies isolated spike sanitization, upserts corrected points with source `kinesis`, and returns `{ processed, updated, correctedPoints, failed }`.
 - Internal historical-fetch refactor in `fetchHistoricalPrices` extracts shared range-filter and persist+resolve helpers to reduce duplication while preserving provider-specific behavior, cache keys, and fallback semantics ([[apps/node-backend/src/services/priceProviderService.ts]]).
 - **Range-filtering on persist (2026-04-26):** `_persistAndResolve()` now filters historical points to the requested `[fromMs, toMs]` window before saving to the database via `saveHistoricalPointsToDatabase()`. Providers (Yahoo, Binance, Kinesis) return data beyond the requested bounds; previously, all points were persisted unfiltered, causing `cleanupStaleQuotes` to delete thousands of out-of-window rows on every startup, which were then re-inserted on the next startup. The in-memory provider cache still retains the full response for reuse across multiple window calls, but only the relevant subset is persisted to the DB.
+
+## Currency, Units and Splits (Swift app, December 2026)
+
+A stored price is always per unit the user holds, in the currency of the holding. The rule is
+`QuoteCurrency` ([[apps/native/Sources/VisionBackend/Prices/QuoteCurrency.swift]]), for live prices,
+history and backfill alike:
+
+- **Hundredths:** Yahoo quotes London in pence (`GBp`, `GBX`), Johannesburg in cents (`ZAc`) and Tel
+  Aviv in agorot (`ILA`). Such a price is divided by 100.
+- **Another currency:** the currency Yahoo names, the quote part of the Binance pair (a dollar
+  stablecoin counts as USD) or the ending of the Kinesis symbol is converted to the holding's
+  currency. A live price uses the latest stored rate, a close the stored rate on or before its own
+  day.
+- **No stored rate:** the price is left out. The holding keeps its stored price (`cached`), and the
+  day gets no close. The ECB's daily rates of a currency that is only quoted, not booked in, are
+  fetched with the closes that need them.
+- **No currency named:** a custom address answers in the currency of the holding.
+- **Binance symbols:** a pair is used as it is, a single coin is priced in dollars (`SOL` is
+  `SOLUSDT`), and a pair quoted in another coin (`ETHBTC`) has no price.
+- **Splits:** Yahoo states its closes in today's units. The closes from before a split that is booked
+  are multiplied back by the split's ratio, and so are those of a position that was sold before the
+  split. Units held through a split that is not booked are today's units and keep Yahoo's closes.
+  Closes that still jump by the ratio on the day of the split are not restated yet and stay. Binance,
+  Kinesis and custom closes are stored as they come. That Yahoo's chart closes are adjusted for splits
+  is from Yahoo's own description of its Close column; it was not tested against a live answer.
+- **Day of a close:** the exchange's own calendar day, not the day in UTC.
+
+The setting `quote_history_basis` remembers per investment what its closes were made from: a hash of
+the source, the currency, the booked splits and the days a position closed
+([[apps/native/Sources/VisionBackend/Prices/QuoteBasis.swift]]). When that changes, the next backfill
+fetches the closes again and replaces them. Closes without an entry are from before December 2026 and
+are replaced the same way at the first start, except where they cannot be wrong. Offline, the next
+start tries again.
+
+Another symbol, provider or address deletes the stored closes at once and starts a backfill. A holding
+that becomes manual keeps them. A provider's answer is stored only while the holding still has the
+source and currency it was asked for.
 
 ## Usage
 

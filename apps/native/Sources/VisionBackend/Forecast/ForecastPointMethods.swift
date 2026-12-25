@@ -156,7 +156,8 @@ enum PointForecast {
     /// Double-seasonal additive Holt-Winters, its four parameters chosen from a small grid by
     /// the in-sample squared error.
     static func holtWinters(history: [DailyNet], dates: [String]) throws -> [ForecastPoint] {
-        let y = try ForecastCalendar.densify(history).map(\.net)
+        let dense = try ForecastCalendar.densify(history)
+        let y = dense.map(\.net)
         guard y.count >= monthly * 2 else { return zeros(dates) }
         let start = try HoltWintersStart(y)
         var best: HoltWintersFit?
@@ -165,10 +166,14 @@ enum PointForecast {
             for candidate in fits(y, from: start, candidates[first..<min(first + 8, candidates.count)])
             where best.map({ candidate.sse < $0.sse }) ?? true { best = candidate }
         }
-        guard let best else { return zeros(dates) }
+        guard let best, let last = dense.last?.date, let first = dates.first else { return zeros(dates) }
         let n = y.count
+        // Steps count from the last day of the history: before the month's first import that is
+        // some days before the first forecast day, and the seasons must not shift by them. Swift
+        // only.
+        let gap = max(0, try CalendarDays.difference(from: last, to: first) - 1)
         return dates.enumerated().map { index, date in
-            let h = index + 1
+            let h = gap + index + 1
             let value =
                 best.level + Double(h) * best.trend + best.weeklySeason[(n - weekly + (h - 1) % weekly) % weekly]
                 + best.monthlySeason[(n - monthly + (h - 1) % monthly) % monthly]

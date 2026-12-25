@@ -197,7 +197,7 @@ struct StatisticsCategoryDonut: View {
                     angularInset: 2
                 )
                 .foregroundStyle(by: .value(strings.t(.categoriesTitle), row.name))
-                .accessibilityLabel(CategoryPathText.display(row.name))
+                .accessibilityLabel(CategoryPathText.title(row.name, ids: row.categoryIds, strings: strings))
                 .accessibilityValue(MoneyText.text(row.total, currency: currency, settings: settings, signed: false))
             }
             .chartAngleSelection(value: $angle)
@@ -210,7 +210,7 @@ struct StatisticsCategoryDonut: View {
                         HStack(spacing: 6) {
                             Circle().fill(color(row)).frame(width: 8, height: 8)
                                 .accessibilityHidden(true)
-                            Text(CategoryPathText.display(row.name)).lineLimit(1).truncationMode(.tail)
+                            Text(CategoryPathText.title(row.name, ids: row.categoryIds, strings: strings)).lineLimit(1).truncationMode(.tail)
                         }
                         .font(.visionFootnote).foregroundStyle(theme.secondaryLabel)
                         MoneyText(
@@ -285,7 +285,7 @@ struct StatisticsCategoryDonut: View {
                     GridRow {
                         Circle().fill(color(row)).frame(width: 8, height: 8)
                             .accessibilityHidden(true)
-                        Text(CategoryPathText.display(row.name)).frame(maxWidth: .infinity, alignment: .leading)
+                        Text(CategoryPathText.title(row.name, ids: row.categoryIds, strings: strings)).frame(maxWidth: .infinity, alignment: .leading)
                         Text(MoneyText.text(row.total, currency: currency, settings: settings, signed: false))
                             .monospacedDigit().gridColumnAlignment(.trailing)
                         Text(shownTotal > 0

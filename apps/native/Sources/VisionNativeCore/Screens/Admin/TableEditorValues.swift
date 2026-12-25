@@ -46,6 +46,14 @@ public enum TableCellValue {
         column.udtName == "bool" || column.dataType == "boolean"
     }
 
+    /// A column whose typed text is stored as JSON.
+    static func isJSON(_ column: OpenAPI.DbEditorColumn) -> Bool { jsonTypes.contains(column.udtName) }
+    private static let jsonTypes: Set<String> = ["json", "jsonb"]
+
+    /// A text column: an empty text is a value of its own there, next to NULL.
+    static func isText(_ column: OpenAPI.DbEditorColumn) -> Bool { textTypes.contains(column.udtName) }
+    private static let textTypes: Set<String> = ["text"]
+
     /// `JSON.stringify(value)`, with object keys sorted. `JSONValue.object` is a dictionary, so
     /// the decoded key order is already lost; sorting keeps the text stable for `equal` and the
     /// row keys. Known limitation: an object cell's editor prefill, and so an edited value sent

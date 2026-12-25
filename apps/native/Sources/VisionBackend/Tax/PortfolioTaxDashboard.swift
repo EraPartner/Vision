@@ -274,9 +274,11 @@ enum PortfolioTaxDashboard {
         let convertSplit = converter("estimates.reyndersEstimate", "estimates.cgtEstimate")
         var reyndersInterest = PrecisionDecimal.zero
         var taxedGains = PrecisionDecimal.zero
+        let untaxed: Set<String> = [PortfolioCore.realEstateClass, PortfolioCore.savingsClass]
         for investment in summaries {
             let amount = convertSplit(Self.number(investment["realizedGain"]), investment.text("currency"))
-            if amount <= 0 { continue }
+            // The tax is on financial assets: the profit of a property or a savings account has none.
+            if amount <= 0 || untaxed.contains(investment.text("assetClass") ?? "") { continue }
             let gain = try PrecisionDecimal(amount)
             let isBond = investment["assetClass"] == .string("bond")
             let override = investment["subjectToReynders"]

@@ -284,6 +284,8 @@ struct HistoryImage: Equatable, Sendable {
     var feeUnits: String?
     var adjustmentKind: String?
     var basisPolicy: String?
+    /// The zero-cost yields a yield reversal may take units from.
+    var eligibleSourceRecordHashes: [String?] = []
 
     /// `${dedup_fingerprint_version}:${dedup_fingerprint}` as JavaScript renders it, with
     /// `null` for a missing part: manual transactions all share `null:null`.

@@ -409,7 +409,7 @@ public struct PortfolioHoldingsView: View {
                 key: HoldingColumn.value.rawValue, title: strings.t(HoldingColumn.value.titleKey), width: 155, minWidth: 110, alignment: .trailing,
                 cell: { h in
                     if h.valuationUnavailable {
-                        Text(strings.t(.portfolioHoldingPriceUnavailable)).foregroundStyle(theme.secondaryLabel)
+                        Text(strings.t(h.missingValueText)).foregroundStyle(theme.secondaryLabel)
                     } else {
                         Text(money(h.currentValue, currency: h.currency)).monospacedDigit()
                     }
@@ -420,7 +420,7 @@ public struct PortfolioHoldingsView: View {
                 alignment: .trailing,
                 cell: { h in
                     if h.valuationUnavailable {
-                        Text(strings.t(.portfolioHoldingPriceUnavailable)).foregroundStyle(theme.secondaryLabel)
+                        Text(strings.t(h.missingValueText)).foregroundStyle(theme.secondaryLabel)
                     } else {
                         let amount = Text(money(h.unrealizedGain, signed: true))
                             .foregroundStyle(amountColor(h.unrealizedGain)).monospacedDigit()
