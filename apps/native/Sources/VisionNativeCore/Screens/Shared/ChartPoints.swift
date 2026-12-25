@@ -1,4 +1,4 @@
-import Observation
+public import Observation
 
 /// The highlighted point and the compared range of each chart on a page, by the chart's key. Every
 /// chart is observed on its own: the pointer over one chart re-renders what shows that chart's
