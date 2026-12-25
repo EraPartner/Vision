@@ -140,8 +140,8 @@ struct NativeReportBlockLayout {
         // A long amount is written smaller rather than cut.
         let value = writer.text(card.value.text)
         var style = NativeReportTextStyle(size: 20, weight: .bold, hasEvenDigits: true)
-        let natural = measuring.width(value, style)
-        if natural > width { style.size = max(10, style.size * width / natural) }
+        // Step by step: small letters stand wider apart, so the width does not follow the size exactly.
+        while style.size > 9, measuring.width(value, style) > width { style.size -= 0.5 }
         stack.add(value, style, ink(card.value.tone, plain: .text), leading: 1.2, limit: 1)
         if let detail = card.detail {
             stack.space(4)

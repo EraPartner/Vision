@@ -110,6 +110,9 @@ down arrow goes there from the typed date.
 controls, so they missed what macOS does with them, such as dragging a switch and the look of an
 inactive window.
 
+**System controls are green, not blue**, unless the user picked an accent colour for macOS
+(`AccentColor` in the asset catalogue).
+
 **A planned payment goes to Calendar** from its menu or by dragging its name (`PaymentCalendarFile`): an
 all-day iCalendar event that repeats and ends as the payment does. It names the payment and leaves out
 the amount, because calendars are often synced or shared. Vision asks for no access to the calendar:
@@ -124,7 +127,8 @@ page numbers, and with pages that began at the paper's edge where a chapter ran 
 (`NativeReportDocument`), laid out on A4 pages by `NativeReportLayout` and drawn with Core Graphics by
 `NativeReportPDF`. It is written in the app's language, numbers its pages, repeats the head of a long
 table, lists its chapters in the outline and is tagged for VoiceOver. The recorded reports still pin
-every word and figure. This replaces the HTML document of [[docs/adr/234-electron-report-pdf-printing]] in
+every word and figure, with one correction: the category section lists what was spent, and no longer
+your income as the largest expense. This replaces the HTML document of [[docs/adr/234-electron-report-pdf-printing]] in
 the app, which no longer uses WebKit.
 
 ## Consequences

@@ -260,7 +260,8 @@ enum ReportData {
         }
         var ordered = totals.keys.sorted().compactMap { totals[$0] }
         if let uncategorised { ordered.append(uncategorised) }
-        let sorted = ReportFormat.sorted(ordered) { a, b in Double(b.count - a.count) }
+        // The section says what was spent: a category that brought money in has no place in it.
+        let sorted = ReportFormat.sorted(ordered.filter { $0.total.toNumber < 0 }) { a, b in Double(b.count - a.count) }
         var data = WireObject()
         data["categories"] = .array(
             sorted.map { entry in

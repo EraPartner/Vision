@@ -1,3 +1,4 @@
+import CoreGraphics
 import Foundation
 
 @testable import VisionBackend
@@ -125,7 +126,7 @@ enum ReportWords {
 
     // MARK: - The charts
 
-    /// The length of every bar, each column's height as a share of the highest, and the points
+    /// Each bar's length and column's height as a share of the largest beside it, and the points
     /// of every line.
     static func recordedShapes(_ html: String) -> [Double] {
         html.components(separatedBy: "<svg ").dropFirst().flatMap { part -> [Double] in
@@ -140,7 +141,7 @@ enum ReportWords {
             let lines = svg.components(separatedBy: "points=\"").dropFirst().flatMap { points in
                 points.prefix { $0 != "\"" }.split(whereSeparator: { $0 == " " || $0 == "," }).compactMap { Double($0) }
             }
-            return bars + shares(columns) + lines
+            return shares(bars) + shares(columns) + lines
         }
     }
 
@@ -155,7 +156,7 @@ enum ReportWords {
         let drawing = NativeReportChartDrawing(writer: writer, measuring: Ruler())
         switch block {
         case .bars(let bars):
-            return drawing.bars(bars).marks.compactMap { if case .box(let frame, _, _) = $0 { frame.width } else { nil } }
+            return shares(drawing.bars(bars).marks.compactMap { if case .box(let frame, _, _) = $0 { frame.width } else { nil } })
         case .comparison(let charts): return charts.flatMap { shapes(.bars($0.bars)) }
         case .chart(let chart):
             let marks = drawing.chart(chart).marks

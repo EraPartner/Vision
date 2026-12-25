@@ -1,3 +1,4 @@
+import CoreGraphics
 import Foundation
 import Testing
 
@@ -64,6 +65,23 @@ import Testing
                 #expect(line.baseline < NativeReportLayout.contentBottom, "\(line.text)")
             }
         }
+    }
+
+    /// Letters that stand wider apart when small, as the system font's do.
+    private struct SpacedRuler: NativeReportTextMeasuring {
+        func width(_ text: String, _ style: NativeReportTextStyle) -> Double { Double(text.count) * (style.size * 0.5 + 1.5) }
+        func charactersFitting(_ text: String, _ style: NativeReportTextStyle, width: Double) -> Int { text.count }
+    }
+
+    @Test func anAmountOnACardOrBarIsNeverCut() {
+        let amount = NativeReportText.money(1_234_567.89, "EUR")
+        let card = NativeReportCard(label: .verbatim("Income"), value: NativeReportCell(amount))
+        let bar = NativeReportBar(label: .verbatim("Salary"), value: 1_234_567.89, amount: amount)
+        let layout = NativeReportLayout(strings: DictionaryStrings(language: .en, table: [:]), measuring: SpacedRuler())
+        let lines = layout.pages(of: Self.document([.cards([card, card, card, card], columns: 4), .bars([bar])])).flatMap(Self.lines)
+        let amounts = lines.filter { $0.text.contains("1,234,567") }
+        #expect(amounts.count == 5 && amounts.allSatisfy { $0.text.hasSuffix(".89") })
+        for line in amounts { #expect(line.x + SpacedRuler().width(line.text, line.style) <= NativeReportLayout.pageWidth - 51) }
     }
 
     @Test func aHeadingStaysWithItsTable() {

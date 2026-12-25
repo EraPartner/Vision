@@ -153,6 +153,9 @@ struct VisionModalPresenter<Panel: View>: ViewModifier {
         // The presenter sits above the content that sets it, so without this a dark theme under a
         // light system appearance drew a light material behind dark content.
         .environment(\.colorScheme, theme.colorScheme)
+        // The tint of the window does not reach a dialog above it: radio buttons and the default
+        // button would be in the system blue.
+        .tint(theme.primary)
     }
 
     private var scrim: some View {

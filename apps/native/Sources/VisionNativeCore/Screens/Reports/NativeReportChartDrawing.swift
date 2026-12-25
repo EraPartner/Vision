@@ -16,8 +16,9 @@ struct NativeReportChartDrawing {
         let rowHeight = 24.0
         let barHeight = 14.0
         let labelWidth = 160.0
-        let area = Self.width - labelWidth - 70
         let style = NativeReportTextStyle(size: 10)
+        let amounts = bars.map { writer.text($0.amount) }
+        let area = Self.width - labelWidth - 6 - max(64, amounts.map { measuring.width($0, style) }.max() ?? 0)
         let largest = max(bars.map { abs($0.value) }.max() ?? 0, 1)
         var marks: [NativeReportMark] = []
         for (index, bar) in bars.enumerated() {
@@ -29,7 +30,7 @@ struct NativeReportChartDrawing {
                 .box(
                     CGRect(x: labelWidth, y: y, width: length, height: barHeight),
                     NativeReportShade(.chart(index), opacity: 0.8), radius: 3))
-            marks.append(line(writer.text(bar.amount), style, .muted, x: labelWidth + length + 6, y: y + barHeight - 2, .left))
+            marks.append(line(amounts[index], style, .muted, x: labelWidth + length + 6, y: y + barHeight - 2, .left))
         }
         return (marks, Double(bars.count) * rowHeight + 8)
     }

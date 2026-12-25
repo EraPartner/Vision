@@ -49,3 +49,32 @@ echo "== half screen"; osa 'set size of window 1 to {735, 800}'; osa 'get size o
 osa 'set size of window 1 to {1280, 800}'
 echo "== light"; osa 'click menu item "Light" of menu 1 of menu item "Appearance" of menu 1 of menu bar item "View" of menu bar 1'; sleep 3
 open "vision-demo://open/"; sleep 4; shot light
+echo "== outline probe"
+cat > "$OUT/outline.swift" <<'SWIFT'
+import AppKit
+import PDFKit
+func make(_ name: String, early: Bool, _ outline: [CFString: Any]) {
+  let data = NSMutableData(); var box = CGRect(x: 0, y: 0, width: 200, height: 200)
+  let c = CGContext(consumer: CGDataConsumer(data: data)!, mediaBox: &box, nil)!
+  if early { CGPDFContextSetOutline(c, outline as CFDictionary) }
+  for _ in 0..<3 { c.beginPDFPage(nil); c.fill(CGRect(x: 10, y: 10, width: 20, height: 20)); c.endPDFPage() }
+  if !early { CGPDFContextSetOutline(c, outline as CFDictionary) }
+  c.closePDF()
+  let d = PDFDocument(data: data as Data)!
+  let raw = String(decoding: data as Data, as: UTF8.self)
+  print(name, "root", d.outlineRoot?.numberOfChildren ?? -1, d.outlineRoot?.child(at: 0)?.label ?? "-", d.outlineRoot?.child(at: 0)?.destination.map { "\($0)" } ?? "-", "raw", raw.contains("/Outlines"))
+}
+let T = kCGPDFOutlineTitle, D = kCGPDFOutlineDestination, C = kCGPDFOutlineChildren
+let kids: [[CFString: Any]] = [[T: "One", D: 1], [T: "Two", D: 2]]
+let rect = CGRect(x: 0, y: 0, width: 200, height: 200).dictionaryRepresentation
+let rects: [[CFString: Any]] = [[T: "One", D: 1, kCGPDFOutlineDestinationRect: rect], [T: "Two", D: 2, kCGPDFOutlineDestinationRect: rect]]
+make("late", early: false, [T: "Root", C: kids]); make("early", early: true, [T: "Root", C: kids])
+make("late-rootdest", early: false, [T: "Root", D: 1, C: kids]); make("early-rootdest", early: true, [T: "Root", D: 1, C: kids])
+make("late-notitle", early: false, [C: kids]); make("early-notitle", early: true, [C: kids])
+make("late-rects", early: false, [T: "Root", C: rects]); make("early-rects", early: true, [T: "Root", C: rects])
+let e = PDFDocument(); e.insert(PDFPage(), at: 0); let root = PDFOutline(); let kid = PDFOutline(); kid.label = "K"
+kid.destination = PDFDestination(page: e.page(at: 0)!, at: .zero); root.insertChild(kid, at: 0); e.outlineRoot = root
+print("pdfkit", PDFDocument(data: e.dataRepresentation()!)!.outlineRoot?.numberOfChildren ?? -1)
+SWIFT
+xcrun swift "$OUT/outline.swift" 2>&1 | head -30
+osa 'keystroke "," using command down'; sleep 3; shot settingslight

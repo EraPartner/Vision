@@ -21,7 +21,7 @@ struct NativeReportTableLayout {
             // A total's label may run on over its neighbours, so it does not widen its column.
             let total = table.total.map { $0[column] }.flatMap { table.columns[column].isNumber ? $0 : nil }
             let cells = table.rows.map { $0[column] } + (total.map { [$0] } ?? [])
-            return max(head, cells.map { Self.cellWidth($0, blocks) }.max() ?? 0) + Self.gap
+            return max(head, cells.map { Self.cellWidth($0, blocks) }.max() ?? 0) + Self.gap(after: column, in: table)
         }
         let isNumber = table.columns.map(\.isNumber)
         let numbers = zip(natural, isNumber).reduce(0) { $0 + ($1.1 ? $1.0 : 0) }
@@ -106,11 +106,17 @@ struct NativeReportTableLayout {
 
     /// The last column ends at the edge of the table.
     private func right(of column: Int) -> Double {
-        left(of: column) + columnWidths[column] - (column == columnWidths.count - 1 ? 0 : Self.gap)
+        left(of: column) + columnWidths[column] - (column == columnWidths.count - 1 ? 0 : Self.gap(after: column, in: table))
     }
 
     private func room(_ column: Int, span: Int) -> Double {
         columnWidths[column..<min(column + span, columnWidths.count)].reduce(0, +) - Self.gap
+    }
+
+    /// A text beside a right-aligned figure needs more air than two columns that start apart.
+    private static func gap(after column: Int, in table: NativeReportTable) -> Double {
+        let next = column + 1
+        return next < table.columns.count && table.columns[column].isNumber && !table.columns[next].isNumber ? 20 : gap
     }
 
     // MARK: - Styles

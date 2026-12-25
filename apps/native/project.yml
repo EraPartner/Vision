@@ -87,6 +87,8 @@ targets:
         # VisionNative/Assets.xcassets.
         VISION_NATIVE_APPICON_standard: AppIcon
         VISION_NATIVE_APPICON_demo: AppIconDemo
+        # System controls take Vision's green unless the user picked an accent colour for macOS.
+        ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
         ASSETCATALOG_COMPILER_APPICON_NAME: $(VISION_NATIVE_APPICON_$(VISION_NATIVE_VARIANT))
         # The version of the app, the runtime payload and the release tag (install-native.sh,
         # release.yml).
