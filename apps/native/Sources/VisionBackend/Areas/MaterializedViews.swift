@@ -19,15 +19,30 @@ final class MaterializedViewRefresher: Sendable {
 
     private let database: BackendDatabase
     private let debounce: TrailingDebounce
+    /// What `completeRates` reads the ECB feeds with; nil where imports fetch no rates.
+    private let rates: FxBackfill.Deps?
 
-    init(database: BackendDatabase, timing: Timing = .standard) {
+    init(database: BackendDatabase, timing: Timing = .standard, rates: FxBackfill.Deps? = nil) {
         self.database = database
+        self.rates = rates
         self.debounce = TrailingDebounce(quiet: timing.debounce, maxWait: timing.maxWait)
     }
 
     /// `scheduleRefresh`: restart the debounce, never past the burst's deadline.
     func schedule() {
         debounce.schedule { [weak self] in _ = try? await self?.refresh() }
+    }
+
+    /// After an import: a currency or an earlier day that is new to the ledger gets its ECB rates
+    /// at once instead of at the next start (A02-1), then the tables are refreshed again.
+    func completeRates() {
+        guard let rates else { return }
+        _ = Task<Void, Never> { [weak self] in
+            let feeds = FxHistoricalCache()
+            let changed = try? await FxBackfill.completeLedgerRates(state: feeds, deps: rates, onlyNew: true)
+            feeds.clearFetchCaches()
+            if changed ?? 0 > 0 { self?.schedule() }
+        }
     }
 
     /// `refreshMaterializedViews`: both tables in one transaction.

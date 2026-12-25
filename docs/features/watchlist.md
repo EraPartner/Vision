@@ -2,9 +2,9 @@
 title: Watchlist Feature
 type: feature
 status: active
-date: 2026-10-20
-last_modified: 2026-10-20
-updated: 2026-10-20
+date: 2026-12-24
+last_modified: 2026-12-24
+updated: 2026-12-24
 tags: [feature, watchlist, investments, tracking, alerts, phase-3.6, offline-resilience, online-status-detection, api-client-migration, validation, june-2026, backtest, added-price, adr-097, destructive-confirm]
 description: Investment watchlist for tracking securities not yet in the portfolio with target price alerts. June 2026: POST/PATCH return 400 ValidationError for invalid fields; what-if backtest shows return since add date using added_price (migration 0058, ADR-097).
 aliases: [watch list, price alerts, investment tracking]
@@ -249,5 +249,8 @@ Watchlist list-query failures have a retry action and do not appear as empty onb
 
 Target distance, since-added return, Add-dialog preview and chart-domain padding now share the
 pure TypeScript Research presentation helpers in `packages/shared-utils/src/research/presentation.ts`. List and
-chart target-validity conventions remain distinct, quote currency is not converted, and source
-provenance stays with the original read.
+chart target-validity conventions remain distinct, and source provenance stays with the original
+read. In the Swift app the list, the chart window and the Add dialog compare in the currency of the
+target: a quote or close in another currency is converted at the latest stored euro rate first, and a
+price quoted in hundredths (`GBp`) counts as its whole currency. Without a stored rate the price
+shows in its own currency and nothing is compared.

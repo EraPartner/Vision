@@ -279,18 +279,17 @@ enum CrossWorkspaceArea {
         for row in try PlannedArea.commitments(session, horizonEnd: horizonEnd) {
             // A spending cap must not depend on future income arriving as planned:
             // `if (Number(row.amount) >= 0) continue` keeps only the outflows.
-            let amount = NumberText.fromString(row.amount)
-            if amount >= 0 { continue }
-            let remaining = row.maxOccurrences.map { max(0, $0 - row.executionCount) }
-            if remaining == 0 { continue }
+            if NumberText.fromString(row.amount) >= 0 { continue }
+            // Every date from the plan's own: an overdue payment still has to be made.
+            let dates = try PlannedArea.occurrencesBetween(row, row.plannedDate, horizonEnd)
+            let remaining = PlannedArea.uncappedBudget(row)
             let lastDate = row.recurrenceEndDate
-            let dates = try Recurrence.expandOccurrences(
-                row: (row.plannedDate, row.isRecurring, row.recurrencePattern),
-                recurrenceDay: row.recurrenceDay, horizonYmd: horizonEnd,
-                maxOccurrences: min(remaining ?? 500, 500))
             var nextDate: String?
-            // A row without max_occurrences has Infinity remaining, so it is over 500.
-            if row.isRecurring, remaining.map({ $0 > 500 }) ?? true, dates.count == 500, let lastExpanded = dates.last {
+            // A row without max_occurrences has Infinity remaining, so it is over 500. A loan's
+            // table is never cut.
+            if row.loan == nil, row.isRecurring, remaining.map({ $0 > 500 }) ?? true, dates.count == 500,
+                let lastExpanded = dates.last?.date
+            {
                 nextDate = try Recurrence.nextOccurrenceYmd(
                     lastExpanded, row.recurrencePattern,
                     anchorDay: Recurrence.anchorDay(row.plannedDate, stored: row.recurrenceDay))
@@ -300,9 +299,8 @@ enum CrossWorkspaceArea {
                     message: "Cash estimate unavailable: recurring item exceeds expansion limit")
             }
             let sourceCurrency = AccountsArea.storedCurrencyCode(row.currency).uppercased()
-            for date in dates {
-                if let lastDate, date > lastDate { break }
-                occurrences.append((date, amount, sourceCurrency))
+            for occurrence in dates {
+                occurrences.append((occurrence.date, NumberText.fromString(occurrence.amount), sourceCurrency))
             }
         }
 
@@ -604,7 +602,7 @@ enum CrossWorkspaceArea {
             let parts = try AccountsArea.balanceParts(try row.optionalText("balance_parts"))
             var accountTotal = PrecisionDecimal.zero
             var accountUnconverted: [String] = []
-            for part in parts {
+            for part in parts where !part.balance.isZero {
                 let partCurrency = AccountsArea.storedCurrencyCode(part.currency)
                 if !out.cashCurrencies.contains(partCurrency) { out.cashCurrencies.append(partCurrency) }
                 let native = part.balance.toNumber

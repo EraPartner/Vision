@@ -434,7 +434,8 @@ extension AggregationsArea {
 
     /// The route's data alone, for the tax dashboard's in-process call.
     static func categoryPivotData(
-        _ session: BackendSession, request: InProcessRequest, caches: BackendResponseCaches? = nil
+        _ session: BackendSession, request: InProcessRequest, caches: BackendResponseCaches? = nil,
+        withUncategorised: Bool = true
     ) throws -> Tallied<StatisticsCategoryPivot> {
         var issues: [String] = []
         let target = targetCurrency(request)
@@ -444,14 +445,17 @@ extension AggregationsArea {
         try queryIssues(issues)
         return try categoryPivotData(
             session, target: target, excludedCategoryIds: excludedCategoryIds,
-            excludedRecipientIds: excludedRecipientIds, startDate: startDate, endDate: endDate, caches: caches)
+            excludedRecipientIds: excludedRecipientIds, startDate: startDate, endDate: endDate, caches: caches,
+            withUncategorised: withUncategorised)
     }
 
     /// The category pivot's data over typed options (ADR-276): the native service and the tax
     /// dashboard pass the values directly; the parity envelope keeps the query parse above.
+    /// Rows without a category form a cell without an id, so a month adds up to its total
+    /// (A10-12); the tax dashboard, which only reads chosen categories, leaves them out.
     static func categoryPivotData(
         _ session: BackendSession, target: String, excludedCategoryIds: [Int], excludedRecipientIds: [Int],  // lint:allow raw-currency the normalized target currency of the route
-        startDate: String?, endDate: String?, caches: BackendResponseCaches? = nil
+        startDate: String?, endDate: String?, caches: BackendResponseCaches? = nil, withUncategorised: Bool = true
     ) throws -> Tallied<StatisticsCategoryPivot> {
         let build = { () throws -> Tallied<StatisticsCategoryPivot> in
 
@@ -460,9 +464,14 @@ extension AggregationsArea {
                 excludedCategoryIds: excludedCategoryIds, excludedRecipientIds: excludedRecipientIds)
 
             let categories = try pivotCategories(session)
+            let effectiveCategory = "COALESCE(t.category_id, r.default_category_id, pr.default_category_id)"
             let groups = try dailyCategoryGroups(
                 session,
-                filter: "\(includeTransfers ? "" : "AND t.is_transfer = 0") \(excl.whereClause) \(dateRangeClause(startDate, endDate))")
+                filter: """
+                    \(includeTransfers ? "" : "AND t.is_transfer = 0")
+                    \(withUncategorised ? "" : "AND \(effectiveCategory) IS NOT NULL")
+                    \(excl.whereClause) \(dateRangeClause(startDate, endDate))
+                    """)
             var tally = UnconvertedTally()
             let converter = try RateConverter(session, target: target, currencies: groups.map { $0.currency })
 
@@ -477,7 +486,7 @@ extension AggregationsArea {
                     if !cell.add(groups[next], converter) { tally.note(groups[next].currency, groups[next].count) }
                     next += 1
                 }
-                guard cell.transactionCount > 0, let category = categories[categoryId] else { continue }
+                guard cell.transactionCount > 0, let category = categoryId.map({ categories[$0] }) ?? .uncategorised else { continue }
                 periods[period, default: []].append(try cell.screenValue(categoryId, category))
             }
             let pivot = periods.reduce(into: [String: [StatisticsCategoryPivot.Item]]()) { pivot, period in
@@ -490,7 +499,7 @@ extension AggregationsArea {
         guard let caches else { return try build() }
         return try caches.categoryPivotData.resolve(
             key: "cat|\(target)|c:\(statsKeyPart(excludedCategoryIds))|r:\(statsKeyPart(excludedRecipientIds))"
-            + "|s:\(startDate ?? "")|e:\(endDate ?? "")", ttlMs: 300_000,
+            + "|s:\(startDate ?? "")|e:\(endDate ?? "")|u:\(withUncategorised)", ttlMs: 300_000,
             nowMs: session.currentInstant().ms, stamp: session.changeStamp(), build)
     }
 
@@ -501,6 +510,9 @@ extension AggregationsArea {
         let name: String
         let pathIds: [CategoryID]
         let pathSegments: [String]
+
+        /// The cell of the rows without a category.
+        static let uncategorised = PivotCategory(name: "Uncategorised", pathIds: [], pathSegments: [])
     }
 
     private static func pivotCategories(_ session: BackendSession) throws -> [Int: PivotCategory] {
@@ -531,7 +543,7 @@ extension AggregationsArea {
 
     /// One effective category's income and spending of one day in one currency.
     private struct CategoryDay {
-        let categoryId: Int  // lint:allow raw-id a pivot cell's grouping key, not a stored entity id
+        let categoryId: Int?  // lint:allow raw-id a pivot cell's grouping key, not a stored entity id
         let date: String
         let currency: String
         var count = 0
@@ -556,7 +568,7 @@ extension AggregationsArea {
         }
     }
 
-    /// The active transactions with an effective category, added up by category, day and currency,
+    /// The active transactions added up by effective category (nil without one), day and currency,
     /// in that order.
     private static func dailyCategoryGroups(_ session: BackendSession, filter: String) throws -> [CategoryDay] {
         var groups: [CategoryDay] = []
@@ -569,16 +581,17 @@ extension AggregationsArea {
             LEFT JOIN recipients r ON t.recipient_id = r.id
             LEFT JOIN recipients pr ON r.primary_recipient_id = pr.id
             WHERE t.is_active = 1
-              AND COALESCE(t.category_id, r.default_category_id, pr.default_category_id) IS NOT NULL
               \(filter)
             ORDER BY 1, 2, 3
             """, []
         ) { values in
-            guard case .integer(let category) = values[0], case .text(let day) = values[1],
-                case .text(let currency) = values[2], let amount = try SQLArguments.decimal(values[3])
+            guard case .text(let day) = values[1], case .text(let currency) = values[2],
+                let amount = try SQLArguments.decimal(values[3])
             else { return true }
-            if groups.last.map({ $0.categoryId != Int(category) || $0.date != day || $0.currency != currency }) ?? true {
-                groups.append(CategoryDay(categoryId: Int(category), date: day, currency: currency))  // lint:allow raw-id a pivot row's grouping key, not a stored entity id
+            var category: Int?  // lint:allow raw-id a pivot row's grouping key, not a stored entity id
+            if case .integer(let id) = values[0] { category = Int(id) }
+            if groups.last.map({ $0.categoryId != category || $0.date != day || $0.currency != currency }) ?? true {
+                groups.append(CategoryDay(categoryId: category, date: day, currency: currency))  // lint:allow raw-id a pivot row's grouping key, not a stored entity id
             }
             try groups[groups.count - 1].add(amount, owner: values[4])
             return true
@@ -616,13 +629,13 @@ extension AggregationsArea {
             return true
         }
 
-        func screenValue(_ categoryId: Int, _ category: PivotCategory) throws -> StatisticsCategoryPivot.Item {  // lint:allow raw-id a pivot cell's grouping key, not a stored entity id
+        func screenValue(_ categoryId: Int?, _ category: PivotCategory) throws -> StatisticsCategoryPivot.Item {  // lint:allow raw-id a pivot cell's grouping key, not a stored entity id
             func money(_ amount: Double) throws -> Decimal { try ScreenValue.decimal(AggregationsArea.roundMoney(amount)) }
             var owners: [String: Decimal] = [:]
             if let incomeJoint { owners["joint"] = try money(incomeJoint) }
             if let incomePartner { owners["partner"] = try money(incomePartner) }
             return .init(
-                categoryId: CategoryID(categoryId), categoryName: category.name, categoryPathIds: category.pathIds,
+                categoryId: categoryId.map { CategoryID($0) }, categoryName: category.name, categoryPathIds: category.pathIds,
                 categoryPathSegments: category.pathSegments, total: try money(total), income: try money(income),
                 expense: try money(expense), transactionCount: transactionCount,
                 incomeByOwner: owners.isEmpty ? nil : owners)

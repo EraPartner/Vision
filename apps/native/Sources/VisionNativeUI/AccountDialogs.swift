@@ -855,7 +855,7 @@ struct MergeAccountSheet: View {
                                 Task { await model.selectMergeTarget(id) }
                             }),
                         entries: candidates.map {
-                            VisionSelectEntry.option(VisionSelectOption(value: $0.id, title: candidateLabel($0)))
+                            VisionSelectEntry.option(VisionSelectOption(value: $0.id, title: AccountKinds.label($0)))
                         },
                         placeholder: strings.t(.accountsMergeTargetPlaceholder),
                         accessibilityLabel: strings.t(.accountsMergeTargetLabel), expands: true
@@ -912,11 +912,6 @@ struct MergeAccountSheet: View {
                 .disabled(!draft.canMerge)
             }
         }
-    }
-
-    private func candidateLabel(_ account: OpenAPI.Account) -> String {
-        let label = AccountKinds.label(account)
-        return account.isActive ? label : "\(label) (\(strings.t(.accountsArchived)))"
     }
 
     /// The custody records that block the merge (Astra consolidated C3), newest first.

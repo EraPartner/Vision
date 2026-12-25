@@ -71,6 +71,8 @@ enum PortfolioSummaryResponse {
         var assetClass: String
         var originalCurrency: String  // lint:allow raw-currency the stored investment code, emitted as is
         var currentValue: Double
+        /// `unroundedCurrentValue`, zero without a valuation: what the broker split adds up to.
+        var exactCurrentValue = PrecisionDecimal.zero
         var totalInvested: Double
         var totalBuyCost: Double
         var gainLoss: Double
@@ -81,6 +83,8 @@ enum PortfolioSummaryResponse {
         /// A unit-based holding with units but no stored quote: its value and returns are
         /// unknown, so totals leave it out (Astra audit-102 #31; Tor, 2026-12-13). Swift only.
         var valuationUnavailable = false
+        /// The missing part is the exchange rate of the holding's currency.
+        var rateUnavailable = false
         var totalIncome: Double
         var totalDividends: Double
         var totalInKindIncome: Double
@@ -88,7 +92,8 @@ enum PortfolioSummaryResponse {
         var totalTaxes: Double
         var assetGain: Double
         var fxGain: Double
-        var nativeCurrentValue: Double
+        /// Nil without a quote.
+        var nativeCurrentValue: Double?
         var feesAndTaxes: Double
         var totalAppreciation: Double
         var propertyReturn: Double
@@ -105,13 +110,29 @@ enum PortfolioSummaryResponse {
         /// Nil without a quote.
         var unrealizedGainPercent: Double?
         let totalUnits: Double
-        let currentPrice: Double
-        let totalSellProceeds: Double
-        let avgCostBasis: Double
+        var currentPrice: Double
+        var totalSellProceeds: Double
+        var avgCostBasis: Double
         let fullyAssigned: Bool
         let oversold: Bool
         /// What the holding's account rows add up.
         var contributions: [Contribution]
+
+        /// The figures a holding without a quote lacks.
+        static var quotedFigures: [WritableKeyPath<Summary, Double>] {
+            [\.currentValue, \.unrealizedGain, \.gainLoss, \.gainLossPercent, \.totalGain]
+        }
+
+        /// The figures in the reporting currency, which a holding without an exchange rate lacks.
+        static var convertedFigures: [WritableKeyPath<Summary, Double>] {
+            [
+                \.currentPrice, \.totalInvested, \.totalBuyCost, \.totalSellProceeds, \.currentValue,
+                \.totalFees, \.totalTaxes, \.totalDividends, \.totalIncome, \.totalInKindIncome,
+                \.avgCostBasis, \.realizedGain, \.unrealizedGain, \.totalGain, \.gainLoss,
+                \.gainLossPercent, \.assetGain, \.fxGain, \.accruedInterest, \.projectedAnnualInterest,
+                \.totalAppreciation, \.feesAndTaxes, \.propertyReturn,
+            ]
+        }
     }
 
     /// The stored fields of one investment the summary shows beside its figures.
@@ -201,6 +222,9 @@ enum PortfolioSummaryResponse {
         var summaries: [Summary]
         var totals: Totals
         var byAccount: [PortfolioPartition]
+        /// `brokerSnapshotParity`: the unrounded value of the holdings, and of their account parts.
+        var exactValue: PrecisionDecimal
+        var exactAccountValue: PrecisionDecimal
         /// Nil for a build of the figures alone.
         var presentation: Presentation?
         var totalPortfolioValue: Double { totals.totalPortfolioValue }
@@ -305,8 +329,12 @@ enum PortfolioSummaryResponse {
 
         let totals = aggregateTotals(summaries)
         let byAccount = try aggregateByAccount(contributions)
+        let exactValue = summaries.reduce(PrecisionDecimal.zero) { $0.plus($1.exactCurrentValue) }
+        let exactAccountValue = contributions.reduce(PrecisionDecimal.zero) { $0.plus($1.currentValue) }
         if figuresOnly {
-            return Result(currency: target, summaries: summaries, totals: totals, byAccount: byAccount)
+            return Result(
+                currency: target, summaries: summaries, totals: totals, byAccount: byAccount,
+                exactValue: exactValue, exactAccountValue: exactAccountValue)
         }
 
         var activeIds = Set<Int>()  // lint:allow raw-id investment ids
@@ -348,6 +376,7 @@ enum PortfolioSummaryResponse {
                 : nil)
         return Result(
             currency: target, summaries: summaries, totals: totals, byAccount: byAccount,
+            exactValue: exactValue, exactAccountValue: exactAccountValue,
             presentation: presentation)
     }
 
@@ -456,6 +485,9 @@ enum PortfolioSummaryResponse {
         let roundedTaxes = round(cv.totalTaxes)
         let roundedIncome = round(cv.totalIncome)
         let roundedAppreciation = round(conv(core.totalAppreciation))
+        // A property that was sold also returns what the sale brought above its cost.
+        let isProperty = try row.text("asset_class") == PortfolioCore.realEstateClass
+        let propertyGain = isProperty ? round(conv(core.totalGain)) : roundedAppreciation
         let totalUnits = round(core.totalUnits, 8)
         let avgCost = round(cv.avgCostBasis)
         let unrealized = round(cv.unrealizedGain)
@@ -480,7 +512,8 @@ enum PortfolioSummaryResponse {
         var out = Summary(
             id: try row.integerId("id"), isActive: try row.bool("is_active"),
             assetClass: try row.text("asset_class"), originalCurrency: invCurrency,
-            currentValue: round(cv.currentValue), totalInvested: round(cv.totalInvested),
+            currentValue: round(cv.currentValue), exactCurrentValue: cv.currentValue,
+            totalInvested: round(cv.totalInvested),
             totalBuyCost: round(cv.totalBuyCost), gainLoss: round(cv.gainLoss),
             gainLossPercent: round(cv.gainLossPercent), realizedGain: round(cv.realizedGain),
             unrealizedGain: unrealized, totalGain: round(cv.totalGain), totalIncome: roundedIncome,
@@ -490,7 +523,7 @@ enum PortfolioSummaryResponse {
             feesAndTaxes: round(addAll([roundedFees, roundedTaxes])),
             totalAppreciation: roundedAppreciation,
             propertyReturn: round(
-                addAll([roundedAppreciation, roundedIncome]).minus(addAll([roundedFees, roundedTaxes]))),
+                addAll([propertyGain, roundedIncome]).minus(addAll([roundedFees, roundedTaxes]))),
             accruedInterest: round(conv(core.accruedInterest)),
             projectedAnnualInterest: round(conv(core.projectedAnnualInterest)),
             interestRate: interestRate, monthlyRent: monthlyRent.map { round($0) },
@@ -501,13 +534,10 @@ enum PortfolioSummaryResponse {
             currentPrice: round(conv(decimal(nativeCurrentPrice))), totalSellProceeds: round(cv.totalSellProceeds),
             avgCostBasis: avgCost, fullyAssigned: partitioned.fullyAssigned, oversold: core.oversold,
             contributions: contributions)
-        // No quote: no value or return for the holding instead of a -100% loss (Astra
-        // audit-102 #31; Tor, 2026-12-13). The figures stay numbers the client decodes.
-        let rawPrice = try row.optionalText("current_price")
-        if PortfolioCore.unitBasedClasses.contains(out.assetClass), core.totalUnits.gt(.zero),
-            rawPrice == nil || (try? PrecisionDecimal.from(rawPrice ?? "")) == nil
-        {
+        /// Marks the holding as not valued: the totals leave it out.
+        func leaveOut() {
             out.valuationUnavailable = true
+            out.exactCurrentValue = .zero
             out.unrealizedGainPercent = nil
             // Its account rows carry no figures either, so broker subtotals and the summary's
             // account totals leave it out too, while its accounts stay listed.
@@ -517,6 +547,22 @@ enum PortfolioSummaryResponse {
                     currentValue: .zero, totalInvested: .zero, realizedGain: .zero, unrealizedGain: .zero,
                     gainLoss: .zero)
             }
+        }
+        // No quote: no value or return for the holding instead of a -100% loss (Astra
+        // audit-102 #31; Tor, 2026-12-13). The figures stay numbers the client decodes.
+        let rawPrice = try row.optionalText("current_price")
+        if PortfolioCore.unitBasedClasses.contains(out.assetClass), core.totalUnits.gt(.zero),
+            rawPrice == nil || (try? PrecisionDecimal.from(rawPrice ?? "")) == nil
+        {
+            leaveOut()
+            out.nativeCurrentValue = nil
+        }
+        // No exchange rate: counting the amounts 1:1 would be wrong by any factor (ADR-127), so
+        // every converted figure is left out, and the holding says why. Swift only.
+        if unavailable.contains(invCurrency), !core.currentValue.isZero || txns.contains(where: \.fellBack) {
+            leaveOut()
+            out.usedFallbackRate = false
+            out.rateUnavailable = true
         }
         return out
     }

@@ -86,12 +86,19 @@ public struct PortfolioUnitInput: Equatable, Sendable {
         self.amount = a
         self.units = u
         self.price = p
-        if derive, providedCount >= 2, let a, let u, let p {
+        if derive, providedCount >= 2, let a, let u, let p, p > 0 {
             consistent =
-                Self.round(abs(Self.round(u * p, places: 4) - Self.round(a, places: 4)), places: 4) <= Decimal.literal("0.01")
+                Self.round(abs(Self.round(u * p, places: 4) - Self.round(a, places: 4)), places: 4)
+                <= Self.tolerance(units: u)
         } else {
             consistent = false
         }
+    }
+    /// How far the amount of a trade may be from units times price: one cent, or more when so many
+    /// units were traded that rounding the price to its six stored decimals moves the product
+    /// further. Every check of a trade uses this rule.
+    public static func tolerance(units: Decimal) -> Decimal {
+        max(Decimal.literal("0.01"), units * Decimal.literal("0.0000005") + Decimal.literal("0.0001"))
     }
     private static func round(_ value: Decimal, places: Int) -> Decimal {
         var input = value
@@ -210,6 +217,13 @@ public struct PortfolioInvestmentDraft: Equatable, Sendable {
         // A quote belongs to the raw investment currency. A display-converted summary price
         // cannot be relabelled with that currency in an editor.
         currentPrice = LocaleNumber.editable(investment.currentPrice, format: settings.numberFormat)
+        interestRate = LocaleNumber.editable(investment.interestRate, format: settings.numberFormat)
+        maturityDate = String((investment.maturityDate ?? "").prefix(10))
+        location = investment.location ?? ""
+        municipality = investment.municipality ?? ""
+        cadastralIncome = LocaleNumber.editable(investment.cadastralIncome, format: settings.numberFormat)
+        municipalityTaxRate = LocaleNumber.editable(investment.municipalityTaxRate, format: settings.numberFormat)
+        notes = investment.notes ?? ""
         provider = .init(investment: investment)
         initialDate = ""
         addInitialPurchase = false
@@ -248,28 +262,30 @@ public struct PortfolioInvestmentDraft: Equatable, Sendable {
         if provider.provider == .manual, PortfolioAssetKinds.unitBased(assetClass), !currentPrice.isEmpty {
             fields["current_price"] = .number(try Self.numeric(currentPrice, field: "currentPrice", format: format))
         }
-        if !isEditing {
-            if PortfolioAssetKinds.fixedIncome(assetClass), !interestRate.isEmpty {
-                fields["interest_rate"] = .number(try Self.numeric(interestRate, field: "interestRate", format: format))
-            }
-            if assetClass == .realEstate {
-                if !cadastralIncome.isEmpty {
-                    fields["cadastral_income"] = .number(
-                        try Self.numeric(cadastralIncome, field: "cadastralIncome", format: format))
-                }
-                if !municipalityTaxRate.isEmpty {
-                    fields["municipality_tax_rate"] = .number(
-                        try Self.numeric(municipalityTaxRate, field: "municipalityTaxRate", format: format))
-                }
-            }
-            for (key, value) in [
-                ("maturity_date", maturityDate), ("location", location), ("municipality", municipality),
-                ("notes", notes),
-            ] {
-                let trimmed = value.trimmingCharacters(in: .whitespacesAndNewlines)
-                if !trimmed.isEmpty { fields[key] = .string(trimmed) }
-            }
+        // An edit sends an emptied field as `null`, so a wrong rate, date or note can be taken away.
+        func send(_ key: String, _ value: PortfolioWriteValue?) {
+            if let value { fields[key] = value } else if isEditing { fields[key] = .null }
         }
+        func number(_ value: String, _ field: String) throws -> PortfolioWriteValue? {
+            value.isEmpty ? nil : .number(try Self.numeric(value, field: field, format: format))
+        }
+        func text(_ value: String) -> PortfolioWriteValue? {
+            let trimmed = value.trimmingCharacters(in: .whitespacesAndNewlines)
+            return trimmed.isEmpty ? nil : .string(trimmed)
+        }
+        if PortfolioAssetKinds.fixedIncome(assetClass) {
+            send("interest_rate", try number(interestRate, "interestRate"))
+        }
+        if assetClass == .realEstate {
+            send("cadastral_income", try number(cadastralIncome, "cadastralIncome"))
+            send("municipality_tax_rate", try number(municipalityTaxRate, "municipalityTaxRate"))
+        }
+        if !isEditing || PortfolioAssetKinds.fixedIncome(assetClass) { send("maturity_date", text(maturityDate)) }
+        if !isEditing || assetClass == .realEstate {
+            send("location", text(location))
+            send("municipality", text(municipality))
+        }
+        send("notes", text(notes))
         return PortfolioEditingPayload(fields)
     }
     public func initialPurchase(format: NumberFormat, defaultBroker: AccountID?) throws -> PortfolioEditingPayload? {
@@ -343,6 +359,8 @@ public struct PortfolioTradeDraft: Equatable, Sendable {
     public let currency: CurrencyCode
     public var isEditing: Bool { transactionId != nil }
     public var isGift: Bool { type == .gift }
+    /// An imported split states the units held after it and no amount.
+    public var isSplit: Bool { type == .split }
     public var isBuySell: Bool {
         PortfolioAssetKinds.unitBased(investment.assetClass) && [.buy, .sell].contains(type)
     }
@@ -391,10 +409,10 @@ public struct PortfolioTradeDraft: Equatable, Sendable {
     public func payload(format: NumberFormat, defaultBroker: AccountID?) throws -> PortfolioEditingPayload {
         let input = unitInput(format: format)
         if isBuySell && !input.consistent { throw PortfolioFormIssue("units", "addPortTxn.error.twoOfThreeRequired") }
-        if !isGift && (input.amount == nil || (isEditing && (input.amount ?? 0) <= 0)) {
+        if !isGift && !isSplit && (input.amount == nil || (isEditing && (input.amount ?? 0) <= 0)) {
             throw PortfolioFormIssue("amount", "addPortTxn.error.amountRequired")
         }
-        if isGift && input.units == nil { throw PortfolioFormIssue("units", "addPortTxn.error.unitsRequired") }
+        if (isGift || isSplit) && input.units == nil { throw PortfolioFormIssue("units", "addPortTxn.error.unitsRequired") }
         if date.isEmpty { throw PortfolioFormIssue("date", "addPortTxn.error.dateRequired") }
         // What a new trade's type hides is not sent: a value typed before the type changed would
         // be booked unseen (Astra report 12 #8). A saved trade's type is fixed, so what it stores

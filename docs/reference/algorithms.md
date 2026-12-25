@@ -2,8 +2,8 @@
 title: Algorithms & Data Structures
 type: algorithm-doc
 status: active
-date: 2026-10-28
-updated: 2026-10-28
+date: 2026-12-23
+updated: 2026-12-23
 tags:
   [
     algorithms,
@@ -395,6 +395,8 @@ For each day from seed_date to today:
      c. value += units × price, converted to target currency
   3. Investment component — fixed-income (savings, bond):
      a. runningInvested accumulates buy+gift amounts (minus sells), per-txn FX
+        (the Swift app, since 2026-12-23: in the investment's own currency, and the
+        value converts at the rate of the day; the same holds for real estate)
      b. lastInterestDate tracks most recent `interest` transaction (resets clock)
      c. firstBuyDate tracks first `buy` transaction
      d. startDate = lastInterestDate ?? firstBuyDate
@@ -523,7 +525,7 @@ This invariant is verified by regression tests in `portfolioPerformanceSnapshotS
 
 #### Live Overlay at Read Time (2026-05-31, ADR-064)
 
-Because `computeAndStoreSnapshots` runs only at startup, the stored snapshot's investments value drifts from the live summary after each hourly price refresh. To close this freshness gap, `infoRepositoryNetWorth.getNetWorthFromSnapshots` accepts an optional `liveInvestments` argument. When finite, it overwrites the latest snapshot row's `investments` and recomputes `netWorth = liquid + liveInvestments` before deriving `current` and `monthlyChange`. The caller (`netWorth.ts` and the startup warmup path in `info.ts`) resolves this value from `portfolioSummaryService` via the shared `portfolioSummaryCache` (60s TTL) using `resolveLivePortfolioValue(targetCurrency)` in `services/info/liveSummary.ts`. Historical snapshot rows are not modified. If the live resolution fails, `liveInvestments` is `undefined` and the algorithm falls back to the stored snapshot value.
+Because `computeAndStoreSnapshots` runs only at startup (in the Swift app also after a portfolio write or import), the stored snapshot's investments value drifts from the live summary after each hourly price refresh. To close this freshness gap, `infoRepositoryNetWorth.getNetWorthFromSnapshots` accepts an optional `liveInvestments` argument. When finite, it overwrites the latest snapshot row's `investments` and recomputes `netWorth = liquid + liveInvestments` before deriving `current` and `monthlyChange`. The caller (`netWorth.ts` and the startup warmup path in `info.ts`) resolves this value from `portfolioSummaryService` via the shared `portfolioSummaryCache` (60s TTL) using `resolveLivePortfolioValue(targetCurrency)` in `services/info/liveSummary.ts`. Historical snapshot rows are not modified. If the live resolution fails, `liveInvestments` is `undefined` and the algorithm falls back to the stored snapshot value.
 
 #### Dense Input via Daily Gap-Fill (2026-05-31, ADR-065)
 

@@ -102,6 +102,16 @@ struct PortfolioAssetCard: View {
             actionsMenu
         }
     }
+    /// The value as a `type-title-2` amount, or why there is none.
+    @ViewBuilder private var currentValueText: some View {
+        if holding.valuationUnavailable {
+            Text(strings.t(holding.missingValueText)).font(.visionCardTitle).foregroundStyle(theme.secondaryLabel)
+        } else {
+            MoneyText(
+                amount: holding.currentValue, currency: currency, settings: shell.settings, signed: false,
+                colored: false, display: .title2)
+        }
+    }
     private var isSavings: Bool { holding.assetClass == .savings }
     private var isMatured: Bool { days.map { $0 <= 0 } ?? false }
     private var maturingSoon: Bool { days.map { $0 > 0 && $0 <= 30 } ?? false }
@@ -145,9 +155,7 @@ struct PortfolioAssetCard: View {
         HStack(alignment: .top, spacing: 16) {
             VStack(alignment: .leading, spacing: 2) {
                 Text(strings.t(.portfolioCurrentBalance)).visionFigureLabel()
-                MoneyText(
-                    amount: holding.currentValue, currency: currency, settings: shell.settings, signed: false,
-                    colored: false, display: .title2)
+                currentValueText
             }.frame(maxWidth: .infinity, alignment: .leading)
             VStack(alignment: .trailing, spacing: 2) {
                 Text(strings.t(.portfolioInterestEarned)).font(.visionCaption).foregroundStyle(theme.tertiaryLabel)
@@ -216,9 +224,7 @@ struct PortfolioAssetCard: View {
             }.frame(maxWidth: .infinity, alignment: .leading)
             VStack(alignment: .trailing, spacing: 2) {
                 Text(strings.t(.portfolioCurrentValue)).visionFigureLabel()
-                MoneyText(
-                    amount: holding.currentValue, currency: currency, settings: shell.settings, signed: false,
-                    colored: false, display: .title2)
+                currentValueText
             }.frame(maxWidth: .infinity, alignment: .trailing)
         }
         VStack(spacing: 0) {

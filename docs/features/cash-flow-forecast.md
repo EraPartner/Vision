@@ -2,7 +2,7 @@
 title: Cash Flow Forecast
 type: feature
 status: active
-date: 2026-11-03
+date: 2026-12-23
 updated: 2026-11-03
 last_modified: 2026-11-03
 tags: [feature, cash-flow, forecast, planning, aggregations, phase-6, phase-10, phase-c, phase-d, phase-e, phase-g, planned-transactions, statistical-forecasting, ensemble-methods, ensemble-v2, empirical-bayes, frontend-visualization, multi-method-forecast, diagnostics-sheet, accuracy-persistence, materialized-cache, nightly-job, category-breakdown, fallback-resilience]
@@ -63,7 +63,7 @@ Dashboard widget (`CashFlowForecastChart`) displays the 8-method forecast (7 bas
 - **Method toggles** — Per-method pill controls to show/hide individual forecasts on the chart
 - **Default visibility** — Shows one working forecast, preferring Ensemble (v2). Comparison controls are collapsed initially; all methods remain selectable. Method and rolling-window controls expose their selected state to assistive technology.
 - **MC confidence bands** — Dashed LineSeries rendering P10/P90 bands for parametric and block bootstrap methods (visible when those methods are toggled on)
-- **Planned transaction overlay** — Switch to include pending planned transactions in cumulative view (triggers refetch)
+- **Planned transaction overlay** — Switch to include pending planned transactions in cumulative view (triggers refetch). In the Swift app every date of a repeating plan in the window counts, a loan brings its installment table, and the category and recipient exclusions apply to plans too ([[docs/features/plannedTransactions#Dates and amounts of a plan (Swift app, December 2026)|Dates and amounts of a plan]])
 - **Diagnostics panel** — Right-side sheet showing:
   - Backtest accuracy table (MAE/RMSE/MAPE per method, sorted by MAE with rank badge)
   - Per-method MAE sparkline for quick visual comparison
@@ -89,6 +89,10 @@ The multi-method forecast endpoint returns daily predictions from 8 statistical 
 | **EWMA**             | Exponential        | Exponential smoothing (α=0.15 default) on daily flow                                                                                                                                       | Responsive to change                   | Single smoothing parameter         |
 | **Holt-Winters**     | Double Exponential | Double exponential smoothing with weekly (M1=7) + monthly (M2=30) seasonality; 3⁴ grid search for optimal params                                                                           | Captures multi-scale seasonality       | Computational cost; may overfit    |
 | **Prophet Lite**     | Parametric         | Piecewise-linear trend + Fourier harmonics (K=3 weekly, K=10 yearly) + Belgian holidays (Easter computus) + ridge OLS normal equations (λ=1.0); requires ≥60 days history or returns zeros | Interprets holidays, trends separately | Regularization tuning; overhead    |
+
+In the Swift app Holt-Winters counts its steps from the last day of the history. Before the first
+import of a month that day lies some days back, and the weekday and month patterns no longer shift by
+the gap (December 2026).
 
 ### Distribution Forecasts (With Confidence Bands)
 
@@ -211,6 +215,11 @@ preserve each simulation path before taking percentiles, so month-end P10/P90
 are quantiles of total future cash rather than sums of daily quantiles. The
 cumulative values include the actual anchor, scheduled ledger rows, and enabled
 planned transactions exactly once.
+
+In the Swift app the `cumulative` line of a Monte Carlo method is the median of the summed paths, so
+it lies in the middle of `cumulative_bands` (December 2026). A sum of daily medians loses every rare
+large day, such as a salary, and left the band. `daily` still holds each day's own median. The
+month-end figure of the insights digest uses this line.
 
 Both band objects use the same confidence levels:
 
@@ -499,6 +508,9 @@ Modular forecast orchestrator with 7 pluggable methods:
 
 **New Endpoint:** `GET /api/aggregations/cashflow-forecast-accuracy`
 
+- The Swift app writes the table only for the whole ledger in euros over 36 months: the nightly job,
+  the insights digest and an unfiltered request. A filtered or converted forecast reads the weights
+  and leaves them alone, because the rows carry no currency or filter (December 2026).
 - Query params: `limit_months` (default 24)
 - Returns per-method latest accuracy + full time-series history (24 months)
 - Grouped by method_id with each entry showing: latest MAE/RMSE/MAPE, as_of_month, plus history array for sparklines
@@ -556,6 +568,14 @@ Modular forecast orchestrator with 7 pluggable methods:
   cache never stores. `_forceCache` bypasses it, the memo does not survive a restart, and the
   rolling forecast does not use it. Covered by
   [[apps/node-backend/tests/cashflowForecastMemo.db.test.ts]].
+
+> [!note] Swift app: a stored forecast belongs to its inputs (December 2026)
+> The Swift app reads the inputs before it looks in `cashflow_forecast_mc` or
+> `cashflow_forecast_mc_rolling`, and keeps a SHA-256 of them in the stored payload as
+> `inputs_stamp`: the history, current, scheduled and planned series and the amounts without a
+> rate, plus the accuracy rows for the rolling forecast. A row with another stamp is a miss, so a
+> new planned payment, exchange rate or transaction shows at once instead of after six hours. The
+> field never leaves the store. The key columns are unchanged.
 
 **Response Envelope Changes:**
 

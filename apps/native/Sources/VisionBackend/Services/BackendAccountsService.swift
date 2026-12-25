@@ -172,12 +172,14 @@ public struct BackendAccountsService: AccountsService, Sendable {
     }
 
     public func merge(targetId: AccountID, sourceIds: [AccountID]) async throws -> AccountMergeCounts {
-        try await call { session in
+        let counts = try await call { session in
             let reassigned = try AccountsArea.merge(session, target: targetId, sources: sourceIds.map(\.rawValue))
                 .value.reassigned
             return AccountMergeCounts(
                 transactions: reassigned.transactions, planned: reassigned.planned)
         }
+        followUps.scheduleReconcile()
+        return counts
     }
 
     public func closeAccount(id: AccountID, balanceHandling: CloseBalanceHandling) async throws {

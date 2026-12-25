@@ -216,18 +216,26 @@ public struct ImportPreview: Codable, Equatable, Sendable {
     public let totals: [String: Int]
     /// Rows commit settles as duplicates (`already_imported`); absent on older servers.
     public let alreadyImported: Int?
+    /// Labels in the file that belong to an account with another name, because the account was
+    /// merged or renamed (`known_account_labels`); absent when there are none.
+    public let knownAccountLabels: [String]?
 
-    public init(batchId: ImportBatchNumericID, groups: [ImportPreviewGroup], totals: [String: Int], alreadyImported: Int? = nil) {
+    public init(
+        batchId: ImportBatchNumericID, groups: [ImportPreviewGroup], totals: [String: Int], alreadyImported: Int? = nil,
+        knownAccountLabels: [String]? = nil
+    ) {
         self.batchId = batchId
         self.groups = groups
         self.totals = totals
         self.alreadyImported = alreadyImported
+        self.knownAccountLabels = knownAccountLabels
     }
 
     enum CodingKeys: String, CodingKey {
         case batchId = "batch_id"
         case groups, totals
         case alreadyImported = "already_imported"
+        case knownAccountLabels = "known_account_labels"
     }
 
     /// `preview?.already_imported ?? 0`.
@@ -431,7 +439,7 @@ public struct ImportAccountDisclosure: Equatable, Sendable, Identifiable {
     /// The label as the CSV first spelled it.
     public let label: String
     public let count: Int
-    /// No existing account has this label: the commit creates one.
+    /// No existing account has or had this label: the commit creates one.
     public let isNew: Bool
 
     public var id: String { key.isEmpty ? "__unspecified__" : key }
@@ -443,8 +451,10 @@ public struct ImportAccountDisclosure: Equatable, Sendable, Identifiable {
     }
 
     /// The staged rows per account label, most rows first; `isNew` only once the accounts
-    /// have loaded.
-    public static func entries(rows: [ImportStagingRow], accounts: [OpenAPI.Account]?) -> [ImportAccountDisclosure] {
+    /// have loaded. `knownLabels` belong to an account with another name.
+    public static func entries(
+        rows: [ImportStagingRow], accounts: [OpenAPI.Account]?, knownLabels: [String] = []
+    ) -> [ImportAccountDisclosure] {
         var order: [String] = []
         var buckets: [String: (label: String, count: Int)] = [:]
         for row in rows {
@@ -457,7 +467,7 @@ public struct ImportAccountDisclosure: Equatable, Sendable, Identifiable {
                 order.append(key)
             }
         }
-        let existing = Set((accounts ?? []).map { normalize($0.name) })
+        let existing = Set((accounts ?? []).map { normalize($0.name) } + knownLabels.map(normalize))
         let entries = order.compactMap { key -> ImportAccountDisclosure? in
             guard let bucket = buckets[key] else { return nil }
             return ImportAccountDisclosure(
@@ -632,7 +642,9 @@ public final class ImportReviewModel {
     public var accountDisclosure: [ImportAccountDisclosure] {
         let input = DisclosureInput(preview: preview, accounts: accounts)
         return disclosureMemo.output(for: input) {
-            ImportAccountDisclosure.entries(rows: input.preview?.rows ?? [], accounts: input.accounts)
+            ImportAccountDisclosure.entries(
+                rows: input.preview?.rows ?? [], accounts: input.accounts,
+                knownLabels: input.preview?.knownAccountLabels ?? [])
         }
     }
     private struct DisclosureInput: Equatable {
@@ -727,10 +739,17 @@ public final class ImportReviewModel {
         groupStates[group.key] = next
     }
 
+    /// What the preview just read again says about the group's rows.
+    private func savedState(of group: ImportPreviewGroup) -> ImportReviewGroupState? {
+        guard let first = group.rows.first?.id else { return nil }
+        return preview?.groups.first { $0.rows.contains { $0.id == first } }.map(ImportReviewGroupState.init(group:))
+    }
+
     // MARK: Payee
 
     /// A payee pick (or No payee): one override per staged row, then the preview again. A
-    /// failure notices and drops the group's local state.
+    /// failure notices and drops the group's local state. Clearing removes the override, so the
+    /// group then shows the payee the import found, which the commit books.
     public func setRecipient(
         _ recipientId: RecipientID?, name: String?, for group: ImportPreviewGroup, strings: any Localizing
     ) async
@@ -749,7 +768,14 @@ public final class ImportReviewModel {
                     try await service.overrideImportRow(batchId: batchId, rowId: $0, recipientId: recipientId)
                 }
             }
-            update(group) { $0.recipientSaving = false }
+            let saved = recipientId == nil ? savedState(of: group) : nil
+            update(group) { state in
+                state.recipientSaving = false
+                if let saved {
+                    state.recipientId = saved.recipientId
+                    state.recipientName = saved.recipientName
+                }
+            }
         } catch {
             importNotices.post(.error, "importReview.toast.overrideFailed", detail: ImportErrorText.text(error, strings: strings))
             groupStates[group.key] = nil
@@ -759,7 +785,8 @@ public final class ImportReviewModel {
     // MARK: Category
 
     /// A category pick (or No category): one override per staged row; with Save as default
-    /// on and a payee, a picked category also becomes the payee's default.
+    /// on and a payee, a picked category also becomes the payee's default. Clearing removes the
+    /// override, so the group then shows the payee's default, which the commit books.
     public func setCategory(
         _ categoryId: CategoryID?, label: String?, for group: ImportPreviewGroup, strings: any Localizing
     ) async
@@ -785,7 +812,14 @@ public final class ImportReviewModel {
             groupStates[group.key] = nil
             return
         }
-        update(group) { $0.categorySaving = false }
+        let saved = categoryId == nil ? savedState(of: group) : nil
+        update(group) { state in
+            state.categorySaving = false
+            if let saved {
+                state.categoryId = saved.categoryId
+                state.categoryLabel = saved.categoryLabel
+            }
+        }
         if before.persistAsDefault, let recipientId = before.recipientId, let categoryId {
             do {
                 try await edit("default:\(recipientId.rawValue)") {

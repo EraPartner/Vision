@@ -4,9 +4,9 @@ type: endpoint
 method: GET, POST, PUT, PATCH, DELETE
 path: /api/investments
 description: Investment portfolio management (stocks, crypto, real estate, savings)
-date: 2026-11-05
+date: 2026-12-24
 last_modified: 2026-11-05
-updated: 2026-11-05
+updated: 2026-12-24
 tags:
   [
     api,
@@ -238,7 +238,8 @@ Fetch historical price points for an investment from its provider-specific histo
 Current support:
 
 - All providers read persisted database history first and return it directly when it already covers the requested range (or when `db_only=true`).
-- `yahoo` fetches daily chart quotes; `binance` walks the requested window through paginated daily klines; `kinesis` fetches trendline data, converts USD points with historical foreign-exchange rates when needed, and sanitizes isolated spikes; `custom` follows the configured, Server-Side Request Forgery-guarded history URL and JSON paths.
+- `yahoo` fetches daily chart quotes; `binance` walks the requested window through paginated daily klines; `kinesis` fetches trendline data and sanitizes isolated spikes; `custom` follows the configured, Server-Side Request Forgery-guarded history URL and JSON paths.
+- Points are in the holding's currency, in its whole unit (pounds, not pence), each converted at the stored rate of its day ([[docs/integrations/price-providers|Price Providers]]).
 - Successful live fetches are range-filtered and upserted into `asset_price_history`. Manual or unknown providers have no external history branch and therefore return persisted points only.
 
 Persistence notes:
@@ -395,6 +396,8 @@ Validation and mutability rules:
 - `symbol` (ticker) is editable for unit-based investments but must be non-empty when provided and globally unique (case-insensitive).
 - Route-level update now maps repository validation failures to `400` instead of generic `500` for business-rule violations.
 - Existing DB `updated_at` triggers keep timestamp-only edit history (no previous-value history required).
+- Yahoo, Binance and Kinesis prices are stored in the holding's currency. A change of `currency` converts its `current_price` at the latest rate and each stored close at the rate of its day; a close without a rate is removed. A typed price and the prices of a custom address stay as they are (Swift app, December 2026).
+- A change of the symbol, provider or address that the prices come from deletes the stored closes and fetches those of the new source. A holding that becomes manual keeps them (Swift app, December 2026).
 
 **Accepted body field — `show_in_ticker`** (boolean, optional):
 
@@ -412,6 +415,10 @@ Code links: [[apps/node-backend/src/routes/investments.ts]], [[apps/node-backend
 Delete an investment (hard delete).
 
 Delete-path contract: `hardDelete()` targets the canonical flat `investments` table.
+
+An investment with imported asset transfers or asset adjustments cannot be deleted: `409`, with the
+advice to roll back that import or to archive the holding (Swift app, December 2026). A change to a
+transaction that those transfers do not allow answers `400` with the reason.
 
 ### GET /api/investments/:id/transactions
 
@@ -599,6 +606,7 @@ Unit-based buy/sell behavior (asset classes: stock, etf, crypto, metals):
 - Request may include any 2 of `amount`, `units`, `price_per_unit`; backend computes the missing third value.
 - If all 3 are provided and inconsistent, request is rejected with `400`.
 - Precision policy during normalization/storage: `amount` (4 decimals), `units` (8 decimals), `price_per_unit` (6 decimals).
+- `amount` must agree with `units × price_per_unit` within one cent, or within `units × 0.0000005 + 0.0001` when that is more: the rounding of the price to 6 decimals over that many units (Swift app, December 2026). A price that rounds to 0 is refused.
 - Compatibility tolerance is applied for all-3-field consistency checks to avoid false rejections from client-side rounding differences.
 - Oversell protection: `sell` transactions are rejected with `400` / `VALIDATION_ERROR` when `units` exceed net units held on the transaction date.
 

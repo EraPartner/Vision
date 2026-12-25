@@ -186,8 +186,19 @@ public struct ResearchChartPoint: Codable, Equatable, Sendable {
         low = try ResearchDecode.optionalDecimal(raw["low"])
         volume = try ResearchDecode.optionalDecimal(raw["volume"])
     }
+    private init(_ point: Self, prices convert: (Decimal) -> Decimal?) {
+        raw = point.raw
+        time = point.time
+        close = point.close.flatMap(convert)
+        high = point.high.flatMap(convert)
+        low = point.low.flatMap(convert)
+        volume = point.volume
+    }
     public init(from decoder: any Decoder) throws { try self.init(raw: TaxValue(from: decoder)) }
     public func encode(to encoder: any Encoder) throws { try raw.encode(to: encoder) }
+
+    /// The bar with its prices in another unit. `raw` keeps the provider's own answer.
+    func converted(_ convert: (Decimal) -> Decimal?) -> Self { Self(self, prices: convert) }
 }
 
 public struct ResearchChartData: Codable, Equatable, Sendable {
@@ -205,6 +216,18 @@ public struct ResearchChartData: Codable, Equatable, Sendable {
     }
     public init(from decoder: any Decoder) throws { try self.init(raw: TaxValue(from: decoder)) }
     public func encode(to encoder: any Encoder) throws { try raw.encode(to: encoder) }
+
+    /// The month of the last value. An economic series can have stopped long ago, and its range counts
+    /// back from that value. A period starts at midnight UTC.
+    public func lastMonth(format: AppDateFormat) -> String? {
+        guard let time = points.last(where: { $0.close != nil })?.time else { return nil }
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = .gmt
+        let date = Date(timeIntervalSince1970: NSDecimalNumber(decimal: time / 1000).doubleValue)
+        let parts = calendar.dateComponents([.year, .month], from: date)
+        guard let year = parts.year, let month = parts.month else { return nil }
+        return VisionFormat.monthYear(year: year, month: month, format: format)
+    }
 }
 
 public struct ResearchNewsArticle: Codable, Equatable, Sendable, Identifiable {
@@ -310,6 +333,18 @@ public struct ResearchScorecardData: Codable, Equatable, Sendable {
     }
     public init(from decoder: any Decoder) throws { try self.init(raw: TaxValue(from: decoder)) }
     public func encode(to encoder: any Encoder) throws { try raw.encode(to: encoder) }
+
+    /// The company totals, which a provider gives in the currency of the company's accounts.
+    private static let accountTotals: Set<String> = ["freeCashFlow", "revenue"]
+
+    /// The currency a money metric is in. `currency` is the unit of the share price, and only the
+    /// price itself is ever in pence: earnings per share are in the whole unit (0.92 pounds for a
+    /// share quoted in `GBp`), company totals in `financialCurrency`.
+    public func currency(of metric: String) -> String? {
+        let trading = fundamentals["currency"]?.stringValue.map { ResearchMoney.code($0)?.rawValue ?? $0 }
+        guard Self.accountTotals.contains(metric) else { return trading }
+        return fundamentals["financialCurrency"]?.stringValue ?? trading
+    }
 }
 
 public struct ResearchAnalystConsensus: Codable, Equatable, Sendable {
@@ -615,9 +650,12 @@ public struct ResearchMappingResolveData: Codable, Equatable, Sendable {
 
 public struct ResearchMappingAuditData: Codable, Equatable, Sendable {
     public let raw: TaxValue
+    /// Whether at least two providers gave a price and the prices agree.
     public let ok: Bool
     public let quotes: [TaxValue]
     public let discrepancies: [TaxValue]
+    /// The quotes without a price: the provider failed, or its quota is used up.
+    public var unanswered: [TaxValue] { quotes.filter { $0["price"]?.decimalValue == nil } }
 
     public init(raw: TaxValue) throws {
         try ResearchDecode.requireObject(raw)

@@ -203,9 +203,16 @@ enum DeductionCandidates {
     }
 
     /// The year's answer; without groups, the route's degraded one.
-    static func answer(_ year: Int, _ groups: [TaxDeductionGroup]) -> Answer<TaxDeductionCandidates> {
-        Answer(TaxDeductionCandidates(
-            year: year, from: "\(year)-01-01", to: "\(year)-12-31", currency: .eur, byDeductionType: groups))
+    static func answer(
+        _ year: Int, _ groups: [TaxDeductionGroup], unconvertedCount: Int = 0,
+        unconvertedCurrencies: [CurrencyCode] = []
+    ) -> Answer<TaxDeductionCandidates> {
+        Answer(
+            TaxDeductionCandidates(
+                year: year, from: "\(year)-01-01", to: "\(year)-12-31", currency: .eur, byDeductionType: groups,
+                unconvertedCount: unconvertedCount > 0 ? unconvertedCount : nil,
+                unconvertedCurrencies: unconvertedCount > 0 ? unconvertedCurrencies : nil),
+            omitting: ["unconvertedCount", "unconvertedCurrencies"])
     }
 
     /// `computeDeductionCandidates`.
@@ -218,7 +225,7 @@ enum DeductionCandidates {
         // order, the 100 000-row page.
         let rows = try session.rows(
             """
-            select "t"."amount", "t"."account_id",
+            select "t"."amount", "t"."currency", to_char("t"."date", 'YYYY-MM-DD') as "day", "t"."account_id",
                    coalesce("t"."category_id", "r"."default_category_id", "pr"."default_category_id") as "effective_category_id",
                    CASE WHEN "c"."id" IS NOT NULL THEN "c"."path_name"
                         WHEN "rc"."id" IS NOT NULL THEN "rc"."path_name"
@@ -238,6 +245,8 @@ enum DeductionCandidates {
 
         struct Row: Sendable {
             let amount: PrecisionDecimal
+            let currency: String
+            let day: String
             let account: Int?
             let effectiveCategory: Int?
             let categoryName: String?
@@ -245,6 +254,8 @@ enum DeductionCandidates {
         let source: [Row] = try rows.map { row in
             Row(
                 amount: try PrecisionDecimal.from(try row.text("amount")),
+                currency: AccountsArea.storedCurrencyCode(try row.optionalText("currency")),
+                day: try row.text("day"),
                 account: (try? row.optionalInt64("account_id")).flatMap { Int(exactly: $0) },
                 effectiveCategory: (try? row.optionalInt64("effective_category_id")).flatMap { Int(exactly: $0) },
                 categoryName: try? row.optionalText("category_name"))
@@ -294,11 +305,24 @@ enum DeductionCandidates {
             classifications[key] = .some(type)
             return type
         }
+        // Every outflow counts in euros at the rate of its own day; one without a stored rate
+        // stays out and is named (A02-5). Swift only: Bun adds the amounts of all currencies.
+        let converter = try AggregationsArea.RateConverter(
+            session, target: "EUR", currencies: Array(Set(source.map { $0.currency })))
+        var unconverted = (count: 0, currencies: Set<String>())
         for row in source {
             guard row.amount.gte(.zero) == false else { continue }
             guard let categoryName = row.categoryName else { continue }
             guard let deductionType = deductionType(row, named: categoryName) else { continue }
-            let spend = row.amount.lt(.zero) ? PrecisionDecimal.zero.minus(row.amount) : row.amount
+            var spend = row.amount.lt(.zero) ? PrecisionDecimal.zero.minus(row.amount) : row.amount
+            if row.currency != converter.target {
+                guard let euros = converter.convert(spend.toNumber, from: row.currency, on: row.day) else {
+                    unconverted.count += 1
+                    unconverted.currencies.insert(row.currency)
+                    continue
+                }
+                spend = PortfolioSummaryResponse.decimal(euros)
+            }
             let accountOwner = row.account.flatMap { ownerById[$0] } ?? "me"
             if byCategory[categoryName] == nil {
                 categoryOrder.append(categoryName)
@@ -366,6 +390,9 @@ enum DeductionCandidates {
                     categories: PortfolioSummaryResponse.stableSorted(categories) { $0.total > $1.total }))
         }
         // `toDecimal(b.total).comparedTo(a.total)`: total descending, stable for ties.
-        return answer(year, PortfolioSummaryResponse.stableSorted(groups) { $0.total > $1.total })
+        return answer(
+            year, PortfolioSummaryResponse.stableSorted(groups) { $0.total > $1.total },
+            unconvertedCount: unconverted.count,
+            unconvertedCurrencies: try unconverted.currencies.sorted().map { try ScreenValue.currency($0) })
     }
 }

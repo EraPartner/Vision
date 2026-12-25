@@ -90,8 +90,9 @@ struct AnalysisSandboxMessage: Sendable {
 /// registered, running exactly one read statement and answering its messages.
 ///
 /// The TypeScript sandbox is a child process that a 5 s statement deadline and a
-/// kill guard bound; here the same deadline fails the registered functions and
-/// the per-row tick, so the behaviour a request observes is the same. The column
+/// kill guard bound; here the per-row tick and SQLite's progress handler check the
+/// same deadline and the cancel, so a statement that reads no copied row, such as a
+/// recursion without an end, stops too (`StatementStop`). The column
 /// kinds come from the result columns' declared types — SQLite reports a view
 /// column's type as the underlying copy's, which is what the copied column's own
 /// kind was derived from — and from the values of a column nothing declares.
@@ -102,6 +103,50 @@ enum AnalysisSandbox {
         let code: String
     }
 
+    /// When the statement has to stop: at its deadline or when its job is cancelled. The tick
+    /// reads it for each copied row, SQLite every `checkInterval` instructions, and a regular
+    /// expression while one match runs.
+    private final class StatementStop {
+        static let checkInterval: Int32 = 10_000
+
+        private var deadline = Date.distantFuture
+        private let cancelled: (@Sendable () -> Bool)?
+
+        init(cancelled: (@Sendable () -> Bool)?) { self.cancelled = cancelled }
+
+        var reason: SQLStateError? {
+            if Date() > deadline {
+                return SQLStateError("canceling statement due to statement timeout", code: "57014")
+            }
+            if cancelled?() == true {
+                return SQLStateError("canceling statement due to user request", code: "57014")
+            }
+            return nil
+        }
+
+        /// Runs the statement in `body`, which starts now and has `timeoutMs`.
+        func bounding<T>(
+            _ connection: SQLiteConnection, timeoutMs: Double, _ body: () throws -> T
+        ) throws -> T {
+            deadline = Date().addingTimeInterval(timeoutMs / 1000)
+            return try withExtendedLifetime(self) {
+                sqlite3_progress_handler(
+                    connection.handle, Self.checkInterval,
+                    { context in
+                        guard let context else { return 0 }
+                        let stop = Unmanaged<StatementStop>.fromOpaque(context).takeUnretainedValue()
+                        return stop.reason == nil ? 0 : 1
+                    }, Unmanaged.passUnretained(self).toOpaque())
+                defer { sqlite3_progress_handler(connection.handle, 0, nil, nil) }
+                do {
+                    return try body()
+                } catch let error as DatabaseError where error.sqliteCode == SQLITE_INTERRUPT {
+                    guard let reason else { throw error }
+                    throw SandboxError(message: reason.message, code: reason.code)
+                }
+            }
+        }
+    }
 
     private static var hintPattern: Regex<(Substring, Substring)> { /::(bool|json|timestamptz|date|bigint|text)$/ }
     private static let hintKinds: [String: String] = [
@@ -150,8 +195,9 @@ enum AnalysisSandbox {
             ]
         }
         defer { sqlite3_close_v2(connection.handle) }
+        let stop = StatementStop(cancelled: request.cancelled)
         do {
-            try setUp(connection, request)
+            try setUp(connection, request, stop)
         } catch {
             return [
                 .failure("The analysis sandbox could not be prepared: \(describe(error))", code: "XX000")
@@ -159,7 +205,10 @@ enum AnalysisSandbox {
         }
         var messages: [AnalysisSandboxMessage] = [.ready]
         do {
-            messages.append(try statement(request, connection: connection))
+            messages.append(
+                try stop.bounding(connection, timeoutMs: request.statementTimeoutMs) {
+                    try statement(request, connection: connection)
+                })
         } catch {
             messages.append(failure(error))
         }
@@ -167,20 +216,16 @@ enum AnalysisSandbox {
     }
 
     /// `registerFunctions`, the tick, `createCopies` and the read-only switch.
-    private static func setUp(_ connection: SQLiteConnection, _ request: AnalysisSandboxRequest) throws {
+    private static func setUp(
+        _ connection: SQLiteConnection, _ request: AnalysisSandboxRequest, _ stop: StatementStop
+    ) throws {
         let clock = SQLConnectionClock()
         clock.transactionStart = startInstant(request.startedAt)
-        try connection.registerVisionFunctions(clock: clock)
-        let deadline = Date().addingTimeInterval(request.statementTimeoutMs / 1000)
+        try connection.registerVisionFunctions(clock: clock, stopReason: { stop.reason })
         try connection.defineFunction("vision_sandbox_tick", argumentCount: 1, deterministic: false) { args in
             // A SQL function's error reaches the statement as its encoded text, so the tick
             // throws the SQLSTATE form the step's translation reads back.
-            if Date() > deadline {
-                throw SQLStateError("canceling statement due to statement timeout", code: "57014")
-            }
-            if request.cancelled?() == true {
-                throw SQLStateError("canceling statement due to user request", code: "57014")
-            }
+            if let reason = stop.reason { throw reason }
             return args[0].isNull ? .integer(0) : .integer(1)
         }
         try connection.execute("ATTACH DATABASE ':memory:' AS vision_analysis")

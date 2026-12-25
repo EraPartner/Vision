@@ -183,7 +183,8 @@ enum ReportData {
     }
 
     /// `computeCategoryBreakdown` (`getCategoryBreakdown`'s live path): category totals in the
-    /// target currency, each (category, currency) sum converted at the latest rates. The
+    /// target currency, each amount converted at the rate of its own day, so the categories add up
+    /// to the summary beside them (A10-10). The
     /// report always passes its period's bounds, so the materialized-view fast path and the
     /// ancestor rollup, which only unfiltered or rollup calls take, are not ported.
     static func categoryBreakdown(
@@ -209,7 +210,7 @@ enum ReportData {
                    COALESCE(c.path_name, 'UNCATEGORISED') AS name,
                    dec_sum(t.amount) AS amount,
                    count(*) AS cnt,
-                   t.currency
+                   t.date, t.currency
             FROM transactions t
             LEFT JOIN recipients r ON t.recipient_id = r.id
             LEFT JOIN recipients pr ON r.primary_recipient_id = pr.id
@@ -219,10 +220,11 @@ enum ReportData {
               \(exclusion.whereClause) \(dateClauses)
             GROUP BY COALESCE(c.id, -1),
                      COALESCE(c.path_name, 'UNCATEGORISED'),
-                     t.currency
+                     t.date, t.currency
             """, arguments)
 
-        let rates = try currentRates(session)
+        let converter = try AggregationsArea.RateConverter(
+            session, target: target, currencies: try rows.map { try $0.optionalText("currency") ?? "" })
         var tally = AggregationsArea.UnconvertedTally()
         struct Total {
             var id: Int?  // lint:allow raw-id a category id read back into JSON
@@ -237,7 +239,8 @@ enum ReportData {
             let currency = try row.optionalText("currency")
             let count = Int(try row.int64("cnt"))
             let amount = (try? PrecisionDecimal.from(try numericText(row, "amount")))?.toNumber ?? .nan
-            guard let eur = convertAtCurrentRates(amount, currency, target: target, rates: rates) else {
+            guard let eur = converter.convert(amount, from: currency ?? "", on: String(try row.text("date").prefix(10)))
+            else {
                 tally.note(currency, count)
                 continue
             }
@@ -285,7 +288,7 @@ enum ReportData {
             SELECT pt.*, COALESCE(pr.name, r.name) AS recipient_name,
                    (SELECT COUNT(*) FROM planned_transaction_executions AS pte
                      WHERE pte.planned_transaction_id = pt.id) AS execution_count,
-                   \(PlannedArea.loanRemainingColumn),
+                   \(PlannedArea.LoanTable.column),
                    CASE
                      WHEN c.id IS NOT NULL THEN c.path_name
                      WHEN rc.id IS NOT NULL THEN rc.path_name
@@ -322,33 +325,40 @@ enum ReportData {
             let plannedDate = String(try row.text("planned_date").prefix(10))
             let isRecurring = try row.optionalBool("is_recurring") ?? false
             let pattern = try row.optionalText("recurrence_pattern")
-            let occurrences: [String]
+            let occurrences: [PlannedArea.Occurrence]
             if isRecurring, let pattern, !pattern.isEmpty {
                 // The upcoming totals' walk: the plan's end date, its occurrence budget less the
                 // executions, and the overdue fast-forward (Astra report 9 #9, report 11 #16).
                 occurrences = try PlannedArea.occurrencesBetween(
                     PlannedArea.Commitment(row), startYmd, lastDayYmd)
             } else {
-                occurrences = plannedDate >= startYmd && plannedDate < endYmd ? [plannedDate] : []
+                occurrences = plannedDate >= startYmd && plannedDate < endYmd
+                    ? [PlannedArea.Occurrence(date: plannedDate, amount: try numericText(row, "amount") ?? "")] : []
             }
             // A plan with no date in the month needs no rate: no false missing-rate warning
             // (Astra report 9 #30).
             if occurrences.isEmpty { continue }
-            let amount = (try? PrecisionDecimal.from(try numericText(row, "amount")))?.toNumber ?? .nan
-            guard let eur = convertAtCurrentRates(amount, currency, target: target, rates: rates) else {
+            // One date converts when the others do: the rate depends on the currency alone.
+            var converted: [(ymd: String, eur: Double)] = []
+            for occurrence in occurrences {
+                let amount = (try? PrecisionDecimal.from(occurrence.amount))?.toNumber ?? .nan
+                guard let eur = convertAtCurrentRates(amount, currency, target: target, rates: rates) else { break }
+                converted.append((occurrence.date, eur))
+            }
+            if converted.isEmpty {
                 tally.note(currency)
                 continue
             }
-            let transaction = WireValue.object(
-                WireObject([
-                    ("id", .number(Double(try row.integerId("id")))),
-                    ("recipient_name", (try row.optionalText("recipient_name")).map(WireValue.string) ?? .null),
-                    ("amount", .number(DecimalMoney.roundMoney(PortfolioSummaryResponse.decimal(eur)))),
-                    ("category_name", (try row.optionalText("category_name")).map(WireValue.string) ?? .null),
-                    ("is_recurring", .bool(isRecurring)),
-                    ("recurrence_pattern", pattern.map(WireValue.string) ?? .null),
-                ]))
-            for ymd in occurrences {
+            for (ymd, eur) in converted {
+                let transaction = WireValue.object(
+                    WireObject([
+                        ("id", .number(Double(try row.integerId("id")))),
+                        ("recipient_name", (try row.optionalText("recipient_name")).map(WireValue.string) ?? .null),
+                        ("amount", .number(DecimalMoney.roundMoney(PortfolioSummaryResponse.decimal(eur)))),
+                        ("category_name", (try row.optionalText("category_name")).map(WireValue.string) ?? .null),
+                        ("is_recurring", .bool(isRecurring)),
+                        ("recurrence_pattern", pattern.map(WireValue.string) ?? .null),
+                    ]))
                 if days[ymd] == nil {
                     days[ymd] = Day()
                     dayOrder.append(ymd)

@@ -124,10 +124,11 @@ public struct BackendTransactionsService: Sendable, TransactionsService, Transac
         _ format: ExportFormat, query: TransactionExportQuery
     ) async throws -> Data {
         try await call { session in
-            let selection = TransactionExportArea.exportSelection(
-                filters: query.filters, search: query.search)
+            let selection = TransactionWhere(
+                query.filters, search: query.search, includeExcluded: query.includeExcluded)
             let result = try TransactionExportArea.export(
-                session, selection: selection, includeBalance: false, format: format.rawValue)
+                session, selection: selection, uncategorised: query.filters.uncategorised, includeBalance: false,
+                format: format.rawValue)
             guard let file = result.file else { throw DomainError.internal("the export wrote no file") }
             return file
         }
@@ -251,51 +252,16 @@ public struct BackendTransactionsService: Sendable, TransactionsService, Transac
 
     // MARK: - The seam's helpers
 
-    /// The list query over the screen's typed filters (ADR-276): the same normalizations the
-    /// query parse applies — the 200-unit search slice, the slug list, the unsigned absolute
-    /// amounts, the Needs-category clearing — over the values the seam already holds.
+    /// The list query over the screen's typed filters (ADR-276).
     private static func listQuery(_ query: TransactionListQuery, offset: Int) -> TransactionsArea.ListQuery {
-        var filters = TransactionWhere()
-        filters.transactionId = query.filters.transactionId
-        filters.startDate = query.filters.startDate.map(\.description)
-        filters.endDate = query.filters.endDate.map(\.description)
-        filters.accountId = query.filters.accountId
-        filters.bankAccount = query.filters.bankAccount.flatMap { $0.isEmpty ? nil : $0 }
-        filters.categoryId = query.filters.categoryId
-        filters.categoryIds = query.filters.categoryIds.map { $0.map(\.rawValue) }
-        filters.recipientId = query.filters.recipientId
-        filters.search = query.search.isEmpty
-            ? nil : String(decoding: Array(query.search.utf16.prefix(200)), as: UTF16.self)
-        filters.active = !query.includeExcluded
-        filters.transactionType = query.filters.transactionType?.rawValue
-        let signed = query.filters.amountSigned
-        filters.amountSigned = signed
-        if let min = query.filters.amountMin {
-            let number = NSDecimalNumber(decimal: min).doubleValue
-            filters.amountMin = signed ? number : abs(number)
-        }
-        if let max = query.filters.amountMax {
-            let number = NSDecimalNumber(decimal: max).doubleValue
-            filters.amountMax = signed ? number : abs(number)
-        }
-        if let tags = query.filters.tags {
-            let slugs = tags.joined(separator: ",").split(separator: ",", omittingEmptySubsequences: false)
-                .map { TextWhitespace.trim(String($0)).lowercased() }.filter { !$0.isEmpty }
-            filters.tagSlugs = slugs.isEmpty ? nil : slugs
-        }
         var list = TransactionsArea.ListQuery()
-        list.filters = filters
+        list.filters = TransactionWhere(query.filters, search: query.search, includeExcluded: query.includeExcluded)
         list.sortBy = query.sort?.key
         list.sortDir = query.sort.map { $0.ascending ? "asc" : "desc" }
         list.includeBalance = true
         list.uncategorised = query.filters.uncategorised
         list.limit = IntegralDouble(value: Double(query.pageSize))
         list.offset = IntegralDouble(value: Double(offset))
-        if list.uncategorised {
-            list.filters.categoryId = nil
-            list.filters.categoryIds = nil
-            list.filters.active = true
-        }
         return list
     }
 

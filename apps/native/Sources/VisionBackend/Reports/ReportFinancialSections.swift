@@ -1,4 +1,5 @@
 import Foundation
+import VisionNativeCore
 
 /// A report period (`Period` of `services/reports/dataFetcher.ts`).
 enum ReportPeriod: Equatable, Sendable {
@@ -68,8 +69,7 @@ enum ReportFinancialSections {
             let lower = Array(from.utf16.prefix(7))
             let upper = Array(to.utf16.prefix(7))
             return rows.filter { row in
-                let month = row["month"].s
-                let key = Array("\(row["year"].s)-\(String(repeating: "0", count: max(0, 2 - month.utf16.count)))\(month)".utf16)
+                let key = Array(monthKey(row).utf16)
                 return !key.lexicographicallyPrecedes(lower) && !upper.lexicographicallyPrecedes(key)
             }
         case .year(let year):
@@ -77,6 +77,12 @@ enum ReportFinancialSections {
         case .allTime:
             return rows
         }
+    }
+
+    /// A month row's `YYYY-MM`.
+    private static func monthKey(_ row: WireValue) -> String {
+        let month = row["month"].s
+        return "\(row["year"].s)-\(String(repeating: "0", count: max(0, 2 - month.utf16.count)))\(month)"
     }
 
     private static func sum(_ rows: [WireValue], _ key: String) -> Double { rows.reduce(0) { $0 + $1[key].n } }
@@ -95,9 +101,14 @@ enum ReportFinancialSections {
         let totalSpending = sum(months, "total_spending")
         let netAmount = sum(months, "net_amount")
         let txCount = sum(months, "transaction_count")
-        let count = Double(months.count)
-        let averageSpending = months.isEmpty ? 0 : abs(totalSpending) / count
-        let averageIncome = months.isEmpty ? 0 : totalIncome / count
+        // The averages stand on the same months as Statistics (A10-11).
+        let now = context.zone.parts(at: Self.instant(milliseconds: context.nowMs))
+        let observed = ObservedMonths.of(
+            months, currentPeriod: AggregationsArea.yearMonthKey(now.year, now.month), period: monthKey,
+            hasRecords: { (row: WireValue) -> Bool in row["transaction_count"].n > 0 })
+        let count = Double(max(observed.count, 1))
+        let averageSpending = abs(sum(observed, "total_spending")) / count
+        let averageIncome = sum(observed, "total_income") / count
 
         let kpi = M.grid([
             M.Card(label: "Total Income", value: F.currency(totalIncome, currency), cls: "pos", sub: "\(months.count) month\(plural(months.count))"),
@@ -105,7 +116,7 @@ enum ReportFinancialSections {
             M.Card(label: "Net Position", value: F.currency(netAmount, currency), cls: F.sign(netAmount)),
             M.Card(
                 label: "Transactions", value: F.count(txCount),
-                sub: "avg \(NumberText.text(NumberText.round(txCount / Double(max(months.count, 1)))))/mo"),
+                sub: "avg \(NumberText.text(NumberText.round(sum(observed, "transaction_count") / count)))/mo"),
         ])
         let averages = M.grid(
             [

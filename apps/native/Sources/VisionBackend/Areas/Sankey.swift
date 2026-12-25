@@ -4,9 +4,9 @@ import VisionNativeCore
 /// `computeSankeyFlow` (`services/calculations/aggregation/sankey.ts`) over
 /// `getSankeyAggregates` (`infoRepositorySankey.ts`): the year's money-flow graph — income
 /// (and a funding gap) into the spending hub, each spending category out of it, and the
-/// remainder to savings. This endpoint converts with the latest stored rates only (one rate
-/// per currency), so the SQL groups per (category, currency, sign); the wire graph reconciles
-/// in integer cents so every internal node is exactly flow-conserving.
+/// remainder to savings. Every amount converts at the rate of its own day, as in the monthly
+/// summary and the category pivot (A10-10); the wire graph reconciles in integer cents so every
+/// internal node is exactly flow-conserving.
 enum SankeyArea {
     static let incomeNode = "__income__"
     static let spendingNode = "__spending__"
@@ -59,7 +59,7 @@ enum SankeyArea {
               CASE WHEN c.legacy_compatible
                    THEN c.general || ': ' || c.detail
                    ELSE c.path_name END AS category_name,
-              t.currency,
+              t.date, t.currency,
               (dec_sign(t.amount) > 0) AS is_income,
               dec_sum(dec_abs(t.amount)) AS amount,
               count(*) AS cnt
@@ -71,7 +71,7 @@ enum SankeyArea {
               \(includeTransfers ? "" : "AND t.is_transfer = false")
               AND t.date BETWEEN ts_date(?) AND ts_date(?)
               \(excl.whereClause)
-            GROUP BY c.id, t.currency, (dec_sign(t.amount) > 0)
+            GROUP BY c.id, t.date, t.currency, (dec_sign(t.amount) > 0)
             """,
             [.text("\(year)-01-01"), .text("\(year)-12-31")])
 
@@ -85,42 +85,36 @@ enum SankeyArea {
         }
         guard !rows.isEmpty else { return flow([], []) }
 
-        // The latest-rate conversion: `amount` is `Math.abs(parseFloat(...))` of the grouped sum.
-        var latest: [String: Double] = [:]
-        for (currency, rate) in try AccountsArea.latestRatesToEur(session) { latest[currency] = rate.toNumber }
-        func convert(_ amount: Double, _ currency: String) -> Double? {
-            let from = AccountsArea.storedCurrencyCode(currency)
-            let to = AccountsArea.storedCurrencyCode(target)
-            if from == to { return amount }
-            guard let fromRate = latest[from], fromRate != 0, let toRate = latest[to], toRate != 0 else { return nil }
-            return (amount * fromRate) / toRate
-        }
+        let converter = try AggregationsArea.RateConverter(
+            session, target: target, currencies: try rows.map { try $0.text("currency") })
 
-        var totalIncome = 0.0
-        var spendingByCategory: [String: (id: String, label: String, value: Double)] = [:]
+        var totalIncome = PrecisionDecimal.zero
+        var spendingByCategory: [String: (id: String, label: String, value: PrecisionDecimal)] = [:]
         var categoryOrder: [String] = []
         for row in rows {
             let amount = (try? PrecisionDecimal.from(try row.text("amount")).toNumber) ?? 0
-            let converted = convert(abs(amount), try row.text("currency"))
-            guard let eur = converted else {
+            let day = String(try row.text("date").prefix(10))
+            guard let converted = converter.convert(abs(amount), from: try row.text("currency"), on: day) else {
                 tally.note(try row.text("currency"), Int(Double((try? row.int64("cnt")) ?? 0)))
                 continue
             }
+            let eur = try PrecisionDecimal(converted)
             if (try? row.optionalInt64("is_income")) == 1 {
-                totalIncome += eur
+                totalIncome = totalIncome.plus(eur)
             } else {
                 let categoryId = (try? row.optionalInt64("category_id")).flatMap { Int($0) }
                 let id = categoryId == nil ? SankeyArea.uncategorisedNode : "cat:\(categoryId!)"
                 let label = categoryId == nil ? SankeyArea.uncategorisedNode : (try? row.optionalText("category_name")) ?? String(categoryId!)  // lint:allow force-unwrap the non-nil branch of the same conditional
                 if spendingByCategory[id] == nil { categoryOrder.append(id) }
                 let current = spendingByCategory[id]
-                spendingByCategory[id] = (id, label, (current?.value ?? 0) + eur)
+                spendingByCategory[id] = (id, label, (current?.value ?? .zero).plus(eur))
             }
         }
 
-        if totalIncome == 0 && spendingByCategory.isEmpty { return flow([], []) }
+        if totalIncome.isZero && spendingByCategory.isEmpty { return flow([], []) }
 
         var sortedCategories = categoryOrder.compactMap { spendingByCategory[$0] }
+            .map { (id: $0.id, label: $0.label, value: $0.value.toNumber) }
             .sorted { $0.value > $1.value }
         if sortedCategories.count > SankeyArea.topN {
             let otherTotal = sortedCategories.dropFirst(SankeyArea.topN).reduce(0) { $0 + $1.value }
@@ -135,7 +129,7 @@ enum SankeyArea {
         func fromCents(_ cents: Int) throws -> Double { (try PrecisionDecimal(cents).dividedBy(PrecisionDecimal(100))).toNumber }
         let categoriesInCents = try sortedCategories.map { (id: $0.id, label: $0.label, cents: try toCents($0.value)) }
             .filter { $0.cents > 0 }
-        let incomeCents = try toCents(totalIncome)
+        let incomeCents = try toCents(totalIncome.toNumber)
         let spendingCents = categoriesInCents.reduce(0) { $0 + $1.cents }
         let savingsCents = Swift.max(0, incomeCents - spendingCents)
         let fundingGapCents = Swift.max(0, spendingCents - incomeCents)

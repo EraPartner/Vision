@@ -33,6 +33,11 @@ import Testing
         }
     }
 
+    /// Swift only (A01-5): `ilike` folds É as well as E, which the C locale keeps apart.
+    static let foldedAccents: Set<String> = [
+        "École ilike é%", "école ilike É%", "école ilike École", "école ilike ÉCOLE",
+    ]
+
     @Test(arguments: ["like", "ilike", "regex", "regex_i"])
     func matrixMatchesPostgreSQL(op: String) throws {
         let vectors = try GoldenFixtures.vectors("text.golden.json")
@@ -48,7 +53,8 @@ import Testing
             let row = Array(p < rows.count ? rows[p] : "")
             for (v, value) in values.enumerated() {
                 let mark = v < row.count ? String(row[v]) : "?"
-                let expected = mark == "E" ? "E:\((p < errors.count ? errors[p] as? String : nil) ?? "?")" : mark
+                var expected = mark == "E" ? "E:\((p < errors.count ? errors[p] as? String : nil) ?? "?")" : mark
+                if Self.foldedAccents.contains("\(value) \(op) \(pattern)") { expected = "t" }
                 let actual = Self.flag(GoldenFixtures.outcome { try db.scalar(sql, [.text(value), .text(pattern)]) })
                 if actual != expected { mismatches.append("\(value) \(op) \(pattern): pg \(expected), got \(actual)") }
             }

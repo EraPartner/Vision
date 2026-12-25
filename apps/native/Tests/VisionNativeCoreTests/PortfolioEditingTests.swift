@@ -22,6 +22,15 @@ struct PortfolioEditingDraftTests {
         #expect(PortfolioUnitInput(amount: nil, units: 3, price: Decimal(string: "33.333333")).amount == 100)
         #expect(!PortfolioUnitInput(amount: 100, units: 3, price: 32).consistent)
     }
+    /// The price of a trade of many units is rounded, which moves units times price further than a cent.
+    @Test func aTradeOfManyUnitsKeepsItsAmount() {
+        let many = PortfolioUnitInput(amount: Decimal(string: "3333.33"), units: 100_000, price: nil)
+        #expect(many.price == Decimal(string: "0.033333") && many.consistent)
+        #expect(PortfolioUnitInput(amount: 617, units: 50_000_000, price: nil).consistent)
+        #expect(!PortfolioUnitInput(amount: Decimal(string: "3334.33"), units: 100_000, price: many.price).consistent)
+        #expect(ResearchMath.deriveUnitMath(amount: 3333.33, units: 100_000, price: nil).isConsistent)
+        #expect(!ResearchMath.deriveUnitMath(amount: 3334.33, units: 100_000, price: 0.033333).isConsistent)
+    }
     @Test func editClearsUseExplicitNullAndZeroWhileAddOmitsEmptyFields() throws {
         let raw = try editingInvestment()
         var edit = PortfolioTradeDraft(
@@ -53,6 +62,41 @@ struct PortfolioEditingDraftTests {
         for key in ["fees", "taxes", "fx_rate_to_eur", "note", "account_id", "recurrence_end_date"] {
             #expect(added.fields[key] == nil)
         }
+    }
+    /// An imported split has units and no amount: its date can be changed without typing one.
+    @Test func anImportedSplitCanBeEditedWithoutAnAmount() throws {
+        let stored = try JSONDecoder().decode(
+            PortfolioTransaction.self,
+            from: Data(
+                #"{"id":9,"investment_id":71,"type":"split","date":"2025-01-01","amount":0,"units":20,"price_per_unit":null,"currency":"EUR","account_id":1,"is_recurring":false,"created_at":"2025-01-01","updated_at":"2025-01-01","income_recognition_role":"standard","dividend_amount_convention":"unknown"}"#
+                    .utf8))
+        var edit = PortfolioTradeDraft(
+            investment: try editingInvestment(), transaction: stored, settings: .init(numberFormat: .us))
+        edit.date = "2025-01-08"
+        let body = try edit.payload(format: .us, defaultBroker: nil)
+        #expect(body.fields["date"] == .string("2025-01-08"))
+        #expect(body.fields["amount"] == .number(0) && body.fields["units"] == .number(20))
+        edit.units = ""
+        #expect(throws: PortfolioFormIssue("units", "addPortTxn.error.unitsRequired")) {
+            _ = try edit.payload(format: .us, defaultBroker: nil)
+        }
+    }
+    /// The rate, date and note of a savings account are filled in for an edit, and sent; an
+    /// emptied one is sent as `null`. The details of a property stay out of it.
+    @Test func theDetailsOfASavingsAccountCanBeCorrected() throws {
+        let savings = try JSONDecoder().decode(
+            PortfolioInvestment.self,
+            from: Data(
+                #"{"id":71,"name":"Synthetic savings","symbol":null,"asset_class":"savings","currency":"EUR","current_price":null,"interest_rate":"25.0000","maturity_date":"2027-06-01","notes":"Fixed","price_provider":"manual","is_active":true,"show_in_ticker":true,"created_at":"2025-01-01","updated_at":"2025-01-01"}"#
+                    .utf8))
+        var edit = PortfolioInvestmentDraft(investment: savings, settings: .init(numberFormat: .us))
+        #expect(edit.interestRate == "25" && edit.maturityDate == "2027-06-01" && edit.notes == "Fixed")
+        edit.interestRate = "2.5"
+        edit.notes = ""
+        let fields = try edit.payload(format: .us).fields
+        #expect(fields["interest_rate"] == .number(Decimal.literal("2.5")))
+        #expect(fields["maturity_date"] == .string("2027-06-01") && fields["notes"] == .null)
+        #expect(fields["location"] == nil && fields["cadastral_income"] == nil)
     }
     @Test func giftAddIsZeroBasisButEditRetainsTheEnteredBasis() throws {
         let investment = try editingInvestment()

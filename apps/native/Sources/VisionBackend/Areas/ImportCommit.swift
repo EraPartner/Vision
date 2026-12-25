@@ -18,6 +18,17 @@ enum ImportCommitArea {
     /// adapters whose `multiCurrencyCash` is `true`.
     static let multiCurrencyCashAdapters = ["revolut"]
 
+    /// The payee a staged row books on, as `r`: the reviewer's choice, else the matched one, and
+    /// for a merged payee the payee it was merged into, whose name and default category the app
+    /// shows. The preview and the commit share it, so a payee merged while the batch waits for
+    /// review counts too. Swift only.
+    static let effectiveRecipientJoins = """
+        LEFT JOIN recipients staged_recipient
+                ON staged_recipient.id = COALESCE(isr.user_override_recipient_id, isr.resolved_recipient_id)
+              LEFT JOIN recipients r
+                ON r.id = COALESCE(staged_recipient.primary_recipient_id, staged_recipient.id)
+        """
+
     /// One `matched` staging row with the values the commit path derives from it.
     struct StagedRow: Sendable {
         let id: Int64
@@ -35,18 +46,24 @@ enum ImportCommitArea {
         var dedupOccurrence: Int?
         /// The ledger holds this row, under the fingerprint of either form (`ImportIdentity.Earlier`).
         var isInLedger = false
-        let recipient: RecipientID?
+        /// The amount an earlier version booked for this row, when it differs
+        /// (`BankAdapters.wiseAmountBeforeFee`); rows without a fingerprint are found by it.
+        var earlierAmount: String?
         let matchedPattern: Int?
         let overrideCategory: CategoryID?
         let recipientDefaultCategory: CategoryID?
         /// `resolveChunkAccounts`' stamped resolve-or-create result.
         var account: AccountID?
-        /// `deriveRow`: the recipient override wins, the resolved follow.
+        /// `deriveRow`: the recipient override wins, the resolved follow; a merged payee is its
+        /// primary payee (`effectiveRecipientJoins`).
         let effectiveRecipient: RecipientID?
         /// `deriveRow`'s normalized memo: JS `trim`.
         let memoNormalized: String
-        /// `currencyKeyOf` (`trimmedCurrencyCode`): trimmed, empty meaning EUR.
-        let currencyKey: String
+        /// `currencyKeyOf` (`trimmedCurrencyCode`): trimmed. A row that names none is in its
+        /// account's currency (`resolveChunkAccounts`), EUR without an account.
+        var currencyKey: String
+        /// The file named no currency for this row.
+        let isCurrencyBlank: Bool
         /// `deriveRow`'s category: the row override wins, the recipient default follows.
         let category: CategoryID?
         /// `deriveRow`: an overridden recipient severs the pattern link.
@@ -68,20 +85,21 @@ enum ImportCommitArea {
             dedupFingerprint = try row.optionalText("dedup_fingerprint")
             fingerprintVersion = try row.optionalInt64("dedup_fingerprint_version").map { Int($0) }
             dedupOccurrence = try row.optionalInt64("dedup_occurrence").map { Int($0) }
-            let resolved = try row.optionalInt64("resolved_recipient_id").map { RecipientID(rawValue: Int($0)) }
-            let override = try row.optionalInt64("user_override_recipient_id").map { RecipientID(rawValue: Int($0)) }
-            recipient = resolved
+            let overridden = try row.optionalInt64("user_override_recipient_id") != nil
             matchedPattern = try row.optionalInt64("matched_pattern_id").map { Int($0) }
             overrideCategory = try row.optionalInt64("override_category_id").map { CategoryID(rawValue: Int($0)) }
             recipientDefaultCategory = try row.optionalInt64("recipient_default_category_id").map {
                 CategoryID(rawValue: Int($0))
             }
-            effectiveRecipient = override ?? resolved
+            effectiveRecipient = try row.optionalInt64("effective_recipient_id").map {
+                RecipientID(rawValue: Int($0))
+            }
             memoNormalized = TextWhitespace.trim(memo ?? "")
             let trimmedCurrency = TextWhitespace.trim(currency ?? "")
+            isCurrencyBlank = trimmedCurrency.isEmpty
             currencyKey = trimmedCurrency.isEmpty ? "EUR" : trimmedCurrency
             category = overrideCategory ?? recipientDefaultCategory
-            pattern = override != nil ? nil : matchedPattern
+            pattern = overridden ? nil : matchedPattern
             dateText = txDate.map { String($0.prefix(10)) } ?? "null"
         }
     }
@@ -89,6 +107,7 @@ enum ImportCommitArea {
     /// A committed row the auto-link phase offers to `executePlanned`.
     struct InsertedRow: Sendable {
         let transaction: TransactionID
+        let account: AccountID?
         let recipient: RecipientID?
         // lint:allow raw-id the TypeScript InsertedRow carries the amount's decimal text
         let amountText: String
@@ -113,6 +132,7 @@ enum ImportCommitArea {
             ("recipient_id", row.effectiveRecipient.map { WireValue.int($0.rawValue) } ?? .null),
             ("category_id", row.category.map { WireValue.int($0.rawValue) } ?? .null),
             ("amount", row.amount.map { WireValue.string($0) } ?? .null),
+            ("earlier_amount", row.earlierAmount.map { WireValue.string($0) } ?? .null),
             ("memo", .string(row.memo ?? "")),
             ("normalized_memo", .string(row.memoNormalized)),
             ("currency", .string(row.currencyKey)),
@@ -178,6 +198,7 @@ enum ImportCommitArea {
 
     /// `commitBatch`: the claim, the unresolved rows, the chunks, the auto-link.
     static func commitBatch(_ session: BackendSession, batch: Int) throws -> BatchResult {
+        try assertAccountsOpen(session, batch: batch)
         // The claim: the statuses `committing` replaces.
         guard let claimed = try session.row(
             """
@@ -206,14 +227,13 @@ enum ImportCommitArea {
                    isr.dedup_fingerprint,
                    isr.dedup_fingerprint_version,
                    isr.dedup_occurrence,
-                   isr.resolved_recipient_id,
                    isr.user_override_recipient_id,
+                   r.id AS effective_recipient_id,
                    isr.matched_pattern_id,
                    isr.override_category_id,
                    r.default_category_id AS recipient_default_category_id
               FROM import_staging_rows isr
-              LEFT JOIN recipients r
-                ON r.id = COALESCE(isr.user_override_recipient_id, isr.resolved_recipient_id)
+              \(effectiveRecipientJoins)
              WHERE isr.batch_id = ? AND isr.status = 'matched'
              ORDER BY isr.row_index ASC
             """,
@@ -221,6 +241,10 @@ enum ImportCommitArea {
         let earlier = try ImportIdentity.earlierFingerprints(session, batchId: batch)
         let inLedger = try ImportIdentity.importedUnderEitherForm(session, earlier)
         for index in staged.indices {
+            if BankAdapters.bank(named: adapterName) == .wise {
+                staged[index].earlierAmount = BankAdapters.wiseAmountBeforeFee(
+                    staged[index].amount, currency: staged[index].currencyKey, comment: staged[index].comment)
+            }
             guard let identity = earlier[staged[index].id] else { continue }
             // A batch staged before the forms were told apart commits under the current one.
             if staged[index].dedupFingerprint == identity.earlier {
@@ -313,9 +337,29 @@ enum ImportCommitArea {
 
     // MARK: - Accounts
 
-    /// `resolveChunkAccounts`: every distinct btrimmed label resolves-or-creates its
-    /// account, and the whole set must still be active. Answers the rows with
-    /// `resolved_account_id` stamped, as the TypeScript caller's mutation does.
+    static let closedAccountMessage = "Reopen the account before importing transactions"
+
+    /// Every account of the batch must be open before its first chunk is booked: a closed one
+    /// after row 1000 left half the file in the ledger. A label counts as the account it stands
+    /// for (ADR-288). Swift only; `resolveChunkAccounts` still checks its own chunk.
+    static func assertAccountsOpen(_ session: BackendSession, batch: Int) throws {
+        let labels = try session.rows(
+            """
+            SELECT DISTINCT btrim(bank_account) AS label FROM import_staging_rows
+             WHERE batch_id = ? AND status = 'matched' AND bank_account IS NOT NULL
+            """, [.integer(Int64(batch))]
+        ).map { try $0.text("label") }
+        for label in labels {
+            let name = try AccountImportLabels.accountName(session, forLabel: label) ?? label
+            let closed = try session.row(
+                "SELECT id FROM accounts WHERE is_active = 0 AND lower(btrim(name)) = lower(btrim(?))", [.text(name)])
+            if closed != nil { throw BackendHTTPError.conflict(closedAccountMessage) }
+        }
+    }
+
+    /// `resolveChunkAccounts`: every distinct btrimmed label resolves (as a name, then as a
+    /// stored import label)-or-creates its account, and the whole set must still be active.
+    /// Answers the rows with `resolved_account_id` stamped, as the TypeScript caller's mutation does.
     static func resolveChunkAccounts(
         _ session: BackendSession, _ chunk: [StagedRow], adapterName: String
     ) throws -> [StagedRow] {
@@ -324,19 +368,32 @@ enum ImportCommitArea {
             of: "\\s+", with: "_", options: .regularExpression)
         let multiCurrencyCash = multiCurrencyCashAdapters.contains(key)
         var idByLabel: [String: AccountID?] = [:]
+        // The currency each account is kept in; a new one takes its rows' currency when they
+        // share one. Swift only: the TypeScript booked every row without a currency as EUR.
+        var currencyByLabel: [String: String] = [:]
+        let stagedCurrencies = Dictionary(grouping: chunk.filter { AccountsArea.isCurrencyCode($0.currencyKey) }) {
+            spaceTrim($0.bankAccount ?? "")
+        }.mapValues { Set($0.map(\.currencyKey)) }
         for row in chunk {
             let trimmed = spaceTrim(row.bankAccount ?? "")
             if trimmed.isEmpty { continue }
             if idByLabel[trimmed] == nil {
+                // The label of an account that was merged or renamed belongs to the account it
+                // became, not to a new one (ADR-288).
+                let name = try AccountImportLabels.accountName(session, forLabel: trimmed) ?? trimmed
                 let minted = try session.row(
                     """
-                    INSERT INTO accounts (name, display_name, multi_currency_cash)
-                    VALUES (?, ?, ?)
+                    INSERT INTO accounts (name, display_name, multi_currency_cash, currency)
+                    VALUES (?, ?, ?, ?)
                     ON CONFLICT (lower(btrim(name))) DO UPDATE
                       SET multi_currency_cash = accounts.multi_currency_cash OR EXCLUDED.multi_currency_cash
-                    RETURNING id
+                    RETURNING id, currency
                     """,
-                    [.text(trimmed), .text(trimmed), .integer(multiCurrencyCash ? 1 : 0)])
+                    [
+                        .text(name), .text(name), .integer(multiCurrencyCash ? 1 : 0),
+                        .text(stagedCurrencies[trimmed].flatMap { $0.count == 1 ? $0.first : nil } ?? "EUR"),
+                    ])
+                currencyByLabel[trimmed] = try minted?.optionalText("currency")
                 idByLabel[trimmed] = minted.flatMap { try? $0.integerId("id") }.map { AccountID(rawValue: $0) }
             }
         }
@@ -348,11 +405,14 @@ enum ImportCommitArea {
         if active.count != accounts.count
             || active.contains(where: { (try? $0.bool("is_active")) == false })
         {
-            throw BackendHTTPError.conflict("Reopen the account before importing transactions")
+            throw BackendHTTPError.conflict(closedAccountMessage)
         }
         for index in rows.indices {
             let trimmed = spaceTrim(rows[index].bankAccount ?? "")
             if !trimmed.isEmpty { rows[index].account = idByLabel[trimmed] ?? nil }
+            if rows[index].isCurrencyBlank, let currency = currencyByLabel[trimmed] {
+                rows[index].currencyKey = currency
+            }
         }
         return rows
     }
@@ -399,6 +459,7 @@ enum ImportCommitArea {
                      j.value ->> 'account_id' AS account_id,
                      j.value ->> 'recipient_id' AS recipient_id,
                      j.value ->> 'amount' AS amount,
+                     j.value ->> 'earlier_amount' AS earlier_amount,
                      j.value ->> 'normalized_memo' AS normalized_memo,
                      j.value ->> 'currency' AS currency,
                      j.value ->> 'dedup_fingerprint' AS dedup_fingerprint,
@@ -410,7 +471,8 @@ enum ImportCommitArea {
             LEFT JOIN transactions modern ON modern.dedup_fingerprint_version = i.dedup_fingerprint_version
               AND modern.dedup_fingerprint = i.dedup_fingerprint
             LEFT JOIN transactions legacy ON modern.id IS NULL AND legacy.dedup_fingerprint IS NULL
-              AND legacy.is_active = 1 AND legacy.date = i.date AND dec_eq(legacy.amount, i.amount)
+              AND legacy.is_active = 1 AND legacy.date = i.date
+              AND (dec_eq(legacy.amount, i.amount) OR dec_eq(legacy.amount, i.earlier_amount))
               AND legacy.recipient_id IS i.recipient_id
               AND COALESCE(btrim(legacy.memo, char(32, 9, 10, 13, 12, 11)), '') = i.normalized_memo
               AND legacy.account_id IS i.account_id AND legacy.currency = i.currency
@@ -473,6 +535,7 @@ enum ImportCommitArea {
                 result.inserted.append(
                     InsertedRow(
                         transaction: TransactionID(rawValue: transaction),
+                        account: row.account,
                         recipient: row.effectiveRecipient,
                         amountText: row.amount ?? "",
                         dateText: row.dateText,
@@ -521,12 +584,13 @@ enum ImportCommitArea {
                     """
                     SELECT COUNT(*) AS n FROM transactions t
                      WHERE t.dedup_fingerprint IS NULL AND t.is_active = 1 AND t.date = ?
-                       AND dec_eq(t.amount, ?) AND t.recipient_id IS ?
+                       AND (dec_eq(t.amount, ?) OR dec_eq(t.amount, ?)) AND t.recipient_id IS ?
                        AND COALESCE(btrim(t.memo, ' ' || char(9, 10, 13, 12, 11)), '') = ?
                        AND t.account_id IS ? AND t.currency = ?
                     """,
                     [
                         .text(row.dateText), row.amount.map { SQLValue.text($0) } ?? .null,
+                        row.earlierAmount.map { SQLValue.text($0) } ?? .null,
                         row.effectiveRecipient.map { SQLValue.integer(Int64($0.rawValue)) } ?? .null,
                         .text(row.memoNormalized),
                         row.account.map { SQLValue.integer(Int64($0.rawValue)) } ?? .null,
@@ -585,6 +649,7 @@ enum ImportCommitArea {
                     }
                     let insertedRow = InsertedRow(
                         transaction: TransactionID(rawValue: Int(id)),
+                        account: row.account,
                         recipient: row.effectiveRecipient,
                         amountText: row.amount ?? "",
                         dateText: row.dateText,
@@ -631,9 +696,7 @@ enum ImportCommitArea {
             autoClear = true
         }
         guard autoClear else { return 0 }
-        let active = try PlannedArea.activeUnexecuted(session)
-        guard !active.isEmpty else { return 0 }
-        let txs = inserted.filter { $0.recipient != nil }
+        var txs = inserted.filter { $0.recipient != nil }
         guard !txs.isEmpty else { return 0 }
 
         var clusterByRecipient: [Int: Int] = [:]
@@ -648,6 +711,26 @@ enum ImportCommitArea {
             }
         }
 
+        // A linked repeating plan moves to its next due date, which another row of the same file
+        // may pay (a quarter's three rents). So the rounds go on until one links nothing.
+        var linked = 0
+        while !txs.isEmpty {
+            guard let round = try? autoLinkRound(session, txs, clusterByRecipient: clusterByRecipient),
+                !round.isEmpty
+            else { break }
+            linked += round.count
+            txs.removeAll { round.contains($0.transaction) }
+        }
+        return linked
+    }
+
+    /// One round of `autoLink`: the mutually unambiguous pairs of the plans as they stand now,
+    /// executed. Answers the transactions it linked.
+    private static func autoLinkRound(
+        _ session: BackendSession, _ txs: [InsertedRow], clusterByRecipient: [Int: Int]
+    ) throws -> Set<TransactionID> {
+        let active = try PlannedArea.activeUnexecuted(session)
+        guard !active.isEmpty else { return [] }
         var buckets: [String: [PlannedArea.MatchCandidate]] = [:]
         for planned in active {
             guard let day = PlannedArea.dayOrdinal(planned.plannedDate) else { continue }
@@ -664,7 +747,8 @@ enum ImportCommitArea {
             var matches: [PlannedArea.MatchCandidate] = []
             for offset in stride(from: -PlannedMatching.dateWindowDays, through: PlannedMatching.dateWindowDays, by: 1) {
                 let key = "\(cluster):\(tx.currency.uppercased()):\(signOf(tx.amountText)):\(day + offset)"
-                for planned in buckets[key] ?? [] {
+                for planned in buckets[key] ?? []
+                where PlannedMatching.accountAllows(planned: planned.account, transaction: tx.account) {
                     if PlannedMatching.matchesTolerance(
                         PlannedMatchLike(
                             recipientClusterId: planned.recipientClusterId.map {
@@ -687,7 +771,7 @@ enum ImportCommitArea {
             for planned in matches { txIdsByPlanned[planned.id, default: []].append(tx.transaction.rawValue) }
         }
 
-        var linked = 0
+        var linked: Set<TransactionID> = []
         for tx in txs {
             guard let matches = matchesByTx[tx.transaction.rawValue], matches.count == 1,
                 (txIdsByPlanned[matches[0].id] ?? []).count == 1
@@ -700,7 +784,7 @@ enum ImportCommitArea {
                         executedTransactionId: tx.transaction,
                         executionDate: String(tx.dateText.prefix(10))),
                     expectedOccurrence: planned.plannedDate)
-                if !replay.0 { linked += 1 }
+                if !replay.0 { linked.insert(tx.transaction) }
             } catch {
                 // `[auto-link] execute failed`: logged and skipped in the pipeline.
             }

@@ -2,9 +2,9 @@
 title: Data Model Reference
 type: reference
 status: active
-date: 2026-12-22
-updated: 2026-12-20
-last_modified: 2026-11-05
+date: 2026-12-23
+updated: 2026-12-23
+last_modified: 2026-12-23
 tags:
   [
     reference,
@@ -185,7 +185,7 @@ holdings, and liabilities together. Distinct from `recipient_bank_accounts` (cou
 | `type`                      | account_type            | NOT NULL, DEFAULT 'checking'                  | checking/savings/brokerage/crypto_exchange/wallet/pension/liability                                                 |
 | `liquidity_class`           | account_liquidity_class | NOT NULL, DEFAULT 'liquid'                    | liquid/semi_liquid/illiquid                                                                                         |
 | `spendable`                 | BOOLEAN                 | NOT NULL, DEFAULT true                        | Spendable vs earmarked                                                                                              |
-| `in_net_worth`              | BOOLEAN                 | NOT NULL, DEFAULT true                        | Counts toward net worth                                                                                             |
+| `in_net_worth`              | BOOLEAN                 | NOT NULL, DEFAULT true                        | The user's choice to count it toward net worth; closing does not change it (ADR-288)                                |
 | `tax_wrapper`               | account_tax_wrapper     | NOT NULL, DEFAULT 'none'                      | none/pension/tax_advantaged                                                                                         |
 | `owner`                     | account_owner           | NOT NULL, DEFAULT 'me'                        | me/partner/joint (feeds marital quotient)                                                                           |
 | `multi_currency_cash`       | BOOLEAN                 | NOT NULL, DEFAULT false                       | Holds cash in multiple currencies                                                                                   |
@@ -222,6 +222,20 @@ is no active UI control or business-rule consumer. Flag enum types: `account_typ
 ### Account statement history
 
 Migration 0005 creates `account_statement_history`. Each row stores the previous balance and statement date for one account and currency. The composite foreign key follows the current statement on delete. The descending identifier index supports replacement order. See [[docs/adr/281-account-statement-history]] for retention and rollback.
+
+### Account import labels
+
+**Table:** `account_import_labels` (migration 0007, [[docs/adr/288-merged-and-closed-accounts-keep-their-past|ADR-288]])
+
+What imports call an account besides its own name. The Swift app fills it on a merge and on a rename.
+
+| Field        | Type        | Constraints                                    | Description                                                           |
+| ------------ | ----------- | ---------------------------------------------- | --------------------------------------------------------------------- |
+| `id`         | INTEGER     | PK                                             | Unique identifier                                                     |
+| `account_id` | INTEGER     | NOT NULL, FK → accounts ON DELETE CASCADE      | The account the label now belongs to                                  |
+| `kind`       | TEXT        | NOT NULL, `bank_label` or `import_identity`    | An account name in a bank file, or a merged broker's import identity  |
+| `label`      | TEXT        | NOT NULL, UNIQUE per kind on `lower(btrim())`  | The former account name, or the former `accounts.import_identity`     |
+| `created_at` | TIMESTAMPTZ | NOT NULL, DEFAULT NOW()                        | When it was stored                                                    |
 
 ### Recipient
 

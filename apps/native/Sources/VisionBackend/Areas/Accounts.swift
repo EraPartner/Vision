@@ -204,9 +204,13 @@ enum AccountsArea {
             if sourceIds.contains(target.rawValue) {
                 throw BackendHTTPError.validation("source_ids must not include the survivor account")
             }
-            return try await database.run { session in
+            let result = try await database.run { session in
                 try AccountsArea.merge(session, target: target, sources: sourceIds)
             }
+            // Released transfer legs may pair with a third account, and otherwise count as
+            // income and spending (A02-6).
+            followUps.scheduleReconcile()
+            return result
         }
         backend.serve(OpenAPIOperations.SetAccountOpeningBalance.self) { request in
             let id = AccountID(rawValue: try RequestID.pathParameter(request))
@@ -495,7 +499,7 @@ enum AccountsArea {
         for part in parts {
             guard let converted = try convert(part.balance, from: part.currency, to: accountCurrency, rates: rates)
             else {
-                unconverted.append(part.currency)
+                if !part.balance.isZero { unconverted.append(part.currency) }
                 continue
             }
             total = total.plus(converted)
@@ -882,18 +886,18 @@ enum AccountsArea {
     /// `accountService.update`: the lifecycle stamps, then the changed row.
     static func update(_ session: BackendSession, id: AccountID, _ input: Fields) throws -> Answer<OpenAPI.Account> {
         var fields = input
-        let account = try fundingGraph(session, fields) { () throws -> AccountRow in
+        let account = try session.transaction { () throws -> AccountRow in
             try assertFundingAccountValid(session, fields.fundingAccountId, of: id)
             var current: AccountRow?
-            if fields.has("is_active") {
+            if fields.has("is_active") || fields.has("name") {
                 current = try getById(session, id)
                 if current == nil { throw BackendHTTPError.notFound("Account \(id.rawValue) not found") }
             }
-            // Closing stamps `closed_at` (a repeated close keeps it) and leaves net worth unless
-            // the body says otherwise; reopening clears it.
+            // Closing stamps `closed_at` (a repeated close keeps it); reopening clears it.
+            // `in_net_worth` stays the user's choice: a closed account counts only for the days
+            // before it closed, and as before once it is reopened (ADR-288).
             if fields["is_active"] == .integer(0), current?.isActive == true {
                 fields["closed_at"] = .text(try SQLTimestamps.formatInstant(session.currentInstant()))
-                if !fields.has("in_net_worth") { fields["in_net_worth"] = .integer(0) }
             } else if fields["is_active"] == .integer(1) {
                 fields["closed_at"] = SQLValue.null
             }
@@ -911,7 +915,13 @@ enum AccountsArea {
                 throw writeError(error, fields)
             }
             guard let row else { throw BackendHTTPError.notFound("Account \(id.rawValue) not found") }
-            return try AccountRow(row)
+            let updated = try AccountRow(row)
+            // The bank's files keep the old name: their next import must still find this
+            // account (ADR-288).
+            if let current, current.name.lowercased() != updated.name.lowercased() {
+                try AccountImportLabels.keepName(session, current.name, of: id)
+            }
+            return updated
         }
         return Answer(
             value: try account.screenValue(), data: .object(account.json.merging(["links": .array([])]) { $1 }))
@@ -1168,7 +1178,7 @@ enum AccountsArea {
             _ = try session.rows(
                 """
                 UPDATE accounts
-                   SET is_active = 0, in_net_worth = 0, closed_at = COALESCE(closed_at, now()), updated_at = now()
+                   SET is_active = 0, closed_at = COALESCE(closed_at, now()), updated_at = now()
                  WHERE id = ?
                 """,
                 [.integer(Int64(id.rawValue))])
@@ -1284,7 +1294,7 @@ enum AccountsArea {
         for part in partitions {
             if let converted = try convert(part.balance, from: part.currency, to: targetCurrency, rates: rates) {
                 total = total.plus(converted)
-            } else {
+            } else if !part.balance.isZero {
                 unconverted.append(part.currency)
             }
         }
@@ -1470,7 +1480,7 @@ enum AccountsArea {
             throw BackendHTTPError.validation("Provide at least one distinct source account to merge")
         }
         return try session.transaction {
-            guard try getById(session, target) != nil else {
+            guard let survivor = try getById(session, target) else {
                 throw BackendHTTPError.notFound("Account \(target.rawValue) not found")
             }
             let sourceJson = WireValue.array(ids.map(WireValue.int)).jsonText
@@ -1481,6 +1491,7 @@ enum AccountsArea {
             if !missing.isEmpty {
                 throw BackendHTTPError.notFound("Account(s) not found: \(missing.map(String.init).joined(separator: ", "))")
             }
+            try assertOpen(survivor)
             try assertMergeFundingCycleSafe(session, target: target, sources: ids)
             try assertNoMergeCustodyHistory(session, sourceJson: sourceJson)
             let union = [target.rawValue] + ids
@@ -1503,7 +1514,7 @@ enum AccountsArea {
             // rule: release both legs so neither stays excluded from income and spending
             // (Astra report 4, finding 15). Swift only. System legs (anchors, adjustments,
             // trade cash legs) keep their marks.
-            _ = try session.write(
+            try session.write(
                 """
                 UPDATE transactions SET is_transfer = 0, transfer_peer_id = NULL, transfer_source = NULL
                  WHERE account_id = ?1 AND transfer_source IN ('auto', 'manual')
@@ -1521,6 +1532,7 @@ enum AccountsArea {
                 _ = try session.rows(
                     "DELETE FROM account_statement_balances WHERE account_id = ?", [.integer(Int64(target.rawValue))])
             }
+            try AccountImportLabels.adopt(session, target: target, sourceJson: sourceJson)
             _ = try session.rows(
                 "DELETE FROM accounts WHERE id IN (SELECT value FROM json_each(?)) AND id <> ?",
                 [.text(sourceJson), .integer(Int64(target.rawValue))])
@@ -1594,6 +1606,32 @@ enum AccountsArea {
         let warning: String?
     }
 
+    /// The stored opening-balance anchor of an account and currency, which the dialog edits.
+    static func openingAnchor(
+        _ session: BackendSession, id: AccountID, currency: CurrencyCode
+    ) throws -> OpenAPI.Account.StatementBalancesItem? {
+        let row = try session.row(
+            """
+            SELECT balance, to_char(date, 'YYYY-MM-DD') AS day FROM transactions
+             WHERE account_id = ? AND currency = ? AND transfer_source = 'opening' AND is_active = 1
+               AND balance IS NOT NULL
+            """, [.integer(Int64(id.rawValue)), .text(currency.rawValue)])
+        guard let row else { return nil }
+        guard let day = CalendarDay(try row.text("day")),
+            let balance = Decimal(string: try row.text("balance"), locale: Locale(identifier: "en_US_POSIX"))
+        else {
+            throw SQLRowDecodingError(column: "transactions", problem: "invalid opening balance")
+        }
+        return OpenAPI.Account.StatementBalancesItem(currency: currency, balance: balance, balanceDate: day)
+    }
+
+    /// No total contains a closed account, so nothing gives it a new balance (A02-8). Swift only.
+    static func assertOpen(_ account: AccountRow) throws {
+        if !account.isActive {
+            throw BackendHTTPError.validation("Reopen the account before changing its ledger balance")
+        }
+    }
+
     /// `setOpeningBalance`: stamp or refresh the single opening-balance anchor of an account+currency.
     static func openingBalance(_ session: BackendSession, id: AccountID, body: WireValue?) throws
         -> Answer<OpeningBalanceReceipt>
@@ -1643,6 +1681,7 @@ enum AccountsArea {
         if !issues.isEmpty { throw BackendHTTPError.validation(issues.joined(separator: "; ")) }
         let anchorCurrency = code ?? storedCurrencyCode(account.currency)
         return try session.transaction {
+            try assertOpen(account)
             let earliest = try session.row(
                 """
                 SELECT to_char(MIN(date), 'YYYY-MM-DD') AS earliest
@@ -1658,12 +1697,24 @@ enum AccountsArea {
                 warning = nil
             }
             let recipient = try systemRecipientId(session)
+            // `followed`: rows of the new day sort after the stored anchor, so an anchor updated in
+            // place would have them added on top of the balance the user typed (A02-2).
             let existing = try session.row(
-                "SELECT id FROM transactions WHERE account_id = ? AND transfer_source = 'opening' AND currency = ? LIMIT 1",
-                [.integer(Int64(id.rawValue)), .text(anchorCurrency)])
+                """
+                SELECT o.id, EXISTS (
+                         SELECT 1 FROM transactions t
+                          WHERE t.account_id = o.account_id AND t.currency = o.currency AND t.date = ?3
+                            AND (\(AccountBalanceSQL.chronology("t")), t.id) > (\(AccountBalanceSQL.chronology("o")), o.id)
+                       ) AS followed
+                  FROM transactions o
+                 WHERE o.account_id = ?1 AND o.transfer_source = 'opening' AND o.currency = ?2
+                 LIMIT 1
+                """,
+                [.integer(Int64(id.rawValue)), .text(anchorCurrency), .text(day)])
+            let replaced = try existing.flatMap { row in try row.bool("followed") ? Int64(try row.integerId("id")) : nil }
             let balanceText = SQLArguments.wireText(balance)
             let anchor: SQLRow
-            if let existing {
+            if let existing, replaced == nil {
                 guard
                     let row = try session.row(
                         """
@@ -1679,20 +1730,38 @@ enum AccountsArea {
                 }
                 anchor = row
             } else {
+                // The unique index allows one opening anchor: the replaced row steps aside first.
+                if let replaced {
+                    try session.write(
+                        "UPDATE transactions SET transfer_source = 'adjustment' WHERE id = ?", [.integer(replaced)])
+                }
+                let previous: SQLValue = replaced.map(SQLValue.integer) ?? .null
                 guard
                     let row = try session.row(
                         """
                         INSERT INTO transactions
-                          (date, amount, balance, currency, memo, account_id, recipient_id, is_transfer, transfer_source, is_active)
-                        VALUES (?, vision_numeric(0, 18, 4), vision_numeric(?, 18, 4), ?, 'OPENING BALANCE', ?, ?, 1, 'opening', 1)
+                          (date, amount, balance, currency, memo, account_id, recipient_id, is_transfer, transfer_source, is_active,
+                           comment, category_id)
+                        VALUES (?1, vision_numeric(0, 18, 4), vision_numeric(?2, 18, 4), ?3, 'OPENING BALANCE', ?4, ?5, 1, 'opening', 1,
+                           (SELECT comment FROM transactions WHERE id = ?6),
+                           (SELECT category_id FROM transactions WHERE id = ?6))
                         RETURNING \(AccountsArea.anchorColumns)
                         """,
                         [
                             .text(day), .text(balanceText), .text(anchorCurrency),
-                            .integer(Int64(id.rawValue)), .integer(Int64(recipient)),
+                            .integer(Int64(id.rawValue)), .integer(Int64(recipient)), previous,
                         ])
                 else {
                     throw SQLRowDecodingError(column: "transactions", problem: "the anchor INSERT returned no row")
+                }
+                if let replaced {
+                    let stored = Int64(try row.integerId("id"))
+                    for table in ["attachments", "transaction_tags", "transaction_splits"] {
+                        try session.write(
+                            "UPDATE \(table) SET transaction_id = ? WHERE transaction_id = ?",
+                            [.integer(stored), .integer(replaced)])
+                    }
+                    try session.write("DELETE FROM transactions WHERE id = ?", [.integer(replaced)])
                 }
                 anchor = row
             }
@@ -1800,6 +1869,7 @@ enum AccountsArea {
                         "computed_balance": number(computed), "transaction": .null, "links": .array([]),
                     ]))
             }
+            try assertOpen(account)
             let recipient = try systemRecipientId(session)
             guard
                 let inserted = try session.row(

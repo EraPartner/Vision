@@ -21,7 +21,8 @@ public struct StatisticsDigest: Decodable, Equatable, Sendable {
             self.detectedPattern = detectedPattern
             self.predictedNext = predictedNext
         }
-        public var id: RecipientID { recipientId }
+        /// One payee has a series per currency.
+        public var id: String { "\(recipientId.rawValue):\(currency.rawValue)" }
         public var dismissal: JSONValue {
             .object(["kind": .string("subscription_new"), "recipient_id": .int(recipientId.rawValue)])
         }
@@ -47,7 +48,8 @@ public struct StatisticsDigest: Decodable, Equatable, Sendable {
             self.direction = direction
             self.currency = currency
         }
-        public var id: RecipientID { recipientId }
+        /// One payee has a series per currency.
+        public var id: String { "\(recipientId.rawValue):\(currency.rawValue)" }
         public var dismissal: JSONValue {
             .object(["kind": .string("subscription_price_change"), "recipient_id": .int(recipientId.rawValue)])
         }
@@ -59,12 +61,15 @@ public struct StatisticsDigest: Decodable, Equatable, Sendable {
         public let comparisonEndDay: Int
         public let currentAmount: Decimal
         public let baselineMedian: Decimal
+        /// The currency of both amounts.
+        public let currency: CurrencyCode?
         public let deviation: Decimal
         public let direction: String
 
         public init(
             categoryId: CategoryID, categoryName: String, monthKey: String, comparisonEndDay: Int,
-            currentAmount: Decimal, baselineMedian: Decimal, deviation: Decimal, direction: String
+            currentAmount: Decimal, baselineMedian: Decimal, currency: CurrencyCode? = nil,
+            deviation: Decimal, direction: String
         ) {
             self.categoryId = categoryId
             self.categoryName = categoryName
@@ -72,6 +77,7 @@ public struct StatisticsDigest: Decodable, Equatable, Sendable {
             self.comparisonEndDay = comparisonEndDay
             self.currentAmount = currentAmount
             self.baselineMedian = baselineMedian
+            self.currency = currency
             self.deviation = deviation
             self.direction = direction
         }

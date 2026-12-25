@@ -207,7 +207,7 @@ enum InfoFiguresArea {
                 gainLoss: try ScreenValue.decimal(summary.gainLoss),
                 gainLossPercent: try ScreenValue.decimal(summary.gainLossPercent),
                 assetGain: try ScreenValue.decimal(summary.assetGain), fxGain: try ScreenValue.decimal(summary.fxGain),
-                nativeCurrentValue: try ScreenValue.decimal(summary.nativeCurrentValue),
+                nativeCurrentValue: try ScreenValue.decimal(summary.nativeCurrentValue ?? 0),
                 usedFallbackRate: summary.usedFallbackRate)
         }
     }
@@ -392,7 +392,7 @@ enum InfoFiguresArea {
         for account in accounts {
             let id = account.id.rawValue
             accountsById[id] = account
-            guard account.inNetWorth else { continue }
+            guard account.inNetWorth, account.isActive else { continue }
             if !ids.contains(id) { ids.append(id) }
             if account.type == .cryptoExchange || account.type == .wallet {
                 cashById[id] = .some(0)

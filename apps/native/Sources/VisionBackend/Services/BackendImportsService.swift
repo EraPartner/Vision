@@ -77,7 +77,7 @@ public struct BackendImportsService: Sendable, ImportService, ImportExportServic
                 guard !bankName.isEmpty else {
                     throw BackendHTTPError.validation("Missing required parameter: bank_name")
                 }
-                let events = ImportUploadsArea.streamEvents(
+                let events = try ImportUploadsArea.streamEvents(
                     session, file: upload, bankName: bankName, views: views,
                     onProgress: { event in
                         if case .progress(let progress) = Self.step(event) { continuation.yield(progress) }
@@ -122,8 +122,9 @@ public struct BackendImportsService: Sendable, ImportService, ImportExportServic
     }
 
     public func rollbackImportBatch(id: ImportBatchID) async throws -> Int {
-        try await call { session in
-            try Self.deleteBatch(session, id: id, views: views).deleted
+        let root = await database.attachmentsDirectory
+        return try await call { session in
+            try Self.deleteBatch(session, id: id, root: root, views: views).deleted
         }
     }
 
@@ -226,8 +227,9 @@ public struct BackendImportsService: Sendable, ImportService, ImportExportServic
     }
 
     public func discardImportBatch(batchId: ImportBatchID) async throws {
+        let root = await database.attachmentsDirectory
         try await call { session in
-            _ = try Self.deleteBatch(session, id: batchId, views: views)
+            _ = try Self.deleteBatch(session, id: batchId, root: root, views: views)
         }
     }
 
@@ -277,9 +279,10 @@ public struct BackendImportsService: Sendable, ImportService, ImportExportServic
     }
 
     private static func deleteBatch(
-        _ session: BackendSession, id: ImportBatchID, views: MaterializedViewRefresher
+        _ session: BackendSession, id: ImportBatchID, root: String?, views: MaterializedViewRefresher
     ) throws -> OpenAPIOperations.DeleteImportBatch.Response {
-        let result = try ImportBatchesArea.delete(session, id: try ImportBatchesArea.batchInt(id.rawValue)).value
+        let result = try ImportBatchesArea.delete(
+            session, id: try ImportBatchesArea.batchInt(id.rawValue), root: root).value
         let changed = result.deleted > 0 || result.recipientsRemoved > 0
         LedgerFollowUps.afterImportRollback(session, changed: changed, views: views)
         return result

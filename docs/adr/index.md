@@ -301,6 +301,10 @@ See [[docs/adr/template\|the ADR template]] for the format to use when creating 
 
 [[docs/adr/292-areas-answer-screen-values|ADR-292]] lets a Swift backend area answer the type the screen holds and builds the JSON form only when something reads it, completing ADR-283.
 
+### 2026-12-23 · Merged and closed accounts keep their past
+
+[[docs/adr/288-merged-and-closed-accounts-keep-their-past|ADR-288]] stores the import labels of merged accounts and keeps a closed account in the net worth history up to its closing day.
+
 ### 2026-12-23 · One Apple model session per chat
 
 [[docs/adr/291-one-apple-model-session-per-chat|ADR-291]] gives every chat its own Apple model session in its own helper process, so a turn sends only new messages and no text passes between chats.

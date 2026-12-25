@@ -77,6 +77,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         shell.start()
         // Off unless the VisionPerfRun default is set: one UserDefaults read.
         PerfRun.startIfRequested(shell: shell)
+        // The app delegate lives as long as the app, so nothing removes this observer.
+        NotificationCenter.default.addObserver(
+            forName: .NSSystemTimeZoneDidChange, object: nil, queue: .main
+        ) { _ in
+            Task { await AppRuntime.supervisor.systemTimeZoneDidChange() }
+        }
     }
 
     /// Electron's `activate`: a dock click shows the hidden window again.

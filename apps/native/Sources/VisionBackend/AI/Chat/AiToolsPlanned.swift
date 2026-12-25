@@ -13,14 +13,86 @@ enum AiToolsPlanned {
         AiToolsTax.taxableIncomeSummary, AiToolsTax.capitalGainsForYear, AiToolsTax.deductibles,
     ]
 
-    /// `RECURRENCE_TO_MONTHLY`.
-    static let recurrenceToMonthly: [String: Double] = [
-        "daily": 30, "weekly": 30.0 / 7, "biweekly": 30.0 / 14, "monthly": 1,
-        "quarterly": 1.0 / 3, "yearly": 1.0 / 12,
-    ]
-
     private static func maxRows(_ context: AiChatTools.Context) -> Int {
         context.maxRows
+    }
+
+    // MARK: - The plans as the Planned page counts them
+
+    /// The unpaid plans with their display fields. Dates, limits and amounts come from
+    /// `PlannedArea`, as they do for the Planned page's totals.
+    private struct Plans {
+        let commitments: [PlannedArea.Commitment]
+        let details: [Int: PlannedRow]
+        private let rates: [String: PrecisionDecimal]
+        /// The plans whose currency has no stored rate: their amounts are in no total.
+        private(set) var unconverted = AggregationsArea.UnconvertedTally()
+
+        init(_ session: BackendSession, horizonEnd: String) throws {
+            commitments = try PlannedArea.commitments(session, horizonEnd: horizonEnd)
+            var filters = PlannedArea.Filters()
+            filters.isExecuted = false
+            let (rows, _) = try PlannedArea.getAll(session, filters, limit: -1, offset: 0)
+            details = Dictionary(rows.map { ($0.id.rawValue, $0) }, uniquingKeysWith: { first, _ in first })
+            rates = try AccountsArea.latestRatesToEur(session)
+        }
+
+        func euros(_ plan: PlannedArea.Commitment, _ amount: String) throws -> PrecisionDecimal? {
+            try PlannedArea.convert(PlannedArea.plannedAmount(plan, amount), to: "EUR", rates: rates)?.amount
+        }
+
+        mutating func note(_ plan: PlannedArea.Commitment) { unconverted.note(plan.currency) }
+
+        /// One date's row: the amount in euros, null without a rate. An amount in another
+        /// currency also shows as it is stored.
+        func row(_ due: Due) -> WireObject {
+            let shown = details[due.plan.id]
+            var row = WireObject()
+            row["date"] = .string(due.occurrence.date)
+            row["amount"] = due.euros.map { WireValue.number(AiToolSupport.cents($0)) } ?? .null
+            let currency = AccountsArea.storedCurrencyCode(due.plan.currency)
+            if currency != "EUR" {  // lint:allow string-literal-compare the tools' reporting currency
+                row["originalAmount"] = .number(AiToolSupport.cents(AiToolSupport.dec(due.occurrence.amount)))
+                row["originalCurrency"] = .string(currency)
+            }
+            row["recipient"] = shown?.recipientName.map(WireValue.string) ?? .null
+            row["category"] = shown?.categoryName.map(WireValue.string) ?? .null
+            row["memo"] = .string(shown?.memo ?? "")
+            row["isRecurring"] = .bool(due.plan.isRecurring)
+            return row
+        }
+
+        /// `meta`, saying which plans the totals leave out.
+        func meta(_ fields: [(String, WireValue)]) -> WireValue {
+            var meta = WireObject(fields)
+            if unconverted.count > 0 {
+                meta["unconvertedCount"] = .int(unconverted.count)
+                meta["unconvertedCurrencies"] = .array(unconverted.currencies.sorted().map(WireValue.string))
+                meta["note"] = .string("Planned payments without a stored exchange rate are not in any total.")
+            }
+            return .object(meta)
+        }
+
+        /// Every planned date inside the window, date ascending.
+        mutating func due(from: String, to: String) throws -> [Due] {
+            var due: [Due] = []
+            for plan in commitments {
+                let occurrences = try PlannedArea.occurrencesBetween(plan, from, to)
+                if occurrences.isEmpty { continue }
+                let converted = try occurrences.map { try euros(plan, $0.amount) }
+                if converted.contains(where: { $0 == nil }) { note(plan) }
+                for (occurrence, euros) in zip(occurrences, converted) {
+                    due.append(Due(plan: plan, occurrence: occurrence, euros: euros))
+                }
+            }
+            return due.sorted { ($0.occurrence.date, $0.plan.id) < ($1.occurrence.date, $1.plan.id) }
+        }
+    }
+
+    private struct Due {
+        let plan: PlannedArea.Commitment
+        let occurrence: PlannedArea.Occurrence
+        let euros: PrecisionDecimal?
     }
 
     // MARK: - getUpcomingPlanned
@@ -48,46 +120,26 @@ enum AiToolsPlanned {
             let fromDate = session.today()
             let toDate = (try? CalendarDays.adding(horizonDays, to: fromDate)) ?? fromDate
 
-            var filters = PlannedArea.Filters()
-            filters.startDate = fromDate
-            filters.endDate = toDate
-            filters.isExecuted = false
-            filters.active = true
-            let (items, _) = try PlannedArea.getAll(session, filters, limit: 1000, offset: 0)
-
-            var rows: [WireValue] = []
-            for row in items {
-                rows.append(.object(WireObject([
-                    ("id", .int(row.id.rawValue)),
-                    ("date", .string(row.plannedDate)),
-                    ("amount", .number(AiToolSupport.cents(AiToolSupport.dec(row.amount)))),
-                    ("recipient", row.recipientName.map(WireValue.string) ?? .null),
-                    ("category", row.categoryName.map(WireValue.string) ?? .null),
-                    ("memo", .string(row.memo ?? "")),
-                    ("isRecurring", .bool(row.isRecurring)),
-                    ("recurrencePattern", row.recurrencePattern.map(WireValue.string) ?? .null),
-                    ("isLoan", .bool(row.isLoan)),
-                ])))
-            }
-            rows.sort { lhs, rhs in
-                let left = lhs.objectValue?["date"]?.stringValue
-                let right = rhs.objectValue?["date"]?.stringValue
-                if left == nil { return false }
-                if right == nil { return true }
-                return left! < right!  // lint:allow force-unwrap guarded by the nil checks above
+            var plans = try Plans(session, horizonEnd: toDate)
+            let rows: [WireValue] = try plans.due(from: fromDate, to: toDate).map { due in
+                var row = plans.row(due)
+                row["id"] = .int(due.plan.id)
+                row["recurrencePattern"] = due.plan.recurrencePattern.map(WireValue.string) ?? .null
+                row["isLoan"] = .bool(plans.details[due.plan.id]?.isLoan ?? false)
+                return .object(row)
             }
 
             return .object(WireObject([
                 ("ok", .bool(true)),
                 ("data", .array(Array(rows.prefix(maxRows(context))))),
-                ("meta", .object(WireObject([
+                ("meta", plans.meta([
                     ("horizonDays", .int(horizonDays)),
                     ("fromDate", .string(fromDate)),
                     ("toDate", .string(toDate)),
                     ("count", .int(rows.count)),
                     ("currency", .string("EUR")),
                     ("renderAs", .string("table")),
-                ]))),
+                ])),
             ]))
         }
     }
@@ -113,30 +165,32 @@ enum AiToolsPlanned {
             args["period"], "period", ["monthly", "yearly"], defaultValue: "monthly") ?? "monthly"
 
         return try await AiToolSupport.withSession(context) { session in
-            var filters = PlannedArea.Filters()
-            filters.isRecurring = true
-            filters.active = true
-            let (items, _) = try PlannedArea.getAll(session, filters, limit: 1000, offset: 0)
-
+            let today = session.today()
+            var plans = try Plans(session, horizonEnd: "9999-12-31")
             var rows: [WireValue] = []
             var total = PrecisionDecimal.zero
-            for row in items {
-                let amount = AiToolSupport.dec(row.amount)
-                guard amount.lt(.zero) else { continue }
-                guard let multiplier = recurrenceToMonthly[row.recurrencePattern ?? ""] else { continue }
-                var normalized = amount.abs.times(AiToolSupport.dec(multiplier))
-                if period == "yearly" { normalized = normalized.times(PrecisionDecimal(12)) }  // lint:allow string-literal-compare the tool period literal
-                let normalizedNumber = AiToolSupport.cents(normalized)
-                total = total.plus(normalized)
-                rows.append(.object(WireObject([
-                    ("id", .int(row.id.rawValue)),
-                    ("recipient", row.recipientName.map(WireValue.string) ?? .null),
-                    ("category", row.categoryName.map(WireValue.string) ?? .null),
-                    ("memo", .string(row.memo ?? "")),
-                    ("rawAmount", .number(AiToolSupport.cents(amount.abs))),
-                    ("recurrencePattern", row.recurrencePattern.map(WireValue.string) ?? .null),
-                    ("normalizedAmount", .number(normalizedNumber)),
-                ])))
+            for plan in plans.commitments {
+                // The Planned page's monthly figure: plans that still repeat, at the same factor.
+                guard plan.isRecurring, AiToolSupport.dec(plan.amount).lt(.zero),
+                    let factor = try Recurrence.monthlyOccurrenceFactor(plan.recurrencePattern),
+                    PlannedArea.stillRepeats(plan, today: today)
+                else { continue }
+                let euros = try plans.euros(plan, plan.amount)?.abs
+                if euros == nil { plans.note(plan) }
+                var normalized = euros?.times(factor)
+                if period == "yearly" { normalized = normalized?.times(PrecisionDecimal(12)) }  // lint:allow string-literal-compare the tool period literal
+                if let normalized { total = total.plus(normalized) }
+                let shown = plans.details[plan.id]
+                var row = WireObject()
+                row["id"] = .int(plan.id)
+                row["recipient"] = shown?.recipientName.map(WireValue.string) ?? .null
+                row["category"] = shown?.categoryName.map(WireValue.string) ?? .null
+                row["memo"] = .string(shown?.memo ?? "")
+                row["rawAmount"] = .number(AiToolSupport.cents(AiToolSupport.dec(plan.amount).abs))
+                row["rawCurrency"] = .string(AccountsArea.storedCurrencyCode(plan.currency))
+                row["recurrencePattern"] = plan.recurrencePattern.map(WireValue.string) ?? .null
+                row["normalizedAmount"] = normalized.map { WireValue.number(AiToolSupport.cents($0)) } ?? .null
+                rows.append(.object(row))
             }
             rows.sort {
                 ($0.objectValue?["normalizedAmount"]?.wireNumber ?? 0)
@@ -146,7 +200,7 @@ enum AiToolsPlanned {
             return .object(WireObject([
                 ("ok", .bool(true)),
                 ("data", .array(Array(rows.prefix(maxRows(context))))),
-                ("meta", .object(WireObject([
+                ("meta", plans.meta([
                     ("period", .string(period)),
                     ("total", .number(AiToolSupport.cents(total))),
                     ("count", .int(rows.count)),
@@ -154,7 +208,7 @@ enum AiToolsPlanned {
                     ("renderAs", .string("bar")),
                     ("xField", .string("recipient")),
                     ("yField", .string("normalizedAmount")),
-                ]))),
+                ])),
             ]))
         }
     }
@@ -221,7 +275,7 @@ enum AiToolsPlanned {
                     ("annualInterestRate", row.loanAnnualInterestRate.map { .number(AiToolSupport.dec($0).toNumber) } ?? .null),
                     ("termMonths", row.loanTermMonths.map { .int($0) } ?? .null),
                     ("installmentCount", .int(shaped.count)),
-                    ("currency", .string("EUR")),
+                    ("currency", .string(AccountsArea.storedCurrencyCode(row.currency))),
                     ("renderAs", .string("table")),
                 ]))),
             ]))
@@ -264,54 +318,12 @@ enum AiToolsPlanned {
                 currentBalance = AiToolSupport.cents(AiToolSupport.dec(payload["total_net_position"]?.wireNumber ?? 0))
             }
 
-            var filters = PlannedArea.Filters()
-            filters.startDate = fromDate
-            filters.endDate = endString
-            filters.isExecuted = false
-            filters.active = true
-            let (items, _) = try PlannedArea.getAll(session, filters, limit: 1000, offset: 0)
-
+            var plans = try Plans(session, horizonEnd: endString)
             var plannedNet = PrecisionDecimal.zero
             var plannedRows: [WireValue] = []
-            for row in items {
-                let amount = AiToolSupport.dec(row.amount)
-                plannedNet = plannedNet.plus(amount)
-                plannedRows.append(.object(WireObject([
-                    ("date", .string(row.plannedDate)),
-                    ("amount", .number(AiToolSupport.cents(amount))),
-                    ("recipient", row.recipientName.map(WireValue.string) ?? .null),
-                    ("category", row.categoryName.map(WireValue.string) ?? .null),
-                    ("memo", .string(row.memo ?? "")),
-                    ("isRecurring", .bool(row.isRecurring)),
-                ])))
-            }
-
-            // The recurring expansions: the stored row carries only the next occurrence
-            // (already added above), so the later firings within the horizon are generated.
-            for row in items {
-                guard row.isRecurring, let pattern = row.recurrencePattern else { continue }
-                let occurrences = try Recurrence.expandOccurrences(
-                    row: (plannedDate: row.plannedDate, isRecurring: row.isRecurring, recurrencePattern: pattern),
-                    recurrenceDay: row.recurrenceDay, horizonYmd: endString)
-                for ymd in occurrences.dropFirst() {
-                    let amount = AiToolSupport.dec(row.amount)
-                    plannedNet = plannedNet.plus(amount)
-                    plannedRows.append(.object(WireObject([
-                        ("date", .string(ymd)),
-                        ("amount", .number(AiToolSupport.cents(amount))),
-                        ("recipient", row.recipientName.map(WireValue.string) ?? .null),
-                        ("category", row.categoryName.map(WireValue.string) ?? .null),
-                        ("memo", .string(row.memo ?? "")),
-                        ("isRecurring", .bool(true)),
-                    ])))
-                }
-            }
-            plannedRows.sort { lhs, rhs in
-                let left = lhs.objectValue?["date"]?.stringValue
-                let right = rhs.objectValue?["date"]?.stringValue
-                if left == nil { return false }
-                if right == nil { return true }
-                return left! < right!  // lint:allow force-unwrap guarded by the nil checks above
+            for due in try plans.due(from: fromDate, to: endString) {
+                if let euros = due.euros { plannedNet = plannedNet.plus(euros) }
+                plannedRows.append(.object(plans.row(due)))
             }
 
             let projected = AiToolSupport.cents(AiToolSupport.dec(currentBalance).plus(plannedNet))
@@ -319,7 +331,7 @@ enum AiToolsPlanned {
             return .object(WireObject([
                 ("ok", .bool(true)),
                 ("data", .array(plannedRows)),
-                ("meta", .object(WireObject([
+                ("meta", plans.meta([
                     ("currentBalance", .number(currentBalance)),
                     ("plannedNetChange", .number(AiToolSupport.cents(plannedNet))),
                     ("projectedBalance", .number(projected)),
@@ -328,7 +340,7 @@ enum AiToolsPlanned {
                     ("toDate", .string(endString)),
                     ("currency", .string("EUR")),
                     ("renderAs", .string("table")),
-                ]))),
+                ])),
             ]))
         }
     }
@@ -571,23 +583,26 @@ enum AiToolsTax {
             let grandTotal = AiToolSupport.addAll(
                 byDeductionType.map { $0.objectValue?["total"]?.wireNumber ?? 0 })
 
+            var meta = WireObject([
+                ("year", .int(year)),
+                ("from", payload["from"] ?? .null),
+                ("to", payload["to"] ?? .null),
+                ("grandTotal", .number(AiToolSupport.roundMoney(grandTotal))),
+                ("categoryCount", .int(data.count)),
+                ("deductionTypes", .array(deductionTypes.map(WireValue.string))),
+                ("byDeductionType", .array(byDeductionType)),
+                ("currency", .string("EUR")),
+                ("disclaimer", .string("\(disclaimerApprox) Categories are mapped to Belgian deduction types by an explicit name-based classifier (not substring guessing); unrecognized categories are excluded, so genuine deductibles with unusual names may be missed. Every classification is still an approximation the user must confirm — this is not tax advice.")),
+                ("renderAs", .string("bar")),
+                ("xField", .string("category")),
+                ("yField", .string("total")),
+            ])
+            // Outflows without a stored exchange rate are in no total.
+            if let currencies = payload["unconvertedCurrencies"] { meta["unconvertedCurrencies"] = currencies }
             return .object(WireObject([
                 ("ok", .bool(true)),
                 ("data", .array(Array(data.prefix(maxRows(context))))),
-                ("meta", .object(WireObject([
-                    ("year", .int(year)),
-                    ("from", payload["from"] ?? .null),
-                    ("to", payload["to"] ?? .null),
-                    ("grandTotal", .number(AiToolSupport.roundMoney(grandTotal))),
-                    ("categoryCount", .int(data.count)),
-                    ("deductionTypes", .array(deductionTypes.map(WireValue.string))),
-                    ("byDeductionType", .array(byDeductionType)),
-                    ("currency", .string("EUR")),
-                    ("disclaimer", .string("\(disclaimerApprox) Categories are mapped to Belgian deduction types by an explicit name-based classifier (not substring guessing); unrecognized categories are excluded, so genuine deductibles with unusual names may be missed. Every classification is still an approximation the user must confirm — this is not tax advice.")),
-                    ("renderAs", .string("bar")),
-                    ("xField", .string("category")),
-                    ("yField", .string("total")),
-                ]))),
+                ("meta", .object(meta)),
             ]))
         }
     }

@@ -2,8 +2,8 @@
 title: Research Feature
 type: feature
 status: active
-date: 2026-11-03
-updated: 2026-11-03
+date: 2026-12-24
+updated: 2026-12-24
 tags:
   - url-state
   - feature
@@ -216,7 +216,7 @@ International ticker reuse is rampant (the same string is a different instrument
 2. The confirm UI shows each provider's resolved **name + exchange + currency** so the user can catch collisions before `POST /mappings` persists them. A failed resolve is shown as a retryable error; it is not presented as a successful empty result.
 3. ISIN anchors mappings for stocks/ETFs/bonds (`key_type=isin`); crypto/metals use a Vision-internal id (`key_type=internal`).
 4. **Holdings pre-seed (shipped):** when `POST /mappings/resolve` is called with an `investment_id`, the held investment's already-configured provider (`price_provider` + `price_provider_id`) is injected as a `confirmed` proposal flagged `fromHolding: true`, and that provider's live search is skipped — the user already mapped it on the investment, so there's nothing to re-map. A stored `confirmed` mapping still wins; providers are de-duplicated. The frontend passes `investment_id` from the symbol page when it was opened from a holding (`?investmentId=`), and the confirm dialog renders pre-seeded providers as already-confirmed.
-5. `POST /mappings/audit` cross-checks currency match and last-price agreement (>5% from median flagged) across mapped providers and stamps `verified_at`.
+5. `POST /mappings/audit` cross-checks currency match and last-price agreement (>5% from median flagged) across mapped providers and stamps `verified_at`. In the Swift app fewer than two prices compare nothing: the dialog says so, names the providers that gave no price, and stamps nothing.
 
 > [!info] Shipped (incl. holdings pre-seed)
 > The symbol-mapping endpoints (resolve / save / list / delete over `instrument_provider_map`), the cross-provider self-audit, and the holdings pre-seed on resolve are **implemented** ([[apps/node-backend/src/services/research/researchMappingService.ts]]), and the frontend confirm dialog (`ResearchMappingDialog`) consumes them (resolve → confirm/deselect → save, with an audit action, surfacing held-provider proposals as already-confirmed). Deleting a saved mapping (`DELETE /mappings/:id`) is irreversible and silently breaks price resolution for the asset, so it now goes through a `useConfirmDialog` destructive confirm (Aug 2026) before the row is removed — matching every other destructive surface in the app.
@@ -282,7 +282,7 @@ With no `FRED_API_KEY`, the macro surface degrades gracefully to the keyless **E
 
 ### Chart Builder Integration
 
-`ChartBuilderPage.tsx` has a **single unified search box** that fires both ticker search and macro search simultaneously (both debounced 300 ms), merging results into one dropdown. Results are grouped under **"Markets"** (ticker results) and **"Economic data"** (macro results) headers, with a source badge per macro row. A macro series renders as another line in the existing chart (`value → close`); its row hides the provider dropdown (provider-pinned) and shows a provider badge; candlestick mode is disabled for macro series. The `BuilderSeries` type gained an optional `macro?: { provider; seriesId; title }` field.
+`ChartBuilderPage.tsx` has a **single unified search box** that fires both ticker search and macro search simultaneously (both debounced 300 ms), merging results into one dropdown. Results are grouped under **"Markets"** (ticker results) and **"Economic data"** (macro results) headers, with a source badge per macro row. A macro series renders as another line in the existing chart (`value → close`); its row hides the provider dropdown (provider-pinned) and shows a provider badge; candlestick mode is disabled for macro series. The `BuilderSeries` type gained an optional `macro?: { provider; seriesId; title }` field. The Swift app shows the month of the last value beside the provider badge, because a range counts back from that value: a series that stopped looks current otherwise. A ticker series shows which provider answered beside the provider choice.
 
 The builder persists an unnamed draft plus up to 20 named layouts in the versioned
 `vision.research.chartBuilder.layouts.v2` library. The retired `research.chartBuilder.v1` browser

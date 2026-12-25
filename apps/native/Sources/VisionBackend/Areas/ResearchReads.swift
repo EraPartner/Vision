@@ -26,10 +26,11 @@ enum ResearchReadsArea {
             let symbol = try Self.required(request, "symbol", "symbol parameter required")
             let assetClass = try Self.single(request, "asset_class")
             let range = try Self.single(request, "range")
+            let provider = try Self.single(request, "provider")
             return Self.respond(
                 try await stack.fetch(
                     .chart, symbol: symbol, assetClass: Self.orNil(assetClass),
-                    range: range.isEmpty ? "1mo" : range),
+                    range: range.isEmpty ? "1mo" : range, provider: Self.orNil(provider)),
                 empty: Self.emptyChart)
         }
         backend.serve(OpenAPIOperations.ResearchAnalyst.self) { request in
@@ -48,7 +49,7 @@ enum ResearchReadsArea {
         backend.serve(OpenAPIOperations.ResearchScorecard.self) { request in
             let symbol = try Self.required(request, "symbol", "symbol parameter required")
             let assetClass = try Self.single(request, "asset_class")
-            let result = await stack.fetchFundamentals(
+            let result = try await stack.fetchFundamentals(
                 symbol: symbol, assetClass: Self.orNil(assetClass))
             if result.source == .unavailable {
                 return HandlerResult(

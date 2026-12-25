@@ -5,12 +5,23 @@ import VisionNativeCore
 /// of the wire contract, which only the parity replay and the AI tools read (ADR-292).
 
 extension PortfolioSummaryResponse.Summary {
-    /// The figures a holding without a quote shows as 0, never as a -100% loss (Astra
-    /// audit-102 #31; Tor, 2026-12-13).
-    private func quoted(_ value: Double) -> Double { valuationUnavailable ? 0 : value }
+    /// The holding with the figures it cannot have shown as 0: without a quote its value and
+    /// returns, never a -100% loss (Astra audit-102 #31; Tor, 2026-12-13), and without an
+    /// exchange rate every converted figure.
+    private var shown: Self {
+        var out = self
+        if valuationUnavailable { for figure in Self.quotedFigures { out[keyPath: figure] = 0 } }
+        if rateUnavailable { for figure in Self.convertedFigures { out[keyPath: figure] = 0 } }
+        return out
+    }
 
     /// The holding as the screens hold it.
-    var screenValue: PortfolioHolding {
+    var screenValue: PortfolioHolding { get throws { try shown.holding } }
+
+    /// The holding in the wire contract.
+    var json: [String: JSONValue] { get throws { try shown.fields } }
+
+    private var holding: PortfolioHolding {
         get throws {
             func money(_ value: Double) throws -> Decimal { try ScreenValue.decimal(value) }
             return PortfolioHolding(
@@ -27,14 +38,14 @@ extension PortfolioSummaryResponse.Summary {
                 totalUnits: try money(totalUnits), currentPrice: try money(currentPrice),
                 interestRate: try money(interestRate), totalInvested: try money(totalInvested),
                 totalBuyCost: try money(totalBuyCost), totalSellProceeds: try money(totalSellProceeds),
-                currentValue: try money(quoted(currentValue)), totalFees: try money(totalFees),
+                currentValue: try money(currentValue), totalFees: try money(totalFees),
                 totalTaxes: try money(totalTaxes), totalDividends: try money(totalDividends),
                 totalIncome: try money(totalIncome), avgCostBasis: try money(avgCostBasis),
-                realizedGain: try money(realizedGain), unrealizedGain: try money(quoted(unrealizedGain)),
-                totalGain: try money(quoted(totalGain)), gainLoss: try money(quoted(gainLoss)),
-                gainLossPercent: try money(quoted(gainLossPercent)), assetGain: try money(assetGain),
+                realizedGain: try money(realizedGain), unrealizedGain: try money(unrealizedGain),
+                totalGain: try money(totalGain), gainLoss: try money(gainLoss),
+                gainLossPercent: try money(gainLossPercent), assetGain: try money(assetGain),
                 fxGain: try money(fxGain),
-                nativeCurrentValue: valuationUnavailable ? nil : try money(nativeCurrentValue),
+                nativeCurrentValue: try ScreenValue.decimal(ifPresent: nativeCurrentValue),
                 accruedInterest: try money(accruedInterest),
                 projectedAnnualInterest: try money(projectedAnnualInterest),
                 totalAppreciation: try money(totalAppreciation), totalInKindIncome: try money(totalInKindIncome),
@@ -47,11 +58,11 @@ extension PortfolioSummaryResponse.Summary {
                 monthlyRent: try ScreenValue.decimal(ifPresent: monthlyRent),
                 feesAndTaxes: try money(feesAndTaxes), propertyReturn: try money(propertyReturn),
                 accountTotals: try PortfolioSummaryResponse.aggregateAccountTotals(contributions),
-                valuationUnavailable: valuationUnavailable)
+                valuationUnavailable: valuationUnavailable, rateUnavailable: rateUnavailable)
         }
     }
 
-    var json: [String: JSONValue] {
+    private var fields: [String: JSONValue] {
         get throws {
             func json(_ value: Double) -> JSONValue { PortfolioSummaryResponse.json(value) }
             func text(_ value: String?) -> JSONValue { value.map(JSONValue.string) ?? .null }
@@ -87,14 +98,14 @@ extension PortfolioSummaryResponse.Summary {
                 "current_price": json(currentPrice), "interestRate": json(interestRate),
                 "interest_rate": json(interestRate), "totalInvested": json(totalInvested),
                 "totalBuyCost": json(totalBuyCost), "totalSellProceeds": json(totalSellProceeds),
-                "currentValue": json(quoted(currentValue)), "totalFees": json(totalFees),
+                "currentValue": json(currentValue), "totalFees": json(totalFees),
                 "totalTaxes": json(totalTaxes), "totalDividends": json(totalDividends),
                 "totalIncome": json(totalIncome), "totalInKindIncome": json(totalInKindIncome),
                 "avgCostBasis": json(avgCostBasis), "realizedGain": json(realizedGain),
-                "unrealizedGain": json(quoted(unrealizedGain)), "totalGain": json(quoted(totalGain)),
-                "gainLoss": json(quoted(gainLoss)), "gainLossPercent": json(quoted(gainLossPercent)),
+                "unrealizedGain": json(unrealizedGain), "totalGain": json(totalGain),
+                "gainLoss": json(gainLoss), "gainLossPercent": json(gainLossPercent),
                 "assetGain": json(assetGain), "fxGain": json(fxGain),
-                "nativeCurrentValue": valuationUnavailable ? .null : json(nativeCurrentValue),
+                "nativeCurrentValue": nativeCurrentValue.map(json) ?? .null,
                 "usedFallbackRate": .bool(usedFallbackRate), "accruedInterest": json(accruedInterest),
                 "projectedAnnualInterest": json(projectedAnnualInterest),
                 "totalAppreciation": json(totalAppreciation), "feesAndTaxes": json(feesAndTaxes),
@@ -106,6 +117,7 @@ extension PortfolioSummaryResponse.Summary {
             ]
             body.merge(figures) { _, figure in figure }
             if valuationUnavailable { body["valuationUnavailable"] = .bool(true) }
+            if rateUnavailable { body["rateUnavailable"] = .bool(true) }
             return body
         }
     }

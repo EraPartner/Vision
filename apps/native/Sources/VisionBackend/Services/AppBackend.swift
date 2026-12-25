@@ -21,7 +21,10 @@ public extension InProcessBackend {
         let investigations: AiInvestigationService
 
         public init(database: BackendDatabase, fetcher: any ProviderFetching = URLSessionProviderFetcher()) {
-            self.init(database: database, fetcher: fetcher, views: MaterializedViewRefresher(database: database))
+            let rates = ProviderNetwork(fetcher, database: database).fetcher(for: .exchangeRates)
+            self.init(
+                database: database, fetcher: fetcher,
+                views: MaterializedViewRefresher(database: database, rates: FxBackfill.importDeps(database, rates)))
         }
 
         init(
@@ -34,7 +37,8 @@ public extension InProcessBackend {
             followUps = LedgerFollowUps(database: database, views: views)
             network = ProviderNetwork(fetcher, database: database)
             keys = ResearchProviderKeyService(database: database)
-            prices = PricesService(fetcher: network.fetcher(for: .marketData))
+            prices = PricesService(
+                fetcher: network.fetcher(for: .marketData), rates: network.fetcher(for: .exchangeRates))
             quotes = QuoteRefresher(database: database, service: prices)
             market = MarketLookupService(fetcher: network.fetcher(for: .marketData), database: database)
             research = ResearchStack(database: database, fetcher: network.fetcher(for: .marketData), keys: keys)

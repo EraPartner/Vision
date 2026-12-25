@@ -375,11 +375,15 @@ enum InfoArea {
     }
 
     /// `detectRecurringPatterns`: groups the last three years of transactions by resolved
-    /// recipient and flow direction, detects the interval cadence, and answers the patterns.
+    /// recipient, currency and flow direction, detects the interval cadence, and answers the
+    /// patterns. Transfers count only when the user counts them everywhere, and a series that
+    /// stopped is no pattern. Swift only: Bun mixes the currencies and keeps both.
     static func detectRecurringPatterns(
         _ session: BackendSession, caches: BackendResponseCaches? = nil
     ) throws -> [RecurringPattern] {
         let detect = { () throws -> [RecurringPattern] in
+            let today = session.today()
+            let includeTransfers = try InsightsArea.settingIncludeTransfers(session)
             // The compiled Kysely query: one big join, the effective category as the canonical
             // three-level resolution, bounded by `sub_interval(today(), '3 years')`.
             let rows = try session.rows(
@@ -396,6 +400,7 @@ enum InfoArea {
                 left join "recipients" as "pr" on "r"."primary_recipient_id" = "pr"."id"
                 left join "categories" as "c" on coalesce("t"."category_id", "r"."default_category_id", "pr"."default_category_id") = "c"."id"
                 where "t"."is_active" = ? and "t"."recipient_id" is not null and "t"."date" >= sub_interval(today(), '3 years')
+                  \(includeTransfers ? "" : #"and "t"."is_transfer" = 0"#)
                 order by coalesce("r"."primary_recipient_id", "t"."recipient_id"), "t"."date"
                 """,
                 [.integer(1)])
@@ -413,7 +418,7 @@ enum InfoArea {
                     categoryName: try row.optionalText("category_name"))
             }
 
-            // Group by recipient AND flow direction, in first-seen order.
+            // Group by recipient, currency AND flow direction, in first-seen order.
             struct Group: Sendable {
                 var recipient: RecipientID
                 var recipientName: String
@@ -425,7 +430,7 @@ enum InfoArea {
             for candidate in candidates {
                 let amount = (try? DecimalMoney.numericColumn(candidate.amountText)) ?? nil ?? 0
                 let income = amount >= 0
-                let key = "\(candidate.recipientId.rawValue):\(income ? "income" : "expense")"
+                let key = "\(candidate.recipientId.rawValue):\(candidate.currency ?? "EUR"):\(income ? "income" : "expense")"
                 if groups[key] == nil {
                     groups[key] = Group(
                         recipient: candidate.recipientId,
@@ -436,7 +441,7 @@ enum InfoArea {
                 groups[key]?.transactions.append(candidate)
             }
 
-            // The planned-recipient probe: which recipients an active planned payment already covers.
+            // The planned-recipient probe: which recipients an open planned payment already covers.
             var plannedIds = Set<RecipientID>()
             let existsRows = try session.rows(
                 "SELECT EXISTS (SELECT 1 FROM sqlite_schema WHERE type = 'table'"
@@ -453,7 +458,7 @@ enum InfoArea {
                     from "planned_transactions" as "pt"
                     left join "recipients" as "r" on "pt"."recipient_id" = "r"."id"
                     where COALESCE(r.primary_recipient_id, pt.recipient_id) IN (SELECT value FROM json_each(?))
-                      and "pt"."is_active" = ?
+                      and "pt"."is_active" = ? and "pt"."is_executed" = 0
                     """,
                     [.text(WireValue.array(uniqueIds.map { .int($0.rawValue) }).jsonText), .integer(1)])
                 for row in plannedRows {
@@ -485,7 +490,9 @@ enum InfoArea {
 
                 let amountChanges = detectAmountChanges(txns)
                 guard let lastSeen = latest.date else { continue }
-                let next = try CalendarDays.adding(detected.medianDays, to: lastSeen)
+                // A payment that stayed away twice has stopped.
+                if try CalendarDays.difference(from: lastSeen, to: today) > 2 * detected.medianDays + 5 { continue }
+                let next = try expectedNext(after: lastSeen, detected, dates: txns.compactMap(\.date))
 
                 let confidence: Int = Int(min(100, NumberText.round(
                     Double(detected.consistency) * 0.5
@@ -516,6 +523,31 @@ enum InfoArea {
         return try caches.recurringPatterns.resolve(
             key: "patterns", ttlMs: 180_000,
             nowMs: session.currentInstant().ms, stamp: session.connectionStamp(), detect)
+    }
+
+    /// The day the series is expected next. A monthly, quarterly or yearly payment keeps its usual
+    /// day of the month, so it is that day nearest to one interval after the last payment, and the
+    /// day of the last payment once the series moved to another day. Track plans it on this date.
+    /// Swift only: Bun adds the number of days, which drifts.
+    static func expectedNext(
+        after lastSeen: String, _ detected: (pattern: String, medianDays: Int, consistency: Int), dates: [String]
+    ) throws -> String {
+        let plain = try CalendarDays.adding(detected.medianDays, to: lastSeen)
+        let monthsPerPattern = ["monthly": 1, "quarterly": 3, "yearly": 12]
+        guard let months = monthsPerPattern[detected.pattern] else { return plain }
+        var counts: [Int: Int] = [:]
+        for date in dates.suffix(12) { counts[try CalendarDays.parts(date).day, default: 0] += 1 }
+        let lastDay = try CalendarDays.parts(lastSeen).day
+        // The most frequent day; of several, that of the last payment, else the latest one.
+        let usual = counts.max { ($0.value, $0.key == lastDay ? 1 : 0, $0.key) < ($1.value, $1.key == lastDay ? 1 : 0, $1.key) }
+        var best = try Recurrence.addMonthsClamped(lastSeen, months)
+        var distance = 8  // Within a week of the plain date: a weekend, a holiday, a short month.
+        for offset in -1...1 {
+            let candidate = try Recurrence.addMonthsClamped(lastSeen, months + offset, day: usual?.key)
+            let away = abs(try CalendarDays.difference(from: plain, to: candidate))
+            if away < distance { (best, distance) = (candidate, away) }
+        }
+        return best
     }
 
     /// `detectInterval`: the most likely recurrence pattern of a series of intervals. The

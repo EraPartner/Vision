@@ -146,7 +146,7 @@ struct FinancialInspector: View {
                 if account.balanceIncomplete == true { note(.inspectionPartial) }
                 note(.accountsBalanceTooltip)
             }
-            if !account.inNetWorth { note(.inspectionExcludedCash) }
+            if !AccountKinds.countsInNetWorth(account) { note(.inspectionExcludedCash) }
             if let readings = account.statementBalances, !readings.isEmpty {
                 Text(strings.t(.inspectionStatement)).font(.headline)
                 ForEach(readings, id: \.currency) { item in
@@ -308,7 +308,7 @@ private struct InspectionRecords: View {
     var body: some View {
         Group {
             if let records {
-                let excluded = records.accounts.filter { !$0.inNetWorth || AccountKinds.isHoldingsOnly($0) }
+                let excluded = records.accounts.filter { !AccountKinds.countsInNetWorth($0) || AccountKinds.isHoldingsOnly($0) }
                 if !excluded.isEmpty {
                     DisclosureGroup(strings.t(.inspectionExcludedCash)) {
                         ForEach(excluded, id: \.id) { account in

@@ -154,7 +154,7 @@ struct StatisticsDigestView: View {
                 findingRow(
                     symbol: "creditcard", tint: theme.secondaryLabel, title: row.recipientName,
                     kind: "insights.panel.newSubscriptions", dismissal: row.dismissal,
-                    key: "new:\(row.id.rawValue)",
+                    key: "new:\(row.id)",
                     subtitle: { Text(strings.t("recurring.pattern.\(row.detectedPattern)")) },
                     trailing: { amount(row.latestAmount, currency: row.currency).fontWeight(.medium) })
             }
@@ -166,7 +166,7 @@ struct StatisticsDigestView: View {
             insetList(rows) { row in
                 findingRow(
                     symbol: nil, tint: theme.secondaryLabel, title: row.recipientName,
-                    kind: "insights.panel.priceChanges", dismissal: row.dismissal, key: "price:\(row.id.rawValue)",
+                    kind: "insights.panel.priceChanges", dismissal: row.dismissal, key: "price:\(row.id)",
                     subtitle: {
                         HStack(spacing: 8) {
                             amount(row.previousAmount, currency: row.currency).strikethrough()
@@ -200,7 +200,7 @@ struct StatisticsDigestView: View {
     }
 
     private func outlierSubtitle(_ row: StatisticsDigest.Outlier) -> some View {
-        let currency = LedgerCurrency.display(settings)
+        let currency = row.currency ?? LedgerCurrency.display(settings)
         let typical = strings.t(
             "insights.panel.vsTypical",
             [

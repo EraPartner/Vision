@@ -201,10 +201,11 @@ public struct CustomChartDataset: Equatable, Sendable {
             entities.append(
                 CustomChartEntity(id: "cat:\(row.id)", name: row.name, values: values.mapValues { abs($0) }))
         }
-        let recipientIds = Set(configuration.recipientIds)
+        // The service answers only the chosen payees, under the primary's id when one was merged:
+        // the chart's own ids no longer name that row (A10-6).
         var recipientRows: [RecipientID: (name: String, values: [String: Decimal])] = [:]
         for (period, items) in recipients?.recipientPivot ?? [:] where configuration.includesPeriod(period) {
-            for item in items where configuration.allRecipients || recipientIds.contains(item.recipientId) {
+            for item in items {
                 recipientRows[item.recipientId, default: ("", [:])].name = item.name
                 recipientRows[item.recipientId, default: ("", [:])].values[period, default: 0] += abs(item.total)
             }

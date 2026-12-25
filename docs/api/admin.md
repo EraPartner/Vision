@@ -2,8 +2,8 @@
 title: Admin API
 type: endpoint
 status: active
-date: 2026-11-03
-updated: 2026-11-03
+date: 2026-12-23
+updated: 2026-12-23
 tags:
   - api
   - admin
@@ -248,7 +248,8 @@ See [[docs/features/database-maintenance|Database Maintenance Feature]] for deta
 
 ### POST /api/admin/database/vacuum (Phase 7)
 
-Run `VACUUM`, then `ANALYZE` on one table or on all tables, then `PRAGMA optimize`.
+Run `VACUUM`, then `ANALYZE` on one table or on all tables, then `PRAGMA optimize`. The Swift
+backend also empties the write-ahead log, so the disk space comes back at once.
 
 **Request Body (JSON, optional):**
 
@@ -384,7 +385,8 @@ Filters and sorting follow the declared storage type. `DECIMAL_TEXT` columns com
 exact decimal value (`dec_*` functions), never as text or floats. Text sorts bytewise (SQLite's
 `BINARY` collation), and `jsonb` compares its canonical text. `contains` and `startsWith` match
 the stored text: canonical `YYYY-MM-DDTHH:MM:SS.ffffffZ` for timestamps, `true`/`false` for
-booleans and JSON text for arrays. A table without a primary key pages by `rowid`.
+booleans and JSON text for arrays. The Swift backend escapes `%`, `_` and `\` in the value, so both
+ops match it literally. A table without a primary key pages by `rowid`.
 
 **Response:** `200 OK`
 
@@ -547,11 +549,11 @@ objects whose `op` is `insert`, `update`, or `delete`; `values`, `set`, and `pk`
 | ------ | -------------------------------------------------------------------------------------------------------------------------------------------- |
 | `400`  | Malformed body (`changes`/`dryRun` shape), unknown table, missing PK for update/delete, constraint violation (NOT NULL, CHECK, invalid type) |
 | `403`  | Insufficient database privileges for the operation (SQLSTATE `42501`)                                                                        |
-| `409`  | `xmin` mismatch (optimistic concurrency conflict) or UNIQUE constraint violation                                                             |
+| `409`  | `xmin` mismatch (optimistic concurrency conflict), UNIQUE constraint violation, or a row that a trigger protects (`P0001`, Swift backend)    |
 | `503`  | The wait for the database write lock timed out (SQLSTATE `55P03`); retry the request                                                         |
 | `500`  | Unexpected database error (rolled back)                                                                                                      |
 
-Constraint SQLSTATEs (`23502` NOT NULL, `23503` FK violation, `23001` RESTRICT foreign key, `23505` UNIQUE, `23514` CHECK, `22P02` invalid type) are mapped to human-readable messages before the `400`/`409` response is sent.
+Constraint SQLSTATEs (`23502` NOT NULL, `23503` FK violation, `23001` RESTRICT foreign key, `23505` UNIQUE, `23514` CHECK, `22P02` invalid type) are mapped to human-readable messages before the `400`/`409` response is sent. The Swift backend tells a row that others still use (`23001`, or `23503` on a delete) from a missing parent row.
 
 **Change log:** After commit, each applied change is emitted on the structured logger as `db-editor mutation committed` with the table, operation, and primary key. No database table records editor changes; migration `0004_remove_audit_history` dropped `db_editor_audit` ([[docs/adr/231-remove-audit-history|ADR-231]]).
 

@@ -432,6 +432,7 @@ struct ResearchMappingService: Sendable {
     ) async throws -> ResolveResult {
         // A failed read is an error, not "no mappings": reading it as empty would propose a
         // new mapping for an instrument already confirmed (Astra audit-102 #76).
+        await stack.loadKeys()
         let existing = try await list(instrumentKey, keyType)
         var existingByProvider: [String: InstrumentProviderMapRow] = [:]
         for row in existing { existingByProvider[row.provider] = row }
@@ -547,8 +548,9 @@ struct ResearchMappingService: Sendable {
     }
 
     /// `audit`: one quote per mapped, search-capable keyed provider, then the currency and
-    /// price agreement analysis, and the `verified_at` stamp.
+    /// price agreement analysis, and the `verified_at` stamp when two prices could be compared.
     func audit(instrumentKey: String, keyType: String) async throws -> AuditResult {
+        await stack.loadKeys()
         let rows = try await list(instrumentKey, keyType)
         let mapped = rows.filter { row in
             guard let symbol = row.providerSymbol else { return false }
@@ -574,11 +576,14 @@ struct ResearchMappingService: Sendable {
                 ])
             }
         }
+        // One price agrees with nothing, so the mapping is not verified and not ok.
+        let isCompared = quotes.count { $0["price"]?.doubleValue?.isFinite == true } >= 2
         let discrepancies = Self.analyzeQuotes(quotes)
         // A failed verification stamp fails the audit instead of answering ok with a stale
         // verified_at (Astra audit-102 #75).
-        try await markVerified(instrumentKey, keyType)
-        return AuditResult(ok: discrepancies.isEmpty, quotes: quotes, discrepancies: discrepancies)
+        if isCompared { try await markVerified(instrumentKey, keyType) }
+        return AuditResult(
+            ok: isCompared && discrepancies.isEmpty, quotes: quotes, discrepancies: discrepancies)
     }
 
     /// `analyzeQuotes`: currency mismatches across the priced quotes, then price outliers

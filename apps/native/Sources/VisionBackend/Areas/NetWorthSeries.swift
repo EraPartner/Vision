@@ -8,14 +8,17 @@ enum NetWorthSeries {
     private static let holdingsOnly = "'crypto_exchange', 'wallet'"
 
     /// `NOT_TRACKING_ONLY`: rows attributed to a tracking-only or holdings-only account are out.
-    private static let notTrackingOnly = """
+    /// `counts` is the condition for the account to count: in the history, or now.
+    private static func notTrackingOnly(_ counts: String) -> String {
+        """
                 AND NOT EXISTS (
                   SELECT 1 FROM accounts a
                   WHERE a.id = t.account_id
-                    AND (a.in_net_worth = false
+                    AND (NOT \(counts)
                          OR a.type IN (\(holdingsOnly)))
                 )
         """
+    }
 
     /// `IS_LIABILITY_BY_ACCOUNT`: an unattributed row is liquid.
     private static let isLiabilityByAccount = """
@@ -33,7 +36,7 @@ enum NetWorthSeries {
               FROM transactions t
               JOIN accounts a ON a.id = t.account_id
               WHERE t.is_active = true
-                AND a.in_net_worth = true
+                AND \(AccountBalanceSQL.countsInHistory("a"))
                 AND a.type NOT IN (\(holdingsOnly))
                 AND t.date <= ?1
             ) AS answers
@@ -86,7 +89,8 @@ enum NetWorthSeries {
             SELECT least(
               (SELECT min(snapshot_date) FROM portfolio_performance_snapshots WHERE currency = ?2),
               (SELECT min(t.date) FROM transactions t
-                WHERE t.is_active = true AND t.date <= ?1 \(notTrackingOnly) \(attributedWhenWalkAnswers))
+                WHERE t.is_active = true AND t.date <= ?1
+                  \(notTrackingOnly(AccountBalanceSQL.countsInHistory("a"))) \(attributedWhenWalkAnswers))
             ) AS first_data_date
             """,
             [.text(today), .text(target)])
@@ -121,15 +125,19 @@ enum NetWorthSeries {
 
         // `computedBalanceSeriesCtes({ byCurrency: true })` over the bank accounts in net worth.
         var liabilities: [AccountID: Bool] = [:]
+        var closingDays: [AccountID: String?] = [:]
         for row in try session.rows(
             """
-            SELECT a.id, (a.type = 'liability') AS is_liability FROM accounts a
-            WHERE a.in_net_worth = true AND a.type NOT IN (\(holdingsOnly))
+            SELECT a.id, (a.type = 'liability') AS is_liability, \(AccountBalanceSQL.closingDay("a")) AS closing_day
+            FROM accounts a
+            WHERE \(AccountBalanceSQL.countsInHistory("a")) AND a.type NOT IN (\(holdingsOnly))
             """)
         {
-            liabilities[AccountID(rawValue: try row.integerId("id"))] = try row.optionalBool("is_liability") ?? false
+            let id = AccountID(rawValue: try row.integerId("id"))
+            liabilities[id] = try row.optionalBool("is_liability") ?? false
+            closingDays[id] = .some(try row.optionalText("closing_day"))
         }
-        let balances = try LedgerBalances.daily(session, accounts: Set(liabilities.keys), from: first, through: today)
+        let balances = try LedgerBalances.daily(session, accounts: closingDays, from: first, through: today)
 
         let currentRows = try session.rows(
             """
@@ -139,7 +147,7 @@ enum NetWorthSeries {
                    bp.balance_parts AS balance_parts
             FROM accounts a
             \(AccountBalanceSQL.balancePartsJoin(asOfDate: "?1"))
-            WHERE a.in_net_worth = true
+            WHERE \(AccountBalanceSQL.countsNow("a"))
               AND a.type NOT IN (\(holdingsOnly))
             """, [.text(today)])
         var currentParts: [Row] = []
@@ -177,7 +185,7 @@ enum NetWorthSeries {
                   WHERE t.is_active = true
                     AND t.date >= (SELECT start_date FROM bounds)
                     AND t.date <= (SELECT end_date FROM bounds)
-                    \(notTrackingOnly)
+                    \(notTrackingOnly(AccountBalanceSQL.countsNow("a")))
                 ),
                 buckets AS (
                   SELECT DISTINCT currency, is_liability FROM flow_rows
@@ -340,20 +348,22 @@ enum NetWorthSeries {
     private struct Partition {
         let currency: String
         let isLiability: Bool
+        let closingDay: String?
         let changes: [(day: String, amount: Double)]
         /// Nil in the target currency.
         var rates: (from: RateWalk, to: RateWalk)?
         var next = 0
 
         /// The converted balance of `day`, which comes after every day asked before: nil before the
-        /// partition's first row, and on a day without a usable rate.
+        /// partition's first row, from its closing day on, and on a day without a usable rate.
         mutating func amount(on day: String) -> (value: Double?, isUnconverted: Bool) {
+            if let closingDay, day >= closingDay { return (nil, false) }
             while next < changes.count, changes[next].day <= day { next += 1 }
             guard next > 0 else { return (nil, false) }
             let amount = changes[next - 1].amount
             guard rates != nil else { return (amount, false) }
             guard let from = rates?.from.rate(on: day), from != 0, let to = rates?.to.rate(on: day), to != 0
-            else { return (nil, true) }
+            else { return (nil, amount != 0) }
             return ((amount * from) / to, false)
         }
     }
@@ -368,6 +378,7 @@ enum NetWorthSeries {
             Partition(
                 currency: balance.partition.currency,
                 isLiability: balance.partition.account.flatMap { liabilities[$0] } ?? false,
+                closingDay: balance.closingDay,
                 changes: balance.changes.map { ($0.day, amountNumber($0.balance.description)) },
                 rates: try converter.walks(from: balance.partition.currency))
         }
@@ -456,7 +467,7 @@ enum NetWorthSeries {
                 let from = rate(currency, row.day)
                 let to = rate(target, row.day)
                 guard let from, from != 0, let to, to != 0 else {
-                    unconverted.insert(currency)
+                    if row.amount != 0 { unconverted.insert(currency) }
                     continue
                 }
                 out.append((row, (row.amount * from) / to))

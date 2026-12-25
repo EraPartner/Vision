@@ -33,7 +33,7 @@ import VisionNativeCore
         #expect(try await Self.next(live) == ["2026-02-28", "31"])
         let window = try await live.database.run { session in
             try PlannedArea.commitments(session, horizonEnd: "2026-06-30")
-                .map { try PlannedArea.occurrencesBetween($0, "2026-02-01", "2026-06-30") }
+                .map { try PlannedArea.occurrencesBetween($0, "2026-02-01", "2026-06-30").map(\.date) }
         }
         #expect(window == [["2026-02-28", "2026-03-31", "2026-04-30", "2026-05-31", "2026-06-30"]])
         #expect(try await Seed.execute(live, 1, transaction: 2, on: "2026-02-28") == 200)

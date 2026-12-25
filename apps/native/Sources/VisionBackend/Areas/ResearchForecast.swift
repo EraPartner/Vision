@@ -122,7 +122,8 @@ enum ResearchForecastArea {
                     id: .number(Double(summary.id)),
                     symbol: summary.identity.symbol,
                     assetClass: summary.assetClass,
-                    currentValue: summary.currentValue)
+                    currentValue: summary.currentValue,
+                    ticker: Self.yahooTicker(summary.identity))
             }
             return PortfolioProjection.Summary(
                 totalPortfolioValue: built.totals.totalPortfolioValue,
@@ -162,7 +163,7 @@ enum ResearchForecastArea {
                 }
                 .prefix(PortfolioProjection.maximumForwardHoldings).map(\.element)
             for holding in ranked {
-                guard let symbol = holding.symbol, !symbol.isEmpty,
+                guard let symbol = holding.researchSymbol, !symbol.isEmpty,
                     PortfolioProjection.forwardEligible.contains(
                         UnicodeCase.lowercased(holding.assetClass ?? ""))
                 else { continue }
@@ -185,5 +186,15 @@ enum ResearchForecastArea {
             snapshots: snapshots,
             today: today,
             providers: { symbol in providerData[symbol] ?? PortfolioProjection.ProviderData() })
+    }
+
+    /// The ticker of a holding priced by Yahoo, as the price refresh asks for it: LVMH can be `MC` at
+    /// the broker and `MC.PA` at Yahoo, where `MC` is another company.
+    private static func yahooTicker(_ holding: PortfolioSummaryResponse.Identity) -> String? {
+        let isYahoo = holding.priceProvider == "yahoo"  // lint:allow string-literal-compare the recorded provider name, from the investment column
+        guard isYahoo else { return nil }
+        let ticker = PriceProviders.yahooSymbol(
+            .init(symbol: holding.symbol, providerID: holding.priceProviderId))
+        return ticker.isEmpty ? nil : ticker
     }
 }

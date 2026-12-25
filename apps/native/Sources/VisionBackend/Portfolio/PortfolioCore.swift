@@ -25,6 +25,7 @@ enum PortfolioCore {
     static let unitBasedClasses: Set<String> = ["stock", "etf", "crypto", "metals"]
     static let fixedIncomeClasses: Set<String> = ["savings", "bond"]
     static let realEstateClass = "real_estate"
+    static let savingsClass = "savings"
     /// The wire transaction types the engine dispatches on (ADR-270 names).
     enum TxnKind: String {
         case buy, gift, sell
@@ -268,6 +269,12 @@ enum PortfolioCore {
         return a.acquisitionId < b.acquisitionId
     }
 
+    /// The trade form's rule for how far an amount may be from units times price.
+    static func tradeTolerance(units: Double) -> PrecisionDecimal {
+        let tolerance = PortfolioUnitInput.tolerance(units: units.isFinite ? Decimal(units) : 0)
+        return (try? PrecisionDecimal(tolerance.description)) ?? .zero
+    }
+
     // MARK: - Dates
 
     /// `daysBetweenYmd`: whole UTC days between two YYYY-MM-DD strings, with
@@ -428,7 +435,14 @@ enum PortfolioCore {
                 if totalUnits.gt(ZERO), units.gt(ZERO) { totalUnits = units }
             case .returnOfCapital:
                 if totalUnits.gt(ZERO) {
-                    let reducedPlus = PrecisionDecimal.max(ZERO, totalCost.minus(amount.times(nativeFx)))
+                    let returned = amount.times(nativeFx)
+                    // What comes back above the remaining cost is a gain.
+                    let excess = PrecisionDecimal.max(ZERO, returned.minus(totalCost))
+                    if excess.gt(ZERO) {
+                        realizedGain = realizedGain.plus(excess)
+                        realizedGainConv = realizedGainConv.plus(div(amount.times(fx).times(excess), returned))
+                    }
+                    let reducedPlus = PrecisionDecimal.max(ZERO, totalCost.minus(returned))
                     let factor = totalCost.gt(ZERO) ? div(reducedPlus, totalCost) : ZERO
                     totalCost = reducedPlus
                     totalCostConv = totalCostConv.times(factor)
@@ -562,6 +576,11 @@ enum PortfolioCore {
                     activeLots, txn.kind, units, amount.times(nativeFx), totalUnits)
                 totalUnits = applied.totalUnits
                 lots = applied.lots
+                if applied.excess.gt(ZERO) {
+                    realizedGain = realizedGain.plus(applied.excess)
+                    realizedGainConv = realizedGainConv.plus(
+                        div(amount.times(fx).times(applied.excess), amount.times(nativeFx)))
+                }
                 head = 0
             default:
                 break
@@ -601,11 +620,12 @@ enum PortfolioCore {
         }
     }
 
-    /// `applyEventToLots`: corporate actions over a lot array.
+    /// `applyEventToLots`: corporate actions over a lot array, and what a return of capital brings
+    /// above the cost of the lots, which is a gain.
     private static func applyEventToLots(
         _ lots: [CustodyLot], _ kind: TxnKind, _ units: PrecisionDecimal, _ amount: PrecisionDecimal,
         _ totalUnits: PrecisionDecimal
-    ) -> (totalUnits: PrecisionDecimal, lots: [CustodyLot]) {
+    ) -> (totalUnits: PrecisionDecimal, lots: [CustodyLot], excess: PrecisionDecimal) {
         let ZERO = PrecisionDecimal.zero
         if kind == .split, totalUnits.gt(ZERO), units.gt(ZERO) {
             let ratio = div(units, totalUnits)
@@ -613,10 +633,13 @@ enum PortfolioCore {
                 var rescaled = lot
                 rescaled.units = lot.units.times(ratio)
                 return rescaled
-            })
+            }, ZERO)
         }
         if kind == .returnOfCapital, totalUnits.gt(ZERO) {
             let reductionPerUnit = div(amount, totalUnits)
+            let excess = lots.reduce(ZERO) {
+                $0.plus(PrecisionDecimal.max(ZERO, reductionPerUnit.times($1.units).minus($1.costBasis)))
+            }
             return (totalUnits, lots.map { lot in
                 let reducedPlus = PrecisionDecimal.max(ZERO, lot.costBasis.minus(reductionPerUnit.times(lot.units)))
                 let factor = lot.costBasis.gt(ZERO) ? div(reducedPlus, lot.costBasis) : ZERO
@@ -624,9 +647,9 @@ enum PortfolioCore {
                 reduced.costBasis = reducedPlus
                 reduced.costBasisConv = lot.costBasisConv.times(factor)
                 return reduced
-            })
+            }, excess)
         }
-        return (totalUnits, lots)
+        return (totalUnits, lots, ZERO)
     }
 
     // MARK: - Fixed-income accrual
@@ -636,9 +659,11 @@ enum PortfolioCore {
         "buy": 1, "gift": 1, "sell": -1, "return_of_capital": -1,
     ]
 
-    /// `calculateAccruedInterest`: per-principal-segment simple interest.
+    /// `calculateAccruedInterest`: per-principal-segment simple interest. `paidOutOn` is the last
+    /// day on which more than the principal was taken out: the interest up to then left with it.
     static func calculateAccruedInterest(
-        _ txns: [Txn], _ principal: Double, _ interestRate: Numeric, _ todayYmd: String
+        _ txns: [Txn], _ principal: Double, _ interestRate: Numeric, _ todayYmd: String,
+        paidOutOn: String? = nil
     ) -> Double {
         guard case .number(let rate) = interestRate, isNonZeroNumber(rate), principal > 0 else { return 0 }
 
@@ -652,7 +677,8 @@ enum PortfolioCore {
         let lastInterestTxn = sortedDesc.first { $0.kind == .interest }
         let sortedAsc = stableDateSort(txns).filter { $0.kind == .buy }
         guard let startRaw = lastInterestTxn?.date ?? sortedAsc.first?.date else { return 0 }
-        let startDate = ymdOf(startRaw)
+        var startDate = ymdOf(startRaw)
+        if let paidOutOn, paidOutOn.utf16Compare(startDate) > 0 { startDate = ymdOf(paidOutOn) }
 
         let ZERO = PrecisionDecimal.zero
         var segmentPrincipal = toDecimal(principal)
@@ -682,6 +708,131 @@ enum PortfolioCore {
         guard case .number(let rate) = ratePercent, isNonZeroNumber(rate), !(principal <= 0) else { return 0 }
         if !principal.isFinite { return principal }
         return coercedNumber(toDecimal(principal).times(div(toDecimal(rate), toDecimal(100))))
+    }
+
+    // MARK: - Holdings without units
+
+    /// What a savings account, bond or property is carried at: the money put into it plus, for a
+    /// property, the recorded value increases. The live summary and the daily snapshots both replay
+    /// the history through it, so they agree. The `Conv` amounts are the same money in the target
+    /// currency at each transaction's own rate.
+    struct CarriedPosition: Sendable {
+        private(set) var principal = PrecisionDecimal.zero
+        private(set) var principalConv = PrecisionDecimal.zero
+        private(set) var appreciation = PrecisionDecimal.zero
+        private(set) var realizedGain = PrecisionDecimal.zero
+        private(set) var realizedGainConv = PrecisionDecimal.zero
+        /// Interest already counted as income that is still on the savings account.
+        private var creditedInterest = PrecisionDecimal.zero
+        private var creditedInterestConv = PrecisionDecimal.zero
+        /// The part of the realised gain that no recorded value increase explains.
+        private var unexplainedGain = PrecisionDecimal.zero
+        private let keepsInterest: Bool
+        private let countsAppreciation: Bool
+
+        init(assetClass: String) {
+            keepsInterest = assetClass == savingsClass
+            countsAppreciation = assetClass == realEstateClass
+        }
+
+        var value: PrecisionDecimal { PrecisionDecimal.max(.zero, principal.plus(appreciation)) }
+
+        mutating func add(_ amount: PrecisionDecimal, converted: PrecisionDecimal) {
+            principal = principal.plus(amount)
+            principalConv = principalConv.plus(converted)
+            unexplainedGain = .zero
+        }
+
+        /// A sale, redemption, withdrawal or return of capital, and whether it paid out more than
+        /// the money put in. It takes the principal first. What it brings above that is a realised
+        /// gain, taken out of the recorded value increases as far as they go. A sale below the
+        /// carried value leaves the rest: nothing says whether it was a part or a sale at a loss.
+        mutating func withdraw(_ amount: PrecisionDecimal, converted: PrecisionDecimal) -> Bool {
+            let excess = amount.minus(principal)
+            if amount.lte(.zero) || (excess.lt(.zero) && amount.lt(principal.plus(appreciation))) {
+                principal = principal.minus(amount)
+                principalConv = principalConv.minus(converted)
+                return false
+            }
+            realizedGain = realizedGain.plus(excess)
+            realizedGainConv = realizedGainConv.plus(converted.minus(principalConv))
+            principal = .zero
+            principalConv = .zero
+            let left = appreciation.minus(excess)
+            appreciation = PrecisionDecimal.max(.zero, left)
+            var unexplained = PrecisionDecimal.max(.zero, left.negated)
+            // Credited interest that leaves with the balance is income already, not a gain too.
+            let interest = PortfolioCore.min(unexplained, creditedInterest)
+            if interest.gt(.zero) {
+                let interestConv = div(creditedInterestConv.times(interest), creditedInterest)
+                realizedGain = realizedGain.minus(interest)
+                realizedGainConv = realizedGainConv.minus(interestConv)
+                creditedInterest = creditedInterest.minus(interest)
+                creditedInterestConv = creditedInterestConv.minus(interestConv)
+                unexplained = unexplained.minus(interest)
+            }
+            unexplainedGain = unexplainedGain.plus(unexplained)
+            return excess.gt(.zero)
+        }
+
+        /// Recorded interest. Interest that is entered after it left with the balance explains the
+        /// gain that the withdrawal already booked, so it counts as income only.
+        mutating func credit(interest amount: PrecisionDecimal, converted: PrecisionDecimal) {
+            guard keepsInterest, amount.gt(.zero) else { return }
+            let explained = PortfolioCore.min(amount, unexplainedGain)
+            let explainedConv = div(converted.times(explained), amount)
+            unexplainedGain = unexplainedGain.minus(explained)
+            realizedGain = realizedGain.minus(explained)
+            realizedGainConv = realizedGainConv.minus(explainedConv)
+            creditedInterest = creditedInterest.plus(amount.minus(explained))
+            creditedInterestConv = creditedInterestConv.plus(converted.minus(explainedConv))
+        }
+
+        /// A recorded value increase. One that is entered after the property was sold explains the
+        /// gain that the sale already booked, so it does not count again.
+        mutating func appreciate(_ amount: PrecisionDecimal) {
+            guard countsAppreciation else { return }
+            let explained = PrecisionDecimal.max(.zero, PortfolioCore.min(amount, unexplainedGain))
+            unexplainedGain = unexplainedGain.minus(explained)
+            appreciation = appreciation.plus(amount.minus(explained))
+        }
+    }
+
+    /// The replay order of a holding without units: by day, the sales of a day last, as in the
+    /// snapshot walk.
+    private static func carriedOrder(_ txns: [Txn]) -> [Txn] {
+        txns.enumerated().sorted { left, right in
+            let byDate = left.element.date.utf16Compare(right.element.date)
+            if byDate != 0 { return byDate < 0 }
+            let leftSells = left.element.kind == .sell
+            if leftSells != (right.element.kind == .sell) { return !leftSells }
+            return left.offset < right.offset
+        }.map(\.element)
+    }
+
+    /// The carried position of a whole history, and the last day more than the principal was paid out.
+    private static func carriedPosition(
+        _ assetClass: String, _ txns: [Txn], _ defaultFx: PrecisionDecimal
+    ) -> (position: CarriedPosition, paidOutOn: String?) {
+        var position = CarriedPosition(assetClass: assetClass)
+        var paidOutOn: String?
+        for txn in carriedOrder(txns) {
+            let amount = txn.amount.decimal.times(fxDecimal(txn.nativeFxMultiplier))
+            let converted = txn.amount.decimal.times(txnFx(txn, defaultFx))
+            switch txn.kind {
+            case .buy: position.add(amount, converted: converted)
+            // A gift is money put in for savings and bonds only.
+            case .gift where fixedIncomeClasses.contains(assetClass): position.add(amount, converted: converted)
+            case .sell, .returnOfCapital:
+                if position.withdraw(amount, converted: converted) { paidOutOn = txn.date }
+            case .interest: position.credit(interest: amount, converted: converted)
+            case .appreciation: position.appreciate(amount)
+            case .gift, .fee, .tax, .dividend, .rentIncome, .split, .merger, .spinoff, .transferIn, .transferOut,
+                .assetFee, .unitReversal, .assetTransfer, .assetAdjustment, .other:
+                break
+            }
+        }
+        return (position, paidOutOn)
     }
 
     // MARK: - The summary core
@@ -885,30 +1036,35 @@ enum PortfolioCore {
             unrealizedGain = totalUnits.gt(ZERO)
                 ? currentPrice.minus(avgCostBasis).times(totalUnits) : ZERO
         } else if isFixedIncome {
-            totalInvested = totalBuyOrGiftAmount.minus(totalSellAmount).minus(totalReturnOfCapital)
+            let (position, paidOutOn) = carriedPosition(inv.assetClass, txns, mNow)
+            totalInvested = position.principal
             totalBuyCost = totalBuyOrGiftAmount
             totalSellProceeds = totalSellAmount
-            totalInvestedC = totalBuyOrGiftAmountC.minus(totalSellAmountC).minus(totalReturnOfCapitalC)
+            totalInvestedC = position.principalConv
             totalBuyCostC = totalBuyOrGiftAmountC
             totalSellProceedsC = totalSellAmountC
 
             let parsedInterestRate = decimalNumber(inv.interestRate)
             let interestRate = isNonZeroNumber(parsedInterestRate) ? parsedInterestRate : 0
-            accruedInterest = toDecimal(calculateAccruedInterest(txns, coercedNumber(totalInvested), .number(interestRate), todayYmd))
+            accruedInterest = toDecimal(calculateAccruedInterest(
+                txns, coercedNumber(totalInvested), .number(interestRate), todayYmd, paidOutOn: paidOutOn))
             projectedInterest = toDecimal(projectedAnnualInterest(coercedNumber(totalInvested), .number(interestRate)))
             currentValue = totalInvested.plus(accruedInterest)
-            realizedGain = ZERO
+            realizedGain = position.realizedGain
+            realizedGainC = position.realizedGainConv
             unrealizedGain = accruedInterest
         } else if isRealEstate {
-            totalInvested = totalBuyAmount.minus(totalSellAmount).minus(totalReturnOfCapital)
+            let position = carriedPosition(inv.assetClass, txns, mNow).position
+            totalInvested = position.principal
             totalBuyCost = totalBuyAmount
             totalSellProceeds = totalSellAmount
-            totalInvestedC = totalBuyAmountC.minus(totalSellAmountC).minus(totalReturnOfCapitalC)
+            totalInvestedC = position.principalConv
             totalBuyCostC = totalBuyAmountC
             totalSellProceedsC = totalSellAmountC
-            currentValue = totalInvested.plus(totalAppreciation)
-            unrealizedGain = totalAppreciation
-            realizedGain = ZERO
+            currentValue = position.value
+            unrealizedGain = currentValue.minus(totalInvested)
+            realizedGain = position.realizedGain
+            realizedGainC = position.realizedGainConv
         } else {
             totalInvested = totalBuyAmount.minus(totalSellAmount).minus(totalReturnOfCapital)
             totalBuyCost = totalBuyAmount

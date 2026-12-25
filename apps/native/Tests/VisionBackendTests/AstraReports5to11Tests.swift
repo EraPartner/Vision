@@ -114,7 +114,7 @@ import VisionNativeCore
         var filters = TransactionFilters()
         filters.accountId = AccountID(rawValue: 1)
         filters.tags = ["Holiday"]
-        let selection = TransactionExportArea.exportSelection(filters: filters, search: "")
+        let selection = TransactionWhere(filters, search: "", includeExcluded: false)
         #expect(selection.tagSlugs == ["holiday"])
         #expect(selection.accountId == AccountID(rawValue: 1))
     }
@@ -225,8 +225,8 @@ import VisionNativeCore
         let windows = try await live.database.run { session in
             let rows = try PlannedArea.commitments(session, horizonEnd: "2027-01-01")
             return try rows.map { row in
-                [try PlannedArea.occurrencesBetween(row, "2024-09-01", "2024-09-03"),
-                 try PlannedArea.occurrencesBetween(row, "2026-01-01", "2026-01-03")]
+                [try PlannedArea.occurrencesBetween(row, "2024-09-01", "2024-09-03").map(\.date),
+                 try PlannedArea.occurrencesBetween(row, "2026-01-01", "2026-01-03").map(\.date)]
             }
         }
         #expect(windows == [[["2024-09-01", "2024-09-02", "2024-09-03"], []]])
@@ -1332,12 +1332,16 @@ import VisionNativeCore
         }
         let stamped = try Live([
             "INSERT INTO instrument_provider_map (instrument_key, key_type, provider, provider_symbol, status)"
-                + " VALUES ('\(isin)', 'isin', 'nowhere', 'AAPL', 'confirmed')",
+                + " VALUES ('\(isin)', 'isin', 'finnhub', 'AAPL', 'confirmed'), ('\(isin)', 'isin', 'fmp', 'AAPL', 'confirmed')",
+            BugSweepResearchTests.key("finnhub"), BugSweepResearchTests.key("fmp"),
             "CREATE TRIGGER refuse_verify BEFORE UPDATE OF verified_at ON instrument_provider_map"
                 + " BEGIN SELECT RAISE(ABORT, 'verification refused'); END",
         ])
-        let auditor = BackendResearchService(
-            dependencies: .init(database: stamped.database, fetcher: OverlapFetcher()))
+        // Two prices, so the audit has something to stamp.
+        let quotes = BugSweepResearchTests.Provider { url in
+            url.host == "finnhub.io" ? #"{"c":100}"# : #"[{"symbol":"AAPL","price":100}]"#
+        }
+        let auditor = BackendResearchService(dependencies: .init(database: stamped.database, fetcher: quotes))
         await #expect(throws: (any Error).self) {
             _ = try await auditor.researchAuditMappings(
                 .object(["instrument_key": .string(isin), "key_type": .string("isin")]))

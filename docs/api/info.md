@@ -2,8 +2,8 @@
 title: Info & Analytics API
 type: endpoint
 status: active
-date: 2026-11-03
-updated: 2026-11-03
+date: 2026-12-23
+updated: 2026-12-23
 tags: [api, analytics, statistics, dashboard, phase-g-deprecation, ing, bnp, supported-adapters]
 description: API endpoints for statistics, analytics, and dashboard data. Phase G removed 6 overlapping endpoints; see aggregations API for their replacements. May 2026: Added ING and BNP Paribas Fortis adapters (8 total banks supported).
 aliases: [info-api, analytics-api, statistics-api, dashboard-api]
@@ -346,6 +346,9 @@ Detect recurring transaction patterns.
 }
 ```
 
+What counts as a pattern, also in the Swift app, is in
+the detection section of [[docs/features/plannedTransactions|Planned Payments]].
+
 ---
 
 ### GET /api/info/insights-digest
@@ -357,7 +360,9 @@ an account balance or overdraft prediction. A negative value alone is a standing
 method does not provide uncertainty bands. Subscription price changes compare each recent charge
 with the immediately preceding chronological charge; `previousAmount` is that prior charge, not an
 all-history typical amount. Subscription and category dismissals are loaded on the server and
-filtered before this response is shared with the Statistics panel or AI narration.
+filtered before this response is shared with the Statistics panel or AI narration. A category
+outlier of the Swift app also carries `currency`, the currency of its two amounts. See
+[[docs/features/statistics#Smart Insights partial-month labels|Smart Insights]] for what counts.
 
 **Response:** `200 OK`
 
@@ -414,6 +419,11 @@ Transaction-derived Belgian deduction candidates for the tax overview card and t
   ]
 }
 ```
+
+All totals are in euros, the currency of the tax fields. The Swift app converts a payment in
+another currency at the rate of its day. A payment without a stored rate is left out, and the
+response then also carries `unconvertedCount` and `unconvertedCurrencies`, which the tax page and
+the printed report show. The deprecated TypeScript backend adds the amounts as if they were euros.
 
 `byOwner` (additive, 2026-10-11, [[docs/adr/201-belgian-tax-partner-account-mapping|ADR-201]])
 splits each total by the owner of the transaction's account; a transaction without an account
@@ -524,7 +534,7 @@ by-account list through `useNetWorthByAccount(currency)` in
 **Response:** `{ currency, rows[], total, unconvertedAccountIds }` (OpenAPI schema
 `NetWorthByAccountResponse`, contract `NetWorthByAccountSchema` in `packages/types/src/contracts/info.ts`).
 
-- Each `in_net_worth` account contributes its `computed_balance` as `cash`, converted from the
+- Each open `in_net_worth` account contributes its `computed_balance` as `cash`, converted from the
   account currency at the latest **stored** rate. Holdings-only types (`crypto_exchange`,
   `wallet`) contribute cash `0`. Without a stored rate `cash` and `total` are `null` and the row is
   flagged `unconverted`; nothing is added 1:1 or at a hard-coded fallback constant.

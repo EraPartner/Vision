@@ -707,7 +707,8 @@ extension PortfolioImportCommitArea {
                 investment_id, source_account_id, destination_account_id, date, units,
                 fee_units, import_batch_id, staging_row_id, source_record_hash,
                 dedup_fingerprint, dedup_fingerprint_version, fee_basis_allocations
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, vision_jsonb(?)) RETURNING id
+            ) VALUES (?, ?, ?, ?, vision_numeric(?, 18, 8), vision_numeric(?, 18, 8), ?, ?, ?, ?, ?,
+                vision_jsonb(?)) RETURNING id
             """,
             [.integer(Int64(event.investmentID.rawValue)),
              .integer(Int64(event.sourceAccountID.rawValue)),
@@ -909,7 +910,8 @@ extension PortfolioImportCommitArea {
                 investment_id, account_id, date, units, adjustment_kind, basis_policy,
                 basis_allocations, eligible_source_record_hashes, import_batch_id,
                 staging_row_id, source_record_hash, dedup_fingerprint, dedup_fingerprint_version
-            ) VALUES (?, ?, ?, ?, ?, ?, vision_jsonb(?), ?, ?, ?, ?, ?, ?) RETURNING id
+            ) VALUES (?, ?, ?, vision_numeric(?, 18, 8), ?, ?, vision_jsonb(?), ?, ?, ?, ?, ?, ?)
+            RETURNING id
             """,
             [.integer(Int64(event.investmentID.rawValue)),
              .integer(Int64(event.accountID.rawValue)),
@@ -927,7 +929,7 @@ extension PortfolioImportCommitArea {
                 """
                 INSERT INTO portfolio_asset_adjustment_sources (
                     adjustment_id, staging_row_id, source_record_hash
-                ) VALUES (?, ?, ?) RETURNING id
+                ) VALUES (?, ?, ?)
                 """,
                 [.integer(Int64(id)), .integer(Int64(source.stagingRowId)), .text(source.hash)])
         }
@@ -2321,10 +2323,12 @@ extension PortfolioImportCommitArea {
     static func register(
         _ backend: inout InProcessBackend, database: BackendDatabase, followUps: LedgerFollowUps? = nil
     ) {
+        let snapshots = SnapshotRefresher(database: database)
         backend.serve(OpenAPIOperations.CommitPortfolioImportBatch.self) { request in
             let parsed = try RequestBody.parseWire(request.body)
             let batchId = try PortfolioImportBatchesArea.batchId(request)
             let accountId = try commitBody(parsed)
+            defer { snapshots.schedule() }
             return try await database.run { session in
                 try commit(session, batchId, accountId: accountId)
             }
@@ -2334,6 +2338,7 @@ extension PortfolioImportCommitArea {
             let result = try await database.run { session in
                 try commitReviewedPortfolioImports(session, scope)
             }
+            snapshots.schedule()
             // Adopted cash transactions changed: refresh the aggregates and the transfer
             // matches, as Bun's `commitReviewedPortfolioImports` does (Astra audit-102 #6).
             if result.adopted > 0, let followUps {
