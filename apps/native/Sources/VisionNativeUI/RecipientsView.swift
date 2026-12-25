@@ -195,7 +195,7 @@ public struct RecipientsView: View {
         }
         .rowAppeared { id in Task { await model.rowAppeared(id) } }
         .rowDoubleClicked { payee in
-            if model.editing?.id != payee.id { model.startEditing(payee) }
+            if model.editingId != payee.id { model.startEditing(payee) }
         }
         .searchPlaceholder(strings.t(.recipientsPageSearch))
         // Reserve room for the page heading, controls and column header above the scrolling rows.
@@ -268,25 +268,27 @@ public struct RecipientsView: View {
             return column
         }
         let primary = leading.filter { !secondary.contains($0.key) }
-        guard showSecondaryColumns || model.editing != nil else { return primary }
+        guard showSecondaryColumns || model.editingId != nil else { return primary }
         return primary + leading.filter { secondary.contains($0.key) }
     }
 
     private func isEditing(_ payee: OpenAPI.Recipient) -> Bool {
-        model.editing?.id == payee.id
+        model.editingId == payee.id
     }
 
     @ViewBuilder
     private func nameCell(_ payee: OpenAPI.Recipient) -> some View {
         if isEditing(payee) {
-            TextField(
-                strings.t(.recipientsPageColRecipient),
-                text: Binding(get: { model.editing?.name ?? "" }, set: { model.editing?.name = $0 })
-            )
-            .textFieldStyle(.vision)
-            .onSubmit { Task { await model.saveEditing() } }
-            .onExitCommand { model.cancelEditing() }
-            .accessibilityLabel("\(strings.t(.recipientsPageColRecipient)): \(payee.name)")
+            ObservationScope {
+                TextField(
+                    strings.t(.recipientsPageColRecipient),
+                    text: Binding(get: { model.editing?.name ?? "" }, set: { model.editing?.name = $0 })
+                )
+                .textFieldStyle(.vision)
+                .onSubmit { Task { await model.saveEditing() } }
+                .onExitCommand { model.cancelEditing() }
+                .accessibilityLabel("\(strings.t(.recipientsPageColRecipient)): \(payee.name)")
+            }
         } else {
             HStack(spacing: 6) {
                 PayeeMonogram(name: payee.name)
@@ -355,14 +357,16 @@ public struct RecipientsView: View {
     @ViewBuilder
     private func notesCell(_ payee: OpenAPI.Recipient) -> some View {
         if isEditing(payee) {
-            TextField(
-                strings.t(.recipientsPageColNotes),
-                text: Binding(get: { model.editing?.notes ?? "" }, set: { model.editing?.notes = $0 })
-            )
-            .textFieldStyle(.vision)
-            .onSubmit { Task { await model.saveEditing() } }
-            .onExitCommand { model.cancelEditing() }
-            .accessibilityLabel("\(strings.t(.recipientsPageColNotes)): \(payee.name)")
+            ObservationScope {
+                TextField(
+                    strings.t(.recipientsPageColNotes),
+                    text: Binding(get: { model.editing?.notes ?? "" }, set: { model.editing?.notes = $0 })
+                )
+                .textFieldStyle(.vision)
+                .onSubmit { Task { await model.saveEditing() } }
+                .onExitCommand { model.cancelEditing() }
+                .accessibilityLabel("\(strings.t(.recipientsPageColNotes)): \(payee.name)")
+            }
         } else {
             let notes = payee.notes ?? ""
             Text(notes.isEmpty ? "—" : notes)

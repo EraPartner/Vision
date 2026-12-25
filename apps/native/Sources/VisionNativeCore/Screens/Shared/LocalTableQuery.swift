@@ -118,6 +118,8 @@ public struct LocalTableQuery: Equatable, Sendable {
     /// `processedRows`: column filters (case-insensitive substring of the raw value), then
     /// the search across `keys` (when it has more than whitespace), then a stable sort.
     public func apply<Row>(_ rows: [Row], keys: [String], value: (Row, String) -> TableRawValue) -> [Row] {
+        let searches = !search.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        guard searches || !filters.isEmpty || sort != nil else { return rows }
         var result = Array(rows.enumerated())
         for columnFilter in filters {
             let needle = columnFilter.value.lowercased()
@@ -125,7 +127,7 @@ public struct LocalTableQuery: Equatable, Sendable {
                 value(pair.element, columnFilter.key).string?.lowercased().contains(needle) ?? false
             }
         }
-        if !search.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+        if searches {
             let needle = search.lowercased()
             result = result.filter { pair in
                 keys.contains { key in value(pair.element, key).string?.lowercased().contains(needle) ?? false }

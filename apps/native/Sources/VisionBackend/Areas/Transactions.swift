@@ -370,9 +370,11 @@ enum TransactionsArea {
                      \(categoryName) AS category_name
         """
 
+    private static let dateColumn = "t.date"
+
     /// `TRANSACTION_SORT_COLUMNS`.
     static let sortColumns: [String: String] = [
-        "date": "t.date", "amount": "dec_key(t.amount)", "memo": "t.memo", "recipient": recipientName,
+        "date": dateColumn, "amount": "dec_key(t.amount)", "memo": "t.memo", "recipient": recipientName,
         "category": categoryName, "bank": "acct.name", "currency": "t.currency",
     ]
 
@@ -459,8 +461,10 @@ enum TransactionsArea {
     /// One page of rows, without their tags or the filtered count.
     static func page(_ session: BackendSession, _ query: ListQuery) throws -> [TransactionRow] {
         let clause = query.filters.clause
+        // An index holds the rows by day; any other order looks at every row.
+        let sortsByDay = query.sortBy.flatMap { sortColumns[$0] }.map { $0 == dateColumn } ?? true
         let (pageSQL, arguments) = enrichedPage(
-            clause, sortBy: query.sortBy, sortDir: query.sortDir,
+            sortsByDay ? clause : query.filters.ledgerClause, sortBy: query.sortBy, sortDir: query.sortDir,
             limit: query.limit.sqlValue, offset: query.offset.sqlValue)
         let rows = try session.rows(pageSQL, arguments).map(TransactionRow.init)
         guard query.includeBalance else { return rows }
@@ -472,7 +476,7 @@ enum TransactionsArea {
     static func allWithCount(
         _ session: BackendSession, _ query: ListQuery, counts: ResponseMemo<Int>? = nil
     ) throws -> ([TransactionRow], Int) {
-        let clause = query.filters.clause
+        let clause = query.filters.filtersAmounts ? query.filters.ledgerClause : query.filters.clause
         let rows = try page(session, query)
         func count() throws -> Int {
             let row = try session.row(

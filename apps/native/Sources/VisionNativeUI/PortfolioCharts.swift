@@ -39,29 +39,9 @@ struct PortfolioSeriesChart: View {
         // the requested ticks. A String-keyed (categorical) axis drew a grid line and a label
         // for every day of a long series.
         let index = plot.layout.index
-        // The web AreaChart's fitted domain: the data range plus an 8 % margin, niced, not
-        // zero-based, so a slowly growing portfolio fills the plot instead of a flat line at
-        // the top. It spans the full series, not only the drawn points.
-        let domain = ChartAxisTicks.fittedDomain(plot.values)
-        let context = labelContext
         VStack(alignment: .leading, spacing: 10) {
-            Chart {
-                lineMarks(plot, index: index, domain: domain, context: context)
-            }
-            .chartXScale(domain: 0...max(keys.count - 1, 1))
-            .chartEntrance(.sweep)
-            .chartLegend(.hidden)
-            .chartXAxis {
-                AxisMarks(values: ChartAxisTicks.evenlySpaced(Array(keys.indices), count: 7)) { value in
-                    AxisValueLabel {
-                        if let position = value.as(Int.self), keys.indices.contains(position) {
-                            Text(dateLabel(keys[position], pattern: dayTicks ? "d MMM" : "MMM yy"))
-                                .font(ChartTickText.font).foregroundStyle(theme.secondaryLabel)
-                        }
-                    }
-                }
-            }
-            .visionChartYAxis(domain: domain) { format(Decimal($0), axis: true) }
+            SteadyChart(key: plotKey) { marks(plot) }
+            .equatable()
             .chartOverlay { proxy in
                 GeometryReader { geometry in hoverLayer(plot, index: index, proxy: proxy, geometry: geometry) }
             }
@@ -88,6 +68,52 @@ struct PortfolioSeriesChart: View {
                 })
         }
     }
+    /// Everything the marks and axes show, for `SteadyChart`.
+    private nonisolated struct PlotKey: Equatable, Sendable {
+        let series: [InsightChartSeries]
+        let title: String
+        let currency: CurrencyCode
+        let percent: Bool
+        let area: Bool
+        let dayTicks: Bool
+        let colors: [String: Color]
+        let language: NativeLanguage
+        let look: ChartLook
+    }
+
+    private var plotKey: PlotKey {
+        PlotKey(
+            series: series, title: title, currency: currency, percent: percent, area: area, dayTicks: dayTicks,
+            colors: colors, language: shell.strings.language, look: ChartLook(theme, shell.settings))
+    }
+
+    /// The marks and axes. They read nothing the pointer changes: `plotKey` decides when they are
+    /// built again.
+    private func marks(_ plot: ChartSeriesPlot) -> some View {
+        let keys = plot.layout.keys
+        // The web AreaChart's fitted domain: the data range plus an 8 % margin, niced, not
+        // zero-based, so a slowly growing portfolio fills the plot instead of a flat line at
+        // the top. It spans the full series, not only the drawn points.
+        let domain = ChartAxisTicks.fittedDomain(plot.values)
+        return Chart {
+            lineMarks(plot, index: plot.layout.index, domain: domain, context: labelContext)
+        }
+        .chartXScale(domain: 0...max(keys.count - 1, 1))
+        .chartEntrance(.sweep)
+        .chartLegend(.hidden)
+        .chartXAxis {
+            AxisMarks(values: ChartAxisTicks.evenlySpaced(Array(keys.indices), count: 7)) { value in
+                AxisValueLabel {
+                    if let position = value.as(Int.self), keys.indices.contains(position) {
+                        Text(dateLabel(keys[position], pattern: dayTicks ? "d MMM" : "MMM yy"))
+                            .font(ChartTickText.font).foregroundStyle(theme.secondaryLabel)
+                    }
+                }
+            }
+        }
+        .visionChartYAxis(domain: domain) { format(Decimal($0), axis: true) }
+    }
+
     /// The lines and areas, built outside `body` so the type checker handles them on their own.
     @ChartContentBuilder
     private func lineMarks(

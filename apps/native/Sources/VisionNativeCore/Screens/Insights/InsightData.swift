@@ -11,7 +11,7 @@ public struct InsightMonth: Decodable, Equatable, Sendable, Identifiable {
     public let total_income: Decimal
     public let net_amount: Decimal
     public let transaction_count: Int
-    public var id: String { String(format: "%04d-%02d", year, month) }
+    public var id: String { FixedText.month(year, month) }
 }
 
 public struct InsightMonthlySummary: Decodable, Equatable, Sendable {

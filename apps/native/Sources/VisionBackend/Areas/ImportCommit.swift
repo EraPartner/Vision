@@ -162,16 +162,19 @@ enum ImportCommitArea {
                 "Batch \(batch) is not in a reviewable state (status: \(status))")
         }
 
-        let result = try commitBatch(session, batch: batch)
-        // `commitImport`'s completion stamp, then its tail: the corpus-wide transfer
-        // reconcile, the forecast cache clear and the materialized-view refresh.
-        _ = try session.row(
-            """
-            UPDATE import_batches SET status = 'complete', completed_at = NOW()
-             WHERE id = ? RETURNING id
-            """,
-            [.integer(Int64(batch))])
-        if let views { LedgerFollowUps.afterImportCommit(session, imported: result.imported, views: views) }
+        let result = try session.flushingOnce {
+            let result = try commitBatch(session, batch: batch)
+            // `commitImport`'s completion stamp, then its tail: the corpus-wide transfer
+            // reconcile, the forecast cache clear and the materialized-view refresh.
+            _ = try session.row(
+                """
+                UPDATE import_batches SET status = 'complete', completed_at = NOW()
+                 WHERE id = ? RETURNING id
+                """,
+                [.integer(Int64(batch))])
+            if let views { LedgerFollowUps.afterImportCommit(session, imported: result.imported, views: views) }
+            return result
+        }
         return HandlerResult(
             data: .object([
                 "batch_id": .int(batch),
@@ -499,7 +502,10 @@ enum ImportCommitArea {
 
         var insertedByKey: [String: Int] = [:]
         if !candidates.isEmpty {
-            let candidatePayload = WireValue.array(candidates.map { bulkRow($0, batch: batch) }).jsonText
+            // The probe's text again when no row is known yet, which is the usual import.
+            let candidatePayload =
+                candidates.count == chunk.count
+                ? payload : WireValue.array(candidates.map { bulkRow($0, batch: batch) }).jsonText
             for inserted in try session.rows(
                 """
                 INSERT INTO transactions (date, account_id, recipient_id, category_id, amount, memo, currency, balance,

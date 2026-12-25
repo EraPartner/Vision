@@ -30,6 +30,16 @@ public struct WireObject: Equatable, Sendable {
     public init() {}
 
     public init(_ pairs: [(String, WireValue)]) {
+        if pairs.count > Self.scanLimit {
+            // A row of a bulk write: its keys are placed in one pass unless one repeats.
+            places.reserveCapacity(pairs.count)
+            for (place, pair) in pairs.enumerated() { places[pair.0] = place }
+            if places.count == pairs.count {
+                properties = pairs
+                return
+            }
+            places = [:]
+        }
         properties.reserveCapacity(pairs.count)
         for (key, value) in pairs { self[key] = value }
     }
@@ -233,31 +243,27 @@ extension WireValue {
 
     /// `QuoteJSONString`.
     static func quote(_ text: String, into out: inout String) {
-        guard text.utf8.contains(where: { $0 < 0x20 || $0 == UInt8(ascii: "\"") || $0 == UInt8(ascii: "\\") }) else {
-            out += "\""
-            out += text
-            out += "\""
-            return
-        }
         out += "\""
-        for scalar in text.unicodeScalars {
-            switch scalar {
-            case "\"": out += "\\\""
-            case "\\": out += "\\\\"
-            case "\u{08}": out += "\\b"
-            case "\u{0C}": out += "\\f"
-            case "\n": out += "\\n"
-            case "\r": out += "\\r"
-            case "\t": out += "\\t"
-            default:
-                if scalar.value < 0x20 {
-                    let hex = String(scalar.value, radix: 16)
-                    out += "\\u" + String(repeating: "0", count: 4 - hex.count) + hex
-                } else {
-                    out.unicodeScalars.append(scalar)
-                }
+        // The text between two escapes goes over as one piece.
+        var rest = text[...]
+        while let index = rest.utf8.firstIndex(where: {
+            $0 < 0x20 || $0 == UInt8(ascii: "\"") || $0 == UInt8(ascii: "\\")
+        }) {
+            out += rest[..<index]
+            let byte = rest.utf8[index]
+            switch byte {
+            case UInt8(ascii: "\""): out += "\\\""
+            case UInt8(ascii: "\\"): out += "\\\\"
+            case 0x08: out += "\\b"
+            case 0x0C: out += "\\f"
+            case UInt8(ascii: "\n"): out += "\\n"
+            case UInt8(ascii: "\r"): out += "\\r"
+            case UInt8(ascii: "\t"): out += "\\t"
+            default: out += (byte < 0x10 ? "\\u000" : "\\u00") + String(byte, radix: 16)
             }
+            rest = rest[rest.utf8.index(after: index)...]
         }
+        out += rest
         out += "\""
     }
 

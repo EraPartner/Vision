@@ -11,11 +11,31 @@ public final class StatisticsModel {
     public private(set) var exclusions = InsightExclusions()
     public private(set) var window: StatisticsWindow = .all
     public private(set) var tab: StatisticsTab = .overview
-    public var printLocalState = NativeStatisticsPrintLocalState()
+    /// The highlighted points of the page's charts, each observed on its own.
+    public let points = ChartPoints()
+    public var rollingAverage = false
+    public var yearToDate = false
+    /// What a print repeats of the page's view state.
+    public var printLocalState: NativeStatisticsPrintLocalState {
+        get {
+            var state = NativeStatisticsPrintLocalState()
+            state.rollingAverage = rollingAverage
+            state.yearToDate = yearToDate
+            state.selection = points.selections
+            state.rangeStart = points.rangeStarts
+            return state
+        }
+        set {
+            if rollingAverage != newValue.rollingAverage { rollingAverage = newValue.rollingAverage }
+            if yearToDate != newValue.yearToDate { yearToDate = newValue.yearToDate }
+            points.selections = newValue.selection
+            points.rangeStarts = newValue.rangeStart
+        }
+    }
     /// The picker belongs to the filtered page. Ignoring exclusions for a graph
     /// must not silently change its comparison period.
     public var comparisonThroughMonth: Int? {
-        guard printLocalState.yearToDate, let month = filtered?.yearToDateMonth, (1...11).contains(month) else { return nil }
+        guard yearToDate, let month = filtered?.yearToDateMonth, (1...11).contains(month) else { return nil }
         return month
     }
 
@@ -101,7 +121,6 @@ public final class StatisticsModel {
         graphExclusions = value.graphExclusions
         widgets = value.widgets
         widgetsLoaded = true
-        printLocalState = value.localState
         frozenPeriod = value.currentPeriod
         currency = LedgerCurrency.display(value.settings)
         recipientQuery = value.recipientQuery
@@ -116,6 +135,7 @@ public final class StatisticsModel {
         buildsPivotOnMain = true
         flow = value.flow
         flowError = value.flowError
+        printLocalState = value.localState
     }
     func matchesPrint(tab: StatisticsTab, window: StatisticsWindow, currency: CurrencyCode) -> Bool {
         self.currency == currency && self.window == window && self.tab == tab
@@ -254,6 +274,7 @@ public final class StatisticsModel {
         flow = nil
         error = nil
         fetchedAt = nil
+        recipientRowsMemo.reset()
         // The pivots built from them hold the same categories and months again.
         pivotCache = nil
         pivotPublished = nil
@@ -271,11 +292,20 @@ public final class StatisticsModel {
         flowTask?.cancel()
     }
 
+    /// The payees searched, filtered and sorted. The table reads them several times per render and
+    /// twice for every row it draws, so they are kept until the payees or the query change.
     public var recipientRows: [StatisticsRecipientInsights.Merchant] {
-        recipientQuery.apply(
-            filtered?.recipients.topMerchants ?? [], keys: StatisticsRecipientInsights.Merchant.tableKeys
-        ) { $0.rawValue($1) }
+        let source = filtered?.recipients.topMerchants ?? []
+        let query = recipientQuery
+        return recipientRowsMemo.rows(source: source, context: 0, query: query) {
+            query.apply(source, keys: StatisticsRecipientInsights.Merchant.tableKeys) { $0.rawValue($1) }
+        }
     }
+    @ObservationIgnored private let recipientRowsMemo = LocalTableMemo<
+        [StatisticsRecipientInsights.Merchant], Int, StatisticsRecipientInsights.Merchant
+    >()
+    /// How often the payee rows were rebuilt, for tests.
+    public var recipientRowBuilds: Int { recipientRowsMemo.builds }
     public func recipientFilterValues(_ key: String) -> [String] {
         LocalTableQuery.uniqueValues(filtered?.recipients.topMerchants ?? [], key: key) { $0.rawValue($1) }
     }

@@ -140,5 +140,5 @@ public enum BackupFiles {
 }
 
 extension Array where Element == UInt8 {
-    var hexString: String { map { String(format: "%02x", $0) }.joined() }
+    var hexString: String { FixedText.hex(self) }
 }

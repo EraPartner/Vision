@@ -157,6 +157,68 @@ public enum SQLText {
         try matchText(value.unicodeScalars.map(searchLower), 0, pattern, 0) == .matched
     }
 
+    /// The text of an `ilike` pattern `%text%` without another wildcard or an escape, as every search
+    /// field sends it. Such a match is a search for the text's bytes: in UTF-8 a character's bytes
+    /// occur nowhere else. Only a text of ASCII: any other folds by the alphabet's own rules.
+    struct ContainedText {
+        private let bytes: [UInt8]
+        private let hasK: Bool
+
+        init?(pattern: Span<UInt8>) {
+            guard pattern.count > 2, pattern[0] == UInt8(ascii: "%"), pattern[pattern.count - 1] == UInt8(ascii: "%")
+            else { return nil }
+            var bytes: [UInt8] = []
+            for index in 1..<(pattern.count - 1) {
+                let byte = pattern[index]
+                if byte == UInt8(ascii: "%") || byte == UInt8(ascii: "_") || byte == UInt8(ascii: "\\") || byte > 0x7F { return nil }
+                bytes.append(Self.lower(byte))
+            }
+            self.bytes = bytes
+            hasK = bytes.contains(UInt8(ascii: "k"))
+        }
+
+        /// `nil` leaves the answer to `ilike`: the Kelvin sign is the one character outside ASCII
+        /// whose lower case, k, is in it.
+        func isContained(in value: Span<UInt8>) -> Bool? {
+            find(in: value) ? true : hasK && hasKelvinSign(value) ? nil : false
+        }
+
+        private func hasKelvinSign(_ value: Span<UInt8>) -> Bool {
+            guard value.count >= 3 else { return false }
+            for index in 0..<(value.count - 2)
+            where value[index] == 0xE2 && value[index + 1] == 0x84 && value[index + 2] == 0xAA { return true }
+            return false
+        }
+
+        private func find(in value: Span<UInt8>) -> Bool {
+            let length = bytes.count
+            guard value.count >= length else { return false }
+            for start in 0...(value.count - length) where Self.lower(value[start]) == bytes[0] {
+                var matched = 1
+                while matched < length, Self.lower(value[start + matched]) == bytes[matched] { matched += 1 }
+                if matched == length { return true }
+            }
+            return false
+        }
+
+        private static func lower(_ byte: UInt8) -> UInt8 { (0x41...0x5A).contains(byte) ? byte + 0x20 : byte }
+    }
+
+    /// The `ContainedText` of the last pattern: a query asks for the same one on every row.
+    final class ContainedTextMemo {
+        private var pattern: [UInt8] = []
+        private var text: ContainedText?
+
+        func text(of pattern: Span<UInt8>) -> ContainedText? {
+            if pattern.count == self.pattern.count, pattern.indices.allSatisfy({ pattern[$0] == self.pattern[$0] }) {
+                return text
+            }
+            self.pattern = pattern.indices.map { pattern[$0] }
+            text = ContainedText(pattern: pattern)
+            return text
+        }
+    }
+
     // MARK: Regular expressions
 
     private static let posixClasses: [String: String] = [
@@ -438,6 +500,7 @@ public enum SQLText {
     public static func regexpMatch(
         _ pattern: String, _ value: String, insensitive: Bool = false, stopReason: (() -> (any Error)?)? = nil
     ) throws -> Bool {
+        if !insensitive, matchesFixedClass(pattern, value) { return true }
         let key = RegexCache.Key(pattern: pattern, insensitive: insensitive)
         let expression: NSRegularExpression
         if let cached = regexCache.get(key) {
@@ -462,6 +525,53 @@ public enum SQLText {
         }
         if let stopped { throw stopped }
         return found
+    }
+
+    /// Whether `value` matches a pattern of the form `^[0-9a-f]{64}$`: one class of ASCII letters,
+    /// digits and ranges of them, an exact count, both ends anchored. The CHECKs on digests and
+    /// currency codes have this form and run for every row written. `false` only means that the
+    /// expression itself has to decide.
+    private static func matchesFixedClass(_ pattern: String, _ value: String) -> Bool {
+        var bytes = pattern.utf8.makeIterator()
+        guard bytes.next() == UInt8(ascii: "^"), bytes.next() == UInt8(ascii: "[") else { return false }
+        // Bit n stands for the ASCII character n.
+        var members: (low: UInt64, high: UInt64) = (0, 0)
+        var previous: UInt8?
+        var inRange = false
+        while let byte = bytes.next(), byte != UInt8(ascii: "]") {
+            if byte == UInt8(ascii: "-") {
+                guard previous != nil, !inRange else { return false }
+                inRange = true
+                continue
+            }
+            guard isAlphanumeric(byte) else { return false }
+            let first = inRange ? previous ?? byte : byte
+            guard first <= byte else { return false }
+            for member in first...byte {
+                if member < 64 { members.low |= 1 << UInt64(member) } else { members.high |= 1 << UInt64(member - 64) }
+            }
+            previous = inRange ? nil : byte
+            inRange = false
+        }
+        guard !inRange, bytes.next() == UInt8(ascii: "{") else { return false }
+        var count = 0
+        var digits = 0
+        while let byte = bytes.next(), byte != UInt8(ascii: "}") {
+            guard (0x30...0x39).contains(byte), digits < 4 else { return false }
+            count = count * 10 + Int(byte - 0x30)
+            digits += 1
+        }
+        guard digits > 0, bytes.next() == UInt8(ascii: "$"), bytes.next() == nil, value.utf8.count == count else {
+            return false
+        }
+        return value.utf8.allSatisfy { byte in
+            guard byte < 128 else { return false }
+            return byte < 64 ? members.low >> UInt64(byte) & 1 == 1 : members.high >> UInt64(byte - 64) & 1 == 1
+        }
+    }
+
+    private static func isAlphanumeric(_ byte: UInt8) -> Bool {
+        (0x30...0x39).contains(byte) || (0x41...0x5A).contains(byte) || (0x61...0x7A).contains(byte)
     }
 
     // MARK: Ordering
@@ -501,6 +611,8 @@ public enum SQLText {
     /// order: `similarity` over a prepared set allocates nothing.
     struct TrigramSet: Sendable {
         fileprivate let packed: [UInt32]
+
+        var count: Int { packed.count }
 
         init(_ input: String) {
             var out: [UInt32] = []
@@ -555,8 +667,14 @@ public enum SQLText {
     }
 
     static func similarity(_ a: TrigramSet, _ b: TrigramSet) -> Double {
+        if a.packed.isEmpty || b.packed.isEmpty { return 0 }
+        let common = sharedTrigrams(a, b)
+        return float4Value(Double(common) / Double(a.count + b.count - common))
+    }
+
+    /// How many trigrams two prepared sets have in common.
+    static func sharedTrigrams(_ a: TrigramSet, _ b: TrigramSet) -> Int {
         let (x, y) = (a.packed, b.packed)
-        if x.isEmpty || y.isEmpty { return 0 }
         var common = 0
         var (i, j) = (0, 0)
         while i < x.count, j < y.count {
@@ -570,7 +688,7 @@ public enum SQLText {
                 j += 1
             }
         }
-        return float4Value(Double(common) / Double(x.count + y.count - common))
+        return common
     }
 }
 

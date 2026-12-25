@@ -27,10 +27,10 @@ public enum NetWorthPeriod: String, CaseIterable, Sendable {
     {
         guard let days, let last = snapshots.last,
             let anchor = last.date.date(in: calendar),
-            let cutoff = calendar.date(byAdding: .day, value: -days, to: anchor)
+            let cutoff = calendar.date(byAdding: .day, value: -days, to: anchor),
+            let first = CalendarDay(cutoff, in: calendar)
         else { return snapshots }
-        let key = StatisticsWindow.day(cutoff, calendar: calendar)
-        return snapshots.filter { $0.date.description >= key }
+        return snapshots.filter { $0.date >= first }
     }
 }
 
@@ -58,7 +58,8 @@ public enum NetWorthColumn: String, CaseIterable, Sendable {
 
     /// The liabilities column and series show only when some snapshot carries a debt.
     public static func hasLiabilities(_ snapshots: [OpenAPI.NetWorthSnapshot]) -> Bool {
-        snapshots.contains { abs($0.liabilities) > Decimal.literal("0.005") }
+        let threshold = Decimal.literal("0.005")
+        return snapshots.contains { abs($0.liabilities) > threshold }
     }
 
     /// The table columns, in the web app's order.

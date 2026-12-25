@@ -4,7 +4,21 @@ import Observation
 @MainActor
 @Observable
 public final class SavedChartsModel {
-    public var printLocalState = NativeStatisticsPrintLocalState()
+    /// The highlighted points of the saved charts, by chart id, each observed on its own.
+    public let points = ChartPoints()
+    /// What a print repeats of the page's view state.
+    public var printLocalState: NativeStatisticsPrintLocalState {
+        get {
+            var state = NativeStatisticsPrintLocalState()
+            state.selection = points.selections
+            state.rangeStart = points.rangeStarts
+            return state
+        }
+        set {
+            points.selections = newValue.selection
+            points.rangeStarts = newValue.rangeStart
+        }
+    }
     public private(set) var charts: [OpenAPI.SavedChart] = []
     public private(set) var datasets: [SavedChartID: CustomChartDataset] = [:]
     public private(set) var errors: [SavedChartID: String] = [:]

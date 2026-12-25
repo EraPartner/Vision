@@ -62,14 +62,25 @@ struct TransactionWhere: Sendable {
         values.prefix(maxListSize).map(TextWhitespace.trim).filter { !$0.isEmpty }
     }
 
-    var clause: Clause {
+    var clause: Clause { clause(active: "t.is_active = 1") }
+
+    /// The same condition for a statement that reads columns of most transactions (`LedgerScan`).
+    var ledgerClause: Clause { clause(active: LedgerScan.active) }
+
+    /// Whether a filter needs the amount of every transaction.
+    var filtersAmounts: Bool {
+        transactionType == "income" || transactionType == "expense" || amountMin?.isFinite == true
+            || amountMax?.isFinite == true
+    }
+
+    private func clause(active activeSQL: String) -> Clause {
         var clauses = ["1=1"]
         var arguments: [SQLValue] = []
         func add(_ sql: String, _ values: [SQLValue] = []) {
             clauses.append(sql)
             arguments += values
         }
-        if active { add("t.is_active = 1") }
+        if active { add(activeSQL) }
         if let transactionId { add("t.id = ?", [transactionId.sqlValue]) }
         if let transactionIds {
             let ids = WireValue.array(transactionIds.map { .int($0.rawValue) }).jsonText
@@ -139,25 +150,21 @@ struct TransactionWhere: Sendable {
             let term = SQLValue.text(SQLText.contains(searchText))
             let matchingCategories =
                 "SELECT sc.id FROM categories sc WHERE ilike(sc.path_name, ?) OR ilike(sc.general, ?) OR ilike(sc.detail, ?)"
-            var branches = [
-                "SELECT st.id FROM transactions st WHERE ilike(st.memo, ?) OR ilike(st.comment, ?)",
-                "SELECT st.id FROM transactions st WHERE st.account_id IN (SELECT sa.id FROM accounts sa WHERE ilike(sa.name, ?))",
-                "SELECT st.id FROM transactions st WHERE ilike(st.currency, ?)",
-            ]
-            var terms = 4
+            // The row's own columns are asked in one pass over the ledger.
+            var own = ["st.memo", "st.comment", "st.currency"]
             func only(_ text: String, _ allowed: Set<UInt8>) -> Bool {
                 !text.isEmpty && text.utf8.allSatisfy { allowed.contains($0) }
             }
             let digits = Set(UInt8(ascii: "0")...UInt8(ascii: "9"))
             if only(searchText, digits.union([UInt8(ascii: "."), UInt8(ascii: "-")])) {
-                branches.append("SELECT st.id FROM transactions st WHERE ilike(CAST(st.amount AS TEXT), ?)")
-                terms += 1
+                own.append("CAST(st.amount AS TEXT)")
             }
             if only(searchText, digits.union([UInt8(ascii: "-")])) {
-                branches.append("SELECT st.id FROM transactions st WHERE ilike(CAST(st.date AS TEXT), ?)")
-                terms += 1
+                own.append("CAST(st.date AS TEXT)")
             }
-            branches += [
+            let branches = [
+                "SELECT st.id FROM transactions st WHERE \(own.map { "ilike(\($0), ?)" }.joined(separator: " OR "))",
+                "SELECT st.id FROM transactions st WHERE st.account_id IN (SELECT sa.id FROM accounts sa WHERE ilike(sa.name, ?))",
                 """
                 SELECT st.id FROM transactions st WHERE st.recipient_id IN (
                         SELECT sr.id FROM recipients sr WHERE ilike(sr.name, ?)
@@ -183,7 +190,7 @@ struct TransactionWhere: Sendable {
                         WHERE tg.is_active = 1 AND ilike(tg.slug, ?)
                 """,
             ]
-            terms += 2 + 3 + 6 + 1
+            let terms = own.count + 1 + 2 + 3 + 6 + 1
             add("t.id IN (\(branches.joined(separator: " UNION ")))", Array(repeating: term, count: terms))
         }
         if let tagSlugs, !tagSlugs.isEmpty {

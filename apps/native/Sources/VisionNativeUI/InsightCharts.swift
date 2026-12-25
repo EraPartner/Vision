@@ -6,7 +6,7 @@ import VisionNativeCore
 /// currency format with the app's decimal places (`formatCurrency`).
 /// `compact` is `formatAxisCompact`, `lengthAware` is `formatCompact` (full while short), `full`
 /// the plain currency format.
-enum InsightYAxisFormat { case compact, lengthAware, full }
+nonisolated enum InsightYAxisFormat { case compact, lengthAware, full }
 
 /// How a timeline chart writes its x-axis ticks: `CHART_DATE_PATTERNS.monthTick` ("Nov 24"),
 /// `formatMonthYearWithAppSettings` ("05/2026"), the day number of a month ("2", "4", ...) or
@@ -83,6 +83,37 @@ struct InsightTimelineChart: View {
     private var keyIndex: [String: Int] { plot.layout.index }
     private var barSeries: [InsightChartSeries] { bars ? series.filter { !$0.dashed } : [] }
 
+    /// An x-axis label at the position of its key.
+    private nonisolated struct Tick: Equatable, Sendable {
+        let position: Int
+        let label: String
+    }
+
+    /// Everything the marks and axes show, for `SteadyChart`.
+    private nonisolated struct PlotKey: Equatable, Sendable {
+        let series: [InsightChartSeries]
+        let currency: CurrencyCode
+        let title: String
+        let bars: Bool
+        let areas: Bool
+        let stackedBars: Bool
+        let stackedAreas: Bool
+        let areaSeries: Set<String>?
+        let customColors: [String: Color]
+        let yAxis: InsightYAxisFormat
+        let zeroLine: Bool
+        let sparkline: Bool
+        let ticks: [Tick]
+        let look: ChartLook
+    }
+
+    private var plotKey: PlotKey {
+        PlotKey(
+            series: series, currency: currency, title: title, bars: bars, areas: areas, stackedBars: stackedBars,
+            stackedAreas: stackedAreas, areaSeries: areaSeries, customColors: customColors, yAxis: yAxis,
+            zeroLine: zeroLine, sparkline: sparkline, ticks: xTicks, look: ChartLook(theme, settings))
+    }
+
     /// One bar: drawn as a rectangle so grouped and stacked bars keep a band layout on the
     /// quantitative axis (0.8 of each index step, like the categorical band they replace).
     private struct BarRect: Identifiable {
@@ -135,7 +166,7 @@ struct InsightTimelineChart: View {
         bars ? -0.5...(Double(max(keys.count, 1)) - 0.5) : 0...Double(max(keys.count - 1, 1))
     }
 
-    private var hasNegativeValue: Bool { series.contains { $0.points.contains { $0.value < 0 } } }
+    private var hasNegativeValue: Bool { plot.values.contains { $0 < 0 } }
     /// Stacked areas stack only while no value is negative (the web's `stacked={!hasNegative}`).
     private var stacksAreas: Bool { areas && stackedAreas && !hasNegativeValue }
     private func drawsArea(_ line: InsightChartSeries) -> Bool {
@@ -149,7 +180,7 @@ struct InsightTimelineChart: View {
     /// lowest total to the highest, everything else is fitted to the data (not zero-based).
     private func yDomain(rects: [BarRect], stacks: Bool) -> ClosedRange<Double> {
         if sparkline {
-            let values = series.flatMap { $0.points.map { coordinate($0.value) } }
+            let values = plot.values
             let low = values.min() ?? 0
             let high = values.max() ?? 1
             let pad = high != low ? (high - low) * 0.1 : 1
@@ -167,7 +198,7 @@ struct InsightTimelineChart: View {
             let values = Array(totals.values)
             return ChartAxisTicks.niceDomain(min(0, values.min() ?? 0), max(values.max() ?? 1, 1e-9))
         }
-        var values = series.flatMap { $0.points.map { coordinate($0.value) } }
+        var values = plot.values
         if zeroLine { values.append(0) }
         return ChartAxisTicks.fittedDomain(values)
     }
@@ -194,7 +225,7 @@ struct InsightTimelineChart: View {
 
     /// Where the x axis draws its labels: day numbers every other day for a month's forecast,
     /// otherwise evenly spread (every month of a short bar chart, six to eight on a long line).
-    private var xTickPositions: [Double] {
+    private var xTickPositions: [Int] {
         // Thinned only when the labels would collide: about 64 pt per "Mar 25" label and 32 pt
         // per day number, never fewer than three ticks. Wide cards keep the web counts.
         func fitting(_ labelWidth: CGFloat) -> Int {
@@ -205,97 +236,27 @@ struct InsightTimelineChart: View {
             if days.count == keys.count,
                 let positions = ChartAxisTicks.dayOfMonthPositions(days, count: min(10, fitting(32)))
             {
-                return positions.map(Double.init)
+                return positions
             }
         }
-        return ChartAxisTicks.evenlySpaced(Array(keys.indices), count: min(bars ? 12 : 8, fitting(64))).map(Double.init)
+        return ChartAxisTicks.evenlySpaced(Array(keys.indices), count: min(bars ? 12 : 8, fitting(64)))
+    }
+
+    private var xTicks: [Tick] {
+        guard !sparkline else { return [] }
+        let keys = self.keys
+        return xTickPositions.map { Tick(position: $0, label: tickLabel(keys[$0])) }
     }
 
     var body: some View {
         let index = keyIndex
-        // Once per pass: each of these scans every point, and the marks below ask per point.
-        let rects = barRects
-        let stacks = stacksAreas
-        let domain = yDomain(rects: rects, stacks: stacks)
         let placement = legendPlacement
+        let plotKey = self.plotKey
         VStack(alignment: .leading, spacing: 8) {
             if placement == .top { ChartLegendRow(items: legendItems) }
-            Chart {
-                ForEach(rects) { bar in
-                    RectangleMark(
-                        xStart: .value(title, bar.x0), xEnd: .value(title, bar.x1),
-                        yStart: .value(bar.label, bar.y0), yEnd: .value(bar.label, bar.y1)
-                    )
-                    .foregroundStyle(by: .value(title, bar.label))
-                    .cornerRadius(3)
-                }
-                ForEach(plot.drawn) { line in
-                    // Per line, not per point: the fill gradient and the line style are the same
-                    // for every point of a line.
-                    let area = drawsArea(line)
-                    let fill = area && !stacks ? areaStyle(line) : AnyShapeStyle(Color.clear)
-                    let strokeWidth: CGFloat = line.id == "actual" ? 2.5 : (area ? 2 : 1.5)
-                    let stroke = StrokeStyle(lineWidth: strokeWidth, dash: line.dashed ? [5, 4] : [])
-                    ForEach(line.points) { point in
-                        // Bars are drawn above as BarRects.
-                        if !(bars && !line.dashed), let x = index[point.key].map(Double.init) {
-                            if area && stacks {
-                                AreaMark(
-                                    x: .value(title, x), y: .value(line.label, coordinate(point.value)),
-                                    stacking: .standard
-                                )
-                                .foregroundStyle(by: .value(title, line.label))
-                                .opacity(ChartFill.stackedOpacity)
-                                .interpolationMethod(.monotone)
-                            } else {
-                                if area {
-                                    AreaMark(
-                                        x: .value(title, x), yStart: .value(line.label, domain.lowerBound),
-                                        yEnd: .value(line.label, coordinate(point.value)),
-                                        series: .value(title, line.id)
-                                    )
-                                    .foregroundStyle(fill)
-                                    .interpolationMethod(.monotone)
-                                    .accessibilityHidden(true)
-                                }
-                                LineMark(
-                                    x: .value(title, x), y: .value(line.label, coordinate(point.value)),
-                                    series: .value(title, line.id)
-                                )
-                                .foregroundStyle(by: .value(title, line.label))
-                                .lineStyle(stroke)
-                                .interpolationMethod(.monotone)
-                            }
-                        }
-                    }
-                }
-                if zeroLine {
-                    RuleMark(y: .value(title, 0.0))
-                        .foregroundStyle(theme.secondaryLabel)
-                        .lineStyle(StrokeStyle(lineWidth: 1, dash: [4, 4]))
-                        .accessibilityHidden(true)
-                }
-            }
-            .chartForegroundStyleScale(
-                domain: series.map(\.label), range: series.indices.map { seriesColor(at: $0) }
-            )
-            .chartLegend(.hidden)
-            .chartXScale(domain: xDomain)
-            .chartXAxis {
-                if !sparkline {
-                    AxisMarks(values: xTickPositions) { value in
-                        AxisTick()
-                        AxisValueLabel {
-                            if let position = value.as(Double.self), let key = keyAt(position) {
-                                Text(tickLabel(key)).font(ChartTickText.font).foregroundStyle(theme.secondaryLabel)
-                            }
-                        }
-                    }
-                }
-            }
-            .visionChartYAxis(domain: domain, hidden: sparkline, label: yLabel)
+            SteadyChart(key: plotKey) { marks(ticks: plotKey.ticks) }
+            .equatable()
             .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { chartWidth = $0 }
-            .chartEntrance(sparkline ? nil : bars || stackedBars ? .grow : .sweep)
             .chartOverlay { proxy in
                 GeometryReader { geometry in
                     let scrubSeries = plot.scrubSeries(primary: primary)
@@ -346,10 +307,11 @@ struct InsightTimelineChart: View {
                         let frame = proxy.plotFrame.map({ geometry[$0] }),
                         let x = proxy.position(forX: Double(position))
                     {
+                        let stacks = stacksAreas
                         ChartHoverRings(
                             rings: series.indices.compactMap { line -> ChartHoverRing? in
                                 let item = series[line]
-                                guard !(bars && !item.dashed), !(drawsArea(item) && stacksAreas),
+                                guard !(bars && !item.dashed), !(drawsArea(item) && stacks),
                                     let value = item.points.first(where: { $0.key == selection })?.value,
                                     let y = proxy.position(forY: coordinate(value))
                                 else { return nil }
@@ -362,7 +324,7 @@ struct InsightTimelineChart: View {
                     if !sparkline, scrub.range == nil, let selection, let position = index[selection],
                         let frame = proxy.plotFrame.map({ geometry[$0] }),
                         let x = proxy.position(forX: Double(position)),
-                        let y = proxy.position(forY: tooltipAnchorValue(selection, rects: rects))
+                        let y = proxy.position(forY: tooltipAnchorValue(selection))
                     {
                         ChartHoverTooltip(
                             title: periodLabel(selection), items: tooltipItems(selection),
@@ -401,6 +363,94 @@ struct InsightTimelineChart: View {
         }
     }
 
+    /// The marks and axes. They read nothing the pointer changes: `plotKey` decides when they are
+    /// built again.
+    private func marks(ticks: [Tick]) -> some View {
+        let plot = self.plot
+        let index = plot.layout.index
+        // Once per pass: each of these scans every point, and the marks below ask per point.
+        let rects = barRects
+        let stacks = stacksAreas
+        let domain = yDomain(rects: rects, stacks: stacks)
+        return Chart {
+            ForEach(rects) { bar in
+                RectangleMark(
+                    xStart: .value(title, bar.x0), xEnd: .value(title, bar.x1),
+                    yStart: .value(bar.label, bar.y0), yEnd: .value(bar.label, bar.y1)
+                )
+                .foregroundStyle(by: .value(title, bar.label))
+                .cornerRadius(3)
+            }
+            ForEach(plot.drawn) { line in
+                // Per line, not per point: the fill gradient and the line style are the same
+                // for every point of a line.
+                let area = drawsArea(line)
+                let fill = area && !stacks ? areaStyle(line) : AnyShapeStyle(Color.clear)
+                let strokeWidth: CGFloat = line.id == "actual" ? 2.5 : (area ? 2 : 1.5)
+                let stroke = StrokeStyle(lineWidth: strokeWidth, dash: line.dashed ? [5, 4] : [])
+                ForEach(line.points) { point in
+                    // Bars are drawn above as BarRects.
+                    if !(bars && !line.dashed), let x = index[point.key].map(Double.init) {
+                        if area && stacks {
+                            AreaMark(
+                                x: .value(title, x), y: .value(line.label, coordinate(point.value)),
+                                stacking: .standard
+                            )
+                            .foregroundStyle(by: .value(title, line.label))
+                            .opacity(ChartFill.stackedOpacity)
+                            .interpolationMethod(.monotone)
+                        } else {
+                            if area {
+                                AreaMark(
+                                    x: .value(title, x), yStart: .value(line.label, domain.lowerBound),
+                                    yEnd: .value(line.label, coordinate(point.value)),
+                                    series: .value(title, line.id)
+                                )
+                                .foregroundStyle(fill)
+                                .interpolationMethod(.monotone)
+                                .accessibilityHidden(true)
+                            }
+                            LineMark(
+                                x: .value(title, x), y: .value(line.label, coordinate(point.value)),
+                                series: .value(title, line.id)
+                            )
+                            .foregroundStyle(by: .value(title, line.label))
+                            .lineStyle(stroke)
+                            .interpolationMethod(.monotone)
+                        }
+                    }
+                }
+            }
+            if zeroLine {
+                RuleMark(y: .value(title, 0.0))
+                    .foregroundStyle(theme.secondaryLabel)
+                    .lineStyle(StrokeStyle(lineWidth: 1, dash: [4, 4]))
+                    .accessibilityHidden(true)
+            }
+        }
+        .chartForegroundStyleScale(
+            domain: series.map(\.label), range: series.indices.map { seriesColor(at: $0) }
+        )
+        .chartLegend(.hidden)
+        .chartXScale(domain: xDomain)
+        .chartXAxis {
+            if !sparkline {
+                AxisMarks(values: ticks.map { Double($0.position) }) { value in
+                    AxisTick()
+                    AxisValueLabel {
+                        if let tick = value.as(Double.self).map({ Int($0.rounded()) }),
+                            let label = ticks.first(where: { $0.position == tick })?.label
+                        {
+                            Text(label).font(ChartTickText.font).foregroundStyle(theme.secondaryLabel)
+                        }
+                    }
+                }
+            }
+        }
+        .visionChartYAxis(domain: domain, hidden: sparkline, label: yLabel)
+        .chartEntrance(sparkline ? nil : bars || stackedBars ? .grow : .sweep)
+    }
+
     /// The tooltip's rows: every series with a value at `key`, in series order, with its swatch.
     private func tooltipItems(_ key: String) -> [ChartTooltipItem] {
         series.indices.compactMap { position in
@@ -415,18 +465,13 @@ struct InsightTimelineChart: View {
 
     /// Where the tooltip points: the top of the tallest bar of the category (the baseline when
     /// every bar is negative), or the highest line value there.
-    private func tooltipAnchorValue(_ key: String, rects: [BarRect]) -> Double {
-        let suffix = "|" + key
-        let tops = rects.filter { $0.id.hasSuffix(suffix) }.map { max($0.y0, $0.y1) }
-        if let top = tops.max() { return max(top, 0) }
-        let values = series.compactMap { line in line.points.first { $0.key == key }.map { coordinate($0.value) } }
-        return values.max() ?? 0
-    }
-
-    /// The key under an x position of the quantitative axis.
-    private func keyAt(_ position: Double) -> String? {
-        let rounded = Int(position.rounded())
-        return keys.indices.contains(rounded) ? keys[rounded] : nil
+    private func tooltipAnchorValue(_ key: String) -> Double {
+        func values(_ lines: [InsightChartSeries]) -> [Double] {
+            lines.compactMap { line in line.points.first { $0.key == key }.map { coordinate($0.value) } }
+        }
+        let bars = values(barSeries)
+        guard bars.isEmpty else { return stackedBars ? bars.reduce(0) { $0 + max($1, 0) } : max(bars.max() ?? 0, 0) }
+        return values(series).max() ?? 0
     }
 
     /// An x-axis tick: `formatTick` when the caller has its own, otherwise the web's month tick

@@ -1349,39 +1349,41 @@ enum PortfolioImportUploadsArea {
         isBrokerage: Bool, accountId: Int?,  // lint:allow raw-id the sleeve account the batch stamps
         onProgress: ((PipelineProgress) -> Void)? = nil
     ) throws -> PipelineResult {
-        let batchId = try createBatch(
-            session, adapterName: built.adapterName, filename: file.originalName,
-            size: file.size, configJSON: built.configJSON,
-            defaultAssetClass: built.defaultAssetClass, defaultType: built.defaultType,
-            isBrokerage: isBrokerage, accountId: accountId)
-        do {
-            let prepared = try prepareImport(
-                session, batchId: batchId, file: file, built: built, onProgress: onProgress)
-            if prepared.requiresReview {
+        try session.flushingOnce {
+            let batchId = try createBatch(
+                session, adapterName: built.adapterName, filename: file.originalName,
+                size: file.size, configJSON: built.configJSON,
+                defaultAssetClass: built.defaultAssetClass, defaultType: built.defaultType,
+                isBrokerage: isBrokerage, accountId: accountId)
+            do {
+                let prepared = try prepareImport(
+                    session, batchId: batchId, file: file, built: built, onProgress: onProgress)
+                if prepared.requiresReview {
+                    return PipelineResult(
+                        batchId: batchId, total: prepared.rowsTotal, skipped: prepared.rowsSkipped,
+                        requiresReview: true, matchSourceCounts: prepared.matchSourceCounts,
+                        imported: nil, duplicates: nil, errors: nil)
+                }
+                let committed = try PortfolioImportCommitArea.commitPortfolioImport(
+                    session, batchId, nil, onProgress: onProgress)
+                let totalErrors = prepared.validateErrors + committed.errors
                 return PipelineResult(
                     batchId: batchId, total: prepared.rowsTotal, skipped: prepared.rowsSkipped,
-                    requiresReview: true, matchSourceCounts: prepared.matchSourceCounts,
-                    imported: nil, duplicates: nil, errors: nil)
+                    requiresReview: false, matchSourceCounts: prepared.matchSourceCounts,
+                    imported: committed.imported, duplicates: committed.duplicates,
+                    errors: totalErrors)
+            } catch {
+                // Bun's pipeline catch: the batch is marked failed with its cause, never left in
+                // `staging` (Astra audit-102 #41); a failed mark keeps the original error.
+                _ = try? session.row(
+                    """
+                    UPDATE portfolio_import_batches SET status = 'failed', completed_at = now(),
+                           error_summary = ? WHERE id = ? RETURNING id
+                    """,
+                    [.text(String(ImportUploadsArea.errorMessage(error).prefix(2000))),
+                     .integer(Int64(batchId))])
+                throw error
             }
-            let committed = try PortfolioImportCommitArea.commitPortfolioImport(
-                session, batchId, nil, onProgress: onProgress)
-            let totalErrors = prepared.validateErrors + committed.errors
-            return PipelineResult(
-                batchId: batchId, total: prepared.rowsTotal, skipped: prepared.rowsSkipped,
-                requiresReview: false, matchSourceCounts: prepared.matchSourceCounts,
-                imported: committed.imported, duplicates: committed.duplicates,
-                errors: totalErrors)
-        } catch {
-            // Bun's pipeline catch: the batch is marked failed with its cause, never left in
-            // `staging` (Astra audit-102 #41); a failed mark keeps the original error.
-            _ = try? session.row(
-                """
-                UPDATE portfolio_import_batches SET status = 'failed', completed_at = now(),
-                       error_summary = ? WHERE id = ? RETURNING id
-                """,
-                [.text(String(ImportUploadsArea.errorMessage(error).prefix(2000))),
-                 .integer(Int64(batchId))])
-            throw error
         }
     }
 

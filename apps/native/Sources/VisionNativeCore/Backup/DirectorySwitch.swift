@@ -39,7 +39,7 @@ public enum DirectorySwitch {
             json += "{\"path\":\(BackupBundle.jsonString(entry.path)),\"size\":\(entry.size),\"sha256\":\"\(entry.sha256)\"}"
         }
         json += "]"
-        let digest = SHA256.hash(data: Data(json.utf8)).map { String(format: "%02x", $0) }.joined()
+        let digest = FixedText.hex(SHA256.hash(data: Data(json.utf8)))
         return (entries.count, digest, entries)
     }
 
@@ -85,7 +85,7 @@ public enum DirectorySwitch {
             hasher.update(data: chunk)
             bytes += UInt64(chunk.count)
         }
-        return (bytes, hasher.finalize().map { String(format: "%02x", $0) }.joined())
+        return (bytes, FixedText.hex(hasher.finalize()))
     }
 
     /// `fs.promises.cp(source, destination, { recursive: true })` into a new directory.

@@ -83,7 +83,12 @@ public final class RecipientsModel {
     /// The column filters over the loaded rows (never sent to the server).
     public private(set) var columnFilters = ServerColumnFilters() { didSet { shownRowsCache = nil } }
     /// The row in inline edit.
-    public var editing: PayeeRowEdit?
+    public var editing: PayeeRowEdit? {
+        didSet { if editingId != editing?.id { editingId = editing?.id } }
+    }
+    /// The row being edited. The rows read this and not `editing`, which changes with every typed
+    /// character.
+    public private(set) var editingId: RecipientID?
 
     /// The Add payee dialog.
     public var add: PayeeAddDraft?

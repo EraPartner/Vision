@@ -19,6 +19,7 @@ enum TextWhitespace {
         guard let first = scalars.firstIndex(where: { !contains($0) }),
             let last = scalars.lastIndex(where: { !contains($0) })
         else { return "" }
+        if first == scalars.startIndex, scalars.index(after: last) == scalars.endIndex { return text }
         return String(scalars[first...last])
     }
 }

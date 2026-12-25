@@ -559,7 +559,7 @@ extension AggregationsArea {
             LEFT JOIN accounts acct ON acct.id = t.account_id
             LEFT JOIN recipients r ON t.recipient_id = r.id
             LEFT JOIN recipients pr ON r.primary_recipient_id = pr.id
-            WHERE t.is_active = 1
+            WHERE \(LedgerScan.active)
               \(filter)
             ORDER BY 1, 2, 3
             """, []

@@ -378,7 +378,7 @@ extension ExchangeRatesArea {
     /// `epochMsToUtcYmd`: 'YYYY-MM-DD' of the instant's UTC day.
     private static func utcYmd(ms: Double) -> String {
         let (year, month, day) = civilFromDays(Int(floor(ms / 86_400_000)))
-        return String(format: "%04d-%02d-%02d", year, month, day)
+        return FixedText.day(year, month, day)
     }
 
     /// A day count since 1970-01-01 from a civil date (Howard Hinnant's algorithm).
