@@ -33,14 +33,14 @@ import VisionNativeCore
         return "\(code ?? "") \(message)"
     }
 
-    @Test(.timeLimit(.minutes(1)), arguments: endless)
+    @Test(.timeLimit(hangGuard(minutes: 1)), arguments: endless)
     func anEndlessQueryStopsAtTheTimeLimit(_ sql: String) {
         let start = ContinuousClock.now
         #expect(Self.failure(sql, timeoutMs: 200) == "57014 canceling statement due to statement timeout")
         #expect(ContinuousClock.now - start < .seconds(5))
     }
 
-    @Test(.timeLimit(.minutes(1)), arguments: endless)
+    @Test(.timeLimit(hangGuard(minutes: 1)), arguments: endless)
     func anEndlessQueryStopsOnCancel(_ sql: String) {
         let looks = Mutex(0)
         let answer = Self.failure(sql, timeoutMs: 30_000) {
@@ -53,7 +53,7 @@ import VisionNativeCore
     }
 
     /// Cancel in the app stops the query, and the pages behind it load again.
-    @Test(.timeLimit(.minutes(1))) func cancelFreesTheDatabase() async throws {
+    @Test(.timeLimit(hangGuard(minutes: 1))) func cancelFreesTheDatabase() async throws {
         let database = try Seed.database([])
         let id = "endless-query-1"
         let body = try AstraReport3BackendTests.json(
