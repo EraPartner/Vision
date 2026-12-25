@@ -19,7 +19,7 @@ import VisionNativeCore
     @Test func aSearchForTextFollowsTheGeneralRules() throws {
         let db = try GoldenFixtures.connection()
         var random = SystemRandomNumberGenerator()
-        let characters = Array("aAbBzZ@[`{ 0\u{E9}\u{C9}\u{20AC}")
+        let characters = Array("aAbBkKzZ@[`{ 0\u{E9}\u{C9}\u{20AC}\u{212A}")
         func text(_ characters: [Character], upTo length: Int) -> String {
             String((0..<Int.random(in: 0...length, using: &random)).map { _ in characters[Int.random(in: 0..<characters.count)] })
         }
@@ -35,7 +35,7 @@ import VisionNativeCore
         }
         for (value, pattern, found) in [
             (SQLValue.text("Caf\u{E9} BAR"), SQLValue.text("%\u{E9} b%"), SQLValue.integer(1)),
-            (.text("Caf\u{E9}"), .text("%\u{C9}%"), .integer(0)), (.text("ab"), .text("%abc%"), .integer(0)),
+            (.text("Caf\u{E9}"), .text("%\u{C9}%"), .integer(1)), (.text("\u{212A}elvin"), .text("%kel%"), .integer(1)), (.text("ab"), .text("%abc%"), .integer(0)),
             (.text("aab"), .text("%ab%"), .integer(1)), (.text("ab"), .text("ab"), .integer(1)),
             (.text("ab"), .text("%"), .integer(1)), (.text(""), .text("%%"), .integer(1)),
             (.text("50%"), .text("%\\%%"), .integer(1)), (.text("50"), .text("%\\%%"), .integer(0)),
