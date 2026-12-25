@@ -41,9 +41,7 @@
         @Test func theOutlineOpensTheChapters() async throws {
             let document = try await Self.report(.en)
             let outline = try #require(document.outlineRoot)
-            let entries = (0..<outline.numberOfChildren).compactMap { outline.child(at: $0) }
-            // Core Graphics puts the title of the report above its chapters.
-            let chapters = entries.count == 1 ? (0..<entries[0].numberOfChildren).compactMap { entries[0].child(at: $0) } : entries
+            let chapters = (0..<outline.numberOfChildren).compactMap { outline.child(at: $0) }
             #expect(chapters.map(\.label).suffix(2) == ["Long chapter", "Short chapter"])
             let last = try #require(chapters.last?.destination?.page)
             #expect(document.index(for: last) == document.pageCount - 1)

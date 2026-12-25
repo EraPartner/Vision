@@ -59,9 +59,9 @@ public struct NativeSettingsWindow: View {
                     min: Layout.sidebarWidth, ideal: Layout.sidebarWidth, max: Layout.sidebarWidth * 1.5)
                 .toolbar(removing: .sidebarToggle)
         } detail: {
-            detail.navigationTitle(strings.t(selected.titleKey))
+            // Only here: the chosen row of the list turns its own text white.
+            detail.navigationTitle(strings.t(selected.titleKey)).foregroundStyle(theme.foreground)
         }
-        .foregroundStyle(theme.foreground)
         // Escape closed the dialog this window replaced.
         .onExitCommand(perform: onClose)
     }

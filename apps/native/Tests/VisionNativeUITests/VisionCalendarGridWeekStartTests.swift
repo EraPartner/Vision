@@ -68,7 +68,7 @@ struct VisionCalendarGridWeekStartTests {
         calendar.firstWeekday = 1
         let grid = VisionCalendarGrid(
             selected: PlannedDay(year: 2026, month: 3, day: 15), calendar: calendar,
-            firstWeekday: StartOfWeek.monday.firstWeekday, locale: Locale(identifier: "en_US"),
+            firstWeekday: StartOfWeek.monday.firstWeekday, locale: Locale(identifier: "en_US"), keyboard: FocusState<Bool>().projectedValue,
             previousLabel: "Previous", nextLabel: "Next", onSelect: { _ in })
         let first = try #require(grid.gridDays.first)
         #expect(calendar.component(.weekday, from: first) == 2)

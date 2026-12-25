@@ -1,6 +1,1 @@
-home /
 transactions /transactions
-planned /planned
-holdings /portfolio/stocks
-analysis /analysis
-statistics /statistics

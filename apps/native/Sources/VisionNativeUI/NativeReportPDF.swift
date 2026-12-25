@@ -49,8 +49,9 @@ public nonisolated enum NativeReportPDF {
             guard let title = page.title else { return nil }
             return [kCGPDFOutlineTitle: title, kCGPDFOutlineDestination: index + 1]
         }
+        // The root has no title: Core Graphics drops an outline whose root has one.
         // lint:allow explicit-any Core Graphics takes the outline as an untyped dictionary
-        let outline: [CFString: Any] = [kCGPDFOutlineTitle: title, kCGPDFOutlineChildren: chapters]
+        let outline: [CFString: Any] = [kCGPDFOutlineChildren: chapters]
         CGPDFContextSetOutline(context, outline as CFDictionary)
         context.closePDF()
         guard data.length > 0 else { throw Failure.notDrawn }
