@@ -9,6 +9,8 @@ nonisolated struct ResearchChartBuilderMark: Identifiable, Equatable {
     let axis: ResearchChartAxis
     let color: Color
     var dashed = false
+    /// What tells a line apart besides its colour, while macOS asks for it.
+    var pattern: ChartPattern?
     var width: CGFloat = 1.5
     var opacity: Double = 0.18
     /// The one security's price: it leads the range-compare readout and tints its band.
@@ -212,7 +214,9 @@ struct ResearchChartBuilderChart: View {
                         strings, kind: oscillator == nil ? .composed : .line, categoryCount: rows.count,
                         seriesLabels: marks.map(\.label))
                 }
+                .chartAudioGraph { audioGraph }
         }
+        .chartImageActions(title: shell.strings.t(.researchBuilderTitle))
     }
     private func time(_ row: AnalysisRow?) -> Double? {
         row?["time"]?.decimalValue.map { NSDecimalNumber(decimal: $0).doubleValue }
@@ -235,6 +239,20 @@ struct ResearchChartBuilderChart: View {
     private func spokenRow(_ row: AnalysisRow) -> String {
         ([tooltipTitle(row)].compactMap { $0 } + tooltipItems(row).map { "\($0.label) \($0.value)" })
             .joined(separator: ", ")
+    }
+    /// The canvas draws the marks, so this is the chart's only sound.
+    private var audioGraph: ChartAudioGraph {
+        ChartAudioGraph(
+            title: shell.strings.t(.researchBuilderTitle), categories: rows.map { tooltipTitle($0) ?? "" },
+            series: marks.map { mark in
+                ChartAudioGraph.Series(
+                    name: mark.label,
+                    points: rows.enumerated().compactMap { position, row in
+                        guard let number = row[mark.id]?.decimalValue else { return nil }
+                        let plotted = NSDecimalNumber(decimal: number).doubleValue
+                        return ChartAudioGraph.Point(position: position, value: plotted, text: value(plotted))
+                    })
+            })
     }
     private func tooltipTitle(_ row: AnalysisRow) -> String? {
         row["time"]?.decimalValue.map {
@@ -346,7 +364,7 @@ private struct ResearchChartBuilderMarkLayer: View, Equatable {
                     }
                     context.stroke(
                         path(segment), with: .color(mark.color),
-                        style: StrokeStyle(lineWidth: mark.width, dash: mark.dashed ? [4, 4] : []))
+                        style: StrokeStyle(lineWidth: mark.width, dash: mark.dashed ? [4, 4] : mark.pattern?.dash ?? []))
                 }
             }
         }.allowsHitTesting(false).accessibilityHidden(true)

@@ -134,7 +134,7 @@ public final class AccountsModel {
     @ObservationIgnored private var plannedInFlight: (id: AccountID, task: Task<Void, Never>)?
 
     public init(
-        service: any AccountsService, rates: ExchangeRatesModel? = nil, calendar: Calendar = PlannedDates.local,
+        service: any AccountsService, rates: ExchangeRatesModel? = nil, calendar: Calendar = PlannedDates.autoupdating,
         now: @escaping @Sendable () -> Date = { Date() },
         makeKey: @escaping @Sendable () -> String = { UUID().uuidString.lowercased() }
     ) {

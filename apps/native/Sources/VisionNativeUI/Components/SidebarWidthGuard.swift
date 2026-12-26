@@ -51,6 +51,8 @@ enum SidebarWidthGuard {
         /// make the probe fight it forever.
         private var corrections = 0
         private weak var observedSplitView: NSSplitView?
+        /// The sidebar's split view, when it is first laid out and when SwiftUI made another.
+        var didFindSplitView: ((NSSplitView) -> Void)?
         private weak var observedSidebar: NSView?
         /// A too-narrow width seen after the first layout, and when it was first seen. A sidebar
         /// that is being shown or hidden passes through every width below `minimum`; moving the
@@ -133,6 +135,7 @@ enum SidebarWidthGuard {
                         self, name: NSSplitView.didResizeSubviewsNotification, object: previous)
                 }
                 observedSplitView = splitView
+                didFindSplitView?(splitView)
                 NotificationCenter.default.addObserver(
                     self, selector: #selector(splitViewDidResize(_:)),
                     name: NSSplitView.didResizeSubviewsNotification, object: splitView)
@@ -221,12 +224,23 @@ enum SidebarWidthGuard {
     }
 }
 
-/// Hosts the shell. Owns the sidebar width keeper, which must outlive SwiftUI's rebuilds of
-/// the split view's subviews.
-public final class ShellHostingView: NSHostingView<ShellRootView> {
-    private lazy var sidebarWidthKeeper = SidebarWidthGuard.Keeper(root: self)
+/// Hosts a view with a `NavigationSplitView`. Owns the sidebar width keeper, which must outlive
+/// SwiftUI's rebuilds of the split view's subviews.
+// lint:allow public-sendable a view, main-actor bound and Sendable by that
+public class SidebarHostingView<Root: View>: NSHostingView<Root> {
+    private lazy var sidebarWidthKeeper = SidebarWidthGuard.Keeper(
+        root: self, minimum: sidebarWidths.minimum, ideal: sidebarWidths.ideal)
+    /// The sidebar column's narrowest and first width.
+    var sidebarWidths: (minimum: CGFloat, ideal: CGFloat) {
+        (SidebarWidthGuard.minimumWidth, SidebarWidthGuard.idealWidth)
+    }
+    /// The split view of the sidebar, for the toolbar that follows its divider.
+    public var onSplitView: ((NSSplitView) -> Void)? {
+        get { sidebarWidthKeeper.didFindSplitView }
+        set { sidebarWidthKeeper.didFindSplitView = newValue }
+    }
 
-    public required init(rootView: ShellRootView) {
+    public required init(rootView: Root) {
         super.init(rootView: rootView)
     }
 
@@ -242,5 +256,16 @@ public final class ShellHostingView: NSHostingView<ShellRootView> {
     public override func layout() {
         super.layout()
         sidebarWidthKeeper.scheduleCorrection()
+    }
+}
+
+/// Hosts the shell.
+public final class ShellHostingView: SidebarHostingView<ShellRootView> {}
+
+/// Hosts the Settings window, whose list of sections is narrower than the shell's sidebar.
+// lint:allow public-sendable a view, main-actor bound and Sendable by that
+public final class SettingsHostingView: SidebarHostingView<SettingsWindowRoot> {
+    override var sidebarWidths: (minimum: CGFloat, ideal: CGFloat) {
+        (NativeSettingsWindow.Layout.sidebarWidth, NativeSettingsWindow.Layout.sidebarWidth)
     }
 }

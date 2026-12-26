@@ -52,6 +52,18 @@ public struct NativeSettingsBehaviorView: View {
                     )
                     .labelsHidden().toggleStyle(.visionSwitchLabelless)
                 }
+                Divider()
+                NativeSettingsSelectRow(
+                    title: strings.t(.settingsRemindersTitle), description: strings.t(.settingsRemindersHint),
+                    value: Binding(
+                        get: { model.appString("paymentReminders", fallback: PaymentReminderChoice.dayBefore.rawValue) },
+                        set: { model.updateApp(["paymentReminders": .string($0)]) }),
+                    options: PaymentReminderChoice.allCases.map { .init(value: $0.rawValue, label: reminderLabel($0)) })
+                if model.appString("paymentReminders", fallback: PaymentReminderChoice.dayBefore.rawValue)
+                    != PaymentReminderChoice.off.rawValue
+                {
+                    NativeSettingsNotificationHint(shell: shell)
+                }
                 if model.supportsServices {
                     Divider()
                     NativeSettingsRow(
@@ -68,6 +80,7 @@ public struct NativeSettingsBehaviorView: View {
                     }
                 }
             }
+            NativeSettingsMacGroup(model: model, shell: shell)
             NativeSettingsGroup(
                 title: strings.t(.settingsBehaviorBrokerageCashCategories),
                 description: strings.t(.settingsBehaviorBrokerageCashCategoriesHint)
@@ -93,6 +106,15 @@ public struct NativeSettingsBehaviorView: View {
                         .buttonStyle(.visionOutline)
                 }
             }
+        }
+    }
+
+    private func reminderLabel(_ choice: PaymentReminderChoice) -> String {
+        switch choice {
+        case .off: return strings.t(.settingsRemindersOff)
+        case .dueDay: return strings.t(.settingsRemindersDueDay)
+        case .dayBefore: return strings.t(.settingsRemindersDayBefore)
+        case .weekBefore: return strings.t(.settingsRemindersWeekBefore)
         }
     }
 }

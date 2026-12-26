@@ -19,7 +19,7 @@ struct NativeNavigationShellTests {
             transactions: TransactionsFixture.idleModel(), accounts: AccountsFixture.idleModel(),
             categories: CategoriesFixture.idleModel(), recipients: RecipientsFixture.idleModel(),
             nativeSettings: NativeSettingsModel(client: APIClient(baseURL: { nil })),
-            reports: reports, nativeNavigation: NativeNavigationHistory(initial: DestinationURL.decode(initial)!),
+            reports: reports, initialLink: DestinationURL.decode(initial)!,
             loadSettings: loadSettings ?? { settings })
         if loaded { model.apply(settings: settings) }
         return model
@@ -37,6 +37,51 @@ struct NativeNavigationShellTests {
         model.goForward()
         #expect(model.destination == .accountDetail(AccountID(rawValue: 42), since: nil))
         await model.settingsSettled()
+    }
+
+    /// The menus of the Back and Forward buttons: sidebar pages by their name, an item's page by the
+    /// title it showed.
+    @Test func theHistoryMenusNameTheVisits() async {
+        let model = makeModel()
+        model.pageTitleDidChange("A heading of Transactions")
+        model.navigate(to: "/accounts/42")
+        model.pageTitleDidChange("Savings")
+        model.navigate(to: "/planned")
+        #expect(model.historyItems(.forward).isEmpty)
+        let back = model.historyItems(.back)
+        #expect(back.map(\.delta) == [-1, -2])
+        #expect(back.first?.title == "Savings")
+        let transactions = NavigationRegistry.matchItem(path: "/transactions")
+        #expect(back.last?.title == transactions?.titleKey && back.last?.symbol == transactions?.symbol)
+        model.goToVisit(-2)
+        #expect(model.link.path == "/transactions")
+        #expect(model.historyItems(.forward).map(\.title).first == "Savings")
+        await model.settingsSettled()
+    }
+
+    /// A Focus filter hides the balances for as long as its Focus is on; the user's own choice wins.
+    @Test func aFocusHidesTheBalancesUntilItEnds() {
+        BalancePrivacy.$override.withValue(false) {
+            let model = makeModel(loaded: false)
+            // Before the settings are there the Focus waits for them.
+            model.setFocusHidesBalances(true)
+            var settings = NativeAppSettings(adminMode: true)
+            model.apply(settings: settings)
+            #expect(model.settings.hideBalances)
+            model.setFocusHidesBalances(false)
+            #expect(!model.settings.hideBalances)
+
+            model.setFocusHidesBalances(true)
+            model.setBalancesHidden(false)
+            #expect(!model.settings.hideBalances && !model.isFocusHidingBalances)
+
+            // A saved "hidden" outlives the Focus.
+            settings.hideBalances = true
+            model.apply(settings: settings)
+            model.setFocusHidesBalances(true)
+            model.setFocusHidesBalances(false)
+            #expect(model.settings.hideBalances)
+        }
     }
 
     /// The detail column's stack: a drill-down sits on its section root, and the stack's own back
@@ -103,29 +148,67 @@ struct NativeNavigationShellTests {
         await model.settingsSettled()
     }
 
-    @Test func queryAndSettingsTransitionsKeepDraftAndSourceHistorySemantics() async {
+    @Test func settingsOpenBesideThePageWithoutTouchingItsHistoryOrDraft() async {
         let initial = "/transactions?q=a+b&flag&account_id=2"
         let model = makeModel(initial: initial)
         var discards = 0
         model.setLeaveGuard(.init(id: "/transactions", hasUnsavedChanges: { true }, discard: { discards += 1 }))
+        var shown: [Bool] = []
+        model.onSettingsPresentation = { shown.append($0) }
         model.openSettings()
-        #expect(model.isPresentingNativeSettings && model.nativeNavigation.count == 2)
+        #expect(model.isPresentingNativeSettings && model.settingsSection == "general")
+        #expect(!model.isPresentingNativeOverlay && !model.isTemporarilyCovered("/transactions"))
         model.selectSettingsSection("backup")
-        #expect(model.settingsSection == "backup" && model.nativeNavigation.count == 2)
+        #expect(model.settingsSection == "backup")
+        // ⌘, again: the window comes forward on its first section.
+        model.openSettings()
+        #expect(model.settingsSection == "general")
         model.closeSettings()
-        #expect(model.link == DestinationURL.decode(initial) && model.nativeNavigation.index == 0)
+        model.closeSettings()
+        #expect(model.settingsSection == nil && shown == [true, true, false])
+        #expect(model.link == DestinationURL.decode(initial) && model.nativeNavigation.count == 1)
         model.replaceQuery("search", with: "x y~*")
         #expect(model.link == "/transactions?q=a+b&flag=&account_id=2&search=x+y%7E*")
         #expect(model.leaveConfirmation == nil && discards == 0)
         await model.settingsSettled()
     }
 
-    @Test func settingsDirectLinkCloseReplacesWithoutBackAndKeepsExport() async {
+    @Test func aLinkToASectionOpensTheSettingsAndIsNotAVisit() async {
         let model = makeModel(initial: "/transactions?settings=about&export=pdf&account_id=7")
+        #expect(model.settingsSection == "about")
+        #expect(model.link == "/transactions?export=pdf&account_id=7")
         model.closeSettings()
         #expect(model.nativeNavigation.count == 1 && !model.canGoBack)
-        #expect(model.link == "/transactions?export=pdf&account_id=7")
+        // The page on screen stays the same visit; another page is a new one.
+        model.navigate(to: "/transactions?settings=ai&export=pdf&account_id=7")
+        #expect(model.settingsSection == "ai" && model.nativeNavigation.count == 1)
+        model.navigate(to: "/planned?settings=bogus")
+        #expect(model.settingsSection == "ai" && model.link == "/planned" && model.nativeNavigation.count == 2)
+        model.goBack()
+        #expect(model.settingsSection == "ai" && model.link.path == "/transactions")
         await model.settingsSettled()
+    }
+
+    @Test func theSettingsWindowInFrontTakesTheMenuBarFromThePage() async {
+        let model = makeModel(initial: "/transactions")
+        let page = UUID()
+        let search = UUID()
+        var found: [String] = []
+        model.commands.addFindTarget(page, level: 0) { found.append("page") }
+        model.settingsCommands.addFindTarget(search, level: 0) { found.append("settings") }
+        model.openSettings()
+        #expect(!context(of: model).isCovered)
+        model.frontmostCommands.find(level: 0)
+        model.isSettingsFrontmost = true
+        let covered = context(of: model)
+        #expect(covered.isCovered && covered.canFind)
+        model.frontmostCommands.find(level: 0)
+        #expect(found == ["page", "settings"])
+        await model.settingsSettled()
+    }
+
+    private func context(of model: NativeShellModel) -> MenuContext {
+        model.menuContext(acceptsInput: true, openDialogs: 0, isEditingText: false, canPrint: false)
     }
 
     @Test func hydrationAndLegacyRedirectsResolveWithoutAnyOtherNavigation() async {
@@ -169,7 +252,7 @@ struct NativeNavigationShellTests {
         #expect(model.settingsSection == "backup" && model.link.value("export") == "pdf")
         model.apply(settings: NativeAppSettings(adminMode: true))
         #expect(report.isPresented && report.type == .tax)
-        #expect(model.nativeOverlayKind == .settings)
+        #expect(model.nativeOverlayKind == .report)
         #expect(await settings.calls == 0)
         await model.settingsSettled()
     }

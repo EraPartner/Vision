@@ -268,6 +268,21 @@ struct StatisticsCategoryDonut: View {
             .onChange(of: focused) { _, value in if !value { selected = nil } }
             .onChange(of: selected) { _, value in onSelectionChange(value) }
             .accessibilityValue(ChartAccessibility.proportion(strings, kind: .donut, names: rows.map(\.name)))
+            .chartAudioGraph {
+                ChartAudioGraph(
+                    title: strings.t(.categoriesTitle), categories: rows.map { CategoryPathText.display($0.name) },
+                    series: [
+                        ChartAudioGraph.Series(
+                            name: strings.t(.categoriesTitle),
+                            points: rows.enumerated().map {
+                                ChartAudioGraph.Point(
+                                    position: $0, value: NSDecimalNumber(decimal: $1.total).doubleValue,
+                                    text: MoneyText.text(
+                                        $1.total, currency: currency, settings: settings, signed: false))
+                            })
+                    ],
+                    isContinuous: false)
+            }
             .onChange(of: angle) { _, value in
                 guard let value else { return }
                 var total = 0.0
@@ -298,6 +313,7 @@ struct StatisticsCategoryDonut: View {
                 }
             }.font(.visionFootnote)
         }
+        .chartImageActions(title: strings.t(.categoriesTitle))
     }
     /// The slice under `point`, inside the ring only.
     private func row(at point: CGPoint, proxy: ChartProxy, geometry: GeometryProxy) -> StatisticsCategory? {

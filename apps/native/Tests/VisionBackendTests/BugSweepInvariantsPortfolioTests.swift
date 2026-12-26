@@ -227,7 +227,7 @@ import VisionNativeCore
         let snapshot = try #require(decimal(overview["totalValue"]))
         #expect(isClose(snapshot, summary.totals.totalPortfolioValue), "\(label) report \(snapshot)")
         let latest = data["totalsFromHoldings"].isTruthy ? nil : data["snapshots"].items.last
-        let classes = ReportMarkup.assetClassBuckets(latest: latest, breakdown: data["breakdown"].items)
+        let classes = ReportBlocks.assetClassBuckets(latest: latest, breakdown: data["breakdown"].items)
         #expect(isClose(Decimal(ReportFormat.decimalSum(classes.map(\.value))), snapshot), "\(label) allocation")
     }
 

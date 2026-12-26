@@ -270,7 +270,7 @@ import VisionNativeCore
     }
 
     static func text(_ kind: ReportKind, _ sections: [String], _ data: WireValue) throws -> String {
-        ReportDocument.body(kind, sections: sections, data: data, context: try context())
+        ReportWords.text(ReportDocument.chapters(kind, sections: sections, data: data, context: try context()))
     }
 
     static let portfolioSections = ["portfolioExecutiveSummary", "portfolioAllocation", "topHoldings", "assetClassDetail"]
@@ -334,10 +334,10 @@ import VisionNativeCore
                 ("invested", .string("280000")), ("value", .string("382000")), ("stocks_etfs_value", .string("12000")),
                 ("stocks_etfs_invested", .string("10000")), ("cash_value", .string("370000")),
             ]))
-        let buckets = ReportMarkup.assetClassBuckets(latest: latest, breakdown: [])
+        let buckets = ReportBlocks.assetClassBuckets(latest: latest, breakdown: [])
         #expect(buckets.map(\.value) == [12_000, 370_000])
         #expect(buckets.map(\.invested) == [10_000, 270_000])
-        #expect(!buckets.contains { $0.label.contains("Cash") })
+        #expect(!buckets.contains { ReportWords.writer.text($0.label).contains("Cash") })
     }
 
     // MARK: - Financial report (A12-6, A12-7, A12-15)
@@ -355,7 +355,7 @@ import VisionNativeCore
         }
         var context = try context(today)
         context.period = ReportPeriod(period)
-        return ReportDocument.body(.financial, sections: [section], data: data, context: context)
+        return ReportWords.text(ReportDocument.chapters(.financial, sections: [section], data: data, context: context))
     }
 
     /// Salary is no spending category, and a refund does not hide what a category spent: the
@@ -406,9 +406,9 @@ import VisionNativeCore
         #expect(summary.contains("Showing the last 24 of 30 months."))
         #expect(!(try await Self.financial(database, "executiveSummary")).contains("Showing the last"))
         let whole = try await Self.financial(database, "topRecipients", period: custom(from: "2026-05-01"))
-        #expect(whole.contains("Month-over-Month"))
+        #expect(whole.contains("Month-over-month"))
         let partial = try await Self.financial(database, "topRecipients", period: custom(from: "2026-05-08"))
-        #expect(!partial.contains("Month-over-Month"))
+        #expect(!partial.contains("Month-over-month"))
     }
 
     /// A report currency the history is never kept in names the ones it is kept in, instead of

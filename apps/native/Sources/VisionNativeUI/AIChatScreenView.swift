@@ -5,13 +5,12 @@ struct AIChatScreenView: View {
     let screens: AIChatScreens
     let shell: NativeShellModel
     @Environment(\.scenePhase) private var scenePhase
-    @State private var connectivity = PortfolioConnectivity()
     @State private var visible = false
     private let path = AIChatScreens.path
 
     private var visitKey: String {
-        DestinationURL.encode(shell.destination) + "|" + String(shell.settingsRevision) + "|" + String(screens.isOnline)
-            + "|" + shell.strings.language.rawValue
+        DestinationURL.encode(shell.destination) + "|" + String(shell.settingsRevision) + "|"
+            + shell.strings.language.rawValue
     }
     private var currentSettings: NativeAppSettings {
         var settings = shell.settings
@@ -53,21 +52,9 @@ struct AIChatScreenView: View {
             .onAppear {
                 visible = true
                 shell.setLeaveGuard(screens.leaveGuard)
-                connectivity.start { online in
-                    guard visible else { return }
-                    let reconnecting = !screens.isOnline && online
-                    screens.isOnline = online
-                    if reconnecting {
-                        Task {
-                            guard visible, isShown else { return }
-                            await screens.refresh(shell.destination)
-                        }
-                    }
-                }
             }
             .onDisappear {
                 visible = false
-                connectivity.stop()
                 shell.removeLeaveGuard(id: path)
                 if !shell.isTemporarilyCovered(path) { screens.didDisappear() }
             }

@@ -1,19 +1,37 @@
 import Foundation
 import UserNotifications
+import VisionNativeCore
 import os
 
-/// Electron's `notify(body)`: a system notification titled with the app name. Permission is
-/// asked once, on the first notice; when it is denied or unavailable (an unsigned build)
-/// `post` answers `false` and the caller decides on a fallback.
+/// Vision's notifications: the result of a backup at quit, work that ended while another app was in
+/// front (`FinishedWork`), and the payment reminders macOS shows by itself (`PaymentReminders`).
+/// Permission is asked once, when there is a backup result or a reminder to show.
 @MainActor
-final class SystemNotifier {
+final class SystemNotifier: NSObject {
     private let appName: String
     private let logger: Logger
     private var authorization: Task<Bool, Never>?
+    private var reminderWork: Task<Void, Never>?
+    /// A reminder was clicked.
+    var showPlannedPayments: (@MainActor () -> Void)?
+    /// Opens the page of a notification about finished work.
+    var open: (@MainActor (String) -> Void)?
+
+    private nonisolated static let paymentCategory = "payment"
+    private nonisolated static let snoozeAction = "snooze"
+    private nonisolated static let laterBodyKey = "laterBody"
+    private nonisolated static let linkKey = "link"
+    private nonisolated static let snoozedPrefix = PaymentReminders.idPrefix + "snoozed."
 
     init(appName: String, logger: Logger) {
         self.appName = appName
         self.logger = logger
+        super.init()
+    }
+
+    /// Before the app finishes launching, so a click that starts Vision is not lost.
+    func start() {
+        UNUserNotificationCenter.current().delegate = self
     }
 
     /// `askIfNeeded: false` posts only when permission was already granted, so a quit never
@@ -41,7 +59,104 @@ final class SystemNotifier {
         }
     }
 
-    private nonisolated static func authorizationStatus() async -> UNAuthorizationStatus {
+    // MARK: - Finished work
+
+    /// Says that work is done, when notifications are allowed already: an answer is no reason to ask.
+    func announce(_ work: FinishedWork, text: String) {
+        let content = UNMutableNotificationContent()
+        content.title = appName
+        content.body = text
+        content.sound = .default
+        content.userInfo = [Self.linkKey: DestinationURL.encode(work.destination)]
+        let request = UNNotificationRequest(identifier: work.id, content: content, trigger: nil)
+        Task { [logger] in
+            guard await Self.authorizationStatus() == .authorized else { return }
+            do { try await UNUserNotificationCenter.current().add(request) } catch {
+                logger.warning("[notify] not delivered: \(error.localizedDescription, privacy: .public)")
+            }
+        }
+    }
+
+    func clearFinishedWork() {
+        UNUserNotificationCenter.current().removeDeliveredNotifications(withIdentifiers: FinishedWork.ids)
+    }
+
+    // MARK: - Payment reminders
+
+    /// Replaces the waiting reminders with these. Without any, nothing asks for permission.
+    ///
+    /// - Parameter keepsSnoozed: a reminder put off until tomorrow stays; `false` drops it too.
+    func schedule(_ reminders: [PaymentReminder], strings: ShellStrings, keepsSnoozed: Bool) {
+        let previous = reminderWork
+        let show = strings.t(.remindersShow)
+        let snooze = strings.t(.remindersSnooze)
+        reminderWork = Task { [weak self] in
+            await previous?.value
+            guard let self else { return }
+            if !reminders.isEmpty {
+                guard await self.isAuthorized() else { return }
+            }
+            await Self.replace(with: reminders, show: show, snooze: snooze, keepsSnoozed: keepsSnoozed)
+        }
+    }
+
+    @concurrent private nonisolated static func replace(
+        with reminders: [PaymentReminder], show: String, snooze: String, keepsSnoozed: Bool
+    ) async {
+        let center = UNUserNotificationCenter.current()
+        let ids = Set(reminders.map(\.id))
+        let outdated = await center.pendingNotificationRequests().map(\.identifier).filter { id in
+            id.hasPrefix(PaymentReminders.idPrefix) && !ids.contains(id)
+                && !(keepsSnoozed && id.hasPrefix(snoozedPrefix))
+        }
+        center.removePendingNotificationRequests(withIdentifiers: outdated)
+        guard !reminders.isEmpty else { return }
+        center.setNotificationCategories([
+            UNNotificationCategory(
+                identifier: paymentCategory,
+                actions: [
+                    UNNotificationAction(
+                        identifier: UNNotificationDefaultActionIdentifier + ".show", title: show,
+                        options: .foreground),
+                    UNNotificationAction(identifier: snoozeAction, title: snooze),
+                ], intentIdentifiers: [])
+        ])
+        for reminder in reminders {
+            let content = UNMutableNotificationContent()
+            content.title = reminder.title
+            content.body = reminder.body
+            content.sound = .default
+            content.categoryIdentifier = paymentCategory
+            content.threadIdentifier = paymentCategory
+            content.userInfo = [laterBodyKey: reminder.laterBody]
+            let trigger = UNCalendarNotificationTrigger(dateMatching: reminder.date, repeats: false)
+            try? await center.add(UNNotificationRequest(identifier: reminder.id, content: content, trigger: trigger))
+        }
+    }
+
+    /// The same reminder tomorrow at nine.
+    private nonisolated static func snooze(id: String, title: String, body: String) async {
+        let content = UNMutableNotificationContent()
+        content.title = title
+        content.body = body
+        content.sound = .default
+        content.categoryIdentifier = paymentCategory
+        content.threadIdentifier = paymentCategory
+        content.userInfo = [laterBodyKey: body]
+        let calendar = Calendar.current
+        guard let tomorrow = calendar.date(byAdding: .day, value: 1, to: Date()) else { return }
+        var date = calendar.dateComponents([.year, .month, .day], from: tomorrow)
+        date.hour = 9
+        let plain = id.hasPrefix(snoozedPrefix) ? String(id.dropFirst(snoozedPrefix.count)) : id
+        try? await UNUserNotificationCenter.current().add(
+            UNNotificationRequest(
+                identifier: snoozedPrefix + plain, content: content,
+                trigger: UNCalendarNotificationTrigger(dateMatching: date, repeats: false)))
+    }
+
+    // MARK: - Permission
+
+    nonisolated static func authorizationStatus() async -> UNAuthorizationStatus {
         await UNUserNotificationCenter.current().notificationSettings().authorizationStatus
     }
 
@@ -58,5 +173,32 @@ final class SystemNotifier {
         }
         authorization = task
         return await task.value
+    }
+}
+
+extension SystemNotifier: UNUserNotificationCenterDelegate {
+    /// A reminder also shows while Vision is in front.
+    nonisolated func userNotificationCenter(
+        _ center: UNUserNotificationCenter, willPresent notification: UNNotification
+    ) async -> UNNotificationPresentationOptions {
+        [.banner, .list, .sound]
+    }
+
+    nonisolated func userNotificationCenter(
+        _ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse
+    ) async {
+        let request = response.notification.request
+        if let link = request.content.userInfo[Self.linkKey] as? String {
+            await open?(link)
+            return
+        }
+        guard request.identifier.hasPrefix(PaymentReminders.idPrefix) else { return }
+        if response.actionIdentifier == Self.snoozeAction {
+            await Self.snooze(
+                id: request.identifier, title: request.content.title,
+                body: request.content.userInfo[Self.laterBodyKey] as? String ?? request.content.body)
+        } else {
+            await showPlannedPayments?()
+        }
     }
 }

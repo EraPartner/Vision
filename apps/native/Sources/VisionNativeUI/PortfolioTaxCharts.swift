@@ -54,10 +54,15 @@ private struct PortfolioTaxBarChart: View {
     @State private var selection: String?
     @FocusState private var focused: Bool
     @Environment(\.visionTheme) private var theme
+    @Environment(\.accessibilityDifferentiateWithoutColor) private var withoutColor
     private var taxLabel: String { shell.strings.t(.taxTaxes) }
     private var feeLabel: String { shell.strings.t(.taxFees) }
     private var taxColor: Color { Color(token: theme.palette.chart5) }
     private var feeColor: Color { Color(token: theme.palette.chart4) }
+    private var feePattern: ChartPattern? { withoutColor ? .fill(1) : nil }
+    private var feeStyle: AnyShapeStyle {
+        feePattern?.style(feeColor, ink: theme.background) ?? AnyShapeStyle(feeColor)
+    }
     /// `BarChart`'s value domain: the baseline stays in view, the top is padded.
     // lint:allow double-money chart coordinate, not a money value
     private var yDomain: ClosedRange<Double> {
@@ -110,7 +115,7 @@ private struct PortfolioTaxBarChart: View {
             }
             .chartForegroundStyleScale(
                 domain: [taxLabel, feeLabel],
-                range: [taxColor, feeColor]
+                range: [AnyShapeStyle(taxColor), feeStyle]
             )
             .chartLegend(.hidden)
             .visionChartYAxis(domain: yDomain) { value in
@@ -140,9 +145,14 @@ private struct PortfolioTaxBarChart: View {
             .accessibilityValue(
                 ChartAccessibility.series(
                     shell.strings, kind: .bar, categoryCount: rows.count, seriesLabels: [taxLabel, feeLabel]))
+            .chartAudioGraph {
+                ChartAudioGraph(
+                    title: title, categories: rows.map(\.label),
+                    series: [sound(taxLabel, \.taxes), sound(feeLabel, \.fees)], isContinuous: false)
+            }
             ChartLegendRow(items: [
-                ChartLegendItem(id: "taxes", label: taxLabel, color: taxColor),
-                ChartLegendItem(id: "fees", label: feeLabel, color: feeColor),
+                ChartLegendItem(id: "taxes", label: taxLabel, color: taxColor, pattern: withoutColor ? .fill(0) : nil),
+                ChartLegendItem(id: "fees", label: feeLabel, color: feeColor, pattern: feePattern),
             ])
             if let row = selected {
                 VStack(alignment: .leading, spacing: 5) {
@@ -165,6 +175,14 @@ private struct PortfolioTaxBarChart: View {
         }
         .onChange(of: rows) { _, _ in selection = nil }
         .onChange(of: focused) { _, value in if !value { selection = nil } }
+        .chartImageActions(title: title)
+    }
+    private func sound(_ name: String, _ amount: (PortfolioTaxBarRow) -> Decimal) -> ChartAudioGraph.Series {
+        ChartAudioGraph.Series(
+            name: name,
+            points: rows.enumerated().map { index, row in
+                ChartAudioGraph.Point(position: index, value: coordinate(amount(row)), text: money(amount(row)))
+            })
     }
     private var selected: PortfolioTaxBarRow? { rows.first { $0.id == selection } }
     private func select(_ x: CGFloat, proxy: ChartProxy, geometry: GeometryProxy) {

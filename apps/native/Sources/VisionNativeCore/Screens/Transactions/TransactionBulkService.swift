@@ -168,6 +168,13 @@ public struct BulkUpdateFields: Equatable, Sendable {
         self.isActive = isActive
     }
 
+    /// What Edit › Undo calls the update.
+    var undoName: NativeTextKey {
+        if categoryId != nil { return .undoChangeCategory }
+        if recipientId != nil { return .undoChangePayee }
+        return isActive == false ? .undoExcludeTransaction : .undoIncludeTransaction
+    }
+
     enum Keys: String, CodingKey {
         case categoryId = "category_id"
         case recipientId = "recipient_id"

@@ -489,6 +489,8 @@ enum ImportFixture {
             [ImportProgress(phase: .parsing, percent: 5), ImportProgress(phase: .importing, current: 3, total: 10, percent: 30)],
             .success(.completed(ImportFixture.completion)))
         let model = ImportFixture.model(service)
+        var ended = 0
+        model.didFinishImport = { ended += 1 }
         await model.appear(strings: ImportFixture.strings)
         model.chooseFile(ImportFixture.file())
         model.selectSource(.adapter("kbc"))
@@ -496,7 +498,7 @@ enum ImportFixture {
         #expect(await service.streamed == ["kbc"])
         #expect(model.notice?.key == "importPage.toast.importSuccess")
         #expect(model.notice?.variables == ["n": "8", "dups": "2", "total": "10"])
-        #expect(!model.isImporting)
+        #expect(!model.isImporting && ended == 1)
         #expect(model.file == nil)
         #expect(model.source == nil)
         // The panel keeps the last progress the stream reported.
@@ -618,6 +620,8 @@ enum ImportFixture {
         await service.holdStream(gate)
         await service.scriptStream([ImportProgress(phase: .parsing, percent: 5)], .success(.completed(ImportFixture.completion)))
         let model = ImportFixture.model(service)
+        var ended = 0
+        model.didFinishImport = { ended += 1 }
         model.chooseFile(ImportFixture.file())
         model.selectSource(.adapter("kbc"))
         let running = Task { await model.startImport(strings: ImportFixture.strings) }
@@ -635,7 +639,7 @@ enum ImportFixture {
         #expect(model.progress == nil)
         #expect(model.notice?.key == "importPage.toast.importCancelled")
         #expect(model.notice?.kind == .info)
-        #expect(model.file != nil)
+        #expect(model.file != nil && ended == 0)
     }
 
     /// A cancel that comes after the booking began reports the finished import, not "canceled"
