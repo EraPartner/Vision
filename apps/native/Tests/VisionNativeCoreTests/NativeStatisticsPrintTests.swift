@@ -23,6 +23,30 @@ import Testing
         try NativeStatisticsPrintSnapshot(
             screens: screens, settings: settings, strings: strings, theme: .init(appearance: .dark), destination: route.destination)
     }
+    @Test func aHoveredPointLeavesTheRestOfThePageAlone() {
+        let model = StatisticsModel(service: StatisticsPrintFixtureService())
+        func page() {
+            _ = model.rollingAverage
+            _ = model.yearToDate
+            _ = model.comparisonThroughMonth
+        }
+        #expect(!isObserved(reading: page, when: { model.points["monthly"].selection = "2026-01" }))
+        #expect(isObserved(reading: page, when: { model.yearToDate = true }))
+    }
+    /// A print repeats the points on the screen, and clears the ones that are no longer highlighted.
+    @Test func aPrintTakesOverAndClearsThePoints() {
+        var state = NativeStatisticsPrintLocalState()
+        state.selection = ["monthly": "2026-01"]
+        state.rangeStart = ["monthly": "2025-11"]
+        state.rollingAverage = true
+        let model = StatisticsModel(service: StatisticsPrintFixtureService())
+        model.points["rhythm"].selection = "2026-03"
+        model.printLocalState = state
+        #expect(model.printLocalState == state)
+        #expect(model.points["rhythm"].selection == nil)
+        model.printLocalState = NativeStatisticsPrintLocalState()
+        #expect(model.points["monthly"].selection == nil && model.points["monthly"].rangeStart == nil)
+    }
     @Test func capturesViewLocalComparisonAndDecimalsWithoutRequests() async throws {
         let (screens, service, route) = try await page()
         screens.model.printLocalState.rollingAverage = true
@@ -104,6 +128,10 @@ import Testing
         #expect(presentation.screens.model.recipientRows.map(\.name) == ["Synthetic Cafe"])
         #expect(presentation.screens.model.recipientVisibleCount == 1)
         #expect(presentation.screens.model.recipientYear == 2026)
+        // The table reads the rows several times per render and twice per row it draws.
+        let builds = screens.model.recipientRowBuilds
+        #expect(screens.model.recipientRows == screens.model.recipientRows)
+        #expect(screens.model.recipientRowBuilds <= builds + 1)
         screens.model.recipientQuery.clearAll()
         screens.model.recipientVisibleCount = 50
         #expect(presentation.screens.model.recipientQuery == snapshot.recipientQuery)

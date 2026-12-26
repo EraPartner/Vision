@@ -220,7 +220,7 @@ enum ReportData {
             LEFT JOIN recipients r ON t.recipient_id = r.id
             LEFT JOIN recipients pr ON r.primary_recipient_id = pr.id
             LEFT JOIN categories c ON COALESCE(t.category_id, r.default_category_id, pr.default_category_id) = c.id
-            WHERE t.is_active = true
+            WHERE \(LedgerScan.active)
               AND dec_lt(t.amount, 0)
               \(includeTransfers ? "" : "AND t.is_transfer = false")
               \(exclusion.whereClause) \(dateClauses)

@@ -41,7 +41,7 @@ public enum AnalysisInterchange {
             guard workbook.rows.count <= 1000, workbook.columns.count <= 32 else {
                 throw AnalysisInterchangeError("Workbook attachment exceeds 1,000 rows or 32 columns")
             }
-            let digest = SHA256.hash(data: file.data).map { String(format: "%02x", $0) }.joined()
+            let digest = FixedText.hex(SHA256.hash(data: file.data))
             return try AnalysisAttachment(
                 raw: workbookScenarioAttachment(
                     workbook, id: makeWorkbookID(), fileName: file.name, importedAt: importedAt, sha256: digest))
@@ -106,7 +106,7 @@ public enum AnalysisInterchange {
                     inferType(body.map { $0.indices.contains(index) ? $0[index] : "" })
                 ))
         }
-        let sha256 = SHA256.hash(data: Data(text.utf8)).map { String(format: "%02x", $0) }.joined()
+        let sha256 = FixedText.hex(SHA256.hash(data: Data(text.utf8)))
         let rows: [TaxValue] = body.map { record in
             var row: [String: TaxValue] = [:]
             for (index, column) in columns.enumerated() {

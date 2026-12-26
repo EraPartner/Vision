@@ -1268,7 +1268,7 @@ private final class DemoSeedBuilder {
             ),
         ])
         let serialized = document.text
-        let digest = SHA256.hash(data: Data(serialized.utf8)).map { String(format: "%02x", $0) }.joined()
+        let digest = FixedText.hex(SHA256.hash(data: Data(serialized.utf8)))
         emit(
             "INSERT INTO portfolio_fund_holdings_documents\n      (investment_id,share_class_identifier_json,document_json,source_as_of_date,source_sha256)\n     VALUES (\(iwdaId),\(jsonb(identifier("isin", "IE00B4L5Y983"))),\(jsonb(document)),'\(fmt(asOf))','\(digest)');"
         )

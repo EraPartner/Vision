@@ -103,15 +103,15 @@ struct SavedChartsView: View {
                     .accessibilityLabel(strings.t(.customChartMenu, ["name": chart.name]))
                 }
                 if let dataset = model.datasets[chart.id] {
-                    CustomChartPlot(
-                        dataset: dataset, kind: CustomChartDraft(chart: chart).kind, settings: settings,
-                        strings: strings,
-                        selection: Binding(
-                            get: { model.printLocalState.selection[String(chart.id.rawValue)] },
-                            set: { model.printLocalState.selection[String(chart.id.rawValue)] = $0 }),
-                        range: Binding(
-                            get: { model.printLocalState.rangeStart[String(chart.id.rawValue)] },
-                            set: { model.printLocalState.rangeStart[String(chart.id.rawValue)] = $0 }))
+                    let point = model.points[String(chart.id.rawValue)]
+                    // The hovered point is read in a scope of its own: a hover keeps the other charts.
+                    ObservationScope {
+                        CustomChartPlot(
+                            dataset: dataset, kind: CustomChartDraft(chart: chart).kind, settings: settings,
+                            strings: strings,
+                            selection: Binding(get: { point.selection }, set: { point.selection = $0 }),
+                            range: Binding(get: { point.rangeStart }, set: { point.rangeStart = $0 }))
+                    }
                 } else if let error = model.errors[chart.id] {
                     Text(error).foregroundStyle(theme.destructive)
                 } else {

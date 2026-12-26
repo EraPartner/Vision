@@ -444,8 +444,9 @@ public struct ExactDecimal: Sendable, Hashable, CustomStringConvertible {
     /// complement both so that a larger magnitude sorts first.
     public var sortKey: String {
         if coefficient.isZero { return "1" }
-        let digits = coefficient.droppingDigits(coefficient.trailingZeroDigits).magnitudeDigits
-        let exponent = coefficient.digitCount - 1 - scale
+        let all = coefficient.magnitudeDigits
+        let digits = all[...(all.utf8.lastIndex { $0 != UInt8(ascii: "0") } ?? all.startIndex)]
+        let exponent = all.utf8.count - 1 - scale
         // Seven digits: the leading one of the sum keeps the zeros, and is dropped.
         let exponentField = String(10_500_000 + exponent).dropFirst()
         if coefficient.signum > 0 {
