@@ -51,7 +51,7 @@ enum InvestmentWrites {
         do {
             let removed = try session.write("DELETE FROM investments WHERE id = ?", [idValue(id)])
             guard removed > 0 else { throw BackendHTTPError.notFound("Investment not found") }
-        } catch let error as DatabaseError where error.code == "23503" || error.code == "23001" {
+        } catch let error where CategoriesArea.isCode(error, "23503", "23001") {
             throw BackendHTTPError.conflict(
                 "This holding has imported transfers or fees between accounts, so it cannot be deleted. "
                     + "Roll back that import first, or archive the holding instead.")
@@ -320,11 +320,11 @@ enum InvestmentWrites {
     /// user's own address is only a number and stays. Answers whether it converted.
     private static func convertPrices(
         _ session: BackendSession, _ stored: PricesArea.Investment,
-        to currency: String, keepsPrice: Bool  // lint:allow raw-currency the normalized stored code
+        to currency: String, keepsPrice: Bool
     ) throws -> Bool {
         let old = AccountsArea.storedCurrencyCode(stored.currency)
         guard old != currency, PricesArea.cacheKey(stored) != nil,
-            stored.provider != "custom",  // lint:allow string-literal-compare the recorded provider name, from the investment column
+            stored.provider != "custom",
             try !QuoteBasis.isStale(session, stored)  // stored as they came: the next backfill replaces them
         else { return false }
         let id = SQLValue.integer(Int64(stored.id))

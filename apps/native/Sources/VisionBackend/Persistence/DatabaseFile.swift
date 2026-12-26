@@ -103,7 +103,7 @@ public enum DatabaseFile {
                 if violations > 0 { throw MigrationError("the seed left \(violations) foreign key violation(s)") }
                 try db.execute("COMMIT")
             } catch {
-                if !db.isAutocommit { try? db.execute("ROLLBACK") }
+                if !db.isAutocommit { try? db.execute("ROLLBACK") }  // lint:allow discarded-error the seed error is thrown, and closing the file rolls back too
                 throw error
             }
         }
@@ -141,7 +141,7 @@ public enum DatabaseFile {
                     migrations: MigrationRunner.loadMigrations(directory: migrationsDirectory)
                 ).applied
                 // A failure only delays it to the next start.
-                try? RecipientText.renormalizeOnce(connection)
+                DiagnosticLog.shared.attempt("payee names") { try RecipientText.renormalizeOnce(connection) }
                 return applied
             } catch let failure as MigrationRunner.BackupFailure {
                 throw DatabaseFileFailure(failure.message, code: failure.code)

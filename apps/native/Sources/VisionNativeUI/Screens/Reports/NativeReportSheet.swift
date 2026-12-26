@@ -155,9 +155,9 @@ private struct NativeReportDateField: View {
             get: {
                 let pieces = value.split(separator: "-").compactMap { Int($0) }
                 guard pieces.count == 3 else { return Date() }
-                return Calendar.current.date(from: DateComponents(year: pieces[0], month: pieces[1], day: pieces[2]))
+                return PlannedDates.local.date(from: DateComponents(year: pieces[0], month: pieces[1], day: pieces[2]))
                     ?? Date()
-            }, set: { value = NativeReportForm.day($0, calendar: .current) })
+            }, set: { value = NativeReportForm.day($0, calendar: PlannedDates.local) })
     }
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {

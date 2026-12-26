@@ -300,7 +300,7 @@ struct NativeSettingsBackupNotices: View {
                     do {
                         try await Task.sleep(for: NativeSettingsBackupNotice.duration(notice))
                         clear(notice.id)
-                    } catch {}
+                    } catch {}  // lint:allow discarded-error the banner went away before its time was up
                 }
             }
         }

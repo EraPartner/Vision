@@ -248,7 +248,7 @@ public final class ResearchWatchlistAddModel {
             }
         }
         // Read authority after every attempt, including lost acknowledgements.
-        _ = try? await service.researchWatchlist()
+        _ = try? await service.researchWatchlist()  // lint:allow discarded-error a read-back; the write already reported its error
         if let didMutate { await didMutate() }
         isSubmitting = false
         guard self.scope == scope else { return false }

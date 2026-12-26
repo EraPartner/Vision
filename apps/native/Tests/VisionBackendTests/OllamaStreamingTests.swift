@@ -55,7 +55,7 @@ import VisionNativeCore
     }
 
     private static func stream(
-        _ fetcher: any OllamaFetching, onToken: @escaping (String) async throws -> Void = { _ in }
+        _ fetcher: any OllamaFetching, onToken: @escaping (String) async -> Void = { _ in }
     ) async throws -> OllamaClient.ChatResult {
         try await OllamaClient(fetcher: fetcher, baseUrl: "http://127.0.0.1:11434").chatStream(
             model: "llama3", messages: [.object(WireObject([("role", .string("user")), ("content", .string("hi"))]))],

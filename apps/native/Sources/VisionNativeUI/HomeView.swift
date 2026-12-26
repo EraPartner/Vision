@@ -936,7 +936,7 @@ public struct HomeView: View {
         }
     }
     private var greeting: String {
-        let hour = Calendar.current.component(.hour, from: Date())
+        let hour = PlannedDates.local.component(.hour, from: Date())
         return strings.t(
             hour < 12
                 ? "dashboard.greetingMorning"
@@ -948,7 +948,7 @@ public struct HomeView: View {
         if day == VisionFormat.appDate(today, format: .isoDate) {
             return strings.t(.homeUpcomingToday)
         }
-        if let tomorrow = Calendar.current.date(byAdding: .day, value: 1, to: today),
+        if let tomorrow = PlannedDates.local.date(byAdding: .day, value: 1, to: today),
             day == VisionFormat.appDate(tomorrow, format: .isoDate)
         {
             return strings.t(.homeUpcomingTomorrow)

@@ -1,4 +1,5 @@
 import Foundation
+import VisionNativeCore
 import Synchronization
 
 /// The portfolio FX backfill of `services/currency/currencyConversionService.ts`
@@ -176,9 +177,10 @@ public enum FxBackfill {
             }
         }
 
-        let stamped = (try? await deps.database.run { session in
-            try stampTransactionFxRates(session)
-        }) ?? 0
+        let stamped =
+            await DiagnosticLog.shared.attempt("transaction rate stamps") {
+                try await deps.database.run { session in try stampTransactionFxRates(session) }
+            } ?? 0
 
         if inserted > 0 || repaired > 0 {
             state.clearFetchCaches()

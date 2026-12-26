@@ -89,8 +89,12 @@ actor FakeAccountsService: AccountsService {
         return totals
     }
 
+    private var ledgerFailure: APIError?
+    func set(ledgerFailure: APIError?) { self.ledgerFailure = ledgerFailure }
+
     func ledger(accountId: AccountID, offset: Int, limit: Int) async throws -> AccountLedgerPage {
         ledgerRequests.append("\(accountId):\(offset):\(limit)")
+        if let ledgerFailure { throw ledgerFailure }
         let end = min(ledgerRows.count, offset + limit)
         let rows = offset < end ? Array(ledgerRows[offset..<end]) : []
         return AccountLedgerPage(rows: rows, total: ledgerRows.count)
@@ -1194,10 +1198,15 @@ enum AccountsFixture {
         #expect(model.ledgerTotal == 150)
         #expect(model.ledger?.first?.runningBalance == 1000)
         #expect(model.ledgerHasMore)
+        await service.set(ledgerFailure: .network("offline"))
+        await model.loadMoreLedger()
+        #expect(model.notice?.key == "txPage.loadMoreFailed")
+        #expect(model.ledger?.count == 100 && model.ledgerHasMore)
+        await service.set(ledgerFailure: nil)
         await model.loadMoreLedger()
         #expect(model.ledger?.count == 150)
         #expect(!model.ledgerHasMore)
-        #expect(await service.ledgerRequests == ["2:0:100", "2:100:100"])
+        #expect(await service.ledgerRequests == ["2:0:100", "2:100:100", "2:100:100"])
         let points = model.sparkPoints(account)
         #expect(points.count == 100)
         let samples = model.datedSparkPoints(account)

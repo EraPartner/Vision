@@ -1,4 +1,5 @@
 import Foundation
+import VisionNativeCore
 
 /// The transaction-triggered half of `services/quoteBackfillService.ts`:
 /// `refreshQuotesForInvestment` with the pure helpers it runs (`computeHoldingWindows`,
@@ -265,12 +266,16 @@ enum QuoteBackfill {
         }
         let instant = try await database.run { session in session.currentInstant() }
         let now = Double(instant.ms)
-        _ = try? await backfillInvestmentQuotes(
-            data.investment, data.windows, now: now, database: database, service: service)
+        await DiagnosticLog.shared.attempt("quote backfill") {
+            try await backfillInvestmentQuotes(
+                data.investment, data.windows, now: now, database: database, service: service)
+        }
         // `getDayKeyUtc(new Date())`: the stored price dates are UTC days.
         guard let today = try? PriceHistory.dateOnly(now) else { return }
-        _ = try? await database.run { session in
-            try cleanupStaleQuotes(session, investment, data.windows, todayUtc: today)
+        await DiagnosticLog.shared.attempt("stale quote cleanup") {
+            try await database.run { session in
+                try cleanupStaleQuotes(session, investment, data.windows, todayUtc: today)
+            }
         }
     }
 }
@@ -299,7 +304,10 @@ final class QuoteRefresher: Sendable {
         Task {
             // The id belongs to today's file: a restore while the provider answers ends the refresh.
             await epoch.pin {
-                try? await QuoteBackfill.refreshQuotes(forInvestment: investment, database: database, service: service)
+                await DiagnosticLog.shared.attempt("quote refresh") {
+                    try await QuoteBackfill.refreshQuotes(
+                        forInvestment: investment, database: database, service: service)
+                }
                 snapshots.schedule()
             }
         }

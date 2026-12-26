@@ -84,7 +84,7 @@ public final class TaxScreens {
             guard let self else { return }
             do {
                 let source = try await computations.taxOverview(year: nil)
-                let year = Calendar.current.component(.year, from: now())
+                let year = PlannedDates.local.component(.year, from: now())
                 if let patch = try TaxYearMutation.advanceLiveYear(overview: source, to: year, at: now()) {
                     try await settings.saveTaxSettings(patch)
                     // Retire reads of the old live year without cancelling a pending route load.

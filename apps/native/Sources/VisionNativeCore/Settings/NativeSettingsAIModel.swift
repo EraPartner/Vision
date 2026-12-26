@@ -344,7 +344,7 @@ import Observation
                             pausedReads.insert(.providers)
                             providerRetryPending = true
                         }
-                    } catch {}
+                    } catch {}  // lint:allow discarded-error the last provider status stays; the service logs its failure
                 } else if active, visit == scope, revisions[lane] == revision {
                     if lane == .status { statusFailed = true }
                 }

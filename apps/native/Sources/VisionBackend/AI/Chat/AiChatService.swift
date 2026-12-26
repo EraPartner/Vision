@@ -128,7 +128,7 @@ struct AiChatService {
             let task: Task<T, any Error> = tails.withLock { tails in
                 let previous = tails[conversationId]
                 let task = Task<T, any Error> {
-                    _ = try? await previous?.value
+                    _ = try? await previous?.value  // lint:allow discarded-error the previous turn reports its own failure
                     return try await body()
                 }
                 tails[conversationId] = Task { _ = try await task.value }

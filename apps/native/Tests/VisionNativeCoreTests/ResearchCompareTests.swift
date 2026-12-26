@@ -151,8 +151,7 @@ struct ResearchCompareTests {
             service: PresentationStubService(
                 base: APIClient(baseURL: { URL(string: "http://127.0.0.1:3002") }, transport: transport),
                 presentation: { try await transport.presentation($0) }),
-            // A standing clock: on a slow machine a test can outlast the minute that an answer counts as fresh.
-            cache: ResearchReadCache(now: { Date(timeIntervalSince1970: 1_800_000_000) }))
+            cache: .unaging())
     }
 }
 

@@ -615,17 +615,23 @@ enum ImportUploadsArea {
                 autoLinkedCount: committed.autoLinked, validateErrors: prepared.validateErrors)
         } catch is CancellationError {
             // Discarded as a parked batch is, with the payees it created.
-            _ = try? session.row(
-                "UPDATE import_batches SET status = 'failed' WHERE id = ? RETURNING id", [.integer(Int64(batchId))])
-            _ = try? ImportBatchesArea.delete(session, id: batchId, root: nil)
+            DiagnosticLog.shared.attempt("cancelled import mark") {
+                try session.row(
+                    "UPDATE import_batches SET status = 'failed' WHERE id = ? RETURNING id", [.integer(Int64(batchId))])
+            }
+            DiagnosticLog.shared.attempt("cancelled import removal") {
+                try ImportBatchesArea.delete(session, id: batchId, root: nil)
+            }
             throw CancellationError()
         } catch let error {
             // The failing batch keeps the pipeline's summary, its message truncated to 2000.
             let summary = String(errorMessage(error).prefix(2000))
-            _ = try? session.row(
-                "UPDATE import_batches SET status = 'failed', completed_at = NOW(), error_summary = ? " +
-                    "WHERE id = ? RETURNING id",
-                [.text(summary), .integer(Int64(batchId))])
+            DiagnosticLog.shared.attempt("import batch failure mark") {
+                try session.row(
+                    "UPDATE import_batches SET status = 'failed', completed_at = NOW(), error_summary = ? " +
+                        "WHERE id = ? RETURNING id",
+                    [.text(summary), .integer(Int64(batchId))])
+            }
             throw error
         }
     }

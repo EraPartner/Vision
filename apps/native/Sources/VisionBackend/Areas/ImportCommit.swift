@@ -279,12 +279,14 @@ enum ImportCommitArea {
             // Every committed chunk carries its staging flips and counters, so the batch can go
             // back to review and a retry picks up only the rows still matched. Without this the
             // batch stays `committing` and refuses the retry (Astra audit-102 #14, #15). Swift only.
-            _ = try? session.row(
-                """
-                UPDATE import_batches SET status = 'awaiting_review'
-                 WHERE id = ? AND status = 'committing' RETURNING id
-                """,
-                [.integer(Int64(batch))])
+            DiagnosticLog.shared.attempt("import batch reset") {
+                try session.row(
+                    """
+                    UPDATE import_batches SET status = 'awaiting_review'
+                     WHERE id = ? AND status = 'committing' RETURNING id
+                    """,
+                    [.integer(Int64(batch))])
+            }
             throw error
         }
 
@@ -292,7 +294,8 @@ enum ImportCommitArea {
         // per-pair failures are skipped, never failing the import.
         if !insertedRows.isEmpty {
             // Optional work after durable rows: a failure leaves no links, never a failed import.
-            result.autoLinked = (try? autoLink(session, insertedRows)) ?? 0
+            result.autoLinked =
+                DiagnosticLog.shared.attempt("import auto-link") { try autoLink(session, insertedRows) } ?? 0
         }
         return result
     }
@@ -437,7 +440,9 @@ enum ImportCommitArea {
                 if let bulk = try session.transaction({ try commitBulk(session, chunk, batch: batch) }) {
                     return bulk
                 }
-            } catch {}
+            } catch {
+                DiagnosticLog.shared.failure("import bulk commit", error)
+            }
         }
         return try commitRowByRow(session, chunk, batch: batch)
     }
@@ -682,17 +687,7 @@ enum ImportCommitArea {
     /// recipient cluster, upper-cased currency, amount sign and day, the mutually
     /// unambiguous pairs, and `executePlanned` with the expected occurrence.
     static func autoLink(_ session: BackendSession, _ inserted: [InsertedRow]) throws -> Int {
-        // `isAutoClearEnabled`: default ON, and a read that fails reads as ON.
-        let autoClear: Bool
-        if let stored = try? session.row("SELECT value FROM user_settings WHERE key = 'app_settings'"),
-            let text = try? stored.optionalText("value"), let value = WireValue.parse(text),
-            case .object(let settings) = value, let flag = settings["autoClearPlannedOnMatch"]
-        {
-            autoClear = flag != .bool(false)
-        } else {
-            autoClear = true
-        }
-        guard autoClear else { return 0 }
+        guard try PlannedArea.isAutoClearEnabled(session) else { return 0 }
         var txs = inserted.filter { $0.recipient != nil }
         guard !txs.isEmpty else { return 0 }
 
@@ -700,11 +695,11 @@ enum ImportCommitArea {
         for tx in txs {
             guard let recipient = tx.recipient else { continue }
             if clusterByRecipient[recipient.rawValue] == nil {
-                let root = try? session.row(
+                let root = try session.row(
                     "SELECT COALESCE(primary_recipient_id, id) AS cluster_root FROM recipients WHERE id = ?",
                     [.integer(Int64(recipient.rawValue))])
                 clusterByRecipient[recipient.rawValue] =
-                    (try? root?.optionalInt64("cluster_root").map { Int($0) }) ?? recipient.rawValue
+                    try root?.optionalInt64("cluster_root").map { Int($0) } ?? recipient.rawValue
             }
         }
 
@@ -712,9 +707,10 @@ enum ImportCommitArea {
         // may pay (a quarter's three rents). So the rounds go on until one links nothing.
         var linked = 0
         while !txs.isEmpty {
-            guard let round = try? autoLinkRound(session, txs, clusterByRecipient: clusterByRecipient),
-                !round.isEmpty
-            else { break }
+            let round = DiagnosticLog.shared.attempt("import auto-link round") {
+                try autoLinkRound(session, txs, clusterByRecipient: clusterByRecipient)
+            }
+            guard let round, !round.isEmpty else { break }
             linked += round.count
             txs.removeAll { round.contains($0.transaction) }
         }

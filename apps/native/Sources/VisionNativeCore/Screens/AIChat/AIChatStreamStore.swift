@@ -187,7 +187,7 @@ import Observation
                     let detail = try await service.chatConversation(id: id)
                     guard generations[id] == generation else { return }
                     cache(detail)
-                } catch { /* The normal invalidation read exposes any refresh failure. */  }
+                } catch {}  // lint:allow discarded-error the normal read after it shows any failure
                 await didInvalidate?(id)
                 return
             }

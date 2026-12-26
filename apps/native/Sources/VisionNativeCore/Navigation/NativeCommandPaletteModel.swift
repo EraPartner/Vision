@@ -132,7 +132,7 @@ import Observation
             let raw: String? = try? await readRecents()
             let next = change(Self.recentPages(raw))
             if let encoded = try? JSONEncoder().encode(next), let raw = String(data: encoded, encoding: .utf8) {
-                try? await writeRecents(raw)
+                try? await writeRecents(raw)  // lint:allow discarded-error recents are a convenience
             }
         }
     }

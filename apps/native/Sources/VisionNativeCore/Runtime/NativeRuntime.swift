@@ -585,7 +585,11 @@ public actor NativeRuntime: DemoSeedingRuntime, BackupRuntime {
             do {
                 try fileSystem.move(previous, live)
             } catch {
-                if liveDirectoryExists { try? fileSystem.move(failed, live) }
+                if liveDirectoryExists {
+                    DiagnosticLog.shared.attempt("database rollback: put the live folder back") {
+                        try fileSystem.move(failed, live)
+                    }
+                }
                 throw error
             }
             fileSystem.syncDirectory(layout.userDataDirectory)

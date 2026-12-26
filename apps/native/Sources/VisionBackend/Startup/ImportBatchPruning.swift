@@ -1,4 +1,5 @@
 import Foundation
+import VisionNativeCore
 
 /// `pruneOldImportBatches` of `startup/warmup.ts`: the startup retention sweep over terminal
 /// import batches older than thirty days, staging rows cascading with their batch. The SQL is
@@ -52,10 +53,12 @@ enum ImportBatchPruning {
     }
 
     /// The sweep over both tables, `pruneOldImportBatches`'s body with each table's failure
-    /// swallowed.
+    /// only logged.
     static func prune(_ session: BackendSession) {
         for table in ["import_batches", "portfolio_import_batches"] {
-            _ = try? session.rows(pruneSql(table), [.text(retentionInterval)])
+            DiagnosticLog.shared.attempt("import batch pruning") {
+                try session.rows(pruneSql(table), [.text(retentionInterval)])
+            }
         }
     }
 }

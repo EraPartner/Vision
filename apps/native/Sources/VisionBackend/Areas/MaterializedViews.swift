@@ -1,4 +1,5 @@
 import Foundation
+import VisionNativeCore
 
 /// `services/materializedViewService.ts`'s `scheduleRefresh` for the writes the Swift backend
 /// serves: a trailing debounce (5 s, flushed within 10 s of the first call of a burst) that
@@ -30,16 +31,21 @@ final class MaterializedViewRefresher: Sendable {
 
     /// `scheduleRefresh`: restart the debounce, never past the burst's deadline.
     func schedule() {
-        debounce.schedule { [weak self] in _ = try? await self?.refresh() }
+        debounce.schedule { [weak self] in
+            await DiagnosticLog.shared.attempt("materialized view refresh") { try await self?.refresh() }
+        }
     }
 
     /// After an import: a currency or an earlier day that is new to the ledger gets its ECB rates
     /// at once instead of at the next start (A02-1), then the tables are refreshed again.
     func completeRates() {
         guard let rates else { return }
+        // lint:allow fire-and-forget-task the import answers without waiting for the network
         _ = Task<Void, Never> { [weak self] in
             let feeds = FxHistoricalCache()
-            let changed = try? await FxBackfill.completeLedgerRates(state: feeds, deps: rates, onlyNew: true)
+            let changed = await DiagnosticLog.shared.attempt("rates after an import") {
+                try await FxBackfill.completeLedgerRates(state: feeds, deps: rates, onlyNew: true)
+            }
             feeds.clearFetchCaches()
             if changed ?? 0 > 0 { self?.schedule() }
         }

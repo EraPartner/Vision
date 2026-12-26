@@ -1641,7 +1641,7 @@ extension PortfolioTransactionsArea {
             let events = try retagEvents(session, investmentIds)
             let rates = try historicalRates(session)
             try assertRetagPreservesPartitionUnits(events, Set(ids), request.toAccountId)
-            let method = PortfolioSummaryService.costBasisMethod(session)
+            let method = try PortfolioSummaryService.costBasisMethod(session)
             try assertRetagPreservesPortfolioEconomics(
                 events, Set(ids), request.toAccountId, method, session.today(), rates)
 

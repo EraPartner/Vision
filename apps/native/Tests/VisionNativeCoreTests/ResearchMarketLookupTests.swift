@@ -75,7 +75,7 @@ struct ResearchMarketLookupTests {
     }
     @Test func successfulRefreshClearsProviderHistoryAndDetailFailures() async throws {
         let transport = LookupTransport()
-        let model = ResearchMarketLookupModel(service: lookupClient(transport))
+        let model = ResearchMarketLookupModel(service: lookupClient(transport), cache: .unaging())
         defer { model.didDisappear() }
         let provider = try #require(DestinationURL.Link(raw: "/research/market?symbol=SYNTH&investmentId=2"))
         await model.load(route: provider)
@@ -116,7 +116,7 @@ struct ResearchMarketLookupTests {
     @Test func currencyChangeRetiresLateProviderBridge() async throws {
         let transport = LookupTransport()
         await transport.pause("research-presentation")
-        let model = ResearchMarketLookupModel(service: lookupClient(transport))
+        let model = ResearchMarketLookupModel(service: lookupClient(transport), cache: .unaging())
         let route = DestinationURL.Link(raw: "/research/market?symbol=SYNTH&investmentId=2")!
         let first = Task { await model.load(route: route) }
         await transport.waitForPause()
@@ -131,7 +131,7 @@ struct ResearchMarketLookupTests {
     }
     @Test func mappingSameContextReopensButNewInstrumentRequiresFreshConfirmationAndIgnoresLateProposal() async throws {
         let transport = LookupTransport()
-        let mapping = ResearchMarketMappingModel(service: lookupClient(transport))
+        let mapping = ResearchMarketMappingModel(service: lookupClient(transport), cache: .unaging())
         mapping.configure(instrumentKey: "FIRST", displayName: "First", investmentId: nil)
         await mapping.begin()
         #expect(mapping.selectedCount == 1)
@@ -155,6 +155,18 @@ struct ResearchMarketLookupTests {
         #expect(saved["instrument_key"] == .string("SECOND"))
         #expect(saved["mappings"]?.arrayValue?.first?["resolvedName"] == .null)
         #expect(saved["mappings"]?.arrayValue?.first?["currency"] == nil)
+    }
+    @Test func aMappingThatCannotBeRemovedSaysSo() async throws {
+        let mapping = ResearchMarketMappingModel(service: APIClient(baseURL: { nil }), cache: .unaging())
+        mapping.configure(instrumentKey: "FIRST", displayName: "First", investmentId: nil)
+        mapping.pendingRemoval = try ResearchMapping(
+            raw: .object([
+                "id": .number(1), "instrument_key": .string("FIRST"), "key_type": .string("internal"),
+                "provider": .string("yahoo"), "status": .string("confirmed"),
+                "created_at": .string("2026-01-01T00:00:00.000Z"), "updated_at": .string("2026-01-01T00:00:00.000Z"),
+            ]))
+        await mapping.remove()
+        #expect(mapping.noticeKey == "research.mapping.removeError")
     }
     @Test func actionDismissKeepsBothDraftsPollingKeepsNativePriceAndSymbolChangeResets() async throws {
         let transport = LookupTransport()
@@ -230,7 +242,7 @@ struct ResearchMarketLookupTests {
     }
     @Test func yahooPriceChartAndBothDirtyFormsSurviveDefaultCurrencyChange() async throws {
         let transport = LookupTransport()
-        let model = ResearchMarketLookupModel(service: lookupClient(transport))
+        let model = ResearchMarketLookupModel(service: lookupClient(transport), cache: .unaging())
         let route = DestinationURL.Link(raw: "/research/market?symbol=SYNTH")!
         model.configure(settings: .init(numberFormat: .us))
         await model.load(route: route)

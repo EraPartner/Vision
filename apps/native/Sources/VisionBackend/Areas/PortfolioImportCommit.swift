@@ -1237,6 +1237,16 @@ extension PortfolioImportCommitArea {
             [.text(status), message.map { SQLValue.text($0) } ?? .null, .integer(Int64(id))])
     }
 
+    /// The error status of a row whose write failed. Optional: the row already counts as an error,
+    /// and a mark that cannot be written must not stop the rows after it.
+    private static func markFailedRow(
+        _ session: BackendSession, _ id: Int, _ message: String
+    ) {
+        DiagnosticLog.shared.attempt("portfolio import row mark") {
+            try markPipelineRow(session, id, "error", message)
+        }
+    }
+
     /// `markCommitted`: the staged row's settled status with its committed ledger row.
     static func markPipelineCommitted(
         _ session: BackendSession, _ id: Int, _ committedTxnId: Int?  // lint:allow raw-id the staged row ids the pipeline marks
@@ -1528,9 +1538,7 @@ extension PortfolioImportCommitArea {
                             if committed.duplicate { chunkDuplicates += 1 } else { chunkImported += 1 }
                         } catch {
                             chunkErrors += 1
-                            try? markPipelineRow(
-                                session, row.id, "error",
-                                truncatedErrorMessage(error) ?? "asset transfer failed")
+                            markFailedRow(session, row.id, truncatedErrorMessage(error) ?? "asset transfer failed")
                         }
                         continue
                     }
@@ -1619,9 +1627,7 @@ extension PortfolioImportCommitArea {
                             cashInsertedByIdentity[identity] = insertedThisRun + 1
                         } catch {
                             chunkErrors += 1
-                            try? markPipelineRow(
-                                session, row.id, "error",
-                                truncatedErrorMessage(error) ?? "cash insert failed")
+                            markFailedRow(session, row.id, truncatedErrorMessage(error) ?? "cash insert failed")
                         }
                         continue
                     }
@@ -1679,9 +1685,7 @@ extension PortfolioImportCommitArea {
                             tradeInsertedByIdentity[identity] = insertedThisRun + 1
                         } catch {
                             chunkErrors += 1
-                            try? markPipelineRow(
-                                session, row.id, "error",
-                                truncatedErrorMessage(error) ?? "insert failed")
+                            markFailedRow(session, row.id, truncatedErrorMessage(error) ?? "insert failed")
                         }
                         continue
                     }
@@ -1800,9 +1804,7 @@ extension PortfolioImportCommitArea {
                         tradeInsertedByIdentity[identity] = insertedThisRun + 1
                     } catch {
                         chunkErrors += 1
-                        try? markPipelineRow(
-                            session, row.id, "error",
-                            truncatedErrorMessage(error) ?? "insert failed")
+                        markFailedRow(session, row.id, truncatedErrorMessage(error) ?? "insert failed")
                     }
                 }
             }

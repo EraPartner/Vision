@@ -164,7 +164,7 @@ public final class TransactionExportModel {
 
     public init(
         service: any ImportExportService, pickers: any PickerDataService, importNotices: ImportNoticeCenter,
-        now: @escaping @Sendable () -> Date = { Date() }, calendar: Calendar = .current
+        now: @escaping @Sendable () -> Date = { Date() }, calendar: Calendar = PlannedDates.local
     ) {
         self.service = service
         self.pickers = pickers
@@ -183,7 +183,7 @@ public final class TransactionExportModel {
     }
 
     /// The bank accounts and the category tree, once per visit; a list that fails stays
-    /// empty (`data ?? []`).
+    /// empty and is read again the next time the filters open.
     public func loadLists() async {
         if listsLoaded { return }
         if let listsInFlight {
@@ -193,15 +193,17 @@ public final class TransactionExportModel {
         let service = service
         let pickers = pickers
         let task = Task {
-            async let accounts = service.bankAccountLabels()
-            async let tree = pickers.categories()
-            self.bankAccounts = (try? await accounts) ?? []
-            self.categories = (try? await tree) ?? []
+            let log = DiagnosticLog.shared
+            async let accounts = log.attempt("export accounts") { try await service.bankAccountLabels() }
+            async let tree = log.attempt("export categories") { try await pickers.categories() }
+            let (loadedAccounts, loadedCategories) = await (accounts, tree)
+            self.bankAccounts = loadedAccounts ?? self.bankAccounts
+            self.categories = loadedCategories ?? self.categories
+            listsLoaded = loadedAccounts != nil && loadedCategories != nil
         }
         listsInFlight = task
         await task.value
         listsInFlight = nil
-        listsLoaded = true
     }
 
     /// The active categories the Categories picker lists.

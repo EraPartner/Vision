@@ -176,6 +176,19 @@ private func makeSupervisor(
         #expect(harness.fileSystem.json(harness.layout.settings)?["appPort"] == .int(41_000))
     }
 
+    /// A settings file that is there but cannot be read (here: a pipe) is never written over.
+    @Test func unreadableSettingsAreNotReplaced() async throws {
+        let harness = try Harness()
+        harness.fileSystem.addNode(harness.layout.settings, .fifo)
+        let supervisor = makeSupervisor(harness)
+        #expect(await supervisor.currentSettings().isEmpty)
+        await #expect(throws: FileSystemError.self) {
+            try await supervisor.updateSettings { $0["language"] = .string("nl") }
+        }
+        _ = try await supervisor.launch()
+        #expect(harness.fileSystem.node(harness.layout.settings) == .fifo)
+    }
+
     @Test func retryAfterAFailedLaunchStartsAgain() async throws {
         let harness = try Harness(payload: false)
         let supervisor = makeSupervisor(harness)

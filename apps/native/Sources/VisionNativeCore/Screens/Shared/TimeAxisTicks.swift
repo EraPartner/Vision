@@ -37,7 +37,7 @@ public enum TimeAxisTicks {
     ]
 
     /// The tick dates between `start` and `end` (both included when they fall on a tick).
-    public static func values(from start: Date, to end: Date, count: Int, calendar: Calendar = .current) -> [Date] {
+    public static func values(from start: Date, to end: Date, count: Int, calendar: Calendar = PlannedDates.local) -> [Date] {
         guard count > 0, end > start else { return [] }
         let target = end.timeIntervalSince(start) / Double(count)
         let interval: Interval

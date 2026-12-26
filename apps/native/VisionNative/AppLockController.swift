@@ -16,7 +16,7 @@ final class AppLockController {
     private var cover: NSView?
     /// Sheets, popovers and panels that were open when the window locked, with their opacity.
     private var veiled: [(window: NSWindow, alpha: CGFloat)] = []
-    private var keyMonitor: Any?
+    private var keyMonitor: Any?  // lint:allow explicit-any the token type of NSEvent.addLocalMonitorForEvents
     private var observers: [any NSObjectProtocol] = []
     /// The open prompt. Kept because a released context cancels its own prompt.
     private var authentication: LAContext?

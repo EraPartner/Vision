@@ -30,28 +30,8 @@ public struct PlannedDismissalStore: Sendable {
 
     /// An in-memory store, for tests and previews.
     public static func memory(_ initial: String? = nil) -> PlannedDismissalStore {
-        let box = MemoryBox(initial)
-        return PlannedDismissalStore(read: { box.get() }, write: { box.set($0) })
-    }
-
-    // lint:allow unchecked-sendable value guarded by an NSLock
-    private final class MemoryBox: @unchecked Sendable {
-        private let lock = NSLock()
-        private var value: String?
-
-        init(_ value: String?) { self.value = value }
-
-        func get() -> String? {
-            lock.lock()
-            defer { lock.unlock() }
-            return value
-        }
-
-        func set(_ next: String?) {
-            lock.lock()
-            defer { lock.unlock() }
-            value = next
-        }
+        let box = LockedValue(initial)
+        return PlannedDismissalStore(read: { box.withLock { $0 } }, write: { next in box.withLock { $0 = next } })
     }
 
     /// `loadDismissedFromLocalStorage`: the positive integers of a JSON array (`Number(v)`);

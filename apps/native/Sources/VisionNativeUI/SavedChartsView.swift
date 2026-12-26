@@ -331,7 +331,7 @@ struct CustomChartBuilderSheet: View {
     private func dateField(_ keyPath: WritableKeyPath<CustomChartDraft, String?>, key: String) -> some View {
         VisionDateField(
             day: draft[keyPath: keyPath].flatMap(day), placeholder: strings.t(key), allowClear: true,
-            settings: settings, strings: strings, calendar: .current
+            settings: settings, strings: strings, calendar: PlannedDates.local
         ) { next in binding(keyPath).wrappedValue = next?.text(format: .isoDate) }
         .accessibilityLabel(strings.t(key))
     }

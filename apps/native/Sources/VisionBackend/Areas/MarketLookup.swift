@@ -214,7 +214,7 @@ final class MarketLookupService: Sendable {
     init(fetcher: NetworkPolicyFetcher, database: BackendDatabase) {
         self.yahoo = YahooClient(fetcher: fetcher)
         self.instant = { @Sendable in
-            (try? await database.run { session in session.currentInstant() })
+            (try? await database.run { session in session.currentInstant() })  // lint:allow hidden-read-failure the system clock stands in
                 ?? SQLTimestamps.Instant(ms: Int64((Date().timeIntervalSince1970 * 1000).rounded(.down)))
         }
     }
@@ -763,7 +763,12 @@ final class MarketLookupService: Sendable {
         let perSymbol = await withTaskGroup(of: (Int, [[String: JSONValue]]).self) { group in
             for (index, symbol) in requested.enumerated() {
                 group.addTask {
-                    (index, (try? await Self.newsItems(yahoo: yahoo, symbol: symbol, newsCount: newsCount)) ?? [])
+                    (
+                        index,
+                        await DiagnosticLog.shared.attempt("news \(symbol)") {
+                            try await Self.newsItems(yahoo: yahoo, symbol: symbol, newsCount: newsCount)
+                        } ?? []
+                    )
                 }
             }
             var settled = [[[String: JSONValue]]](repeating: [], count: requested.count)

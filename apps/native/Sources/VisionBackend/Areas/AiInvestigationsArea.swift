@@ -24,7 +24,7 @@ enum AiInvestigationsArea {
             let answer = job.json
             // The run the Bun backend starts beside its 202: the corpus reads the finished
             // job on the next step, never between the two.
-            _ = try? await service.run(id: job.id)
+            await DiagnosticLog.shared.attempt("investigation run") { try await service.run(id: job.id) }
             return HandlerResult(status: 202, data: answer)
         }
         backend.serve(OpenAPIOperations.GetAiInvestigation.self) { request in
@@ -66,7 +66,9 @@ enum AiInvestigationsArea {
             let answer = job.json
             // The run the resume starts beside its 202; the runner itself returns the
             // terminal job untouched.
-            _ = try? await service.run(id: id, skipAttemptedExternal: true)
+            await DiagnosticLog.shared.attempt("investigation resume") {
+                try await service.run(id: id, skipAttemptedExternal: true)
+            }
             return HandlerResult(status: 202, data: answer)
         }
         backend.serve(OpenAPIOperations.CancelAiInvestigation.self) { request in

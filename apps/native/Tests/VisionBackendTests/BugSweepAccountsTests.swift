@@ -255,13 +255,11 @@ import VisionNativeCore
         let (deps, fetcher) = Self.rates(database, recent: [("2026-06-12", "1.25")], full: [("2022-09-28", "0.8")])
         let views = MaterializedViewRefresher(database: database, rates: deps)
         try await database.run { LedgerFollowUps.afterImportCommit($0, imported: 1, views: views) }
-        var stored: [String?] = []
-        for _ in 0..<200 where stored.isEmpty {
-            try await Task.sleep(for: .milliseconds(20))
-            stored = try await database.run {
+        let stored = try await polled({
+            try await database.run {
                 try Self.texts($0, "SELECT rate_to_eur AS v FROM exchange_rates WHERE rate_date = '2022-09-28'")
             }
-        }
+        }, until: { !$0.isEmpty })
         #expect(stored == ["1.2500000000"])
         let asked = fetcher.log.count
         #expect(try await FxBackfill.completeLedgerRates(state: FxHistoricalCache(), deps: deps, onlyNew: true) == 0)
@@ -403,11 +401,7 @@ import VisionNativeCore
         #expect(try await database.run { try Self.texts($0, stored) } == [])
         let service = BackendAccountsService(database: database, followUps: followUps, caches: BackendResponseCaches())
         _ = try await service.merge(targetId: 1, sourceIds: [2])
-        var income: [String?] = []
-        for _ in 0..<100 where income.isEmpty {
-            try await Task.sleep(for: .milliseconds(20))
-            income = try await database.run { try Self.texts($0, stored) }
-        }
+        let income = try await polled({ try await database.run { try Self.texts($0, stored) } }, until: { !$0.isEmpty })
         #expect(income == ["500.0000"])
     }
 

@@ -171,7 +171,12 @@ public final class PortfolioEditingModel {
         abandonTask = Task { [weak self] in
             await previous?.value
             guard let self else { return }
-            try? await service.portfolioDeleteInvestment(id: id)
+            do {
+                try await service.portfolioDeleteInvestment(id: id)
+            } catch {
+                notice = notices.make(
+                    .error, "portfolio.deleteInvestmentFailedTitle", detail: Self.message(error, strings: strings))
+            }
             await onChanged?()
         }
     }
@@ -188,7 +193,7 @@ public final class PortfolioEditingModel {
         issue = nil
         error = nil
     }
-    private var today: String { PlannedDates.day(now(), calendar: .current).ymd }
+    private var today: String { PlannedDates.day(now(), calendar: PlannedDates.local).ymd }
     public var defaultBrokerId: AccountID? {
         // A recent trade gives no evidence about the account for a property or deposit.
         if presentation == .investment, let asset = investmentDraft?.assetClass,

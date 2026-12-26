@@ -350,7 +350,7 @@ public enum NativeDemo {
         prepared: PreparedNativeDemo?,
         now: @Sendable () -> Date
     ) async throws {
-        try? await runtime.stop()
+        await DiagnosticLog.shared.attempt("demo rollback: stop the backend") { try await runtime.stop() }
         if let token = prepared?.switchToken {
             try await runtime.rollbackDatabaseSwitch(try JSONValue(encoding: token))
         }

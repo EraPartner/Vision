@@ -812,6 +812,9 @@ struct MatchRulesSheet: View {
                 description: "\(state.recipientName) — \(strings.t(.recipientPatternsSubtitle))",
                 closeLabel: strings.t(.commonClose), width: 672
             ) {
+                if state.loadFailed {
+                    OwesErrorCard(strings: strings) { await model.reloadRules() }
+                }
                 if let patterns = state.patterns {
                     if state.showsEmpty {
                         VisionEmptyState(symbol: "text.magnifyingglass", title: strings.t(.recipientPatternsEmpty)) {
@@ -839,7 +842,7 @@ struct MatchRulesSheet: View {
                         }
                         .buttonStyle(.visionOutline)
                     }
-                } else {
+                } else if !state.loadFailed {
                     ProgressView()
                         .frame(maxWidth: .infinity)
                         .padding(.vertical, 24)

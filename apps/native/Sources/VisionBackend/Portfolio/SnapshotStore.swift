@@ -43,7 +43,7 @@ extension SnapshotBuilder {
                 return []
             }
 
-            let includeFxNeutral = hasFxNeutralColumn(session)
+            let includeFxNeutral = try hasFxNeutralColumn(session)
             let columns = decimalColumns.filter { includeFxNeutral || $0.name != "value_fx_neutral" }
             let names = columns.map(\.name).joined(separator: ", ")
 
@@ -103,12 +103,12 @@ extension SnapshotBuilder {
 
     /// `hasFxNeutralColumn`: migrations are user-applied, so the writer degrades gracefully
     /// on databases that haven't run 0039 yet — the FX-neutral series is not persisted.
-    static func hasFxNeutralColumn(_ session: BackendSession) -> Bool {
-        ((try? session.rows(
+    static func hasFxNeutralColumn(_ session: BackendSession) throws -> Bool {
+        try session.row(
             """
             SELECT 1 FROM pragma_table_info('portfolio_performance_snapshots') \
             WHERE name = 'value_fx_neutral' LIMIT 1
-            """)) ?? []).isEmpty == false
+            """) != nil
     }
 
     // MARK: - The spike sanitiser (`sanitizeSnapshotSpikes`)

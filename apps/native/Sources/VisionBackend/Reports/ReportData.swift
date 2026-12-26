@@ -994,15 +994,14 @@ enum ReportData {
     }
 
     /// `investmentRepository.getLatestPriceUpdatedAt()`: the newest provider price update of an
-    /// active investment, as an ISO instant; nil when there is none or the read fails.
-    static func pricesAsOf(_ session: BackendSession) -> String? {
+    /// active investment, as an ISO instant; nil when there is none.
+    static func pricesAsOf(_ session: BackendSession) throws -> String? {
         guard
-            let row = (try? session.rows(
+            let text = try session.row(
                 """
                 SELECT max(price_updated_at) AS latest FROM investments
                  WHERE is_active = true AND price_provider IS NOT NULL AND price_provider <> 'manual'
-                """))?.first,
-            let text = (try? row.optionalText("latest")) ?? nil
+                """)?.optionalText("latest")
         else { return nil }
         return SQLRow.isoMilliseconds(fromCanonical: text) ?? text
     }

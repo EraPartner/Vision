@@ -127,7 +127,7 @@ struct ResearchCoreTests {
     @Test func homeUsesAllQuotesFirstNinePreviewFirstTenNewsAndPreservesMissingPrices() async throws {
         let transport = ResearchCoreTransport()
         await transport.rows(Array(1...12).map { researchWatchlistFixture(id: $0, symbol: "SYNTH\($0)") })
-        let home = ResearchHomeModel(service: researchCoreClient(transport))
+        let home = ResearchHomeModel(service: researchCoreClient(transport), cache: .unaging())
         await home.load()
         #expect(home.watchlist.count == 12)
         #expect(home.watchlistPreview.count == 9)
@@ -149,7 +149,7 @@ struct ResearchCoreTests {
     }
     @Test func homeOfflineAndLeaveDuringListReadDoNotStartProviderRequests() async throws {
         let transport = ResearchCoreTransport()
-        let home = ResearchHomeModel(service: researchCoreClient(transport))
+        let home = ResearchHomeModel(service: researchCoreClient(transport), cache: .unaging())
         home.isOnline = false
         await home.load()
         #expect(await transport.requests.map(\.path) == ["/api/watchlist"])
@@ -165,7 +165,7 @@ struct ResearchCoreTests {
     }
     @Test func failedHomeReadRetainsPriorRowsWithFailureAndClearsOnSuccessfulReadback() async throws {
         let transport = ResearchCoreTransport()
-        let home = ResearchHomeModel(service: researchCoreClient(transport))
+        let home = ResearchHomeModel(service: researchCoreClient(transport), cache: .unaging())
         await home.load()
         let rows = home.watchlist
         await transport.failWatchlist(true)
@@ -216,7 +216,7 @@ struct ResearchCoreTests {
                 "created_at": .string("2026-01-01T00:00:00Z"), "updated_at": .string("2026-01-01T00:00:00Z"),
             ]),
         ])
-        let model = ResearchMarketsModel(service: researchCoreClient(transport))
+        let model = ResearchMarketsModel(service: researchCoreClient(transport), cache: .unaging())
         await model.load()
         #expect(model.investmentsError == nil)
         #expect(model.isHeld("arch"))
@@ -229,7 +229,7 @@ struct ResearchCoreTests {
     }
     @Test func lateMarketsSelectionCannotShowOldScopeAndVisitResetsOnlyLocalFilters() async throws {
         let transport = ResearchCoreTransport()
-        let model = ResearchMarketsModel(service: researchCoreClient(transport))
+        let model = ResearchMarketsModel(service: researchCoreClient(transport), cache: .unaging())
         await transport.pause(path: "/api/market/quote")
         let load = Task { await model.load() }
         await transport.waitForPause()

@@ -285,14 +285,12 @@ public final class NativeSettingsModel {
     public func reloadCategoryIds() async {
         guard !retired, !isSuspendedForRestore, isLoaded else { return }
         if pendingDrafts[.dashboardSettings] == nil,
-            // lint:allow discarded-error the next save reports the stale baseline
             let record = try? await persistence.reread(.dashboardSettings), pendingDrafts[.dashboardSettings] == nil
         {
             let dashboard = NativeSettingsDefaults.migrateDashboard(record.value)
             dashboardRaw = dashboard
             didChangeDashboard?(dashboard)
         }
-        // lint:allow discarded-error the next save reports the stale baseline
         if !cashSaving, let record = try? await persistence.reread(.brokerageCashCategoryIds), !cashSaving {
             cashRaw = record.value
             cashAcknowledged = record.value
@@ -445,7 +443,7 @@ public final class NativeSettingsModel {
         for task in Array(writes.values) { await task.value }
         // Immediate saves (cost basis, transfers, cash categories, reset) are not debounced but
         // can still be in flight when the app quits; quit waits for them too.
-        for task in Array(acceptedWrites.values) { _ = try? await task.value }
+        for task in Array(acceptedWrites.values) { _ = try? await task.value }  // lint:allow discarded-error each write reports its own failure
     }
     /// Restore alone pauses application-lifetime preference saves. Ordinary sheet dismissal never calls this.
     public func suspendForRestore() async {
@@ -466,7 +464,7 @@ public final class NativeSettingsModel {
         let writer = persistence
         let drain = Task {
             // Main-accepted writes reach their writer before its admission gate closes.
-            for task in accepted { _ = try? await task.value }
+            for task in accepted { _ = try? await task.value }  // lint:allow discarded-error each write reports its own failure
             await writer.suspendForRestore()
         }
         restoreDrain = drain

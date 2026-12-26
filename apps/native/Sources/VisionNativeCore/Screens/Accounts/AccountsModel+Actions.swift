@@ -109,7 +109,7 @@ extension AccountsModel {
     }
 
     public func previousReadings(for draft: ReconcileDraft) async -> [OpenAPI.Account.StatementBalancesItem]? {
-        try? await service.statementHistory(id: draft.account.id, currency: draft.selectedCurrency)
+        try? await service.statementHistory(id: draft.account.id, currency: draft.selectedCurrency)  // lint:allow discarded-error nil shows as "history unavailable"
     }
 
     public func closeReconcile() {

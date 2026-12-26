@@ -37,10 +37,10 @@ import Observation
             enqueue("settings.app.onboardingRestarted")
             // Closing Settings is part of restart; the delayed reload must survive that close.
             Task { [service, reloadDelay] in
-                do {
+                await DiagnosticLog.shared.attempt("reload the app") {
                     try await Task.sleep(for: reloadDelay)
                     try await service.reloadFrontend()
-                } catch {}
+                }
             }
         } catch { enqueue("onboarding.persist.failed", kind: .error, detail: error.localizedDescription) }
     }

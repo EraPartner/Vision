@@ -598,6 +598,10 @@ actor StaticSplitsService: TransactionBulkService, SplitsService {
 
     func markTransfer(_ first: TransactionID, _ second: TransactionID) async throws {}
 
+    func createTransfer(
+        outflow: OpenAPI.TransactionCreate, inflow: OpenAPI.TransactionCreate
+    ) async throws -> TransactionID { 1 }
+
     func createRecipient(name: String) async throws -> CreatedRecipient {
         CreatedRecipient(id: 9, name: name, isActive: true, createdAt: fixtureInstant("2026-10-09T00:00:00.000Z"), links: [], created: true)
     }

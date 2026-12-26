@@ -675,7 +675,7 @@ public final class ImportReviewModel {
                 throw error
             }
         }
-        editTail = Task { _ = try? await operation.value }
+        editTail = Task { _ = try? await operation.value }  // lint:allow discarded-error the caller gets the error from `operation`
         try await operation.value
     }
 

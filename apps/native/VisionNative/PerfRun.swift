@@ -253,9 +253,10 @@ final class PerfRun {
     private func markPhase(_ name: PerfPhaseName) {
         let file = URL(fileURLWithPath: settings.directory, isDirectory: true)
             .appendingPathComponent(PerfRunResults.phaseFileName)
+        // lint:allow discarded-error a measurement aid; the report shows a missing phase
         try? FileManager.default.createDirectory(
             at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
-        try? Data(name.rawValue.utf8).write(to: file, options: .atomic)
+        try? Data(name.rawValue.utf8).write(to: file, options: .atomic)  // lint:allow discarded-error as above
     }
 
     private func write(error: String?) {

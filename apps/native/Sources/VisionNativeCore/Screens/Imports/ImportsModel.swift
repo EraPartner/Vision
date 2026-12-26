@@ -123,7 +123,7 @@ public final class ImportsModel {
 
     public init(
         service: any ImportService, exports: any ImportExportService, review: any ImportReviewService,
-        pickers: any PickerDataService, now: @escaping @Sendable () -> Date = { Date() }, calendar: Calendar = .current
+        pickers: any PickerDataService, now: @escaping @Sendable () -> Date = { Date() }, calendar: Calendar = PlannedDates.local
     ) {
         let importNotices = ImportNoticeCenter()
         self.service = service

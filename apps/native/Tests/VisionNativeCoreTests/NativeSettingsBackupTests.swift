@@ -106,6 +106,7 @@ struct NativeSettingsBackupTests {
         host.captureFails = true
         await model.runBackup()
         #expect(host.backupCalls.last?.state == nil)
+        #expect(model.notices.contains { $0.key == "settings.backup.displayStateFailed" })
         #expect(!model.backupRunning)
     }
     @Test func encryptionStatusPrecedenceAndRawPassphraseSaveClearAndReminderMatchSource() async throws {
@@ -185,6 +186,17 @@ struct NativeSettingsBackupTests {
         await model.confirmRestore()
         #expect(host.probedFiles.isEmpty && host.restoreCalls.isEmpty)
         #expect(model.restoreFile == "/synthetic/picked.enc")
+    }
+    @Test func aRestoreWhoseDisplaySettingsFailSaysSo() async {
+        let host = BackupDesktopFixture()
+        host.applyFails = true
+        host.restoreReceipts = [
+            .object(["success": .bool(true), "frontendState": .object(["keys": .object([:])])])
+        ]
+        let model = NativeSettingsBackupModel(service: host)
+        await model.load()
+        await model.startRestore(file: "/synthetic/plain.zip")
+        #expect(model.notices.map(\.key) == ["settings.restore.displayStateFailed", "settings.restore.success"])
     }
     @Test func encryptedRestorePromptsRetriesInvalidPasswordAndAppliesSourceStateBeforeDelayedReload() async throws {
         let host = BackupDesktopFixture()
@@ -351,6 +363,7 @@ private struct BackupFixtureStrings: Localizing {
     var restoreReceipts: [JSONValue?] = []
     var restoreCalls: [(file: String, passphrase: String?)] = []
     var appliedStates: [JSONValue] = []
+    var applyFails = false
     var reloads = 0
     var events: [String] = []
     var reminderDismissed = false
@@ -454,6 +467,7 @@ private struct BackupFixtureStrings: Localizing {
         return receipt
     }
     func applyRestoredFrontendState(_ state: JSONValue) async throws {
+        if applyFails { throw APIError.network("Synthetic apply failure") }
         appliedStates.append(state)
         events.append("apply")
     }

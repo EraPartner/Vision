@@ -111,7 +111,7 @@ public final class TaxDeductionsModel {
     }
     public func needsAcknowledgement() -> Bool {
         guard let year = data?.year else { return false }
-        return Calendar.current.component(.year, from: now()) == year
+        return PlannedDates.local.component(.year, from: now()) == year
     }
     public func dismiss(_ group: TaxDeductionGroup) async {
         guard let year = data?.year else { return }

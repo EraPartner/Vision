@@ -87,7 +87,7 @@ public struct OwesView: View {
             .accessibilityLabel(strings.t(.commonLoading))
         } else {
             if model.summaryError != nil {
-                OwesErrorCard(strings: strings) { Task { await model.loadSummary(force: true) } }
+                OwesErrorCard(strings: strings) { await model.loadSummary(force: true) }
             }
             if model.showsTotalCard {
                 AdminCard(padding: VisionPageLayout.padding) {
@@ -223,7 +223,7 @@ public struct OwesView: View {
 /// `PageError`: `common.loadFailedRetry` with Retry.
 struct OwesErrorCard: View {
     let strings: any Localizing
-    let retry: () -> Void
+    let retry: @MainActor () async -> Void
     @Environment(\.visionTheme) private var theme
 
     var body: some View {
@@ -234,7 +234,7 @@ struct OwesErrorCard: View {
                     .accessibilityHidden(true)
                 Text(strings.t(.commonLoadFailedRetry))
                 Spacer()
-                Button(strings.t(.commonRetry), action: retry)
+                Button(strings.t(.commonRetry)) { Task { await retry() } }
                     .buttonStyle(.visionOutline)
                     .controlSize(.small)
             }
@@ -300,7 +300,7 @@ struct OwesPersonDetail: View {
     @ViewBuilder
     private var content: some View {
         if model.splitsError != nil && model.splits == nil {
-            OwesErrorCard(strings: strings) { Task { await model.loadSplits(force: true) } }
+            OwesErrorCard(strings: strings) { await model.loadSplits(force: true) }
         } else if model.isLoadingSplits {
             AdminCard {
                 VStack(spacing: 10) {
@@ -313,7 +313,7 @@ struct OwesPersonDetail: View {
             .accessibilityLabel(strings.t(.commonLoading))
         } else {
             if model.splitsError != nil {
-                OwesErrorCard(strings: strings) { Task { await model.loadSplits(force: true) } }
+                OwesErrorCard(strings: strings) { await model.loadSplits(force: true) }
             }
             if items.isEmpty {
                 AdminCard {
@@ -517,7 +517,7 @@ struct OwesRecentTransactions: View {
                     }
                 }
             } else if model.recentError != nil && model.recent.isEmpty {
-                OwesErrorCard(strings: strings) { Task { await model.loadRecent(force: true) } }
+                OwesErrorCard(strings: strings) { await model.loadRecent(force: true) }
             } else if model.recent.isEmpty {
                 AdminCard {
                     VStack(alignment: .leading, spacing: 12) {

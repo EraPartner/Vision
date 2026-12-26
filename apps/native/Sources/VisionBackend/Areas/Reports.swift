@@ -194,7 +194,7 @@ enum ReportsArea {
         let context = ReportContext(
             currency: currency, period: ReportPeriod(period), nowMs: nowMs,
             zone: AppTimeZone(zone: session.time.timeZone), localZone: .current)
-        let pricesAsOf = kind == .financial ? nil : ReportData.pricesAsOf(session)
+        let pricesAsOf = kind == .financial ? nil : try ReportData.pricesAsOf(session)
 
         let selected = ReportDocument.selectedSections(kind, sections)
         let bodyHtml: String

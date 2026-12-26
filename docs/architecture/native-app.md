@@ -2480,6 +2480,12 @@ only errors and failed tests. Last, with no Bun set up, it runs the tools' tests
 and the lint (`swift run --package-path apps/native/Tools vision-native-lint`); it also fails when two `.swift` files in one Sources or Tests target
 share a basename.
 
+The lint also covers the app target, the tests and the tools, reports declarations that nothing uses,
+and checks that no target lost its safety settings (ADR-290). `apps/native/AGENTS.md` lists the rules.
+A discarded error (`_ = try?`, a bare `try?`, `catch {}`) and a database read behind `try?` are refused: optional work runs in
+`DiagnosticLog.shared.attempt(_:_:)`, which writes the failure to `main.log`. When SQLite ends a whole
+transaction by itself, `BackendSession` refuses every later statement of that transaction's body.
+
 The Swift sources are hand-maintained (ADR-280), so no generated-artifact check covers them. Run
 `swift run --package-path apps/native/Tools vision-native-lint [--update-baseline]` locally; the
 pre-commit hook runs it too. The old `Native (macOS)` job,

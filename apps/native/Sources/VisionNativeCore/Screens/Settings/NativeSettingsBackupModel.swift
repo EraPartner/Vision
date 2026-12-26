@@ -190,7 +190,14 @@ import Observation
         backupRunning = true
         defer { backupRunning = false }
         do {
-            let snapshot = try? await service.captureFrontendState()
+            // A backup without the display settings still holds every record, so it runs and says so.
+            let snapshot: String?
+            do {
+                snapshot = try await service.captureFrontendState()
+            } catch {
+                snapshot = nil
+                enqueue("settings.backup.displayStateFailed", kind: .error, detail: error.localizedDescription)
+            }
             guard let result = try await service.runBackup(directory: directory, frontendStateJSON: snapshot) else {
                 return
             }
@@ -240,17 +247,17 @@ import Observation
                 enqueue("settings.backup.passphrase.reminderTitle", kind: .info)
                 let reminderScope = UUID()
                 reminderRevision = reminderScope
-                do {
+                await DiagnosticLog.shared.attempt("backup reminder") {
                     try await service.writeBackupReminder(dismissed: false)
                     if isActive, captured == visit, reminderScope == reminderRevision { reminderDismissed = false }
-                } catch {}
+                }
             }
         } catch { enqueue("settings.backup.passphrase.saveFailed", kind: .error, detail: error.localizedDescription) }
     }
     public func dismissReminder() async {
         reminderRevision = UUID()
         reminderDismissed = true
-        try? await service.writeBackupReminder(dismissed: true)
+        try? await service.writeBackupReminder(dismissed: true)  // lint:allow discarded-error the reminder only comes back at the next start
     }
     public func selectRestoreFile() async {
         guard !restoreRunning else { return }
@@ -311,7 +318,12 @@ import Observation
             }
             if result["success"] == .bool(true) {
                 if let state = result["frontendState"], state["keys"] != nil {
-                    try? await service.applyRestoredFrontendState(state)
+                    do {
+                        try await service.applyRestoredFrontendState(state)
+                    } catch {
+                        enqueue(
+                            "settings.restore.displayStateFailed", kind: .error, detail: error.localizedDescription)
+                    }
                 }
                 await didRestore?()
                 enqueue("settings.restore.success", variables: ["file": result["file"]?.stringValue ?? file])
@@ -319,10 +331,10 @@ import Observation
                 // An accepted database restore changes the whole app, even if this section has left.
                 reloadTask?.cancel()
                 reloadTask = Task { [service, reloadDelay] in
-                    do {
+                    await DiagnosticLog.shared.attempt("reload the app") {
                         try await Task.sleep(for: reloadDelay)
                         try await service.reloadFrontend()
-                    } catch {}
+                    }
                 }
                 return
             }

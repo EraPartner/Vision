@@ -178,7 +178,7 @@ public enum MigrationRunner {
         }
 
         try connection.execute("PRAGMA foreign_keys = OFF")
-        defer { try? connection.execute("PRAGMA foreign_keys = ON") }
+        defer { try? connection.execute("PRAGMA foreign_keys = ON") }  // lint:allow discarded-error the connection ends with this function
         try connection.execute("BEGIN IMMEDIATE")
         var running: MigrationRules.Migration?
         do {
@@ -201,7 +201,7 @@ public enum MigrationRunner {
             try connection.execute("PRAGMA user_version = \(last.version)")
             try connection.execute("COMMIT")
         } catch {
-            if !connection.isAutocommit { try? connection.execute("ROLLBACK") }
+            if !connection.isAutocommit { try? connection.execute("ROLLBACK") }  // lint:allow discarded-error the migration error is thrown, and closing the file rolls back too
             if let refusal = error as? MigrationError { throw refusal }
             let place = running.map { "\($0.name) failed" } ?? "Migration run failed"
             throw MigrationError("\(place): \(message(of: error)). Nothing was changed.")
@@ -221,7 +221,7 @@ public enum MigrationRunner {
             throw MigrationError("\(ledger.last?.name ?? "No migration") has no down migration; restore a backup instead")
         }
         try connection.execute("PRAGMA foreign_keys = OFF")
-        defer { try? connection.execute("PRAGMA foreign_keys = ON") }
+        defer { try? connection.execute("PRAGMA foreign_keys = ON") }  // lint:allow discarded-error the connection ends with this function
         try connection.execute("BEGIN IMMEDIATE")
         do {
             try connection.execute(downSQL)
@@ -235,7 +235,7 @@ public enum MigrationRunner {
             try connection.execute("PRAGMA user_version = \(current.version - 1)")
             try connection.execute("COMMIT")
         } catch {
-            if !connection.isAutocommit { try? connection.execute("ROLLBACK") }
+            if !connection.isAutocommit { try? connection.execute("ROLLBACK") }  // lint:allow discarded-error the migration error is thrown, and closing the file rolls back too
             throw error
         }
         return revision

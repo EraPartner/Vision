@@ -148,7 +148,11 @@ public enum DirectorySwitch {
             guard chmod(destination, 0o700) == 0 else { throw BackupFailure(String(cString: strerror(errno))) }
         } catch {
             BackupFiles.remove(staging)
-            if hadDestination, !BackupFiles.exists(destination) { try? move(previous, destination) }
+            if hadDestination, !BackupFiles.exists(destination) {
+                DiagnosticLog.shared.attempt("attachment switch: put the previous folder back") {
+                    try move(previous, destination)
+                }
+            }
             throw error
         }
         if !preservePrevious { BackupFiles.remove(previous) }
@@ -193,7 +197,11 @@ public enum DirectorySwitch {
         do {
             if let previous { try move(previous, destination) }
         } catch {
-            if destinationExists { try? move(failed, destination) }
+            if destinationExists {
+                DiagnosticLog.shared.attempt("attachment rollback: put the restored folder back") {
+                    try move(failed, destination)
+                }
+            }
             throw error
         }
         return .rolledBack(preservedFailedDirectory: failed)

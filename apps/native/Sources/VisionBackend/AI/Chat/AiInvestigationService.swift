@@ -1103,14 +1103,15 @@ struct AiInvestigationService {
                     if revisedSteps.count > planSteps.count {
                         let retrySteps = Array(revisedSteps.dropFirst(planSteps.count))
                         plan = revised
-                        _ = try? await database.run { session in
-                            try AiInvestigationRepository.setPlan(session, id: id, plan: revised)
-                        }
+                        // Together, so a resumed run never finds steps its stored plan does not have.
                         try await database.run { session in
-                            try AiInvestigationRepository.seedSteps(
-                                session, id: id, stepIds: retrySteps.compactMap {
-                                    $0.objectValue?["id"]?.stringValue
-                                })
+                            try session.transaction {
+                                _ = try AiInvestigationRepository.setPlan(session, id: id, plan: revised)
+                                try AiInvestigationRepository.seedSteps(
+                                    session, id: id, stepIds: retrySteps.compactMap {
+                                        $0.objectValue?["id"]?.stringValue
+                                    })
+                            }
                         }
                         if let cancelled = try await executeSteps(
                             id: id, steps: retrySteps, request: request, budget: budget,

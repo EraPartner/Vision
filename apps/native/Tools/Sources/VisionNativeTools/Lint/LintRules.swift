@@ -7,12 +7,23 @@ public enum RuleKind: String, Sendable {
     case ratchet
 }
 
+/// The Swift files a rule reads.
+public enum RuleScope: String, Sendable {
+    /// Shipped code and the developer tools.
+    case app
+    /// The test targets.
+    case tests
+
+    static func of(_ file: String) -> RuleScope { file.contains("/Tests/") ? .tests : .app }
+}
+
 /// One ban-list rule. `needles` are literal byte strings of which a masked code line must hold
 /// at least one before the pattern runs (a necessary condition, for speed only).
 public struct LintRule: Sendable {
     public let id: String
     public let kind: RuleKind
     public let description: String
+    public let scope: RuleScope
     let needles: [[UInt8]]
     /// True when the masked code line (of the file at the repository-relative path) has a hit.
     let matches: @Sendable (_ code: String, _ file: String) -> Bool
@@ -41,6 +52,7 @@ struct Pattern: Sendable {
         do {
             regex = try NSRegularExpression(pattern: pattern)
         } catch {
+            // lint:allow fatal-error a rule with a bad pattern would pass everything
             preconditionFailure("invalid lint pattern \(pattern): \(error)")
         }
     }
@@ -54,6 +66,12 @@ struct Pattern: Sendable {
     /// UTF-16 offsets of every match (`String.matchAll`).
     func offsets(_ text: String) -> [Int] {
         regex.matches(in: text, range: Pattern.range(text)).map(\.range.location)
+    }
+
+    /// The first group of every match.
+    func captures(_ text: String) -> [String] {
+        let whole = text as NSString
+        return regex.matches(in: text, range: Pattern.range(text)).map { whole.substring(with: $0.range(at: 1)) }
     }
 
     /// Every match replaced by as many spaces (`replace(re, m => " ".repeat(m.length))`).
@@ -76,17 +94,18 @@ struct Pattern: Sendable {
 private func bytes(_ text: String) -> [UInt8] { Array(text.utf8) }
 
 private func rule(
-    _ id: String, _ kind: RuleKind, _ description: String, needles: [String],
+    _ id: String, _ kind: RuleKind, _ description: String, scope: RuleScope = .app, needles: [String],
     _ matches: @escaping @Sendable (_ code: String, _ file: String) -> Bool
 ) -> LintRule {
-    LintRule(id: id, kind: kind, description: description, needles: needles.map(bytes), matches: matches)
+    LintRule(id: id, kind: kind, description: description, scope: scope, needles: needles.map(bytes), matches: matches)
 }
 
 private func simple(
-    _ id: String, _ kind: RuleKind, _ description: String, needles: [String], _ pattern: String
+    _ id: String, _ kind: RuleKind, _ description: String, scope: RuleScope = .app, needles: [String],
+    _ pattern: String
 ) -> LintRule {
     let compiled = Pattern(pattern)
-    return rule(id, kind, description, needles: needles) { code, _ in compiled.test(code) }
+    return rule(id, kind, description, scope: scope, needles: needles) { code, _ in compiled.test(code) }
 }
 
 private func basename(_ file: String) -> String {
@@ -123,6 +142,9 @@ private let stringAnyDict = #"\[\s*String\s*:\s*Any\s*\]"#
 /// An implicitly unwrapped optional declaration: `: Type!`, `: Type<T>!`, `: [T]!`.
 private let iuoDeclaration = #":\s*[A-Z][\w.]*(?:<[^>]*>)?(?:\[[^\]]*\])?!(?![=.\w])"#
 
+let deadDeclarationRule = "dead-declaration"
+let unusedAllowRule = "unused-allow"
+
 /// The rules, in the order the TypeScript lint listed them (the baseline's order).
 public let lintRules: [LintRule] = {
     let stringAnyDictPattern = Pattern(stringAnyDict)
@@ -135,11 +157,17 @@ public let lintRules: [LintRule] = {
     let rawCurrency = Pattern(#"\b[a-z]\w*[cC]urrency\w*\??\s*:\s*(?:Int|String)\b"#)
     let equalsLiteral = Pattern(#"==\s*""#)
     let caseLiteral = Pattern(#"\bcase\s+""#)
-    let assumeIsolated = Pattern(#"\bassumeIsolated\b"#)
+    let isolationClaim = Pattern(#"\bassumeIsolated\b"#)
     let unknownDefault = Pattern(#"@unknown\s+default\s*:"#)
     let labelDefault = Pattern(#"[,()]\s*default\s*:"#)
     let defaultClause = Pattern(#"\bdefault\s*:"#)
     let publicType = Pattern(#"\bpublic\s+(?:(?:final|open)\s+)?(?:class|struct|enum|actor)\b"#)
+    let emptyCatch = Pattern(#"\bcatch\s*\{\s*\}"#)
+    let discardedTry = Pattern(
+        #"(?:^\s*|;\s*|\b_\s*=\s*|\b(?:Task|defer|else|do|if|for)\b[^{]*(?<!\()\{\s*)try\?"#)
+    let cleanup = Pattern(#"\btry\?.*(?:\.close\(|\.remove(?:Item)?\(|\bTask\.sleep\b)"#)
+    let rawKey = Pattern(#"\bt\(\s*""#)
+    let consoleOutput = Pattern(#"(?<![.\w])(?:print|debugPrint|fputs|NSLog)\s*\("#)
     let sendable = Pattern(#"\bSendable\b"#)
     let urlSession = Pattern(#"\bURLSession\b"#)
 
@@ -209,13 +237,59 @@ public let lintRules: [LintRule] = {
         // Thread-safety discipline (ADR-274).
         rule(
             "assume-isolated", .strict, "assumeIsolated outside test targets", needles: ["assumeIsolated"]
-        ) { code, file in
-            !file.contains("/Tests/") && assumeIsolated.test(code)
-        },
+        ) { code, _ in isolationClaim.test(code) },
         simple(
             "fire-and-forget-task", .ratchet,
-            "Task {} sites (explicit @Sendable captures and a cancellation path required)", needles: ["Task"],
-            #"\bTask\s*\{"#),
+            "Task {} and Task.detached {} sites (explicit @Sendable captures and a cancellation path required)",
+            needles: ["Task"],
+            // `Task {`, `Task(priority: x) {`, `Task<A, B> {` and `Task.detached(…) {`, but not a
+            // declaration that ends in a task type (`-> Task<A, B> {`).
+            #"(?<!-> )(?<!: )\bTask(?:\.detached)?\s*(?:<[^{]*>\s*)?(?:\([^{]*\)\s*)?\{"#),
+        simple(
+            "raw-lock", .ratchet, "NSLock / DispatchSemaphore (use Mutex, which the compiler checks)",
+            needles: ["Lock", "lock", "Semaphore", "mutex"],
+            #"\b(?:NSLock|NSRecursiveLock|NSCondition|DispatchSemaphore|os_unfair_lock|pthread_mutex_t)\s*\("#),
+        // A failure that nobody sees (ADR-290): the launch price refresh failed on every start for
+        // weeks behind `_ = try?`. Closing or deleting what is being thrown away is excepted.
+        rule(
+            "discarded-error", .strict,
+            "a discarded failure: `_ = try?`, a bare `try?` or `catch {}` (use DiagnosticLog.shared.attempt)",
+            needles: ["try?", "catch"]
+        ) { code, _ in
+            emptyCatch.test(code) || (discardedTry.test(code) && !cleanup.test(code))
+        },
+        // A failed read that turns into a value (ADR-290): the portfolio summary ignored the chosen
+        // cost basis, because a failed read counted as "no setting". Missing data and a failed read
+        // are different answers.
+        simple(
+            "hidden-read-failure", .strict,
+            "a database read behind `try?`, or a failed service read shown as an empty list"
+                + " (throw, show it, or DiagnosticLog.shared.attempt)",
+            needles: ["try?"],
+            #"\btry\?\s+(?:await\s+)?(?:\w+\.)*(?:session|database)\.(?:run|rows?|write)\b|\(try\?\s+await\s.*\)\s*\?\?\s*\["#),
+        // Calendar days are Gregorian (ADR-264, ADR-290). The system calendar can be Buddhist or
+        // Japanese, and then `.year` is 2569 or 8.
+        simple(
+            "system-calendar", .strict, "Calendar.current for calendar days (use PlannedDates.local)",
+            needles: ["urrent"],
+            #"\bCalendar\.(?:current|autoupdatingCurrent)\b|\b(?:calendar:|Calendar\s*=)\s*\.(?:current|autoupdatingCurrent)\b"#),
+        // A declaration nothing names. Found over the whole tree by `DeadDeclarations`, not per line.
+        rule(
+            deadDeclarationRule, .ratchet, "a declaration whose name occurs nowhere else (remove it)", needles: []
+        ) { _, _ in false },
+        // An exception that excuses nothing: the code was fixed, or the rule's name is misspelled.
+        // Reported by `NativeLint.scan`, which knows which comments suppressed a hit.
+        rule(
+            unusedAllowRule, .ratchet, "a lint:allow that suppresses nothing (remove the comment)", needles: []
+        ) { _, _ in false },
+        // Tests: a switched-off test and a fixed wait both hide a failure.
+        simple(
+            "disabled-test", .strict, "a disabled, conditional or known-failing test", scope: .tests,
+            needles: ["abled(", "withKnownIssue", "XCTSkip"],
+            #"@(?:Test|Suite)\b.*\.(?:disabled\(|enabled\(\s*if\b)|\bwithKnownIssue\b|\bXCTSkip"#),
+        simple(
+            "test-sleep", .ratchet, "a fixed wait in a test (await the condition or inject the clock)", scope: .tests,
+            needles: ["sleep"], #"\b(?:Task|Thread)\.sleep\b|\busleep\s*\("#),
         // Exhaustiveness: the compiler should force it over the project's own enums.
         rule(
             "switch-default", .ratchet,
@@ -242,17 +316,26 @@ public let lintRules: [LintRule] = {
             "URLSession outside the gated network files (use ProviderNetwork or NetworkAccess.data)",
             needles: ["URLSession"]
         ) { code, file in
-            !file.contains("/Tests/") && !networkFiles.contains { file.hasSuffix($0) } && urlSession.test(code)
+            !networkFiles.contains { file.hasSuffix($0) } && urlSession.test(code)
         },
         // A Mac app has no terminal: output goes to main.log through DiagnosticLog or RuntimeLogging.
-        simple(
+        // The developer tools do write to one.
+        rule(
             "console-output", .strict, "print / debugPrint / fputs / NSLog (use DiagnosticLog)",
-            needles: ["rint(", "fputs(", "NSLog("], #"(?<![.\w])(?:print|debugPrint|fputs|NSLog)\s*\("#),
-        // Localization keys (ADR-274): catalog lookups go through the generated key type.
-        simple(
-            "raw-string-key", .ratchet, #"t("raw key") instead of the generated NativeTextKey"#, needles: ["t("],
-            #"\bt\(\s*""#),
+            needles: ["rint(", "fputs(", "NSLog("]
+        ) { code, file in
+            !file.hasPrefix("apps/native/Tools/") && consoleOutput.test(code)
+        },
+        // Localization keys (ADR-274): catalog lookups go through the generated key type. The shell's
+        // menu and launch texts (VisionNative/) come from i18n/source, which has no such type.
+        rule(
+            "raw-string-key", .ratchet, #"t("raw key") instead of the generated NativeTextKey"#, needles: ["t("]
+        ) { code, file in
+            !file.hasPrefix("apps/native/VisionNative/") && rawKey.test(code)
+        },
     ]
 }()
 
 public let lintRuleIds: [String] = lintRules.map(\.id)
+/// The rules that need the whole tree; `NativeLint.scanSource` never reports them.
+public let treeRuleIds: Set<String> = [deadDeclarationRule, unusedAllowRule]
