@@ -300,6 +300,16 @@ public actor NativeRuntime: DemoSeedingRuntime, BackupRuntime {
         return BackendStartResult(database: database, appliedMigrations: applied)
     }
 
+    /// The Mac moved to another time zone: hands the open connection the zone `start` would give
+    /// it now, so a zone that `runtime.env` pins stays (ADR-264).
+    public func updateTimeZone(_ systemTimeZone: String? = ChildEnvironment.systemTimeZone()) async {
+        let environment = RuntimeEnvFile.parse((try? fileSystem.readText(layout.env)) ?? "")
+        guard
+            let zone = ChildEnvironment.appTimeZone(runtimeEnvironment: environment, timeZone: systemTimeZone)
+        else { return }
+        await databaseHolder?.changeTimeZone(zone)
+    }
+
     /// `stopBackend`: suspends the in-process connection (waiting for its statement), then
     /// stops a recorded legacy Bun backend: SIGTERM, up to `forceAfterMilliseconds` of grace,
     /// then SIGKILL, only for a recorded PID whose command line is that backend.

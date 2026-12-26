@@ -484,12 +484,13 @@
       "operationId": "deleteImportBatch",
       "method": "DELETE",
       "path": "/api/import/batches/1",
+      "swift_divergence": "Bug sweep A03-6: a rollback keeps a payee the user gave a note or a default category, or that a split, a rule, a saved chart or another import still uses; the TypeScript deleted payee 10 with its note.",
       "status": 200,
       "response": {
         "ok": true,
         "data": {
           "deleted": 2,
-          "recipientsRemoved": 1
+          "recipientsRemoved": 0
         }
       }
     },

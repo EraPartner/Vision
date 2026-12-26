@@ -211,16 +211,19 @@ public enum TransactionFilterDescriptor {
     }
 }
 
-/// The filter banner's Export CSV / Export JSON (`TransactionsExportButtons`): the URL filters
-/// and the search, without the tag and Needs category filters, under
+/// The filter banner's Export CSV / Export JSON (`TransactionsExportButtons`): the rows of the
+/// list, that is its filters, the search and Show excluded, under
 /// `transactions_<label-slug|filtered>_<today>.<csv|ndjson>`.
 public struct TransactionExportQuery: Equatable, Sendable {
     public var filters: TransactionFilters
     public var search: String
+    /// Show excluded.
+    public var includeExcluded: Bool
 
-    public init(filters: TransactionFilters, search: String) {
+    public init(filters: TransactionFilters, search: String, includeExcluded: Bool = false) {
         self.filters = filters
         self.search = search
+        self.includeExcluded = includeExcluded
     }
 
     /// `buildFilename`.

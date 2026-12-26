@@ -57,17 +57,21 @@ enum InsightsArea {
     }
 
     /// `getInsightsDigest`: the three detectors over the shared dismissal list, with the
-    /// digest's count saved to the state row.
-    static func digest(_ session: BackendSession, caches: BackendResponseCaches? = nil) throws -> HandlerResult {
+    /// digest's count saved to the state row. `isShown` is false for a caller that shows no page
+    /// (the badge count, the AI tool): it never moves the forecast's baseline, so an alert is
+    /// still there when the user opens Statistics (A10-4).
+    static func digest(
+        _ session: BackendSession, caches: BackendResponseCaches? = nil, isShown: Bool = true
+    ) throws -> HandlerResult {
         let state = try countState(session)
         let version = state.map { (try? $0.int64("dirty_version")) ?? 0 } ?? 0
         let dismissals = try listDismissals(session)
-        let subscriptionRecords = subscriptionDismissRecords(dismissals)
+        let subscriptionRecords = subscriptionDismissRecords(session, dismissals)
         let outlierRecords = outlierDismissRecords(dismissals)
 
         let creep = try detectSubscriptionCreep(session, records: subscriptionRecords, caches: caches)
         let outliers = try detectCategoryOutliers(session, records: outlierRecords, caches: caches)
-        let cashForecast = try cashForecastInsight(session)
+        let cashForecast = try cashForecastInsight(session, isShown: isShown)
 
         var digest = WireObject()
         digest["subscriptionCreep"] = .object(WireObject([
@@ -104,14 +108,21 @@ enum InsightsArea {
         SubscriptionNewKind, SubscriptionPriceChangeKind, CategoryOutlierKind,
     ]
 
-    /// `mapDismissals`'s subscription records: `{recipientId, findingType}`.
-    static func subscriptionDismissRecords(_ rows: [SQLRow]) -> [(recipient: Int64, isNew: Bool)] {
-        rows.compactMap { row in
+    /// `mapDismissals`'s subscription records: `{recipientId, findingType}` and the calendar day
+    /// of the dismissal.
+    static func subscriptionDismissRecords(
+        _ session: BackendSession, _ rows: [SQLRow]
+    ) -> [(recipient: Int64, isNew: Bool, day: String)] {
+        rows.compactMap { (row) -> (recipient: Int64, isNew: Bool, day: String)? in
             guard let kind = try? row.text("kind"),
                 SubscriptionKinds.contains(kind),
                 let recipient = try? row.optionalInt64("recipient_id")
             else { return nil }
-            return (recipient, kind == SubscriptionNewKind)
+            let day = (try? row.instant("dismissed_at")).map { dismissedAt in
+                let instant = SQLTimestamps.Instant(ms: Int64(epochMilliseconds(dismissedAt.date)))
+                return SQLTimestamps.formatDate(session.time.localDate(of: instant))
+            }
+            return (recipient, kind == SubscriptionNewKind, day ?? session.today())
         }
     }
 
@@ -138,14 +149,15 @@ enum InsightsArea {
     }
 
     /// `buildSubscriptionCreep`: the expense patterns that are not dismissed, their
-    /// latest amount change, each list capped to five by confidence descending.
+    /// latest amount change, each list capped to five by confidence descending. A dismissed price
+    /// change hides the changes up to its own day, never a later one (A10-5).
     static func buildSubscriptionCreep(
-        _ patterns: [WireValue], records: [(recipient: Int64, isNew: Bool)]
+        _ patterns: [WireValue], records: [(recipient: Int64, isNew: Bool, day: String)]
     ) -> SubscriptionCreep {
         var dismissedNew = Set<Int64>()
-        var dismissedChange = Set<Int64>()
+        var dismissedChange: [Int64: String] = [:]
         for record in records {
-            if record.isNew { dismissedNew.insert(record.recipient) } else { dismissedChange.insert(record.recipient) }
+            if record.isNew { dismissedNew.insert(record.recipient) } else { dismissedChange[record.recipient] = record.day }
         }
         var new: [(index: Int, confidence: Double, json: WireValue)] = []
         var changes: [(index: Int, confidence: Double, json: WireValue)] = []
@@ -171,8 +183,8 @@ enum InsightsArea {
             }
             // The LAST element of `amountChanges` is the most recent change.
             if case .array(let changes_) = fields["amountChanges"], let change = changes_.last,
-                case .object(let changeFields) = change,
-                !(recipient.map({ dismissedChange.contains(Int64($0)) }) ?? true)
+                case .object(let changeFields) = change, let recipient,
+                dismissedChange[Int64(recipient)].map({ $0 < (changeFields["date"]?.stringValue?.prefix(10) ?? "") }) ?? true
             {
                 changes.append((index, confidence, .object(WireObject([
                     ("recipientId", recipientJson),
@@ -202,7 +214,7 @@ enum InsightsArea {
     /// `detectSubscriptionCreep`: the recurring-pattern detector with the creep
     /// diff/filter on top.
     static func detectSubscriptionCreep(
-        _ session: BackendSession, records: [(recipient: Int64, isNew: Bool)], caches: BackendResponseCaches? = nil
+        _ session: BackendSession, records: [(recipient: Int64, isNew: Bool, day: String)], caches: BackendResponseCaches? = nil
     ) throws -> SubscriptionCreep {
         let patterns = try recurringPatterns(session, caches: caches)
         return buildSubscriptionCreep(patterns, records: records)
@@ -239,6 +251,8 @@ enum InsightsArea {
         let currentAmount: PrecisionDecimal
         let baselineMedian: Double
         let deviation: Double
+        /// The currency of both amounts; `computeOutliers` leaves it to the caller that converted.
+        var currency = "EUR"
     }
 
     static func outlierJson(_ finding: OutlierFinding) -> WireValue {
@@ -249,6 +263,7 @@ enum InsightsArea {
             ("comparisonEndDay", WireValue.number(Double(finding.comparisonEndDay))),
             ("currentAmount", ForecastJSON.number(roundMoney(finding.currentAmount.toNumber))),
             ("baselineMedian", ForecastJSON.number(roundMoney(finding.baselineMedian))),
+            ("currency", .string(finding.currency)),
             ("deviation", ForecastJSON.number(roundMoney(finding.deviation))),
             ("direction", .string("increased")),
         ]))
@@ -278,10 +293,11 @@ enum InsightsArea {
 
     /// `computeOutliers`: bucket by category and month with the like-for-like day-1..N
     /// window, flag the overspend outliers via the modified z-score. `today` decides the
-    /// window size N and the current month.
+    /// window size N and the current month; `oneEuro` is one euro in the currency of the rows,
+    /// which the thresholds in euros follow.
     static func computeOutliers(
         _ rows: [OutlierExpenseRow], today: String,
-        outlierZThreshold: Double = 3.5, flatBaselineOverspendFloorEur: Double = 50
+        outlierZThreshold: Double = 3.5, flatBaselineOverspendFloorEur: Double = 50, oneEuro: Double = 1
     ) -> [OutlierFinding] {
         guard let parts = calendarParts(today) else { return [] }
         let windowDay = parts.day
@@ -316,7 +332,6 @@ enum InsightsArea {
         }
 
         let modifiedZScale = 0.6745
-        let nearZeroMadEur = PrecisionDecimal.one
         var findings: [OutlierFinding] = []
         for categoryId in categoryOrder {
             guard let group = byCategory[categoryId] else { continue }
@@ -336,10 +351,10 @@ enum InsightsArea {
             guard diff > 0 else { continue }
 
             var deviation: Double
-            if mad <= nearZeroMadEur.toNumber {
+            if mad <= oneEuro {
                 // Degenerate (near-flat) baseline: an absolute overspend floor takes over.
-                guard diff > flatBaselineOverspendFloorEur else { continue }
-                deviation = (modifiedZScale * diff) / nearZeroMadEur.toNumber
+                guard diff > flatBaselineOverspendFloorEur * oneEuro else { continue }
+                deviation = (modifiedZScale * diff) / oneEuro
             } else {
                 deviation = (modifiedZScale * diff) / mad
                 guard deviation > outlierZThreshold else { continue }
@@ -380,36 +395,52 @@ enum InsightsArea {
         }
     }
 
-    /// `getRawFindings`'s query, bounded to the last seven months of expenses.
+    /// `getRawFindings`'s query, bounded to the last seven months of expenses: the rows, category
+    /// and display currency of the Statistics category table (A10-2, A10-3).
     static func rawOutlierFindings(_ session: BackendSession, caches: BackendResponseCaches? = nil) throws -> [OutlierFinding] {
-        if let caches {
-            return try caches.outlierFindings.resolve(
-                key: "findings", ttlMs: 180_000, nowMs: session.currentInstant().ms, stamp: session.connectionStamp()) {
-                try rawOutlierFindingsUncached(session)
-            }
-        }
-        return try rawOutlierFindingsUncached(session)
+        let display = try AiToolSupport.displayCurrency(nil, session)
+        let includeTransfers = try settingIncludeTransfers(session)
+        let build = { try rawOutlierFindingsUncached(session, target: display, includeTransfers: includeTransfers) }
+        guard let caches else { return try build() }
+        return try caches.outlierFindings.resolve(
+            key: "findings:\(display):\(includeTransfers)", ttlMs: 180_000, nowMs: session.currentInstant().ms,
+            stamp: session.connectionStamp(), build)
     }
 
-    private static func rawOutlierFindingsUncached(_ session: BackendSession) throws -> [OutlierFinding] {
+    private static func rawOutlierFindingsUncached(
+        _ session: BackendSession, target: String, includeTransfers: Bool
+    ) throws -> [OutlierFinding] {
         let rows = try session.rows(
             """
-            select "t"."date", "t"."amount", "t"."category_id", "c"."path_name" as "category_name"
-            from "transactions" as "t"
-            left join "categories" as "c" on "t"."category_id" = "c"."id"
-            where "t"."is_active" = ? and "t"."category_id" is not null and dec_sign("t"."amount") < 0
-              and "t"."date" >= add_months(today(), -7)
-            order by "t"."category_id", "t"."date"
-            """,
-            [.integer(1)])
-        let expense: [OutlierExpenseRow] = try rows.map { row in
-            OutlierExpenseRow(
-                date: String(try row.text("date").prefix(10)),
-                amount: try PrecisionDecimal.from(try row.text("amount")),
-                categoryId: try row.integerId("category_id"),
-                categoryName: try? row.optionalText("category_name"))
+            SELECT t.date, t.currency, dec_sum(t.amount) AS amount, c.id AS category_id, c.path_name AS category_name
+            FROM transactions t
+            LEFT JOIN recipients r ON t.recipient_id = r.id
+            LEFT JOIN recipients pr ON r.primary_recipient_id = pr.id
+            JOIN categories c ON c.id = COALESCE(t.category_id, r.default_category_id, pr.default_category_id)
+            WHERE t.is_active = 1 AND dec_sign(t.amount) < 0
+              \(includeTransfers ? "" : "AND t.is_transfer = 0")
+              AND t.date >= add_months(today(), -7)
+            GROUP BY c.id, c.path_name, t.date, t.currency
+            ORDER BY c.id, t.date
+            """)
+        let converter = try AggregationsArea.RateConverter(
+            session, target: target, currencies: try rows.map { try $0.text("currency") })
+        // A row without a stored rate is left out, as in the category table.
+        let expense: [OutlierExpenseRow] = try rows.compactMap { row in
+            let date = String(try row.text("date").prefix(10))
+            let amount = try PrecisionDecimal.from(try row.text("amount")).toNumber
+            guard let converted = converter.convert(amount, from: try row.text("currency"), on: date) else { return nil }
+            return OutlierExpenseRow(
+                date: date, amount: try PrecisionDecimal(converted),
+                categoryId: try row.integerId("category_id"), categoryName: try row.optionalText("category_name"))
         }
-        return computeOutliers(expense, today: session.today())
+        let today = session.today()
+        return computeOutliers(expense, today: today, oneEuro: converter.convert(1, from: "EUR", on: today) ?? 1)
+            .map { finding in
+                var finding = finding
+                finding.currency = converter.target
+                return finding
+            }
     }
 
     /// `detectCategoryOutliers`.
@@ -488,9 +519,11 @@ enum InsightsArea {
     /// `ENSEMBLE_METHOD_ID`.
     static let EnsembleMethodId = "ensemble_imse"
 
-    /// `getCashForecastInsight`: the forecast, its month-end distillation, the stored
-    /// previous projection as the comparison, and the new projection saved.
-    static func cashForecastInsight(_ session: BackendSession) throws -> WireObject? {
+    /// `getCashForecastInsight`: the forecast, its month-end distillation and the stored
+    /// projection as the comparison. That baseline moves to the new projection only when the
+    /// page shows the finding and the baseline is a day old (`isShown`, see `digest`), or when
+    /// the month has none yet.
+    static func cashForecastInsight(_ session: BackendSession, isShown: Bool = true) throws -> WireObject? {
         let includeTransfers = try settingIncludeTransfers(session)
         let payload = try CashflowForecast.compute(session, includeTransfers: includeTransfers)
         guard let initial = buildCashForecastInsight(payload, previousMonthEndNetCashflow: nil) else { return nil }
@@ -498,10 +531,13 @@ enum InsightsArea {
         let currency = initial["currency"]?.stringValue ?? ""
         let methodId = initial["methodId"]?.stringValue ?? ""
         let previous = try getProjection(session, month: month, currency: currency, methodId: methodId)
-        guard let finding = buildCashForecastInsight(payload, previousMonthEndNetCashflow: previous) else { return nil }
-        try saveProjection(
-            session, month: month, currency: currency, methodId: methodId,
-            value: finding["monthEndNetCashflow"]?.wireNumber ?? 0)
+        guard let finding = buildCashForecastInsight(payload, previousMonthEndNetCashflow: previous?.value)
+        else { return nil }
+        if previous == nil || (isShown && previous?.isDayOld == true) {
+            try saveProjection(
+                session, month: month, currency: currency, methodId: methodId,
+                value: finding["monthEndNetCashflow"]?.wireNumber ?? 0)
+        }
         return finding
     }
 
@@ -512,19 +548,21 @@ enum InsightsArea {
         return flag
     }
 
-    /// `insightCashProjectionRepository.getProjection`.
+    /// `insightCashProjectionRepository.getProjection`, with whether it was stored a day ago or
+    /// longer.
     static func getProjection(
         _ session: BackendSession, month: String, currency: String, methodId: String  // lint:allow raw-id the forecast method's id text, not a database id
-    ) throws -> Double? {
+    ) throws -> (value: Double, isDayOld: Bool)? {
         guard let row = try session.row(
             """
-            SELECT month_end_net_cashflow FROM insight_cash_projections
+            SELECT month_end_net_cashflow, observed_at <= sub_interval(now(), '1 day') AS day_old
+              FROM insight_cash_projections
              WHERE month_start = ts_date(?) AND currency = ? AND method_id = ?
             """,
             [.text("\(month)-01"), .text(currency), .text(methodId)])
         else { return nil }
         // The column is canonical decimal text; `Number(value)`.
-        return try row.optionalText("month_end_net_cashflow").map(NumberText.fromString)
+        return (NumberText.fromString(try row.text("month_end_net_cashflow")), try row.bool("day_old"))
     }
 
     /// `saveProjection`: the upsert plus the two-month retention prune in one transaction.
@@ -668,14 +706,16 @@ enum InsightsArea {
         }
     }
 
-    /// `upsertSubscription`'s answer row.
+    /// `upsertSubscription`'s answer row. A price change dismissed again hides the changes up to
+    /// this day; "not a new subscription" keeps its first day.
     static func upsertSubscription(_ session: BackendSession, kind: String, recipient: Int) throws -> JSONValue {
         let rows = try session.rows(
             """
             INSERT INTO insight_dismissals (kind, recipient_id)
             VALUES (?, ?)
             ON CONFLICT (kind, recipient_id) WHERE kind IN ('subscription_new', 'subscription_price_change')
-            DO UPDATE SET dismissed_at = insight_dismissals.dismissed_at
+            DO UPDATE SET dismissed_at = CASE WHEN excluded.kind = 'subscription_price_change'
+              THEN now() ELSE insight_dismissals.dismissed_at END
             RETURNING id, kind, recipient_id, dismissed_at
             """,
             [.text(kind), .integer(Int64(recipient))])
@@ -798,7 +838,9 @@ enum InsightsCountRefresh {
         Task.detached {
             let failed: Bool
             do {
-                _ = try await database.run { session in try InsightsArea.digest(session, caches: caches) }
+                _ = try await database.run { session in
+                    try InsightsArea.digest(session, caches: caches, isShown: false)
+                }
                 failed = false
             } catch {
                 failed = true

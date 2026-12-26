@@ -2,8 +2,8 @@
 title: Materialized Views & Aggregation Strategy
 type: performance
 status: active
-date: 2026-11-03
-updated: 2026-11-03
+date: 2026-12-23
+updated: 2026-12-23
 tags:
   [
     performance,
@@ -90,6 +90,9 @@ Money columns are decimal text, so the sums use `dec_sum` and the sign test uses
 - No category exclusions (`excluded_category_ids` is empty)
 - No recipient exclusions (`excluded_recipient_ids` is empty)
 - The summary table is available (it exists and holds rows)
+- In the Swift app: no row was written since the last refill of the table (`derivedTablesAreCurrent` in
+  [[apps/native/Sources/VisionBackend/Persistence/SQLiteConnection.swift]]), so Home never shows a month
+  from before the last import or edit
 
 When all conditions are true, the query skips live SQL and returns aggregated data directly from the summary table. **When `allTime=true`, the fast path is always bypassed** — the method executes live SQL against full transaction history to ensure complete all-time data, since MVs only retain recent months (12–24 months).
 

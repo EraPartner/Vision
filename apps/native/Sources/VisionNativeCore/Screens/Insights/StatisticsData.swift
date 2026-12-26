@@ -269,7 +269,14 @@ public struct StatisticsSnapshot: Equatable, Sendable {
 
     public var totalIncome: Decimal { monthly.months.reduce(0) { $0 + $1.total_income } }
     public var totalSpending: Decimal { monthly.months.reduce(0) { $0 + abs($1.total_spending) } }
-    public var averageSpending: Decimal { totalSpending / Decimal(max(1, monthly.months.count)) }
+    /// The average income and spending of the observed months (`observedMonths`).
+    public func typicalMonth(currentPeriod: String) -> (income: Decimal, spending: Decimal) {
+        let months = monthly.observedMonths(currentPeriod: currentPeriod)
+        let count = Decimal(max(1, months.count))
+        return (
+            months.reduce(0) { $0 + $1.total_income } / count, months.reduce(0) { $0 + abs($1.total_spending) } / count
+        )
+    }
 
     public func categories(metric: StatisticsMetric, periods: Set<String>? = nil) -> [StatisticsCategory] {
         let entries = pivot.categoryPivot.filter { periods?.contains($0.key) ?? true }
@@ -296,7 +303,10 @@ public struct StatisticsSnapshot: Equatable, Sendable {
     }
 
     public func categoryGroups(metric: StatisticsMetric, periods: Set<String>? = nil) -> [StatisticsCategoryGroup] {
-        let rows = categories(metric: metric, periods: periods).filter { metric == .net ? $0.total != 0 : $0.total > 0 }
+        // A category whose net evens out over the periods still moves each of them (A10-13).
+        let rows = categories(metric: metric, periods: periods).filter { row in
+            metric == .net ? row.values.values.contains { $0 != 0 } : row.total > 0
+        }
         return Dictionary(grouping: rows) { row in
             row.pathIds.first.map { "id:\($0.rawValue)" } ?? "name:\(row.path.first ?? row.name)"
         }.map { key, children in
@@ -345,8 +355,8 @@ public struct StatisticsSnapshot: Equatable, Sendable {
     }
     public func extremes(currentPeriod: String) -> (best: InsightMonth, worst: InsightMonth, positive: Int, count: Int)?
     {
-        let complete = monthly.orderedMonths.filter { $0.id != currentPeriod }
-        let pool = complete.isEmpty ? monthly.orderedMonths : complete
+        let observed = monthly.observedMonths(currentPeriod: currentPeriod)
+        let pool = observed.isEmpty ? monthly.orderedMonths : observed
         let net: (InsightMonth) -> Decimal = { $0.total_income - abs($0.total_spending) }
         guard let first = pool.first else { return nil }
         var best = first
@@ -355,7 +365,7 @@ public struct StatisticsSnapshot: Equatable, Sendable {
             if net(month) > net(best) { best = month }
             if net(month) < net(worst) { worst = month }
         }
-        return (best, worst, monthly.months.filter { net($0) >= 0 }.count, monthly.months.count)
+        return (best, worst, pool.filter { net($0) > 0 }.count, pool.count)
     }
 }
 

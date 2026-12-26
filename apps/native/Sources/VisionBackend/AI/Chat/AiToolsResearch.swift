@@ -110,7 +110,7 @@ enum AiToolsResearch {
                 ("assetClass", .string(assetClass)),
             ]))
             if name == "getResearchFundamentals" {  // lint:allow string-literal-compare the dispatcher tool name literal
-                let result = await stack.fetchFundamentals(symbol: effectiveSymbol, assetClass: assetClass)
+                let result = try await stack.fetchFundamentals(symbol: effectiveSymbol, assetClass: assetClass)
                 return resultEnvelope(result, fetchedAt: fetchedAt, effective: effective)
             }
             let result = try await stack.fetch(.quote, symbol: effectiveSymbol, assetClass: assetClass)

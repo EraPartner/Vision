@@ -135,8 +135,14 @@ public enum DatabaseFile {
 
         public func migrate(databaseFile: String, migrationsDirectory: String) throws -> [String] {
             do {
-                return try MigrationRunner.run(databaseFile: databaseFile, migrationsDirectory: migrationsDirectory)
-                    .applied
+                let connection = try MigrationRunner.open(databaseFile)
+                let applied = try MigrationRunner.migrate(
+                    connection, databaseFile: databaseFile,
+                    migrations: MigrationRunner.loadMigrations(directory: migrationsDirectory)
+                ).applied
+                // A failure only delays it to the next start.
+                DiagnosticLog.shared.attempt("payee names") { try RecipientText.renormalizeOnce(connection) }
+                return applied
             } catch let failure as MigrationRunner.BackupFailure {
                 throw DatabaseFileFailure(failure.message, code: failure.code)
             } catch {

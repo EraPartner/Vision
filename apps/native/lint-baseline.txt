@@ -381,7 +381,6 @@ unused-allow	apps/native/Sources/VisionBackend/Analysis/ScenarioModel.swift	5
 unused-allow	apps/native/Sources/VisionBackend/Areas/Accounts.swift	2
 unused-allow	apps/native/Sources/VisionBackend/Areas/AdminDatabase.swift	2
 unused-allow	apps/native/Sources/VisionBackend/Areas/AggregationMonthly.swift	5
-unused-allow	apps/native/Sources/VisionBackend/Areas/AggregationPivots.swift	8
 unused-allow	apps/native/Sources/VisionBackend/Areas/Aggregations.swift	3
 unused-allow	apps/native/Sources/VisionBackend/Areas/AnalysisExecutionArea.swift	1
 unused-allow	apps/native/Sources/VisionBackend/Areas/BelgianTax.swift	5
@@ -398,7 +397,6 @@ unused-allow	apps/native/Sources/VisionBackend/Areas/PortfolioImportOverrides.sw
 unused-allow	apps/native/Sources/VisionBackend/Areas/PortfolioImportRollback.swift	1
 unused-allow	apps/native/Sources/VisionBackend/Areas/PortfolioImportUploads.swift	5
 unused-allow	apps/native/Sources/VisionBackend/Areas/PortfolioTransactions.swift	1
-unused-allow	apps/native/Sources/VisionBackend/Areas/Prices.swift	17
 unused-allow	apps/native/Sources/VisionBackend/Areas/Sankey.swift	1
 unused-allow	apps/native/Sources/VisionBackend/Areas/Watchlist.swift	1
 unused-allow	apps/native/Sources/VisionBackend/HTTP/UrlSafety.swift	1
@@ -432,7 +430,7 @@ test-sleep	apps/native/Tests/VisionBackendTests/MaterializedViewTests.swift	1
 test-sleep	apps/native/Tests/VisionBackendTests/MutexStressTests.swift	1
 test-sleep	apps/native/Tests/VisionBackendTests/OllamaStreamingTests.swift	1
 test-sleep	apps/native/Tests/VisionBackendTests/ParityTests.swift	1
-test-sleep	apps/native/Tests/VisionBackendTests/QuoteBackfillTests.swift	1
+test-sleep	apps/native/Tests/VisionBackendTests/Polling.swift	1
 test-sleep	apps/native/Tests/VisionBackendTests/TrailingDebounceTests.swift	3
 test-sleep	apps/native/Tests/VisionNativeCoreTests/AIChatResidencyTests.swift	6
 test-sleep	apps/native/Tests/VisionNativeCoreTests/AIChatTests.swift	1

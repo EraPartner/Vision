@@ -102,9 +102,13 @@ struct PortfolioTransactionForm: View {
             field("addPortTxn.units", \.units, "units")
             field("addPortTxn.pricePerUnit", \.pricePerUnit, "pricePerUnit")
         }
-        field(
-            "addPortTxn.totalAmount", \.amount, "amount", variables: ["currency": draft?.currency.rawValue ?? "EUR"],
-            lockGift: !isEditing && draft?.isGift == true)
+        if draft?.isSplit == true {
+            field("addPortTxn.unitsAfterSplit", \.units, "units")
+        } else {
+            field(
+                "addPortTxn.totalAmount", \.amount, "amount", variables: ["currency": draft?.currency.rawValue ?? "EUR"],
+                lockGift: !isEditing && draft?.isGift == true)
+        }
         if let draft, draft.isBuySell {
             let input = draft.unitInput(format: shell.settings.numberFormat)
             if input.consistent && input.providedCount == 2 {

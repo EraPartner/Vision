@@ -255,8 +255,11 @@ public actor RuntimeSupervisor: BackupSettingsStore {
         try enterLaunchPhase(.seedingDemo)
         let clock = dependencies.clock
         let now: @Sendable () -> Date = { clock.now() }
-        let prepared = try await NativeDemo.prepare(runtime: runtime, fileSystem: fileSystem, now: now)
-        if prepared.status == .current,
+        // Nil when the database is the user's own, which no seed ever replaces.
+        let prepared =
+            try await NativeDemo.holdsUserData(runtime: runtime, fileSystem: fileSystem)
+            ? nil : try await NativeDemo.prepare(runtime: runtime, fileSystem: fileSystem, now: now)
+        if let prepared, prepared.status == .current,
             let warning = try await NativeDemo.finalize(
                 runtime: runtime, prepared: prepared, fileSystem: fileSystem, now: now)
         {
@@ -276,7 +279,7 @@ public actor RuntimeSupervisor: BackupSettingsStore {
             try enterLaunchPhase(schemaUpgrade != nil ? .backingUpDatabase : .startingBackend)
             let started = try await runtime.start()
             logger.log("log", "[runtime] backend \(started)")
-            if prepared.switchToken != nil {
+            if let prepared, prepared.switchToken != nil {
                 try checkShutdown()
                 if let warning = try await NativeDemo.finalize(
                     runtime: runtime, prepared: prepared, fileSystem: fileSystem, now: now)
@@ -286,7 +289,7 @@ public actor RuntimeSupervisor: BackupSettingsStore {
             }
         } catch {
             // During a quit the persisted switch plan is rolled back on the next launch.
-            if prepared.switchToken != nil, !quit.requested {
+            if let prepared, prepared.switchToken != nil, !quit.requested {
                 try await NativeDemo.rollback(runtime: runtime, prepared: prepared, now: now)
             }
             throw error
@@ -405,6 +408,12 @@ public actor RuntimeSupervisor: BackupSettingsStore {
 
     /// The variant this supervisor runs.
     public nonisolated var variant: NativeVariant { configuration.variant }
+
+    /// The Mac's time zone changed while the app is open (travel): the backend's "today" follows,
+    /// as the screens' does.
+    public func systemTimeZoneDidChange() async {
+        await runtime?.updateTimeZone()
+    }
 
     // MARK: - Quit
 

@@ -19,6 +19,13 @@ public final class ResearchWatchlistModel {
     public private(set) var chart: ResearchChartData?
     public private(set) var chartQuote: ResearchQuote?
     public private(set) var chartMetrics: ResearchWatchlistChartMetrics?
+    /// The closes the chart window draws, in the target's currency.
+    public private(set) var chartPoints: [ResearchChartPoint] = []
+    /// The unit `chartPoints` keep when no stored rate converts them to the target's currency. The
+    /// window then shows them in this unit, without the target line.
+    public private(set) var chartUnit: String?
+    /// The open item's quote in its target's currency; nil when no stored rate converts it.
+    public var chartPrice: Decimal? { selectedItem.flatMap { price(chartQuote, for: $0) } }
     public private(set) var isChartLoading = false
     public private(set) var isChartQuoteLoading = false
     public private(set) var isEditingTarget = false
@@ -164,7 +171,7 @@ public final class ResearchWatchlistModel {
             // request meant a cancelled or superseded fetch left the rows on "Quote unavailable".
             quoteSymbols = symbols
             quotesError = nil
-            if let stored = try? await service.researchRatesToEur(), quotesRevision == revision { rates = stored }
+            await loadRates()
             guard quotesRevision == revision, isVisible else { return }
             await updateMetrics()
         } catch {
@@ -179,6 +186,21 @@ public final class ResearchWatchlistModel {
         page.items.compactMap { $0.symbol.flatMap { $0.isEmpty ? nil : $0 } }
     }
 
+    /// The stored rates; a failed read keeps the ones already there.
+    private func loadRates() async {
+        if let stored = try? await service.researchRatesToEur() { rates = stored }
+    }
+
+    /// The quote in the target's currency: a USD quote is not compared with a EUR target as it
+    /// stands (Astra report 11 #9).
+    private func price(_ quote: ResearchQuote?, for item: ResearchWatchlistItem) -> Decimal? {
+        quote.flatMap { quote in
+            quote.price.flatMap {
+                ResearchMoney.converted($0, unit: quote.currency, to: item.currency, rates: rates)
+            }
+        }
+    }
+
     private func updateMetrics() async {
         guard let page else { return }
         let revision = UUID()
@@ -186,13 +208,7 @@ public final class ResearchWatchlistModel {
         let entries: [TaxValue] = page.items.map { item in
             .object([
                 "id": .number(Decimal(item.id.rawValue)), "targetPrice": .number(item.targetPrice),
-                // The quote in the target's currency: a USD quote is not compared with a EUR
-                // target as it stands (Astra report 11 #9).
-                "currentPrice": item.symbol.flatMap { quotes[$0] }.flatMap { quote in
-                    quote.price.flatMap {
-                        ResearchMoney.converted($0, unit: quote.currency, to: item.currency, rates: rates)
-                    }
-                }.map(TaxValue.number) ?? .null,
+                "currentPrice": price(item.symbol.flatMap { quotes[$0] }, for: item).map(TaxValue.number) ?? .null,
                 "addedPrice": item.addedPrice.map(TaxValue.number) ?? .null,
             ])
         }
@@ -223,6 +239,8 @@ public final class ResearchWatchlistModel {
             selectedItemID = id
             range = .month
         }
+        await loadRates()
+        guard selectedItemID == id else { return }
         async let points: Void = loadChart()
         async let quote: Void = loadChartQuote()
         _ = await (points, quote)
@@ -237,6 +255,8 @@ public final class ResearchWatchlistModel {
         chart = nil
         chartQuote = nil
         chartMetrics = nil
+        chartPoints = []
+        chartUnit = nil
         isChartLoading = false
         isChartQuoteLoading = false
         range = .month
@@ -252,6 +272,8 @@ public final class ResearchWatchlistModel {
         isChartLoading = false
         chart = nil
         chartMetrics = nil
+        chartPoints = []
+        chartUnit = nil
         await loadChart()
     }
 
@@ -288,15 +310,28 @@ public final class ResearchWatchlistModel {
         await updateChartMetrics()
     }
 
+    /// The chart in the target's currency at today's stored rates, as the current price is.
+    private func convertChart(for item: ResearchWatchlistItem) {
+        let points = chart?.points ?? []
+        let unit = chart?.currency ?? chartQuote?.currency
+        func convert(_ price: Decimal) -> Decimal? {
+            ResearchMoney.converted(price, unit: unit, to: item.currency, rates: rates)
+        }
+        let isConvertible = convert(1) != nil
+        chartPoints = isConvertible ? points.map { $0.converted(convert) } : points
+        chartUnit = isConvertible ? nil : unit
+    }
+
     private func updateChartMetrics() async {
         guard let item = selectedItem else { return }
+        convertChart(for: item)
         let revision = UUID()
         chartMetricsRevision = revision
         do {
             let raw = try await service.researchPresentation(
                 ResearchWatchlistPresentation.input(
-                    target: item.targetPrice, current: chartQuote?.price, added: item.addedPrice,
-                    points: chart?.points ?? []))
+                    target: item.targetPrice, current: chartPrice, added: item.addedPrice,
+                    points: chartUnit == nil ? chartPoints : []))
             guard let result = try raw["result"]?.decode(ResearchWatchlistPresentation.self) else { return }
             guard chartMetricsRevision == revision, selectedItemID == item.id, !Task.isCancelled else { return }
             chartMetrics = result.chart

@@ -73,6 +73,8 @@ enum PortfolioSummaryResponse {
         var assetClass: String
         var originalCurrency: String  // lint:allow raw-currency the stored investment code, emitted as is
         var currentValue: Double
+        /// `unroundedCurrentValue`, zero without a valuation: what the broker split adds up to.
+        var exactCurrentValue = PrecisionDecimal.zero
         var totalInvested: Double
         var totalBuyCost: Double
         var gainLoss: Double
@@ -108,6 +110,9 @@ enum PortfolioSummaryResponse {
         var totals: [String: JSONValue]
         var totalPortfolioValue: Double
         var byAccount: [[String: JSONValue]]
+        /// `brokerSnapshotParity`: the unrounded value of the holdings, and of their account parts.
+        var exactValue: PrecisionDecimal
+        var exactAccountValue: PrecisionDecimal
         var json: [String: JSONValue]
     }
 
@@ -210,11 +215,13 @@ enum PortfolioSummaryResponse {
 
         let totals = aggregateTotals(summaries)
         let byAccount = aggregateByAccount(contributions)
+        let exactValue = summaries.reduce(PrecisionDecimal.zero) { $0.plus($1.exactCurrentValue) }
+        let exactAccountValue = contributions.reduce(PrecisionDecimal.zero) { $0.plus($1.currentValue) }
         if figuresOnly {
             return Result(
                 currency: target, summaries: summaries, totals: totals,
                 totalPortfolioValue: totals["totalPortfolioValue"].flatMap(numberOf) ?? 0,
-                byAccount: byAccount, json: [:])
+                byAccount: byAccount, exactValue: exactValue, exactAccountValue: exactAccountValue, json: [:])
         }
 
         var activeIds = Set<Int>()  // lint:allow raw-id investment ids
@@ -270,7 +277,7 @@ enum PortfolioSummaryResponse {
         return Result(
             currency: target, summaries: summaries, totals: totals,
             totalPortfolioValue: totals["totalPortfolioValue"].flatMap(numberOf) ?? 0,
-            byAccount: byAccount, json: body)
+            byAccount: byAccount, exactValue: exactValue, exactAccountValue: exactAccountValue, json: body)
     }
 
     /// A JSON number's value.
@@ -358,6 +365,14 @@ enum PortfolioSummaryResponse {
             interestRate: .text(try row.optionalText("interest_rate") ?? "0"))
     }
 
+    /// The summary fields in the reporting currency, which a holding without an exchange rate lacks.
+    private static let convertedFields = [
+        "currentPrice", "current_price", "totalInvested", "totalBuyCost", "totalSellProceeds", "currentValue",
+        "totalFees", "totalTaxes", "totalDividends", "totalIncome", "totalInKindIncome", "avgCostBasis",
+        "realizedGain", "unrealizedGain", "totalGain", "gainLoss", "gainLossPercent", "assetGain", "fxGain",
+        "accruedInterest", "projectedAnnualInterest", "totalAppreciation", "feesAndTaxes", "propertyReturn",
+    ]
+
     static func summary(
         _ session: BackendSession, _ row: SQLRow, _ txns: [PortfolioSummaryService.MathRow],
         target: String, multipliers: [String: Double], method: String, todayYmd: String,
@@ -397,6 +412,9 @@ enum PortfolioSummaryResponse {
         let roundedTaxes = round(cv.totalTaxes)
         let roundedIncome = round(cv.totalIncome)
         let roundedAppreciation = round(conv(core.totalAppreciation))
+        // A property that was sold also returns what the sale brought above its cost.
+        let isProperty = try row.text("asset_class") == PortfolioCore.realEstateClass
+        let propertyGain = isProperty ? round(conv(core.totalGain)) : roundedAppreciation
         let totalUnits = round(core.totalUnits, 8)
         let avgCost = round(cv.avgCostBasis)
         let unrealized = round(cv.unrealizedGain)
@@ -421,7 +439,8 @@ enum PortfolioSummaryResponse {
         var out = Summary(
             id: try row.integerId("id"), isActive: try row.bool("is_active"),
             assetClass: try row.text("asset_class"), originalCurrency: invCurrency,
-            currentValue: round(cv.currentValue), totalInvested: round(cv.totalInvested),
+            currentValue: round(cv.currentValue), exactCurrentValue: cv.currentValue,
+            totalInvested: round(cv.totalInvested),
             totalBuyCost: round(cv.totalBuyCost), gainLoss: round(cv.gainLoss),
             gainLossPercent: round(cv.gainLossPercent), realizedGain: round(cv.realizedGain),
             unrealizedGain: unrealized, totalGain: round(cv.totalGain), totalIncome: roundedIncome,
@@ -431,7 +450,7 @@ enum PortfolioSummaryResponse {
             feesAndTaxes: round(addAll([roundedFees, roundedTaxes])),
             totalAppreciation: roundedAppreciation,
             propertyReturn: round(
-                addAll([roundedAppreciation, roundedIncome]).minus(addAll([roundedFees, roundedTaxes]))),
+                addAll([propertyGain, roundedIncome]).minus(addAll([roundedFees, roundedTaxes]))),
             accruedInterest: round(conv(core.accruedInterest)),
             projectedAnnualInterest: round(conv(core.projectedAnnualInterest)),
             interestRate: interestRate, monthlyRent: monthlyRent.map { round($0) },
@@ -484,18 +503,12 @@ enum PortfolioSummaryResponse {
             "accountTotals": .array(aggregateAccountTotals(contributions).map(JSONValue.object)),
         ]
         for (key, value) in fields { body[key] = value }
-        // No quote: no value or return for the holding instead of a -100% loss (Astra
-        // audit-102 #31; Tor, 2026-12-13). The figures stay numbers the client decodes.
-        let rawPrice = try row.optionalText("current_price")
-        if PortfolioCore.unitBasedClasses.contains(out.assetClass), core.totalUnits.gt(.zero),
-            rawPrice == nil || (try? PrecisionDecimal.from(rawPrice ?? "")) == nil
-        {
+        /// Marks the holding as not valued: the totals leave it out, the named figures are 0.
+        func leaveOut(_ keys: [String]) {
             out.valuationUnavailable = true
-            for key in ["currentValue", "unrealizedGain", "gainLoss", "gainLossPercent", "totalGain"] {
-                body[key] = json(0)
-            }
+            out.exactCurrentValue = .zero
+            for key in keys { body[key] = json(0) }
             body["unrealizedGainPercent"] = .null
-            body["nativeCurrentValue"] = .null
             body["valuationUnavailable"] = .bool(true)
             // Its account rows carry no figures either, so broker subtotals and the summary's
             // account totals leave it out too, while its accounts stay listed.
@@ -507,6 +520,23 @@ enum PortfolioSummaryResponse {
             }
             body["byAccount"] = .array(aggregateByAccount(contributions).map(JSONValue.object))
             body["accountTotals"] = .array(aggregateAccountTotals(contributions).map(JSONValue.object))
+        }
+        // No quote: no value or return for the holding instead of a -100% loss (Astra
+        // audit-102 #31; Tor, 2026-12-13). The figures stay numbers the client decodes.
+        let rawPrice = try row.optionalText("current_price")
+        if PortfolioCore.unitBasedClasses.contains(out.assetClass), core.totalUnits.gt(.zero),
+            rawPrice == nil || (try? PrecisionDecimal.from(rawPrice ?? "")) == nil
+        {
+            leaveOut(["currentValue", "unrealizedGain", "gainLoss", "gainLossPercent", "totalGain"])
+            body["nativeCurrentValue"] = .null
+        }
+        // No exchange rate: counting the amounts 1:1 would be wrong by any factor (ADR-127), so
+        // every converted figure is left out, and the holding says why. Swift only.
+        if unavailable.contains(invCurrency), !core.currentValue.isZero || txns.contains(where: \.fellBack) {
+            leaveOut(convertedFields)
+            out.usedFallbackRate = false
+            body["usedFallbackRate"] = .bool(false)
+            body["rateUnavailable"] = .bool(true)
         }
         out.json = body
         return (out, contributions)

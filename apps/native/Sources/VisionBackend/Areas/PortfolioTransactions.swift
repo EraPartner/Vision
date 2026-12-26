@@ -365,7 +365,7 @@ extension PortfolioTransactionsArea {
     }
 
     /// `normalizeBuySellMath`: any two of amount, units and price give the third; the three
-    /// must agree within one cent.
+    /// must agree within `PortfolioCore.tradeTolerance`.
     static func buySellMath(
         _ amount: Double?, _ units: Double?, _ pricePerUnit: Double?
     ) throws -> (amount: Double, units: Double, pricePerUnit: Double) {
@@ -405,7 +405,7 @@ extension PortfolioTransactionsArea {
         let expectedAmount = product(nextUnits, nextPrice)
         let comparableAmount = roundMoney(nextAmount ?? 0, 4)
         let difference = decimal(expectedAmount).minus(decimal(comparableAmount)).abs
-        if difference.gt(decimal(0.01)) {
+        if difference.gt(PortfolioCore.tradeTolerance(units: nextUnits ?? 0)) {
             throw BackendHTTPError.validation(
                 "amount must equal units * price_per_unit for buy/sell transactions")
         }
@@ -703,8 +703,17 @@ extension PortfolioTransactionsArea {
     static func max0(_ value: Double) -> Double { value < 0 ? 0 : value }
 
     /// `validatePortfolioUnitMutation`: ADR-108 scopes and oversold guards over the projected
-    /// history.
+    /// history. A change that the asset transfers of the holding do not allow, such as deleting a
+    /// purchase whose units were moved, is refused with the reason.
     static func validateUnitMutation(_ session: BackendSession, _ mutation: UnitMutation) throws {
+        do {
+            try checkUnitMutation(session, mutation)
+        } catch let failure as PortfolioCore.Failure {
+            throw BackendHTTPError.validation(failure.message)
+        }
+    }
+
+    private static func checkUnitMutation(_ session: BackendSession, _ mutation: UnitMutation) throws {
         guard let assetClass = mutation.assetClass, unitBasedAssetClasses.contains(assetClass) else { return }
         if (mutation.type == "buy" || mutation.type == "gift"),  // lint:allow string-literal-compare the stored wire value the TypeScript service dispatches on
             mutation.accountId == nil,

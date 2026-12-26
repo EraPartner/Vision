@@ -1,0 +1,149 @@
+import Foundation
+import Testing
+
+@testable import VisionNativeCore
+
+/// Research, watchlist and market lookup (bug sweep, area A09).
+@Suite @MainActor struct BugSweepResearchTests {
+    // MARK: A09-11: the watchlist compares in the target's currency
+
+    /// 0.85 euro per dollar and 1.20 euro per pound.
+    @Test func theChartWindowComparesInTheTargetsCurrency() async throws {
+        let api = ResearchAPI(target: 230, currency: "EUR", quoted: 250, unit: "USD")
+        let model = ResearchWatchlistModel(service: api.service)
+        await model.load()
+        await model.openChart(id: 1)
+        #expect(model.chartPrice == Decimal(string: "212.5"))
+        #expect(model.chartMetrics?.isAtOrBelowTarget == true)
+        let distance = try #require(model.chartMetrics?.distancePercent)
+        #expect(abs(distance - Decimal(string: "-7.6")!) < Decimal(string: "0.1")!)
+        #expect(model.chartPoints.map(\.close) == [Decimal(string: "212.5")] && model.chartUnit == nil)
+    }
+
+    @Test func theChartWindowReadsPenceAsPounds() async throws {
+        let api = ResearchAPI(target: Decimal(string: "2.6")!, currency: "GBP", quoted: 250, unit: "GBp")
+        let model = ResearchWatchlistModel(service: api.service)
+        await model.load()
+        await model.openChart(id: 1)
+        #expect(model.chartPrice == Decimal(string: "2.5") && model.chartMetrics?.isAtOrBelowTarget == true)
+        #expect(model.chartPoints.first?.close == Decimal(string: "2.5"))
+    }
+
+    /// Without a stored rate the closes stay in dollars and nothing is compared.
+    @Test func theChartWindowComparesNothingWithoutARate() async throws {
+        let api = ResearchAPI(target: 230, currency: "EUR", quoted: 250, unit: "CHF")
+        let model = ResearchWatchlistModel(service: api.service)
+        await model.load()
+        await model.openChart(id: 1)
+        #expect(model.chartPrice == nil && model.chartQuote?.price == 250)
+        #expect(model.chartMetrics?.distancePercent == nil && model.chartMetrics?.isAtOrBelowTarget == false)
+        #expect(model.chartPoints.first?.close == 250 && model.chartUnit == "CHF")
+    }
+
+    @Test func aNewTargetIsComparedAndTypedInTheSharesCurrency() async throws {
+        let api = ResearchAPI(target: 1, currency: "EUR", quoted: 250, unit: "USD")
+        let model = ResearchWatchlistAddModel(service: api.service)
+        model.begin(numberFormat: .us)
+        model.select(try ResearchSearchItem(raw: .object(["symbol": .string("AAPL"), "name": .string("Apple")])))
+        await eventually { !model.isQuoteLoading }
+        #expect(model.draft.currency == "USD" && model.currentPrice == 250)
+        model.update { $0.currency = "EUR"; $0.targetPrice = "170" }
+        await eventually { model.preview != nil }
+        // 170 euro against 212.50 euro, not against 250 dollar.
+        #expect(model.currentPrice == Decimal(string: "212.5"))
+        let percent = try #require(model.preview?.absolutePercent)
+        #expect(model.preview?.direction == "below" && abs(percent - 20) < Decimal(string: "0.0001")!)
+    }
+
+    @Test func aPenceShareIsAddedInPounds() async throws {
+        let api = ResearchAPI(target: 1, currency: "EUR", quoted: 250, unit: "GBp")
+        let model = ResearchWatchlistAddModel(service: api.service)
+        model.begin(numberFormat: .us)
+        model.select(try ResearchSearchItem(raw: .object(["symbol": .string("VOD.L"), "name": .string("Vodafone")])))
+        await eventually { !model.isQuoteLoading }
+        #expect(model.draft.currency == "GBP" && model.currentPrice == Decimal(string: "2.5"))
+        model.close()
+        model.begin(
+            prefill: .init(symbol: "VOD.L", name: "Vodafone", currency: "GBp", price: 250), numberFormat: .us)
+        #expect(model.draft.currency == "GBP" && model.draft.targetPrice == "2.5")
+    }
+
+    private func eventually(_ predicate: () -> Bool) async {
+        for _ in 0..<10_000 {
+            if predicate() { return }
+            await Task.yield()
+        }
+        #expect(predicate())
+    }
+}
+
+/// One watchlist item, its quote and a chart of one close at the quoted price.
+private actor ResearchAPI: APITransport {
+    private let target: Decimal
+    private let currency: CurrencyCode
+    private let quoted: Decimal
+    private let unit: String
+
+    init(target: Decimal, currency: CurrencyCode, quoted: Decimal, unit: String) {
+        self.target = target
+        self.currency = currency
+        self.quoted = quoted
+        self.unit = unit
+    }
+
+    nonisolated var service: PresentationStubService {
+        PresentationStubService(
+            base: APIClient(baseURL: { URL(string: "https://fixture.invalid") }, transport: self),
+            presentation: { try ResearchPresentation.compute($0) })
+    }
+
+    func send(_ request: APIRequest) async throws -> APIResponse {
+        let day = "2026-01-02T12:30:00.000Z"
+        let data: TaxValue
+        switch request.url.path {
+        case "/api/watchlist":
+            data = .object([
+                "items": .array([
+                    .object([
+                        "id": .number(1), "name": .string("Share"), "symbol": .string("AAPL"),
+                        "asset_class": .string("stock"), "target_price": .number(target), "added_price": .null,
+                        "currency": .string(currency.rawValue), "notes": .null, "price_provider_id": .string("AAPL"),
+                        "created_at": .string(day), "updated_at": .string(day),
+                    ])
+                ]), "total": .number(1), "limit": .number(50), "offset": .number(0),
+            ])
+        case "/api/market/quote":
+            data = .object([
+                "items": .array([
+                    .object(["symbol": .string("AAPL"), "currency": .string(unit), "price": .number(quoted)])
+                ]), "total": .number(1),
+            ])
+        case "/api/market/chart":
+            data = .object([
+                "symbol": .string("AAPL"), "currency": .string(unit),
+                "items": .array([.object(["time": .number(1_767_312_000_000), "close": .number(quoted)])]),
+                "total": .number(1),
+            ])
+        case "/api/info/exchange-rates":
+            func rate(_ code: String, _ value: Decimal) -> TaxValue {
+                .object([
+                    "currency": .string(code), "rate_to_eur": .number(value), "rate_date": .string("2026-01-02"),
+                    "fetched_at": .string(day),
+                ])
+            }
+            data = .object([
+                "total_rates": .number(2),
+                "rates": .array([rate("USD", Decimal(string: "0.85")!), rate("GBP", Decimal(string: "1.2")!)]),
+                "source": .string("database"), "is_stale": .bool(false),
+            ])
+        default:
+            throw APIError.invalidRequest("unexpected fixture path " + request.url.path)
+        }
+        return .init(
+            status: 200,
+            body: try APIBody.encode(
+                TaxValue.object([
+                    "ok": .bool(true), "data": data, "meta": .object(["requestId": .string("fixture")]),
+                ])))
+    }
+}

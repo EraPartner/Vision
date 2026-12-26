@@ -136,6 +136,11 @@ public enum AccountKinds {
         kind(account)?.isHoldingsOnly ?? false
     }
 
+    /// The account counts in the current net worth: included by the user, and open (ADR-288).
+    public static func countsInNetWorth(_ account: OpenAPI.Account) -> Bool {
+        account.inNetWorth && account.isActive
+    }
+
     /// `!holdingsOnly && has_transactions !== false`: View transactions and the ledger show.
     public static func canViewTransactions(_ account: OpenAPI.Account) -> Bool {
         !isHoldingsOnly(account) && account.hasTransactions != false

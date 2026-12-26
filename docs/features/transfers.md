@@ -3,7 +3,7 @@ title: Feature - Internal Transfers
 type: feature
 status: active
 date: 2026-12-24
-updated: 2026-10-19
+updated: 2026-12-24
 tags: [feature, transfers, internal-transfer, cash-flow, reconciliation, detection, statistics, aggregations, adr-083, migration-0044, migration-0045, mark-transfer-validation, release-orphans-manual]
 description: "Automatic detection of transfers between a user's own accounts via a windowed cross-batch reconciliation pass, persisted as a transfer_peer_id pairing, and excluded from cash-flow aggregates by default with a global includeTransfers toggle. 2026-06-25: markTransfer() now validates both rows exist, are active, are on different accounts, and have opposite signs; releaseOrphans() now covers MANUAL transfers."
 aliases: [internal transfers, transfer detection, transfer exclusion]
@@ -64,8 +64,11 @@ Reconcile is **idempotent and self-correcting**: it releases pairs invalidated b
 orphans left by a deletion before re-matching.
 
 **Triggers:** after every import commit (before the MV refresh), after manual transaction
-mutations (the transactions route uses `scheduleReconcile`), and a one-time **backfill on upgrade**
-(`backfillTransfersOnce`, gated by the `transfers_backfilled` setting).
+mutations (the transactions route uses `scheduleReconcile`), after an account merge (Swift app), and
+in the startup task `backfillTransfersOnce`. The Swift app reconciles once at every start, before the
+views refresh, so a pass that a quit cut off is made up for. The setting `transfers_backfilled`
+records there that the first pass ran, which lets later starts show the stored summaries until the
+refresh is done. In the TypeScript backend it makes the task run only once.
 
 ## Exclusion
 
@@ -138,7 +141,8 @@ transaction mutations).
 
 ## Out of scope
 
-- **Cross-currency** transfers (amounts differ) — manual marking only (now validated to require opposite signs but not equal amounts or same currency).
+- **Cross-currency** transfers (amounts differ) — manual marking only (now validated to require opposite signs but not equal amounts or same currency). In the Swift app this includes both sides of a Wise conversion.
+- **Transfers with a fee** — the leg that left holds the fee (Revolut, and Wise in the Swift app), so the amounts differ: manual marking only.
 - **Never-imported counterpart** (only one bank tracked) — stays counted; manual marking requires a peer to avoid being released as an orphan.
 
 ## Related

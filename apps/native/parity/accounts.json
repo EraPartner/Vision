@@ -1339,6 +1339,7 @@
       }
     },
     {
+      "swift_divergence": "A02-3 and A02-4 of the 2026-12 bug sweep (ADR-288): closing keeps in_net_worth and the account counts for the days before; Bun overwrites the flag.",
       "operationId": "updateAccount",
       "method": "PATCH",
       "path": "/api/accounts/2",
@@ -1357,7 +1358,7 @@
           "type": "savings",
           "liquidity_class": "semi_liquid",
           "spendable": false,
-          "in_net_worth": false,
+          "in_net_worth": true,
           "tax_wrapper": "none",
           "owner": "joint",
           "multi_currency_cash": true,
@@ -3058,6 +3059,7 @@
       }
     },
     {
+      "swift_divergence": "A02-9 of the 2026-12 bug sweep: a zero balance needs no exchange rate, so the account is not incomplete; Bun flags it. Its in_net_worth is the user's choice, also after a close (ADR-288).",
       "operationId": "getAccounts",
       "method": "GET",
       "path": "/api/accounts?active=all",
@@ -3273,7 +3275,7 @@
               "type": "savings",
               "liquidity_class": "semi_liquid",
               "spendable": false,
-              "in_net_worth": false,
+              "in_net_worth": true,
               "tax_wrapper": "none",
               "owner": "joint",
               "multi_currency_cash": true,
@@ -3324,11 +3326,8 @@
                   "balance": 0
                 }
               ],
-              "balance_incomplete": true,
-              "unconverted_currencies": [
-                "CHF",
-                "JPY"
-              ],
+              "balance_incomplete": false,
+              "unconverted_currencies": [],
               "reconcilable_balance": 0,
               "reconcilable_currency": "USD",
               "drift": null

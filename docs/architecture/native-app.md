@@ -253,8 +253,11 @@ backend.
    whose `ps -o command=` shows another program is never signalled. The migration runner then
    applies the pending migrations (a verified pre-migration copy first for a database that holds
    data), the market-data keys of `runtime.env` are exported, and the in-process connection opens
-   in `APP_TIMEZONE` (the Mac's zone unless `runtime.env` pins one, ADR-264). A failed
-   pre-migration copy shows the localized `app.preMigrationBackupFailed` text.
+   in `APP_TIMEZONE` (the Mac's zone unless `runtime.env` pins one, ADR-264). When the Mac's
+   zone changes while the app is open (`NSSystemTimeZoneDidChange`), the connection opens again in
+   the new zone (`RuntimeSupervisor.systemTimeZoneDidChange`), which also drops the cached answers;
+   an open screen shows them at its next load. A failed pre-migration copy shows the localized
+   `app.preMigrationBackupFailed` text.
 7. After a seed switch, verify the database again (the schema must not have moved backwards, and
    the stable tables keep the seed's row counts) and finalize the switch. Any failure rolls the
    switch back.
@@ -569,8 +572,9 @@ result.
 The Keychain service of the backup passphrase uses the runtime id with
 hyphens, for example `com.vaultvoyager.vision-native-demo.backup-passphrase`. The iCloud backup
 folder follows the app name (`Vision Native Demo/Backups`). Both variants generate the synthetic Demo
-dataset on first launch and when the generator version or migration head changes, so the standard
-variant holds no real data until the phase 4 switch-over (ADR-204 decision 1).
+dataset when they have no database yet. The Demo variant generates it again when the generator
+version or migration head changes; the standard variant never replaces a database it has, but
+migrates it in place after a verified copy (`NativeDemo.holdsUserData`).
 `install-native.sh` builds the Demo variant unless `VISION_NATIVE_VARIANT=standard`; a plain Xcode
 or CI build is the standard variant.
 
@@ -1254,7 +1258,9 @@ The analysis SQL sandbox is ported too (`Analysis/AnalysisSandbox.swift`): a fre
 in-memory SQLite connection with every Vision SQL function registered (the clock seeded
 from the request's start), the approved views copied as `vision_analysis.<view>` over
 per-row `vision_sandbox_tick` deadline checks, `query_only` on, and exactly one read
-statement run through `SQLStatementScan`'s rewrite with the prepare tail refused. The
+statement run through `SQLStatementScan`'s rewrite with the prepare tail refused.
+SQLite's progress handler and a long regular expression check the same 5 s deadline and the
+cancel, so a statement that reads no copied row stops too. The
 result columns' kinds come from the hint a name carries, else the declared type SQLite
 reports through the view (the copied column's own kind; a `TEXT_ARRAY` copy of
 PostgreSQL `integer[]` is told apart by its name — Apple's SQLite library does not
@@ -1275,7 +1281,8 @@ service (`strictDatedConversion` over the stored decimal rates, the partitioned
 portfolio core behind positions with their FX and quote coverage), applies the
 scenario-model and workbench pipeline over the result, and the formula model last;
 `/cancel/:requestId` refuses a job the registry does not hold (`not-running`) or marks
-one cancelled before its sandbox starts; `/drill` rebuilds the plan of a result row
+one cancelled, which stops it before its sandbox starts or while its statement runs;
+`/drill` rebuilds the plan of a result row
 (the fixed primary keys, at most eight of the dataset's fields, the `is-null` filters of
 absent group slots); `/pivot` re-aggregates the complete filtered source per level, in
 SQL (`UNION ALL` over the compiled levels) for the sandbox datasets and in the canonical
@@ -1749,7 +1756,10 @@ are the production collaborators, so Bun's boot behaviour is unchanged. The `fx-
 plan corpus (19 scenarios over scratch migrated schemas: the repair and its tolerance, the
 flag's single run, the 7-day lookback, the weekend on-or-before save, the provenance filters
 of the stamp, the unreachable feeds, the blocked and offline policy, and the set-based
-resolver's persistence) pins them, replayed by `FxBackfillParityTests`.
+resolver's persistence) pins them, replayed by `FxBackfillParityTests`. The warmup calls it through
+`FxBackfill.bringUpToDate` (`Areas/FxLedgerRates.swift`, Swift only), which first stores and corrects
+the daily ECB rates of every currency the ledger uses; see
+[[docs/integrations/currency-conversion|Currency conversion]].
 
 The portfolio performance snapshots run in-process too (`Portfolio/SnapshotBuilder.swift` +
 `SnapshotWalk.swift` + `SnapshotStore.swift`, the twelfth P27 sub-phase): the daily walk of
@@ -1801,8 +1811,8 @@ end-to-end over a migrated database instead.
 The warmup wiring closes the phase (`Startup/WarmupAdapters.swift` + the supervisor hookup,
 the fourteenth P27 sub-phase): the real `WarmupEffects` — the materialized-view preparation
 (`createMaterializedViews`' fill-empty pass with its best-effort ANALYZE, the index ensure,
-the one-transaction refresh), the one-time transfer backfill behind its settings flag, the
-import prune, the network probe (`getifaddrs` for `hasRoutableNetworkInterface`, the policy
+the one-transaction refresh), the transfer matching at every start (its settings flag tells
+whether the stored views may be served before the refresh), the import prune, the network probe (`getifaddrs` for `hasRoutableNetworkInterface`, the policy
 and the synthetic-smoke switch) and the policy JSON the gates read, the exchange-rate warm
 and the inflation warm/clear over the shared `BelgianInflationState`, the FX backfill over
 the shared `FxHistoricalCache` with its repair flag, the Kinesis sanitize, the portfolio
@@ -1812,7 +1822,8 @@ the nightly forecast recompute — plus the Task-backed scheduler, the three dai
 the `user_settings` checkpoint store, and `startWarmup`, the one-call `runWarmupTasks`.
 The two recorded non-ports are documented no-ops in the adapters (`warmInfoCaches`, the
 response-plane ADR-270 decision, and `clearExchangeRateCache`, the rate cache the Swift
-backend keeps none of); the broker-split snapshot wrapper remains the recorded follow-up.
+backend keeps none of). The snapshot effect runs `SnapshotBuilder.refreshHistory`
+(`Portfolio/SnapshotHistory.swift`): the daily snapshots, then today's broker split of ADR-143.
 The hourly quote refresh stores the prices of the active holdings too, and a failed effect goes to
 `main.log` (ADR-286). The boot hookup is `BackgroundWork` (`Startup/BackgroundWork.swift`): since
 ADR-272 no launch starts a compiled backend, and `SupervisorConfiguration.inProcessWarmup` starts
@@ -1963,15 +1974,16 @@ The price routes run in-process (`Areas/Prices.swift`, with the pure `VisionBack
 core): `POST /refresh-prices` walks the same live-price chain (`refreshPrices` ->
 `fetchLivePricesDetailed`): the five-minute in-memory cache, then the provider bucket fetches
 (Binance's batched `/ticker/price`, Yahoo's batched quote with the per-symbol chart fallback,
-the SSRF-guarded custom JSON fetch with manual redirects, Kinesis converted at the latest
-stored rate), then the stored `current_price` tier and the `asset_price_history` fallback, and
+the SSRF-guarded custom JSON fetch with manual redirects, Kinesis), each quote converted to the
+holding's currency at the latest stored rate, then the stored `current_price` tier and the `asset_price_history` fallback, and
 finally one `json_each` UPDATE of every live price with `price_updated_at = now()`. The
 `GET /:id/price-history` route reproduces `fetchHistoricalPrices`: `db_only` (default true)
 serves the persisted series, a spanning series skips the provider, Yahoo's chart URL is
 composed exactly as yahoo-finance2 composes it (`query2.finance.yahoo.com`, its parameter
 order and `Math.floor(ms/1000)` periods), Binance klines paginate past the 1000-row limit, the
-custom provider fetch passes `assertPublicHttpUrl` at every redirect hop, and a remapped
-Kinesis series converts per point at the historical (else latest) stored rate. Yahoo answers
+custom provider fetch passes `assertPublicHttpUrl` at every redirect hop, and every series converts
+per point at the stored rate of its day ([[docs/integrations/price-providers|Price Providers]],
+"Currency, Units and Splits"). Yahoo answers
 reach the Swift side through the same `fetch` map the recorder stubbed. The provider-health
 success writes of the task runners land in `provider_health` as Bun's do. The corpus is
 `prices-mutations` (10 steps on the 2026-11-26 fixed clock): the provider list, two refreshes

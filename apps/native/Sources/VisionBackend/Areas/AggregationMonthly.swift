@@ -81,7 +81,8 @@ extension AggregationsArea {
 
     /// `getMonthlyFinancialSummary` and its route: the materialized-view fast path (a whole
     /// month's total at the 1st-of-month rate only matches the live per-day conversion when no
-    /// conversion happens, so a heterogeneous view falls through to the live path), else the
+    /// conversion happens, so a heterogeneous view falls through to the live path) while no write
+    /// followed the last refill of the view, else the
     /// live month series with canonical exclusions and per-date conversion.
     static func monthlySummary(_ session: BackendSession, request: InProcessRequest) throws -> HandlerResult {
         var issues: [String] = []
@@ -145,6 +146,7 @@ extension AggregationsArea {
         let mvUsable =
             try !includeTransfers && !allTime && !hasExplicitRange
             && excludedCategoryIds.isEmpty && excludedRecipientIds.isEmpty && accountIds.isEmpty
+            && session.connection.derivedTablesAreCurrent
             && mvAvailable(session, table: "mv_monthly_summary")
         if mvUsable {
             let hetero = try !session.rows(

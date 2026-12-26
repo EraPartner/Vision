@@ -90,7 +90,7 @@ public struct BackendResearchService: Sendable, ResearchService, ForecastService
             let result = try await respond(
                 await stack.fetch(
                     .chart, symbol: symbol, assetClass: assetClass,
-                    range: range.isEmpty ? "1mo" : range),
+                    range: range.isEmpty ? "1mo" : range, provider: provider),
                 empty: ResearchReadsArea.emptyChart)
             return try Self.snapshot(result, ResearchChartData.self)
         }
@@ -100,7 +100,7 @@ public struct BackendResearchService: Sendable, ResearchService, ForecastService
         ResearchScorecardData?
     > {
         try await perform {
-            let fetched = await stack.fetchFundamentals(symbol: symbol, assetClass: assetClass)
+            let fetched = try await stack.fetchFundamentals(symbol: symbol, assetClass: assetClass)
             if fetched.source == .unavailable {
                 try await explainUnavailable()
                 return .init(data: nil, meta: .init(raw: Self.snapshotMeta(["provider": .null, "source": .string(

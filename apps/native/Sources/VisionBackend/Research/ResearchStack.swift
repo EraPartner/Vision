@@ -32,7 +32,7 @@ final class ResearchStack: Sendable {
         let data: WireValue?
     }
 
-    /// The in-memory TTL cache, keyed exactly as the TypeScript composes its keys.
+    /// The in-memory TTL cache of the fetches, by `Request.key`.
     final class Cache: Sendable {
         private let store = Mutex<[String: (value: CachedFetch, expiresAt: Double)]>([:])
         private let now: @Sendable () async -> Double
@@ -237,8 +237,13 @@ final class ResearchStack: Sendable {
         }
         self.cache = Cache(now: clock)
         self.governor = Governor(database: database, now: clock)
-        self.adapters = ResearchStack.adapters(fetcher: fetcher, keys: keys, clock: clock)
+        self.adapters = ResearchStack.adapters(
+            fetcher: fetcher, keys: keys, clock: clock,
+            rates: { try await database.run { session in try AccountsArea.latestRatesToEur(session) } })
     }
+
+    /// Loads the keys saved in Settings, which `isKeyed` needs to know them.
+    func loadKeys() async { await keys.hydrateIfNeeded() }
 
     /// The effective-key gate of `providerKeys.ts`: keyless providers are always usable.
     func isKeyed(_ provider: String) -> Bool {
@@ -252,9 +257,62 @@ final class ResearchStack: Sendable {
         adapters[provider]?.supports(method) ?? false
     }
 
-    /// `usableChain`: the capability chain filtered by method support and the key gate.
-    func usableChain(_ method: Method, _ assetClass: String?) -> [String] {
-        Self.providerChain(method, assetClass).filter { supports($0, method) && isKeyed($0) }
+    /// `usableChain`: the capability chain filtered by method support and the key gate, with the
+    /// provider the user picked in front (ADR-081).
+    func usableChain(_ method: Method, _ assetClass: String?, first preferred: String? = nil) -> [String] {
+        let chain = Self.providerChain(method, assetClass)
+        return ((preferred.map { [$0] } ?? []) + chain.filter { $0 != preferred })
+            .filter { supports($0, method) && isKeyed($0) }
+    }
+
+    /// The symbols the user confirmed for `symbol` (ADR-079), per provider.
+    private func confirmedSymbols(_ symbol: String?) async throws -> [String: String] {
+        guard let symbol, !symbol.isEmpty else { return [:] }
+        return try await database.run { session in
+            let rows = try session.rows(
+                """
+                SELECT provider, provider_symbol FROM instrument_provider_map
+                WHERE instrument_key = ? AND key_type = ? AND status = ? AND provider_symbol <> ''
+                """,
+                [
+                    .text(symbol), .text(ResearchMappingsArea.internalKeyType),
+                    .text(ResearchMappingService.confirmedStatus),
+                ])
+            return Dictionary(
+                try rows.map { (try $0.text("provider"), try $0.text("provider_symbol")) },
+                uniquingKeysWith: { _, latest in latest })
+        }
+    }
+
+    /// One fetch: what is asked, and of whom. The cache and the in-flight map hold an answer under
+    /// all of it, so a new key, a new mapping or another count asks again.
+    private struct Request: Sendable {
+        let method: Method
+        let symbol: String?
+        let assetClass: String?
+        var range: String?
+        var count: Int?
+        /// The providers asked, in this order.
+        let providers: [String]
+        /// The confirmed symbols that replace `symbol`, per provider.
+        let symbols: [String: String]
+
+        func symbol(for provider: String) -> String? { symbols[provider] ?? symbol }
+
+        /// The answer under the symbol that was asked for, whatever the provider calls it.
+        func named(_ answer: WireObject, from provider: String) -> WireObject {
+            guard let symbol, symbols[provider] != nil, answer["symbol"] != nil else { return answer }
+            var answer = answer
+            answer["symbol"] = .string(symbol)
+            return answer
+        }
+
+        var key: String {
+            let asked = providers.map { $0 + "=" + (symbol(for: $0) ?? "") }.joined(separator: ",")
+            return [
+                method.rawValue, assetClass ?? "", symbol ?? "", range ?? "", count.map { String($0) } ?? "", asked,
+            ].joined(separator: ":")
+        }
     }
 
     /// How one provider's turn went.
@@ -288,27 +346,29 @@ final class ResearchStack: Sendable {
         }
     }
 
-    /// `fetch`: cache first, then the coalesced race-to-first over the usable chain.
+    /// `fetch`: cache first, then the coalesced race-to-first over the usable chain. `provider` is
+    /// asked first; the others follow when it cannot answer.
     func fetch(
         _ method: Method, symbol: String? = nil, assetClass: String? = nil, range: String? = nil,
-        count: Int? = nil
+        count: Int? = nil, provider: String? = nil
     ) async throws -> FetchResult {
-        let dataType = method.rawValue
-        let key = "\(dataType):\(assetClass ?? ""):\(symbol ?? ""):\(range ?? "")"
-        if let cached = await cache.get(key) {
-            return FetchResult(provider: cached.provider, data: cached.data, source: .cache)
-        }
         // The saved Settings keys before the key gate, so a request made before the Settings
         // pane was opened still sees them (Astra report 6 #36).
         await keys.hydrateIfNeeded()
+        let request = Request(
+            method: method, symbol: symbol, assetClass: assetClass, range: range, count: count,
+            providers: usableChain(method, assetClass, first: provider),
+            // A search looks for the text itself.
+            symbols: method == .search ? [:] : try await confirmedSymbols(symbol))
+        let key = request.key
+        if let cached = await cache.get(key) {
+            return FetchResult(provider: cached.provider, data: cached.data, source: .cache)
+        }
         // Look up and register under one lock, so two identical requests share one task, and
         // only the task that registered removes its own entry (Astra report 6 #37).
         let (work, registered) = inFlight.withLock { map -> (Task<FetchResult, Never>, Bool) in
             if let existing = map[key] { return (existing, false) }
-            let task = Task<FetchResult, Never> { @Sendable in
-                await self.race(
-                    method, assetClass: assetClass, symbol: symbol, range: range, count: count)
-            }
+            let task = Task<FetchResult, Never> { @Sendable in await self.race(request) }
             map[key] = task
             return (task, true)
         }
@@ -321,19 +381,16 @@ final class ResearchStack: Sendable {
         return result
     }
 
-    private func race(
-        _ method: Method, assetClass: String?, symbol: String?, range: String?, count: Int?
-    ) async -> FetchResult {
-        let dataType = method.rawValue
-        for provider in usableChain(method, assetClass) {
+    private func race(_ request: Request) async -> FetchResult {
+        for provider in request.providers {
             let turn = await ask(provider) { adapter in
-                try await adapterMethod(adapter, method)?(symbol, range, count)
+                try await adapterMethod(adapter, request.method)?(
+                    request.symbol(for: provider), request.range, request.count)
             }
-            guard let answer = turn.answer else { continue }
+            guard let answer = turn.answer.map({ request.named($0, from: provider) }) else { continue }
             let cached = CachedFetch(provider: provider, data: .object(answer))
             await cache.set(
-                "\(dataType):\(assetClass ?? ""):\(symbol ?? ""):\(range ?? "")", cached,
-                ttl: Self.ttlByType[dataType] ?? Self.defaultTtl)
+                request.key, cached, ttl: Self.ttlByType[request.method.rawValue] ?? Self.defaultTtl)
             return FetchResult(provider: provider, data: .object(answer), source: .live)
         }
         return FetchResult(provider: nil, data: nil, source: .unavailable)
@@ -384,36 +441,41 @@ final class ResearchStack: Sendable {
     }
 
     /// `fetchFundamentals`: FMP and Yahoo in parallel, merged field-by-field with FMP preferred.
-    func fetchFundamentals(symbol: String?, assetClass: String?) async -> FetchResult {
-        let key = "fundamentals:merged:\(assetClass ?? ""):\(symbol ?? "")"
+    func fetchFundamentals(symbol: String?, assetClass: String?) async throws -> FetchResult {
+        await keys.hydrateIfNeeded()
+        let request = Request(
+            method: .fundamentals, symbol: symbol, assetClass: assetClass,
+            providers: ["fmp", "yahoo"].filter { supports($0, .fundamentals) && isKeyed($0) },
+            symbols: try await confirmedSymbols(symbol))
+        let key = "merged:" + request.key
         if let cached = await cache.get(key) {
             return FetchResult(provider: cached.provider, data: cached.data, source: .cache)
         }
-        await keys.hydrateIfNeeded()
-        let order = ["fmp", "yahoo"].filter { supports($0, .fundamentals) && isKeyed($0) }
-        let settled = await withTaskGroup(
-            of: (String, WireObject?).self
-        ) { group -> [(String, WireObject?)] in
-            for provider in order {
+        let answers = await withTaskGroup(of: (String, WireObject?).self) { group -> [String: WireObject] in
+            for provider in request.providers {
                 group.addTask { @Sendable in
-                    (provider, await self.ask(provider) { try await $0.fundamentals?(symbol ?? "") }.answer)
+                    let turn = await self.ask(provider) {
+                        try await $0.fundamentals?(request.symbol(for: provider) ?? "")
+                    }
+                    return (provider, turn.answer.map { request.named($0, from: provider) })
                 }
             }
-            var out: [(String, WireObject?)] = []
-            for await entry in group { out.append(entry) }
-            return out
+            var answers: [String: WireObject] = [:]
+            for await (provider, answer) in group { answers[provider] = answer }
+            return answers
         }
-        let contributions = settled.compactMap { entry -> (String, WireObject)? in
-            entry.1.map { (entry.0, $0) }
-        }
-        if contributions.isEmpty {
+        // In the order of preference: the answers arrive in any order.
+        let contributors = request.providers.filter { answers[$0] != nil }
+        if contributors.isEmpty {
             return FetchResult(provider: nil, data: nil, source: .unavailable)
         }
-        let provider = contributions.map(\.0).joined(separator: "+")
-        let data = Self.mergeFundamentals(contributions.map { .object($0.1) })
-        let cached = CachedFetch(provider: provider, data: .object(data))
+        let provider = contributors.joined(separator: "+")
+        let data = Self.mergeFundamentals(contributors.compactMap { answers[$0].map(WireValue.object) })
+        // Without one of the providers the answer is only half of it, so it is not kept for a day.
+        let isComplete = contributors.count == request.providers.count
         await cache.set(
-            key, cached, ttl: Self.ttlByType["fundamentals"] ?? Self.defaultTtl)
+            key, CachedFetch(provider: provider, data: .object(data)),
+            ttl: isComplete ? Self.ttlByType["fundamentals"] ?? Self.defaultTtl : Self.oneMinute)
         return FetchResult(provider: provider, data: .object(data), source: .live)
     }
 
@@ -421,12 +483,13 @@ final class ResearchStack: Sendable {
     func searchMacro(_ query: String) async -> MacroSearchResult {
         let q = TextWhitespace.trim(query)
         if q.isEmpty { return MacroSearchResult(items: [], source: .live) }
-        let key = "macro_search::\(UnicodeCase.lowercased(q))"
+        await keys.hydrateIfNeeded()
+        let providers = MacroCatalog.providers.filter { supports($0, .macroSearch) && isKeyed($0) }
+        // The providers are part of the key: a new FRED key counts for a search that was already made.
+        let key = "macro_search:\(providers.joined(separator: ",")):\(UnicodeCase.lowercased(q))"
         if let cached = await cache.get(key), case .array(let items)? = cached.data {
             return MacroSearchResult(items: items, source: .cache)
         }
-        await keys.hydrateIfNeeded()
-        let providers = MacroCatalog.providers.filter { supports($0, .macroSearch) && isKeyed($0) }
         var items: [WireValue] = []
         var complete = true
         for provider in providers {
@@ -474,7 +537,8 @@ final class ResearchStack: Sendable {
     /// `requireProviderKey`'s message without a key.
     static func adapters(
         fetcher: any ProviderFetching, keys: ResearchProviderKeyService,
-        clock: @escaping @Sendable () async -> Double
+        clock: @escaping @Sendable () async -> Double,
+        rates: @escaping YahooResearchAdapter.StoredRates
     ) -> [String: Adapter] {
         let yahoo = YahooClient(fetcher: fetcher)
         // The keyed providers over their own HTTP calls (Astra audit-102 #70).
@@ -488,7 +552,9 @@ final class ResearchStack: Sendable {
                 chart: { symbol, range in
                     try await YahooResearchAdapter.chart(yahoo, symbol, range: range, now: await clock())
                 },
-                fundamentals: { symbol in try await YahooResearchAdapter.fundamentals(yahoo, symbol) },
+                fundamentals: { symbol in
+                    try await YahooResearchAdapter.fundamentals(yahoo, symbol, rates: rates)
+                },
                 analyst: { symbol in try await YahooResearchAdapter.analyst(yahoo, symbol) },
                 news: { symbol, count in try await YahooResearchAdapter.news(yahoo, symbol, count: count) }
             ),
@@ -508,6 +574,7 @@ final class ResearchStack: Sendable {
             "fmp": Adapter(
                 search: { query in try await FMPAdapter.search(keyed, query) },
                 quote: { symbol in try await FMPAdapter.quote(keyed, symbol) },
+                chart: { symbol, range in try await FMPAdapter.chart(keyed, symbol, range: range) },
                 fundamentals: { symbol in try await FMPAdapter.fundamentals(keyed, symbol) },
                 analyst: { symbol in try await FMPAdapter.analyst(keyed, symbol) }
             ),
@@ -647,7 +714,26 @@ enum YahooResearchAdapter {
         return out
     }
 
-    static func fundamentals(_ yahoo: YahooClient, _ symbol: String) async throws -> WireObject {
+    /// The latest stored euro rate per currency.
+    typealias StoredRates = @Sendable () async throws -> [String: PrecisionDecimal]
+
+    /// Yahoo gives a company's market value in the currency it trades in, and its cash flow in the
+    /// one of its accounts: dollars and Taiwanese dollars for TSM. The yield compares both in the
+    /// trading currency, and stays out without a stored rate.
+    private static func freeCashFlowYield(
+        _ freeCashFlow: Double, marketCap: Double, trading: String?, accounts: String?, rates: StoredRates
+    ) async throws -> Double? {
+        // Totals are in whole pounds also when the share price is in pence.
+        guard let trading = trading.flatMap({ ResearchMoney.code($0)?.rawValue }),
+            let accounts = accounts.flatMap({ ResearchMoney.code($0)?.rawValue }), accounts != trading
+        else { return freeCashFlow / marketCap }
+        let stored = try await rates()
+        return PricesArea.latestConvert(freeCashFlow, accounts, trading, stored).map { $0 / marketCap }
+    }
+
+    static func fundamentals(
+        _ yahoo: YahooClient, _ symbol: String, rates: StoredRates
+    ) async throws -> WireObject {
         let summary = try await yahoo.quoteSummary(
             symbol: symbol,
             modules: ["summaryDetail", "defaultKeyStatistics", "price", "financialData", "assetProfile"])
@@ -660,6 +746,7 @@ enum YahooResearchAdapter {
         out["symbol"] = .string(symbol)
         out["name"] = .string(first([text(pr?["longName"]), text(pr?["shortName"])]) ?? symbol)
         if let value = text(pr?["currency"]) { out["currency"] = .string(value) }
+        if let value = text(fd?["financialCurrency"]) { out["financialCurrency"] = .string(value) }
         if let value = text(ap?["sector"]) { out["sector"] = .string(value) }
         let marketCap = firstNumber([sd?["marketCap"], pr?["marketCap"]])
         if let marketCap { out["marketCap"] = marketCap }
@@ -691,9 +778,12 @@ enum YahooResearchAdapter {
         if let value = number(fd?["quickRatio"]) { out["quickRatio"] = value }
         if let marketCap, case .number(let cap) = marketCap,
             case .number(let freeCashFlow)? = fd?["freeCashflow"],
-            freeCashFlow.isFinite, cap > 0
+            freeCashFlow.isFinite, cap > 0,
+            let yield = try await freeCashFlowYield(
+                freeCashFlow, marketCap: cap, trading: text(pr?["currency"]),
+                accounts: text(fd?["financialCurrency"]), rates: rates)
         {
-            out["fcfYield"] = .number(freeCashFlow / cap)
+            out["fcfYield"] = .number(yield)
         }
         return out
     }

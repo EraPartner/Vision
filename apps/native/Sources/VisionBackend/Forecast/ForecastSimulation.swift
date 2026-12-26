@@ -3,13 +3,17 @@ import Synchronization
 
 /// `simulationBands.ts`: the percentile bands of simulated paths, per day and cumulative.
 struct SimulationSummary: Equatable, Sendable {
+    /// The median of each single day.
     var series: [ForecastPoint] = []
+    /// The median of the running sums: the middle of `cumulativeBands`, which a sum of daily
+    /// medians is not. Swift only.
+    var cumulativeSeries: [ForecastPoint] = []
     /// Keyed `p10`, `p50`, … in the order the percentiles were asked for.
     var bands: [(key: String, points: [ForecastPoint])] = []
     var cumulativeBands: [(key: String, points: [ForecastPoint])] = []
 
     static func == (lhs: SimulationSummary, rhs: SimulationSummary) -> Bool {
-        lhs.series == rhs.series && lhs.bands.elementsEqual(rhs.bands, by: ==)
+        lhs.series == rhs.series && lhs.cumulativeSeries == rhs.cumulativeSeries && lhs.bands.elementsEqual(rhs.bands, by: ==)
             && lhs.cumulativeBands.elementsEqual(rhs.cumulativeBands, by: ==)
     }
 
@@ -36,10 +40,11 @@ struct SimulationSummary: Equatable, Sendable {
         var sorted: [Double] = []
         sorted.reserveCapacity(pathCount)
         let dailyRanks = ForecastCalendar.quantileRanks(percentiles + [50], count: pathCount)
-        let runningRanks = ForecastCalendar.quantileRanks(percentiles, count: pathCount)
+        let runningRanks = ForecastCalendar.quantileRanks(percentiles + [50], count: pathCount)
         var daily: [[ForecastPoint]] = percentiles.map { _ in [] }
         var running: [[ForecastPoint]] = percentiles.map { _ in [] }
         var series: [ForecastPoint] = []
+        var sums: [ForecastPoint] = []
         for (h, date) in dates.enumerated() {
             let day = samples[(h * pathCount)..<((h + 1) * pathCount)]
             sorted.replaceSubrange(sorted.startIndex..., with: day)
@@ -52,13 +57,14 @@ struct SimulationSummary: Equatable, Sendable {
             for p in 0..<pathCount { cumulative[p] += day[day.startIndex + p] }
             sorted.replaceSubrange(sorted.startIndex..., with: cumulative)
             sorted.place(ranks: runningRanks)
+            sums.append(ForecastPoint(date: date, value: ForecastCalendar.quantile(sorted, 50)))
             for (index, q) in percentiles.enumerated() {
                 running[index].append(ForecastPoint(date: date, value: ForecastCalendar.quantile(sorted, q)))
             }
         }
         let keys = percentiles.map { "p" + NumberText.text($0) }
         return SimulationSummary(
-            series: series, bands: merged(keys, daily), cumulativeBands: merged(keys, running))
+            series: series, cumulativeSeries: sums, bands: merged(keys, daily), cumulativeBands: merged(keys, running))
     }
 
     /// `Object.fromEntries`: a repeated key keeps its first place and its last value.
@@ -155,7 +161,7 @@ enum MonteCarloForecast {
                 let key = "p" + NumberText.text(q)
                 if !bands.contains(where: { $0.key == key }) { bands.append((key, zeros)) }
             }
-            return SimulationSummary(series: zeros, bands: bands, cumulativeBands: bands)
+            return SimulationSummary(series: zeros, cumulativeSeries: zeros, bands: bands, cumulativeBands: bands)
         }
         let restart = 1 / meanBlockLength
         let count = Double(residuals.count)

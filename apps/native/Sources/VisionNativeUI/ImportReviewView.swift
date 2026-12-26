@@ -456,7 +456,8 @@ struct ImportReviewGroupView: View {
                     && Set(group.rows.map { $0.overrideCategoryId ?? group.recipientDefaultCategoryId }).count > 1
                 CategoryPicker(
                     pickers: model.pickers, value: mixed ? nil : state.categoryId,
-                    disabled: model.isBusy || state.categorySaving || state.recipientId == nil, strings: strings
+                    disabled: model.isBusy || state.categorySaving || state.recipientId == nil,
+                    noneTitle: strings.t(.importReviewCategoryFromPayee), strings: strings
                 ) { id in
                     let label = model.pickers.categoryLabel(id)
                     Task { await model.setCategory(id, label: label, for: group, strings: strings) }
@@ -557,7 +558,10 @@ struct ImportReviewPayeePicker: View {
 
     private var options: [PickerOption] {
         var options = [
-            PickerOption(id: "none", title: strings.t(.comboboxRecipientNone), isSelected: value == nil, isNone: true) {
+            PickerOption(
+                id: "none", title: strings.t(value == nil ? .comboboxRecipientNone : .importReviewPayeeFromImport),
+                isSelected: value == nil, isNone: true
+            ) {
                 pick(nil, nil)
             }
         ]

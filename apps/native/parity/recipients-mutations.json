@@ -2151,15 +2151,16 @@
       }
     },
     {
+      "swift_divergence": "A04-1 of the 2026-12 bug sweep: a payee that other rows still use answers 409 and says why; Bun answers 500.",
       "operationId": "deleteRecipient",
       "method": "DELETE",
       "path": "/api/recipients/3",
-      "status": 500,
+      "status": 409,
       "response": {
         "ok": false,
         "error": {
-          "code": "INTERNAL_SERVER_ERROR",
-          "message": "An internal server error occurred. Please try again later."
+          "code": "CONFLICT",
+          "message": "This payee is still used by transactions, planned payments or bank accounts, so it cannot be deleted. Reassign those or merge the payee first."
         }
       }
     },
@@ -5990,15 +5991,16 @@
       }
     },
     {
+      "swift_divergence": "A04-1 of the 2026-12 bug sweep: a payee that other rows still use answers 409 and says why; Bun answers 500.",
       "operationId": "deleteRecipient",
       "method": "DELETE",
       "path": "/api/recipients/6",
-      "status": 500,
+      "status": 409,
       "response": {
         "ok": false,
         "error": {
-          "code": "INTERNAL_SERVER_ERROR",
-          "message": "An internal server error occurred. Please try again later."
+          "code": "CONFLICT",
+          "message": "This payee is still used by transactions, planned payments or bank accounts, so it cannot be deleted. Reassign those or merge the payee first."
         }
       }
     },

@@ -254,16 +254,21 @@ final class LedgerFollowUps: Sendable {
 
     /// `commitImport`'s tail, run in the request after the batch is stamped complete: the
     /// reconcile over the whole corpus (non-fatal), the forecast cache clear when rows were
-    /// imported, then one coalesced view refresh.
+    /// imported, the ECB rates of a new currency or earlier day, then one coalesced view refresh.
     static func afterImportCommit(_ session: BackendSession, imported: Int, views: MaterializedViewRefresher) {
         DiagnosticLog.shared.attempt("transfer reconcile") { try TransferReconciliation.reconcile(session) }
-        if imported > 0 { clearForecastCaches(session) }
+        if imported > 0 {
+            clearForecastCaches(session)
+            views.completeRates()
+        }
         views.schedule()
     }
 
-    /// The rollback route's tail: cache clear and view refresh when anything was removed.
+    /// The rollback route's tail when anything was removed: the reconcile, which releases the
+    /// other leg of a transfer whose row went, then the cache clear and the view refresh.
     static func afterImportRollback(_ session: BackendSession, changed: Bool, views: MaterializedViewRefresher) {
         guard changed else { return }
+        DiagnosticLog.shared.attempt("transfer reconcile") { try TransferReconciliation.reconcile(session) }
         clearForecastCaches(session)
         views.schedule()
     }

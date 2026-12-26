@@ -129,7 +129,8 @@ struct TransactionInspectorView: View {
                         .foregroundStyle(theme.secondaryLabel)
                 }
                 CategoryPicker(
-                    pickers: model.pickers, value: row.categoryId, disabled: model.updatesInFlight > 0, strings: strings
+                    pickers: model.pickers, value: row.categoryId, disabled: model.updatesInFlight > 0,
+                    payee: row.recipientId, strings: strings
                 ) { id in
                     Task { await model.selectCategory(row, categoryId: id) }
                 }
@@ -140,7 +141,7 @@ struct TransactionInspectorView: View {
                     .foregroundStyle(theme.secondaryLabel)
                 RecipientPicker(
                     pickers: model.pickers, value: row.recipientId, disabled: model.updatesInFlight > 0,
-                    strings: strings
+                    required: true, strings: strings
                 ) { id in
                     Task { await model.selectRecipient(row, recipientId: id) }
                 }

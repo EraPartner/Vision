@@ -82,8 +82,18 @@ public final class SQLiteConnection {
     func rebuildingDerivedTables<T>(_ body: () throws -> T) rethrows -> T {
         let before = totalChanges
         defer { derivedChanges += totalChanges - before }
-        return try body()
+        let result = try body()
+        derivedFromChanges = before - derivedChanges
+        return result
     }
+
+    /// `sourceChanges` as the last successful rebuild of the derived tables found it; nil until
+    /// this connection has rebuilt them once.
+    private var derivedFromChanges: Int64?
+
+    /// Whether the derived tables hold what the source tables hold now. Any write since the last
+    /// rebuild makes this false, also one of the same transaction (A10-1).
+    var derivedTablesAreCurrent: Bool { derivedFromChanges == sourceChanges }
 
     public init(path: String, role: Role = .writer) throws {
         guard sqlite3_libversion_number() >= Self.minimumVersionNumber else {

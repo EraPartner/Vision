@@ -244,7 +244,7 @@ struct InsightsTests {
     @Test func recipientAmountsAccumulatePerPeriod() throws {
         let pivot = try insightFixture(
             CustomRecipientPivot.self,
-            #"{"recipientPivot":{"2026-01":[{"recipientId":1,"name":"Old","total":-5},{"recipientId":1,"name":"Shop","total":7},{"recipientId":2,"name":"Rent","total":-100}],"2026-02":[{"recipientId":1,"name":"Shop","total":3}]}}"#
+            #"{"recipientPivot":{"2026-01":[{"recipientId":1,"name":"Old","total":-5},{"recipientId":1,"name":"Shop","total":7}],"2026-02":[{"recipientId":1,"name":"Shop","total":3}]}}"#
         )
         var config = CustomChartDraft()
         config.recipientIds = [1]
@@ -878,7 +878,8 @@ struct StatisticsDataTests {
         #expect(snapshot.years.first?.spending == Decimal(string: "250.12"))
         let extremes = try #require(snapshot.extremes(currentPeriod: "2026-10"))
         #expect(extremes.best.id == "2026-09" && extremes.worst.id == "2026-09")
-        #expect(extremes.positive == 2 && extremes.count == 2)
+        // The month in progress is no part of the count either (A10-11).
+        #expect(extremes.positive == 1 && extremes.count == 1)
     }
 }
 

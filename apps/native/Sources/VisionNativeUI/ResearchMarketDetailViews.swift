@@ -70,7 +70,7 @@ struct ResearchMarketFundamentalsView: View {
                 }
                 Text(strings.t(.researchScorecardTitle)).font(.headline).accessibilityAddTraits(.isHeader)
                 ResearchMarketScorecardView(
-                    scorecard: data.scorecard, currency: data.fundamentals["currency"]?.stringValue, shell: shell)
+                    scorecard: data.scorecard, currency: data.currency(of: "freeCashFlow"), shell: shell)
                 ForEach(groups, id: \.key) { group in
                     let metrics = group.metrics.filter { data.fundamentals[$0.key]?.decimalValue != nil }
                     if !metrics.isEmpty {
@@ -87,7 +87,7 @@ struct ResearchMarketFundamentalsView: View {
                                             Text(
                                                 format(
                                                     value, as: metric.format,
-                                                    currency: data.fundamentals["currency"]?.stringValue ?? "USD")
+                                                    currency: data.currency(of: metric.key) ?? "USD")
                                             ).monospacedDigit()
                                         }.padding(.horizontal, 16).padding(.vertical, 10).frame(minHeight: 40)
                                     }
@@ -120,6 +120,7 @@ struct ResearchMarketFundamentalsView: View {
 
 struct ResearchMarketScorecardView: View {
     let scorecard: ResearchScorecard
+    /// The currency of the company totals (free cash flow).
     let currency: String?
     let shell: NativeShellModel
     @Environment(\.visionTheme) private var theme

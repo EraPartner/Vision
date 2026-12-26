@@ -121,7 +121,7 @@ public struct TransactionPatch: Equatable, Sendable, Encodable {
     public var transactionDate: String?
     /// `.some(nil)` sends `null` (no account).
     public var accountId: AccountID??
-    /// `.some(nil)` sends `null` (No payee).
+    /// `.some(nil)` sends `null`, which the backend refuses: every transaction has a payee.
     public var recipientId: RecipientID??
     /// `.some(nil)` sends `null` (a cleared description).
     public var memo: String??

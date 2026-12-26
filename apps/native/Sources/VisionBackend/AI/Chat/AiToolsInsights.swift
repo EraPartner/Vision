@@ -483,7 +483,7 @@ enum AiToolsInsights {
         ]))
     ) { _, context in
         try await AiToolSupport.withSession(context) { session in
-            let answer = try InsightsArea.digest(session)
+            let answer = try InsightsArea.digest(session, isShown: false)
             let digest = data(answer) ?? WireObject()
             let cap = maxRows(context)
             let creep = digest["subscriptionCreep"]?.objectValue ?? WireObject()

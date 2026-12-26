@@ -114,6 +114,13 @@ enum PriceProviders {
         return out
     }
 
+    /// What a Kinesis symbol is quoted in: the currency it ends with, dollars without one.
+    static func kinesisUnit(_ symbol: String) -> String {
+        guard let separator = symbol.lastIndex(of: "_") else { return "USD" }
+        let quote = String(symbol[symbol.index(after: separator)...]).uppercased()
+        return AccountsArea.isCurrencyCode(quote) ? quote : "USD"
+    }
+
     // MARK: Paths
 
     /// `_splitPath(path)`: trimmed, non-empty segments.
@@ -318,6 +325,20 @@ enum PriceProviders {
         return binanceFiatQuotes.first { symbol.hasSuffix($0) && symbol.count > $0.count }
     }
 
+    /// Coins a Binance pair can be quoted in.
+    private static let binanceCoinQuotes = ["BTC", "ETH", "BNB"]
+
+    /// The pair a Binance symbol names, for the live price and the history alike (bug sweep A09-14):
+    /// the pair itself, a single coin in dollars (`SOL` is `SOLUSDT`), and nothing for a pair quoted
+    /// in another coin: 0.035 bitcoin for one ether is not a price in money. A quote after fewer than
+    /// three letters is part of the coin's own name (`WBTC`).
+    static func binancePair(_ id: String?) -> String {
+        let symbol = UnicodeCase.uppercased(filled(id))
+        if symbol.isEmpty || binanceQuoteCurrency(symbol) != nil { return symbol }
+        if binanceCoinQuotes.contains(where: { symbol.hasSuffix($0) && symbol.count >= $0.count + 3 }) { return "" }
+        return "\(symbol)USDT"
+    }
+
     /// A `z.number()` leaf of the tolerant Yahoo schemas: a finite number, or absent.
     private static func yahooNumber(_ value: WireValue?) -> WireValue? {
         if case .number(let number)? = value, number.isFinite { return value }
@@ -343,7 +364,8 @@ enum PriceProviders {
             guard let quote = entry.objectValue, case .string(let name)? = quote["symbol"] else { continue }
             let symbol = UnicodeCase.uppercased(name)
             guard !symbol.isEmpty else { continue }
-            var currency = "USD"
+            // Without a currency nothing says that the price is in dollars.
+            var currency: String?
             if case .string(let text)? = quote["currency"], !text.isEmpty { currency = text }
             let live = PriceHistory.number(yahooNumber(quote["regularMarketPrice"]))
             let close = PriceHistory.number(yahooNumber(quote["regularMarketPreviousClose"]))
@@ -376,6 +398,13 @@ enum PriceProviders {
             if let close = PriceHistory.number(yahooNumber(bar["close"])), PriceHistory.isValid(close) { return close }
         }
         return nil
+    }
+
+    /// The currency or hundredth the closes of a `chart()` answer are in, as Yahoo writes it.
+    static func yahooUnit(_ payload: WireValue?) -> String? {
+        guard case .string(let unit)? = payload?.objectValue?["meta"]?.objectValue?["currency"], !unit.isEmpty
+        else { return nil }
+        return unit
     }
 
     /// The Kinesis strategy over one trendline answer for a symbol whose prices need no

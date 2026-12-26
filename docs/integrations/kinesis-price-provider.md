@@ -2,8 +2,8 @@
 title: Integration - Kinesis Price Provider
 type: integration
 status: active
-date: 2026-10-28
-last_modified: 2026-10-28
+date: 2026-12-24
+last_modified: 2026-12-24
 tags: [integration, kinesis, price-provider, metals, commodities, eur-to-usd-mapping, data-sanitization, currency-conversion, historical-fx]
 description: Kinesis market data provider for metals and commodity price feeds with EUR-to-USD symbol remapping, currency conversion, and misconfiguration detection
 aliases: [kinesis, kinesis price provider, metals prices, commodity data, kinesis eur conversion]
@@ -81,6 +81,10 @@ When an investment has a EUR-denominated symbol (e.g., `KAU_EUR`) remapped to US
 
 **Result:**
 EUR-denominated Kinesis investments now store prices in their native currency (EUR) instead of silently storing USD. Both live-price and historical-series consumers receive currency-native values.
+
+**Swift app (December 2026):** every Kinesis symbol is converted, also a `KAU_USD` on a euro holding. A
+day without a stored rate gets no close instead of one at today's rate. See
+[[docs/integrations/price-providers|Price Providers]], "Currency, Units and Splits".
 
 ---
 

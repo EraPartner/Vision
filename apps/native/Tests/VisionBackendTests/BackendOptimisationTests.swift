@@ -582,7 +582,7 @@ struct TextHelperOptimisationTests {
     @Test func ilikeFollowsAChangingPattern() throws {
         for (value, pattern, escape, expected) in [
             ("ABC", "a%", "\\", true), ("ABC", "b%", "\\", false), ("A%C", "a!%c", "!", true), ("ABC", "a!%c", "!", false),
-            ("\u{C9}", "\u{E9}", "\\", false),
+            ("\u{C9}", "\u{E9}", "\\", true),
         ] {
             #expect(try SQLText.ilike(value, pattern, escape: escape) == expected)
             let folded = try SQLText.foldedPattern(pattern, escape: escape)

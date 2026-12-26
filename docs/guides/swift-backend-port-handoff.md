@@ -2,7 +2,7 @@
 title: Swift backend port handoff
 type: guide
 status: active
-date: 2026-12-22
+date: 2026-12-23
 tags: [guide, swift, native, backend, parity, handoff]
 description: State, method and next steps of the ADR-270 Swift backend port, for the agent that continues it on branch claude/project-thread-8yvcm0.
 ---
@@ -726,8 +726,8 @@ the three quote-backfill jobs, the startup live-price refresh, and the nightly f
 recompute — over the Task-backed scheduler, the three daily jobs on the `user_settings`
 checkpoint store, and `WarmupAdapters.startWarmup`, the one-call `runWarmupTasks`. The two
 recorded non-ports are documented no-ops (`warmInfoCaches`, the ADR-270 response-plane
-decision; `clearExchangeRateCache`, the rate cache the Swift backend keeps none of), and the
-broker-split snapshot wrapper remains the follow-up below. The boot hookup runs the warmup
+decision; `clearExchangeRateCache`, the rate cache the Swift backend keeps none of). The
+broker-split snapshot wrapper followed on 2026-12-23. The boot hookup runs the warmup
 exactly once: `SupervisorConfiguration.inProcessWarmup` fires once per process, and the app
 wires it to `startWarmup` over its in-process connection. Since P29 (ADR-272) no launch starts a
 compiled backend, so the Swift app always owns the warmup. P27 is done.
@@ -761,7 +761,8 @@ its collaborators as injected options (a `SnapshotRunDeps` client on
 `computeDailySnapshots`, optional client/executor deps on `computeAndStoreSnapshots`, an
 optional client on `getRowsForPortfolioMath`, the defaults the production ones). The
 `portfolioPerformanceSnapshotService.ts` wrapper (the broker-split aggregation and today's
-`portfolio_broker_snapshots` row over the summary) is the follow-up; the real
+`portfolio_broker_snapshots` row over the summary) followed on 2026-12-23 in
+`Portfolio/SnapshotHistory.swift`; the real
 `WarmupEffects.portfolioPerformanceSnapshots` adapter and the boot hookup land with the
 warmup wiring sub-phase at the end of the stack.
 

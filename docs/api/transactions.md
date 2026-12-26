@@ -4,9 +4,9 @@ type: endpoint
 method: GET, POST, PATCH, DELETE
 path: /api/transactions
 description: CRUD operations for financial transactions, including CSV and NDJSON export, bulk operations
-date: 2026-11-03
-updated: 2026-11-03
-last_modified: 2026-11-03
+date: 2026-12-24
+updated: 2026-12-24
+last_modified: 2026-12-24
 tags: [api, transactions, finance, phase-5a, phase-9, phase-13, phase-q, decimal, money, export, drillthrough, filters, recipient-groups, bulk-actions, amount-filter, date-search, tag-search]
 status: active
 aliases: [transactions-api, transaction-crud, financial-records, income, expenses]
@@ -49,7 +49,7 @@ Retrieve a list of transactions with filtering and pagination.
 | transaction_type   | string  | null    | Filter by transaction type: `income` (amount > 0) or `expense` (amount < 0) (Phase 13)                                                                                                                                         |
 | uncategorised      | boolean | false   | Show only uncategorized                                                                                                                                                                                                        |
 | active             | boolean | true    | Show active/inactive                                                                                                                                                                                                           |
-| search             | string  | null    | Search in memo/comment/bank_account/currency/amount/date ISO text/tag slugs (`ilike()`, ASCII case folding) — **extended 2026-06-28**: now also matches `CAST(date AS TEXT)` and active tag slugs via EXISTS subquery                                  |
+| search             | string  | null    | Search in memo/comment/bank_account/currency/amount/date ISO text/tag slugs (`ilike()`, ASCII case folding; in the Swift app every alphabet, with `%` and `_` as plain characters) — **extended 2026-06-28**: now also matches `CAST(date AS TEXT)` and active tag slugs via EXISTS subquery                                  |
 | amount_min         | number  | null    | Inclusive lower bound on absolute amount magnitude: `ABS(amount) >= amount_min` — sign-agnostic (2026-06-28, additive, non-breaking)                                                                                           |
 | amount_max         | number  | null    | Inclusive upper bound on absolute amount magnitude: `ABS(amount) <= amount_max` — sign-agnostic (2026-06-28, additive, non-breaking)                                                                                           |
 | amount_exact       | number  | null    | Shorthand for min == max; sets both bounds to the same value (2026-06-28, additive, non-breaking)                                                                                                                              |
@@ -75,7 +75,7 @@ Notes:
 - `category_ids` accepts comma-separated integers (e.g., `category_ids=5,7,12`). Ignored if `category_id` is set. Enables pivot table drillthrough to multiple category groups (Phase 13) ([[apps/node-backend/src/lib/filterBuilder.ts]]).
 - **Id params are strict (changed 2026-08-11, breaking for malformed ids).** `transaction_id`, `category_id`, `recipient_id`, `recipient_group_id` and `account_id` accept only a plain base-10 integer in 1..2,147,483,647; every element of `category_ids` must satisfy the same rule. Anything else — `12abc`, `12.5`, `1e3`, `0x10`, `+5`, `-4`, `0`, `5`, `NaN` — returns `400 VALIDATION_ERROR`. Absent and empty (`?category_id=`, `?category_ids=`) still mean _no filter_ and answer `200`. See the warning under [[docs/api/transactions#GET /api/transactions/export/csv|the export endpoints]] and [[docs/security/input-validation#Comma-separated ID Query Params (transactions list + export)|Input Validation]].
 - `transaction_type` filters by amount sign: `income` (positive amounts) or `expense` (negative amounts). Used by pivot table drillthrough to isolate income-only or expense-only views (Phase 13) ([[apps/node-backend/src/lib/filterBuilder.ts]]).
-- `include_balance=true` adds `running_balance` by accumulating amounts and carrying the latest preceding stored statement balance. A stamped row resets the balance, including zero-amount opening rows; later unstamped rows advance it. Account/currency partitions use chronological date/id ordering and never add unlike currencies. The window runs over the filtered set before pagination; legacy NULL currencies use EUR ([[apps/node-backend/src/repositories/transactionRepository.ts]]).
+- `include_balance=true` adds `running_balance` by accumulating amounts and carrying the latest preceding stored statement balance. A stamped row resets the balance, including zero-amount opening rows; later unstamped rows advance it. Account/currency partitions use chronological date/id ordering and never add unlike currencies. The window runs over the filtered set before pagination; in the Swift app it runs over every active row of the account and currency, so a filter, a search or an excluded row in the list does not change a row's balance. Legacy NULL currencies use EUR ([[apps/node-backend/src/repositories/transactionRepository.ts]]).
 - Route query parsing was refactored into a shared helper (`parseTransactionListQuery`) to reduce duplication while preserving default values, clamping rules, and sort-direction constraints ([[apps/node-backend/src/routes/transactions.ts]]).
 - Non-`uncategorised` list requests use a top-N data query plus a narrow count query (`getAllWithCount`) instead of `COUNT(*) OVER ()`, so the database can stop the row query at `LIMIT`. Identical normalized filters share their count for two seconds across page and page-size changes, including concurrent requests. Transaction CRUD and committed imports clear the cache. Merge repoints and other direct SQL writers can leave `total` briefly stale until the two-second bound expires. Filters and response shape remain unchanged ([[apps/node-backend/src/routes/transactions.ts]], [[apps/node-backend/src/repositories/transactionRepository.ts]]).
 - `uncategorised=true` uses one repository round trip. Page rows and `total` now share the same active queue filters and full three-level effective-category NULL predicate. `total` is the filtered queue size, including when offset exceeds it; limit/offset affect rows only.
@@ -342,7 +342,7 @@ Update an existing transaction.
 
 - `recipient_name`: Resolves to recipient_id automatically
 - `category_name`: Resolves to category_id using "GENERAL:DETAIL" format
-- `recipient_id` / `category_id`: `null` clears the column (both are nullable) and an absent key leaves it unchanged, but a present value must be a plain base-10 integer in 1..2,147,483,647 (changed 2026-08-11, breaking for malformed ids — `1e3` used to re-attribute the transaction to recipient 1000 rather than 400)
+- `recipient_id` / `category_id`: `null` clears the column (the Swift app answers `recipient_id cannot be cleared`: the column is NOT NULL, so only the category can be cleared) and an absent key leaves it unchanged, but a present value must be a plain base-10 integer in 1..2,147,483,647 (changed 2026-08-11, breaking for malformed ids — `1e3` used to re-attribute the transaction to recipient 1000 rather than 400)
 - A missing body or a body that is not a JSON object returns `400 VALIDATION_ERROR`; it used to fail as a `500`.
 
 Implementation notes:
@@ -392,6 +392,7 @@ or
 - `ids` (optional): Array of transaction IDs to delete. Max 500 entries. Exactly one of `ids` / `filter` must be given — sending both, or neither, is a `400`. Every element must be a plain base-10 integer in 1..2,147,483,647; one malformed element rejects the whole request.
 - `filter` (optional): Transaction filter object. Matched row count capped at 5000. See [[#Bulk filter selector]] for the accepted fields and the validation rules.
 - `expected_count` (required with `filter`): Integer from 1 to 5000. This is the matching count the user confirmed before the request.
+- The Swift app accepts any number of IDs and matching rows.
 
 **Response:**
 
@@ -490,6 +491,7 @@ or
 - `ids` (optional): Array of transaction IDs to update. Max 500 entries. Exactly one of `ids` / `filter` must be given — sending both, or neither, is a `400`. Every element must be a plain base-10 integer in 1..2,147,483,647; one malformed element rejects the whole request.
 - `filter` (optional): Transaction filter object. Matched row count capped at 5000. See [[#Bulk filter selector]] for the accepted fields and the validation rules.
 - `expected_count` (required with `filter`): Integer from 1 to 5000. This is the matching count the user confirmed before the request.
+- The Swift app accepts any number of IDs and matching rows.
 - `fields`: Object with one or more of:
   - `category_id` (integer): New category ID
   - `recipient_id` (integer): New recipient ID
@@ -551,6 +553,7 @@ or
 - `ids` (optional): Array of transaction IDs to export. Max 500 entries. Exactly one of `ids` / `filter` must be given — sending both, or neither, is a `400`. Every element must be a plain base-10 integer in 1..2,147,483,647; one malformed element rejects the whole request.
 - `filter` (optional): Transaction filter object. Matched row count capped at 5000. See [[#Bulk filter selector]] for the accepted fields and the validation rules.
 - `expected_count` (required with `filter`): Integer from 1 to 5000. This is the matching count the user confirmed before the request.
+- The Swift app accepts any number of IDs and matching rows.
 - `format` (required): `"csv"` or `"json"` (NDJSON).
 - `include_balance` (optional, CSV only): If `true`, adds a "Running Balance" column. Ignored for JSON.
 

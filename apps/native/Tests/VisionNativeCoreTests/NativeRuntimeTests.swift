@@ -69,6 +69,31 @@ import Testing
         #expect(values["FINNHUB_API_KEY"] == .some(nil))
     }
 
+    /// A14-11: a zone change while the app is open reaches the open connection, and a zone that
+    /// `runtime.env` pins wins, as at the start.
+    @Test func aNewSystemZoneReachesTheOpenDatabase() async throws {
+        actor Holder: InProcessDatabaseHolder {
+            var zones: [String] = []
+            func suspend() {}
+            func resume(databasePath: String, attachmentsDirectory: String?) {}
+            func resume(databasePath: String, attachmentsDirectory: String?, timeZone: String?) {}
+            func changeTimeZone(_ timeZone: String) { zones.append(timeZone) }
+        }
+        let harness = try Harness()
+        let holder = Holder()
+        let runtime = try NativeRuntime(
+            layout: harness.layout, runtimeRoot: testRuntimeRoot, appPort: 41_000, inheritedEnvironment: [:],
+            dependencies: harness.dependencies, databaseHolder: holder,
+            databaseFiles: harness.databaseFiles)
+        await runtime.updateTimeZone("America/New_York")
+        await runtime.updateTimeZone(nil)
+        #expect(await holder.zones == ["America/New_York"])
+        harness.fileSystem.addFile(
+            harness.layout.env, RuntimeEnvFile.header + "APP_TIMEZONE=Europe/Brussels\n", mode: 0o600)
+        await runtime.updateTimeZone("America/New_York")
+        #expect(await holder.zones == ["America/New_York", "Europe/Brussels"])
+    }
+
     @Test func runtimeEnvLosesTheRetiredDatabaseServerSettings() async throws {
         let harness = try Harness()
         harness.fileSystem.addFile(

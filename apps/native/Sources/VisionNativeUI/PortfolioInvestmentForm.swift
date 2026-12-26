@@ -146,19 +146,17 @@ struct PortfolioInvestmentForm: View {
                 options: currencies.map { VisionSelectOption(value: $0, title: $0.rawValue) },
                 accessibilityLabel: strings.t(.addInvLabelCurrency), expands: true)
         }
-        if !isEditing {
-            if fixedIncome {
-                field("addInv.label.interestRate", \.interestRate, "interestRate")
-                dateField("addInv.label.maturityDate", \.maturityDate, "maturityDate", allowClear: true)
-            }
-            if realEstate {
-                field("addInv.label.location", \.location, "location")
-                field("addInv.label.municipality", \.municipality, "municipality")
-                field("addInv.label.cadastralIncome", \.cadastralIncome, "cadastralIncome")
-                field("addInv.label.municipalityTaxRate", \.municipalityTaxRate, "municipalityTaxRate")
-            }
-            initialPurchase
+        if fixedIncome {
+            field("addInv.label.interestRate", \.interestRate, "interestRate")
+            dateField("addInv.label.maturityDate", \.maturityDate, "maturityDate", allowClear: true)
         }
+        if realEstate {
+            field("addInv.label.location", \.location, "location")
+            field("addInv.label.municipality", \.municipality, "municipality")
+            field("addInv.label.cadastralIncome", \.cadastralIncome, "cadastralIncome")
+            field("addInv.label.municipalityTaxRate", \.municipalityTaxRate, "municipalityTaxRate")
+        }
+        if !isEditing { initialPurchase }
         if isEditing || unitBased {
             Divider()
             PortfolioProviderFields(model: model, shell: shell)
@@ -166,14 +164,12 @@ struct PortfolioInvestmentForm: View {
                 field("addInv.label.currentPrice", \.currentPrice, "currentPrice")
             }
         }
-        if !isEditing {
-            VStack(alignment: .leading, spacing: 5) {
-                fieldLabel("addInv.label.notes")
-                TextEditor(text: text(\.notes, field: "notes")).focused($focused, equals: Self.notesField)
-                    .visionTextEditor(isFocused: focused == Self.notesField)
-                    .accessibilityLabel(strings.t(.addInvLabelNotes))
-            }.id("notes")
-        }
+        VStack(alignment: .leading, spacing: 5) {
+            fieldLabel("addInv.label.notes")
+            TextEditor(text: text(\.notes, field: "notes")).focused($focused, equals: Self.notesField)
+                .visionTextEditor(isFocused: focused == Self.notesField)
+                .accessibilityLabel(strings.t(.addInvLabelNotes))
+        }.id("notes")
     }
     @ViewBuilder private var initialPurchase: some View {
         Toggle(

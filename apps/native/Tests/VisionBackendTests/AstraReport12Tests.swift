@@ -104,12 +104,13 @@ import VisionNativeCore
         return try BankAdapters.parse(.belfius, Array((preamble + lines).joined(separator: "\n").utf8)).rows.map(\.balance)
     }
 
-    /// Finding 4: statement numbers restart each year, so the walk back orders by year first.
+    /// Finding 4: statement numbers restart each year, so the walk back orders by year first. The
+    /// rows come out oldest first, whichever way the file runs.
     @Test func belfiusBalancesCrossAStatementNumberReset() throws {
         #expect(
             try Self.belfius([("31/12/2025", 99, 1, "10,00"), ("01/01/2026", 1, 1, "20,00")]) == [100, 120])
         #expect(
-            try Self.belfius([("01/01/2026", 1, 1, "20,00"), ("31/12/2025", 99, 1, "10,00")]) == [120, 100])
+            try Self.belfius([("01/01/2026", 1, 1, "20,00"), ("31/12/2025", 99, 1, "10,00")]) == [100, 120])
         // Numbers that carry on over the new year, and a day booked late, keep the statement order.
         #expect(
             try Self.belfius([

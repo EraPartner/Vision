@@ -255,14 +255,8 @@ enum PortfolioSummaryService {
             if !currencies.contains(code) { currencies.append(code) }
         }
         let latest = try AccountsArea.latestRatesToEur(session)
-        var multipliers: [String: Double] = [:]
-        for currency in currencies {
-            if currency == targetCurrency {
-                multipliers[currency] = 1
-            } else {
-                multipliers[currency] = PricesArea.latestConvert(1, currency, targetCurrency, latest) ?? 1
-            }
-        }
+        // A currency without a stored rate keeps 1 for the replay, but its holdings have no value.
+        let (multipliers, unavailable) = PortfolioSummaryResponse.latestMultipliers(currencies, targetCurrency, latest)
         let index = try PricesArea.historicalRateIndex(session, currencies: currencies + [targetCurrency])
         annotate(&rows, investmentCurrency: investmentCurrency, target: targetCurrency, index: index, multipliers: multipliers)
 
@@ -287,8 +281,8 @@ enum PortfolioSummaryService {
             let core = try PortfolioCore.buildInvestmentSummaryCorePartitioned(
                 investment, byId[id] ?? [], opts: options)
             // `round2`, the summary field's emission: Number(toString of 2dp half-even).
-            let roundedText = core.core.converted.currentValue.toDecimalPlaces(2, .halfEven)
-                .wireString
+            let value = unavailable.contains(currency) ? PrecisionDecimal.zero : core.core.converted.currentValue
+            let roundedText = value.toDecimalPlaces(2, .halfEven).wireString
             let rounded = NumberText.fromString(roundedText)
             holdings.append(
                 Holding(

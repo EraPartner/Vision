@@ -107,34 +107,64 @@ extension AggregationsArea {
 
     /// `exclusionClauses` of `lib/filterBuilder.ts`: a selected category excludes its direct
     /// assignments and every descendant (`NOT EXISTS` keeps uncategorised rows), a selected
-    /// recipient excludes its whole primary group (the trailing `-1` keeps recipient-less
-    /// rows). The joins are conditional: only a predicate needs `r`/`pr`.
+    /// recipient excludes its whole primary group, also when the selected one was merged into
+    /// another since (A10-8; the trailing `-1` keeps recipient-less rows). The joins are
+    /// conditional: only a predicate needs `r`/`pr`.
     struct ExclusionClauses {
         let joins: String
         let whereClause: String
         let active: Bool
 
-        static func build(excludedCategoryIds: [Int], excludedRecipientIds: [Int]) -> ExclusionClauses {
+        /// `alias` names the filtered table: the ledger's `t`, or `pt` for the planned payments.
+        static func build(
+            excludedCategoryIds: [Int], excludedRecipientIds: [Int], alias: String = "t"
+        ) -> ExclusionClauses {
             var clauses: [String] = []
             if !excludedCategoryIds.isEmpty {
                 let ids = excludedCategoryIds.map(String.init).joined(separator: ", ")
                 clauses.append(
                     """
                     NOT EXISTS (SELECT 1 FROM category_ancestors excluded
-                        WHERE excluded.category_id = COALESCE(t.category_id, r.default_category_id, pr.default_category_id)
+                        WHERE excluded.category_id = COALESCE(\(alias).category_id, r.default_category_id, pr.default_category_id)
                           AND excluded.ancestor_id IN (\(ids)))
                     """)
             }
             if !excludedRecipientIds.isEmpty {
                 let ids = excludedRecipientIds.map(String.init).joined(separator: ", ")
-                clauses.append("COALESCE(r.primary_recipient_id, t.recipient_id, -1) NOT IN (\(ids))")
+                clauses.append(
+                    """
+                    COALESCE(r.primary_recipient_id, \(alias).recipient_id, -1) NOT IN (
+                        SELECT COALESCE(primary_recipient_id, id) FROM recipients WHERE id IN (\(ids)))
+                    """)
             }
             let active = !clauses.isEmpty
             return ExclusionClauses(
-                joins: active ? "LEFT JOIN recipients r ON t.recipient_id = r.id\nLEFT JOIN recipients pr ON r.primary_recipient_id = pr.id" : "",
+                joins: active ? "LEFT JOIN recipients r ON \(alias).recipient_id = r.id\nLEFT JOIN recipients pr ON r.primary_recipient_id = pr.id" : "",
                 whereClause: active ? "AND " + clauses.joined(separator: " AND ") : "",
                 active: active)
         }
+    }
+
+    /// `exclusions` with everything their ids cover by `ExclusionClauses`, for the rows the
+    /// client filters itself: Home's recent transactions and category chart (A10-9).
+    static func covering(_ exclusions: InsightExclusions, _ session: BackendSession) throws -> InsightExclusions {
+        func ids(_ sql: String, _ selected: [Int]) throws -> [Int] {
+            guard !selected.isEmpty else { return [] }
+            return try session.rows(sql, [.text(WireValue.array(selected.map { WireValue.int($0) }).jsonText)])
+                .map { try $0.integerId("id") }
+        }
+        let categories = try ids(
+            "SELECT category_id AS id FROM category_ancestors WHERE ancestor_id IN (SELECT value FROM json_each(?))",
+            exclusions.categoryIds.map(\.rawValue))
+        let recipients = try ids(
+            """
+            SELECT id FROM recipients WHERE COALESCE(primary_recipient_id, id) IN (
+                SELECT COALESCE(primary_recipient_id, id) FROM recipients WHERE id IN (SELECT value FROM json_each(?)))
+            """,
+            exclusions.recipientIds.map(\.rawValue))
+        return exclusions.covering(
+            categoryIds: categories.map { CategoryID(rawValue: $0) },
+            recipientIds: recipients.map { RecipientID(rawValue: $0) })
     }
 
     // MARK: - The unconverted tally

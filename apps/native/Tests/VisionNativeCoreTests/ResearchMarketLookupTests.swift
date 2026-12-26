@@ -13,6 +13,16 @@ struct ResearchMarketLookupTests {
         #expect(ResearchMoney.text(250, currency: "GBP", locale: locale, fractionDigits: 2).contains("250"))
         #expect(ResearchMoney.code("GBp")?.rawValue == "GBP")
     }
+    /// Bug sweep A09-1: a share quoted at 250 pence is added, and its trade prefilled, at 2.50 pounds.
+    @Test func aPenceQuoteIsAddedInPounds() async throws {
+        let action = ResearchMarketActionModel(service: lookupClient(LookupTransport()))
+        action.configure(
+            quote: try lookupQuote("VOD.L", price: 250, currency: "GBp"), holding: nil, numberFormat: .us)
+        await action.begin(notes: "")
+        #expect(action.investment.currency == "GBP")
+        #expect(action.investment.currentPrice == "2.5")
+        #expect(action.trade.price == "2.5")
+    }
     @Test func linkKeepsRawHoldingIdentifierWhileSelectingRangesAndSymbols() throws {
         let route = DestinationURL.Link(
             path: "/research/market",
@@ -85,6 +95,22 @@ struct ResearchMarketLookupTests {
         await model.retryFailedReads()
         #expect(model.errors["fundamentals"] == nil)
         #expect(model.fundamentals != nil)
+    }
+
+    /// A09-5: the details follow a mapping that the user has just confirmed.
+    @Test func aConfirmedMappingAsksForTheDetailsAgain() async throws {
+        let transport = LookupTransport()
+        let model = ResearchMarketLookupModel(service: lookupClient(transport))
+        defer { model.didDisappear() }
+        await model.load(route: try #require(DestinationURL.Link(raw: "/research/market?symbol=SYNTH")))
+        #expect(await transport.scorecardReads == 1)
+        await model.mapping.begin()
+        await model.mapping.save()
+        for _ in 0..<10_000 {
+            guard await transport.scorecardReads < 2 else { break }
+            await Task.yield()
+        }
+        #expect(await transport.scorecardReads == 2)
     }
 
     @Test func currencyChangeRetiresLateProviderBridge() async throws {
@@ -314,11 +340,11 @@ private func lookupClient(_ transport: LookupTransport) -> PresentationStubServi
         base: .init(baseURL: { URL(string: "http://synthetic.invalid") }, transport: transport),
         presentation: { try await transport.presentation($0) })
 }
-private func lookupQuote(_ symbol: String, price: Decimal) throws -> ResearchQuote {
+private func lookupQuote(_ symbol: String, price: Decimal, currency: String = "USD") throws -> ResearchQuote {
     try .init(
         raw: .object([
             "symbol": .string(symbol), "name": .string(symbol + " name"), "type": .string("EQUITY"),
-            "currency": .string("USD"), "price": .number(price),
+            "currency": .string(currency), "price": .number(price),
         ]))
 }
 private func lookupHolding(currency: String) -> TaxValue {
@@ -339,6 +365,7 @@ private func lookupHolding(currency: String) -> TaxValue {
 private actor LookupTransport: APITransport {
     var requests: [APIRequest] = [], presentations: [TaxValue] = [], mappingWrites: [TaxValue] = [],
         tradeWrites: [TaxValue] = [], investmentWrites: [TaxValue] = []
+    var scorecardReads: Int { requests.count { $0.url.path.hasPrefix("/api/research/scorecard") } }
     private var pausePath: String?, gate: CheckedContinuation<Void, Never>?, waiter: CheckedContinuation<Void, Never>?
     private var began = false, createFails = false
     private var presentationTarget = 0, presentationWaiter: CheckedContinuation<Void, Never>?

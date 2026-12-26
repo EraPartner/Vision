@@ -370,7 +370,7 @@ enum PortfolioImportReconciliationArea {
                 kind: PortfolioEventKind.assetTransfer,
                 day: try row.text("date"),
                 amount: "0",
-                units: nil,
+                units: try row.optionalText("units"),
                 pricePerUnit: nil,
                 fees: "0",
                 taxes: "0",
@@ -401,7 +401,8 @@ enum PortfolioImportReconciliationArea {
             """
             SELECT a.id, a.investment_id, a.account_id, to_char(a.date, 'YYYY-MM-DD') AS date,
                    a.units, a.adjustment_kind, a.basis_policy, a.import_batch_id, a.staging_row_id,
-                   a.source_record_hash, a.dedup_fingerprint, a.dedup_fingerprint_version
+                   a.source_record_hash, a.dedup_fingerprint, a.dedup_fingerprint_version,
+                   a.eligible_source_record_hashes
               FROM portfolio_asset_adjustments a
              WHERE a.investment_id IN (\(placeholders))
              ORDER BY a.investment_id, a.date, a.id
@@ -414,7 +415,7 @@ enum PortfolioImportReconciliationArea {
                 kind: PortfolioEventKind.assetAdjustment,
                 day: try row.text("date"),
                 amount: "0",
-                units: nil,
+                units: try row.optionalText("units"),
                 pricePerUnit: nil,
                 fees: "0",
                 taxes: "0",
@@ -437,9 +438,17 @@ enum PortfolioImportReconciliationArea {
                 destinationAccountID: nil,
                 feeUnits: nil,
                 adjustmentKind: try row.optionalText("adjustment_kind"),
-                basisPolicy: try row.optionalText("basis_policy")))
+                basisPolicy: try row.optionalText("basis_policy"),
+                eligibleSourceRecordHashes: (try row.optionalText("eligible_source_record_hashes"))
+                    .flatMap(WireValue.parse).map(recordHashes) ?? []))
         }
         return history
+    }
+
+    /// The source hashes a JSON array names.
+    static func recordHashes(_ value: WireValue) -> [String?] {
+        guard case .array(let items) = value else { return [] }
+        return items.map(\.stringValue)
     }
 
     /// `portfolioTransactionSnapshotSchema` as `HistoryImage` reads it.
@@ -938,6 +947,25 @@ enum PortfolioImportReconciliationArea {
         var sourceAccountID: Int?  // lint:allow raw-id the projected event's ids the partition engine reads
         var destinationAccountID: Int?  // lint:allow raw-id the projected event's ids the partition engine reads
         var feeUnits: String?
+        var adjustmentKind: String?
+        var basisPolicy: String?
+        var eligibleSourceRecordHashes: [String?] = []
+        var sourceRecordHash: String?
+    }
+
+    /// A stored event of the history, as the projection reads it.
+    static func projectedEvent(_ image: HistoryImage) -> ProjectedEvent {
+        ProjectedEvent(
+            id: Double(image.id.rawValue), investmentID: image.investmentID.rawValue,
+            kind: image.kind.rawValue, day: image.day, amount: image.amount,
+            units: image.units, fees: image.fees, taxes: image.taxes,
+            accountID: image.accountID?.rawValue,
+            sourceAccountID: image.sourceAccountID?.rawValue,
+            destinationAccountID: image.destinationAccountID?.rawValue,
+            feeUnits: image.feeUnits, adjustmentKind: image.adjustmentKind,
+            basisPolicy: image.basisPolicy,
+            eligibleSourceRecordHashes: image.eligibleSourceRecordHashes,
+            sourceRecordHash: image.sourceRecordHash)
     }
 
     /// `projectedReconciliationHistory`: the history with the adoptions applied, then the
@@ -949,17 +977,7 @@ enum PortfolioImportReconciliationArea {
         for adoption in result.adoptions {
             replacements[adoption.before.id] = adoption.after
         }
-        var projected = history.map { image -> ProjectedEvent in
-            let replaced = replacements[image.id] ?? image
-            return ProjectedEvent(
-                id: Double(replaced.id.rawValue), investmentID: replaced.investmentID.rawValue,
-                kind: replaced.kind.rawValue, day: replaced.day, amount: replaced.amount,
-                units: replaced.units, fees: replaced.fees, taxes: replaced.taxes,
-                accountID: replaced.accountID?.rawValue,
-                sourceAccountID: replaced.sourceAccountID?.rawValue,
-                destinationAccountID: replaced.destinationAccountID?.rawValue,
-                feeUnits: replaced.feeUnits)
-        }
+        var projected = history.map { projectedEvent(replacements[$0.id] ?? $0) }
         var proposedActions: [(action: PlanAction, row: ReconciliationSourceRow)] = []
         let rowByID = Dictionary(rows.map { ($0.id.rawValue, $0) }, uniquingKeysWith: { first, _ in first })
         for action in result.plan.actions
@@ -1008,7 +1026,12 @@ enum PortfolioImportReconciliationArea {
                     kind: PortfolioEventKind.assetAdjustment.rawValue, day: event.day,
                     amount: "0", units: event.units, fees: "0", taxes: "0",
                     accountID: event.accountID.rawValue, sourceAccountID: nil,
-                    destinationAccountID: nil, feeUnits: nil))
+                    destinationAccountID: nil, feeUnits: nil,
+                    adjustmentKind: event.kind.rawValue, basisPolicy: event.basisPolicy.rawValue,
+                    // The hashes `loadPlan` wrote into the staged details.
+                    eligibleSourceRecordHashes: proposed.row
+                        .assetAdjustmentDetails?["eligibleSourceRecordHashes"].map(recordHashes) ?? [],
+                    sourceRecordHash: proposed.row.sourceRecordHash))
             default:
                 guard case .transaction(let values, _)? = proposed.action.source,
                     let investmentID = proposed.action.investmentID.flatMap({ $0 })
@@ -1020,7 +1043,8 @@ enum PortfolioImportReconciliationArea {
                     kind: values.type ?? "", day: values.date, amount: values.amount,
                     units: values.units, fees: values.fees, taxes: values.taxes,
                     accountID: proposed.row.accountID?.rawValue, sourceAccountID: nil,
-                    destinationAccountID: nil, feeUnits: nil))
+                    destinationAccountID: nil, feeUnits: nil,
+                    sourceRecordHash: proposed.row.sourceRecordHash))
             }
         }
         return projected
@@ -1045,7 +1069,10 @@ enum PortfolioImportReconciliationArea {
             accountId: event.accountID.map(Double.init),
             sourceAccountId: event.sourceAccountID.map(Double.init),
             destinationAccountId: event.destinationAccountID.map(Double.init),
-            feeUnits: event.feeUnits.map { PortfolioCore.Numeric.text($0) } ?? .null)
+            feeUnits: event.feeUnits.map { PortfolioCore.Numeric.text($0) } ?? .null,
+            adjustmentKind: event.adjustmentKind, basisPolicy: event.basisPolicy,
+            eligibleSourceRecordHashes: event.eligibleSourceRecordHashes,
+            sourceRecordHash: event.sourceRecordHash)
     }
 
     /// `validatePortfolioAssetTransferHistory` as `assertProjectedHistory` calls it.
@@ -1088,17 +1115,7 @@ enum PortfolioImportReconciliationArea {
             investmentIds.append(event.investmentID)
         }
         for investmentId in investmentIds {
-            let beforeRows = before.filter { $0.investmentID.rawValue == investmentId }
-                .map { image in
-                    ProjectedEvent(
-                        id: Double(image.id.rawValue), investmentID: investmentId,
-                        kind: image.kind.rawValue, day: image.day, amount: image.amount,
-                        units: image.units, fees: image.fees, taxes: image.taxes,
-                        accountID: image.accountID?.rawValue,
-                        sourceAccountID: image.sourceAccountID?.rawValue,
-                        destinationAccountID: image.destinationAccountID?.rawValue,
-                        feeUnits: image.feeUnits)
-                }
+            let beforeRows = before.filter { $0.investmentID.rawValue == investmentId }.map(projectedEvent)
             let afterRows = after.filter { $0.investmentID == investmentId }
             try validateAssetTransferHistory(afterRows)
             let prior = try PortfolioCore.partitionOversellDeficits(beforeRows.map(txn))

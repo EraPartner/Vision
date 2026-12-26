@@ -415,7 +415,7 @@ enum InfoFiguresArea {
         for item in accounts {
             guard let fields = item.objectValue, let id = fields["id"]?.intValue else { continue }
             accountsById[id] = fields
-            guard fields["in_net_worth"]?.boolValue == true else { continue }
+            guard fields["in_net_worth"]?.boolValue == true, fields["is_active"]?.boolValue == true else { continue }
             if !ids.contains(id) { ids.append(id) }
             let type = fields["type"]?.stringValue ?? ""
             if type == "crypto_exchange" || type == "wallet" {  // lint:allow string-literal-compare the holdings-only account types

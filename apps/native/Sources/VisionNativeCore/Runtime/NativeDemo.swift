@@ -171,6 +171,23 @@ public enum NativeDemo {
             databaseSha256: marker?["databaseSha256"]?.stringValue, tableCounts: [:])
     }
 
+    /// Whether the database is the user's own: the standard variant with a database, whatever its
+    /// seed record says. It is migrated in place after a verified copy and never seeded again; a
+    /// new migration or generator version replaces the data of the Demo variant only. An
+    /// interrupted restore is recovered first, because the live database can be missing in the
+    /// middle of one.
+    public static func holdsUserData(
+        runtime: any DemoSeedingRuntime, fileSystem: any RuntimeFileSystem
+    ) async throws -> Bool {
+        let layout = runtime.layout
+        try assertIsolation(layout)
+        guard layout.runtimeId == NativeVariant.standard.runtimeId else { return false }
+        try await runtime.ensureLayout()
+        try await runtime.discover()
+        try await runtime.recoverInterruptedRestore()
+        return fileSystem.exists(layout.database)
+    }
+
     /// `prepareNativeDemo`: recovers an interrupted restore, keeps current Demo data, or
     /// generates the seed for today (UTC), has the database tool create a database from it in
     /// a scratch directory of the data directory, and activates that as the next generation

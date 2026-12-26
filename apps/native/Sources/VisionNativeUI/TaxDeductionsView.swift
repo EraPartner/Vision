@@ -70,6 +70,7 @@ struct TaxDeductionsView: View {
         household?["partners"]?.arrayValue?.contains { TaxPartnerID($0["id"]) == .b } ?? false
     }
     private var currency: CurrencyCode { model.data?.currency ?? .eur }
+    private var unconverted: [CurrencyCode] { model.data?.unconvertedCurrencies ?? [] }
 
     var body: some View {
         Group {
@@ -84,13 +85,17 @@ struct TaxDeductionsView: View {
                         }.buttonStyle(.visionOutline).disabled(model.isFetching)
                     }
                 }
-            } else if !model.groups.isEmpty {
+            } else if !model.groups.isEmpty || !unconverted.isEmpty {
                 TaxCard(
                     title: strings.t(.taxDeductionCandidatesTitle),
                     description: strings.t(.taxDeductionCandidatesDescription)
                 ) {
                     Text(strings.t(.taxDeductionCandidatesDisclaimer)).font(.visionFootnote).foregroundStyle(
                         theme.secondaryLabel)
+                    if !unconverted.isEmpty {
+                        Text(strings.t(.taxFxUnavailable, ["currencies": unconverted.map(\.rawValue).joined(separator: ", ")]))
+                            .font(.visionFootnote).foregroundStyle(theme.warning)
+                    }
                     ForEach(model.groups) { group in candidate(group) }
                     if let error = model.applyError {
                         Text(error).foregroundStyle(theme.destructive).textSelection(.enabled)

@@ -274,7 +274,7 @@ See [the architecture page](../../docs/architecture/native-app.md#native-navigat
 - `/categories` and `/recipients` are native in every mode (phase 3f part B): the category tree
   with Show inactive, Expand all and the Add / Edit, Merge, status (with Undo) and Delete actions;
   the payees table with server search and sort, column filters, infinite scroll, inline edit and
-  default category, Add payee, Merge payees (with the rule suggestion), Unmerge, status with Undo,
+  default category, Add payee, Merge payees (with the rule suggestion), Unlink, status with Undo,
   Delete and the Match rules dialog. The tag picker shows a failed tag create inline.
 - To add a screen: list its operations and keys, update the hand-maintained OpenAPI models and string tables, add a model in
   `Sources/VisionNativeCore/Screens/`, a view in `Sources/VisionNativeUI/`, and a `NativeScreen`

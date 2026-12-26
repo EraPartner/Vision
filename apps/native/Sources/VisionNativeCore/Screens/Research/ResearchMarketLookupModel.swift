@@ -97,7 +97,17 @@ public struct ResearchMarketLookupState: Equatable, Sendable {
                 cache.invalidate(key: "lookup-history:\(holding.id.rawValue):\(state.range.range)")
             }
             portfolioDataDidChange()
+            providerSymbolsDidChange()
         }
+    }
+    /// The details come from the providers under the confirmed symbols, so a changed mapping asks again.
+    private func providerSymbolsDidChange() {
+        guard let symbol = state.symbol else { return }
+        for key in [ResearchReadKey.scorecard(symbol: symbol), "lookup-analyst:" + symbol, "lookup-news:" + symbol] {
+            cache.invalidate(key: key)
+        }
+        guard isActive else { return }
+        Task { await loadDetail(force: true) }  // lint:allow fire-and-forget-task the revision check drops an answer for another symbol
     }
     public func configure(settings: NativeAppSettings) {
         if self.settings.defaultCurrency != settings.defaultCurrency {
@@ -291,7 +301,7 @@ public struct ResearchMarketLookupState: Equatable, Sendable {
             switch tab {
             case .analyst:
                 let data: ResearchSnapshot<ResearchAnalystData?> = try await cache.request(
-                    key: "lookup-analyst:" + symbol, freshFor: 86_400, force: force
+                    key: "lookup-analyst:" + symbol, freshFor: ResearchReadCache.providerFreshFor, force: force
                 ) { try await service.researchAnalyst(symbol: symbol) }
                 let response = try await service.researchPresentation(
                     .object(["kind": .string("analyst"), "consensus": data.data?.consensus?.raw ?? .null]))
@@ -304,13 +314,14 @@ public struct ResearchMarketLookupState: Equatable, Sendable {
                 analystPresentation = result == .null ? nil : result
             case .news:
                 let data: ResearchSnapshot<ResearchNewsData> = try await cache.request(
-                    key: "lookup-news:" + symbol, freshFor: 7200, force: force
+                    key: "lookup-news:" + symbol, freshFor: ResearchReadCache.providerFreshFor, force: force
                 ) { try await service.researchNews(symbol: symbol) }
                 guard stamp == detailRevision else { return }
                 news = data
             default:
                 let data: ResearchSnapshot<ResearchScorecardData?> = try await cache.request(
-                    key: ResearchReadKey.scorecard(symbol: symbol), freshFor: 86_400, force: force
+                    key: ResearchReadKey.scorecard(symbol: symbol), freshFor: ResearchReadCache.providerFreshFor,
+                    force: force
                 ) { try await service.researchScorecard(symbol: symbol, assetClass: nil) }
                 guard stamp == detailRevision else { return }
                 fundamentals = data

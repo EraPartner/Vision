@@ -23,6 +23,10 @@ public final class ResearchWatchlistAddModel {
     public private(set) var numberFormat: NumberFormat = .eu
     @ObservationIgnored public var didMutate: (@MainActor () async -> Void)?
     @ObservationIgnored private let service: any ResearchService
+    /// The stored euro rates of the quote-to-target comparison (Astra report 11 #9).
+    @ObservationIgnored private var rates: [CurrencyCode: Decimal] = [.eur: 1]
+    /// False until the user, or the screen that opened the sheet, picked the target's currency.
+    @ObservationIgnored private var isUnitChosen = false
     @ObservationIgnored private var scope = UUID()
     @ObservationIgnored private var searchRevision = UUID()
     @ObservationIgnored private var previewRevision = UUID()
@@ -41,11 +45,21 @@ public final class ResearchWatchlistAddModel {
         error = nil
         validationFailed = false
         hasUncertainCreate = false
+        isUnitChosen = false
         if let prefill {
             selected = prefill
             draft.assetClass = ResearchWatchlistInput.assetClass(prefill.type)
-            if let currency = prefill.currency { draft.currency = currency }
-            draft.targetPrice = LocaleNumber.editable(prefill.price, format: numberFormat)
+            var price = prefill.price
+            if let unit = prefill.currency {
+                isUnitChosen = true
+                draft.currency = unit
+                // 250 `GBp` is a target of 2.50 in GBP.
+                if let code = ResearchMoney.code(unit) {
+                    draft.currency = code.rawValue
+                    price = price.flatMap { ResearchMoney.converted($0, unit: unit, to: code, rates: [:]) }
+                }
+            }
+            draft.targetPrice = LocaleNumber.editable(price, format: numberFormat)
             query = ""
             searchResults = []
             fetchQuote()
@@ -79,7 +93,9 @@ public final class ResearchWatchlistAddModel {
 
     public func update(_ change: (inout ResearchWatchlistAddDraft) -> Void) {
         guard !isSubmitting else { return }
+        let unit = draft.currency
         change(&draft)
+        if draft.currency != unit { isUnitChosen = true }
         validationFailed = false
         updatePreview()
     }
@@ -152,17 +168,31 @@ public final class ResearchWatchlistAddModel {
             guard let self else { return }
             defer { if self.scope == scope { self.isQuoteLoading = false } }
             let result = try? await self.service.marketQuotes(symbols: [symbol], detail: "basic")
+            let rates = try? await self.service.researchRatesToEur()
             guard self.scope == scope, self.selected?.symbol == symbol, !Task.isCancelled else { return }
+            if let rates { self.rates = rates }
             self.quote = result?.first
+            // A target is typed in the asset's own currency, unless the user picked another one.
+            if !self.isUnitChosen, let unit = result?.first?.currency, let code = ResearchMoney.code(unit) {
+                self.draft.currency = code.rawValue
+            }
             self.updatePreview()
         }
+    }
+
+    /// The current price in the currency the target is typed in; nil when no stored rate converts it.
+    public var currentPrice: Decimal? {
+        guard let quote, let price = quote.price, price > 0, !price.isNaN,
+            let code = CurrencyCode(rawValue: draft.currency)
+        else { return nil }
+        return ResearchMoney.converted(price, unit: quote.currency, to: code, rates: rates)
     }
 
     private func updatePreview() {
         previewRevision = UUID()
         previewTask?.cancel()
         preview = nil
-        guard isPresented, selected != nil, let current = quote?.price, current > 0,
+        guard isPresented, selected != nil, let current = currentPrice,
             let target = LocaleNumber.parse(draft.targetPrice, format: numberFormat), target > 0
         else { return }
         let revision = previewRevision
@@ -200,14 +230,7 @@ public final class ResearchWatchlistAddModel {
         isSubmitting = true
         error = nil
         // The initial price is saved in the target's currency (Astra report 11 #9).
-        if let current = quote?.price, current > 0, !current.isNaN, let code = CurrencyCode(rawValue: draft.currency) {
-            let rates = 
-                await DiagnosticLog.shared.attempt("watchlist price rates") { try await service.researchRatesToEur() }
-                ?? [.eur: 1]
-            if let converted = ResearchMoney.converted(current, unit: quote?.currency, to: code, rates: rates) {
-                body["added_price"] = .number(converted)
-            }
-        }
+        if let currentPrice { body["added_price"] = .number(currentPrice) }
         var success = false
         do {
             _ = try await service.researchCreateWatchlist(.object(body))

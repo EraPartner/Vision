@@ -52,6 +52,8 @@ public final class ImportsModel {
     public private(set) var baseline = CSVParserDraft()
     /// An import is running (`loading`).
     public private(set) var isImporting = false
+    /// Cancel was pressed and the import has not answered yet.
+    public private(set) var isCancelling = false
     /// The progress, completion or failure panel (`progress`).
     public private(set) var progress: ImportProgress?
     public private(set) var isSavingParser = false
@@ -612,9 +614,10 @@ public final class ImportsModel {
                 streamTask = task
                 outcome = try await task.value
             }
-            guard generation == importGeneration else { return }
+            // Also after Cancel: an import that was already booking ran to its end.
             streamTask = nil
             isImporting = false
+            isCancelling = false
             switch outcome {
             case .reviewRequired(let batchId):
                 requestReview(batchId)
@@ -632,11 +635,19 @@ public final class ImportsModel {
                 await didMutateData?()
                 await refreshHistory(strings: strings)
             }
-        } catch {
-            // A cancelled stream: Cancel already reset the panel.
-            guard generation == importGeneration else { return }
+        } catch is CancellationError where isCancelling {
+            // The import stopped before it booked anything and discarded its batch.
             streamTask = nil
             isImporting = false
+            isCancelling = false
+            progress = nil
+            post(.info, "importPage.toast.importCancelled")
+            importDidEnd()
+            await refreshHistory(strings: strings)
+        } catch {
+            streamTask = nil
+            isImporting = false
+            isCancelling = false
             post(.error, "importPage.toast.serverError", detail: ImportErrorText.text(error, strings: strings))
             if progress != nil { progress?.phase = .error }
             importDidEnd()
@@ -648,17 +659,13 @@ public final class ImportsModel {
         progress = next
     }
 
-    /// Cancel (while importing): aborts the stream, clears the panel and says so. A custom
+    /// Cancel (while importing): asks the import to stop. It stops until it starts booking the
+    /// rows; `startImport` then says what happened, canceled or the finished import. A custom
     /// import is one request with nothing to abort, as on the web.
     public func cancelImport() {
-        guard let task = streamTask else { return }
+        guard let task = streamTask, !isCancelling else { return }
+        isCancelling = true
         task.cancel()
-        streamTask = nil
-        importGeneration += 1
-        isImporting = false
-        progress = nil
-        post(.info, "importPage.toast.importCancelled")
-        importDidEnd()
     }
 
     /// The card after an import, a discard or leaving: no file, no source, a blank setup.

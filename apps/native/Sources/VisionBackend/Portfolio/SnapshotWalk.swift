@@ -21,7 +21,7 @@ extension SnapshotBuilder {
             FROM investments AS i \
             WHERE i.is_active = 1 AND i.asset_class IN ('stock', 'etf', 'crypto', 'metals')
             """)
-        let allTxRows = try unionRows(session, from: firstDateYmd, to: todayYmd)
+        let storedTxRows = try unionRows(session, from: firstDateYmd, to: todayYmd)
         let fixedIncomeRows = try session.rows(
             """
             SELECT id, COALESCE(currency, 'EUR') AS currency, \
@@ -47,14 +47,32 @@ extension SnapshotBuilder {
             [.text(firstDateYmd)])
         let fxRows = try session.rows(
             "SELECT currency_code, rate_to_eur FROM exchange_rates WHERE is_latest = 1")
+        // From the last rate before the first day on: a first trade in a weekend converts at
+        // Friday's rate, not at today's.
         let fxHistoryRows = try session.rows(
             """
-            SELECT currency_code, to_char(rate_date, 'YYYY-MM-DD') AS day, rate_to_eur \
-            FROM exchange_rates WHERE rate_date >= ? ORDER BY currency_code, rate_date
+            SELECT currency_code, to_char(rate_date, 'YYYY-MM-DD') AS day, rate_to_eur FROM ( \
+            SELECT currency_code, rate_date, rate_to_eur FROM exchange_rates WHERE rate_date >= ?1 \
+            UNION ALL \
+            SELECT currency_code, max(rate_date), rate_to_eur FROM exchange_rates WHERE rate_date < ?1 \
+            GROUP BY currency_code) ORDER BY currency_code, rate_date
             """,
             [.text(firstDateYmd)])
 
         // --- Build lookup maps ---
+
+        var fxRates: [String: Double] = ["EUR": 1]
+        for row in fxRows {
+            let rate = nanToZero(number(text: try row.optionalText("rate_to_eur")))
+            if rate > 0 { fxRates[try row.text("currency_code").uppercased()] = rate }
+        }
+        /// Whether amounts in `currency` have a value here. A holding without a stored rate is left
+        /// out of the history, as the live summary leaves it out: 1:1 would be wrong by any factor.
+        func hasRate(_ currency: String) -> Bool {
+            let from = currency.isEmpty ? "EUR" : currency.uppercased()
+            let to = targetCurrency.uppercased()
+            return from == to || (fxRates[from] != nil && fxRates[to] != nil)
+        }
 
         var unitInvestments: [UnitInvestment] = []
         var investmentsById: [Double: UnitInvestment] = [:]
@@ -64,6 +82,7 @@ extension SnapshotBuilder {
                 currency: try row.text("currency"),
                 currentPrice: nanToZero(number(text: try row.optionalText("current_price"))),
                 assetClass: try row.text("asset_class"))
+            guard hasRate(investment.currency) else { continue }
             unitInvestments.append(investment)
             investmentsById[investment.id] = investment
         }
@@ -78,8 +97,12 @@ extension SnapshotBuilder {
                 interestRate: nanToZero(number(text: try row.optionalText("interest_rate"))),
                 assetClass: try row.text("asset_class"),
                 activeFrom: dayPart(try row.text("active_from")))
+            guard hasRate(investment.currency) else { continue }
             nonUnitInvestments.append(investment)
             nonUnitInvestmentsById[investment.id] = investment
+        }
+        let allTxRows = storedTxRows.filter {
+            investmentsById[$0.investmentId] != nil || nonUnitInvestmentsById[$0.investmentId] != nil
         }
 
         var priceHistoryByInvestment: [Double: [String: Double]] = [:]
@@ -99,12 +122,6 @@ extension SnapshotBuilder {
         for row in inflationRows {
             inflationByMonth[try row.text("month")] =
                 nanToZero(number(text: try row.optionalText("monthly_rate")))
-        }
-
-        var fxRates: [String: Double] = ["EUR": 1]
-        for row in fxRows {
-            fxRates[try row.text("currency_code")] =
-                nonZeroOr(number(text: try row.optionalText("rate_to_eur")), 1)
         }
 
         var fxHistoryByCurrency: [String: [String: Double]] = [:]
@@ -203,13 +220,13 @@ extension SnapshotBuilder {
             return latest
         }
 
-        /// `convertAmount`.
+        /// `convertAmount`, into the target currency unless `toCurrency` names another.
         func convertAmount(
             _ amount: PrecisionDecimal, _ fromCurrency: String, _ fxRateToEur: Double?,  // lint:allow raw-currency the transaction's raw wire currency, as the TypeScript service reads it
-            _ asOfDay: String?
+            _ asOfDay: String?, to toCurrency: String? = nil  // lint:allow raw-currency the investment's raw wire currency, as above
         ) -> PrecisionDecimal {
             let from = fromCurrency.isEmpty ? "EUR" : fromCurrency.uppercased()
-            let to = targetCurrency.uppercased()
+            let to = (toCurrency ?? targetCurrency).uppercased()
             if from == to { return amount }
             let rateTo = to == "EUR" ? PrecisionDecimal.one : decimal(rateToEurOnOrBefore(to, asOfDay))  // lint:allow string-literal-compare the currency code the conversion dispatches on
             let storedRate = fxRateToEur.flatMap { $0.isFinite && $0 > 0 ? $0 : nil }
@@ -343,21 +360,25 @@ extension SnapshotBuilder {
         var snapshots: [Row] = []
 
         var nonUnitState: [Double: NonUnitState] = [:]
-        for inv in nonUnitInvestments {
-            nonUnitState[inv.id] = NonUnitState(
-                runningInvested: .zero, runningAppreciation: .zero,
-                lastInterestDate: nil, firstBuyDate: nil, segmentStart: nil,
-                closedPrincipalDays: .zero)
-        }
+        for inv in nonUnitInvestments { nonUnitState[inv.id] = NonUnitState(assetClass: inv.assetClass) }
+        // A gift is principal for savings and bonds only, as in the live summary: a property that was
+        // only a gift keeps its current_price.
+        let fixedIncomeIds = Set(nonUnitInvestments.filter { fixedIncomeClasses.contains($0.assetClass) }.map(\.id))
+        let investmentsWithPrincipal = Set(
+            allTxRows.filter {
+                (fixedIncomeIds.contains($0.investmentId) ? ["buy", "gift", "sell"] : ["buy", "sell"]).contains($0.type)
+            }.map(\.investmentId))
 
         for day in allDays {
             for tx in txByDay[day] ?? [] {
                 let converted = convertAmount(tx.amount, tx.currency, tx.fxRateToEur, day)
                 let inv = investmentsById[tx.investmentId]
                 let nonUnitInv = nonUnitInvestmentsById[tx.investmentId]
-                if let nonUnitS = nonUnitState[tx.investmentId] {
-                    closePrincipalSegment(&nonUnitState, tx.investmentId, nonUnitS, day)
-                }
+                nonUnitState[tx.investmentId]?.closePrincipalSegment(day)
+                // The amount in the non-unit investment's own currency.
+                let native = nonUnitInv.map {
+                    convertAmount(tx.amount, tx.currency, tx.fxRateToEur, day, to: $0.currency)
+                } ?? .zero
 
                 if tx.type == "buy" || tx.type == "gift" {  // lint:allow string-literal-compare the walk's invested-capital types
                     cumulativeInvested = cumulativeInvested.plus(converted)
@@ -380,13 +401,12 @@ extension SnapshotBuilder {
                         fxNeutralState[tx.investmentId] = states
                     }
 
-                    if let nonUnitS = nonUnitState[tx.investmentId] {
+                    if nonUnitInv != nil {
                         // Live summary: fixed-income uses buy+gift; real_estate uses buy only.
                         let includeForInvested =
                             nonUnitInv?.assetClass != realEstateClass || tx.type == "buy"  // lint:allow string-literal-compare the walk's invested-capital types
                         if includeForInvested {
-                            nonUnitState[tx.investmentId]?.runningInvested =
-                                nonUnitS.runningInvested.plus(converted)
+                            nonUnitState[tx.investmentId]?.add(native, converted: converted)
                         }
                         if tx.type == "buy", nonUnitState[tx.investmentId]?.firstBuyDate == nil {  // lint:allow string-literal-compare the walk's invested-capital types
                             nonUnitState[tx.investmentId]?.firstBuyDate = day
@@ -505,10 +525,7 @@ extension SnapshotBuilder {
                         fxNeutralState[tx.investmentId] = states
                     }
 
-                    if let nonUnitS = nonUnitState[tx.investmentId] {
-                        nonUnitState[tx.investmentId]?.runningInvested =
-                            nonUnitS.runningInvested.minus(converted)
-                    }
+                    nonUnitState[tx.investmentId]?.withdraw(native, converted: converted, on: day)
                 } else if tx.type == "split" {  // lint:allow string-literal-compare the walk's unit-event types
                     // units = new total post-split; invested/cost basis is unchanged. Only
                     // applies once units are held.
@@ -528,27 +545,27 @@ extension SnapshotBuilder {
                         }
                         unitsByInvestmentPartition[tx.investmentId] = partitions
                         refreshTotalUnits(tx.investmentId)
+                        // The last known price is of one old unit: without a newer quote the
+                        // position keeps its value.
+                        if let price = lastKnownPrice[tx.investmentId] {
+                            lastKnownPrice[tx.investmentId] =
+                                ((try? decimal(price).times(heldUnits).dividedBy(tx.units)) ?? .zero).toNumber
+                        }
                     }
                 } else if tx.type == "return_of_capital" {  // lint:allow string-literal-compare the walk's invested-capital types
-                    // Returns capital, reducing net invested. Units are unchanged.
-                    let heldUnits = unitsByInvestment[tx.investmentId] ?? .zero
-                    if heldUnits.gt(.zero) {
+                    // Returns capital, reducing net invested. Units are unchanged. A bond can
+                    // carry units too, but its value is its principal.
+                    if nonUnitInv != nil {
+                        nonUnitState[tx.investmentId]?.withdraw(native, converted: converted, on: day)
+                        cumulativeInvested = cumulativeInvested.minus(converted)
+                    } else if (unitsByInvestment[tx.investmentId] ?? .zero).gt(.zero) {
                         cumulativeInvested = cumulativeInvested.minus(converted)
                         addToSleeve(&investedBySleeve, inv?.assetClass, converted.negated)
-                    } else if let nonUnitS = nonUnitState[tx.investmentId] {
-                        nonUnitState[tx.investmentId]?.runningInvested =
-                            nonUnitS.runningInvested.minus(converted)
-                        cumulativeInvested = cumulativeInvested.minus(converted)
                     }
-                } else if tx.type == "interest", let nonUnitS = nonUnitState[tx.investmentId] {  // lint:allow string-literal-compare the walk's non-unit types
-                    _ = nonUnitS
-                    // Resets the accrual clock to match calculateAccruedInterest.
-                    nonUnitState[tx.investmentId]?.lastInterestDate = day
-                    nonUnitState[tx.investmentId]?.segmentStart = day
-                    nonUnitState[tx.investmentId]?.closedPrincipalDays = .zero
-                } else if tx.type == "appreciation", let nonUnitS = nonUnitState[tx.investmentId] {  // lint:allow string-literal-compare the walk's non-unit types
-                    nonUnitState[tx.investmentId]?.runningAppreciation =
-                        nonUnitS.runningAppreciation.plus(converted)
+                } else if tx.type == "interest" {  // lint:allow string-literal-compare the walk's non-unit types
+                    nonUnitState[tx.investmentId]?.payInterest(native, converted: converted, on: day)
+                } else if tx.type == "appreciation" {  // lint:allow string-literal-compare the walk's non-unit types
+                    nonUnitState[tx.investmentId]?.appreciate(native)
                 }
                 // income / dividends / fees / taxes: don't alter invested capital
             }
@@ -608,6 +625,7 @@ extension SnapshotBuilder {
 
             // Non-unit assets — value mirrors live summary formulas exactly.
             var fixedIncomeValue = PrecisionDecimal.zero
+            var fixedIncomeFxNeutral = PrecisionDecimal.zero
             for inv in nonUnitInvestments {
                 guard let state = nonUnitState[inv.id] else {
                     throw SnapshotError("nonUnitState is seeded for every non-unit investment")
@@ -633,25 +651,31 @@ extension SnapshotBuilder {
                     }
                     invValue = state.runningInvested.plus(accrued)
                 } else if isRealEstate {
-                    invValue = state.runningInvested.plus(state.runningAppreciation)
+                    invValue = state.position.value
                 } else {
                     invValue = state.runningInvested
                 }
 
-                // Fallback: investments with no transactions yet — preserve legacy behaviour
-                // of showing current_price from active_from.
-                if invValue.lte(.zero), day >= inv.activeFrom, inv.currentPrice > 0 {
-                    invValue = convertAmount(decimal(inv.currentPrice), inv.currency, nil, day)
+                // Fallback: an investment that never had money put in or taken out shows its
+                // current_price from active_from (ADR-061). A closed one stays at nothing.
+                if invValue.lte(.zero), !investmentsWithPrincipal.contains(inv.id),
+                    day >= inv.activeFrom, inv.currentPrice > 0
+                {
+                    invValue = decimal(inv.currentPrice)
                 }
 
                 if invValue.gt(.zero) {
-                    fixedIncomeValue = fixedIncomeValue.plus(invValue)
+                    let converted = convertAmount(invValue, inv.currency, nil, day)
+                    fixedIncomeValue = fixedIncomeValue.plus(converted)
+                    let rate = state.purchaseRate
+                    fixedIncomeFxNeutral = fixedIncomeFxNeutral.plus(
+                        rate.weight.gt(.zero) && inv.currency.uppercased() != targetCurrency.uppercased()
+                            ? (try? invValue.times(rate.weightedRate).dividedBy(rate.weight)) ?? converted
+                            : converted)
                 }
             }
             totalValue = totalValue.plus(fixedIncomeValue)
-            // Non-unit values accumulate invested capital at txn-date rates already, so
-            // they are FX-neutral by construction — add them unchanged.
-            totalValueFxNeutral = totalValueFxNeutral.plus(fixedIncomeValue)
+            totalValueFxNeutral = totalValueFxNeutral.plus(fixedIncomeFxNeutral)
 
             // Inflation compounding (once per calendar month)
             let monthKey = String(day.prefix(7))
@@ -671,6 +695,7 @@ extension SnapshotBuilder {
                     cryptoValue: round(valueBySleeve["crypto"] ?? .zero),
                     metalsValue: round(valueBySleeve["metals"] ?? .zero),
                     cashValue: round(fixedIncomeValue),
+                    cashValueFxNeutral: round(fixedIncomeFxNeutral),
                     stocksEtfsInvested: round(investedBySleeve["stocks_etfs"] ?? .zero),
                     cryptoInvested: round(investedBySleeve["crypto"] ?? .zero),
                     metalsInvested: round(investedBySleeve["metals"] ?? .zero),

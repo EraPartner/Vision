@@ -389,7 +389,7 @@ public struct StatisticsView: View {
             chart(
                 rows.map { row in
                     InsightChartSeries(
-                        id: row.id, label: CategoryPathText.display(row.name),
+                        id: row.id, label: CategoryPathText.title(row.name, ids: row.categoryIds, strings: strings),
                         points: (snapshot?.periods ?? []).map {
                             InsightChartPoint(key: $0, value: row.values[$0] ?? 0)
                         })
@@ -563,7 +563,7 @@ public struct StatisticsView: View {
                     Image(systemName: model.isGroupExpanded(group.id) ? "chevron.down" : "chevron.right")
                         .font(.system(size: 11, weight: .semibold)).frame(width: 16)
                         .accessibilityHidden(true)
-                    Text(CategoryPathText.display(group.name)).lineLimit(1)
+                    Text(CategoryPathText.title(group.name, ids: group.categoryIds, strings: strings)).lineLimit(1)
                 }
                 .contentShape(Rectangle())
             }
@@ -571,9 +571,9 @@ public struct StatisticsView: View {
             .accessibilityLabel(
                 strings.t(
                     model.isGroupExpanded(group.id) ? "statsPage.pivot.collapseGroup" : "statsPage.pivot.expandGroup",
-                    ["name": CategoryPathText.display(group.name)]))
+                    ["name": CategoryPathText.title(group.name, ids: group.categoryIds, strings: strings)]))
         } else {
-            Text(CategoryPathText.display(group.name)).lineLimit(1).padding(.leading, 20)
+            Text(CategoryPathText.title(group.name, ids: group.categoryIds, strings: strings)).lineLimit(1).padding(.leading, 20)
         }
     }
     private var pivotValueColumns: some View {
@@ -592,7 +592,7 @@ public struct StatisticsView: View {
             ForEach(model.pivotGroups) { group in
                 pivotRowChrome(.group) {
                     pivotRow(
-                        values: group.values, ids: group.categoryIds, name: CategoryPathText.display(group.name),
+                        values: group.values, ids: group.categoryIds, name: CategoryPathText.title(group.name, ids: group.categoryIds, strings: strings),
                         uncategorised: group.categoryIds.isEmpty
                     ).font(.headline)
                 }
@@ -629,7 +629,7 @@ public struct StatisticsView: View {
                     .fixedSize(horizontal: false, vertical: true)
             }.font(.visionCaption.weight(.semibold))
             ForEach(model.pivotGroups) { group in
-                printPivotRow(name: CategoryPathText.display(group.name), values: group.values).fontWeight(.semibold)
+                printPivotRow(name: CategoryPathText.title(group.name, ids: group.categoryIds, strings: strings), values: group.values).fontWeight(.semibold)
                 if group.isExpandable, model.isGroupExpanded(group.id) {
                     ForEach(group.children) { child in
                         printPivotRow(
@@ -1267,7 +1267,7 @@ public struct StatisticsView: View {
                 rows.append(
                     .init(
                         id: group.id,
-                        values: [CategoryPathText.display(group.name)] + periods.map { money(group.values[$0] ?? 0) } + [money(group.total)],
+                        values: [CategoryPathText.title(group.name, ids: group.categoryIds, strings: strings)] + periods.map { money(group.values[$0] ?? 0) } + [money(group.total)],
                         emphasized: true))
                 if group.isExpandable, model.isGroupExpanded(group.id) {
                     rows += group.children.map { child in
