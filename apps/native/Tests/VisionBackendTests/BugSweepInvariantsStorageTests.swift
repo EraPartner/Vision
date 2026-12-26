@@ -374,7 +374,7 @@ import VisionNativeCore
                     plannedDate: try #require(CalendarDay(year: 2026, month: 7, day: 1)), accountId: AccountID(rawValue: 1),
                     recipientId: RecipientID(rawValue: 3), amount: -50, isRecurring: true, recurrencePattern: "monthly",
                     isLoan: true, loanType: .amortizing, loanPrincipal: 1000, loanAnnualInterestRate: 4, loanTermMonths: 24,
-                    loanStartDate: try #require(CalendarDay(year: 2026, month: 6, day: 1)), loanPaymentDay: 1, tags: ["bill", "a"]))
+                    loanStartDate: CalendarDay(year: 2026, month: 6, day: 1), loanPaymentDay: 1, tags: ["bill", "a"]))
         }
         let loan = try #require(try await planned.plannedPayments(includePaused: true).first).id
         try await faults.check("change the loan") {

@@ -347,7 +347,7 @@ enum AnalysisFinancialDatasets {
         if plan.from != nil || plan.to != nil {
             throw Failure(message: "Current positions cannot be valued at a historical date")
         }
-        let costBasisMethod = try plan.costBasisMethod ?? PortfolioSummaryService.costBasisMethod(session)
+        let costBasisMethod = plan.costBasisMethod ?? PortfolioSummaryService.costBasisMethod(session)
         if !PortfolioCore.isCostBasisMethod(costBasisMethod) {
             throw Failure(message: "Unsupported cost basis method")
         }

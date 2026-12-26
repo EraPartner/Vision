@@ -568,7 +568,7 @@ import VisionNativeCore
             note("home account totals \(currency)", try await app.home.homeAccountTotals(currency: currency))
             let balances = try await app.home.homeBalances(currency: currency)
             note("balances \(currency)", (balances.accounts, balances.total_net_position))
-            for (name, points) in balances.history ?? [:] { note("history \(name) \(currency)", points) }
+            for (name, points) in balances.history { note("history \(name) \(currency)", points) }
             note("net worth \(currency)", try await app.home.homeNetWorth(currency: currency))
             note("pace \(currency)", try await app.home.homePace(currency: currency))
             note("month \(currency)", try await app.home.homeMonthly(currency: currency, exclusions: none))
