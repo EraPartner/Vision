@@ -6,9 +6,10 @@ import Testing
 /// Darwin's `RTLD_DEFAULT` is a C macro Swift does not import; its value is `(void *)-2`.
 let threadSanitizerIsActive = dlsym(UnsafeMutableRawPointer(bitPattern: -2), "__tsan_init") != nil
 
-/// A test's hang guard. The ThreadSanitizer CI job runs the package's suites in parallel
-/// inside one instrumented process, where a test waits minutes for a thread, so the bound is
-/// ten times longer there; uninstrumented runs keep the given limit.
+/// A test's hang guard. The suites run in parallel inside one process, where a test waits for a
+/// pool thread behind the synchronous database tests: 70 s on the CI runner, and minutes with the
+/// ThreadSanitizer. The limit has to end a test that hangs, not one that waits, so it is five
+/// times the given minutes, and ten times with the ThreadSanitizer.
 func hangGuard(minutes: Int) -> TimeLimitTrait.Duration {
-    .minutes(threadSanitizerIsActive ? minutes * 10 : minutes)
+    .minutes(minutes * (threadSanitizerIsActive ? 10 : 5))
 }
