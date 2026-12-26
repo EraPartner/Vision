@@ -161,55 +161,11 @@ public enum WarmupAdapters {
         ])
     }
 
-    // MARK: - The materialized-view maintenance (`createMaterializedViews`)
-
-    /// `createMaterializedViews`: fill every empty view table (the previous launch's
-    /// aggregates serve until the refresh replaces them) in one transaction, then give the
-    /// fresh tables planner statistics — best effort, a failed ANALYZE never fails warmup.
-    static func createMaterializedViews(_ session: BackendSession) throws {
-        try session.transaction {
-            for fill in MaterializedViewRefresher.fills {
-                if try session.row("SELECT 1 FROM \(fill.table) LIMIT 1") == nil {
-                    _ = try session.rows(fill.sql)
-                }
-            }
-        }
-        for fill in MaterializedViewRefresher.fills {
-            _ = try? session.rows("ANALYZE \(fill.table)")
-        }
-    }
-
-    /// `ensureMaterializedViewIndexes`: the two unique indexes, idempotent, each failure
-    /// swallowed (the warmup keeps going).
-    static func ensureMaterializedViewIndexes(_ session: BackendSession) {
-        for view in [
-            (index: "idx_mv_monthly_summary", table: "mv_monthly_summary",
-                columns: "(month_start, currency, category_id_key)"),
-            (index: "idx_mv_category_totals", table: "mv_category_totals", columns: "(category_id, currency)"),
-        ] {
-            _ = try? session.write(
-                "CREATE UNIQUE INDEX IF NOT EXISTS \(view.index) ON \(view.table) \(view.columns)")
-        }
-    }
-
     // MARK: - The one-time transfer backfill
 
-    /// `backfillTransfersOnce`: gated by the `transfers_backfilled` settings flag, one
-    /// `reconcileTransfers` pass over the existing transactions, then the flag.
-    static func backfillTransfersOnce(_ database: BackendDatabase) async throws -> Bool {
-        try await database.run { session in
-            _ = try TransferReconciliation.reconcile(session)  // at every start: a quit loses the debounced one
-            if try session.row(
-                "SELECT key FROM user_settings WHERE key = 'transfers_backfilled' LIMIT 1") != nil
-            { return true }
-            _ = try session.write(
-                """
-                INSERT INTO user_settings (key, value, updated_at) \
-                VALUES ('transfers_backfilled', vision_jsonb('true'), NOW()) \
-                ON CONFLICT (key) DO NOTHING
-                """)
-            return false
-        }
+    /// The transfer matching at every start: a quit loses the one that a write had scheduled.
+    static func matchTransfers(_ database: BackendDatabase) async throws {
+        _ = try await database.run { session in try TransferReconciliation.reconcile(session) }
     }
 
     // MARK: - The startup live-price refresh
@@ -308,14 +264,7 @@ public enum WarmupAdapters {
             })
         let effects = WarmupEffects(
             hydrateResearchKeys: { try await services.keys.hydrate() },
-            createMaterializedViews: {
-                try await database.run { session in try createMaterializedViews(session) }
-            },
-            ensureMaterializedViewIndexes: {
-                try await database.run { session in ensureMaterializedViewIndexes(session) }
-            },
-            backfillTransfersOnce: { try await backfillTransfersOnce(database) },
-            refreshMaterializedViews: { try await services.views.refresh() },
+            matchTransfers: { try await matchTransfers(database) },
             pruneOldImportBatches: {
                 _ = try? await database.run { InterruptedImports.settle($0); ImportBatchPruning.prune($0) }
             },
@@ -403,10 +352,7 @@ public enum WarmupAdapters {
     private static func logged(_ effects: WarmupEffects) -> WarmupEffects {
         var logged = effects
         logged.hydrateResearchKeys = log("research keys", effects.hydrateResearchKeys)
-        logged.createMaterializedViews = log("views", effects.createMaterializedViews)
-        logged.ensureMaterializedViewIndexes = log("view indexes", effects.ensureMaterializedViewIndexes)
-        logged.backfillTransfersOnce = log("transfer backfill", effects.backfillTransfersOnce)
-        logged.refreshMaterializedViews = log("view refresh", effects.refreshMaterializedViews)
+        logged.matchTransfers = log("transfer backfill", effects.matchTransfers)
         logged.warmExchangeRateCache = log("exchange rates", effects.warmExchangeRateCache)
         logged.warmInflationCache = { allowExternal in
             _ = try await log("inflation") { try await effects.warmInflationCache(allowExternal) }()
@@ -453,27 +399,14 @@ public enum WarmupAdapters {
 
     // MARK: - The boot entry
 
-    /// Returns once the warmup settled `materializedViews` (`ready` or `failed`): the
-    /// `caches.materializedViews` of `/health/detailed` (`warmupStatus[k] !== "pending"`) that
-    /// Electron's first navigation waits for. A failure degrades to the live queries, so it
-    /// releases the gate too.
-    public static func materializedViewsSettled(
-        _ status: WarmupStatusBox, poll: Duration = .milliseconds(50)
-    ) async {
-        while status["materializedViews"] == nil, !Task.isCancelled {
-            try? await Task.sleep(for: poll)
-        }
-    }
-
     /// `runWarmupTasks`: the whole composition over the real adapters — the effects, the
     /// Task-backed scheduler and the three daily jobs over the settings-store checkpoint.
     static func startWarmup(
-        services: InProcessBackend.AppDependencies, status: WarmupStatusBox
+        services: InProcessBackend.AppDependencies
     ) async -> WarmupTasks.WarmupPlanHandle {
         let store = dailyJobStore(database: services.database)
         let now = systemNow
         return await WarmupTasks.run(
-            warmupStatus: status,
             effects: effects(services: services),
             scheduler: scheduler(),
             dailyJobs: WarmupDailyJobs(

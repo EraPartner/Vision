@@ -34,20 +34,17 @@ import VisionNativeCore
 
     // MARK: - A10-1
 
-    /// Home shows a new transaction at once, before the summary tables are refilled, and reads the
-    /// tables again after the refill.
-    @Test func homeShowsATransactionBeforeTheTablesAreRefilled() async throws {
+    /// Home shows a new transaction at once, and a write of the same database body counts too.
+    @Test func homeShowsATransactionAtOnce() async throws {
         let database = try Seed.database(
             [Seed.account(1), Seed.transaction(1, "2026-06-01", "-100")], today: "2026-06-15")
-        let views = MaterializedViewRefresher(database: database)
-        try await views.refresh()
         let home = Self.home(database)
         func june() async throws -> Decimal? {
             try await home.homeMonthly(currency: .eur, exclusions: InsightExclusions()).months.last?.total_spending
         }
         #expect(try await june() == -100)
         let service = BackendTransactionsService(
-            database: database, followUps: LedgerFollowUps(database: database, views: views), views: views)
+            database: database, followUps: LedgerFollowUps(database: database))
         _ = try await service.createTransaction(
             OpenAPI.TransactionCreate(
                 transactionDate: try #require(CalendarDay("2026-06-10")), accountId: 1, recipientId: 1, memo: "Rent",
@@ -56,17 +53,12 @@ import VisionNativeCore
         let live = try await home.statisticsMonthly(try Self.query("2026-06-15"))
         #expect(live.months.last?.total_spending == -1100)
 
-        try await views.refresh()
-        #expect(try await june() == -1100)
-        // A write of the same database body counts too, and so does a table that missed one.
-        let (current, afterWrite) = try await database.run { session in
-            let current = session.connection.derivedTablesAreCurrent
+        let afterWrite = try await database.run { session in
             _ = try session.rows("UPDATE transactions SET amount = '-1.0000' WHERE id = 1")
-            return (current, try AggregationsArea.monthlySummaryData(
+            return try AggregationsArea.monthlySummaryData(
                 session, target: "EUR", excludedCategoryIds: [], excludedRecipientIds: [], startDate: nil,
-                endDate: nil, allTime: false).data["summary"]?.objectValue?["total_spending"]?.wireNumber)
+                endDate: nil, allTime: false).data["summary"]?.objectValue?["total_spending"]?.wireNumber
         }
-        #expect(current)
         #expect(afterWrite == -1001)
     }
 

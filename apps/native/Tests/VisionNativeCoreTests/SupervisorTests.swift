@@ -185,9 +185,9 @@ private func makeSupervisor(
         #expect(url.absoluteString == "http://localhost:41000")
     }
 
-    /// The background work starts after the database opened, the launch waits for it (the
-    /// materialized-view gate), and it starts once per process.
-    @Test(.timeLimit(hangGuard(minutes: 1))) func theLaunchWaitsForTheBackgroundWorkOnce() async throws {
+    /// The background work starts after the database opened, before the launch ends, and once per
+    /// process.
+    @Test(.timeLimit(hangGuard(minutes: 1))) func theLaunchStartsTheBackgroundWorkOnce() async throws {
         let harness = try Harness()
         let entered = Latch()
         let release = Latch()

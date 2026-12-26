@@ -1,4 +1,5 @@
 import Foundation
+import VisionNativeCore
 
 /// The transaction-triggered half of `services/quoteBackfillService.ts`:
 /// `refreshQuotesForInvestment` with the pure helpers it runs (`computeHoldingWindows`,
@@ -299,7 +300,10 @@ final class QuoteRefresher: Sendable {
         Task {
             // The id belongs to today's file: a restore while the provider answers ends the refresh.
             await epoch.pin {
-                try? await QuoteBackfill.refreshQuotes(forInvestment: investment, database: database, service: service)
+                await DataChanges.$behindTheScreen.withValue(true) {
+                    try? await QuoteBackfill.refreshQuotes(
+                        forInvestment: investment, database: database, service: service)
+                }
                 snapshots.schedule()
             }
         }

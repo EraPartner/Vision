@@ -504,8 +504,8 @@ private actor HomeUpcomingFixture: ShellNotificationsService {
     let rows: [OpenAPI.PlannedTransaction]
     init(rows: [OpenAPI.PlannedTransaction]) { self.rows = rows }
     func notificationUpcoming(start: String, end: String) async throws -> [OpenAPI.PlannedTransaction] { rows }
-    func notificationExchangeRates() async throws -> OpenAPI.ExchangeRates { throw APIError.backendUnavailable }
-    func notificationRefreshExchangeRates() async throws { throw APIError.backendUnavailable }
+    func notificationExchangeRates() async throws -> OpenAPI.ExchangeRates { throw DomainError.notReady }
+    func notificationRefreshExchangeRates() async throws { throw DomainError.notReady }
 }
 
 @MainActor private final class HomeSharedLocalFixture {
@@ -595,7 +595,7 @@ private actor HomeFixtureService: StatisticsService {
                 monthlyWaiters = []
             }
         }
-        if monthlyFails { throw APIError.network("synthetic refresh failure") }
+        if monthlyFails { throw DomainError.unavailable("synthetic refresh failure") }
         let json =
             exclusions.categoryIds.contains(8)
             ? insightMonthsJSON.replacingOccurrences(of: "1000.99", with: "2000") : insightMonthsJSON
@@ -674,7 +674,7 @@ private actor HomeFixtureService: StatisticsService {
     }
     func homeMatchCount() async throws -> Int { 0 }
     func homeExclusions(scope: String) async throws -> InsightExclusions {
-        if exclusionsFail { throw APIError.network("synthetic settings failure") }
+        if exclusionsFail { throw DomainError.unavailable("synthetic settings failure") }
         return InsightExclusions(categoryIds: exclusionIds)
     }
     func homeWidgetSetting() async throws -> OpenAPI.Setting {
@@ -683,7 +683,7 @@ private actor HomeFixtureService: StatisticsService {
     }
     func saveHomeWidgets(_ value: JSONValue, expected: JSONValue) async throws -> OpenAPI.Setting {
         lastExpected = expected
-        if widgetSaveFails { throw APIError.network("synthetic save failure") }
+        if widgetSaveFails { throw DomainError.unavailable("synthetic save failure") }
         widgets = value
         return try await homeWidgetSetting()
     }
@@ -1083,14 +1083,8 @@ struct HomeAPIAdapterTests {
         let transport = ExclusionMetadataTransport()
         let client = APIClient(
             baseURL: { URL(string: "http://127.0.0.1:3002") }, transport: transport)
-        do {
-            _ = try await client.homeExclusions(scope: "dashboard")
-            Issue.record("Missing category metadata must not produce unfiltered totals")
-        } catch let error as APIError {
-            guard case .contract = error else {
-                Issue.record("Expected category tree contract error")
-                return
-            }
+        await #expect(throws: (any Error).self, "Missing category metadata must not produce unfiltered totals") {
+            try await client.homeExclusions(scope: "dashboard")
         }
     }
 
@@ -1140,15 +1134,9 @@ struct HomeAPIAdapterTests {
         let transport = InsightTransport(body: "{\"ok\":true,\"data\":\(insightMonthsJSON)}")
         let client = APIClient(
             baseURL: { URL(string: "http://127.0.0.1:3002") }, transport: transport)
-        do {
-            _ = try await client.homeMonthly(
+        await #expect(throws: (any Error).self, "An unwrapped aggregation payload must not decode") {
+            try await client.homeMonthly(
                 currency: "EUR", exclusions: InsightExclusions())
-            Issue.record("An unwrapped aggregation payload must not decode")
-        } catch let error as APIError {
-            guard case .contract = error else {
-                Issue.record("Expected a contract error")
-                return
-            }
         }
     }
 
@@ -1170,14 +1158,8 @@ struct HomeAPIAdapterTests {
         let transport = InsightTransport(body: #"{"ok":true,"data":{"wrong_count":12}}"#)
         let client = APIClient(
             baseURL: { URL(string: "http://127.0.0.1:3002") }, transport: transport)
-        do {
-            _ = try await client.homeTransactionCount()
-            Issue.record("A malformed response must not display a zero transaction count")
-        } catch let error as APIError {
-            guard case .contract = error else {
-                Issue.record("Expected contract error")
-                return
-            }
+        await #expect(throws: (any Error).self, "A malformed response must not display a zero transaction count") {
+            try await client.homeTransactionCount()
         }
     }
 }

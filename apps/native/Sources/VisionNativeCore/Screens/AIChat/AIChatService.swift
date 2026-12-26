@@ -24,65 +24,10 @@ public protocol AIChatService: Sendable {
         -> AIChatComplete
 }
 
-/// Where a chat turn's typed events come from (ADR-275 decision 3): the in-process backend
-/// yields each event as the turn produces it, in order, and finishes the stream after the
-/// terminal `complete` or `error` event. No event-stream text is involved.
-public protocol AIChatTurnStreaming: Sendable {
-    func turnEvents(_ request: AIChatSendRequest) -> AsyncThrowingStream<AIChatEvent, any Error>
-}
-
-/// No turn source: every turn fails as backend-unavailable.
-public struct UnavailableAIChatTurns: AIChatTurnStreaming {
-    public init() {}
-    public func turnEvents(_ request: AIChatSendRequest) -> AsyncThrowingStream<AIChatEvent, any Error> {
-        AsyncThrowingStream { $0.finish(throwing: APIError.backendUnavailable) }
-    }
-}
-
-/// The app's chat service: the model and conversation reads go through the generated client
-/// (until the AI area moves onto a native service), and each turn streams typed events from
-/// `turns`.
-public struct AIChatClientService: AIChatService {
-    private let client: APIClient
-    private let turns: any AIChatTurnStreaming
-
-    public init(client: APIClient, turns: any AIChatTurnStreaming = UnavailableAIChatTurns()) {
-        self.client = client
-        self.turns = turns
-    }
-
-    public func chatInvalidateSharedReads(_ keys: [String]) async { await client.chatInvalidateSharedReads(keys) }
-    public func chatStatus() async throws -> AIChatOllamaStatus { try await client.chatStatus() }
-    public func chatModels() async throws -> [AIChatOllamaModel] { try await client.chatModels() }
-    public func chatModelFit(model: String) async throws -> OpenAPI.AiModelFit {
-        try await client.chatModelFit(model: model)
-    }
-    public func chatWarm(model: String) async throws { try await client.chatWarm(model: model) }
-    public func chatRelease(model: String) async throws { try await client.chatRelease(model: model) }
-    public func chatConversations(offset: Int) async throws -> AIChatConversationPage {
-        try await client.chatConversations(offset: offset)
-    }
-    public func chatConversation(id: AiConversationID) async throws -> AIChatConversationDetail {
-        try await client.chatConversation(id: id)
-    }
-    public func chatCreate(model: String?) async throws -> AIChatConversationDetail {
-        try await client.chatCreate(model: model)
-    }
-    public func chatRename(id: AiConversationID, title: String) async throws -> AIChatConversation {
-        try await client.chatRename(id: id, title: title)
-    }
-    public func chatDelete(id: AiConversationID) async throws { try await client.chatDelete(id: id) }
-    public func chatStream(_ request: AIChatSendRequest, onEvent: @escaping @Sendable (AIChatEvent) async -> Void)
-        async throws -> AIChatComplete
-    {
-        try await AIChatStreamReader().read(onEvent: onEvent, events: turns.turnEvents(request))
-    }
-}
-
 extension AIChatService {
     public func chatInvalidateSharedReads(_ keys: [String]) async {}
     public func chatModelFit(model: String) async throws -> OpenAPI.AiModelFit {
-        throw APIError.backendUnavailable
+        throw DomainError.notReady
     }
     public func chatWarm(model: String) async throws {}
     public func chatRelease(model: String) async throws {}
@@ -91,8 +36,8 @@ private struct AIChatModelsResponse: Codable, Sendable {
     let items: [AIChatOllamaModel]
     let total: Int
 }
-/// The generated client's chat reads and writes; `AIChatClientService` composes them with a
-/// native turn source.
+/// The generated client's chat reads and writes: the external contract. The app's chat runs on the
+/// native `BackendAIChatService`.
 extension APIClient {
     public func chatInvalidateSharedReads(_ keys: [String]) async { await invalidateSharedAIReads(keys: keys) }
     public func chatStatus() async throws -> AIChatOllamaStatus {

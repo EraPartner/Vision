@@ -8,12 +8,8 @@ import Observation
     public var isOnline = true { didSet { chat.isOnline = isOnline } }
     @ObservationIgnored private var isActive = false
     @ObservationIgnored private var visitRevision = UUID()
-    public init(
-        client: APIClient, turns: any AIChatTurnStreaming = UnavailableAIChatTurns(),
-        documents: any AIResearchDocumentUploading = UnavailableAIResearchDocumentUploads()
-    ) {
-        chat = AIChatModel(client: client, turns: turns)
-        investigation = AIInvestigationModel(service: AIInvestigationClientService(client: client, documents: documents))
+    public convenience init(chat: any AIChatService, investigation: any AIInvestigationService) {
+        self.init(chat: AIChatModel(service: chat), investigation: AIInvestigationModel(service: investigation))
     }
     public init(chat: AIChatModel, investigation: AIInvestigationModel) {
         self.chat = chat

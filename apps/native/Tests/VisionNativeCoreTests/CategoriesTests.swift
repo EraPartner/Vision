@@ -9,8 +9,8 @@ import Testing
 /// A scripted `CategoriesService` that records every call.
 actor FakeCategoriesService: CategoriesService {
     var nodes: [OpenAPI.CategoryNode]
-    var treeFailure: APIError?
-    var writeFailure: APIError?
+    var treeFailure: DomainError?
+    var writeFailure: DomainError?
     private(set) var treeCalls = 0
     private(set) var log: [String] = []
     private(set) var bodies: [String] = []
@@ -20,8 +20,8 @@ actor FakeCategoriesService: CategoriesService {
     }
 
     func set(nodes: [OpenAPI.CategoryNode]) { self.nodes = nodes }
-    func set(treeFailure: APIError?) { self.treeFailure = treeFailure }
-    func set(writeFailure: APIError?) { self.writeFailure = writeFailure }
+    func set(treeFailure: DomainError?) { self.treeFailure = treeFailure }
+    func set(writeFailure: DomainError?) { self.writeFailure = writeFailure }
 
     func categoryTree() async throws -> [OpenAPI.CategoryNode] {
         treeCalls += 1
@@ -258,7 +258,7 @@ enum CategoriesFixture {
         #expect(model.subtitle == "7 categories in 4 groups")
         await model.appear()
         #expect(await service.treeCalls == 1)
-        await service.set(treeFailure: .network("offline"))
+        await service.set(treeFailure: .unavailable("offline"))
         await model.retry()
         #expect(model.error != nil)
         #expect(!model.isLoading)
@@ -337,7 +337,7 @@ enum CategoriesFixture {
         model.openEdit(try #require(model.tree.node(2)))
         #expect(model.parentOptions.map(\.id) == [1, 4, 5, 7, 8])
         model.form?.parentId = nil
-        await service.set(writeFailure: .network("offline"))
+        await service.set(writeFailure: .unavailable("offline"))
         await model.submitForm()
         #expect(model.form != nil)
         #expect(model.notice?.key == "categories.updateFailedTitle")
@@ -400,16 +400,6 @@ enum CategoriesFixture {
         await model.confirmDelete()
         #expect(await service.log == ["delete 8"])
         #expect(model.notice?.key == "categories.deleted")
-    }
-
-    @Test func aWriteInvalidatesTheSharedPickers() async throws {
-        let service = FakeCategoriesService(nodes: CategoriesFixture.tree())
-        let (model, shell) = try await CategoriesFixture.opened(service)
-        defer { withExtendedLifetime(shell) {} }
-        await shell.transactions.pickers.load()
-        #expect(shell.transactions.pickers.isLoaded)
-        await model.toggleStatus(try #require(model.tree.node(8)))
-        #expect(!shell.transactions.pickers.isLoaded)
     }
 
     @Test func disappearClosesEveryDialog() async throws {

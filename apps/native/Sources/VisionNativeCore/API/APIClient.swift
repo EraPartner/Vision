@@ -151,6 +151,28 @@ public enum APIError: Error, Equatable, Sendable, LocalizedError {
     }
 }
 
+extension DomainError {
+    /// A failure of the request layer as a screen holds it. Only tests send requests; this goes
+    /// with `APIClient`.
+    public init(_ error: APIError) {
+        switch error {
+        case .client(let failure):
+            switch failure.status {
+            case 400, 422: self = .validation(failure.message)
+            case 404: self = .notFound(failure.message)
+            case 409: self = .conflict(failure.message)
+            case ..<500: self = .unavailable(failure.message)
+            case 502...504: self = .unavailable(failure.message)
+            default:  // lint:allow switch-default any other status is a server failure
+                self = .internal(failure.message)
+            }
+        case .contract, .invalidRequest: self = .internal(error.localizedDescription)
+        case .network(let message): self = .unavailable(message)
+        case .backendUnavailable: self = .notReady
+        }
+    }
+}
+
 /// The Swift counterpart of `apiRequest` in apps/frontend/src/lib/api/client.ts: the same
 /// headers, envelope unwrapping and error shape, over the generated `APIOperation`s. The
 /// transport is in-process (ADR-272): one attempt per request, no retry, no timeout.
@@ -267,6 +289,9 @@ public struct APIClient: Sendable {
                 response, as: Operation.Response.self, label: label, preservingMeta: preservingMeta)
         } catch let error as APIError {
             outcome = .failure(error)
+        } catch let error as DomainError {
+            // A transport that answers as a service does; the tests of the screens have them.
+            throw error
         } catch is CancellationError {
             throw CancellationError()
         } catch {

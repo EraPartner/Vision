@@ -172,15 +172,6 @@ struct AiChatService {
         }
     }
 
-    /// `deleteConversation`.
-    func deleteConversation(id: String) async throws -> Bool {
-        let deleted = try await database.run { session in
-            try AiChatRepository.deleteConversation(session, id: id)
-        }
-        if deleted { AppleHelperPool.shared.forget(chat: id) }
-        return deleted
-    }
-
     // MARK: - runChatTurn
 
     /// `runChatTurn`: one chat turn — the conversation, the persisted user row, the tool

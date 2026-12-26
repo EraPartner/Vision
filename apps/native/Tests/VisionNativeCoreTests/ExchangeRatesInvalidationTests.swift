@@ -123,7 +123,7 @@ private actor InvalidatedRatesFixture: ExchangeRatesService {
         refreshWaiter = nil
         if failRefresh {
             failRefresh = false
-            throw APIError.network("Synthetic provider failure")
+            throw DomainError.unavailable("Synthetic provider failure")
         }
         return .init(message: "Synthetic refresh")
     }

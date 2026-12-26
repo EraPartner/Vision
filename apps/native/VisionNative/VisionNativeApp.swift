@@ -16,11 +16,9 @@ enum AppRuntime {
     /// the `VISION_NATIVE_VARIANT` build setting writes.
     static let variant = NativeVariant.fromInfoPlist(
         Bundle.main.object(forInfoDictionaryKey: NativeVariant.infoPlistKey))
-    /// The backend's services, one set for the envelope routes, the native screen services and
-    /// the background work (ADR-286).
+    /// The backend's services, one set for the native screen services and the background work
+    /// (ADR-286).
     static let appBackend = InProcessBackend.AppDependencies(database: AppRuntime.backendDatabase)
-    /// The envelope routes over those services, for the calls that still go through `APIClient`.
-    static let routes = InProcessBackend.live(AppRuntime.appBackend)
     /// The warmup, the analysis monitors and the resumed AI investigations.
     static let backgroundWork = BackgroundWork(services: AppRuntime.appBackend)
     /// The in-process Swift backend's connection (ADR-270, ADR-272); the runtime suspends it
@@ -32,7 +30,6 @@ enum AppRuntime {
         databaseHolder: AppRuntime.backendDatabase,
         // The database tool's verify, snapshot and create, in-process (P29).
         databaseFiles: DatabaseFile.Operations(),
-        // The launch waits only for the materialized views to settle.
         inProcessWarmup: { @Sendable in await AppRuntime.backgroundWork.start() })
     /// The Vision version the bundled runtime payload was prepared from (`appVersion` in its
     /// manifest), which Electron reports as `app.getVersion()`: the About section, the update

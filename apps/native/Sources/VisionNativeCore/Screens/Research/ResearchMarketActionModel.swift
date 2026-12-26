@@ -43,7 +43,6 @@ public enum ResearchMarketActionStep: String, Sendable {
     public private(set) var unitMath: TaxValue?
     public private(set) var isComputing = false
     public private(set) var isSubmitting = false
-    public private(set) var hasUncertainWrite = false
     public private(set) var error: String?
     public private(set) var errorKey: String?
     public private(set) var noticeKey: String?
@@ -189,17 +188,19 @@ public enum ResearchMarketActionStep: String, Sendable {
         }
         return result
     }
+    /// A fee, tax or exchange rate that does not read as a number.
+    private struct InvalidNumber: Error {}
     private func optionalNumber(_ text: String, positiveOnly: Bool = false) throws -> Decimal? {
         if text.isEmpty { return nil }
         guard let value = LocaleNumber.parse(text, format: numberFormat), !value.isNaN,
             positiveOnly ? value > 0 : value >= 0
         else {
-            throw APIError.invalidRequest("addPortTxn.error.invalidNumber")
+            throw InvalidNumber()
         }
         return value
     }
     public func createInvestment() async {
-        guard let quote, !isSubmitting, !hasUncertainWrite else { return }
+        guard let quote, !isSubmitting else { return }
         let name = investment.name.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !name.isEmpty else { return }
         var body: [String: TaxValue] = [
@@ -215,7 +216,7 @@ public enum ResearchMarketActionStep: String, Sendable {
         await submit { [service] in _ = try await service.researchCreateInvestment(.object(body)) }
     }
     public func recordTransaction() async {
-        guard let holding, !isSubmitting, !hasUncertainWrite else { return }
+        guard let holding, !isSubmitting else { return }
         isSubmitting = true
         defer { isSubmitting = false }
         errorKey = nil
@@ -270,11 +271,10 @@ public enum ResearchMarketActionStep: String, Sendable {
             await submit { [service] in
                 _ = try await service.researchCreateTransaction(investmentId: holding.id, input: .object(body))
             }
+        } catch is InvalidNumber {
+            errorKey = "addPortTxn.error.invalidNumber"
         } catch {
-            if stamp == context {
-                errorKey = "addPortTxn.error.invalidNumber"
-                self.error = error.localizedDescription
-            }
+            if stamp == context { self.error = error.localizedDescription }
         }
     }
     private func submit(_ operation: () async throws -> Void) async {
@@ -290,15 +290,6 @@ public enum ResearchMarketActionStep: String, Sendable {
                 .success, key, ["name": quote?.symbol ?? "", "assetClass": assetClass, "type": trade.type])
             discardDrafts()
         } catch {
-            // `wrapping`: the native service's `DomainError.validation` is a definite 400 too, so a
-            // corrected entry can be saved again (Astra report 11 #14).
-            if case .client(let client) = APIError.wrapping(error), (400..<500).contains(client.status) {
-            } else if case APIError.invalidRequest = error {
-            } else {
-                hasUncertainWrite = true
-            }
-            // Refresh holdings after an ambiguous write; never automatically repeat the POST.
-            await didMutate?()
             if stamp == context { self.error = error.localizedDescription }
         }
     }
@@ -308,9 +299,4 @@ public enum ResearchMarketActionStep: String, Sendable {
     }
 
     public func clearNotice(_ id: Int) { if notice?.id == id { notice = nil } }
-    public func acknowledgeUncertainWrite() async {
-        guard !isSubmitting else { return }
-        await didMutate?()
-        hasUncertainWrite = false
-    }
 }

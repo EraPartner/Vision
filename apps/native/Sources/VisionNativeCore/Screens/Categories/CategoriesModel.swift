@@ -99,7 +99,7 @@ public final class CategoriesModel {
 
     /// The tree's nodes; `nil` until the first answer.
     public private(set) var nodes: [OpenAPI.CategoryNode]?
-    public private(set) var error: APIError?
+    public private(set) var error: DomainError?
 
     public var form: CategoryNodeDraft?
     public internal(set) var isSavingForm = false
@@ -120,12 +120,12 @@ public final class CategoriesModel {
     @ObservationIgnored var notices = NoticeCounter()
     private(set) var visible = false
     @ObservationIgnored let now: @Sendable () -> Date
-    @ObservationIgnored private var fetchedAt: Date?
-    @ObservationIgnored private var inFlight: Task<Void, Never>?
+    @ObservationIgnored private let treeRead: ScreenRead<OnlyAnswer>
 
     public init(service: any CategoriesService, now: @escaping @Sendable () -> Date = { Date() }) {
         self.service = service
         self.now = now
+        treeRead = ScreenRead(lifetime: Self.staleAfter, now: now)
     }
 
     func attach(_ shell: NativeShellModel) {
@@ -156,30 +156,20 @@ public final class CategoriesModel {
 
     /// `useCategoryTree`: one request at a time; a fresh answer is reused unless `force`.
     public func load(force: Bool = false) async {
-        if let inFlight {
-            await inFlight.value
-            if !force { return }
+        await treeRead.load(force: force) { [weak self] in await self?.readTree() ?? false }
+    }
+
+    private func readTree() async -> Bool {
+        do {
+            nodes = try await service.categoryTree()
+            error = nil
+            return true
+        } catch is CancellationError {
+            return false
+        } catch {
+            self.error = DomainError.wrapping(error)
+            return false
         }
-        if !force, nodes != nil, error == nil, let fetchedAt, now().timeIntervalSince(fetchedAt) < Self.staleAfter {
-            return
-        }
-        let service = service
-        let task = Task { [weak self] in
-            do {
-                let items = try await service.categoryTree()
-                self?.nodes = items
-                self?.error = nil
-                self?.fetchedAt = self?.now()
-            } catch is CancellationError {
-                return
-            } catch {
-                self?.error = APIError.wrapping(error)
-                self?.fetchedAt = nil
-            }
-        }
-        inFlight = task
-        await task.value
-        if inFlight == task { inFlight = nil }
     }
 
     /// The error state's Retry.
@@ -189,7 +179,7 @@ public final class CategoriesModel {
 
     /// Another screen changed the categories.
     public func invalidate() {
-        fetchedAt = nil
+        treeRead.expire()
     }
 
     // MARK: Route state
@@ -310,7 +300,7 @@ public final class CategoriesModel {
             do {
                 try await service.createCategoryNode(body)
             } catch {
-                post(.error, "categories.createFailedTitle", detail: errorText(error))
+                post(.error, "categories.createFailedTitle", detail: error.localizedDescription)
                 return
             }
             post(.success, "categories.created")
@@ -318,7 +308,7 @@ public final class CategoriesModel {
             do {
                 try await service.updateCategoryNode(id: id, body: body)
             } catch {
-                post(.error, "categories.updateFailedTitle", detail: errorText(error))
+                post(.error, "categories.updateFailedTitle", detail: error.localizedDescription)
                 return
             }
             post(.success, "categories.updated")
@@ -362,13 +352,12 @@ public final class CategoriesModel {
             try await service.mergeCategoryNode(sourceId: draft.source.id, targetId: targetId)
         } catch {
             merge?.isMerging = false
-            post(.error, "categories.updateFailedTitle", detail: errorText(error))
+            post(.error, "categories.updateFailedTitle", detail: error.localizedDescription)
             return
         }
         post(.success, "categories.updated")
         if merge?.source.id == draft.source.id { merge = nil }
-        // useMergeCategoryNode: a merge also moves payee defaults, so recipients refetch too.
-        shell?.recipients.invalidate()
+        // A merge also moves the categories that the settings name.
         await shell?.nativeSettings?.reloadCategoryIds()
         await refreshAfterWrite()
     }
@@ -466,7 +455,7 @@ public final class CategoriesModel {
         do {
             try await service.deleteCategoryNode(id: node.id)
         } catch {
-            post(.error, "categories.deleteFailedTitle", detail: errorText(error))
+            post(.error, "categories.deleteFailedTitle", detail: error.localizedDescription)
             return
         }
         post(.success, "categories.deleted")
@@ -476,13 +465,9 @@ public final class CategoriesModel {
 
     // MARK: After a write
 
-    /// `invalidateQueries(categoryKeys.all)`, and the native screens that cache categories
-    /// (the pickers of Transactions and their category names) refetch on their next visit.
+    /// `invalidateQueries(categoryKeys.all)`.
     func refreshAfterWrite() async {
         invalidate()
-        shell?.transactions.invalidate()
-        shell?.transactions.pickers.reset()
-        shell?.planned.invalidate()
         await load(force: true)
     }
 
@@ -498,7 +483,4 @@ public final class CategoriesModel {
         notice = notices.make(kind, key, variables, detail: detail)
     }
 
-    func errorText(_ error: any Error) -> String {
-        APIErrorMessage.text(APIError.wrapping(error), strings: strings)
-    }
 }

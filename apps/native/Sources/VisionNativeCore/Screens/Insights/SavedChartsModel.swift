@@ -173,7 +173,7 @@ public final class SavedChartsModel {
         return answer
     }
     private func dataset(draft: CustomChartDraft, pivots: SharedPivots) async throws -> CustomChartDataset {
-        guard let snapshot else { throw APIError.backendUnavailable }
+        guard let snapshot else { throw DomainError.notReady }
         async let recipients = recipientPivot(draft, pivots: pivots)
         async let tags = tagPivot(draft, pivots: pivots)
         return try await CustomChartDataset(
@@ -202,7 +202,7 @@ public final class SavedChartsModel {
         } catch {
             saveError = error.localizedDescription
             isSaving = false
-            post(.error, isUpdate ? "charts.updateFailed" : "charts.saveFailed", detail: errorText(error))
+            post(.error, isUpdate ? "charts.updateFailed" : "charts.saveFailed", detail: error.localizedDescription)
         }
         if let snapshot, let strings { await appear(snapshot: snapshot, currency: currency, strings: strings) }
     }
@@ -222,7 +222,7 @@ public final class SavedChartsModel {
             post(.success, "charts.deleted")
         } catch {
             mutationError = error.localizedDescription
-            post(.error, "charts.deleteFailed", detail: errorText(error))
+            post(.error, "charts.deleteFailed", detail: error.localizedDescription)
         }
         isSaving = false
         if let snapshot, let strings { await appear(snapshot: snapshot, currency: currency, strings: strings) }
@@ -231,10 +231,5 @@ public final class SavedChartsModel {
 
     private func post(_ kind: ScreenNotice.Kind, _ key: String, detail: String? = nil) {
         notice = notices.make(kind, key, detail: detail)
-    }
-    /// `apiErrorToMessage`; before the first appear there are no strings, so the raw text stays.
-    private func errorText(_ error: any Error) -> String {
-        guard let strings else { return error.localizedDescription }
-        return APIErrorMessage.text(APIError.wrapping(error), strings: strings)
     }
 }

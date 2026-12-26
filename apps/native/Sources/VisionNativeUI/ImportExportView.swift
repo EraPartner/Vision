@@ -54,7 +54,7 @@ public struct ImportExportView: View {
         } action: { wide in
             isWide = wide
         }
-        .task { await model.appear(strings: strings) }
+        .task { await model.appear() }
         .onAppear { shell.setLeaveGuard(model.leaveGuard) }
         .onDisappear {
             shell.removeLeaveGuard(id: ImportRoutes.path)
@@ -77,7 +77,7 @@ public struct ImportExportView: View {
         ) {
             VisionDialogAction(strings.t(.commonCancel), role: .cancel) { model.cancelParserDelete() }
             VisionDialogAction(strings.t(.importPageCustomParserDelete), role: .destructive) {
-                Task { await model.confirmParserDelete(strings: strings) }
+                Task { await model.confirmParserDelete() }
             }
         }
         .visionAlert(
@@ -380,7 +380,7 @@ struct ImportBankCard: View {
                         .disabled(model.isCancelling)
                 }
                 Button {
-                    Task { await model.startImport(strings: strings) }
+                    Task { await model.startImport() }
                 } label: {
                     if model.isImporting {
                         HStack(spacing: 6) {

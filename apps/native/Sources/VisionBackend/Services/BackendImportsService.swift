@@ -5,19 +5,19 @@ public import VisionNativeCore
 /// `ImportExportService` and `ImportReviewService` served from the in-process import areas
 /// (uploads, parsers, batches, review, commit, the export pipeline and `InfoArea`) — Swift
 /// values in and out, `DomainError` failures, no envelope, no path, no status. The upload
-/// and body parses take the seam's typed values directly (ADR-276), and the streamed import
-/// reads the run's typed events, not SSE text.
+/// and body parses take the seam's typed values directly (ADR-276), and a running import
+/// reports its panels as it goes (`ImportRunPanels`).
 public struct BackendImportsService: Sendable, ImportService, ImportExportService, ImportReviewService {
     let scope: ServiceScope
-    private let views: MaterializedViewRefresher
+    private let followUps: LedgerFollowUps
 
     public init(dependencies: InProcessBackend.AppDependencies) {
-        self.init(database: dependencies.database, views: dependencies.views)
+        self.init(database: dependencies.database, followUps: dependencies.followUps)
     }
 
-    init(database: BackendDatabase, views: MaterializedViewRefresher) {
+    init(database: BackendDatabase, followUps: LedgerFollowUps) {
         scope = ServiceScope(database)
-        self.views = views
+        self.followUps = followUps
     }
 
     // MARK: - ImportService
@@ -65,53 +65,29 @@ public struct BackendImportsService: Sendable, ImportService, ImportExportServic
     public func importStream(
         file: ImportFile, bankName: String, onProgress: @escaping @Sendable (ImportProgress) async -> Void
     ) async throws -> ImportOutcome {
-        // The panels reach the screen while the import runs, in order, and those already sent
-        // stay sent when the import then fails (Astra report 9 #25).
-        let (panels, continuation) = AsyncStream<ImportProgress>.makeStream()
-        let delivery = Task {  // lint:allow fire-and-forget-task awaited below on every path; it ends when the stream finishes
-            for await panel in panels { await onProgress(panel) }
-        }
-        let outcome: ImportOutcome
-        do {
-            outcome = try await call { session in
+        try await ImportRunPanels.deliver(to: onProgress) { report in
+            let (outcome, panel) = try await call { session in
                 let upload = try ImportUploadsArea.uploadedFile(file)
                 guard !bankName.isEmpty else {
                     throw BackendHTTPError.validation("Missing required parameter: bank_name")
                 }
-                let events = try ImportUploadsArea.streamEvents(
-                    session, file: upload, bankName: bankName, views: views,
-                    onProgress: { event in
-                        if case .progress(let progress) = Self.step(event) { continuation.yield(progress) }
-                    })
-                var outcome: ImportOutcome?
-                for event in events {
-                    switch Self.step(event) {
-                    case .progress:
-                        continue
-                    case .finished(let result, let panel):
-                        outcome = result
-                        continuation.yield(panel)
-                    case .failed(let failure):
-                        throw failure
-                    }
-                }
-                return outcome ?? .completed(ImportCompletion(total: 0, imported: 0, duplicates: 0, errors: 0))
+                return Self.ending(
+                    try ImportUploadsArea.runPipeline(
+                        session, file: upload, adapterName: bankName, customConfig: nil,
+                        filename: upload.originalName, size: upload.size, followUps: followUps,
+                        onProgress: { report(ImportRunPanels.panel($0)) }))
             }
-        } catch {
-            continuation.finish()
-            await delivery.value
-            throw error
+            report(panel)
+            return outcome
         }
-        continuation.finish()
-        await delivery.value
-        return outcome
     }
 
     public func importCustom(file: ImportFile, bankName: String, config: CSVParserConfig) async throws
         -> ImportOutcome
     {
         try await call { session in
-            try ImportUploadsArea.custom(session, file: file, bankName: bankName, config: config, views: views)
+            try ImportUploadsArea.custom(
+                session, file: file, bankName: bankName, config: config, followUps: followUps)
                 .data.decode(ImportCsvResponse.self).outcome
         }
     }
@@ -126,7 +102,7 @@ public struct BackendImportsService: Sendable, ImportService, ImportExportServic
     public func rollbackImportBatch(id: ImportBatchID) async throws -> Int {
         let root = await database.attachmentsDirectory
         return try await call { session in
-            try Self.deleteBatch(session, id: id, root: root, views: views).data
+            try ImportBatchesArea.rollback(session, id: try ImportBatchesArea.batchInt(id.rawValue), root: root).data
                 .decode(OpenAPIOperations.DeleteImportBatch.Response.self).deleted
         }
     }
@@ -220,13 +196,12 @@ public struct BackendImportsService: Sendable, ImportService, ImportExportServic
                 throw BackendHTTPError.notFound("Recipient not found")
             }
         }
-        views.schedule()
     }
 
     public func commitImportBatch(batchId: ImportBatchID) async throws -> ImportCommitResult {
         try await call { session in
             let batch = try ImportBatchesArea.batchInt(batchId.rawValue)
-            return try ImportCommitArea.commit(session, batch: batch, views: views).data
+            return try ImportCommitArea.commit(session, batch: batch, followUps: followUps).data
                 .decode(ImportCommitResult.self)
         }
     }
@@ -234,7 +209,8 @@ public struct BackendImportsService: Sendable, ImportService, ImportExportServic
     public func discardImportBatch(batchId: ImportBatchID) async throws {
         let root = await database.attachmentsDirectory
         try await call { session in
-            _ = try Self.deleteBatch(session, id: batchId, root: root, views: views)
+            _ = try ImportBatchesArea.rollback(
+                session, id: try ImportBatchesArea.batchInt(batchId.rawValue), root: root)
         }
     }
 
@@ -247,52 +223,21 @@ public struct BackendImportsService: Sendable, ImportService, ImportExportServic
 
     // MARK: - The seam's helpers
 
-    /// `DELETE /batches/:id`: the rollback, its orphan cleanup and its follow-up tail.
-    /// What one typed stream event means to the Import card: a progress panel, the
-    /// terminal outcome with the panel it leaves, or the failure that ends the run (a
-    /// blank detail reads "Import failed").
-    enum StreamStep: Equatable {
-        case progress(ImportProgress)
-        case finished(ImportOutcome, ImportProgress)
-        case failed(ImportStreamFailure)
-    }
-
-    static func step(_ event: ImportUploadsArea.StreamEvent) -> StreamStep {
-        switch event {
-        case .progress(let progress, let percent):
-            return .progress(
-                ImportProgress(
-                    phase: ImportPhase(rawValue: progress.phase), current: progress.current, total: progress.total,
-                    imported: progress.imported ?? 0, duplicates: progress.duplicates ?? 0,
-                    errors: progress.errors ?? 0, percent: percent))
-        case .reviewRequired(let batchId, _, _):
-            return .finished(
-                .reviewRequired(batchId: ImportBatchNumericID(batchId)), ImportProgress(phase: .reviewRequired, percent: 100))
-        case .complete(let result):
-            let imported = result.imported ?? 0
-            let duplicates = result.duplicates ?? 0
-            let errors = result.errors ?? 0
-            let completion = ImportCompletion(
-                total: result.total, imported: imported, duplicates: duplicates, errors: errors,
-                batchId: ImportBatchNumericID(result.batchId))
-            return .finished(
-                .completed(completion),
-                ImportProgress(phase: .complete, imported: imported, duplicates: duplicates, errors: errors, percent: 100))
-        case .failure(let detail, _):
-            let blank = detail.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-            return .failed(ImportStreamFailure(detail: blank ? "Import failed" : detail))
+    /// How a run ended, for the screen, and the panel it leaves.
+    static func ending(_ result: ImportUploadsArea.PipelineResult) -> (ImportOutcome, ImportProgress) {
+        let batchId = ImportBatchNumericID(result.batchId)
+        guard !result.requiresReview else {
+            return (.reviewRequired(batchId: batchId), ImportProgress(phase: .reviewRequired, percent: 100))
         }
-    }
-
-    private static func deleteBatch(
-        _ session: BackendSession, id: ImportBatchID, root: String?, views: MaterializedViewRefresher
-    ) throws -> HandlerResult {
-        let result = try ImportBatchesArea.delete(
-            session, id: try ImportBatchesArea.batchInt(id.rawValue), root: root)
-        let changed = TransactionBulkArea.count(result, "deleted") > 0
-            || TransactionBulkArea.count(result, "recipientsRemoved") > 0
-        LedgerFollowUps.afterImportRollback(session, changed: changed, views: views)
-        return result
+        let imported = result.imported ?? 0
+        let duplicates = result.duplicates ?? 0
+        let errors = result.errors ?? 0
+        return (
+            .completed(
+                ImportCompletion(
+                    total: result.total, imported: imported, duplicates: duplicates, errors: errors, batchId: batchId)),
+            ImportProgress(phase: .complete, imported: imported, duplicates: duplicates, errors: errors, percent: 100)
+        )
     }
 
     private static func items(of page: HandlerResult) throws -> JSONValue {

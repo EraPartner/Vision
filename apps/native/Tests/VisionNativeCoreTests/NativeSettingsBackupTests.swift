@@ -402,7 +402,7 @@ private struct BackupFixtureStrings: Localizing {
                 settingsWaiter = nil
             }
         }
-        if settingsFails { throw APIError.network("Synthetic settings failure") }
+        if settingsFails { throw DomainError.unavailable("Synthetic settings failure") }
         return snapshot
     }
     func saveBackupSettings(_ settings: BackupSettingsValue) async throws {
@@ -428,7 +428,7 @@ private struct BackupFixtureStrings: Localizing {
         return passphraseReceipt
     }
     func captureFrontendState() async throws -> String? {
-        if captureFails { throw APIError.network("Synthetic capture failure") }
+        if captureFails { throw DomainError.unavailable("Synthetic capture failure") }
         return frontendSnapshot
     }
     func runBackup(directory: String, frontendStateJSON: String?) async throws -> JSONValue? {
@@ -437,7 +437,7 @@ private struct BackupFixtureStrings: Localizing {
     }
     func isBackupEncrypted(path: String) async throws -> Bool {
         probedFiles.append(path)
-        if probeFails { throw APIError.network("Synthetic probe failure") }
+        if probeFails { throw DomainError.unavailable("Synthetic probe failure") }
         return encrypted
     }
     func restoreBackup(path: String, passphrase: String?) async throws -> JSONValue? {

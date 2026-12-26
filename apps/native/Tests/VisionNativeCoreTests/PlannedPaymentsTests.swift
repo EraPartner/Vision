@@ -71,7 +71,7 @@ actor FakePlannedService: PlannedPaymentsService {
         if let loadGate { await loadGate.wait() }
         if loadFailures > 0 {
             loadFailures -= 1
-            throw APIError.network("offline")
+            throw DomainError.unavailable("offline")
         }
         return includePaused ? rows : rows.filter { row in row.isActive }
     }
@@ -79,8 +79,8 @@ actor FakePlannedService: PlannedPaymentsService {
     func setPlannedPaymentActive(id: PlannedTransactionID, isActive: Bool) async throws -> OpenAPI.PlannedTransaction {
         updates.append("\(id):\(isActive)")
         if let updateGate { await updateGate.wait() }
-        if updateFails { throw APIError.network("offline") }
-        guard let index = rows.firstIndex(where: { row in row.id == id }) else { throw APIError.network("missing") }
+        if updateFails { throw DomainError.unavailable("offline") }
+        guard let index = rows.firstIndex(where: { row in row.id == id }) else { throw DomainError.unavailable("missing") }
         let updated = PlannedFixture.copy(rows[index], isActive: isActive)
         rows[index] = updated
         return updated
@@ -88,14 +88,14 @@ actor FakePlannedService: PlannedPaymentsService {
 
     func deletePlannedPayment(id: PlannedTransactionID) async throws {
         deletes.append(id)
-        if deleteFails { throw APIError.network("offline") }
+        if deleteFails { throw DomainError.unavailable("offline") }
         rows.removeAll { row in row.id == id }
     }
 
     func transaction(id: TransactionID) async throws -> OpenAPI.Transaction? {
         lookups.append(id)
         if let lookupGate { await lookupGate.wait() }
-        if failingLookups.contains(id) { throw APIError.network("offline") }
+        if failingLookups.contains(id) { throw DomainError.unavailable("offline") }
         return transactions[id]
     }
 }
@@ -179,7 +179,7 @@ enum PlannedFixture {
     @MainActor
     static func model(
         _ service: FakePlannedService, clock: TestClock? = nil,
-        rates: [Result<OpenAPI.ExchangeRates, APIError>] = [],
+        rates: [Result<OpenAPI.ExchangeRates, DomainError>] = [],
         editing: FakePlannedEditingService = FakePlannedEditingService(),
         pickers: FakePickerService = FakePickerService(), dismissals: PlannedDismissalStore = .memory()
     ) -> PlannedPaymentsModel {
@@ -534,13 +534,31 @@ enum PlannedFixture {
         #expect(model.payments.count == 2)
     }
 
+    /// Import, a merge or Track change the list while it is being read.
+    @Test func aListReadBeforeAChangeIsReadAgain() async {
+        let service = FakePlannedService(rows: Self.rows)
+        let gate = CallGate()
+        await service.holdLoads(gate)
+        let model = PlannedFixture.model(service)
+        let first = Task { await model.appear(showAll: false, defaultCurrency: "EUR") }
+        while await service.loads.isEmpty { await Task.yield() }
+        let refresh = Task { await model.refreshShownList() }
+        for _ in 0..<10 { await Task.yield() }
+        gate.open()
+        await first.value
+        await refresh.value
+        #expect(await service.loads == [false, false])
+        await model.appear(showAll: false, defaultCurrency: "EUR")
+        #expect(await service.loads == [false, false])
+    }
+
     @Test func aFailedLoadShowsTheErrorUntilRetrySucceeds() async {
         let service = FakePlannedService(rows: Self.rows)
         // `retry: 1`: the error shows only after the second attempt fails too.
         await service.failLoads(2)
         let model = PlannedFixture.model(service)
         await model.appear(showAll: false, defaultCurrency: "EUR")
-        #expect(model.error == .network("offline"))
+        #expect(model.error == .unavailable("offline"))
         #expect(!model.isLoading)
         #expect(model.payments.isEmpty)
         #expect(await service.loads.count == 2)
@@ -550,7 +568,7 @@ enum PlannedFixture {
         #expect(model.payments.count == 2)
         await service.failLoads(2)
         await model.retry()
-        #expect(model.error == .network("offline"))
+        #expect(model.error == .unavailable("offline"))
         await model.retry()
         #expect(model.error == nil)
         #expect(await service.loads.count == 6)

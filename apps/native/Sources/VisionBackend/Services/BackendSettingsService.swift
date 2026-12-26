@@ -84,15 +84,14 @@ public struct BackendSettingsService: NativeSettingsService, Sendable {
         return object
     }
 
-    /// A settings value as the screens hold it: the JS text the area stores, decoded as the
-    /// exact-decimal tax JSON.
-    /// The listed settings' objects, each value as a tax value.
+    /// The listed settings, each value as the screens hold it.
     static func taxValues(_ object: WireObject) throws -> [String: TaxValue] {
         var values: [String: TaxValue] = [:]
         for (key, value) in object.entries { values[key] = try Self.taxValue(value) }
         return values
     }
 
+    /// A settings value as the screens hold it: the stored JSON text, decoded with exact decimals.
     static func taxValue(_ value: WireValue) throws -> TaxValue {
         try JSONDecoder().decode(TaxValue.self, from: Data(value.jsonText.utf8))
     }

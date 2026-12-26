@@ -164,9 +164,11 @@ public struct BackendPortfolioService: Sendable, PortfolioService, PortfolioEdit
 
     // MARK: - PortfolioEditingService
 
-    public func portfolioCreateInvestment(_ payload: PortfolioEditingPayload) async throws -> PortfolioInvestment {
+    public func portfolioCreateInvestment(
+        _ payload: PortfolioEditingPayload, firstPurchase: PortfolioEditingPayload?
+    ) async throws -> PortfolioInvestment {
         defer { quotes.snapshots.schedule() }
-        return try await call { session in
+        let created: PortfolioInvestment = try await call { session in
             let body = try InvestmentWrites.parseBody(WireValue(try JSONValue(encoding: payload)))
             guard case .object(let fields)? = body else {
                 throw UnhandledJSError("Cannot destructure property 'name' of 'body' as it is undefined.")
@@ -175,8 +177,17 @@ public struct BackendPortfolioService: Sendable, PortfolioService, PortfolioEdit
                 throw BackendHTTPError.validation("name and asset_class are required")
             }
             try InvestmentWrites.validateProviderUrls(fields)
-            return try InvestmentWrites.create(session, fields).data.decode(PortfolioInvestment.self)
+            return try session.transaction {
+                let created = try InvestmentWrites.create(session, fields).data.decode(PortfolioInvestment.self)
+                if let firstPurchase {
+                    _ = try PortfolioTransactionsArea.create(
+                        session, created.id.rawValue, WireValue(try JSONValue(encoding: firstPurchase)))
+                }
+                return created
+            }
         }
+        if firstPurchase != nil { quotes.schedule(investment: created.id.rawValue) }
+        return created
     }
 
     public func portfolioUpdateInvestment(id: InvestmentID, payload: PortfolioEditingPayload) async throws

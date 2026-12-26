@@ -2,13 +2,19 @@
 title: Devtools Components
 type: component
 status: active
-date: 2026-10-07
+date: 2026-12-23
 tags: [components, frontend, devtools, observability, admin-mode, request-tracking, metrics, inspector]
 description: Observability UI components for API request tracking and query metrics. Includes ApiInspector floating panel, RequestList with virtualization, RequestDetail pane, MetricsPanel with aggregates, and InspectorToggle button. Shipped as a lazy chunk, gated by dev build flags or the runtime Admin Mode toggle.
 aliases: [devtools components, inspector, api inspector, request inspector]
 ---
 
 # Devtools Components
+
+> [!warning] Archived code
+> This page describes the Electron and TypeScript app, which is archived in Git history
+> ([[docs/adr/287-archive-the-javascript-code|ADR-287]]). Its paths and commands do not exist in
+> the current tree. The app in this repository is the Swift app:
+> [[docs/architecture/native-app|Vision Native App Architecture]].
 
 > [!abstract] Overview
 > React components for the observability layer, providing real-time API request tracking, query metrics visualization, and interactive inspector panel. Activated in dev builds or via the runtime Admin Mode toggle.

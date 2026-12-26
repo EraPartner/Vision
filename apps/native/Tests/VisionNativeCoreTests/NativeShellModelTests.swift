@@ -5,14 +5,14 @@ import Testing
 
 /// A rates service that answers from a script and counts calls.
 actor FakeExchangeRatesService: ExchangeRatesService {
-    var rates: [Result<OpenAPI.ExchangeRates, APIError>]
-    var refreshes: [Result<OpenAPI.InfoMessage, APIError>]
+    var rates: [Result<OpenAPI.ExchangeRates, DomainError>]
+    var refreshes: [Result<OpenAPI.InfoMessage, DomainError>]
     private(set) var rateCalls = 0
     private(set) var refreshCalls = 0
 
     init(
-        rates: [Result<OpenAPI.ExchangeRates, APIError>] = [],
-        refreshes: [Result<OpenAPI.InfoMessage, APIError>] = []
+        rates: [Result<OpenAPI.ExchangeRates, DomainError>] = [],
+        refreshes: [Result<OpenAPI.InfoMessage, DomainError>] = []
     ) {
         self.rates = rates
         self.refreshes = refreshes
@@ -20,13 +20,13 @@ actor FakeExchangeRatesService: ExchangeRatesService {
 
     func exchangeRates() async throws -> OpenAPI.ExchangeRates {
         rateCalls += 1
-        guard !rates.isEmpty else { throw APIError.network("no script") }
+        guard !rates.isEmpty else { throw DomainError.unavailable("no script") }
         return try rates.removeFirst().get()
     }
 
     func refreshExchangeRates() async throws -> OpenAPI.InfoMessage {
         refreshCalls += 1
-        guard !refreshes.isEmpty else { throw APIError.network("no script") }
+        guard !refreshes.isEmpty else { throw DomainError.unavailable("no script") }
         return try refreshes.removeFirst().get()
     }
 }
@@ -70,7 +70,7 @@ private actor ShellInitialSettingsFailure {
     func read() throws -> NativeAppSettings {
         if !hasFailed {
             hasFailed = true
-            throw APIError.network("synthetic initial read failure")
+            throw DomainError.unavailable("synthetic initial read failure")
         }
         return .defaults
     }
@@ -404,7 +404,7 @@ final class ShellRecorder {
             settings: NativeAppSettings(adminMode: false), recorder: ShellRecorder(),
             research: ResearchScreens(client: client), researchForecast: ResearchForecastScreens(client: client),
             researchChartBuilder: ResearchChartBuilderModel(client: client, store: ResearchChartLayoutMemoryStore()),
-            researchDossiers: ResearchDossiersModel(client: client), aiChat: AIChatScreens(client: client))
+            researchDossiers: ResearchDossiersModel(client: client), aiChat: .unanswered())
         let route = try #require(DestinationURL.decode(path + "?symbol=AAPL&symbol=MSFT&tab=analyst&unrelated=keep"))
         model.show(route)
         await model.settingsSettled()
@@ -419,7 +419,7 @@ final class ShellRecorder {
     }
 
     @Test func coveredAIKeepsBothWorkflowDraftsAndActualExitRetiresPageState() async throws {
-        let screens = AIChatScreens(client: APIClient(baseURL: { nil }))
+        let screens = AIChatScreens.unanswered()
         let model = makeModel(recorder: ShellRecorder(), aiChat: screens)
         let route: DestinationURL.Link = "/ai-chat?mode=investigation&unrelated=keep"
         model.show(route)

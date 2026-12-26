@@ -8,9 +8,7 @@ extension APIClient: TaxSettingsService {
     public func saveTaxSettings(_ patch: TaxSettingsPatch) async throws {
         let result = try await send(TaxSettingsRequest(patch: patch))
         guard result.saved == patch.settings.count else {
-            throw APIError.contract(
-                APIContractError(
-                    endpoint: "/api/settings", issues: ["saved: does not match the submitted settings count"]))
+            throw DomainError.defect("saved: does not match the submitted settings count")
         }
     }
 }

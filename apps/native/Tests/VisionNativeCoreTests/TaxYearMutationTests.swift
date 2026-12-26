@@ -174,39 +174,39 @@ struct TaxYearMutationTests {
             Array(records.dropLast()), records + [records[0]],
         ]
         for incomplete in cases {
-            #expect(throws: APIError.self) {
+            #expect(throws: DomainError.self) {
                 try TaxYearMutation.patch(action: .createSnapshot, overview: fixture.overview(records: incomplete))
             }
         }
-        #expect(throws: APIError.self) {
+        #expect(throws: DomainError.self) {
             try TaxSettingsPatch(settings: ["unrelated": .bool(true)], records: records)
         }
     }
 
     @Test func unreadableSourcesAndInvalidHistoryCannotBeOverwrittenByYearActions() throws {
         var fixture = try MutationFixture()
-        #expect(throws: APIError.self) {
+        #expect(throws: DomainError.self) {
             try TaxYearMutation.patch(action: .createSnapshot, overview: fixture.overview(invalid: true))
         }
         fixture.metadata["2024"]?["history"] = .string("unreadable")
-        #expect(throws: APIError.self) {
+        #expect(throws: DomainError.self) {
             try TaxYearMutation.patch(action: .createSnapshot, overview: fixture.overview())
         }
         let corrupt = try fixture.records().map {
             OpenAPI.Setting(key: $0.key, value: .string("unreadable"), expected: $0.expected)
         }
-        #expect(throws: APIError.self) {
+        #expect(throws: DomainError.self) {
             try TaxYearMutation.patch(action: .createSnapshot, overview: fixture.overview(records: corrupt))
         }
     }
 
     @Test func freezingRequiresTheSelectedYearsServerComputation() throws {
         let fixture = try MutationFixture()
-        #expect(throws: APIError.self) {
+        #expect(throws: DomainError.self) {
             try TaxYearMutation.patch(action: .freeze, overview: fixture.overview())
         }
         let wrong = try MutationFixture(year: 2023)
-        #expect(throws: APIError.self) {
+        #expect(throws: DomainError.self) {
             try TaxYearMutation.patch(action: .freeze, overview: fixture.overview(), computation: wrong.computation)
         }
         let patch = try #require(
@@ -241,11 +241,8 @@ struct TaxYearMutationTests {
         let patch = try #require(try TaxYearMutation.patch(action: .createSnapshot, overview: fixture.overview()))
         let transport = MutationTransport(saved: 2)
         let client = APIClient(baseURL: { URL(string: "http://127.0.0.1:3100") }, transport: transport)
-        let error = await #expect(throws: APIError.self) { try await client.saveTaxSettings(patch) }
-        if case .contract(let details) = error {
-            #expect(details.endpoint == "/api/settings")
-        } else {
-            Issue.record("A partial acknowledgement must be a contract failure")
+        await #expect(throws: DomainError.internal("saved: does not match the submitted settings count")) {
+            try await client.saveTaxSettings(patch)
         }
         #expect(await transport.requests.count == 1)
     }
@@ -396,7 +393,7 @@ private actor MutationActionService: TaxComputationService, TaxSettingsService {
     }
     func computeTax(household: OpenAPI.BelgianTaxHouseholdInput) async throws -> OpenAPI.BelgianTaxComputation {
         computeCount += 1
-        if failCompute { throw APIError.network("Synthetic compute failure") }
+        if failCompute { throw DomainError.unavailable("Synthetic compute failure") }
         return fixture.computation
     }
     func taxOverview(year: Int?) async throws -> OpenAPI.BelgianTaxOverview {
@@ -408,7 +405,7 @@ private actor MutationActionService: TaxComputationService, TaxSettingsService {
         fixture.live = patch.settings[TaxYearMutation.householdKey]!
         fixture.snapshots = patch.settings[TaxYearMutation.snapshotsKey]!
         fixture.metadata = patch.settings[TaxYearMutation.metadataKey]!
-        if failAfterWrite { throw APIError.network("Synthetic lost acknowledgement") }
+        if failAfterWrite { throw DomainError.unavailable("Synthetic lost acknowledgement") }
     }
 }
 

@@ -1,15 +1,5 @@
 public import Foundation
 
-public enum PortfolioImportFailure: Error, LocalizedError, Equatable, Sendable {
-    case unverified(String)
-    case ambiguous(String)
-    public var errorDescription: String? {
-        switch self {
-        case .unverified(let detail), .ambiguous(let detail): detail
-        }
-    }
-}
-
 extension TaxValue {
     var importIntValue: Int? {
         guard let value = decimalValue, value >= 0, value <= 9_007_199_254_740_991 else { return nil }
@@ -74,7 +64,7 @@ public struct PortfolioImportDetected: Codable, Equatable, Sendable {
         let rawPreset = try c.decodeIfPresent(String.self, forKey: .presetKey)
         guard let detectedSource = PortfolioImportSource(rawValue: rawSource),
             rawPreset == nil || rawPreset == PortfolioImportFormat.ibkrFundingHistory.rawValue
-        else { throw PortfolioImportFailure.unverified("Unsupported detected portfolio source") }
+        else { throw DomainError.defect("Unsupported detected portfolio source") }
         source = detectedSource
         presetKey = rawPreset.flatMap(PortfolioImportFormat.init(rawValue:))
     }
@@ -162,7 +152,7 @@ public struct PortfolioImportPreviewRow: Decodable, Equatable, Sendable, Identif
             .currency, .fxRateToEur, .note, .matchSource, .errorMessage, .userOverrideInvestmentId,
         ]
         guard nullable.allSatisfy(c.contains) else {
-            throw PortfolioImportFailure.unverified("Incomplete portfolio preview row")
+            throw DomainError.defect("Incomplete portfolio preview row")
         }
         id = try c.decode(String.self, forKey: .id)
         rowIndex = try c.decode(Int.self, forKey: .rowIndex)
@@ -215,7 +205,7 @@ public struct PortfolioImportPreviewGroup: Decodable, Equatable, Sendable, Ident
         guard
             [CodingKeys.investmentId, .investmentName, .investmentSymbol, .investmentAssetClass, .rawSymbol, .rawName]
                 .allSatisfy(c.contains)
-        else { throw PortfolioImportFailure.unverified("Incomplete portfolio preview group") }
+        else { throw DomainError.defect("Incomplete portfolio preview group") }
         isCash = try c.decode(Bool.self, forKey: .isCash)
         investmentId = try c.decodeIfPresent(InvestmentID.self, forKey: .investmentId)
         investmentName = try c.decodeIfPresent(String.self, forKey: .investmentName)
@@ -254,7 +244,7 @@ public struct PortfolioImportPreview: Decodable, Equatable, Sendable {
     public init(from decoder: any Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         guard c.contains(.accountId), c.contains(.accountName) else {
-            throw PortfolioImportFailure.unverified("Incomplete portfolio account routing evidence")
+            throw DomainError.defect("Incomplete portfolio account routing evidence")
         }
         batchId = try c.decode(PortfolioImportBatchNumericID.self, forKey: .batchId)
         accountId = try c.decodeIfPresent(AccountID.self, forKey: .accountId)
@@ -268,16 +258,16 @@ public struct PortfolioImportPreview: Decodable, Equatable, Sendable {
         guard self.batchId == batchId, batchId.rawValue > 0, batchId.rawValue <= 9_007_199_254_740_991,
             ["symbol", "name_exact", "unresolved", "error"].allSatisfy({ totals[$0] != nil }),
             totals.values.allSatisfy({ $0 >= 0 }), groups.allSatisfy({ $0.rowCount >= 0 }), Set(ids).count == ids.count
-        else { throw PortfolioImportFailure.unverified("Unverified portfolio preview") }
+        else { throw DomainError.defect("Unverified portfolio preview") }
         for row in groups.flatMap(\.rows) {
             guard row.id.range(of: "^[1-9][0-9]*$", options: .regularExpression) != nil, row.rowIndex >= 0 else {
-                throw PortfolioImportFailure.unverified("Invalid preview row identity")
+                throw DomainError.defect("Invalid preview row identity")
             }
             for amount in [row.units, row.pricePerUnit, row.amount, row.fees, row.taxes, row.fxRateToEur].compactMap({
                 $0
             }) {
                 guard amount.range(of: "^-?[0-9]+(?:\\.[0-9]+)?$", options: .regularExpression) != nil else {
-                    throw PortfolioImportFailure.unverified("Invalid preview decimal string")
+                    throw DomainError.defect("Invalid preview decimal string")
                 }
             }
         }
@@ -327,7 +317,7 @@ public struct PortfolioImportOutcome: Decodable, Equatable, Sendable {
             [imported, duplicates, errors].allSatisfy({ $0 >= 0 }),
             skipped.map({ $0 >= 0 }) ?? true,
             total.map({ $0 >= 0 }) ?? true
-        else { throw PortfolioImportFailure.unverified("Invalid portfolio import outcome") }
+        else { throw DomainError.defect("Invalid portfolio import outcome") }
     }
     public init(from decoder: any Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
@@ -380,12 +370,12 @@ public struct PortfolioImportBatch: Decodable, Equatable, Sendable, Identifiable
         guard let batchId = id(value["id"]), let adapter = value["adapter_name"]?.stringValue,
             let rawStatus = value["status"]?.stringValue,
             let rowsTotal = value["rows_total"]?.importIntValue, let rowsError = value["rows_error"]?.importIntValue
-        else { throw PortfolioImportFailure.unverified("Unverified portfolio batch") }
+        else { throw DomainError.defect("Unverified portfolio batch") }
         let status = OpenAPI.PortfolioImportBatch.Status(rawValue: rawStatus)
-        if case .unknown = status { throw PortfolioImportFailure.unverified("Unverified portfolio batch") }
+        if case .unknown = status { throw DomainError.defect("Unverified portfolio batch") }
         let rawAccount = value["account_id"]
         guard rawAccount == nil || rawAccount == .null || id(rawAccount) != nil else {
-            throw PortfolioImportFailure.unverified("Invalid portfolio batch account")
+            throw DomainError.defect("Invalid portfolio batch account")
         }
         self.id = PortfolioImportBatchNumericID(batchId)
         adapterName = adapter
@@ -406,6 +396,6 @@ public struct PortfolioImportBatchPage: Decodable, Equatable, Sendable {
     public func validate(limit: Int, offset: Int) throws {
         guard (1...200).contains(limit), offset >= 0, self.limit == limit, self.offset == offset, total >= 0,
             items.count <= limit, Set(items.map(\.id)).count == items.count
-        else { throw PortfolioImportFailure.unverified("Unverified portfolio batch response") }
+        else { throw DomainError.defect("Unverified portfolio batch response") }
     }
 }

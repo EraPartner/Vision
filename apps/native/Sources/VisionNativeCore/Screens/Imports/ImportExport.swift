@@ -234,7 +234,7 @@ public final class TransactionExportModel {
     /// Export CSV / Export JSON: the file with the filters, saved under
     /// `transactions_<today>.<csv|ndjson>`. Notices `importPage.toast.exportSuccess` once
     /// written, or `importPage.toast.exportFailed` with the reason.
-    public func export(_ format: ExportFormat, strings: any Localizing) async {
+    public func export(_ format: ExportFormat) async {
         guard exportingFormat == nil else { return }
         exportingFormat = format
         defer { exportingFormat = nil }
@@ -247,7 +247,7 @@ public final class TransactionExportModel {
         } catch is CancellationError {
             return
         } catch {
-            importNotices.post(.error, "importPage.toast.exportFailed", detail: ImportErrorText.text(error, strings: strings))
+            importNotices.post(.error, "importPage.toast.exportFailed", detail: error.localizedDescription)
         }
     }
 
@@ -391,7 +391,7 @@ public final class SimpleCSVImportModel {
 
     /// Import payees / Import categories: the result line and a notice, then the file clears;
     /// a failure notices the card's failure key with the reason.
-    public func startImport(strings: any Localizing) async {
+    public func startImport() async {
         guard let file else {
             importNotices.post(.error, "importPage.toast.noFileSel")
             return
@@ -424,7 +424,7 @@ public final class SimpleCSVImportModel {
         } catch is CancellationError {
             return
         } catch {
-            importNotices.post(.error, kind.failedKey, detail: ImportErrorText.text(error, strings: strings))
+            importNotices.post(.error, kind.failedKey, detail: error.localizedDescription)
         }
     }
 

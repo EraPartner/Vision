@@ -126,7 +126,7 @@ public final class TaxScreens {
         do {
             let source = try await computations.taxOverview(year: nil)
             guard token == routeRevision, !Task.isCancelled else { return nil }
-            guard source.year == source.liveYear else { throw APIError.invalidRequest("Live tax year is unavailable") }
+            guard source.year == source.liveYear else { throw DomainError.defect("Live tax year is unavailable") }
             let selected = TaxYearSelection.selectedYear(
                 requested: requested, liveYear: source.liveYear,
                 snapshotYears: Set(source.householdSnapshots.keys.compactMap(Int.init)), fallbackYear: fallbackYear)
@@ -164,10 +164,7 @@ public final class TaxScreens {
             let live = try await computations.taxOverview(year: nil)
             guard !Task.isCancelled else { return }
             guard live.year == live.liveYear else {
-                throw APIError.contract(
-                    APIContractError(
-                        endpoint: "/api/belgian-tax/overview",
-                        issues: ["year: does not match the live profile year"]))
+                throw DomainError.defect("year: does not match the live profile year")
             }
             profile.begin(overview: live, initialStep: initialStep)
         } catch { profileOpenError = error.localizedDescription }
@@ -178,7 +175,7 @@ public final class TaxScreens {
         guard profile.isPresented, !profile.isSaving, !profile.hasPendingChanges else { return false }
         do {
             let source = try await computations.taxOverview(year: profile.year)
-            guard source.year == profile.year else { throw APIError.invalidRequest("Wrong tax profile year") }
+            guard source.year == profile.year else { throw DomainError.defect("Wrong tax profile year") }
             guard await actions.perform(.unfile, source: source) else {
                 profile.reportActionError(actions.error)
                 return false
@@ -218,13 +215,13 @@ public final class TaxScreens {
             await dashboard.load(year: source.year, currency: currency)
             guard let data = dashboard.data, data.year == source.year, data.currency == currency,
                 overview.overview == source, dashboard.error == nil
-            else { throw APIError.invalidRequest("Tax year data is unavailable for export") }
+            else { throw DomainError.unavailable("Tax year data is unavailable for export") }
             let formatter = ISO8601DateFormatter()
             formatter.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
             let file = try TaxYearCSV.make(
                 overview: source, profile: data.exportProfile, currency: currency,
                 generatedAt: formatter.string(from: Date()))
-            guard let save else { throw APIError.invalidRequest("Tax CSV saving is unavailable") }
+            guard let save else { throw DomainError.defect("Tax CSV saving is unavailable") }
             _ = try await save(file.data, file.filename)
         } catch { exportError = error.localizedDescription }
     }

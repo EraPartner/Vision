@@ -12,7 +12,7 @@ aliases: [internal transfers, transfer detection, transfer exclusion]
 # Feature: Internal Transfers
 
 > [!tip] Internal transfer reconciliation
-> [Open the journey](../flow-visualizer.html#internal-transfer-reconciliation). See [[docs/guides/visual-learning|Understand Vision Visually]] for the reading paths and conceptual diagrams.
+> See [[docs/guides/visual-learning|Understand Vision Visually]] for the conceptual diagrams.
 
 > [!abstract] Overview
 > Money moved between a user's own accounts (e.g. checking → savings) is recorded as two
@@ -63,19 +63,15 @@ A candidate pair is: opposite sign, **equal amount, same currency**, on **two di
 Reconcile is **idempotent and self-correcting**: it releases pairs invalidated by an edit and
 orphans left by a deletion before re-matching.
 
-**Triggers:** after every import commit (before the MV refresh), after manual transaction
-mutations (the transactions route uses `scheduleReconcile`), after an account merge (Swift app), and
-in the startup task `backfillTransfersOnce`. The Swift app reconciles once at every start, before the
-views refresh, so a pass that a quit cut off is made up for. The setting `transfers_backfilled`
-records there that the first pass ran, which lets later starts show the stored summaries until the
-refresh is done. In the TypeScript backend it makes the task run only once.
+**Triggers:** after every import commit and rollback, after manual transaction
+mutations (`LedgerFollowUps.scheduleReconcile`), after an account merge, and at every start, so a
+pass that a quit cut off is made up for.
 
 ## Exclusion
 
 Marked transfers are excluded from income/spending **everywhere by default**:
 
-- Materialized views `mv_monthly_summary` and `mv_category_totals`
-  (`AND t.is_transfer = false`). Account balances are computed live and still reflect the real money movement of a transfer.
+- The monthly and category totals. Account balances still reflect the real money movement of a transfer.
 - The `agg_recipient_totals` trigger (migration `0045_exclude_transfers_from_aggregations`) — a row counts only when `is_active AND NOT is_transfer`.
 - The base monthly / statistics / recipient queries.
 - The cash-flow forecast is **net-based**, so same-day transfer legs already net to zero — no change needed.

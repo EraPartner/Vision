@@ -16,6 +16,9 @@ public actor BackendDatabase: InProcessDatabaseHolder {
     private nonisolated let queue = DatabaseQueue()
     public nonisolated var unownedExecutor: UnownedSerialExecutor { queue.asUnownedSerialExecutor() }
 
+    /// What this connection's writes changed, for the screens (ADR-296).
+    public nonisolated let changes = DataChanges()
+
     private var path: String?
     private nonisolated let file = Mutex<FileIdentity?>(nil)
     private var suspended = true
@@ -105,11 +108,20 @@ public actor BackendDatabase: InProcessDatabaseHolder {
     /// The zone business dates are computed in.
     public var timeZoneIdentifier: String { time.timeZone.identifier }
 
-    /// Runs `body` on the connection. Throws `APIError.backendUnavailable` while suspended,
-    /// as a request to the stopped Bun backend fails.
+    /// Runs `body` on the connection. Throws `DomainError.notReady` while suspended.
     @discardableResult
     public func run<T: Sendable>(_ body: @Sendable (BackendSession) throws -> T) throws -> T {
-        try body(try openSession())
+        let session = try openSession()
+        defer { report(session) }
+        return try body(session)
+    }
+
+    /// Drops the stored answers a body's writes outdate and tells the screens what changed, also
+    /// when the body failed after a write of its own.
+    private func report(_ session: BackendSession) {
+        let written = session.connection.takeWrittenTables()
+        if !written.isDisjoint(with: StoredForecasts.inputs) { StoredForecasts.drop(session) }
+        changes.record(Set(written.compactMap(DataArea.holding)))
     }
 
     /// `run` for a body that only reads, and whose caller drops the answer once it is cancelled:
@@ -119,12 +131,13 @@ public actor BackendDatabase: InProcessDatabaseHolder {
     public func read<T: Sendable>(_ body: @Sendable (BackendSession) throws -> T) throws -> T {
         try Task.checkCancellation()
         let session = try openSession()
+        defer { report(session) }
         return try session.connection.stoppingWhenCancelled { try body(session) }
     }
 
     private func openSession() throws -> BackendSession {
         if let pinned = DatabaseEpoch.pinned, !pinned.allows(epoch) { throw CancellationError() }
-        guard !suspended, let path else { throw APIError.backendUnavailable }
+        guard !suspended, let path else { throw DomainError.notReady }
         if let session { return session }
         let clock = SQLConnectionClock(wall: wall)
         let connection = try VisionDatabase.open(path: path, role: .writer, time: time, clock: clock)
@@ -179,10 +192,9 @@ public final class BackendSession {
     func currentInstant() -> SQLTimestamps.Instant { clock.wall() }
 
     /// The write stamp of the response caches (ADR-273): this connection's identity and the
-    /// row count its statements have changed. A refresh of the materialized views does not
-    /// move it, so a handler that reads them must not cache its answer under this stamp.
+    /// row count its statements have changed.
     func changeStamp() -> BackendChangeStamp {
-        BackendChangeStamp(connection: connection.serial, changes: connection.sourceChanges)
+        BackendChangeStamp(connection: connection.serial, changes: connection.totalChanges)
     }
 
     /// The stamp of the connection alone: an entry keyed by time, not by writes, still drops

@@ -58,7 +58,7 @@ actor FakeImportService: ImportService {
 
     func supportedAdapters() async throws -> [ImportAdapter] {
         adapterCalls += 1
-        if adaptersFail { throw APIError.network("offline") }
+        if adaptersFail { throw DomainError.unavailable("offline") }
         return adapters
     }
 
@@ -68,7 +68,7 @@ actor FakeImportService: ImportService {
     }
 
     func createCustomParser(name: String, config: CSVParserConfig) async throws -> OpenAPI.CustomParserConfig {
-        if saveFails { throw APIError.client(APIClientError(status: 409, code: .conflict, message: "Name taken")) }
+        if saveFails { throw DomainError.conflict("Name taken") }
         created.append(CSVParserDraft(name: name, config: config))
         nextId += 1
         let parser = OpenAPI.CustomParserConfig(id: CustomParserConfigID(nextId), name: name, config: config.payload)
@@ -77,7 +77,7 @@ actor FakeImportService: ImportService {
     }
 
     func updateCustomParser(id: CustomParserConfigID, name: String, config: CSVParserConfig) async throws -> OpenAPI.CustomParserConfig {
-        if saveFails { throw APIError.network("offline") }
+        if saveFails { throw DomainError.unavailable("offline") }
         updated.append(id)
         let parser = OpenAPI.CustomParserConfig(id: id, name: name, config: config.payload)
         parsers = parsers.map { existing in existing.id == id ? parser : existing }
@@ -85,7 +85,7 @@ actor FakeImportService: ImportService {
     }
 
     func deleteCustomParser(id: CustomParserConfigID) async throws {
-        if deleteFails { throw APIError.network("offline") }
+        if deleteFails { throw DomainError.unavailable("offline") }
         deleted.append(id)
         parsers.removeAll { parser in parser.id == id }
     }
@@ -110,13 +110,13 @@ actor FakeImportService: ImportService {
 
     func importBatches(limit: Int, offset: Int) async throws -> ImportBatchPage {
         historyOffsets.append(offset)
-        if historyFails { throw APIError.network("offline") }
+        if historyFails { throw DomainError.unavailable("offline") }
         let page = Array(batches.dropFirst(offset).prefix(limit))
         return ImportBatchPage(total: batches.count, limit: limit, offset: offset, items: page)
     }
 
     func rollbackImportBatch(id: ImportBatchID) async throws -> Int {
-        if rollbackFails { throw APIError.network("offline") }
+        if rollbackFails { throw DomainError.unavailable("offline") }
         rollbacks.append(id)
         return 3
     }
@@ -206,7 +206,7 @@ enum ImportFixture {
         let model = ImportFixture.model(service)
         #expect(model.isLoadingAdapters)
         #expect(model.isHistoryLoading)
-        await model.appear(strings: ImportFixture.strings)
+        await model.appear()
         #expect(model.adapters?.count == 2)
         #expect(model.savedParsers?.count == 1)
         #expect(model.historyBatches.count == 10)
@@ -216,7 +216,7 @@ enum ImportFixture {
         #expect(!model.canShowPreviousPage)
         // Fresh answers are reused when the screen shows again.
         model.disappear()
-        await model.appear(strings: ImportFixture.strings)
+        await model.appear()
         #expect(await service.adapterCalls == 1)
         #expect(await service.parserCalls == 1)
         #expect(await service.historyOffsets == [0])
@@ -226,10 +226,10 @@ enum ImportFixture {
         let service = FakeImportService(batches: ImportFixture.batches(3))
         let clock = ImportClock()
         let model = ImportFixture.model(service, clock: clock)
-        await model.appear(strings: ImportFixture.strings)
+        await model.appear()
         clock.advance(61)
         model.disappear()
-        await model.appear(strings: ImportFixture.strings)
+        await model.appear()
         #expect(await service.adapterCalls == 1)
         #expect(await service.parserCalls == 2)
         #expect(await service.historyOffsets == [0, 0])
@@ -239,13 +239,13 @@ enum ImportFixture {
         let service = FakeImportService()
         await service.failAdapters(true)
         let model = ImportFixture.model(service)
-        await model.appear(strings: ImportFixture.strings)
+        await model.appear()
         #expect(model.adaptersFailed)
         #expect(!model.isLoadingAdapters)
         #expect(model.notice?.key == "importPage.toast.parsersError")
         #expect(model.notice?.kind == .error)
         await service.failAdapters(false)
-        await model.appear(strings: ImportFixture.strings)
+        await model.appear()
         #expect(model.adapters?.count == 2)
         #expect(!model.adaptersFailed)
     }
@@ -253,8 +253,8 @@ enum ImportFixture {
     @Test func concurrentAppearancesShareTheAdapterRequest() async {
         let service = FakeImportService()
         let model = ImportFixture.model(service)
-        let first = Task { await model.loadAdapters(strings: ImportFixture.strings) }
-        let second = Task { await model.loadAdapters(strings: ImportFixture.strings) }
+        let first = Task { await model.loadAdapters() }
+        let second = Task { await model.loadAdapters() }
         await first.value
         await second.value
         #expect(await service.adapterCalls == 1)
@@ -296,7 +296,7 @@ enum ImportFixture {
         let file = ImportFixture.file()
         model.handoff(file)
         #expect(model.file == nil)
-        await model.appear(strings: ImportFixture.strings)
+        await model.appear()
         #expect(model.file == file)
         #expect(model.source == nil)
         // While the screen shows, the file lands at once.
@@ -307,7 +307,7 @@ enum ImportFixture {
         model.disappear()
         model.handoff(ImportFixture.file("late.csv"))
         clock.advance(31)
-        await model.appear(strings: ImportFixture.strings)
+        await model.appear()
         #expect(model.file == nil)
         // A file that is not a CSV is never handed over.
         model.handoff(ImportFixture.file("notes.txt", mimeType: nil))
@@ -327,7 +327,7 @@ enum ImportFixture {
     @Test func aSavedParserLoadsItsSetupAndCustomStartsBlank() async {
         let service = FakeImportService(parsers: [ImportFixture.savedParser])
         let model = ImportFixture.model(service)
-        await model.appear(strings: ImportFixture.strings)
+        await model.appear()
         model.selectSource(.adapter("kbc"))
         #expect(model.resolvedBank == "kbc")
         #expect(!model.isCustomLike)
@@ -360,15 +360,15 @@ enum ImportFixture {
         let model = ImportFixture.model(service)
         model.selectSource(.custom)
         #expect(!model.canSaveParser)
-        await model.saveParser(strings: ImportFixture.strings)
+        await model.saveParser()
         #expect(model.notice?.key == "importPage.customParser.nameRequired")
         model.parserName = "  My bank "
-        await model.saveParser(strings: ImportFixture.strings)
+        await model.saveParser()
         #expect(model.notice?.key == "importPage.toast.noConfig")
         #expect(await service.created.isEmpty)
         model.config = ImportFixture.mapped
         #expect(model.canSaveParser)
-        await model.saveParser(strings: ImportFixture.strings)
+        await model.saveParser()
         #expect(model.notice?.key == "importPage.customParser.saved")
         #expect(model.notice?.kind == .success)
         #expect(await service.created == [CSVParserDraft(name: "My bank", config: ImportFixture.mapped)])
@@ -384,7 +384,7 @@ enum ImportFixture {
     @Test func editingASavedParserUpdatesItOrCancelsBack() async {
         let service = FakeImportService(parsers: [ImportFixture.savedParser])
         let model = ImportFixture.model(service)
-        await model.appear(strings: ImportFixture.strings)
+        await model.appear()
         model.selectSource(.saved(7))
         model.startEditing()
         #expect(model.showsEditor)
@@ -398,7 +398,7 @@ enum ImportFixture {
         #expect(model.showsSavedSummary)
         model.startEditing()
         model.parserName = "Savings bank 2"
-        await model.saveParser(strings: ImportFixture.strings)
+        await model.saveParser()
         #expect(model.notice?.key == "importPage.customParser.updated")
         #expect(await service.updated == [7])
         #expect(model.showsSavedSummary)
@@ -413,7 +413,7 @@ enum ImportFixture {
         model.selectSource(.custom)
         model.parserName = "Mine"
         model.config = ImportFixture.mapped
-        await model.saveParser(strings: ImportFixture.strings)
+        await model.saveParser()
         #expect(model.notice?.key == "importPage.customParser.saveFailed")
         #expect(model.notice?.detail == "Name taken")
         #expect(model.source == .custom)
@@ -424,22 +424,22 @@ enum ImportFixture {
     @Test func deletingASavedParserAsksFirst() async {
         let service = FakeImportService(parsers: [ImportFixture.savedParser])
         let model = ImportFixture.model(service)
-        await model.appear(strings: ImportFixture.strings)
+        await model.appear()
         model.selectSource(.saved(7))
         model.requestParserDelete()
         #expect(model.pendingParserDelete?.id == 7)
         model.cancelParserDelete()
         #expect(model.pendingParserDelete == nil)
-        await model.confirmParserDelete(strings: ImportFixture.strings)
+        await model.confirmParserDelete()
         #expect(await service.deleted.isEmpty)
         await service.failDeletes(true)
         model.requestParserDelete()
-        await model.confirmParserDelete(strings: ImportFixture.strings)
+        await model.confirmParserDelete()
         #expect(model.notice?.key == "importPage.customParser.deleteFailed")
         #expect(model.source == .saved(7))
         await service.failDeletes(false)
         model.requestParserDelete()
-        await model.confirmParserDelete(strings: ImportFixture.strings)
+        await model.confirmParserDelete()
         #expect(await service.deleted == [7])
         #expect(model.notice?.key == "importPage.customParser.deleted")
         #expect(model.source == nil)
@@ -451,15 +451,15 @@ enum ImportFixture {
         let model = ImportFixture.model()
         #expect(model.hintKey == "importPage.hint.file")
         #expect(!model.canImport)
-        await model.startImport(strings: ImportFixture.strings)
+        await model.startImport()
         #expect(model.notice?.key == "importPage.toast.noFileSel")
         model.chooseFile(ImportFixture.file())
         #expect(model.hintKey == "importPage.hint.bank")
-        await model.startImport(strings: ImportFixture.strings)
+        await model.startImport()
         #expect(model.notice?.key == "importPage.toast.noBank")
         model.selectSource(.custom)
         #expect(model.hintKey == "importPage.hint.mapping")
-        await model.startImport(strings: ImportFixture.strings)
+        await model.startImport()
         #expect(model.notice?.key == "importPage.toast.noConfig")
         model.config = ImportFixture.mapped
         #expect(model.hintKey == nil)
@@ -472,10 +472,10 @@ enum ImportFixture {
             [ImportProgress(phase: .parsing, percent: 5), ImportProgress(phase: .importing, current: 3, total: 10, percent: 30)],
             .success(.completed(ImportFixture.completion)))
         let model = ImportFixture.model(service)
-        await model.appear(strings: ImportFixture.strings)
+        await model.appear()
         model.chooseFile(ImportFixture.file())
         model.selectSource(.adapter("kbc"))
-        await model.startImport(strings: ImportFixture.strings)
+        await model.startImport()
         #expect(await service.streamed == ["kbc"])
         #expect(model.notice?.key == "importPage.toast.importSuccess")
         #expect(model.notice?.variables == ["n": "8", "dups": "2", "total": "10"])
@@ -491,10 +491,10 @@ enum ImportFixture {
         let service = FakeImportService()
         await service.scriptStream([], .success(.reviewRequired(batchId: 42)))
         let model = ImportFixture.model(service)
-        await model.appear(strings: ImportFixture.strings)
+        await model.appear()
         model.chooseFile(ImportFixture.file())
         model.selectSource(.adapter("kbc"))
-        await model.startImport(strings: ImportFixture.strings)
+        await model.startImport()
         #expect(model.navigationRequest == "/import/42/review")
         #expect(!model.hasUnsavedChanges)
         model.didHandleNavigation()
@@ -506,15 +506,15 @@ enum ImportFixture {
         let service = FakeImportService()
         await service.scriptStream([], .success(.reviewRequired(batchId: 42)))
         let model = ImportFixture.model(service)
-        await model.appear(strings: ImportFixture.strings)
+        await model.appear()
         model.chooseFile(ImportFixture.file())
         model.selectSource(.adapter("kbc"))
-        await model.startImport(strings: ImportFixture.strings)
+        await model.startImport()
         #expect(model.navigationRequest == "/import/42/review")
         // The screen went before its view performed the navigation.
         model.disappear()
         #expect(model.navigationRequest == nil)
-        await model.appear(strings: ImportFixture.strings)
+        await model.appear()
         model.chooseFile(ImportFixture.file())
         #expect(model.hasUnsavedChanges)
     }
@@ -525,10 +525,10 @@ enum ImportFixture {
         await service.holdStream(gate)
         await service.scriptStream([ImportProgress(phase: .parsing, percent: 5)], .success(.reviewRequired(batchId: 42)))
         let model = ImportFixture.model(service)
-        await model.appear(strings: ImportFixture.strings)
+        await model.appear()
         model.chooseFile(ImportFixture.file())
         model.selectSource(.adapter("kbc"))
-        let running = Task { await model.startImport(strings: ImportFixture.strings) }
+        let running = Task { await model.startImport() }
         while model.progress?.phase != .parsing { await Task.yield() }
         // The user leaves `/import` while the import runs.
         model.disappear()
@@ -544,7 +544,7 @@ enum ImportFixture {
         #expect(action?.route == "/import/42/review")
         #expect(action?.titleKey == "importHistory.resumeReview")
         // Back on the screen the leave guard works again.
-        await model.appear(strings: ImportFixture.strings)
+        await model.appear()
         #expect(!model.hasUnsavedChanges)
         model.chooseFile(ImportFixture.file())
         #expect(model.hasUnsavedChanges)
@@ -556,11 +556,11 @@ enum ImportFixture {
         await service.holdStream(gate)
         await service.scriptStream([ImportProgress(phase: .parsing, percent: 5)], .success(.completed(ImportFixture.completion)))
         let model = ImportFixture.model(service)
-        await model.appear(strings: ImportFixture.strings)
+        await model.appear()
         let first = ImportFixture.file()
         model.chooseFile(first)
         model.selectSource(.adapter("kbc"))
-        let running = Task { await model.startImport(strings: ImportFixture.strings) }
+        let running = Task { await model.startImport() }
         while model.progress?.phase != .parsing { await Task.yield() }
         let next = ImportFixture.file("next.csv")
         model.handoff(next)
@@ -577,22 +577,18 @@ enum ImportFixture {
     @Test func aStreamErrorToastsItsDetailAndKeepsTheFile() async {
         let service = FakeImportService()
         await service.scriptStream(
-            [ImportProgress(phase: .parsing, percent: 5)], .failure(ImportStreamFailure(detail: "No rows found")))
+            [ImportProgress(phase: .parsing, percent: 5)], .failure(DomainError.validation("No rows found")))
         let model = ImportFixture.model(service)
         let file = ImportFixture.file()
         model.chooseFile(file)
         model.selectSource(.adapter("kbc"))
-        await model.startImport(strings: ImportFixture.strings)
+        await model.startImport()
         #expect(model.notice?.key == "importPage.toast.serverError")
         #expect(model.notice?.detail == "No rows found")
         #expect(model.progress?.phase == .error)
         #expect(!model.isImporting)
         #expect(model.file == file)
         #expect(model.canImport)
-        // A machine sentence is not shown as is.
-        await service.scriptStream([], .failure(ImportStreamFailure(detail: "Request failed")))
-        await model.startImport(strings: ImportFixture.strings)
-        #expect(model.notice?.detail == "apiError.unknown")
     }
 
     @Test func cancelAbortsTheStreamAndSaysSoOnce() async {
@@ -603,7 +599,7 @@ enum ImportFixture {
         let model = ImportFixture.model(service)
         model.chooseFile(ImportFixture.file())
         model.selectSource(.adapter("kbc"))
-        let running = Task { await model.startImport(strings: ImportFixture.strings) }
+        let running = Task { await model.startImport() }
         while model.progress?.phase != .parsing { await Task.yield() }
         #expect(model.isImporting)
         #expect(!model.canImport)
@@ -631,7 +627,7 @@ enum ImportFixture {
         let model = ImportFixture.model(service)
         model.chooseFile(ImportFixture.file())
         model.selectSource(.adapter("kbc"))
-        let running = Task { await model.startImport(strings: ImportFixture.strings) }
+        let running = Task { await model.startImport() }
         while model.progress?.phase != .parsing { await Task.yield() }
         model.cancelImport()
         gate.open()
@@ -644,14 +640,14 @@ enum ImportFixture {
     @Test func aCustomImportIsOneRequestWithTheSetup() async {
         let service = FakeImportService()
         let model = ImportFixture.model(service)
-        await model.appear(strings: ImportFixture.strings)
+        await model.appear()
         model.chooseFile(ImportFixture.file())
         model.selectSource(.custom)
         model.config = ImportFixture.mapped
         // Cancel has nothing to abort on this path.
         model.cancelImport()
         #expect(model.notice == nil)
-        await model.startImport(strings: ImportFixture.strings)
+        await model.startImport()
         #expect(await service.customs == ["generic"])
         #expect(await service.customConfigs == [ImportFixture.mapped])
         #expect(await service.streamed.isEmpty)
@@ -663,11 +659,11 @@ enum ImportFixture {
         model.chooseFile(ImportFixture.file())
         model.selectSource(.custom)
         model.config = ImportFixture.mapped
-        await model.startImport(strings: ImportFixture.strings)
+        await model.startImport()
         #expect(model.navigationRequest == "/import/9/review")
-        await service.scriptCustom(.failure(APIError.client(APIClientError(status: 400, code: .validationError, message: "Bad date format"))))
+        await service.scriptCustom(.failure(DomainError.validation("Bad date format")))
         model.didHandleNavigation()
-        await model.startImport(strings: ImportFixture.strings)
+        await model.startImport()
         #expect(model.notice?.key == "importPage.toast.serverError")
         #expect(model.notice?.detail == "Bad date format")
     }
@@ -675,20 +671,20 @@ enum ImportFixture {
     @Test func historyPagesForwardAndBackReusingFreshPages() async {
         let service = FakeImportService(batches: ImportFixture.batches(25))
         let model = ImportFixture.model(service)
-        await model.appear(strings: ImportFixture.strings)
+        await model.appear()
         #expect(model.historyTotalPages == 3)
-        await model.showNextPage(strings: ImportFixture.strings)
+        await model.showNextPage()
         #expect(model.historyCurrentPage == 2)
         #expect(model.historyBatches.first?.id == "11")
-        await model.showNextPage(strings: ImportFixture.strings)
+        await model.showNextPage()
         #expect(model.historyBatches.count == 5)
         #expect(!model.canShowNextPage)
-        await model.showNextPage(strings: ImportFixture.strings)
+        await model.showNextPage()
         #expect(model.historyCurrentPage == 3)
-        await model.showPreviousPage(strings: ImportFixture.strings)
+        await model.showPreviousPage()
         #expect(model.historyCurrentPage == 2)
         #expect(await service.historyOffsets == [0, 10, 20])
-        await model.refreshHistory(strings: ImportFixture.strings)
+        await model.refreshHistory()
         #expect(await service.historyOffsets == [0, 10, 20, 10])
         // Leaving returns to the first page.
         model.disappear()
@@ -699,13 +695,13 @@ enum ImportFixture {
         let service = FakeImportService()
         await service.failHistory(true)
         let model = ImportFixture.model(service)
-        await model.appear(strings: ImportFixture.strings)
-        #expect(model.historyError == .network("offline"))
+        await model.appear()
+        #expect(model.historyError == .unavailable("offline"))
         #expect(!model.isHistoryLoading)
         #expect(model.notice?.key == "importHistory.loadFailed")
         await service.failHistory(false)
         await service.setBatches([])
-        await model.refreshHistory(strings: ImportFixture.strings)
+        await model.refreshHistory()
         #expect(model.historyError == nil)
         #expect(model.historyBatches.isEmpty)
         #expect(model.historyTotalPages == 0)
@@ -716,7 +712,7 @@ enum ImportFixture {
             ImportFixture.batch(3), ImportFixture.batch(4, status: .awaitingReview), ImportFixture.batch(5, remaining: 0),
         ])
         let model = ImportFixture.model(service)
-        await model.appear(strings: ImportFixture.strings)
+        await model.appear()
         let batches = model.historyBatches
         #expect(batches[0].canRollBack)
         #expect(!batches[0].canResumeReview)
@@ -946,7 +942,7 @@ enum ImportFixture {
         let accounts = AccountsFixture.model(service)
         let shell = makeShell(imports, accounts: accounts)
         defer { withExtendedLifetime(shell) {} }
-        await imports.appear(strings: ImportFixture.strings)
+        await imports.appear()
         await accounts.load()
         await accounts.load()
         #expect(await service.listRequests.count == 1)
@@ -963,12 +959,12 @@ enum ImportFixture {
 
         imports.chooseFile(ImportFixture.file())
         imports.selectSource(.adapter("kbc"))
-        await imports.startImport(strings: ImportFixture.strings)
+        await imports.startImport()
         await accounts.load()
         #expect(await service.listRequests.count == 4)
 
         imports.recipientsCSV.chooseFile(ImportFixture.file("recipients.csv"))
-        await imports.recipientsCSV.startImport(strings: ImportFixture.strings)
+        await imports.recipientsCSV.startImport()
         await accounts.load()
         #expect(await service.listRequests.count == 5)
     }
@@ -991,7 +987,7 @@ enum ImportFixture {
         await shell.settingsSettled()
         #expect(shell.openImportFile(file))
         #expect(shell.link.path == "/import")
-        await imports.appear(strings: ImportFixture.strings)
+        await imports.appear()
         shell.nativeIntentConsumerDidBecomeReady(for: .importExport)
         #expect(imports.file == file)
         // Already on the screen: like React Router's navigate("/import") from ElectronBridge, the
@@ -1017,7 +1013,7 @@ enum ImportFixture {
         await shell.settingsSettled()
         shell.nativeIntentReadinessDidChange()
         #expect(shell.detail == .native(.importExport))
-        await imports.appear(strings: ImportFixture.strings)
+        await imports.appear()
         shell.nativeIntentConsumerDidBecomeReady(for: .importExport)
         #expect(imports.file == file)
         #expect(imports.source == nil)

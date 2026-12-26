@@ -58,7 +58,7 @@ extension AccountsModel {
             created = try await service.createAccount(draft.createBody)
         } catch {
             isSavingForm = false
-            post(.error, "accounts.createFailedTitle", detail: errorText(error))
+            post(.error, "accounts.createFailedTitle", detail: error.localizedDescription)
             return
         }
         post(.success, "accounts.created")
@@ -76,7 +76,7 @@ extension AccountsModel {
         do {
             try await service.updateAccount(id: id, patch: draft.patch)
         } catch {
-            post(.error, "accounts.updateFailedTitle", detail: errorText(error))
+            post(.error, "accounts.updateFailedTitle", detail: error.localizedDescription)
             return
         }
         post(.success, "accounts.updated")
@@ -96,7 +96,7 @@ extension AccountsModel {
             }
             return true
         } catch {
-            post(.error, "accounts.openingBalance.failed", detail: errorText(error))
+            post(.error, "accounts.openingBalance.failed", detail: error.localizedDescription)
             return false
         }
     }
@@ -130,7 +130,7 @@ extension AccountsModel {
             await refreshAfterWrite()
         } catch {
             reconcile?.pendingAction = nil
-            post(.error, "accounts.reconcile.readingFailed", detail: errorText(error))
+            post(.error, "accounts.reconcile.readingFailed", detail: error.localizedDescription)
         }
     }
 
@@ -139,25 +139,27 @@ extension AccountsModel {
     public func resolve(_ mode: ReconcileMode) async {
         guard let draft = reconcile, draft.pendingAction == nil, !draft.readingBlocksResolution else { return }
         reconcile?.pendingAction = .resolve(mode)
+        var reading: StatementReading?
+        if draft.canSaveReading, let balance = draft.parsedReading, let date = draft.readingDate {
+            reading = StatementReading(balance: balance, date: date.ymd)
+        }
         do {
-            if draft.canSaveReading, let balance = draft.parsedReading, let date = draft.readingDate {
+            if let reading, draft.previewIsZero {
                 try await service.setStatementBalance(
-                    id: draft.account.id, currency: draft.selectedCurrency, balance: balance, date: date.ymd)
-                if draft.previewIsZero {
-                    post(.success, "accounts.reconcile.readingSaved")
-                    reconcile = nil
-                    await refreshAfterWrite()
-                    return
-                }
+                    id: draft.account.id, currency: draft.selectedCurrency, balance: reading.balance,
+                    date: reading.date)
+                post(.success, "accounts.reconcile.readingSaved")
+            } else {
+                try await service.reconcile(
+                    id: draft.account.id, mode: mode, currency: draft.selectedCurrency, reading: reading)
+                post(.success, mode == .accept ? "accounts.reconcile.acceptSaved" : "accounts.reconcile.adjustSaved")
             }
-            try await service.reconcile(id: draft.account.id, mode: mode, currency: draft.selectedCurrency)
-            post(.success, mode == .accept ? "accounts.reconcile.acceptSaved" : "accounts.reconcile.adjustSaved")
             reconcile = nil
             await refreshAfterWrite()
         } catch {
             reconcile?.pendingAction = nil
-            post(.error, "accounts.reconcile.failed", detail: errorText(error))
-            // Two writes: the reading may have landed before the failure.
+            post(.error, "accounts.reconcile.failed", detail: error.localizedDescription)
+            // The balance may have moved since the dialog opened.
             await refreshAfterWrite()
         }
     }
@@ -332,7 +334,7 @@ extension AccountsModel {
             await refreshAfterWrite()
         } catch {
             merge?.isMerging = false
-            post(.error, "accounts.mergeFailedTitle", detail: errorText(error))
+            post(.error, "accounts.mergeFailedTitle", detail: error.localizedDescription)
         }
     }
 
@@ -407,7 +409,7 @@ extension AccountsModel {
                     detail: t(.accountsClosePortfolioPartialHint, ["count": String(moved)]))
                 await refreshAfterWrite()
             } else {
-                post(.error, "accounts.close.failed", detail: errorText(error))
+                post(.error, "accounts.close.failed", detail: error.localizedDescription)
             }
         }
     }
@@ -494,7 +496,7 @@ extension AccountsModel {
                 detail: t(.portfolioBrokerTransferDoneHint, ["count": String(receipt.movedCount)]))
             await refreshAfterWrite()
         } catch {
-            post(.error, "portfolio.brokerTransfer.failed", detail: errorText(error))
+            post(.error, "portfolio.brokerTransfer.failed", detail: error.localizedDescription)
         }
     }
 
@@ -510,7 +512,7 @@ extension AccountsModel {
             post(.success, "accounts.updated")
             await refreshAfterWrite()
         } catch {
-            post(.error, "accounts.updateFailedTitle", detail: errorText(error))
+            post(.error, "accounts.updateFailedTitle", detail: error.localizedDescription)
         }
     }
 
@@ -533,7 +535,7 @@ extension AccountsModel {
         )
     }
 
-    /// The alert's Delete: `DELETE /api/accounts/:id`, then the hub. A 409 (still
+    /// The alert's Delete: `DELETE /api/accounts/:id`, then the hub. A conflict (still
     /// referenced) opens Close account instead.
     public func confirmDelete() async {
         guard let account = pendingDelete, !isDeleting else { return }
@@ -546,12 +548,12 @@ extension AccountsModel {
             navigate(to: .accounts)
             await refreshAfterWrite()
         } catch {
-            if case .client(let failure) = APIError.wrapping(error), failure.status == 409 {
+            if case .conflict = error as? DomainError {
                 post(.info, "accounts.delete.stillReferenced", ["name": AccountKinds.label(account)])
                 await openClose(account)
                 return
             }
-            post(.error, "accounts.deleteFailedTitle", detail: errorText(error))
+            post(.error, "accounts.deleteFailedTitle", detail: error.localizedDescription)
         }
     }
 }

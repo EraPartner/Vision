@@ -27,6 +27,9 @@ import Observation
     @ObservationIgnored private var busyCount = 0
     @ObservationIgnored private var pollTask: Task<Void, Never>?
     @ObservationIgnored private var loadTask: Task<Void, Never>?
+    /// The investigation that was on screen when the page was left. Its run goes on without the
+    /// page, so the next visit shows it again.
+    @ObservationIgnored private var leftJob: AiInvestigationID?
 
     public init(service: any AIInvestigationService, pollDelay: Duration = .milliseconds(1200)) {
         self.service = service
@@ -47,8 +50,11 @@ import Observation
     public var language: AIInvestigationLanguage {
         settings.language == .nl ? .nl : .en
     }
+    /// Whether the job runs, or waits for its turn to run. One question at a time: a second run
+    /// would take the first one's place on screen while both use the local model.
+    public var isInvestigating: Bool { job.map { Self.runs($0.state) } ?? false }
     public var runDisabled: Bool {
-        busy || trim(question).isEmpty
+        busy || isInvestigating || trim(question).isEmpty
             || (researchMode == .publicWeb && trim(publicWebQuery).isEmpty)
             || (researchMode == .publicProviders && trim(publicSymbols).isEmpty)
     }
@@ -79,19 +85,32 @@ import Observation
         let documentsScope = documentRevision
         let task = Task { [weak self] in
             guard let self, active, visit == scope, !Task.isCancelled else { return }
+            async let left: Void = showLeftJob(visit: scope)
             let newDocuments = await readDocuments(visit: scope)
-            guard active, visit == scope else { return }
-            if let newDocuments, documentRevision == documentsScope { documents = newDocuments }
+            if active, visit == scope, let newDocuments, documentRevision == documentsScope {
+                documents = newDocuments
+            }
+            await left
         }
         loadTask = task
         await task.value
         if active, visit == scope { loadTask = nil }
+    }
+    private func showLeftJob(visit scope: UUID) async {
+        guard let id = leftJob, job == nil else { return }
+        let revision = jobRevision
+        guard let value = try? await service.investigationGet(id: id), active, visit == scope,
+            jobRevision == revision, !busy
+        else { return }
+        if question.isEmpty { question = value.question }
+        setJob(value)
     }
     private func readDocuments(visit scope: UUID) async -> [AIResearchDocument]? {
         guard active, visit == scope, !Task.isCancelled else { return nil }
         return try? await service.investigationDocuments()
     }
     public func didDisappear() {
+        leftJob = job?.id ?? leftJob
         active = false
         visit = UUID()
         jobRevision = UUID()
@@ -185,13 +204,15 @@ import Observation
             if active, visit == scope { documents.removeAll { $0.id == id } }
         } catch { if active, visit == scope { self.error = error.localizedDescription } }
     }
-    /// Source Cancel ignores the returned job and lets the existing poll observe cancellation.
+    /// The answer is the job at its end; a read of the job on its way is older.
     public func cancel() async {
         guard active, let job, canCancel else { return }
         let scope = visit
-        do { _ = try await service.investigationCancel(id: job.id) } catch {
-            if active, visit == scope { self.error = error.localizedDescription }
-        }
+        do {
+            let ended = try await service.investigationCancel(id: job.id)
+            guard active, visit == scope, self.job?.id == job.id else { return }
+            setJob(ended)
+        } catch { if active, visit == scope { self.error = error.localizedDescription } }
     }
     public func resume(clarification supplied: String? = nil) async {
         guard active, let job else { return }
@@ -228,6 +249,7 @@ import Observation
         do {
             try await service.investigationDelete(id: job.id)
             if active, visit == scope, jobRevision == revision, self.job?.id == job.id { self.job = nil }
+            if leftJob == job.id { leftJob = nil }
         } catch {
             if active, visit == scope, jobRevision == revision, self.job?.id == job.id {
                 self.error = error.localizedDescription
@@ -240,12 +262,13 @@ import Observation
         job = value
         startPolling()
     }
+    private static func runs(_ state: AIInvestigationState) -> Bool {
+        ![.completed, .failed, .cancelled, .partial, .waiting].contains(state)
+    }
     private func startPolling() {
         pollTask?.cancel()
         pollTask = nil
-        guard active, let job,
-            ![.completed, .failed, .cancelled, .partial, .waiting].contains(job.state)
-        else { return }
+        guard active, let job, Self.runs(job.state) else { return }
         let scope = visit
         let revision = jobRevision
         let id = job.id

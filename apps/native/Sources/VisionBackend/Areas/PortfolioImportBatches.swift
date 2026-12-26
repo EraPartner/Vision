@@ -297,6 +297,12 @@ enum PortfolioImportBatchesArea {
     static func delete(
         _ session: BackendSession, _ id: Int, followUps: LedgerFollowUps? = nil
     ) throws -> HandlerResult {
+        HandlerResult(data: .object(["deleted": .int(try deleteBatch(session, id, followUps: followUps).deleted)]))
+    }
+
+    static func deleteBatch(
+        _ session: BackendSession, _ id: Int, followUps: LedgerFollowUps? = nil
+    ) throws -> RollbackOutcome {
         guard let advisory = try getBatch(session, id) else {
             throw BackendHTTPError.notFound("Import batch \(id) not found")
         }
@@ -308,19 +314,15 @@ enum PortfolioImportBatchesArea {
             throw BackendHTTPError.validation("Cannot rollback a batch that is still in progress")
         }
         let outcome = try rollbackOutcome(session, id)
-        // `rollbackBatch`'s tail: the aggregation refresh after removed cash or an IBKR cash
-        // correction undone, and the transfer reconcile after the latter (Astra consolidated C13).
-        if let followUps {
-            if outcome.deletedCash > 0 || outcome.cashScope { followUps.views.schedule() }
-            if outcome.cashScope { followUps.scheduleReconcile() }
-        }
-        return HandlerResult(data: .object(["deleted": .int(outcome.deleted)]))
+        // `rollbackBatch`'s tail: the transfer reconcile after an IBKR cash correction was undone
+        // (Astra consolidated C13).
+        if outcome.cashScope { followUps?.scheduleReconcile() }
+        return outcome
     }
 
     /// What a rollback removed, for the route's follow-up work.
     struct RollbackOutcome: Sendable {
         var deleted: Int
-        var deletedCash: Int
         /// The batch held an active IBKR cash-correction receipt (`cashScope` in TypeScript).
         var cashScope: Bool
     }
@@ -444,7 +446,6 @@ enum PortfolioImportBatchesArea {
                     .map(Int64.init))
             }
             let uniqueCashIds = Array(Set(cashIds)).sorted()
-            var deletedCash = 0
             if !uniqueCashIds.isEmpty {
                 // `lockAccountsForLedgerMutation` and `protectPlannedExecutions`: no closed
                 // account's balance moves and no planned-payment execution is erased by the
@@ -459,7 +460,6 @@ enum PortfolioImportBatchesArea {
                     """,
                     [.text(idsJSON)])
                 deleted += ledger.count
-                deletedCash = ledger.count
             }
             for row in portfolioRows where !bulkDeletedIds.contains(String(row.id)) {
                 if try session.row(
@@ -484,7 +484,7 @@ enum PortfolioImportBatchesArea {
             try session.rows(
                 "UPDATE portfolio_import_batches SET status = 'aborted' WHERE id = ?",
                 [.integer(Int64(id))])
-            return RollbackOutcome(deleted: deleted, deletedCash: deletedCash, cashScope: cashScope)
+            return RollbackOutcome(deleted: deleted, cashScope: cashScope)
         }
     }
 

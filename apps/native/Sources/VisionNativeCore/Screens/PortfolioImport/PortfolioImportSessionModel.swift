@@ -131,7 +131,6 @@ public final class PortfolioImportSessionModel {
     public private(set) var result: PortfolioImportReconciliationResult?
     public private(set) var error: String?
     public private(set) var stopped = false
-    public private(set) var outcomeUncertain = false
     public private(set) var isRestoring = true
     public var shownActions = 50
     public var didMutate: (@MainActor () async -> Void)?
@@ -157,7 +156,7 @@ public final class PortfolioImportSessionModel {
             rowChoices: rowChoices.filter { staged.contains($0.batchId) })
     }
     public var canStage: Bool {
-        !outcomeUncertain && !statements.isEmpty && statements.contains { $0.status != .staged }
+        !statements.isEmpty && statements.contains { $0.status != .staged }
             && statements.allSatisfy { item in
                 item.status == .staged
                     || (item.file != nil && item.detected != nil
@@ -165,9 +164,9 @@ public final class PortfolioImportSessionModel {
                         && item.status != .detecting)
             }
     }
-    public var canPreview: Bool { !outcomeUncertain && allStaged && operation == .idle }
+    public var canPreview: Bool { allStaged && operation == .idle }
     public var canCommit: Bool {
-        guard allStaged, operation == .idle, !outcomeUncertain, reviewKey == scopeKey, let plan else { return false }
+        guard allStaged, operation == .idle, reviewKey == scopeKey, let plan else { return false }
         return plan.ready && plan.blockers.isEmpty
             && plan.actions.allSatisfy { Self.committableActions.contains($0.action) }
     }
@@ -446,7 +445,7 @@ public final class PortfolioImportSessionModel {
             statements[index].error = nil
             do {
                 guard var config = PortfolioImportConfig.preset(detected.presetKey?.rawValue ?? detected.source.rawValue) else {
-                    throw PortfolioImportFailure.unverified("Statement has no import preset")
+                    throw DomainError.defect("Statement has no import preset")
                 }
                 config.accountId = item.accountId
                 config.includedSymbols = item.includedSymbols
@@ -457,7 +456,7 @@ public final class PortfolioImportSessionModel {
                     file: file, config: config, adapterName: config.format?.rawValue ?? "portfolio_generic"
                 ) { [weak self] progress in await self?.receiveProgress(progress, id: item.id) }
                 guard staged.requiresReview, staged.imported == 0, staged.batchId.rawValue > 0 else {
-                    throw PortfolioImportFailure.unverified("portfolioImport.session.stageUnverified")
+                    throw DomainError.defect("Staging returned no batch to review")
                 }
                 statements[index].batchId = staged.batchId
                 statements[index].status = .staged
@@ -472,10 +471,6 @@ public final class PortfolioImportSessionModel {
                 statements[index].error = error.localizedDescription
                 self.error = "portfolioImport.session.stageFailed"
                 stopRequested = true
-                if statements[index].batchId == nil {
-                    outcomeUncertain = true
-                    _ = try? await service.importBatches(limit: 50, offset: 0)
-                }
             }
         }
         await didMutate?()
@@ -523,7 +518,7 @@ public final class PortfolioImportSessionModel {
             plan = value
             reviewKey = key
             shownActions = 50
-        } catch { if generation == revision { self.error = Self.message(error) } }
+        } catch { if generation == revision { self.error = error.localizedDescription } }
     }
     /// Answers a row that resembles a transaction the account already holds, then reviews again.
     public func choose(
@@ -565,33 +560,9 @@ public final class PortfolioImportSessionModel {
         } catch {
             self.plan = nil
             reviewKey = nil
-            self.error = Self.message(error)
-            // A definite rejection (conflict, blocked plan, bad request) retains no change, so the
-            // owner can review again. Anything else may have reached the server.
-            if !Self.isDefiniteRejection(error) {
-                outcomeUncertain = true
-                await reconcileUnknownWrite(batchIds: submitted.batchIds)
-            }
+            self.error = error.localizedDescription
             await didMutate?()
         }
-    }
-    /// A plan or receipt that fails verification reads as unverified, like the web client.
-    private static func message(_ error: any Error) -> String {
-        if case .contract? = error as? APIError { return "portfolioImport.session.responseUnverified" }
-        return error.localizedDescription
-    }
-    private static func isDefiniteRejection(_ error: any Error) -> Bool {
-        guard case .client(let failure) = APIError.wrapping(error) else { return false }
-        return (400..<500).contains(failure.status)
-    }
-    private func reconcileUnknownWrite(batchIds: [PortfolioImportBatchNumericID]) async {
-        _ = try? await service.importBatches(limit: 200, offset: 0)
-        for batchId in batchIds { _ = try? await service.importPreview(batchId: batchId) }
-    }
-    public func acknowledgeUncertainOutcome() {
-        guard operation == .idle else { return }
-        outcomeUncertain = false
-        invalidate()
     }
     public func beginRollback() -> Bool {
         guard !isRestoring, operation == .idle else { return false }

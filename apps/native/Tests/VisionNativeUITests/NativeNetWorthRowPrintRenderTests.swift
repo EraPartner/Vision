@@ -270,7 +270,7 @@
         }
         func netWorthByAccount(currency: CurrencyCode) async throws -> OpenAPI.NetWorthByAccountResponse {
             calls.append("accounts")
-            if unavailableAccounts { throw APIError.backendUnavailable }
+            if unavailableAccounts { throw DomainError.notReady }
             var total: Decimal = 0
             var rows: [OpenAPI.NetWorthByAccountRow] = (1...12).map { id in
                 let token = String(format: "%03d", id)
@@ -290,12 +290,12 @@
         }
         func netWorthPrices() async throws -> [NetWorthInvestmentPrice] {
             calls.append("prices")
-            if unavailablePrices { throw APIError.backendUnavailable }
+            if unavailablePrices { throw DomainError.notReady }
             return []
         }
         func refreshNetWorthPrices() async throws -> PortfolioPriceRefresh {
             calls.append("forbidden-price-refresh")
-            throw APIError.invalidRequest("Printing cannot refresh prices")
+            throw DomainError.internal("Printing cannot refresh prices")
         }
     }
 #endif

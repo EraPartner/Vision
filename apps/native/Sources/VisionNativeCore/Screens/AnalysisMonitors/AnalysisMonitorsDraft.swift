@@ -44,7 +44,7 @@ public struct AnalysisMonitorDraft: Equatable, Sendable {
     }
     public func createPayload() throws -> TaxValue {
         guard let interval, let cooldown, invalidSchedule == nil else {
-            throw APIError.invalidRequest("Invalid monitor schedule")
+            throw DomainError.defect("Invalid monitor schedule")
         }
         var value: [String: TaxValue] = [
             "kind": .string(kind.rawValue), "title": .string(title.trimmingCharacters(in: .whitespacesAndNewlines)),
@@ -62,7 +62,7 @@ public struct AnalysisMonitorDraft: Equatable, Sendable {
     }
     public func editPayload() throws -> TaxValue {
         guard let interval, let cooldown, invalidSchedule == nil else {
-            throw APIError.invalidRequest("Invalid monitor schedule")
+            throw DomainError.defect("Invalid monitor schedule")
         }
         var value: [String: TaxValue] = [
             "title": .string(title), "enabled": .bool(enabled),

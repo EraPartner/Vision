@@ -23,7 +23,7 @@ import Testing
     }
 
     @Test func existsTrueWithoutAValueIsRejected() {
-        #expect(throws: APIError.self) {
+        #expect(throws: DomainError.self) {
             _ = try OpenAPI.SettingBaseline(json: .object(["exists": .bool(true)]))
         }
         #expect(throws: DecodingError.self) {
@@ -33,10 +33,10 @@ import Testing
     }
 
     @Test func aBaselineWithoutABooleanExistsIsRejected() {
-        #expect(throws: APIError.self) {
+        #expect(throws: DomainError.self) {
             _ = try OpenAPI.SettingBaseline(json: .object(["exists": .string("yes")]))
         }
-        #expect(throws: APIError.self) {
+        #expect(throws: DomainError.self) {
             _ = try OpenAPI.SettingBaseline(json: .null)
         }
     }

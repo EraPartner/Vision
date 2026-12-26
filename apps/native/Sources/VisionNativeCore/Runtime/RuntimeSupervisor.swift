@@ -38,9 +38,8 @@ public struct SupervisorConfiguration: Sendable {
     public var exportEnvironment: (@Sendable ([String: String?]) -> Void)?
     /// The in-process backend's background work (ADR-272): the ported warmup (P27), the
     /// analysis monitor scheduler and the resume of recoverable AI investigations, the work
-    /// the Bun entry point started after it listened. It starts that work and returns once the
-    /// first navigation may begin — the materialized views settled, the gate Electron's
-    /// `pingReady` holds on `/health/detailed`. The supervisor awaits it once per process.
+    /// the Bun entry point started after it listened. It starts that work and returns without
+    /// waiting for it. The supervisor calls it once per process.
     public var inProcessWarmup: (@Sendable () async -> Void)?
 
     public init(
@@ -296,8 +295,7 @@ public actor RuntimeSupervisor: BackupSettingsStore {
         }
 
         try enterLaunchPhase(.waitingForReadiness)
-        // The in-process backend's background work, once per process; it returns once the
-        // materialized views settled (`pingReady`'s gate).
+        // The in-process backend's background work, once per process.
         if !backgroundWorkStarted, let warmup = configuration.inProcessWarmup {
             backgroundWorkStarted = true
             await warmup()

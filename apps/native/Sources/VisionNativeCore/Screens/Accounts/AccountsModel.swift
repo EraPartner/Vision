@@ -21,7 +21,7 @@ public enum AccountSubtotal: Equatable, Sendable {
 /// What `/accounts/:id` shows.
 public enum AccountDetailState: Equatable, Sendable {
     case loading
-    case failed(APIError)
+    case failed(DomainError)
     /// `accounts.detail.notFoundTitle`.
     case notFound
     case loaded(OpenAPI.Account)
@@ -74,25 +74,25 @@ public final class AccountsModel {
 
     /// `useAccounts({ active: "all" })`; `nil` until the first answer.
     public private(set) var accounts: [OpenAPI.Account]?
-    public private(set) var accountsError: APIError?
+    public private(set) var accountsError: DomainError?
     /// `byAccount` and `accountTotals` of the portfolio summary; `nil` until the first answer.
     public private(set) var portfolioRows: AccountPortfolioSummary?
-    public private(set) var portfolioError: APIError?
+    public private(set) var portfolioError: DomainError?
     /// `useAccountTotals(displayCurrency)`: the hub's converted balances, group subtotals and
     /// Net cash, computed on the server (ADR-216); `nil` until the first answer.
     public private(set) var totals: OpenAPI.AccountTotals?
-    public private(set) var totalsError: APIError?
+    public private(set) var totalsError: DomainError?
     /// The Archived disclosure, collapsed by default.
     public var archivedOpen = false
 
     /// The detail's ledger (newest first); `nil` until the first page.
     public private(set) var ledger: [AccountLedgerRow]?
     public private(set) var ledgerTotal = 0
-    public private(set) var ledgerError: APIError?
+    public private(set) var ledgerError: DomainError?
     public private(set) var isFetchingMoreLedger = false
     /// The detail's upcoming planned rows; `nil` until loaded.
     public private(set) var planned: AccountPlannedPage?
-    public private(set) var plannedError: APIError?
+    public private(set) var plannedError: DomainError?
 
     /// The Add / Edit account sheet.
     public var form: AccountFormDraft?
@@ -119,15 +119,11 @@ public final class AccountsModel {
     @ObservationIgnored let makeKey: @Sendable () -> String
     @ObservationIgnored var notices = NoticeCounter()
     @ObservationIgnored private(set) var visible: AccountsScreen?
-    @ObservationIgnored private var fetchedAt: Date?
-    @ObservationIgnored private var inFlight: Task<Void, Never>?
-    @ObservationIgnored private var cacheGeneration = 0
-    @ObservationIgnored private var portfolioFetchedAt: Date?
-    @ObservationIgnored private var totalsFetchedAt: Date?
+    @ObservationIgnored private let accountsRead: ScreenRead<OnlyAnswer>
+    @ObservationIgnored private let portfolioRead: ScreenRead<CurrencyCode>
+    @ObservationIgnored private let totalsRead: ScreenRead<CurrencyCode>
     @ObservationIgnored private var totalsCurrency: CurrencyCode?
-    @ObservationIgnored private var totalsInFlight: (currency: CurrencyCode, task: Task<Void, Never>)?
     @ObservationIgnored private var portfolioCurrency: CurrencyCode?
-    @ObservationIgnored private var portfolioInFlight: (currency: CurrencyCode, task: Task<Void, Never>)?
     @ObservationIgnored private(set) var detailId: AccountID?
     @ObservationIgnored private var ledgerVersion = 0
     @ObservationIgnored private var ledgerInFlight: (id: AccountID, task: Task<Void, Never>)?
@@ -142,6 +138,9 @@ public final class AccountsModel {
         self.calendar = calendar
         self.now = now
         self.makeKey = makeKey
+        accountsRead = ScreenRead(lifetime: Self.staleAfter, now: now)
+        portfolioRead = ScreenRead(lifetime: Self.portfolioStaleAfter, now: now)
+        totalsRead = ScreenRead(lifetime: Self.staleAfter, now: now)
     }
 
     func attach(_ shell: NativeShellModel) {
@@ -232,42 +231,28 @@ public final class AccountsModel {
 
     /// The list goes stale (another screen changed an account).
     public func invalidate() {
-        cacheGeneration += 1
-        fetchedAt = nil
-        portfolioFetchedAt = nil
-        totalsFetchedAt = nil
+        accountsRead.expire()
+        portfolioRead.expire()
+        totalsRead.expire()
     }
 
     /// `useAccounts({ active: "all" })`: one request at a time; a fresh answer is reused
     /// unless `force`.
     public func load(force: Bool = false) async {
-        if let inFlight {
-            await inFlight.value
-            if !force { return }
+        await accountsRead.load(force: force) { [weak self] in await self?.readAccounts() ?? false }
+    }
+
+    private func readAccounts() async -> Bool {
+        do {
+            accounts = try await service.accounts(active: "all")
+            accountsError = nil
+            return true
+        } catch is CancellationError {
+            return false
+        } catch {
+            accountsError = DomainError.wrapping(error)
+            return false
         }
-        if !force, accounts != nil, accountsError == nil, let fetchedAt,
-            now().timeIntervalSince(fetchedAt) < Self.staleAfter
-        {
-            return
-        }
-        let service = service
-        let generation = cacheGeneration
-        let task = Task { [weak self] in
-            do {
-                let items = try await service.accounts(active: "all")
-                self?.accounts = items
-                self?.accountsError = nil
-                self?.fetchedAt = self?.cacheGeneration == generation ? self?.now() : nil
-            } catch is CancellationError {
-                return
-            } catch {
-                self?.accountsError = APIError.wrapping(error)
-                self?.fetchedAt = nil
-            }
-        }
-        inFlight = task
-        await task.value
-        if inFlight == task { inFlight = nil }
     }
 
     /// The error state's Retry: `refetch()`.
@@ -284,40 +269,27 @@ public final class AccountsModel {
     /// `usePortfolioSummaryQuery(displayCurrency)`.
     public func loadPortfolio(force: Bool = false) async {
         let currency = displayCurrency
-        if let portfolioInFlight, portfolioInFlight.currency == currency {
-            await portfolioInFlight.task.value
-            if !force { return }
-        }
-        if !force, portfolioCurrency == currency, portfolioRows != nil, portfolioError == nil,
-            let portfolioFetchedAt, now().timeIntervalSince(portfolioFetchedAt) < Self.portfolioStaleAfter
-        {
-            return
-        }
         if portfolioCurrency != currency {
             portfolioRows = nil
             portfolioError = nil
         }
         portfolioCurrency = currency
-        let service = service
-        let generation = cacheGeneration
-        let task = Task { [weak self] in
-            do {
-                let rows = try await service.portfolioAccountRows(currency: currency)
-                guard self?.portfolioCurrency == currency else { return }
-                self?.portfolioRows = rows
-                self?.portfolioError = nil
-                self?.portfolioFetchedAt = self?.cacheGeneration == generation ? self?.now() : nil
-            } catch is CancellationError {
-                return
-            } catch {
-                guard self?.portfolioCurrency == currency else { return }
-                self?.portfolioError = APIError.wrapping(error)
-                self?.portfolioFetchedAt = nil
-            }
+        await portfolioRead.load(currency, force: force) { [weak self] in await self?.readPortfolio(currency) ?? false }
+    }
+
+    private func readPortfolio(_ currency: CurrencyCode) async -> Bool {
+        do {
+            let rows = try await service.portfolioAccountRows(currency: currency)
+            guard portfolioCurrency == currency else { return false }
+            portfolioRows = rows
+            portfolioError = nil
+            return true
+        } catch is CancellationError {
+            return false
+        } catch {
+            if portfolioCurrency == currency { portfolioError = DomainError.wrapping(error) }
+            return false
         }
-        portfolioInFlight = (currency, task)
-        await task.value
-        if portfolioInFlight?.task == task { portfolioInFlight = nil }
     }
 
     /// The holdings card's Retry.
@@ -334,40 +306,27 @@ public final class AccountsModel {
     /// `useAccountTotals(displayCurrency)`: keyed by the currency, 2 minute stale time.
     public func loadTotals(force: Bool = false) async {
         let currency = displayCurrency
-        if let totalsInFlight, totalsInFlight.currency == currency {
-            await totalsInFlight.task.value
-            if !force { return }
-        }
-        if !force, totalsCurrency == currency, totals != nil, totalsError == nil, let totalsFetchedAt,
-            now().timeIntervalSince(totalsFetchedAt) < Self.staleAfter
-        {
-            return
-        }
         if totalsCurrency != currency {
             totals = nil
             totalsError = nil
         }
         totalsCurrency = currency
-        let service = service
-        let generation = cacheGeneration
-        let task = Task { [weak self] in
-            do {
-                let answer = try await service.accountTotals(currency: currency)
-                guard self?.totalsCurrency == currency else { return }
-                self?.totals = answer
-                self?.totalsError = nil
-                self?.totalsFetchedAt = self?.cacheGeneration == generation ? self?.now() : nil
-            } catch is CancellationError {
-                return
-            } catch {
-                guard self?.totalsCurrency == currency else { return }
-                self?.totalsError = APIError.wrapping(error)
-                self?.totalsFetchedAt = nil
-            }
+        await totalsRead.load(currency, force: force) { [weak self] in await self?.readTotals(currency) ?? false }
+    }
+
+    private func readTotals(_ currency: CurrencyCode) async -> Bool {
+        do {
+            let answer = try await service.accountTotals(currency: currency)
+            guard totalsCurrency == currency else { return false }
+            totals = answer
+            totalsError = nil
+            return true
+        } catch is CancellationError {
+            return false
+        } catch {
+            if totalsCurrency == currency { totalsError = DomainError.wrapping(error) }
+            return false
         }
-        totalsInFlight = (currency, task)
-        await task.value
-        if totalsInFlight?.task == task { totalsInFlight = nil }
     }
 
     /// `getBrokerAccountMetrics(portfolioSummary, id)`.
@@ -613,7 +572,7 @@ public final class AccountsModel {
                 return
             } catch {
                 guard let self, self.ledgerVersion == version else { return }
-                if self.ledger == nil { self.ledgerError = APIError.wrapping(error) }
+                if self.ledger == nil { self.ledgerError = DomainError.wrapping(error) }
             }
         }
         ledgerInFlight = (id, task)
@@ -683,7 +642,7 @@ public final class AccountsModel {
                 return
             } catch {
                 guard let self, self.detailId == id else { return }
-                self.plannedError = APIError.wrapping(error)
+                self.plannedError = DomainError.wrapping(error)
             }
         }
         plannedInFlight = (id, task)
@@ -717,14 +676,30 @@ public final class AccountsModel {
             ["shown": String(planned.rows.count), "total": String(planned.total)])
     }
 
+    // MARK: After a change elsewhere
+
+    /// The shown screen is read again: the hub with its holdings and totals, or the account with its
+    /// planned rows and as much of its ledger as was loaded.
+    func refreshShownAccounts() async {
+        invalidate()
+        await load(force: true)
+        switch visible {
+        case .hub:
+            await loadPortfolio(force: true)
+            await loadTotals(force: true)
+        case .detail(let id):
+            await loadDetail(id, force: true)
+        case nil:
+            break
+        }
+    }
+
     // MARK: After a write
 
-    /// `invalidateAccountDerived` / `invalidateAccountRepoint`: the list, the summary, the
-    /// shown account's ledger and planned rows, and the other native screens' caches.
+    /// `invalidateAccountDerived` / `invalidateAccountRepoint`: the list, the summary, and the
+    /// shown account's ledger and planned rows.
     func refreshAfterWrite() async {
         invalidate()
-        shell?.transactions.invalidate()
-        shell?.planned.invalidate()
         await load(force: true)
         if visible == .hub || portfolioRows != nil {
             await loadPortfolio(force: true)
@@ -754,10 +729,6 @@ public final class AccountsModel {
         notice = notices.make(kind, key, variables, detail: detail)
     }
 
-    func errorText(_ error: any Error) -> String {
-        if let flow = error as? AccountFlowError { return flow.message }
-        return APIErrorMessage.text(APIError.wrapping(error), strings: strings)
-    }
 
     func t(_ key: String, _ variables: [String: String] = [:]) -> String {
         strings.t(key, variables)
@@ -769,8 +740,10 @@ public final class AccountsModel {
 }
 
 /// A dialog's own refusal (`throw new Error(t(...))`): its text is the notice's description.
-struct AccountFlowError: Error {
+struct AccountFlowError: LocalizedError {
     let message: String
+
+    var errorDescription: String? { message }
 }
 
 /// The Add / Edit account field a failed submit focuses.

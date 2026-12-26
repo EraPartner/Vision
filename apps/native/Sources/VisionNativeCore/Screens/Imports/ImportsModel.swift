@@ -72,7 +72,7 @@ public final class ImportsModel {
     public private(set) var historyOffset = 0
     /// The screen on screen; the previous one stays while the next loads (`keepPreviousData`).
     public private(set) var historyPage: ImportBatchPage?
-    public private(set) var historyError: APIError?
+    public private(set) var historyError: DomainError?
     public private(set) var isHistoryFetching = false
     /// The batches whose Roll back is running.
     public private(set) var rollingBack: Set<ImportBatchID> = []
@@ -118,6 +118,7 @@ public final class ImportsModel {
     @ObservationIgnored private var parsersFetchedAt: Date?
     @ObservationIgnored private var historyCache: [Int: (page: ImportBatchPage, fetchedAt: Date)] = [:]
     @ObservationIgnored private var historyInFlight: [Int: Task<Void, Never>] = [:]
+    @ObservationIgnored private var historyRevision = 0
     @ObservationIgnored private var previewCache: (key: PreviewKey, value: CSVPreview?)?
     @ObservationIgnored private var separatorCache: (file: UUID, separator: String)?
 
@@ -146,13 +147,13 @@ public final class ImportsModel {
     /// The screen appeared: a handed-off file pre-fills the dropzone (after a running import
     /// ends), and the adapters, saved parsers and Import history load unless a fresh answer is
     /// cached.
-    public func appear(strings: any Localizing) async {
+    public func appear() async {
         isVisible = true
         if !isImporting { consumeHandoff() }
         await withTaskGroup(of: Void.self) { group in
-            group.addTask { await self.loadAdapters(strings: strings) }
+            group.addTask { await self.loadAdapters() }
             group.addTask { await self.loadParsers() }
-            group.addTask { await self.loadHistory(strings: strings) }
+            group.addTask { await self.loadHistory() }
         }
     }
 
@@ -427,7 +428,7 @@ public final class ImportsModel {
 
     /// Save parser (new setup) or Save changes (saved parser): creates or updates it. A new
     /// parser becomes the selected source.
-    public func saveParser(strings: any Localizing) async {
+    public func saveParser() async {
         let name = parserName.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !name.isEmpty else {
             post(.error, "importPage.customParser.nameRequired")
@@ -458,7 +459,7 @@ public final class ImportsModel {
             baseline = CSVParserDraft(name: name, config: saved)
             await loadParsers(force: true)
         } catch {
-            post(.error, "importPage.customParser.saveFailed", detail: ImportErrorText.text(error, strings: strings))
+            post(.error, "importPage.customParser.saveFailed", detail: error.localizedDescription)
         }
     }
 
@@ -484,7 +485,7 @@ public final class ImportsModel {
     }
 
     /// The alert's Delete: the parser goes, and the source and setup reset.
-    public func confirmParserDelete(strings: any Localizing) async {
+    public func confirmParserDelete() async {
         guard let parser = pendingParserDelete else { return }
         pendingParserDelete = nil
         isDeletingParser = true
@@ -500,7 +501,7 @@ public final class ImportsModel {
             baseline = CSVParserDraft()
             await loadParsers(force: true)
         } catch {
-            post(.error, "importPage.customParser.deleteFailed", detail: ImportErrorText.text(error, strings: strings))
+            post(.error, "importPage.customParser.deleteFailed", detail: error.localizedDescription)
         }
     }
 
@@ -579,7 +580,7 @@ public final class ImportsModel {
     /// Import transactions: a built-in bank streams with live progress; a custom or saved
     /// setup posts one request. A parked batch opens its review; a committed one notices,
     /// refreshes Import history and resets the card.
-    public func startImport(strings: any Localizing) async {
+    public func startImport() async {
         guard let file else {
             post(.error, "importPage.toast.noFileSel")
             return
@@ -633,7 +634,7 @@ public final class ImportsModel {
                 resetCard(keepingProgress: true)
                 importDidEnd()
                 await didMutateData?()
-                await refreshHistory(strings: strings)
+                await refreshHistory()
             }
         } catch is CancellationError where isCancelling {
             // The import stopped before it booked anything and discarded its batch.
@@ -643,12 +644,12 @@ public final class ImportsModel {
             progress = nil
             post(.info, "importPage.toast.importCancelled")
             importDidEnd()
-            await refreshHistory(strings: strings)
+            await refreshHistory()
         } catch {
             streamTask = nil
             isImporting = false
             isCancelling = false
-            post(.error, "importPage.toast.serverError", detail: ImportErrorText.text(error, strings: strings))
+            post(.error, "importPage.toast.serverError", detail: error.localizedDescription)
             if progress != nil { progress?.phase = .error }
             importDidEnd()
         }
@@ -683,7 +684,7 @@ public final class ImportsModel {
 
     /// The bank adapters: loaded once and never stale; a failure posts a notice and the next
     /// appearance asks again.
-    public func loadAdapters(strings: any Localizing) async {
+    public func loadAdapters() async {
         if adapters != nil { return }
         if let adaptersInFlight {
             await adaptersInFlight.value
@@ -748,53 +749,58 @@ public final class ImportsModel {
     }
 
     /// The shown page, unless a fresh copy is cached.
-    public func loadHistory(strings: any Localizing) async {
+    public func loadHistory() async {
         let offset = historyOffset
         if let cached = historyCache[offset], now().timeIntervalSince(cached.fetchedAt) < Self.historyStaleAfter {
             historyPage = cached.page
             return
         }
-        await fetchHistory(offset, strings: strings)
+        await fetchHistory(offset)
     }
 
     /// Refresh, an import or a roll back (`invalidateQueries(batchesAll)`): every cached page
     /// goes stale and the shown one loads again.
-    public func refreshHistory(strings: any Localizing) async {
-        historyCache = [:]
-        await fetchHistory(historyOffset, strings: strings)
+    public func refreshHistory() async {
+        invalidateHistory()
+        await fetchHistory(historyOffset)
     }
 
     /// The review page committed or discarded a batch: the next visit loads Import history
     /// again.
     func invalidateHistory() {
         historyCache = [:]
+        // A page on its way may be older than the change, so it is dropped.
+        historyRevision += 1
+        historyInFlight = [:]
     }
 
     /// Previous: back ten batches.
-    public func showPreviousPage(strings: any Localizing) async {
+    public func showPreviousPage() async {
         guard canShowPreviousPage else { return }
         historyOffset = max(0, historyOffset - Self.historyPageSize)
-        await loadHistory(strings: strings)
+        await loadHistory()
     }
 
     /// Next: forward ten batches.
-    public func showNextPage(strings: any Localizing) async {
+    public func showNextPage() async {
         guard canShowNextPage else { return }
         historyOffset += Self.historyPageSize
-        await loadHistory(strings: strings)
+        await loadHistory()
     }
 
     /// One request per page at a time. A failure notices `importHistory.loadFailed`; the last
     /// page stays on screen. `isHistoryFetching` holds while any page loads.
-    private func fetchHistory(_ offset: Int, strings: any Localizing) async {
+    private func fetchHistory(_ offset: Int) async {
         if let running = historyInFlight[offset] {
             await running.value
             return
         }
         let service = service
+        let revision = historyRevision
         let task = Task {
             do {
                 let page = try await service.importBatches(limit: Self.historyPageSize, offset: offset)
+                guard revision == self.historyRevision else { return }
                 self.historyCache[offset] = (page, self.now())
                 if offset == self.historyOffset {
                     self.historyPage = page
@@ -802,9 +808,9 @@ public final class ImportsModel {
                 }
             } catch is CancellationError {
             } catch {
-                if offset == self.historyOffset {
-                    self.historyError = APIError.wrapping(error)
-                    self.post(.error, "importHistory.loadFailed", detail: ImportErrorText.text(error, strings: strings))
+                if revision == self.historyRevision, offset == self.historyOffset {
+                    self.historyError = DomainError.wrapping(error)
+                    self.post(.error, "importHistory.loadFailed", detail: error.localizedDescription)
                 }
             }
         }
@@ -831,7 +837,7 @@ public final class ImportsModel {
         guard let batch = pendingRollback else { return }
         pendingRollback = nil
         guard batch.numericId != nil else {
-            post(.error, "importHistory.rollbackFailed", detail: strings.t(.apiErrorUnknown))
+            post(.error, "importHistory.rollbackFailed", detail: strings.t(.electronErrorUnknown))
             return
         }
         rollingBack.insert(batch.id)
@@ -840,9 +846,9 @@ public final class ImportsModel {
             let deleted = try await service.rollbackImportBatch(id: batch.id)
             post(.success, "importHistory.rollbackSuccess", ["n": String(deleted)])
             await didMutateData?()
-            await refreshHistory(strings: strings)
+            await refreshHistory()
         } catch {
-            post(.error, "importHistory.rollbackFailed", detail: ImportErrorText.text(error, strings: strings))
+            post(.error, "importHistory.rollbackFailed", detail: error.localizedDescription)
         }
     }
 
@@ -879,17 +885,5 @@ public final class ImportsModel {
         action: ImportNoticeCenter.Action? = nil
     ) {
         importNotices.post(kind, key, variables, detail: detail, action: action)
-    }
-}
-
-/// The description line of an import notice (`apiErrorToMessage`): a stream `error` event's
-/// detail passes through when it is written for people.
-public enum ImportErrorText {
-    public static func text(_ error: any Error, strings: any Localizing) -> String {
-        if let failure = error as? ImportStreamFailure {
-            return APIErrorMessage.isAuthored(failure.detail)
-                ? failure.detail.trimmingCharacters(in: .whitespacesAndNewlines) : strings.t(.apiErrorUnknown)
-        }
-        return APIErrorMessage.text(APIError.wrapping(error), strings: strings)
     }
 }

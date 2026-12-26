@@ -1,5 +1,6 @@
 import Foundation
 import Synchronization
+import VisionNativeCore
 
 /// `reconcileTransfers` of `services/transferReconciliationService.ts` (ADR-083) with the
 /// repository statements it runs (`transactionRepository.ts`, `transferCandidatesSql.ts`):
@@ -174,95 +175,68 @@ enum TransferReconciliation {
     }
 }
 
-/// The follow-up work the TypeScript services schedule after ledger writes:
-/// `scheduleReconcile` (`transferReconciliationService.ts`), `scheduleAggregationRefresh` and
-/// `clearForecastMcCaches` (`aggregationRefresh.ts`), and the import pipeline's sequence after
-/// a commit (`importPipeline/index.ts`). The materialized-view refresh is the shared
-/// `MaterializedViewRefresher`. A failure is swallowed, as Bun logs it and moves on.
+/// The follow-up work a ledger write leaves behind: pairing the two halves of a transfer
+/// (`scheduleReconcile` of `transferReconciliationService.ts`). A failure is swallowed, as Bun
+/// logs it and moves on.
+///
+/// The totals need no follow-up: they are read from the ledger, and a stored forecast is dropped
+/// with the write that outdates it (ADR-297).
 final class LedgerFollowUps: Sendable {
     struct Timing: Sendable {
         /// `RECONCILE_DEBOUNCE_MS` and `RECONCILE_MAX_WAIT_MS`.
         var reconcileDebounce: Duration
         var reconcileMaxWait: Duration
-        /// `MC_CLEAR_DEBOUNCE_MS`.
-        var cacheClearDebounce: Duration
 
-        static let standard = Timing(
-            reconcileDebounce: .milliseconds(5000), reconcileMaxWait: .milliseconds(10000),
-            cacheClearDebounce: .milliseconds(1000))
+        static let standard = Timing(reconcileDebounce: .milliseconds(5000), reconcileMaxWait: .milliseconds(10000))
     }
 
-    private struct State {
-        var cacheTimer: Task<Void, Never>?
-    }
-
-    let database: BackendDatabase
-    let views: MaterializedViewRefresher
-    private let timing: Timing
-    private let state = Mutex(State())
+    private let database: BackendDatabase
     private let reconcileDebounce: TrailingDebounce
+    /// What `completeRates` reads the ECB feeds with; nil where imports fetch no rates.
+    private let rates: FxBackfill.Deps?
 
-    init(database: BackendDatabase, views: MaterializedViewRefresher, timing: Timing = .standard) {
+    init(database: BackendDatabase, rates: FxBackfill.Deps? = nil, timing: Timing = .standard) {
         self.database = database
-        self.views = views
-        self.timing = timing
-        self.reconcileDebounce = TrailingDebounce(quiet: timing.reconcileDebounce, maxWait: timing.reconcileMaxWait)
+        self.rates = rates
+        reconcileDebounce = TrailingDebounce(quiet: timing.reconcileDebounce, maxWait: timing.reconcileMaxWait)
     }
 
-    /// `scheduleReconcile`: a trailing debounce (flushed by the burst's deadline) that runs
-    /// the reconcile, then the aggregation refresh whether or not the reconcile failed.
+    /// `scheduleReconcile`: a trailing debounce, flushed by the burst's deadline.
     func scheduleReconcile() {
-        reconcileDebounce.schedule { [weak self] in
-            guard let self else { return }
-            _ = try? await self.database.run { session in try TransferReconciliation.reconcile(session) }
-            self.scheduleAggregationRefresh()
-        }
-    }
-
-    /// `scheduleAggregationRefresh`: the debounced view refresh and, after one second of
-    /// quiet, the forecast cache clear.
-    func scheduleAggregationRefresh() {
-        views.schedule()
-        state.withLock { state in
-            state.cacheTimer?.cancel()
-            state.cacheTimer = Task { [weak self] in
-                try? await Task.sleep(for: self?.timing.cacheClearDebounce ?? .zero)
-                guard let self else { return }
-                let fire = self.state.withLock { (state: inout State) -> Bool in
-                    if Task.isCancelled { return false }
-                    state.cacheTimer = nil
-                    return true
-                }
-                if fire { try? await self.database.run { session in try Self.clearForecastCaches(session) } }
+        reconcileDebounce.schedule { [database] in
+            // Pairs show up in lists that were read before this.
+            await DataChanges.$behindTheScreen.withValue(true) {
+                _ = try? await database.run { session in try TransferReconciliation.reconcile(session) }
             }
         }
     }
 
-    /// `clearForecastMcCaches`: both Monte Carlo cache tables emptied. Each clear is
-    /// best-effort on its own, as `Promise.all` over two caught deletes.
-    static func clearForecastCaches(_ session: BackendSession) throws {
-        _ = try? session.rows("DELETE FROM cashflow_forecast_mc")
-        _ = try? session.rows("DELETE FROM cashflow_forecast_mc_rolling")
+    /// After an import: a currency or an earlier day that is new to the ledger gets its ECB rates
+    /// at once instead of at the next start (A02-1).
+    func completeRates() {
+        guard let rates else { return }
+        _ = Task<Void, Never> {
+            // The amounts of the imported rows are on the screen already, without these rates.
+            await DataChanges.$behindTheScreen.withValue(true) {
+                let feeds = FxHistoricalCache()
+                _ = try? await FxBackfill.completeLedgerRates(state: feeds, deps: rates, onlyNew: true)
+                feeds.clearFetchCaches()
+            }
+        }
     }
 
     /// `commitImport`'s tail, run in the request after the batch is stamped complete: the
-    /// reconcile over the whole corpus (non-fatal), the forecast cache clear when rows were
-    /// imported, the ECB rates of a new currency or earlier day, then one coalesced view refresh.
-    static func afterImportCommit(_ session: BackendSession, imported: Int, views: MaterializedViewRefresher) {
+    /// reconcile over the whole corpus, whose failure is not the import's, then the ECB rates of a
+    /// new currency or earlier day.
+    static func afterImportCommit(_ session: BackendSession, imported: Int, followUps: LedgerFollowUps?) {
         _ = try? TransferReconciliation.reconcile(session)
-        if imported > 0 {
-            try? clearForecastCaches(session)
-            views.completeRates()
-        }
-        views.schedule()
+        if imported > 0 { followUps?.completeRates() }
     }
 
-    /// The rollback route's tail when anything was removed: the reconcile, which releases the
-    /// other leg of a transfer whose row went, then the cache clear and the view refresh.
-    static func afterImportRollback(_ session: BackendSession, changed: Bool, views: MaterializedViewRefresher) {
+    /// The rollback's tail when anything was removed: the reconcile, which releases the other leg
+    /// of a transfer whose row went.
+    static func afterImportRollback(_ session: BackendSession, changed: Bool) {
         guard changed else { return }
         _ = try? TransferReconciliation.reconcile(session)
-        try? clearForecastCaches(session)
-        views.schedule()
     }
 }

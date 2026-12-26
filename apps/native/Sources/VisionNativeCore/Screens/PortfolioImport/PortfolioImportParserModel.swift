@@ -27,7 +27,6 @@ public final class PortfolioImportParserModel {
     public private(set) var error: String?
     public private(set) var notice: String?
     public private(set) var outcome: PortfolioImportOutcome?
-    public private(set) var outcomeUncertain = false
     public var rawHeaders: [String] { probe?.preview?.headers ?? [] }
     public var sampleRows: [[String]] { probe?.preview?.rows ?? [] }
     public var typeValues: [String] {
@@ -46,7 +45,7 @@ public final class PortfolioImportParserModel {
     public var parserDirty: Bool { parserName != baselineName || config != baselineConfig }
     public var isDirty: Bool { file != nil || parserDirty }
     public var canImport: Bool {
-        file != nil && config.hasRequiredMapping && !isBusy && !isDetecting && !detectionFailed && !outcomeUncertain
+        file != nil && config.hasRequiredMapping && !isBusy && !isDetecting && !detectionFailed
             && (!config.isSpecialized || brokerAccounts.contains { $0.id == config.accountId })
     }
     public var canSave: Bool {
@@ -65,7 +64,6 @@ public final class PortfolioImportParserModel {
     @ObservationIgnored private var accountChosenManually = false
     @ObservationIgnored private var suppressProbe = false
     @ObservationIgnored private var navigationRevision = UUID()
-    @ObservationIgnored private var recoveryVerified = false
     public init(service: any PortfolioImportService) { self.service = service }
 
     public func load() async {
@@ -98,8 +96,6 @@ public final class PortfolioImportParserModel {
         error = nil
         notice = nil
         detectionFailed = false
-        outcomeUncertain = false
-        recoveryVerified = false
         accountChosenManually = false
         suppressProbe = true
         if source == "auto" { config = PortfolioImportConfig() }
@@ -199,7 +195,7 @@ public final class PortfolioImportParserModel {
         do {
             let saved = try await service.importSaveParser(id: selected, name: name, config: submitted)
             guard saved.config == submitted, saved.name == name, selected == nil || saved.id == selected else {
-                throw PortfolioImportFailure.unverified("Parser acknowledgement does not match the submitted mapping")
+                throw DomainError.defect("Parser acknowledgement does not match the submitted mapping")
             }
             savedParsers.removeAll { $0.id == saved.id }
             savedParsers.append(saved)
@@ -261,7 +257,6 @@ public final class PortfolioImportParserModel {
         do {
             let result = try await task.value
             outcome = result
-            outcomeUncertain = false
             if !result.requiresReview {
                 self.file = nil
                 progress = ImportProgress(phase: .complete, percent: 100)
@@ -270,14 +265,10 @@ public final class PortfolioImportParserModel {
             if submittedNavigation == navigationRevision { didImport?(result) }
         } catch is CancellationError {
             notice = "importPage.toast.importCancelled"
-            outcomeUncertain = true
             progress = nil
-            recoveryVerified = (try? await service.importBatches(limit: 50, offset: 0)) != nil
         } catch {
             self.error = error.localizedDescription
-            outcomeUncertain = true
             progress = nil
-            recoveryVerified = (try? await service.importBatches(limit: 50, offset: 0)) != nil
         }
         await didMutate?()
     }
@@ -305,23 +296,6 @@ public final class PortfolioImportParserModel {
     public func invalidateReadSources() {
         loadRevision = UUID()
         Task { [weak self] in await self?.load() }
-    }
-    public func acknowledgeUncertainOutcome() {
-        guard !isBusy, recoveryVerified else { return }
-        outcomeUncertain = false
-    }
-    @discardableResult public func recoverUncertainOutcome() async -> Bool {
-        guard !isBusy, outcomeUncertain else { return !outcomeUncertain }
-        do {
-            _ = try await service.importBatches(limit: 50, offset: 0)
-            recoveryVerified = true
-            outcomeUncertain = false
-            error = nil
-            return true
-        } catch {
-            self.error = error.localizedDescription
-            return false
-        }
     }
     private static func result<T: Sendable>(_ operation: () async throws -> T) async -> Result<T, any Error> {
         do { return .success(try await operation()) } catch { return .failure(error) }

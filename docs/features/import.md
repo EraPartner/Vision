@@ -118,7 +118,7 @@ there is no browser journey for the import review flow.
 
 
 > [!tip] Import and review
-> [Open the journey](../flow-visualizer.html#csv-import) or [the companion flow](../flow-visualizer.html#import-commit). See [[docs/guides/visual-learning|Understand Vision Visually]] for the reading paths and conceptual diagrams.
+> See [[docs/guides/visual-learning|Understand Vision Visually]] for the conceptual diagrams.
 
 ## Overview
 

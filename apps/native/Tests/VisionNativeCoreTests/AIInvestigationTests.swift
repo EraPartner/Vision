@@ -59,7 +59,7 @@ struct AIInvestigationTests {
         model.didDisappear()
     }
     @Test(.timeLimit(hangGuard(minutes: 2)))
-    func pollWaitsForSourceIntervalAndStopsAtWaitingWithoutReplacingCancelResponse() async throws {
+    func pollWaitsForSourceIntervalAndStopsAtWaiting() async throws {
         let service = InvestigationFixtureService()
         let model = AIInvestigationModel(service: service, pollDelay: .milliseconds(10))
         defer { model.didDisappear() }
@@ -68,14 +68,47 @@ struct AIInvestigationTests {
         await service.pause("get")
         await model.run()
         await service.waitForPause()
-        await model.cancel()
-        #expect(model.job?.state == .running)
+        #expect(model.job?.state == .running && model.runDisabled)
         await service.release()
         try await waitForPublishedState(model, .waiting)
+        #expect(!model.runDisabled)
         #expect(await service.getReads >= 1)
         model.clarification = " clarify "
         await model.resume()
         #expect(await service.resumes.first?["clarification"] == .string("clarify"))
+    }
+    /// Cancel did nothing on screen for a job that waited for a clarification: no poll follows it.
+    @Test func cancelShowsTheJobAtItsEndAndIgnoresAnOlderRead() async throws {
+        let service = InvestigationFixtureService()
+        let model = AIInvestigationModel(service: service, pollDelay: .milliseconds(1))
+        defer { model.didDisappear() }
+        await model.load()
+        model.question = "q"
+        await service.pause("get")
+        await model.run()
+        await service.waitForPause()
+        await model.cancel()
+        #expect(model.job?.state == .cancelled && !model.canCancel && !model.runDisabled)
+        await service.release()
+        try await Task.sleep(for: .milliseconds(10))
+        #expect(model.job?.state == .cancelled)
+    }
+    /// The run goes on without the page; its answer was lost once the page was left.
+    @Test func theInvestigationLeftBehindIsBackOnTheNextVisit() async throws {
+        let service = InvestigationFixtureService()
+        let model = AIInvestigationModel(service: service, pollDelay: .seconds(60))
+        await model.load()
+        model.question = "q"
+        await model.run()
+        model.didDisappear()
+        #expect(model.job == nil && model.question.isEmpty)
+        await model.load()
+        #expect(model.job?.id == "job1" && model.job?.state == .waiting && model.question == "q")
+        await model.deleteJob()
+        model.didDisappear()
+        await model.load()
+        #expect(model.job == nil)
+        model.didDisappear()
     }
     @Test func deleteRetiresInFlightPollAndCannotRestoreDeletedJob() async throws {
         let service = InvestigationFixtureService()
@@ -304,14 +337,14 @@ private actor InvestigationFixtureService: AIInvestigationService {
         documentReads += 1
         if failingDocument {
             failingDocument = false
-            throw APIError.network("synthetic documents unavailable")
+            throw DomainError.unavailable("synthetic documents unavailable")
         }
         return []
     }
     func investigationCreate(_ input: TaxValue) async throws -> AIInvestigation {
         creates.append(input)
         await gate("create")
-        if failCreate { throw APIError.network("lost receipt") }
+        if failCreate { throw DomainError.unavailable("lost receipt") }
         return try .init(raw: investigationJobFixture())
     }
     func investigationGet(id: AiInvestigationID) async throws -> AIInvestigation {

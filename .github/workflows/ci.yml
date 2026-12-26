@@ -7,10 +7,10 @@ on:
   # blocked forever (this is exactly what happened to docs-only PRs while
   # `paths-ignore: [docs/**, *.md]` was set here).
   #
-  # Path filtering now happens INSIDE the workflow: the `changes` job classifies
-  # the diff and the expensive tiers are gated on `changes.outputs.code`, while
-  # `changes`, `repo-checks` and `ci-complete` always run. That
-  # keeps a single required check that always reports on every diff.
+  # Path filtering happens INSIDE the workflow: the `changes` job classifies the
+  # diff and the macOS jobs are gated on `changes.outputs.swift`, while `changes`,
+  # `repo-checks` and `ci-complete` always run. That keeps a single required check
+  # that always reports on every diff.
   #
   # Do NOT reintroduce a top-level `paths`/`paths-ignore` filter here, and do NOT
   # solve docs-only skipping with a second workflow that also names a job
@@ -25,8 +25,8 @@ on:
     # ready does not need a second full run.
     types: [opened, synchronize, reopened]
   # A manual run on a branch, for when a PR run cannot be retried (a startup
-  # failure). It has no commit range, so `scripts/ci-classify.ts` fails safe to
-  # the full pipeline and the Swift jobs; its checks attach to the branch head.
+  # failure). It has no commit range, so `scripts/ci-classify.sh` fails safe to
+  # the Swift jobs; its checks attach to the branch head.
   workflow_dispatch:
 
 permissions: {}
@@ -41,18 +41,10 @@ concurrency:
 
 jobs:
   # ─────────────────────────────────────────────────────────────────────────────
-  # Detect Changes — classifies the diff so the code tiers can be skipped
-  # on documentation-only changes WITHOUT stranding the required "CI Complete"
-  # check (see the note on the triggers above).
-  #
-  # "docs" means the `docs/` tree or a ROOT-level *.md. Anything else — including
-  # a nested *.md outside docs/ and .agents/ or .codex/ — counts as code,
-  # because such files can be referenced by builds or tooling. Executable files,
-  # symlinks and agent configuration also count as code. Plain agent Markdown
-  # uses the focused agent-tooling checks; mixed changes run the full pipeline.
-  #
-  # Fails safe: if the base cannot be resolved for any reason, `code` is 'true'
-  # and the full pipeline runs.
+  # Detect Changes — decides whether the diff can affect the app, so the macOS jobs
+  # can be skipped WITHOUT stranding the required "CI Complete" check (see the note
+  # on the triggers above). scripts/ci-classify.sh lists the paths that cannot; every
+  # other path builds, and so does a commit range that cannot be resolved.
   # ─────────────────────────────────────────────────────────────────────────────
   changes:
     name: Detect Changes
@@ -61,18 +53,12 @@ jobs:
     permissions:
       contents: read
     outputs:
-      code: ${{ steps.classify.outputs.code }}
       swift: ${{ steps.classify.outputs.swift }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v4
         with:
           persist-credentials: false
           fetch-depth: 0
-
-      - name: Setup Bun
-        uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
-        with:
-          bun-version: "1.4.2"
 
       - name: Classify changed paths
         id: classify
@@ -84,7 +70,7 @@ jobs:
           PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
           PUSH_BEFORE: ${{ github.event.before }}
           PUSH_SHA: ${{ github.sha }}
-        run: bun scripts/ci-classify.ts
+        run: scripts/ci-classify.sh
 
   # ─────────────────────────────────────────────────────────────────────────────
   # Repo Checks — the cheap checks that run on EVERY diff, docs included: agent
@@ -123,23 +109,11 @@ jobs:
           # a hit Actions artifact-storage quota can't fail an otherwise-clean scan.
           GITLEAKS_ENABLE_UPLOAD_ARTIFACT: false
 
-      - name: Setup toolchain
-        uses: ./.github/actions/setup
-
-      - name: Check agent instructions and CI classification
+      # No JavaScript in the tree (ADR-287), SHA-pinned workflows, agent instructions.
+      - name: Check the repository structure and its scripts
         run: |
-          bun scripts/check-agent-instructions.ts
-          bun test scripts/tests/ci-classify.test.ts
-
-      - name: Enforce private internal package boundaries
-        run: |
-          bun scripts/check-package-boundaries.ts
-          bun test scripts/tests/package-boundaries.test.ts
-
-      - name: Enforce workflow supply-chain policy
-        run: |
-          bun scripts/check-workflow-supply-chain.ts
-          bun test scripts/tests/workflow-supply-chain.test.ts
+          scripts/check-repository.sh
+          scripts/tests/run.sh
 
       # Commit messages — enforce the same conventional-commit contract as the
       # local commit-msg hook. This cannot be bypassed with `git commit --no-verify`.
@@ -165,9 +139,9 @@ jobs:
           elif [ -z "$from" ] || [ "$from" = "0000000000000000000000000000000000000000" ] \
              || ! git cat-file -e "$from^{commit}" 2>/dev/null; then
             echo "Commit range base is not resolvable; linting the event head commit without ignore rules."
-            git log -1 --format=%B "$to" | bun scripts/commitlint.ts
+            git log -1 --format=%B "$to" | scripts/commitlint.sh
           else
-            bun scripts/commitlint.ts --from "$from" --to "$to"
+            scripts/commitlint.sh --from "$from" --to "$to"
           fi
 
       # Branch protection — auto-merge lands a PR as soon as the *required*
@@ -244,238 +218,8 @@ jobs:
           echo "Branch protection OK — every expected gate is enforced."
 
   # ─────────────────────────────────────────────────────────────────────────────
-  # Lint — dependency audits, ESLint, generated-artifact drift and repository
-  # script tests. Migration rules are checked by the backend tests (ADR-263).
-  # ─────────────────────────────────────────────────────────────────────────────
-  lint:
-    name: Lint
-    needs: [changes]
-    if: needs.changes.outputs.code == 'true'
-    runs-on: ubuntu-24.04
-    timeout-minutes: 15
-    permissions:
-      contents: read
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v4
-        with:
-          persist-credentials: false
-
-      - name: Setup toolchain
-        uses: ./.github/actions/setup
-
-      - name: Audit JS dependencies
-        # Shared with release.yml's verify job via scripts/audit-js.sh so the
-        # audit command + accepted-risk ignore list can't drift between the two.
-        run: sh scripts/audit-js.sh
-
-      # Type-aware lint of packaging/electron needs its own dependency types.
-      - name: Install electron workspace dependencies
-        run: bun install --frozen-lockfile --ignore-scripts --cwd packaging/electron
-
-      # One parallel group: frontend, backend, shared packages/Electron/scripts,
-      # import boundaries and dead code (ADR-253).
-      - name: Lint
-        run: bun run lint
-
-      # Generated artifacts — the committed locale TS files and the
-      # OpenAPI-derived TS types must match their sources. A drift here means
-      # a developer edited openapi.yaml or i18n/source/*.json without running
-      # the matching generate script.
-      - name: Validate locales (en/nl key parity, generated TS integrity)
-        run: bun run validate-locales
-
-      - name: Regenerate locales and check for drift
-        run: |
-          bun run generate-locales
-          if ! git diff --exit-code -- apps/frontend/src/locales/; then
-            echo "ERROR: apps/frontend/src/locales/*.ts are out of sync with i18n/source."
-            echo "Run 'bun run generate-locales' locally and commit the regenerated files."
-            exit 1
-          fi
-          echo "Frontend locales in sync."
-
-      - name: Regenerate OpenAPI types and check for drift
-        run: |
-          bun run generate:types
-          if ! git diff --exit-code -- apps/frontend/src/types/generated.ts; then
-            echo "ERROR: apps/frontend/src/types/generated.ts is out of sync with openapi.yaml."
-            echo "Run 'bun run generate:types' locally and commit the regenerated file."
-            exit 1
-          fi
-          echo "OpenAPI types in sync."
-
-      - name: Verify endpoint matrix count matches openapi.yaml
-        run: bun run check-endpoint-matrix
-
-      - name: Test repository scripts
-        run: bun run test:scripts
-
-
-  # ─────────────────────────────────────────────────────────────────────────────
-  # Type Check — strict TypeScript for the frontend, shared packages, backend,
-  # scripts and Electron shell (ADR-186, ADR-191, ADR-195, ADR-196), the shared
-  # package tests, and the production frontend build with its size guard.
-  # ─────────────────────────────────────────────────────────────────────────────
-  typecheck:
-    name: Type Check
-    needs: [changes]
-    if: needs.changes.outputs.code == 'true'
-    runs-on: ubuntu-24.04
-    timeout-minutes: 15
-    permissions:
-      contents: read
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v4
-        with:
-          persist-credentials: false
-
-      - name: Setup toolchain
-        uses: ./.github/actions/setup
-
-      - name: Generate locales (required for type-check)
-        run: CI=1 bun run generate-locales
-
-      - name: Type-check frontend
-        run: cd apps/frontend && bun run typecheck
-
-      - name: Type-check shared packages
-        run: bun run typecheck:packages
-
-      - name: Test shared packages (Belgian tax engine, ADR-217)
-        run: bun run test:packages
-
-      - name: Type-check backend (strict TypeScript)
-        run: apps/node-backend/node_modules/.bin/tsc -p apps/node-backend/tsconfig.json
-
-      - name: Type-check backend tests (strict TypeScript)
-        run: apps/node-backend/node_modules/.bin/tsc -p apps/node-backend/tsconfig.tests.json
-
-      - name: Type-check backend and repository scripts (strict TypeScript, ADR-195)
-        run: |
-          apps/node-backend/node_modules/.bin/tsc -p apps/node-backend/tsconfig.scripts.json
-          apps/node-backend/node_modules/.bin/tsc -p scripts/tsconfig.json
-
-      - name: Install electron workspace dependencies
-        run: bun install --frozen-lockfile --ignore-scripts --cwd packaging/electron
-
-      - name: Type-check the Electron shell (strict TypeScript, ADR-196)
-        run: bun run typecheck:electron
-
-      - name: Build frontend
-        run: CI=1 bun run build
-
-      # Bundle-size regression guard — see apps/frontend/scripts/check-bundle-size.ts
-      # for what this measures and why (post-mortem: recharts leaking into the
-      # boot-preload graph via a shared module, undetected until reported).
-      - name: Check bundle size (boot-preload graph + total)
-        run: cd apps/frontend && bun run size:check
-
-  # ─────────────────────────────────────────────────────────────────────────────
-  # Test (Frontend) — Vitest. Pull requests split the suite over two runners
-  # without coverage; pushes to main run it whole with the v8 coverage ratchet
-  # in apps/frontend/vite.config.ts, so the gate still holds on every main
-  # commit and therefore on every release.
-  # ─────────────────────────────────────────────────────────────────────────────
-  test-frontend:
-    name: Test (Frontend ${{ matrix.shard }})
-    needs: [changes]
-    if: needs.changes.outputs.code == 'true'
-    runs-on: ubuntu-24.04
-    timeout-minutes: 20
-    permissions:
-      contents: read
-    strategy:
-      fail-fast: false
-      matrix:
-        include: ${{ fromJSON(github.event_name == 'pull_request' && '[{"shard":"1/2","coverage":false},{"shard":"2/2","coverage":false}]' || '[{"shard":"1/1","coverage":true}]') }}
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v4
-        with:
-          persist-credentials: false
-
-      - name: Setup toolchain
-        uses: ./.github/actions/setup
-
-      - name: Generate locales
-        run: CI=1 bun run generate-locales
-
-      - name: Run frontend tests
-        env:
-          SHARD: ${{ matrix.shard }}
-          COVERAGE: ${{ matrix.coverage }}
-        run: |
-          set -euo pipefail
-          if [ "$COVERAGE" = "true" ]; then
-            bun run test:coverage
-          else
-            cd apps/frontend && bun run test --shard="$SHARD"
-          fi
-
-  # Backend vitest runs in exactly ONE job (this one). Every test file gets its
-  # own copy of a migrated SQLite template (tests/setup/sqliteTemplate.ts), so
-  # DB-backed cases always run and no database server is installed (ADR-263).
-  #
-  # The same job then builds the production frontend once and runs the
-  # production backend twice on a fresh SQLite file: migrate + /health +
-  # latest-migration round trip, and the live API contracts (MSW fixture
-  # schemas against the real backend).
-  test-backend:
-    name: Test (Backend)
-    needs: [changes]
-    if: needs.changes.outputs.code == 'true'
-    runs-on: ubuntu-24.04
-    timeout-minutes: 25
-    permissions:
-      contents: read
-      pull-requests: write
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v4
-        with:
-          persist-credentials: false
-
-      - name: Setup toolchain
-        uses: ./.github/actions/setup
-
-      - name: Install electron workspace dependencies
-        run: bun install --frozen-lockfile --ignore-scripts --cwd packaging/electron
-
-      - name: Run Electron and native-runtime contract tests
-        run: bun run test:electron
-
-      # Every test file gets its own copy of a migrated SQLite template (ADR-263);
-      # tests/database/codegen.test.ts fails when the generated schema types drift.
-      - name: Run backend tests with coverage
-        env:
-          VISION_RUN_PERFORMANCE_PROBES: "1"
-        run: bun run --filter financial-transaction-manager-node test:coverage
-
-      - name: Build production frontend
-        run: CI=1 bun run build
-
-      - name: Verify production health and migration reversibility
-        env:
-          VISION_NATIVE_VERIFY_MIGRATIONS: "1"
-        run: bash .github/scripts/with-native-stack.sh curl -fsS http://127.0.0.1:3002/health
-
-      - name: Run live API contract tests
-        env:
-          LIVE_API_BASE: http://localhost:3002
-          VISION_NATIVE_COMMAND_DIR: apps/frontend
-        run: bash .github/scripts/with-native-stack.sh bun run vitest run src/test/live-contracts/live-contracts.test.ts
-
-      - name: Report backend coverage on PR
-        if: always()
-        uses: davelosert/vitest-coverage-report-action@74c2d9210b4fc44c84d8213f61d7ec99837b7aa0 # v2
-        with:
-          name: backend
-          vite-config-path: apps/node-backend/vitest.config.js
-          json-summary-path: apps/node-backend/coverage/coverage-summary.json
-          json-final-path: apps/node-backend/coverage/coverage-final.json
-
-  # ─────────────────────────────────────────────────────────────────────────────
-  # Swift — compiles and tests the SwiftUI app (ADR-269). Runs only when the diff
-  # touches apps/native/ (`changes.outputs.swift`), in
-  # parallel with the TypeScript tiers, so other diffs pay nothing for it.
+  # Swift — compiles and tests the SwiftUI app (ADR-269). Runs only when
+  # the diff can affect the app (`changes.outputs.swift`).
   # ─────────────────────────────────────────────────────────────────────────────
   swift:
     name: Swift app (macOS)
@@ -534,6 +278,10 @@ jobs:
           }
 
       - name: Test the Swift package
+        # Fills new and freed memory, so a read of either fails a test instead of passing by luck.
+        env:
+          MallocScribble: "1"
+          MallocPreScribble: "1"
         run: |
           # Run AppKit layouts separately so they cannot starve Core watchdogs/polling on MainActor.
           # Print only errors and failed tests; the full log is mostly deprecation warnings.
@@ -556,7 +304,7 @@ jobs:
           tail -3 "$RUNNER_TEMP/ui-test.log"
           exit $status
 
-      # The developer tools (lint, data copy and compare) are Swift too (ADR-280): no Bun here.
+      # The developer tools (lint, data copy and compare) are Swift too (ADR-280).
       # After the app's steps, so a tool failure never hides compiler errors.
       - name: Test the Swift developer tools
         if: ${{ !cancelled() }}
@@ -610,36 +358,15 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     permissions:
-      contents: read
       pull-requests: read
-    needs:
-      [
-        changes,
-        repo-checks,
-        lint,
-        typecheck,
-        test-frontend,
-        test-backend,
-        swift,
-        swift-tsan,
-      ]
+    needs: [changes, repo-checks, swift, swift-tsan]
     if: always()
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v4
-        with:
-          persist-credentials: false
-
-      - name: Setup Bun
-        uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
-        with:
-          bun-version: "1.4.2"
-
       - name: Check all CI stages passed
         # Values reach the script through env, never via ${{ }} interpolation
         # into `run:` — same convention as the rest of this workflow.
         env:
           EVENT_NAME: ${{ github.event_name }}
-          CODE_CHANGED: ${{ needs.changes.outputs.code }}
           SWIFT_CHANGED: ${{ needs.changes.outputs.swift }}
           RESULTS: ${{ toJson(needs.*.result) }}
           EVENT_PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
@@ -648,85 +375,59 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           CHANGES_RESULT: ${{ needs.changes.result }}
           REPO_CHECKS_RESULT: ${{ needs.repo-checks.result }}
-          LINT_RESULT: ${{ needs.lint.result }}
-          TYPECHECK_RESULT: ${{ needs.typecheck.result }}
-          TEST_FRONTEND_RESULT: ${{ needs.test-frontend.result }}
-          TEST_BACKEND_RESULT: ${{ needs.test-backend.result }}
           SWIFT_RESULT: ${{ needs.swift.result }}
           SWIFT_TSAN_RESULT: ${{ needs.swift-tsan.result }}
         run: |
           set -euo pipefail
 
-          echo "changes(code):  $CHANGES_RESULT (code=$CODE_CHANGED)"
-          echo "repo-checks:    $REPO_CHECKS_RESULT"
+          echo "changes:      $CHANGES_RESULT (swift=$SWIFT_CHANGED)"
+          echo "repo-checks:  $REPO_CHECKS_RESULT"
+          echo "swift:        $SWIFT_RESULT"
+          echo "swift-tsan:   $SWIFT_TSAN_RESULT"
 
-          # A cancelled dependency is tolerated only when the live PR head has
-          # moved away from this run's event SHA. Equal SHA, push events, missing
-          # event identity, dependency failure, and GitHub API failure all fail
-          # closed (scripts/ci-cancellation-policy.ts).
+          # A cancelled dependency is tolerated only when a pull request's live
+          # head has moved away from this run's event SHA. An equal SHA, a push
+          # event, a missing identity and a GitHub API failure all fail closed.
           tolerate_cancelled=false
           if echo "$RESULTS" | grep -q '"cancelled"'; then
-            bun scripts/ci-cancellation-policy.ts
+            if [ "$EVENT_NAME" != "pull_request" ] || [ -z "$EVENT_PR_HEAD_SHA" ]; then
+              echo "CI failed: cancellation is not routine for '$EVENT_NAME' events."
+              exit 1
+            fi
+            live_head=$(gh api "repos/${GH_REPO}/pulls/${PR_NUMBER}" --jq .head.sha)
+            if [ -z "$live_head" ] || [ "$live_head" = "$EVENT_PR_HEAD_SHA" ]; then
+              echo "CI failed: cancelled jobs belong to the current PR head."
+              exit 1
+            fi
+            echo "::warning title=Superseded run::Run head $EVENT_PR_HEAD_SHA was superseded by $live_head."
             tolerate_cancelled=true
           fi
 
-          # require <job> <result>
-          #
-          # 'success' passes; 'cancelled' passes only under the tolerance
-          # computed above. Everything else, 'skipped' included, is fatal.
+          # require <job> <result>: 'success' passes; 'cancelled' passes only under the
+          # tolerance computed above. Everything else, 'skipped' included, is fatal.
           require() {
-            job=$1; result=$2
-            if [ "$result" = "success" ]; then return 0; fi
-            if [ "$result" = "cancelled" ] && [ "$tolerate_cancelled" = "true" ]; then
-              echo "::warning title=Superseded run::'$job' was cancelled and nothing failed — treating this as a run superseded by a newer push (see the concurrency block)."
-              return 0
-            fi
-            echo "CI failed: $job result is '$result'."
+            if [ "$2" = "success" ]; then return 0; fi
+            if [ "$2" = "cancelled" ] && [ "$tolerate_cancelled" = "true" ]; then return 0; fi
+            echo "CI failed: $1 result is '$2'."
             exit 1
           }
 
-          # `changes` and `repo-checks` run on EVERY diff, docs included — a
-          # leaked credential in a markdown file must still fail CI.
+          # These run on EVERY diff, docs included: a leaked credential in a
+          # markdown file must still fail CI.
           require changes "$CHANGES_RESULT"
           require repo-checks "$REPO_CHECKS_RESULT"
 
-          # Reachable only when the tolerance above accepted a cancelled
-          # `changes`: the job never published its output, so the diff was never
-          # classified. Bail out explicitly instead of falling through to the
-          # docs-only branch, where an empty CODE_CHANGED would report a
-          # confident "docs-only" verdict for a run that simply never ran.
+          # A cancelled `changes` never published its output, so the diff was never classified.
           if [ "$CHANGES_RESULT" != "success" ]; then
-            echo "Superseded run: 'changes' did not complete, so the diff was never classified — no verdict to give."
+            echo "Superseded run: the diff was never classified, so there is no verdict to give."
             exit 0
           fi
 
-          # The Swift job runs whenever the Swift app or its generators changed
-          # (ADR-269), on Swift-only diffs too, and must then succeed.
-          if [ "$SWIFT_CHANGED" = "true" ]; then
-            echo "swift:          $SWIFT_RESULT"
-            require swift "$SWIFT_RESULT"
-            echo "swift-tsan:     $SWIFT_TSAN_RESULT"
-            require swift-tsan "$SWIFT_TSAN_RESULT"
-          fi
-
-          # Documentation-only diff: the code tiers are intentionally skipped,
-          # so there is nothing further to assert. This job still runs and
-          # reports, which is the whole point — "CI Complete" is the required
-          # check and must never be left pending.
-          if [ "$CODE_CHANGED" != "true" ]; then
-            echo "Documentation/instruction diff — code tiers intentionally skipped."
-            echo "All CI stages complete (documentation/instructions)."
+          # Anything but an explicit "false" needs both macOS jobs.
+          if [ "$SWIFT_CHANGED" = "false" ]; then
+            echo "The diff cannot affect the app: the macOS jobs were skipped."
             exit 0
           fi
-
-          echo "lint:           $LINT_RESULT"
-          echo "typecheck:      $TYPECHECK_RESULT"
-          echo "test-frontend:  $TEST_FRONTEND_RESULT"
-          echo "test-backend:   $TEST_BACKEND_RESULT"
-          # Every code tier MUST run and succeed on a code diff; a 'skipped'
-          # result means a required tier was bypassed.
-          require lint "$LINT_RESULT"
-          require typecheck "$TYPECHECK_RESULT"
-          require test-frontend "$TEST_FRONTEND_RESULT"
-          require test-backend "$TEST_BACKEND_RESULT"
+          require swift "$SWIFT_RESULT"
+          require swift-tsan "$SWIFT_TSAN_RESULT"
           echo "All CI stages complete."

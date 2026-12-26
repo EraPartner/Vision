@@ -391,8 +391,8 @@ public struct AnalysisExportContext: Codable, Equatable, Sendable {
 }
 
 public enum AnalysisDecode {
-    public static func failure(_ message: String) -> APIError {
-        .contract(.init(endpoint: "analysis", issues: [message]))
+    public static func failure(_ message: String) -> DomainError {
+        .defect(message)
     }
     static func string(_ value: TaxValue?) throws -> String {
         guard let string = value?.stringValue else { throw failure("Expected analysis string") }

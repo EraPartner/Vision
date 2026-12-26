@@ -222,7 +222,7 @@ import VisionNativeCore
         await #expect(throws: CancellationError.self) { _ = try await work.value }
     }
 
-    /// The background work starts over on a restored file: its views are filled again.
+    /// The background work starts over on a restored file.
     @Test func backgroundWorkStartsOverOnTheRestoredFile() async throws {
         let files = try Swap()
         defer { files.remove() }
@@ -231,25 +231,33 @@ import VisionNativeCore
             let database = BackendDatabase(path: file.path)
             try await database.run { session in
                 _ = try session.write(Self.settings(#"{"offlineMode":true,"priceRefresh":"manual"}"#))
+                for sql in [
+                    AstraReport4BackendTests.recipients,
+                    BugSweepAccountsTests.account(1), BugSweepAccountsTests.account(2),
+                    BugSweepAccountsTests.transaction(1, "2026-06-01", "-500"),
+                    BugSweepAccountsTests.transaction(2, "2026-06-01", "500", account: 2),
+                ] { _ = try session.write(sql) }
             }
         }
         let services = InProcessBackend.AppDependencies(database: files.database, fetcher: CountingFetcher())
         let work = BackgroundWork(services: services)
         await work.start()
-        func transfersRewritten() async throws -> Bool {
+        func transfersMatched() async throws -> Bool {
             try await files.database.run { session in
-                try session.row("SELECT 1 AS done FROM user_settings WHERE key = 'transfers_backfilled'") != nil
+                try session.row("SELECT 1 AS done FROM transactions WHERE is_transfer = 1") != nil
             }
         }
-        #expect(try await transfersRewritten())
+        func settles() async throws -> Bool {
+            for _ in 0..<200 {
+                if try await transfersMatched() { return true }
+                try await Task.sleep(for: .milliseconds(25))
+            }
+            return false
+        }
+        #expect(try await settles())
 
         try await files.swap()
-        var done = false
-        for _ in 0..<200 where !done {
-            try await Task.sleep(for: .milliseconds(25))
-            done = try await transfersRewritten()
-        }
-        #expect(done)
+        #expect(try await settles())
         await work.stop()
     }
 

@@ -118,7 +118,6 @@ extension FxBackfill {
             try session.transaction {
                 let changed = try storeLedgerRates(session, fetched)
                 if series != .object(marks) { try WarmupAdapters.upsertSetting(session, ledgerSeriesKey, series) }
-                if changed > 0 { try LedgerFollowUps.clearForecastCaches(session) }
                 return changed
             }
         }

@@ -70,31 +70,6 @@ public final class SQLiteConnection {
     /// opened, the write stamp of the response caches (ADR-273).
     public var totalChanges: Int64 { Int64(sqlite3_total_changes(handle)) }
 
-    /// The rows changed inside `rebuildingDerivedTables`.
-    private var derivedChanges: Int64 = 0
-
-    /// `totalChanges` without the rows a rebuild of derived tables wrote.
-    var sourceChanges: Int64 { totalChanges - derivedChanges }
-
-    /// Runs a rebuild of tables that only restate other tables' rows (the materialized views).
-    /// Its writes stay out of `sourceChanges`, so a response computed from the source tables
-    /// stays cached across the rebuild.
-    func rebuildingDerivedTables<T>(_ body: () throws -> T) rethrows -> T {
-        let before = totalChanges
-        defer { derivedChanges += totalChanges - before }
-        let result = try body()
-        derivedFromChanges = before - derivedChanges
-        return result
-    }
-
-    /// `sourceChanges` as the last successful rebuild of the derived tables found it; nil until
-    /// this connection has rebuilt them once.
-    private var derivedFromChanges: Int64?
-
-    /// Whether the derived tables hold what the source tables hold now. Any write since the last
-    /// rebuild makes this false, also one of the same transaction (A10-1).
-    var derivedTablesAreCurrent: Bool { derivedFromChanges == sourceChanges }
-
     public init(path: String, role: Role = .writer) throws {
         guard sqlite3_libversion_number() >= Self.minimumVersionNumber else {
             throw DatabaseError(
@@ -161,6 +136,8 @@ public final class SQLiteConnection {
     private let compiledWrites = CompiledWrites()
     /// How many statements of this connection changed rows, by the tables they may write.
     private var writesByTable: [String: Int] = [:]
+    /// The tables that statements of this connection changed since `takeWrittenTables`.
+    private(set) var writtenTables: Set<String> = []
 
     /// SQLite names every table a statement may write while it compiles the statement, those of
     /// its triggers and foreign-key actions included. That costs nothing per row, and unlike the
@@ -182,9 +159,22 @@ public final class SQLiteConnection {
     /// that one table may be kept for as long as this count stays the same.
     func writes(to table: String) -> Int { writesByTable[table, default: 0] }
 
+    func takeWrittenTables() -> Set<String> {
+        defer { writtenTables = [] }
+        return writtenTables
+    }
+
+    /// Runs statements that move the rows of every table but change none, as VACUUM does.
+    func rewritingTheFile(_ body: () throws -> Void) rethrows {
+        let before = (writtenTables, writesByTable)
+        defer { (writtenTables, writesByTable) = before }
+        try body()
+    }
+
     /// Counts a statement that may write `tables`, when it changed any row.
     private func countWrites(_ tables: Set<String>, since changes: Int64) {
         guard totalChanges != changes else { return }
+        writtenTables.formUnion(tables)
         for table in tables { writesByTable[table, default: 0] += 1 }
     }
 

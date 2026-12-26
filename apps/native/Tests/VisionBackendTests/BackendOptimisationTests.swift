@@ -17,22 +17,7 @@ import VisionNativeCore
             path: file.path, time: ParityTests.recorderTime, wall: { SQLTimestamps.Instant(ms: now) })
     }
 
-    // MARK: - The admin overview and the prepared forecast
-
-    /// Consolidated-95 #95: the overview's figures are the maintenance screen's.
-    @Test func theAdminSummaryMatchesTheFullStatistics() async throws {
-        let database = try Self.database([R4.recipients, R4.account(1)], today: "2026-01-08")
-        let path = await database.filePath
-        let summary = try await BackendShellService(
-            dependencies: .init(database: database)
-        ).databaseSummary()
-        let stats = try await database.run { session in
-            try AdminDatabaseArea.stats(session, path: path, state: AdminDatabaseArea.State()).data
-                .decode(OpenAPI.DbStats.self)
-        }
-        #expect(summary == AdminDatabaseSummary(size: stats.dbSize, tableCount: stats.tables.count))
-        #expect(summary.tableCount > 10)
-    }
+    // MARK: - The prepared forecast
 
     /// Consolidated-95 #33: after the warmup, Home's opening forecast is read from memory, and it
     /// is the one Home works out itself.
@@ -288,21 +273,6 @@ import VisionNativeCore
         #expect(InfoArea.detectAmountChanges([rows[1], rows[0]]).map(\.newAmount) == [20])
         #expect(InfoArea.detectAmountChanges([row(9, nil, "-5"), rows[0]]).map(\.newAmount) == [5])
         #expect(InfoArea.detectAmountChanges([rows[0]]).isEmpty)
-    }
-
-    /// Consolidated-95 #94: the request list and its total come from one reading, most used first.
-    @Test func requestMetricsKeepTheirPercentiles() {
-        let metrics = AdminRequestMetrics()
-        for latency: Int64 in [90, 10, 50, 30, 70] {
-            metrics.record(routeKey: "GET /a", status: latency == 90 ? 500 : 200, startedMs: 0, finishedMs: latency)
-        }
-        metrics.record(routeKey: "GET /b", status: 200, startedMs: 0, finishedMs: 5)
-        let listed = metrics.metrics()
-        #expect(listed.count == 2)
-        #expect(listed.first?["count"] == .int(5))
-        #expect(listed.first?["p50_ms"] == .int(50))
-        #expect(listed.first?["p95_ms"] == .int(90))
-        #expect(listed.first?["error_rate"] == .double(20))
     }
 
     // MARK: - Net worth, pivots and the monthly summary

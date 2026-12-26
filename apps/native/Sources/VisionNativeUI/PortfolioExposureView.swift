@@ -76,11 +76,11 @@ struct PortfolioExposureView: View {
                     defer { if accessed { url.stopAccessingSecurityScopedResource() } }
                     let size = try url.resourceValues(forKeys: [.fileSizeKey]).fileSize ?? 0
                     guard size <= 1_000_000 else {
-                        throw APIError.invalidRequest(shell.strings.t(.portfolioExposureInvalidSource))
+                        throw DomainError.validation(shell.strings.t(.portfolioExposureInvalidSource))
                     }
                     let bytes = try Data(contentsOf: url)
                     guard bytes.count <= 1_000_000 else {
-                        throw APIError.invalidRequest(shell.strings.t(.portfolioExposureInvalidSource))
+                        throw DomainError.validation(shell.strings.t(.portfolioExposureInvalidSource))
                     }
                     _ = try JSONSerialization.jsonObject(with: bytes)
                     importError = nil

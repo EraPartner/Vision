@@ -2,9 +2,9 @@
 title: API Endpoint Matrix
 type: reference
 status: active
-date: 2026-12-14
-updated: 2026-12-14
-last_modified: 2026-12-14
+date: 2026-12-23
+updated: 2026-12-23
+last_modified: 2026-12-23
 adr-reference: 026
 # Authoritative HTTP-operation count from openapi.yaml. The CI checker also
 # compares every method/path pair; update concrete resource rows when routes change.
@@ -768,8 +768,9 @@ equal the main senders and preload subscriptions.
 
 ## Inventory authority
 
-`openapi.yaml` owns versioned HTTP method/path pairs. Run `bun run check-endpoint-matrix`
-to compare every declared operation with the tables above and check `api_operation_count`.
+`openapi.yaml` owns versioned HTTP method/path pairs. No script compares
+it with the tables above any more: the check, and the Electron channel test described below, are
+archived ([[docs/adr/287-archive-the-javascript-code|ADR-287]]). Update both in the same change.
 Health routes and Electron channels are separate contracts and are not added to an HTTP total.
 The native `ipc-contract.test.ts` compares the shared invoke/event definitions with registrations,
 senders and preload wrappers. These executable inventories replace manually summed resource totals.

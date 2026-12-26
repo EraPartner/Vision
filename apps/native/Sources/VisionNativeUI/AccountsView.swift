@@ -60,7 +60,7 @@ public struct AccountsView: View {
             .accessibilityLabel(strings.t(.commonLoading))
         } else if let error = model.accountsError {
             AccountsErrorCard(
-                message: APIErrorMessage.text(error, strings: strings), strings: strings
+                message: error.localizedDescription, strings: strings
             ) {
                 Task { await model.retry() }
             }

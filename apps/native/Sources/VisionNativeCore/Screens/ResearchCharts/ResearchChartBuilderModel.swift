@@ -530,7 +530,7 @@ public enum ResearchChartConfirmation: String, Sendable { case new, share }
             do {
                 guard let data = try await store.read(), let expected = persistedLibrary,
                     try JSONDecoder().decode(ResearchChartBuilderLibrary.self, from: data) == expected
-                else { throw APIError.invalidRequest("Chart library changed before Undo") }
+                else { throw DomainError.conflict("Chart library changed before Undo") }
                 let restored = try ResearchChartLayoutCodec.save(snapshot)
                 let success = await store.write(restored)
                 acknowledgeWrite(snapshot: snapshot, sequence: sequence, success: success)
@@ -547,12 +547,12 @@ public enum ResearchChartConfirmation: String, Sendable { case new, share }
     public func copyShareLink() async {
         guard isStorageLoaded else { return }
         do {
-            guard let shareOrigin, let copyText else { throw APIError.backendUnavailable }
+            guard let shareOrigin, let copyText else { throw DomainError.notReady }
             let encoded = try ResearchChartLayoutCodec.encodeShared(state)
             let shared = DestinationURL.encode(.researchChartBuilder(sharedChart: encoded))
             let origin = try await shareOrigin().trimmingCharacters(in: CharacterSet(charactersIn: "/"))
             guard let url = URL(string: origin + shared), url.scheme != nil, url.host != nil
-            else { throw APIError.invalidRequest("Invalid chart share origin") }
+            else { throw DomainError.defect("Invalid chart share origin") }
             try await copyText(url.absoluteString)
             showNotice("research.builder.shareCopied")
         } catch { showNotice("research.builder.shareFailed", kind: .error) }

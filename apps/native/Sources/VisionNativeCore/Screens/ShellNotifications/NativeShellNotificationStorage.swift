@@ -14,7 +14,7 @@ import Foundation
     }
 
     public static var unavailable: Self {
-        Self(read: { _ in throw APIError.backendUnavailable }, write: { _, _ in throw APIError.backendUnavailable })
+        Self(read: { _ in throw DomainError.notReady }, write: { _, _ in throw DomainError.notReady })
     }
 }
 

@@ -31,8 +31,8 @@ struct ResearchDossiersTests {
         #expect(try JSONDecoder().decode(TaxValue.self, from: exported.jsonData()) == envelope)
         var missing = source
         missing["sourceDate"] = nil
-        #expect(throws: APIError.self) { try ResearchDossierSource(raw: missing) }
-        #expect(throws: APIError.self) {
+        #expect(throws: DomainError.self) { try ResearchDossierSource(raw: missing) }
+        #expect(throws: DomainError.self) {
             try TaxValue.object(["version": .number(0), "snapshot": content.payload, "createdAt": .string("now")])
                 .decode(ResearchDossierVersion.self)
         }
@@ -305,7 +305,7 @@ struct ResearchDossiersTests {
             raw["schemaVersion"] == .number(1)
                 && raw["dossiers"]?.arrayValue?.first?["versions"]?.arrayValue?.count == 1)
         #expect(model.error == nil && model.notice == nil)
-        model.saveExport = { _, _ in throw APIError.invalidRequest("Synthetic disk error") }
+        model.saveExport = { _, _ in throw DomainError.internal("Synthetic disk error") }
         await model.exportAll()
         #expect(model.error != nil && model.notice == nil)
     }
@@ -477,7 +477,7 @@ private actor DossiersTransport: APITransport {
             } else if path.hasSuffix("/restore") {
                 restores.append(body ?? .null)
                 guard body?["expectedVersion"] == current["version"] else {
-                    throw APIError.client(.init(status: 409, code: .conflict, message: "Dossier changed"))
+                    throw DomainError.conflict("Dossier changed")
                 }
                 output = dossierFixture(
                     id: id, title: "Restored by server",
@@ -486,7 +486,7 @@ private actor DossiersTransport: APITransport {
             } else if request.method == .put {
                 writes.append(body ?? .null)
                 guard body?["expectedVersion"] == current["version"] else {
-                    throw APIError.client(.init(status: 409, code: .conflict, message: "Dossier changed"))
+                    throw DomainError.conflict("Dossier changed")
                 }
                 var content = body ?? .null
                 content["expectedVersion"] = nil

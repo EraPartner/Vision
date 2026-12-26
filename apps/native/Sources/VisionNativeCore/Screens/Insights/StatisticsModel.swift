@@ -175,10 +175,12 @@ public final class StatisticsModel {
             if tab == .flow && flow == nil { await loadFlow() }
             return
         }
-        if let task {
+        if let task, !force {
             await task.value
             return
         }
+        // A read on its way may be older than what `force` is for.
+        task?.cancel()
         let token = UUID()
         revision = token
         let task = Task { [weak self] in

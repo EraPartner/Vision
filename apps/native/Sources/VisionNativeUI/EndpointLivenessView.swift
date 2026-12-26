@@ -1,7 +1,8 @@
 public import SwiftUI
 public import VisionNativeCore
 
-/// `/admin/endpoints` (apps/frontend/src/pages/admin/EndpointLivenessPage.tsx) in SwiftUI.
+/// `/admin/endpoints`: the calls of the app's own operations, how many failed and how long they
+/// took.
 public struct EndpointLivenessView: View {
     private let model: EndpointLivenessModel
     private let shell: NativeShellModel
@@ -46,24 +47,26 @@ public struct EndpointLivenessView: View {
     }
 
     private var columns: [String] {
-        [
-            "admin.endpoints.colMethod", "admin.endpoints.colPath", "admin.endpoints.colRequests",
-            "admin.endpoints.colErrors", "admin.endpoints.colErrorRate", "admin.endpoints.colP50",
-            "admin.endpoints.colP95",
-        ].map { strings.t($0) }
+        let keys: [NativeTextKey] = [
+            .adminEndpointsColArea, .adminEndpointsColOperation, .adminEndpointsColCalls, .adminEndpointsColErrors,
+            .adminEndpointsColErrorRate, .adminEndpointsColP50, .adminEndpointsColP95,
+        ]
+        return keys.map { strings.t($0) }
     }
+
+    private var locale: Locale { shell.settings.numberFormat.locale }
 
     @ViewBuilder
     private var table: some View {
         let rows = model.filteredRows
-        // `<Table>`: full width; Method is `w-24`, the rest share the card.
+        // The area is as wide as its longest name; the rest share the card.
         let alignments: [HorizontalAlignment] = [
             .leading, .leading, .trailing, .trailing, .trailing, .trailing, .trailing,
         ]
         if !model.isLoading && LongList.isLong(rows.count) {
             VisionLongTable(
                 columns: alignments, fixedColumns: [0], rows: rows, samples: widestRows(rows), header: { header },
-                cells: { endpointRow($0) })
+                cells: { operationRow($0) })
         } else {
             VisionTable(columns: alignments, fixedColumns: [0]) {
                 header
@@ -75,7 +78,7 @@ public struct EndpointLivenessView: View {
                 } else if !rows.isEmpty {
                     ForEach(rows) { row in
                         VisionTableDivider()
-                        endpointRow(row)
+                        operationRow(row)
                     }
                 }
             }
@@ -99,26 +102,17 @@ public struct EndpointLivenessView: View {
     }
 
     /// The rows that decide the column widths of the long table.
-    private func widestRows(_ rows: [EndpointRow]) -> [EndpointRow] {
-        let locale = shell.settings.numberFormat.locale
+    private func widestRows(_ rows: [OperationMetric]) -> [OperationMetric] {
+        let locale = locale
         return LongList.widest(
             rows,
             columns: [
-                \.method, \.path, \.requests, \.errors, { $0.errorRate(locale: locale) }, \.p50, \.p95,
+                \.area, \.operation, { String($0.calls) }, { String($0.errors) }, { $0.errorRate(locale: locale) },
+                { $0.p50(locale: locale) }, { $0.p95(locale: locale) },
             ])
     }
 
-    private func methodColor(_ tone: EndpointRow.MethodTone) -> Color {
-        switch tone {
-        case .info: return theme.info
-        case .success: return theme.success
-        case .warning: return theme.warning
-        case .destructive: return theme.destructive
-        case .neutral: return theme.secondaryLabel
-        }
-    }
-
-    private func rateColor(_ tone: EndpointRow.RateTone) -> Color {
+    private func rateColor(_ tone: OperationMetric.RateTone) -> Color {
         switch tone {
         case .secondary: return theme.secondaryLabel
         case .warning: return theme.warning
@@ -127,32 +121,25 @@ public struct EndpointLivenessView: View {
     }
 
     @ViewBuilder
-    private func endpointRow(_ row: EndpointRow) -> some View {
-        let tone = row.methodTone
-        let neutral = tone == .neutral
+    private func operationRow(_ row: OperationMetric) -> some View {
         Group {
-            Text(row.method)
-                .font(.visionCaption.monospaced())
-                .foregroundStyle(methodColor(tone))
-                .padding(.horizontal, 6)
-                .padding(.vertical, 2)
-                .background(
-                    RoundedRectangle(cornerRadius: DesignTokens.Radius.chip)
-                        .fill(neutral ? theme.foreground.opacity(0.06) : methodColor(tone).opacity(0.1)))
-                .padding(.vertical, 8)
-            Text(row.path)
+            Text(row.area)
+                .font(.visionCaption)
+                .foregroundStyle(theme.secondaryLabel)
+                .padding(.vertical, 10)
+            Text(row.operation)
                 .font(.visionFootnote.monospaced())
                 .textSelection(.enabled)
-            Text(row.requests).monospacedDigit()
-            Text(row.errors).monospacedDigit()
-            Text(row.errorRate(locale: shell.settings.numberFormat.locale))
+            Text(row.calls, format: .number.locale(locale)).monospacedDigit()
+            Text(row.errors, format: .number.locale(locale)).monospacedDigit()
+            Text(row.errorRate(locale: locale))
                 .monospacedDigit()
                 .fontWeight(row.rateTone == .destructive ? .medium : .regular)
                 .foregroundStyle(rateColor(row.rateTone))
-            Text(row.p50)
+            Text(row.p50(locale: locale))
                 .monospacedDigit()
                 .foregroundStyle(theme.secondaryLabel)
-            Text(row.p95)
+            Text(row.p95(locale: locale))
                 .monospacedDigit()
                 .foregroundStyle(theme.secondaryLabel)
         }

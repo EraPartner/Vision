@@ -17,34 +17,34 @@ public actor BackgroundWork {
         self.services = services
     }
 
-    /// Starts everything on the open database and returns once the materialized views settled,
-    /// which the launch waits for. Call it once.
+    /// Starts everything on the open database, without waiting for any of it. Call it once.
     public func start() async {
         await services.database.setOnReopen { [weak self] replaced in
             Task { await self?.reopened(replaced: replaced) }  // lint:allow fire-and-forget-task the database actor must not wait for the restart
         }
-        let status = WarmupStatusBox()
-        Task { await self.run(status) }  // lint:allow fire-and-forget-task the launch waits for its views only, below
-        await WarmupAdapters.materializedViewsSettled(status)
+        Task { await self.run() }  // lint:allow fire-and-forget-task the launch does not wait for the background work
     }
 
     /// After a restore everything starts over on the new file. After a backup's quiet window the
     /// timers go on, but the investigations it interrupted do not resume by themselves.
     private func reopened(replaced: Bool) async {
         if replaced {
-            await run(WarmupStatusBox())
+            await run()
         } else {
             await services.database.epoch.pin { await resumeInvestigations() }
         }
     }
 
-    private func run(_ status: WarmupStatusBox) async {
+    private func run() async {
         stop()
-        // Every timer and task below inherits the pin, so none of them outlives this file.
+        // Every timer and task below inherits the pin, so none of them outlives this file, and
+        // what they write reaches the screen in front.
         await services.database.epoch.pin {
-            monitors = startMonitors()
-            await resumeInvestigations()
-            warmup = await WarmupAdapters.startWarmup(services: services, status: status)
+            await DataChanges.$behindTheScreen.withValue(true) {
+                monitors = startMonitors()
+                await resumeInvestigations()
+                warmup = await WarmupAdapters.startWarmup(services: services)
+            }
         }
     }
 
@@ -92,15 +92,7 @@ public actor BackgroundWork {
                 try AiInvestigationRepository.listRecoverableJobIds(session)
             }
             let investigations = services.investigations
-            for id in ids {
-                Task(priority: .utility) {  // lint:allow fire-and-forget-task the job's state lands in its row, and a restore ends it through the pin
-                    do {
-                        _ = try await investigations.run(id: id)
-                    } catch {
-                        DiagnosticLog.shared.failure("investigation resume", error)
-                    }
-                }
-            }
+            for id in ids where !investigations.isRunning(id: id) { investigations.start(id: id) }
         } catch {
             DiagnosticLog.shared.failure("investigation recovery", error)
         }

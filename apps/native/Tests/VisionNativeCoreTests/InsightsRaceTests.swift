@@ -43,6 +43,29 @@ struct InsightsRaceTests {
         await home.appear(settings: .defaults, forecast: .init())
         #expect(!home.isRecentPending)
     }
+    /// A change asks for figures read from now on, not for the read that was already on its way.
+    @Test(arguments: RaceWidgetScreen.allCases) func aForcedReadDoesNotSettleForAnOlderOne(screen: RaceWidgetScreen) async {
+        let service = RaceHomeService()
+        let home = HomeModel(service: service)
+        let statistics = StatisticsModel(service: service)
+        @MainActor func load(force: Bool) async {
+            if screen == .home {
+                await home.appear(settings: .defaults, forecast: .init(), force: force)
+            } else {
+                await statistics.appear(settings: .defaults, link: "/statistics", force: force)
+            }
+        }
+        await service.pauseNextWidgetRead()
+        let older = Task { await load(force: false) }
+        await service.waitForWidgetRead()
+        let before = await service.exclusionReads
+        await load(force: true)
+        #expect(await service.exclusionReads == before + 1)
+        #expect(screen == .home ? !home.isFetching : !statistics.isFetching)
+        await service.releaseWidgetRead()
+        await older.value
+        #expect(await service.exclusionReads == before + 1)
+    }
     @Test func yearlyCategoryBarsTakeMagnitudeAfterSignedMonthsAreBucketed() throws {
         var draft = CustomChartDraft()
         draft.categoryIds = [7]
@@ -330,19 +353,23 @@ private actor RaceHomeService: StatisticsService {
         widgets = value
         return widgetRecord()
     }
-    func homeExclusions(scope: String) async throws -> InsightExclusions { InsightExclusions() }
+    private(set) var exclusionReads = 0
+    func homeExclusions(scope: String) async throws -> InsightExclusions {
+        exclusionReads += 1
+        return InsightExclusions()
+    }
     func homeMonthly(currency: CurrencyCode, exclusions: InsightExclusions) async throws -> InsightMonthlySummary {
         try raceDecode(InsightMonthlySummary.self, #"{"months":[]}"#)
     }
-    func homePace(currency: CurrencyCode) async throws -> HomeSpendingPace { throw APIError.backendUnavailable }
-    func homeBalances(currency: CurrencyCode) async throws -> HomeBankBalances { throw APIError.backendUnavailable }
-    func homeNetWorth(currency: CurrencyCode) async throws -> HomeNetWorth { throw APIError.backendUnavailable }
+    func homePace(currency: CurrencyCode) async throws -> HomeSpendingPace { throw DomainError.notReady }
+    func homeBalances(currency: CurrencyCode) async throws -> HomeBankBalances { throw DomainError.notReady }
+    func homeNetWorth(currency: CurrencyCode) async throws -> HomeNetWorth { throw DomainError.notReady }
     func homeForecast(currency: CurrencyCode, exclusions: InsightExclusions, options: InsightForecastOptions) async throws
         -> InsightForecast
     {
-        throw APIError.backendUnavailable
+        throw DomainError.notReady
     }
-    func homeForecastAccuracy() async throws -> InsightForecastAccuracy { throw APIError.backendUnavailable }
+    func homeForecastAccuracy() async throws -> InsightForecastAccuracy { throw DomainError.notReady }
     func homeTransactionCount() async throws -> Int { 0 }
     func homeNeedsCategory() async throws -> Int { 0 }
     func homeTransactions(offset: Int, limit: Int) async throws -> HomeTransactionPage {
@@ -364,7 +391,7 @@ private actor RaceHomeService: StatisticsService {
         try raceDecode(StatisticsRecipientYears.self, #"{"recipientsByYear":{}}"#)
     }
     func statisticsFlow(currency: CurrencyCode, year: Int, exclusions: InsightExclusions) async throws -> StatisticsFlow {
-        throw APIError.backendUnavailable
+        throw DomainError.notReady
     }
 }
 
@@ -400,7 +427,7 @@ private actor RaceSavedChartsService: SavedChartsService {
             pauseMutation = false
             _ = await mutationGate.suspend(true)
         }
-        if failMutations { throw APIError.invalidRequest("Synthetic chart failure") }
+        if failMutations { throw DomainError.internal("Synthetic chart failure") }
         let saved = raceChart(id: id ?? SavedChartID(rawValue: charts.count + 1), draft: draft)
         charts.removeAll { $0.id == saved.id }
         charts.append(saved)
@@ -411,7 +438,7 @@ private actor RaceSavedChartsService: SavedChartsService {
             pauseMutation = false
             _ = await mutationGate.suspend(true)
         }
-        if failMutations { throw APIError.invalidRequest("Synthetic chart failure") }
+        if failMutations { throw DomainError.internal("Synthetic chart failure") }
         charts.removeAll { $0.id == id }
     }
     func customRecipientPivot(currency: CurrencyCode, draft: CustomChartDraft) async throws -> CustomRecipientPivot {

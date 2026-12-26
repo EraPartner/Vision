@@ -18,7 +18,8 @@ struct ServiceScope: Sendable {
 /// operation goes through `call`, `read` or `perform` (ADR-286), which
 /// - refuse it once the service's database file was replaced by a restore,
 /// - turn every failure into one the screens can show, and log what they cannot,
-/// - record it in the service-call log by service and operation name (ADR-278).
+/// - record it in the service-call log by service and operation name (ADR-278), and in the call
+///   counts of the Endpoints page (ADR-289).
 protocol BackendDatabaseService: Sendable {
     var scope: ServiceScope { get }
 
@@ -55,11 +56,13 @@ extension BackendDatabaseService {
     ) async throws -> Value {
         let service = String(describing: Self.self)
         return try await ServiceCallLog.shared.measure(.service, service: service, operation: operation) {
-            () async throws -> Value in
-            do {
-                return try await scope.epoch.pin { try await work() }
-            } catch {
-                throw ServiceFailure.visible(error, origin: "\(service).\(operation)")
+            try await OperationMetrics.shared.measure(service: service, operation: operation) {
+                () async throws -> Value in
+                do {
+                    return try await scope.epoch.pin { try await work() }
+                } catch {
+                    throw ServiceFailure.visible(error, origin: "\(service).\(operation)")
+                }
             }
         }
     }
@@ -76,20 +79,17 @@ enum ServiceFailure {
         }
         if let error = error as? BackendHTTPError { return DomainError(error) }
         if let error = error as? NetworkBlockedError { return DomainError.unavailable(error.failureMessage) }
+        if let error = error as? OllamaError {
+            DiagnosticLog.shared.failure(origin, error)
+            return DomainError.unavailable(error.message)
+        }
         if let error = error as? DatabaseError, let text = storageText(error) {
             DiagnosticLog.shared.failure(origin, error)
             return DomainError.unavailable(text)
         }
-        if hasOwnText(error) { return error }
+        if DomainError.hasOwnText(error) { return error }
         DiagnosticLog.shared.failure(origin, error)
         return DomainError.internal("\(type(of: error))")
-    }
-
-    /// Whether `localizedDescription` says something: a Swift error without it reads
-    /// "The operation couldn't be completed. (Module.Type error 1.)".
-    private static func hasOwnText(_ error: any Error) -> Bool {
-        error is CancellationError || error is any LocalizedError || error is any CustomNSError
-            || type(of: error) is NSError.Type
     }
 
     /// The database failures the user can do something about, by SQLite's primary result code.
@@ -104,6 +104,7 @@ enum ServiceFailure {
 }
 
 extension BackendAccountsService: BackendDatabaseService {}
+extension BackendAdminService: BackendDatabaseService {}
 extension BackendAnalysisService: BackendDatabaseService {}
 extension BackendCategoriesService: BackendDatabaseService {}
 extension BackendHomeService: BackendDatabaseService {}
@@ -119,6 +120,7 @@ extension BackendSplitsService: BackendDatabaseService {}
 extension BackendTransactionsService: BackendDatabaseService {}
 extension BackendExchangeRatesService: BackendDatabaseService {}
 extension BackendSettingsService: BackendDatabaseService {}
-extension BackendPortfolioImportUploads: BackendDatabaseService {}
-extension BackendAIResearchDocumentUploads: BackendDatabaseService {}
+extension BackendPortfolioImportService: BackendDatabaseService {}
+extension BackendAIChatService: BackendDatabaseService {}
+extension BackendAIInvestigationService: BackendDatabaseService {}
 extension NativeTagsService: BackendDatabaseService {}

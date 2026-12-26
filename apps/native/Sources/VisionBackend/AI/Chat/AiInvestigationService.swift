@@ -947,7 +947,7 @@ struct AiInvestigationService {
 
     // MARK: - The job runner
 
-    private func job(_ id: String) async throws -> AiInvestigationRepository.Job? {
+    func job(_ id: String) async throws -> AiInvestigationRepository.Job? {
         try await database.run { session in try AiInvestigationRepository.getJob(session, id: id) }
     }
 

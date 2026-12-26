@@ -441,8 +441,7 @@ public struct PlannedRecurringPattern: Equatable, Sendable, Decodable, Identifia
         do {
             return try body.decode(Body.self).patterns
         } catch {
-            throw APIError.contract(
-                APIContractError(endpoint: "GET /api/info/recurring-patterns", issues: ["patterns: unexpected shape"]))
+            throw DomainError.defect("patterns: unexpected shape")
         }
     }
 

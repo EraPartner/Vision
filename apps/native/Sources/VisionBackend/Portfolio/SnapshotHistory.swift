@@ -107,17 +107,22 @@ extension SnapshotBuilder {
 }
 
 /// The recompute of the stored history after a portfolio write or import: one run once a burst of
-/// writes settles, on the timing of the aggregation tables. A failure leaves it to the next run.
+/// writes settles. A failure leaves it to the next run.
 final class SnapshotRefresher: Sendable {
     private let database: BackendDatabase
     private let debounce: TrailingDebounce
 
-    init(database: BackendDatabase, timing: MaterializedViewRefresher.Timing = .standard) {
+    init(database: BackendDatabase, quiet: Duration = .seconds(5), maxWait: Duration = .seconds(10)) {
         self.database = database
-        self.debounce = TrailingDebounce(quiet: timing.debounce, maxWait: timing.maxWait)
+        self.debounce = TrailingDebounce(quiet: quiet, maxWait: maxWait)
     }
 
     func schedule() {
-        debounce.schedule { [database] in try? await SnapshotBuilder.refreshHistory(database: database) }
+        debounce.schedule { [database] in
+            // The charts on the screen were read before this.
+            await DataChanges.$behindTheScreen.withValue(true) {
+                try? await SnapshotBuilder.refreshHistory(database: database)
+            }
+        }
     }
 }

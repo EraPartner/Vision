@@ -140,7 +140,7 @@ struct AnalysisPresentationTests {
                         count: 33))
             }
             if defect == "cell" { raw["rows"] = .array([.object(["amount": .array([.number(1)])])]) }
-            #expect(throws: APIError.self) { try AnalysisAttachment(raw: raw) }
+            #expect(throws: DomainError.self) { try AnalysisAttachment(raw: raw) }
         }
     }
     @Test func interchangeRunsLocallyAndEnforcesTheImportLimits() throws {

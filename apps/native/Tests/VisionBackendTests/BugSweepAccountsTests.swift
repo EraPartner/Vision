@@ -253,8 +253,8 @@ import VisionNativeCore
             [Self.account(1, currency: "USD"), Self.transaction(1, "2022-09-28", "-100", currency: "USD")],
             today: "2026-06-15")
         let (deps, fetcher) = Self.rates(database, recent: [("2026-06-12", "1.25")], full: [("2022-09-28", "0.8")])
-        let views = MaterializedViewRefresher(database: database, rates: deps)
-        try await database.run { LedgerFollowUps.afterImportCommit($0, imported: 1, views: views) }
+        let followUps = LedgerFollowUps(database: database, rates: deps)
+        try await database.run { LedgerFollowUps.afterImportCommit($0, imported: 1, followUps: followUps) }
         var stored: [String?] = []
         for _ in 0..<200 where stored.isEmpty {
             try await Task.sleep(for: .milliseconds(20))
@@ -381,34 +381,26 @@ import VisionNativeCore
         #expect(answer.unconvertedCurrencies == [try #require(CurrencyCode(rawValue: "XTS"))])
     }
 
-    // MARK: - A02-6 and A10-7: the summaries after a merge
+    // MARK: - A02-6 and A10-7: the summary after a merge
 
-    /// The legs a merge releases count in the stored monthly summary without another write.
-    @Test func aMergeRefreshesTheSummaries() async throws {
+    /// The legs a merge releases count in the monthly summary at once.
+    @Test func aMergeCountsTheReleasedLegs() async throws {
         let database = try Self.database(
             [
                 Self.account(1), Self.account(2), Self.transaction(1, "2026-06-01", "-500"),
                 Self.transaction(2, "2026-06-01", "500", account: 2),
             ], today: "2026-06-15")
-        let views = MaterializedViewRefresher(
-            database: database, timing: .init(debounce: .milliseconds(20), maxWait: .milliseconds(50)))
-        let followUps = LedgerFollowUps(
-            database: database, views: views,
-            timing: .init(
-                reconcileDebounce: .milliseconds(20), reconcileMaxWait: .milliseconds(50),
-                cacheClearDebounce: .milliseconds(20)))
         try await database.run { _ = try TransferReconciliation.reconcile($0) }
-        try await views.refresh()
-        let stored = "SELECT total_income AS v FROM mv_monthly_summary"
-        #expect(try await database.run { try Self.texts($0, stored) } == [])
-        let service = BackendAccountsService(database: database, followUps: followUps, caches: BackendResponseCaches())
-        _ = try await service.merge(targetId: 1, sourceIds: [2])
-        var income: [String?] = []
-        for _ in 0..<100 where income.isEmpty {
-            try await Task.sleep(for: .milliseconds(20))
-            income = try await database.run { try Self.texts($0, stored) }
+        let caches = BackendResponseCaches()
+        let home = BackendHomeService(database: database, caches: caches)
+        func income() async throws -> Decimal? {
+            try await home.homeMonthly(currency: .eur, exclusions: InsightExclusions()).months.last?.total_income
         }
-        #expect(income == ["500.0000"])
+        #expect(try await income() ?? 0 == 0)
+        let service = BackendAccountsService(
+            database: database, followUps: LedgerFollowUps(database: database), caches: caches)
+        _ = try await service.merge(targetId: 1, sourceIds: [2])
+        #expect(try await income() == 500)
     }
 
     // MARK: - A02-8: closed accounts take no balance
@@ -466,24 +458,18 @@ import VisionNativeCore
 
     // MARK: - A02-10: transfers at every start
 
-    /// A pair entered just before a quit is matched by the next start, before the summaries are
-    /// rebuilt.
+    /// A pair entered just before a quit is matched by the next start.
     @Test func everyStartMatchesTransfers() async throws {
         let database = try Self.database(
             [
                 Self.account(1), Self.account(2), Self.transaction(1, "2026-06-01", "-500"),
                 Self.transaction(2, "2026-06-01", "500", account: 2), Self.transaction(3, "2026-06-02", "-30"),
-                "INSERT INTO user_settings (key, value, updated_at) VALUES ('transfers_backfilled',"
-                    + " vision_jsonb('true'), \(Self.stamp))",
             ], today: "2026-06-15")
-        #expect(try await WarmupAdapters.backfillTransfersOnce(database))
-        try await MaterializedViewRefresher(database: database).refresh()
+        try await WarmupAdapters.matchTransfers(database)
         try await database.run { session throws in
             #expect(
                 try Self.texts(session, "SELECT CAST(is_transfer AS TEXT) AS v FROM transactions ORDER BY id")
                     == ["1", "1", "0"])
-            #expect(
-                try Self.texts(session, "SELECT total_spending AS v FROM mv_monthly_summary") == ["-30.0000"])
         }
     }
 

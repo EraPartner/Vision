@@ -285,8 +285,8 @@ public struct PlannedPaymentsView: View {
     }
 
     /// `PageError`: `common.error`, the message and Retry.
-    private func errorState(_ error: APIError) -> some View {
-        let message = APIErrorMessage.text(error, strings: strings)
+    private func errorState(_ error: DomainError) -> some View {
+        let message = error.localizedDescription
         return VStack(spacing: 10) {
             Image(systemName: "exclamationmark.triangle")
                 .font(.title)
@@ -299,15 +299,6 @@ public struct PlannedPaymentsView: View {
                 .font(.visionCallout)
                 .foregroundStyle(theme.secondaryLabel)
                 .multilineTextAlignment(.center)
-            // A contract violation names the endpoint and field, as the Home and Net worth
-            // errors do; the generic message alone cannot be traced to a cause.
-            if case .contract = error, let detail = error.errorDescription {
-                Text(detail)
-                    .font(.visionCaption)
-                    .foregroundStyle(theme.secondaryLabel)
-                    .multilineTextAlignment(.center)
-                    .textSelection(.enabled)
-            }
             Button(strings.t(.commonRetry)) {
                 Task { await model.retry() }
             }

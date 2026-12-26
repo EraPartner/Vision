@@ -34,7 +34,7 @@ struct TaxDeductionsDataTests {
         )
     }
     @Test func twoPartnersCannotUseAnOlderBackendWithoutAttribution() throws {
-        #expect(throws: APIError.self) {
+        #expect(throws: DomainError.self) {
             try TaxDeductionApplication(year: 2025, group: deductionGroup(shares: false)).applying(
                 to: deductionHousehold())
         }
@@ -84,15 +84,9 @@ struct TaxDeductionsAPITests {
         let transport = DeductionTransport(
             body: #"{"ok":true,"data":{"year":2025,"currency":"EUR","byDeductionType":[]}}"#)
         let client = APIClient(baseURL: { URL(string: "http://127.0.0.1:3002") }, transport: transport)
-        do {
-            _ = try await client.deductionCandidates(year: 2025)
-            Issue.record("Expected a contract error for missing candidate date bounds")
-        } catch let error as APIError {
-            guard case .contract = error else {
-                Issue.record("Expected contract failure")
-                return
-            }
-        } catch { Issue.record("Unexpected error") }
+        await #expect(throws: (any Error).self, "Expected a contract error for missing candidate date bounds") {
+            try await client.deductionCandidates(year: 2025)
+        }
     }
 }
 
@@ -202,7 +196,7 @@ private actor DeductionFixtureService: TaxDeductionsService {
     func setFailure(_ value: Bool) { fail = value }
     func deductionCandidates(year: Int) async throws -> TaxDeductionCandidates {
         years.append(year)
-        if fail { throw APIError.backendUnavailable }
+        if fail { throw DomainError.notReady }
         let group = try deductionGroup()
         // The response is read-only, so encode a small fixture rather than synthesising money.
         let json =

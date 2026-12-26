@@ -8,7 +8,7 @@ import Testing
 @Suite struct PersistenceTests {
     static let migrations = GoldenFixtures.directory
         .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-        .deletingLastPathComponent().deletingLastPathComponent().appendingPathComponent("db/migrations")
+        .deletingLastPathComponent().appendingPathComponent("db/migrations")
 
     @Test func expectedLedgerMatchesTheMigrationFiles() throws {
         let files = try FileManager.default.contentsOfDirectory(atPath: Self.migrations.path)

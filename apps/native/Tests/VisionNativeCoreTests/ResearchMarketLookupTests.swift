@@ -210,7 +210,7 @@ struct ResearchMarketLookupTests {
         #expect(!action.isDirty)
         #expect(action.notice?.key == "addPortTxn.toast.recorded")
     }
-    @Test func lostCreateAcknowledgementCannotReplayAndBusyCleanupSurvivesSymbolChange() async throws {
+    @Test func aFailedCreateCanBeTriedAgainAndBusyCleanupSurvivesSymbolChange() async throws {
         let transport = LookupTransport()
         let action = ResearchMarketActionModel(service: lookupClient(transport))
         action.configure(quote: try lookupQuote("SYNTH", price: 10), holding: nil, numberFormat: .us)
@@ -223,10 +223,11 @@ struct ResearchMarketLookupTests {
         await transport.release()
         await first.value
         #expect(!action.isSubmitting)
-        #expect(action.hasUncertainWrite)
+        await transport.failCreate(false)
         await action.begin(notes: "Next")
         await action.createInvestment()
-        #expect(await transport.investmentWrites.count == 1)
+        #expect(await transport.investmentWrites.count == 2)
+        #expect(action.notice?.key == "addPortTxn.toast.recorded")
     }
     @Test func yahooPriceChartAndBothDirtyFormsSurviveDefaultCurrencyChange() async throws {
         let transport = LookupTransport()
@@ -357,7 +358,7 @@ private actor LookupTransport: APITransport {
     private var pausePath: String?, gate: CheckedContinuation<Void, Never>?, waiter: CheckedContinuation<Void, Never>?
     private var began = false, createFails = false
     private var presentationTarget = 0, presentationWaiter: CheckedContinuation<Void, Never>?
-    func failCreate() { createFails = true }
+    func failCreate(_ value: Bool = true) { createFails = value }
     private var failingRead: String?
     func failNextRead(_ path: String) { failingRead = path }
     func waitForPresentations(_ count: Int) async {
@@ -434,7 +435,7 @@ private actor LookupTransport: APITransport {
             throw APIError.network("Synthetic read failure")
         }
         if path == "/api/investments", request.method == .post, createFails {
-            throw APIError.network("Lost acknowledgement")
+            throw APIError.network("Synthetic create failure")
         }
         let payload: TaxValue
         switch path {

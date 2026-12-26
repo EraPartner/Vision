@@ -336,9 +336,9 @@ import VisionNativeCore
         }
     }
 
-    /// Findings 9, 14 and 15: the scheduled reconcile runs after its debounce, then the
-    /// aggregation refresh clears the forecast caches.
-    @Test func scheduledFollowUpsReconcileAndClearTheCaches() async throws {
+    /// Findings 9, 14 and 15: the scheduled reconcile runs after its debounce, and the pairs it
+    /// writes drop the stored forecasts.
+    @Test func theScheduledReconcilePairsAndDropsTheForecasts() async throws {
         let database = try Self.database([
             Self.secondAccount,
             Self.transaction(id: 1, date: "2026-01-05", amount: "-100"),
@@ -347,10 +347,7 @@ import VisionNativeCore
                 + " VALUES ('2026-01-05', 30, 30, 'k', '{}')",
         ])
         let followUps = LedgerFollowUps(
-            database: database, views: MaterializedViewRefresher(database: database),
-            timing: .init(
-                reconcileDebounce: .milliseconds(20), reconcileMaxWait: .milliseconds(50),
-                cacheClearDebounce: .milliseconds(20)))
+            database: database, timing: .init(reconcileDebounce: .milliseconds(20), reconcileMaxWait: .milliseconds(50)))
         followUps.scheduleReconcile()
         followUps.scheduleReconcile()
         var settled = false

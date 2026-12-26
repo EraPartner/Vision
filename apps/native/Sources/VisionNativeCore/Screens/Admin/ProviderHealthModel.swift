@@ -96,7 +96,7 @@ public final class ProviderHealthModel {
     /// `AdminErrorState` with `admin.providers.loadError`.
     public func errorState(strings: any Localizing) -> AdminErrorState? {
         providers.error.map {
-            AdminErrorState(error: $0, fallbackTitle: strings.t(.adminProvidersLoadError), strings: strings)
+            AdminErrorState(error: $0, title: strings.t(.adminProvidersLoadError))
         }
     }
 

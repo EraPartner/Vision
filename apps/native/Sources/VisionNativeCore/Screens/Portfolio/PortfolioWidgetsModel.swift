@@ -99,8 +99,7 @@ public final class PortfolioWidgetsModel {
             Set(record.expected.json.objectValue?.keys ?? [String: JSONValue]().keys)
                 == (exists ? ["exists", "value"] : ["exists"])
         else {
-            throw APIError.contract(
-                APIContractError(endpoint: "/api/settings/widget_visibility", issues: ["Invalid setting baseline"]))
+            throw DomainError.defect("Invalid setting baseline")
         }
     }
 }

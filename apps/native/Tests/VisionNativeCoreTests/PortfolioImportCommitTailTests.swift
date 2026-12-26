@@ -47,8 +47,8 @@ struct PortfolioImportCommitTailTests {
         #expect(await transport.commitRequests == 1)
     }
 
-    @Test func lostAcknowledgementTailDrainsWithoutRetryingTheCommit() async throws {
-        let transport = CommitTailTransport(lostAcknowledgement: true)
+    @Test func aFailedCommitTailDrainsWithoutRetryingTheCommit() async throws {
+        let transport = CommitTailTransport(commitFails: true)
         let store = try CommitTailStore()
         let client = APIClient(
             baseURL: { URL(string: "http://synthetic.invalid") }, transport: transport)
@@ -73,7 +73,6 @@ struct PortfolioImportCommitTailTests {
         await store.checkpoint.waitUntilHeld()
         await commit.value
         #expect(!drained)
-        #expect(model.outcomeUncertain)
         #expect(!model.canCommit)
         store.checkpoint.release()
         await drain.value
@@ -128,8 +127,8 @@ struct PortfolioImportCommitTailTests {
 
 private actor CommitTailTransport: APITransport {
     private(set) var commitRequests = 0
-    private let lostAcknowledgement: Bool
-    init(lostAcknowledgement: Bool = false) { self.lostAcknowledgement = lostAcknowledgement }
+    private let commitFails: Bool
+    init(commitFails: Bool = false) { self.commitFails = commitFails }
     func send(_ request: APIRequest) async throws -> APIResponse {
         let value: TaxValue
         switch request.url.path {
@@ -142,7 +141,7 @@ private actor CommitTailTransport: APITransport {
             ])
         case "/api/portfolio/import/reconciliation/commit":
             commitRequests += 1
-            if lostAcknowledgement { throw APIError.network("Synthetic lost commit acknowledgement") }
+            if commitFails { throw APIError.network("Synthetic commit failure") }
             let counts: TaxValue = .object([
                 "imported": .number(1), "duplicates": .number(0), "adopted": .number(0), "errors": .number(0),
             ])

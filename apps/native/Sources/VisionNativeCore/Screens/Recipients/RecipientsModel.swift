@@ -74,7 +74,7 @@ public final class RecipientsModel {
     /// The loaded payees; `nil` until the first page.
     public private(set) var rows: [OpenAPI.Recipient]? { didSet { shownRowsCache = nil } }
     public private(set) var total = 0
-    public private(set) var error: APIError?
+    public private(set) var error: DomainError?
     public private(set) var isFetchingMore = false
     /// `recipientsPage.loadMoreFailed` with Retry.
     public private(set) var loadMoreFailed = false
@@ -109,15 +109,15 @@ public final class RecipientsModel {
     @ObservationIgnored private(set) var visible = false
     @ObservationIgnored let now: @Sendable () -> Date
     @ObservationIgnored private var loadedKey: PayeeTableKey?
-    @ObservationIgnored private var fetchedAt: Date?
+    @ObservationIgnored private let firstPage: ScreenRead<PayeeTableKey>
     @ObservationIgnored private var offset = 0
     @ObservationIgnored private var generation = 0
-    @ObservationIgnored private var inFlight: (key: PayeeTableKey, task: Task<Void, Never>)?
     @ObservationIgnored private var shownRowsCache: (none: String, rows: [OpenAPI.Recipient], indices: [RecipientID: Int])?
 
     public init(service: any RecipientsService, now: @escaping @Sendable () -> Date = { Date() }) {
         self.service = service
         self.now = now
+        firstPage = ScreenRead(lifetime: Self.staleAfter, now: now)
         merge = PayeeMergeState(service: service, now: now)
         merge.owner = self
     }
@@ -319,42 +319,28 @@ public final class RecipientsModel {
     /// unless `force`. The loaded rows stay until the new page arrives.
     public func load(force: Bool = false) async {
         let key = tableKey
-        if let inFlight, inFlight.key == key {
-            await inFlight.task.value
-            if !force { return }
+        await firstPage.load(key, force: force) { [weak self] in await self?.readFirstPage(key) ?? false }
+    }
+
+    private func readFirstPage(_ key: PayeeTableKey) async -> Bool {
+        do {
+            let page = try await service.payeePage(key.query, offset: 0, limit: key.pageSize)
+            guard tableKey == key || !visible else { return false }
+            generation += 1
+            rows = page.items
+            total = page.total
+            offset = page.items.count
+            error = nil
+            loadMoreFailed = false
+            loadedKey = key
+            if let editing, !page.items.contains(where: { $0.id == editing.id }) { self.editing = nil }
+            return true
+        } catch is CancellationError {
+            return false
+        } catch {
+            if tableKey == key || !visible { self.error = DomainError.wrapping(error) }
+            return false
         }
-        if !force, loadedKey == key, rows != nil, error == nil, let fetchedAt,
-            now().timeIntervalSince(fetchedAt) < Self.staleAfter
-        {
-            return
-        }
-        let service = service
-        let task = Task { [weak self] in
-            do {
-                let page = try await service.payeePage(key.query, offset: 0, limit: key.pageSize)
-                guard let self, self.tableKey == key || !self.visible else { return }
-                self.generation += 1
-                self.rows = page.items
-                self.total = page.total
-                self.offset = page.items.count
-                self.error = nil
-                self.loadMoreFailed = false
-                self.loadedKey = key
-                self.fetchedAt = self.now()
-                if let editing = self.editing, !page.items.contains(where: { $0.id == editing.id }) {
-                    self.editing = nil
-                }
-            } catch is CancellationError {
-                return
-            } catch {
-                guard let self, self.tableKey == key || !self.visible else { return }
-                self.error = APIError.wrapping(error)
-                self.fetchedAt = nil
-            }
-        }
-        inFlight = (key, task)
-        await task.value
-        if inFlight?.task == task { inFlight = nil }
     }
 
     /// The error state's Retry: `refetch()`.
@@ -364,7 +350,15 @@ public final class RecipientsModel {
 
     /// Another screen changed the payees.
     public func invalidate() {
-        fetchedAt = nil
+        firstPage.expire()
+    }
+
+    /// A change behind the screen: the first page is read again unless the user is editing or has
+    /// scrolled past it, when the list only goes stale.
+    func refreshFirstPage() async {
+        invalidate()
+        guard editing == nil, offset <= tableKey.pageSize else { return }
+        await load(force: true)
     }
 
     /// Infinite scroll: the next page, appended without repeats. A failure shows the
@@ -445,11 +439,11 @@ public final class RecipientsModel {
         do {
             try await service.updatePayee(id: id, patch: patch)
         } catch {
-            post(.error, "recipients.updateFailedTitle", detail: errorText(error))
+            post(.error, "recipients.updateFailedTitle", detail: error.localizedDescription)
             return
         }
         post(.success, "recipients.updated")
-        await refreshAfterWrite(touchesTransactions: false)
+        await refreshAfterWrite()
     }
 
     /// The row menu's Mark inactive / Mark active: the PATCH at once, then the Undo notice.
@@ -472,7 +466,7 @@ public final class RecipientsModel {
         notices.offerAction(for: notice, titleKey: "common.undo", lifetime: 8, isUndo: true) { [weak self] in
             await self?.restoreStatus(id: payee.id, active: !nextActive)
         }
-        await refreshAfterWrite(touchesTransactions: false)
+        await refreshAfterWrite()
     }
 
     /// The row menu's Unlink (aliases only): the payee is its own again, and what the merge moved
@@ -484,11 +478,11 @@ public final class RecipientsModel {
         do {
             try await service.unmergePayee(id: payee.id)
         } catch {
-            post(.error, "recipients.unmergeFailedTitle", detail: errorText(error))
+            post(.error, "recipients.unmergeFailedTitle", detail: error.localizedDescription)
             return
         }
         post(.success, "recipients.unmerged")
-        await refreshAfterWrite(touchesTransactions: true)
+        await refreshAfterWrite()
     }
 
     // MARK: Delete payee
@@ -521,11 +515,11 @@ public final class RecipientsModel {
         do {
             try await service.deletePayee(id: payee.id)
         } catch {
-            post(.error, "recipients.deleteFailedTitle", detail: errorText(error))
+            post(.error, "recipients.deleteFailedTitle", detail: error.localizedDescription)
             return
         }
         post(.success, "recipients.deleted")
-        await refreshAfterWrite(touchesTransactions: false)
+        await refreshAfterWrite()
     }
 
     // MARK: Add payee
@@ -556,7 +550,7 @@ public final class RecipientsModel {
             created = try await service.createPayee(name: name, notes: notes.isEmpty ? nil : notes)
         } catch {
             add?.isSaving = false
-            post(.error, "recipients.createFailedTitle", detail: errorText(error))
+            post(.error, "recipients.createFailedTitle", detail: error.localizedDescription)
             return
         }
         if created {
@@ -565,7 +559,7 @@ public final class RecipientsModel {
             post(.info, "recipients.exists")
         }
         add = nil
-        await refreshAfterWrite(touchesTransactions: false)
+        await refreshAfterWrite()
     }
 
     // MARK: Match rules
@@ -735,11 +729,11 @@ public final class RecipientsModel {
         } else {
             post(.success, "recipients.merged", variables)
         }
-        await refreshAfterWrite(touchesTransactions: true)
+        await refreshAfterWrite()
     }
 
     func mergeFailed(_ error: any Error) {
-        post(.error, "recipients.mergeFailedTitle", detail: errorText(error))
+        post(.error, "recipients.mergeFailedTitle", detail: error.localizedDescription)
     }
 
     // MARK: Notices
@@ -775,7 +769,7 @@ public final class RecipientsModel {
             post(.error, "recipientsPage.toggleFailed")
             return
         }
-        await refreshAfterWrite(touchesTransactions: false)
+        await refreshAfterWrite()
     }
 
     public func attachNotices(_ center: NativeNoticeCenter) {
@@ -815,16 +809,10 @@ public final class RecipientsModel {
 
     // MARK: After a write
 
-    /// `invalidateQueries(recipientKeys.all)` (and the transactions after a merge or an
-    /// unmerge): the first page again, and the native caches of payees refetch.
-    func refreshAfterWrite(touchesTransactions: Bool) async {
+    /// `invalidateQueries(recipientKeys.all)`: the first page again.
+    func refreshAfterWrite() async {
         invalidate()
         merge.invalidate()
-        shell?.transactions.pickers.reset()
-        if touchesTransactions {
-            shell?.transactions.invalidate()
-            shell?.planned.invalidate()
-        }
         await load(force: true)
     }
 
@@ -832,9 +820,6 @@ public final class RecipientsModel {
         notice = notices.make(kind, key, variables, detail: detail)
     }
 
-    func errorText(_ error: any Error) -> String {
-        APIErrorMessage.text(APIError.wrapping(error), strings: strings)
-    }
 }
 
 /// The first page's inputs.

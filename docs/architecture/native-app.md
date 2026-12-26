@@ -34,6 +34,8 @@ aliases: [vision native, native app, swift app]
 
 # Vision Native App Architecture
 
+> [!note] Since [[docs/adr/287-archive-the-javascript-code|ADR-287]] (2026-12-23) this is the only app in the repository. The TypeScript, React and Electron code that passages below refer to is archived in Git history, and the backend is Swift code in the app's process ([[docs/adr/272-swift-app-drops-bun|ADR-272]]).
+
 > [!note] Since [[docs/adr/280-swift-app-free-of-javascript|ADR-280]] (2026-12-09) building, running, testing and maintaining the Swift app needs no Bun, Node, JavaScript or TypeScript. The Demo seed is generated in-process, the former code generators and parity recorders are deleted (their outputs are hand-maintained sources and frozen fixtures), and the lint and data tools are Swift executables in `apps/native/Tools`. Older passages below that mention a generator, a recorder or a bundled seed describe the history.
 
 > [!warning] Restarted on 2026-11-05 by [[docs/adr/269-restart-swift-port|ADR-269]] from `7334283`. The runtime, backup and restore sections describe the SQLite runtime ([[docs/adr/263-sqlite-replaces-postgresql|ADR-263]], catch-up phase 1). The screen sections still describe the TypeScript app of 2026-10-26 and are updated as the later catch-up phases land.
@@ -49,7 +51,8 @@ aliases: [vision native, native app, swift app]
 > SQLite database file on synthetic Demo data; every route is a native screen, and the React
 > frontend is not loaded. The only WebKit use is `NativeReportHTMLPrinter`, which prints the server's
 > report HTML off screen (see [[docs/architecture/native-app#Shell overlays and reports (phase 3p)|reports]]).
-> Electron stays the product until a switch-over ADR. The phase 1 hand-over is recorded in
+> The Electron app it was ported from is archived
+> ([[docs/adr/287-archive-the-javascript-code|ADR-287]]). The phase 1 hand-over is recorded in
 > [[docs/adr/205-vision-native-hand-over|ADR-205]], and
 > [[docs/reference/native-parity/phase-1-exit|the phase 1 exit checklist]] maps shell and settings
 > actions to their Swift code. The TypeScript backend keeps the financial calculations,
@@ -67,7 +70,7 @@ aliases: [vision native, native app, swift app]
 | `apps/native/VisionNative/`                        | AppKit entry point, window, menus, `ShellController` (native shell host) and the SwiftUI launch state                                                                                                  |
 | `apps/native/Package.swift`                        | SwiftPM package (Swift 6), libraries `VisionNativeCore`, `VisionNativeUI` and `VisionBackend`, no deps                                                                                                 |
 | `apps/native/Sources/VisionNativeCore/`            | Non-UI logic (runtime, health, API, screens), testable without the Xcode UI                                                                                                                            |
-| `apps/native/Sources/VisionNativeCore/API/`        | `APIClient` (the Swift `client.ts`) and the hand-maintained OpenAPI models and operations (ADR-280)  |
+| `apps/native/Sources/VisionNativeCore/API/`        | The hand-maintained OpenAPI models and operations (ADR-280), `DomainError`, the call log and `APIClient`, which only tests send with ([[docs/adr/289-the-app-has-no-request-client\|ADR-289]])  |
 | `apps/native/Sources/VisionNativeCore/Design/`     | Design tokens (hand-maintained), `GlassMaterialSpec` and `ThemeSelection` (variant and appearance)                                                                                                             |
 | `apps/native/Sources/VisionNativeCore/Navigation/` | Sidebar registry (hand-maintained), routes, shortcuts and the `NativeShellModel` (phase 2)                                                                                                                     |
 | `apps/native/Sources/VisionNativeCore/Screens/`    | View models of native screens (Exchange rates, Admin, Planned, Imports, Transactions, Owes, Accounts, Categories, Recipients, Home/Insights, Tax, Portfolio/wealth tools, Analysis/Monitors, Research) |
@@ -262,8 +265,8 @@ backend.
    the stable tables keep the seed's row counts) and finalize the switch. Any failure rolls the
    switch back.
 8. Start `BackgroundWork` (warmup, analysis monitor scheduler, resume of recoverable AI
-   investigations) and wait until the materialized views have settled. A restore ends that work and
-   starts it again on the restored file
+   investigations), without waiting for it. A restore ends that work and starts it again on the
+   restored file
    ([[docs/adr/286-one-path-through-the-native-backend|ADR-286]]). Then `ShellController` opens the raw-state store and
    installs the SwiftUI shell; no page is loaded. The API base URL keeps `http://localhost:<appPort>`
    so the origin is stable, but nothing listens on it.
@@ -580,9 +583,8 @@ or CI build is the standard variant.
 
 The Demo reset follows `native-demo.ts`: a regular `demo-reset-request.json` (`version: 1`) in
 `Vision Native Demo/` makes the next launch generate a fresh seed. `vision-native-data demo-reset
---execute` (the Swift tool in `apps/native/Tools`, ADR-280) writes that file; `bun run
-demo:reset-native` targets Electron's Vision Demo only, and Vision Native has no reset action in
-the app.
+--execute` (the Swift tool in `apps/native/Tools`, ADR-280) writes that file. Vision
+Native has no reset action in the app.
 
 ## Native navigation and screens (phase 2)
 
@@ -720,34 +722,30 @@ data files. Models use `Decimal` for numbers, keep dates as strings and use `JSO
 untyped schema; an operation whose response is a bare envelope decodes its `data` as `JSONValue`,
 so typing a response in `openapi.yaml` is only a hint for hand-written models now.
 
-### API client
+### Backend services
 
-`APIClient` is the Swift `apiRequest` of `apps/frontend/src/lib/api/client.ts`: the same
-`Content-Type` and `X-Request-Id` headers, ADR-026 envelope unwrapping,
-`ApiClientError` from the failure envelope with the status fallback codes, and `ApiContractError`
-for a body that does not decode (paths and problems only, never values). The transport is
-in-process ([[docs/adr/272-swift-app-drops-bun|ADR-272]]), so a request is one attempt with no
-timeout and no retry ([[docs/adr/275-de-website-the-native-app|ADR-275]]); the transport is a
-protocol, and the tests use a fake.
+Every screen talks to the backend through a typed service: a protocol in VisionNativeCore, such as
+`TagsService`, that a `Backend…Service` in `Sources/VisionBackend/Services/` serves with Swift values
+in and out and a typed `DomainError` (`validation`, `notFound`, `conflict`, `unavailable`,
+`internal`). `AppBackend.connected` builds the services from one `AppDependencies` per connection, and
+`ShellController` hands them to the screens
+([[docs/adr/275-de-website-the-native-app|ADR-275]], completed by
+[[docs/adr/289-the-app-has-no-request-client|ADR-289]]). There is no request client in the running
+app. `APIClient` and `RoutingAPITransport`, which carry the operations of `openapi.yaml` through the
+ADR-026 envelope, are what the parity replay and older tests send with; a frozen print shell holds a
+client without a backend, because it must never ask for anything.
 
-The app's transport is `RoutingAPITransport` (VisionBackend, [[docs/adr/270-swift-backend-in-process|ADR-270]]).
-It runs the operations listed in `PortedOperations.ids` in-process through their Swift handlers;
-a request no operation serves — or one sent before the database is open — throws
-`APIError.backendUnavailable`. There is no fallback and no loopback HTTP in any build. The settings
-calls (`APISettingsTransport`) take the same in-process
-path. Beside the envelope path, areas move onto native screen services
-([[docs/adr/275-de-website-the-native-app|ADR-275]] phase 1): a typed `DomainError`
-(`validation`, `notFound`, `conflict`, `unavailable`, `internal`), Swift values in and out, no envelope — so far
-the tags (`TagsService`, served by `NativeTagsService` through `ShellPickerService`), the
-settings (`NativeSettingsService`, served by `BackendSettingsService`) and the exchange rates
-(`ExchangeRatesService`, served by `BackendExchangeRatesService`), with the generated client
-keeping the same areas for the parity replay.
+A screen holds that `DomainError` and shows its `localizedDescription`
+([[docs/adr/298-one-error-for-the-screens|ADR-298]]). `internal` carries a diagnostic: `DomainError.defect`
+writes it to the log and the screen shows one general text. A call that throws has changed nothing, so a
+screen has no "outcome uncertain" state and lets the user try again.
+
 Since phase 3 the client has no stream transport, no event-stream reader and no form encoder
 (`ServerSentEvents.swift` and `MultipartFormData.swift` are deleted). The AI chat turn is an
 `AsyncThrowingStream` of typed `AIChatEvent`s (`AIChatTurnStreaming`, served by
-`BackendAIChatTurns`). The bank import, portfolio import probe and run, research document,
+`BackendAIChatService`). The bank import, portfolio import probe and run, research document,
 attachment, onboarding and payee/category uploads take the typed file and setup directly
-(`BackendImportsService`, `BackendPortfolioImportUploads`, `BackendAIResearchDocumentUploads`,
+(`BackendImportsService`, `BackendPortfolioImportService`, `BackendAIInvestigationService`,
 `BackendTransactionsService`, `BackendOnboardingService`). The areas return typed run events
 (`ImportUploadsArea.StreamEvent`, `PortfolioImportUploadsArea.StreamEvent`,
 `AiChatService.Event`). The event-stream text and `MultipartParts` stay route-side as the
@@ -759,18 +757,26 @@ service goes through `BackendDatabaseService`: `call` for one database body, `re
 screen reads that stop when their load is cancelled, `perform` for an operation with a provider
 request or a file in between. They refuse a service whose database file a restore replaced, turn
 every failure into one with a text for the user (the original goes to `main.log` through
-`DiagnosticLog`) and record the call in `ServiceCallLog` by service and calling method. `APIClient` records each
-generated operation by its operation id. The admin-mode "Calls" overlay
+`DiagnosticLog`), record the call in `ServiceCallLog` by service and calling method, and count it in
+`OperationMetrics` for the Operations page. The admin-mode "Calls" overlay
 (`ServiceCallLogModel`) shows the log; the topbar's refresh cue reads it in every mode. No
 arguments, results, error messages or financial values are recorded. The services themselves,
 with their provider keys, quotas and caches, exist once per connection
 (`InProcessBackend.AppDependencies`), and `ProviderNetwork` hands them the only fetchers there are,
-which ask Settings › Privacy before every request. The
+which ask Settings › Privacy before every request. Since
+[[docs/adr/296-screens-follow-the-database|ADR-296]] `BackendDatabase` records in `DataChanges` which
+`DataArea`s each body wrote (`SQLiteConnection` learns the tables from SQLite's authorizer,
+`WrittenData.swift` gives each table its area). The shell follows it through `ShellDataFollower`:
+opening another screen drops the cached answers of every model that shows changed data
+(`NativeShellModel.areas(shownBy:)`, `markStale`), a change by background work also reads the screen
+in front again, and the upcoming-payments banner, the sidebar counts and the shared pickers follow
+at once. Models do not invalidate each other. `ScreenRead` holds the one rule for a cached answer: one
+read of a key at a time, reused for its lifetime, and never fresh when `expire()` came while it was
+on its way. The
 in-process router's query parser is `WireQueryCodec` (formerly `NodeQueryString`); its
 behaviour is unchanged.
 The paragraphs below record the port's order, when unported operations still went to Bun.
-The API inspector and the data-session fence sit above it, so both see in-process calls
-too. Areas move in the inventory's order; the ported list today is the tags area's `getTags` and
+Areas move in the inventory's order; the ported list today is the tags area's `getTags` and
 `createTag` (`updateTag` and `deleteTag` are not in the generated client and stay on Bun) and the
 settings area's `getSettings`, `getSetting`, `saveSetting` and `saveSettings` (`DELETE
 /api/settings/:key` is not in the client and stays on Bun), and the exchange-rate area's
@@ -781,17 +787,14 @@ with those areas: opening balance and reconcile (transactions), close, merge and
 (transactions and portfolio lots), and totals (the portfolio summary). The categories area's
 `getCategoryTree`, `createCategoryNode`, `updateCategoryNode`, `deleteCategoryNode`,
 `mergeCategoryNode`, `getCategories` and `createCategory` follow (the reads and writes of one
-category by id and the recipient assignment are not in the client and stay on Bun). The hierarchy
-writes schedule the refill of `mv_monthly_summary` and `mv_category_totals` as `scheduleRefresh`
-does: `Areas/MaterializedViews.swift` runs the same 5-second trailing debounce, flushed within 10
-seconds, and refills both tables in one transaction with the fill SQL of
-`materializedViewService.ts`, which a test compares with the TypeScript text. The recipients
+category by id and the recipient assignment are not in the client and stay on Bun). The
+summary tables `mv_monthly_summary` and `mv_category_totals` are neither filled nor read: the totals
+come from the ledger ([[docs/adr/297-totals-come-from-the-ledger|ADR-297]]). The recipients
 area's `getRecipients`, `getRecipient`, `createRecipient`, `updateRecipient`, `deleteRecipient`,
 `mergeRecipient`, `unmergeRecipient` and the match-pattern operations (`getRecipientPatterns`,
 `createRecipientPattern`, `previewRecipientPattern`, `updateRecipientPattern`,
 `deleteRecipientPattern`) follow; the clusters, aliases and bank-account routes are not in the client
-and stay on Bun. Recipient updates, deletes, merges and unmerges schedule the same refill. Regex
-patterns are read in JavaScript's dialect (non-Unicode mode with Annex B) by
+and stay on Bun. Regex patterns are read in JavaScript's dialect (non-Unicode mode with Annex B) by
 `Areas/RecipientPatternRegex.swift`, which reports Bun's `Invalid regular expression: …` messages and
 translates the source into Swift `Regex` with JavaScript's meanings for `.`, `\d`, `\w`, `\s`, `^`
 and `$` (ADR-277 phase 6, [[docs/adr/279-recipient-pattern-review-table|ADR-279]]). At database
@@ -971,9 +974,9 @@ provider-answer map so a missing historical rate stays missing on both sides.
 
 The remaining P20 aggregation reads run in-process too (`Areas/AggregationMonthly.swift`,
 `Areas/AggregationPivots.swift`, `Areas/AggregationQueries.swift`, `Areas/Sankey.swift`): the
-dashboard's 6-month history (`GET /api/aggregations/monthly-summary`, the `mv_monthly_summary`
-fast path only while every view row is already in the target currency and no exclusion, window
-or the transfer setting forces the live per-(date, currency) path), the rolling statistics card
+dashboard's 6-month history (`GET /api/aggregations/monthly-summary`, always the live
+per-(date, currency) path, [[docs/adr/297-totals-come-from-the-ledger|ADR-297]]), the rolling
+statistics card
 (`average-vs-current`, the observed-month divisor of `countObservedMonths`), the merchant lens
 (`recipient-insights`, `recipient-by-year` — transfers always excluded, per-date conversion), the
 statistics pivots (`category-pivot` with the ADR-201 owner legs, `recipient-pivot` with its
@@ -1494,7 +1497,7 @@ corpus stubs the loopback Ollama URL the way a deployment points `OLLAMA_URL` at
 The chat turn runs in-process (`Areas/AiChat.swift` over `AI/Chat/`, the third P25 sub-phase):
 `POST /api/ai/chat/stream` — the hand-written `AIChatStreamRequest`, an operation the generator
 has no route for and the client calls by path — answers the whole SSE text of one turn for the parity replay; the app's chat reads the same
-turn as typed events through `BackendAIChatTurns` (ADR-275 phase 3). The area is
+turn as typed events through `BackendAIChatService` (ADR-275 phase 3). The area is
 `routes/ai.ts` phase by phase: the chat body schema with its joined 400s before the headers, the
 `createSseWriter` frames after them (`user_message`, `token`, `tool_call`, `tool_result`,
 `complete`, `error`, with the flush padding first and the service failures riding the `error`
@@ -1541,6 +1544,12 @@ stays local-only against the stubbed Ollama. GET `/:id` of the documents and
 `GET /investigations` are not in the native client's
 allow-list and stay on Bun, like JSON `POST /api/ai/chat`.
 
+The investigation screen uses `BackendAIInvestigationService` instead of these routes. Starting or
+resuming a job answers at once, and `AI/Chat/AiInvestigationRuns.swift` runs it in the background.
+The screen reads the job until it reaches a state in which it stops. Every run therefore leaves such
+a state behind, also when it fails or is cancelled. A cancellation stops the running model request, a
+resumed job goes back to `queued` before the answer, and deleting a job stops its run.
+
 The admin database routes run in-process (`Areas/AdminDatabase.swift`, the first P26
 sub-phase): `adminGetTableSchema`, `adminGetTableRows`, `adminMutateTableRows` over
 `services/dbEditor.ts`, and `adminDatabaseVacuum` over the maintenance half of
@@ -1555,9 +1564,7 @@ bigint as decimal text), the row-version `__xmin` token (sha256 of the
 including the cursor context's sha256 `filters` digest, which is why the corpus's cursors
 and `__xmin` tokens are hard-coded digests of the seeded rows. Writes run in one
 `BEGIN IMMEDIATE` transaction with the loaded `__xmin` compared first (a mismatch is the
-409, never a silent overwrite), a committed edit of a materialized-view base table
-schedules the debounced refresh, and the driver's SQLSTATEs map to the same friendly
-errors. VACUUM runs outside any transaction on the actor's serialized session, then
+409, never a silent overwrite), and the driver's SQLSTATEs map to the same friendly errors. VACUUM runs outside any transaction on the actor's serialized session, then
 ANALYZE and `PRAGMA optimize`, and stamps the process's `last_vacuum`/`last_analyze`
 bookkeeping. The filters parameter parses through `HTTP/WireJSON.swift`, which names a malformed
 one's first error as the engine's JSON parser did, so it answers the same `JSON Parse error: …`
@@ -1570,8 +1577,7 @@ its mutations corpus (523 steps) cover the rest, replayed by `ParityTests`.
 
 The admin provider and observability routes run in-process
 (`Areas/AdminMonitoring.swift`, the second P26 sub-phase): the provider health list and
-the probe over `providerHealthService.ts`, the request metrics over
-`middleware/requestMetrics.ts`, and the endpoint manifest over `routeManifest.ts`. The
+the probe over `providerHealthService.ts`. The
 probe looks the provider up in its own table, so an unknown name answers the forwarded
 404 the error handler writes, and a known one runs the same probe the TypeScript does:
 binance through the stubbed fetch, yahoo through the ported `YahooClient` quote URL,
@@ -1580,12 +1586,14 @@ a keyed provider through its adapter's own call (the quote, or FMP's fundamental
 key gate, so one without its key answers the keyed-adapter message; the answer and the
 `provider_health` upserts (the failure counter, the reset, the timestamp) are the TS ones.
 The `adminProviders` corpus (15 steps) and its mutations corpus (210 steps) pin the list
-and the probe, again with the recorder's fetch stubs. `adminMetricsRequests` and
-`adminListEndpoints` are corpus-exempt like the stats: the metrics carry the host's own
-wall-clock latencies and the manifest reports the routes the running app actually mounted,
-so `AdminMonitoringTests` pins their math and shape instead — the 15-minute window, the
-percentile `ceil(p/100*n)-1`, the `error_rate` rounding, the stable count-descending sort,
-and the manifest's `:param` paths in registration order.
+and the probe, again with the recorder's fetch stubs.
+
+The admin screens use `BackendAdminService`. The Swift app has no routes to list, so
+`adminMetricsRequests` and `adminListEndpoints` exist in the TypeScript backend only
+([[docs/adr/289-the-app-has-no-request-client|ADR-289]]). The Operations page (`/admin/endpoints`)
+shows what the app has instead: `Services/OperationMetrics.swift` counts every service operation in
+`BackendDatabaseService`, with its calls, failures and the 50th and 95th percentile of its
+duration over the last 15 minutes. `BackendAdminServiceTests` pins that math.
 
 The background-startup helpers run in-process (`Startup/StartupJobs.swift`, opening P27):
 `createDailyJob` over `startup/dailyJobs.ts` and `prepareViewsAfterBackfill` over
@@ -1809,10 +1817,8 @@ for the orchestration itself is the follow-up once that split lands;
 end-to-end over a migrated database instead.
 
 The warmup wiring closes the phase (`Startup/WarmupAdapters.swift` + the supervisor hookup,
-the fourteenth P27 sub-phase): the real `WarmupEffects` — the materialized-view preparation
-(`createMaterializedViews`' fill-empty pass with its best-effort ANALYZE, the index ensure,
-the one-transaction refresh), the transfer matching at every start (its settings flag tells
-whether the stored views may be served before the refresh), the import prune, the network probe (`getifaddrs` for `hasRoutableNetworkInterface`, the policy
+the fourteenth P27 sub-phase): the real `WarmupEffects` — the transfer matching at every start,
+the import prune, the network probe (`getifaddrs` for `hasRoutableNetworkInterface`, the policy
 and the synthetic-smoke switch) and the policy JSON the gates read, the exchange-rate warm
 and the inflation warm/clear over the shared `BelgianInflationState`, the FX backfill over
 the shared `FxHistoricalCache` with its repair flag, the Kinesis sanitize, the portfolio
@@ -1828,8 +1834,8 @@ The hourly quote refresh stores the prices of the active holdings too, and a fai
 `main.log` (ADR-286). The boot hookup is `BackgroundWork` (`Startup/BackgroundWork.swift`): since
 ADR-272 no launch starts a compiled backend, and `SupervisorConfiguration.inProcessWarmup` starts
 `startWarmup` over the in-process connection, the analysis monitor scheduler and the resume of
-recoverable AI investigations, then waits for the materialized views to settle. After a restore all
-three start again on the restored file.
+recoverable AI investigations. The launch does not wait for any of it. After a restore all three
+start again on the restored file.
 
 P28 closes the port's optimisation and type-strength ledger (ADR-270 phase 6e). The one
 TypeScript optimisation the port had silently dropped is now ported: the 400-entry
@@ -1852,11 +1858,10 @@ class:
 - **Prepared statements in the analysis sandbox** (the per-copy insert and
   `registerFunctions`' `prepare`): ported — `bindInsert` prepares once per copy and resets
   per row, as the TypeScript reuses its insert statement across the copy's rows.
-- **Debounces**: the materialized-view refresh (5 s trailing, 10 s max wait) is
-  `MaterializedViewRefresher`; the transfer reconcile (5 s/10 s, plus the 1 s cache clear)
-  is `TransferReconciliation` — both with the TypeScript timings. The synchronous
-  statistics-cache clear that `scheduleRefresh` also performs clears a response-plane TTL
-  cache the in-process backend does not have (the non-port below).
+- **Debounces**: the transfer reconcile (5 s trailing, 10 s max wait) is `LedgerFollowUps` with the
+  TypeScript timings. The materialized-view refresh and the forecast-cache clear are gone: the
+  totals come from the ledger, and the connection drops a stored forecast with the write that
+  outdates it (ADR-297).
 - **Table-data caches** (ADR-270 decision 4): the exchange-rate latest/historical caches
   revalidate on `PRAGMA data_version` in Bun and Swift reads fresh
   (`Areas/ExchangeRates.swift` keeps none, the P27 `clearExchangeRateCache` no-op); the
@@ -2368,8 +2373,8 @@ with one request in flight. The Bank source starts on Detect automatically (ADR-
 built-in signatures and each saved parser's header row, and the card uses a single recognised
 source and waits for a choice on none or an ambiguous fit. A built-in bank runs the import
 pipeline through `BackendImportsService.importStream`: the typed file and bank name go in, the
-area's typed run events come back as progress panels and one terminal outcome (a failure throws
-`ImportStreamFailure`), and Cancel cancels the task. A custom or saved parser runs
+panels arrive while it runs (`ImportRunPanels`, shared with the portfolio import), then one outcome or a
+thrown `DomainError`, and Cancel cancels the task. A custom or saved parser runs
 `importCustom` the same way. The payee and category imports also take the typed file. The
 review's preview, override and commit requests stay hand-written (the override body sends an
 explicit `null`).
@@ -2410,12 +2415,12 @@ without `new=1` and open it on arrival.
 
 Phase 3e part B adds the rest. The Add transaction sheet (`AddTransactionModel`) records an
 expense, an income or a transfer; a transfer creates a payee for each account name, the outflow and
-inflow legs, and links them with `markTransfer`. A `409` shows the duplicate prompt with Add
+inflow legs and the link between them in one database transaction (`createTransfer`, ADR-296). A `409` shows the duplicate prompt with Add
 anyway, and the form persists across Cancel until a create succeeds, guarded by the leave guard
 while dirty. The payee picker offers "Add {name}" (`POST /api/recipients`). The Split dialog
 (`SplitDialogModel`) splits equally, lets others pay all or takes custom amounts, rounding with
 `DecimalMoney` (banker's rounding, like `ROUND_HALF_EVEN`); a created split, single or bulk,
-invalidates the `/owes` summary and person detail like `splitKeys.all`. The bulk bar (`TransactionsModel+Actions`)
+reaches the `/owes` summary and person detail through `DataChanges`. The bulk bar (`TransactionsModel+Actions`)
 acts on the checked ids or, after "Select all {n} matching filter", on the filter with
 `expected_count`; tag and split stay id-only. `/owes` (`OwesModel`, `OwesView`) shows the total
 outstanding and the people, and a person's detail records payments, settles, settles all, deletes
@@ -2440,9 +2445,8 @@ category is patched at once (`default_category_id: null` clears it). Merge payee
 (`PayeeMergeState`) loads every payee in pages of 1000 and keeps its selection when dismissed;
 while a selection exists the leave guard asks first. A merge with a rule suggestion shows one
 toast with a Create rule action for 10 seconds. Match rules (`MatchRulesState`) previews a pattern
-before saving and drops a preview for a superseded draft. A category write invalidates Transactions,
-Planned and the shared pickers; a payee write resets the pickers, and a merge or unmerge also
-invalidates Transactions and Planned.
+before saving and drops a preview for a superseded draft. Category and payee writes reach the
+other screens and the shared pickers through `DataChanges`.
 
 ### Server-owned totals and unconverted flags
 
@@ -2461,10 +2465,9 @@ Net worth. The Belgian tax figures follow the server overview.
 
 Linux cannot build macOS apps. The `swift` job ("Swift app (macOS)") in `.github/workflows/ci.yml`
 compiles the app on the GitHub-hosted `macos-26` runner ([[docs/adr/269-restart-swift-port|ADR-269]]).
-`scripts/ci-classify.ts` sets its `swift` output when the diff touches `apps/native/`; other diffs skip the job and pay nothing
-for it. A diff only under `apps/native/` skips the TypeScript tiers like `docs/` does. When the job
-runs, `CI Complete` requires it to pass. It runs in parallel with the other jobs and times out after
-40 minutes.
+`scripts/ci-classify.sh` lists the paths that cannot affect the app; every other diff runs the job,
+and `CI Complete` then requires it to pass. It times out after 40 minutes. See
+[[docs/guides/cicd-pipelines|CI/CD Pipelines]] for the other jobs.
 
 The job prints `xcodebuild -version`, installs XcodeGen 2.46.0 from its release zip after checking a
 pinned SHA-256, generates the project and builds the Debug app with `CODE_SIGNING_ALLOWED=NO`
@@ -2476,7 +2479,7 @@ separate Core and UI test processes: the Core invocation skips
 `VisionNativeUITests`, and the UI invocation uses `--skip-build --no-parallel --filter
 VisionNativeUITests`, because serial execution keeps process-global AppKit activation, key-window
 ownership and display transactions from racing. Both run before the step fails, and the log shows
-only errors and failed tests. Last, with no Bun set up, it runs the tools' tests (`swift test --package-path apps/native/Tools`)
+only errors and failed tests. Last, it runs the tools' tests (`swift test --package-path apps/native/Tools`)
 and the lint (`swift run --package-path apps/native/Tools vision-native-lint`); it also fails when two `.swift` files in one Sources or Tests target
 share a basename.
 
@@ -2704,9 +2707,8 @@ cannot leave an older pagination spinner active or restore a period selected bef
 price refresh. Cached/historical quote notices retain the refresh metadata.
 
 Completed price refreshes invalidate the other wealth screens through the shared coordinator's
-data revision, including when navigation happens during the request. A lost acknowledgement
-still triggers authoritative reads and retains the request error; cached values cannot imply
-that the mutation succeeded.
+data revision, including when navigation happens during the request. The totals are read
+again whatever the providers answered, and a refresh that failed keeps its error on the screen.
 
 Phase 3p mounts the shared native PDF sheet on overview and asset routes. `export=pdf` preserves
 all other parameters, and closing removes only that key with replace. The legacy performance redirect
@@ -2750,9 +2752,9 @@ in the review, the plan must echo the request, and Commit stays disabled while a
 policy-required action is open. Server proof, lot/custody, correction, income/cash and immutable
 receipt logic is reused without a new migration or import writer. The native wallet receipt
 preset is gone, as in React. Batch history retains
-pagination and guarded rollback. Uncertain acknowledgements refresh retained batches/previews and
-block blind repeats; coordinated invalidation refreshes affected wealth screens and any visible
-Home, Insights, transaction or account view after cash/ledger writes, including lost responses. See
+pagination and guarded rollback. A failed commit, upload or rollback shows its text and can be tried
+again; a commit needs a new preview first. Coordinated invalidation refreshes affected wealth screens
+and any visible Home, Insights, transaction or account view after cash/ledger writes. See
 [[docs/api/portfolio-imports|Portfolio Import API]] and
 [[docs/reference/fund-holdings-import-contract|the evidence contract]].
 
@@ -2789,8 +2791,7 @@ Portable Core/API/route and golden estimator checks cover these paths. The full 
 and the owner's synthetic Vision Demo visual/keyboard checks remain pending. Implemented action
 mappings are recorded in [[docs/reference/native-parity/portfolio-wealth-tools|Wealth tools parity]];
 [[docs/features/portfolio-import|Portfolio Import]] and [[docs/features/portfolio-tax|Portfolio Tax]]
-retain the shared processing contracts. [[docs/flow-visualizer.html|The flow visualizer]] includes
-native probe/staging, reviewed reconciliation/commit, and Portfolio Tax read/settings journeys.
+retain the shared processing contracts.
 
 ### Analysis workspace and Monitors (phase 3k)
 
@@ -2852,9 +2853,7 @@ evaluate conditions or invoke providers. See [[docs/features/analysis-monitors|A
 Portable Core/presentation, backend route and browser/Node golden checks cover these paths. The full
 macOS package build and synthetic Vision Demo visual/keyboard review remain pending, including
 EN/NL layout, focus, query cancellation, chart/pivot interaction, version/proposal dialogs and monitor
-errors. [[docs/reference/native-parity/analysis|Analysis parity]] records implemented controls;
-[[docs/flow-visualizer.html|the flow visualizer]] includes native execution/refinement, saved-version,
-interchange and monitor journeys.
+errors. [[docs/reference/native-parity/analysis|Analysis parity]] records implemented controls.
 
 ### Research Home, Markets, Lookup, Watchlist and Compare (phase 3l)
 
@@ -2900,15 +2899,14 @@ supplies effective/derived unit fields and consistency; the existing trade write
 responsible for persistence and validation. Scope/selection guards keep previous-symbol replies
 from replacing a new draft. A changed mapping instrument/investment identity resets proposal, audit
 and selection state rather than attaching the previous context to a new holding. The quote-native
-price seed can differ from the default booking currency; this existing source behavior is retained. Writes retain explicit failed/uncertain acknowledgement state and
-coordinate portfolio/watchlist invalidation rather than blindly replaying a create.
+price seed can differ from the default booking currency; this existing source behavior is retained. A failed write keeps the form and its text, so the user can try
+again, and a successful one invalidates the portfolio and the watchlist.
 
 Watchlist batches list metrics after the existing list and quote reads, computes chart/add facts
 from their matching source values, and displays the existing item currency without adding FX.
 Target edits PATCH only `target_price`; the added-price snapshot is immutable. Mutations retire
 reads before and after callbacks and refresh authority on success or failure. A selected chart stays
-selected until its actual row is removed. Add requests retain quote/selection scope and guard a lost
-acknowledgement from an unverified repeat. Compare preserves repeated-symbol URL normalization,
+selected until its actual row is removed. Add requests retain quote/selection scope. Compare preserves repeated-symbol URL normalization,
 maximum six symbols, eager chart plus scorecard reads even on the other tab, provider/source notes,
 fundamental ordering and first/last available history hints. Its presentation result is accepted
 only for the current input/generation; undefined or constant correlations remain unavailable.
@@ -2920,8 +2918,7 @@ No migration, fiscal semantics or provider-selection change accompanies these po
 model/transport tests and frontend/backend source goldens cover the paths, including an independent
 comparison against the pre-extraction source. The full macOS package build and synthetic Vision Demo
 visual/keyboard checks remain pending. [[docs/reference/native-parity/research-and-ai-chat|Research
-parity]] records action coverage; [[docs/features/research|Research]] and
-[[docs/flow-visualizer.html|the flow visualizer]] retain the shared processing boundaries.
+parity]] records action coverage; [[docs/features/research|Research]] retains the shared processing boundaries.
 
 ### Research Chart Builder and Forecast (phase 3m)
 
@@ -3063,13 +3060,14 @@ CAS baselines. App and dashboard envelopes are migrated into editable defaults w
 unknown fields; optional AI model/depth/benchmark absence stays absent. Initial hydration does not
 save. Theme writes retain the source four known fields (`mode`, `schedule`, `variant`,
 `systemAccent`). Each preference key has its own 500 ms debounce and serialized write lane. Only
-acknowledged receipts advance its baseline; a rejected or uncertain save keeps the failed lane
-sticky rather than blessing a later draft with a fresh background read. App/dashboard failures
+a stored value advances its baseline. A failed save does not stop the next save of the same key, which
+is still compared with the last stored value. App/dashboard failures
 retain the existing save feedback, while theme persistence retains the source silent-failure policy.
 Server-only transfer and cash-category controls keep their existing operations. No new backend
 endpoint or financial calculation accompanies this screen port.
 
-One `SettingsWriter` owns writes for `app_settings`, `dashboard_settings` and `theme_settings`.
+One `NativeSettingsPersistence` owns writes for `app_settings`, `dashboard_settings` and
+`theme_settings`; the shell's own settings (`BackupSettings`) go through it as well.
 There is no second (web) writer, so there are no hydration echoes or cross-writer deltas to
 reconcile. The three keys keep their first-read CAS baselines; only a checked server receipt
 advances a baseline, and draft mirrors never do. Appearance changes resolve through
@@ -3110,20 +3108,17 @@ the database switch. A failed/cancelled restore resumes those drafts with the sa
 and sticky failed lanes; it does not reread/rebase them. Successful reload retires callbacks and old
 writers and constructs fresh models/baselines.
 
-`API/NativeDataSession.swift` supplies `NativeSessionAPITransport` to the shared APIClient's HTTP
-and SSE paths. Confirmed restore pauses new mutation admission, waits for accepted transport writes,
-and stops current chat and import streams. New reads are refused while paused, and a read
-admission epoch rejects pre-attempt results/read-stream chunks even if the restore fails and resumes
-the original database. A failed restore resumes the same session. Success retires it, rejecting old
-admissions and late HTTP/SSE delivery; a new client uses a fresh session.
-Transport cancellation does not assert that a server write rolled back. The Main fence has focused
-portable gated tests, and the shared transport has focused cases. The same restore path serves
-native Settings and native onboarding. A UUID owns each entered fence, so an overlapping operation cannot resume or retire
-another operation’s session. The preference writers drain first, chat/import streams stop,
-and the shared transport drains before the existing Backup service switches the database through its
-unfenced transport. A successful restore marks the old graph for retirement; native reload and the
-restore reload share one generation-checked rebuild task. Fresh models, the API session and
-preference writers replace the old graph once.
+A confirmed restore has three fences. The preference writers drain first, and chat and import
+streams stop. The Backup service then stops the backend, which waits for the database body that is
+running, and switches the file. After the switch every service that was built for
+the old file refuses its calls (`DatabaseEpoch`, [[docs/adr/286-one-path-through-the-native-backend|ADR-286]]),
+so a late answer cannot reach the restored database or a new screen. A failed restore puts the same
+file back and the same services go on. A cancelled operation does not assert that its write rolled
+back. The same restore path serves native Settings and native onboarding. A UUID owns each entered
+fence, so an overlapping operation cannot resume or retire another operation's session. A successful
+restore marks the old graph for retirement; native reload and the restore reload share one
+generation-checked rebuild task. Fresh models, services and preference writers replace the old graph
+once.
 
 Startup rechecks the document state, model identity and generation between each awaited stage
 (`ShellController.startNativeDocument`). Reconstructed graphs preserve their route without
@@ -3445,8 +3440,8 @@ present, shows the primary dot on the sidebar's Settings button when a newer rel
 shows the status, release date, release-notes summary and link, Check for updates and Install
 update in Settings > About. The current version is the runtime payload's `appVersion` (the Vision
 version), which the About section and backups also report; the Demo variant is always up to date
-and does not call GitHub. No release carries a Swift app archive, so the app runs in Electron's
-`source` mode: Install update makes the pre-update backup into `<userData>/pre-update-backups`,
+and does not call GitHub. The app does not install updates
+itself: Install update makes the pre-update backup into `<userData>/pre-update-backups`,
 then opens the release page and shows `update.manualDownload`.
 
 ## Related

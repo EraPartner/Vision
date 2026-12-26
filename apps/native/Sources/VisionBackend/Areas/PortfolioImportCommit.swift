@@ -2297,6 +2297,18 @@ extension PortfolioImportCommitArea {
         }
     }
 
+    /// One batch's commit and its counts, as the batch commit answers them.
+    static func commit(_ session: BackendSession, _ batchId: Int, accountId: Int?) throws -> JSONValue {  // lint:allow raw-id the ids the route binds
+        let result = try commitReviewedPortfolioImport(session, batchId, accountId)
+        return .object([
+            "batch_id": .int(batchId),
+            "total": .int(result.imported + result.duplicates + result.errors),
+            "imported": .int(result.imported),
+            "duplicates": .int(result.duplicates),
+            "errors": .int(result.errors),
+        ])
+    }
+
     /// The two commit routes.
     static func register(
         _ backend: inout InProcessBackend, database: BackendDatabase, followUps: LedgerFollowUps? = nil
@@ -2307,15 +2319,8 @@ extension PortfolioImportCommitArea {
             let batchId = try PortfolioImportBatchesArea.batchId(request)
             let accountId = try commitBody(parsed)
             defer { snapshots.schedule() }
-            return try await database.run { session in
-                let result = try commitReviewedPortfolioImport(session, batchId, accountId)
-                return HandlerResult(status: 200, data: .object([
-                    "batch_id": .int(batchId),
-                    "total": .int(result.imported + result.duplicates + result.errors),
-                    "imported": .int(result.imported),
-                    "duplicates": .int(result.duplicates),
-                    "errors": .int(result.errors),
-                ]))
+            return try await database.run {
+                HandlerResult(data: try commit($0, batchId, accountId: accountId))
             }
         }
         backend.serve(OpenAPIOperations.CommitReviewedPortfolioImports.self) { request in
@@ -2324,12 +2329,9 @@ extension PortfolioImportCommitArea {
                 try commitReviewedPortfolioImports(session, scope)
             }
             snapshots.schedule()
-            // Adopted cash transactions changed: refresh the aggregates and the transfer
-            // matches, as Bun's `commitReviewedPortfolioImports` does (Astra audit-102 #6).
-            if result.adopted > 0, let followUps {
-                followUps.views.schedule()
-                followUps.scheduleReconcile()
-            }
+            // Adopted cash transactions changed: refresh the transfer matches, as Bun's
+            // `commitReviewedPortfolioImports` does (Astra audit-102 #6).
+            if result.adopted > 0 { followUps?.scheduleReconcile() }
             return HandlerResult(status: 200, data: result.json)
         }
     }

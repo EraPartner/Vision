@@ -340,7 +340,7 @@ enum PortfolioImportProbeArea {
 
 /// `POST /api/portfolio/import/probe` (operationId `probePortfolioImport`): the multipart
 /// probe route of the external contract, which the parity corpus replays; the app probes
-/// through `BackendPortfolioImportUploads`.
+/// through `BackendPortfolioImportService`.
 struct PortfolioImportProbeRequest: APIOperation {
     typealias Response = JSONValue
     static let operationId = "probePortfolioImport"

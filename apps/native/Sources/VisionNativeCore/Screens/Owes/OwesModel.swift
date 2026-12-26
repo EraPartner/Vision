@@ -79,20 +79,20 @@ public final class OwesModel {
     /// `summary` of the owed read: the total outstanding in the default currency, computed on
     /// the server, and the open splits left out for want of a stored rate.
     public private(set) var summaryTotals: OpenAPI.OwedTotals?
-    public private(set) var summaryError: APIError?
+    public private(set) var summaryError: DomainError?
     /// The person detail, while one is open.
     public private(set) var person: OwesPerson?
     /// `useOwedByRecipient`; `nil` until the first answer for the person.
     public private(set) var splits: [OpenAPI.SplitOwedDetail]?
     public private(set) var splitsTotals: OpenAPI.OwedTotals?
-    public private(set) var splitsError: APIError?
+    public private(set) var splitsError: DomainError?
     /// `useRecentRecipientTransactions`.
     public private(set) var recent: [OpenAPI.Transaction] = []
     public private(set) var recentTotal = 0
     public private(set) var recentLoaded = false
     /// The first page's read failed: the view offers a retry, not "No recent transactions"
     /// (Astra report 1, finding 66).
-    public private(set) var recentError: APIError?
+    public private(set) var recentError: DomainError?
     public private(set) var isFetchingMoreRecent = false
     /// The Recent transactions table's search, column filters and sort.
     public var recentQuery = LocalTableQuery()
@@ -115,16 +115,12 @@ public final class OwesModel {
     @ObservationIgnored private let calendar: Calendar
     @ObservationIgnored private let now: @Sendable () -> Date
     @ObservationIgnored private var notices = NoticeCounter()
-    @ObservationIgnored private var summaryFetchedAt: Date?
-    @ObservationIgnored private var summaryInFlight: Task<Void, Never>?
-    @ObservationIgnored private var splitsFetchedAt: Date?
-    @ObservationIgnored private var splitsInFlight: (id: RecipientID, task: Task<Void, Never>)?
+    @ObservationIgnored private let summaryRead: ScreenRead<CurrencyCode>
+    @ObservationIgnored private let splitsRead: ScreenRead<RecipientID>
     @ObservationIgnored private var recentInFlight: (id: RecipientID, task: Task<Void, Never>)?
     @ObservationIgnored private var recentOffset = 0
     @ObservationIgnored private var recentVersion = 0
     @ObservationIgnored private var isVisible = false
-    /// Bumped by `invalidate()`: a fetch that started before it does not count as fresh.
-    @ObservationIgnored private var cacheGeneration = 0
 
     public init(
         service: any SplitsService, calendar: Calendar = PlannedDates.local,
@@ -133,6 +129,8 @@ public final class OwesModel {
         self.service = service
         self.calendar = calendar
         self.now = now
+        summaryRead = ScreenRead(lifetime: Self.staleAfter, now: now)
+        splitsRead = ScreenRead(lifetime: Self.staleAfter, now: now)
     }
 
     func attach(_ shell: NativeShellModel) {
@@ -171,9 +169,8 @@ public final class OwesModel {
     /// (the Split dialog, Bulk split): the summary and the person detail refetch on their
     /// next load instead of serving a 30 s old answer.
     public func invalidate() {
-        cacheGeneration += 1
-        summaryFetchedAt = nil
-        splitsFetchedAt = nil
+        summaryRead.expire()
+        splitsRead.expire()
     }
 
     public var isLoadingSummary: Bool { summary == nil && summaryError == nil }
@@ -181,44 +178,31 @@ public final class OwesModel {
     /// `useOwedSummary`: one request at a time; a fresh answer (30 s) is reused unless
     /// `force`.
     public func loadSummary(force: Bool = false) async {
-        if let summaryInFlight {
-            await summaryInFlight.value
-            if !force, summaryCurrency == defaultCurrency { return }
-        }
+        let currency = defaultCurrency
         // Amounts in another currency are not relabelled: a currency change drops them and
         // reads again (Astra report 1, finding 50).
-        if summary != nil, summaryCurrency != defaultCurrency {
+        if summary != nil, summaryCurrency != currency {
             summary = nil
             summaryTotals = nil
-            summaryFetchedAt = nil
         }
-        if !force, summary != nil, summaryError == nil, let summaryFetchedAt,
-            now().timeIntervalSince(summaryFetchedAt) < Self.staleAfter
-        {
-            return
+        await summaryRead.load(currency, force: force) { [weak self] in await self?.readSummary(currency) ?? false }
+    }
+
+    private func readSummary(_ currency: CurrencyCode) async -> Bool {
+        do {
+            let page = try await service.owedSummary(currency: currency)
+            guard defaultCurrency == currency else { return false }
+            summaryCurrency = currency
+            summary = page.items
+            summaryTotals = page.summary
+            summaryError = nil
+            return true
+        } catch is CancellationError {
+            return false
+        } catch {
+            if defaultCurrency == currency { summaryError = DomainError.wrapping(error) }
+            return false
         }
-        let service = service
-        let currency = defaultCurrency
-        let generation = cacheGeneration
-        let task = Task { [weak self] in
-            do {
-                let page = try await service.owedSummary(currency: currency)
-                guard self?.defaultCurrency == currency else { return }
-                self?.summaryCurrency = currency
-                self?.summary = page.items
-                self?.summaryTotals = page.summary
-                self?.summaryError = nil
-                self?.summaryFetchedAt = self?.cacheGeneration == generation ? self?.now() : nil
-            } catch is CancellationError {
-                return
-            } catch {
-                self?.summaryError = APIError.wrapping(error)
-                self?.summaryFetchedAt = nil
-            }
-        }
-        summaryInFlight = task
-        await task.value
-        if summaryInFlight == task { summaryInFlight = nil }
     }
 
     /// `totalOwed`: `summary.remaining`, converted on the server; the card shows above zero.
@@ -268,7 +252,7 @@ public final class OwesModel {
             person = next
             splits = nil
             splitsError = nil
-            splitsFetchedAt = nil
+            splitsRead.expire()
             resetRecent()
         }
         await loadSplits()
@@ -288,39 +272,24 @@ public final class OwesModel {
 
     /// `useOwedByRecipient`, shared per person like the summary.
     public func loadSplits(force: Bool = false) async {
-        guard let person else { return }
-        let id = person.id
-        if let splitsInFlight, splitsInFlight.id == id {
-            await splitsInFlight.task.value
-            if !force { return }
+        guard let id = person?.id else { return }
+        await splitsRead.load(id, force: force) { [weak self] in await self?.readSplits(id) ?? false }
+    }
+
+    private func readSplits(_ id: RecipientID) async -> Bool {
+        do {
+            let page = try await service.owed(recipientId: id, currency: defaultCurrency)
+            guard person?.id == id else { return false }
+            splits = page.items
+            splitsTotals = page.summary
+            splitsError = nil
+            return true
+        } catch is CancellationError {
+            return false
+        } catch {
+            if person?.id == id { splitsError = DomainError.wrapping(error) }
+            return false
         }
-        if !force, splits != nil, splitsError == nil, let splitsFetchedAt,
-            now().timeIntervalSince(splitsFetchedAt) < Self.staleAfter
-        {
-            return
-        }
-        let service = service
-        let currency = defaultCurrency
-        let generation = cacheGeneration
-        let task = Task { [weak self] in
-            do {
-                let page = try await service.owed(recipientId: id, currency: currency)
-                guard self?.person?.id == id else { return }
-                self?.splits = page.items
-                self?.splitsTotals = page.summary
-                self?.splitsError = nil
-                self?.splitsFetchedAt = self?.cacheGeneration == generation ? self?.now() : nil
-            } catch is CancellationError {
-                return
-            } catch {
-                guard self?.person?.id == id else { return }
-                self?.splitsError = APIError.wrapping(error)
-                self?.splitsFetchedAt = nil
-            }
-        }
-        splitsInFlight = (id, task)
-        await task.value
-        if splitsInFlight?.task == task { splitsInFlight = nil }
     }
 
     /// The person's total outstanding: `summary.remaining` of the detail read.
@@ -406,7 +375,7 @@ public final class OwesModel {
             post(.success, "splits.paymentRecorded")
             await refreshSplits()
         } catch {
-            post(.error, "splits.paymentFailed", detail: errorText(error))
+            post(.error, "splits.paymentFailed", detail: error.localizedDescription)
         }
     }
 
@@ -422,7 +391,7 @@ public final class OwesModel {
             post(.success, "splits.settled")
             await refreshSplits()
         } catch {
-            post(.error, "splits.settledFailed", detail: errorText(error))
+            post(.error, "splits.settledFailed", detail: error.localizedDescription)
         }
     }
 
@@ -485,7 +454,7 @@ public final class OwesModel {
             post(.success, "splits.allSettled", ["n": String(settled)])
             await refreshSplits()
         } catch {
-            post(.error, "splits.allSettledFailed", detail: errorText(error))
+            post(.error, "splits.allSettledFailed", detail: error.localizedDescription)
         }
     }
 
@@ -497,7 +466,7 @@ public final class OwesModel {
             post(.success, "splits.removed")
             await refreshSplits()
         } catch {
-            post(.error, "splits.removeFailed", detail: errorText(error))
+            post(.error, "splits.removeFailed", detail: error.localizedDescription)
         }
     }
 
@@ -532,7 +501,7 @@ public final class OwesModel {
         } catch is CancellationError {
             return
         } catch {
-            post(.error, "owesPage.export.failed", detail: errorText(error))
+            post(.error, "owesPage.export.failed", detail: error.localizedDescription)
         }
     }
 
@@ -572,7 +541,7 @@ public final class OwesModel {
                     groupId: RecipientGroupID(rawValue: id.rawValue), offset: 0, limit: OwesModel.recentPageSize)
             } catch {
                 if self?.recentVersion == version {
-                    self?.recentError = APIError.wrapping(error)
+                    self?.recentError = DomainError.wrapping(error)
                     self?.recentLoaded = true
                 }
                 return
@@ -681,7 +650,4 @@ public final class OwesModel {
         notice = notices.make(kind, key, variables, detail: detail)
     }
 
-    private func errorText(_ error: any Error) -> String {
-        APIErrorMessage.text(APIError.wrapping(error), strings: strings)
-    }
 }

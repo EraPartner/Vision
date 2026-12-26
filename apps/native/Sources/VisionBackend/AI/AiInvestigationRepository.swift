@@ -58,6 +58,11 @@ enum AiInvestigationRepository {
             updatedAt = try row.instant("updatedAt").text
         }
 
+        /// Whether no run is left to change the job, unless someone resumes it.
+        var hasEnded: Bool { ["completed", "partial", "failed", "cancelled"].contains(state) }
+        /// Whether a resume makes the job run again.
+        var isIdle: Bool { ["waiting", "partial", "failed"].contains(state) }
+
         /// The row as `res.ok(job)` writes it: the columns in `COLUMNS` order, the stored
         /// jsonb text's own key order, the timestamps as the recorder's ISO form.
         var json: JSONValue {
@@ -206,6 +211,18 @@ enum AiInvestigationRepository {
             RETURNING \(columns)
             """,
             [plan.map { SQLValue.text($0.jsonText) } ?? .null, .text(id)]).map(Job.init)
+    }
+
+    /// Puts a resumed job back in line for its next run. Its last answer stays until the run ends.
+    static func requeue(_ session: BackendSession, id: String) throws -> Job? {
+        try session.row(
+            """
+            UPDATE ai_investigation_jobs
+            SET state = 'queued', error_json = NULL, completed_at = NULL, updated_at = now()
+            WHERE id = ? AND state IN ('queued', 'partial', 'failed') AND cancel_requested_at IS NULL
+            RETURNING \(columns)
+            """,
+            [.text(id)]).map(Job.init)
     }
 
     /// `setWaiting`: the ambiguous job parked with its baseline plan.

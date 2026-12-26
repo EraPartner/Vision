@@ -255,15 +255,14 @@ import VisionNativeCore
         try session.row("SELECT status FROM portfolio_import_batches WHERE id = 9")?.text("status")
     }
 
-    /// C5: the batch's cash entry 777 goes, an unrelated manual dividend with the same id stays,
-    /// and the outcome reports the removed cash for the aggregation refresh (C13).
+    /// C5: the batch's cash entry 777 goes, and an unrelated manual dividend with the same id
+    /// stays.
     @Test func rollbackKeepsATradeWhoseIdCollidesWithTheCash() async throws {
         let database = try Self.rollbackDatabase(
             staged: [("cash", 777)],
             extra: [Self.cash(id: 777), Self.trade(id: 777, type: "dividend", date: "2026-01-06", units: nil, batch: nil)])
         try await database.run { session throws in
             let outcome = try PortfolioImportBatchesArea.rollbackOutcome(session, 9)
-            #expect(outcome.deletedCash == 1)
             #expect(outcome.deleted == 1)
             #expect(try Self.count(session, "SELECT count(*) AS n FROM transactions WHERE id = 777") == 0)
             #expect(try Self.count(session, "SELECT count(*) AS n FROM portfolio_transactions WHERE id = 777") == 1)

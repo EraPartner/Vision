@@ -88,7 +88,7 @@ public struct TaxDeductionApplication: Equatable, Sendable {
 
     public func applying(to household: TaxValue) throws -> TaxValue {
         guard let mapping = group.mapping, group.total > 0, household.objectValue != nil else {
-            throw APIError.invalidRequest("Invalid deduction candidate")
+            throw DomainError.defect("Invalid deduction candidate")
         }
         var draft = TaxProfileDraft(value: household)
         if mapping.isHome {
@@ -101,11 +101,11 @@ public struct TaxDeductionApplication: Equatable, Sendable {
                 let b = shares[TaxPartnerID.b.rawValue], a >= 0, b >= 0,
                 a + b == group.total
             else {
-                throw APIError.invalidRequest("Deduction candidate needs backend partner attribution")
+                throw DomainError.defect("Deduction candidate needs backend partner attribution")
             }
         }
         for partner in draft.partners {
-            guard let id = TaxPartnerID(partner["id"]) else { throw APIError.invalidRequest("Invalid tax partner") }
+            guard let id = TaxPartnerID(partner["id"]) else { throw DomainError.defect("Invalid tax partner") }
             let amount = twoPartners ? (group.partnerShares?[id.rawValue] ?? 0) : group.total
             let path = draft.partnerPath(id) + (mapping.isPartnerField ? [] : ["reductions"])
             draft.set(path + [mapping.amountField], .number(amount))
@@ -118,14 +118,14 @@ public struct TaxDeductionApplication: Equatable, Sendable {
     /// Read the original whole setting so unknown fields survive the conditional replacement.
     public func patch(overview: OpenAPI.BelgianTaxOverview) throws -> TaxSettingsPatch {
         guard year == overview.liveYear, !overview.storedValueInvalid else {
-            throw APIError.invalidRequest("Deduction candidate does not match the live profile")
+            throw DomainError.defect("Deduction candidate does not match the live profile")
         }
         let canonical = try TaxValue(encoding: overview.liveHousehold)
         var household = canonical
         if let raw = overview.records.first(where: { $0.key == TaxYearMutation.householdKey })?.value, raw != .null {
             let stored = try TaxValue(encoding: raw)
             guard stored.objectValue != nil else {
-                throw APIError.invalidRequest("Unreadable stored household settings")
+                throw DomainError.defect("Unreadable stored household settings")
             }
             household = Self.merge(stored, canonical: canonical)
         }

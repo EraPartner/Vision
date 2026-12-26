@@ -74,7 +74,9 @@ extension APIClient: NativeSettingsService {
     }
 }
 
-/// Mirrors lib/api/settings.ts: first-read authority, per-key serialization and sticky failed queues.
+/// Reads and saves settings: a save replaces only the value the first read of its key showed, and
+/// the saves of one key run one after another. A failed save changed nothing (its transaction was
+/// rolled back), so the next one of that key goes ahead.
 public actor NativeSettingsPersistence {
     private let service: any NativeSettingsService
     private var baselines: [String: TaxValue] = [:]
@@ -117,7 +119,7 @@ public actor NativeSettingsPersistence {
         guard !suspended, !retired else { throw CancellationError() }
         let previous = tails[key.rawValue]
         let task = Task {
-            _ = try await previous?.value
+            _ = try? await previous?.value
             return try await self.write(key, value: value)
         }
         tails[key.rawValue] = task
@@ -136,7 +138,7 @@ public actor NativeSettingsPersistence {
     private func write(_ key: SettingKey, value: TaxValue) async throws -> NativeSettingsRecord {
         guard !retired else { throw CancellationError() }
         guard let expected = baseline(key) else {
-            throw SettingsWriteError("Settings were not loaded. Reload before saving.")
+            throw DomainError.conflict("Settings were not loaded. Reload before saving.")
         }
         let result = try await service.saveNativeSetting(key, value: value, expected: expected)
         guard !retired else { throw CancellationError() }

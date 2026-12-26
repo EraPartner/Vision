@@ -122,10 +122,7 @@ public final class TaxWidgetsModel {
             let fields = record.expected.json.objectValue, let exists = fields["exists"]?.boolValue,
             Set(fields.keys) == (exists ? ["exists", "value"] : ["exists"])
         else {
-            throw APIError.contract(
-                APIContractError(
-                    endpoint: "/api/settings/widget_visibility",
-                    issues: ["key/expected: does not contain the setting's complete concurrency baseline"]))
+            throw DomainError.defect("key/expected: does not contain the setting's complete concurrency baseline")
         }
     }
 }

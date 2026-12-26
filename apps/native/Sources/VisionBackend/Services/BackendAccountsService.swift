@@ -107,7 +107,6 @@ public struct BackendAccountsService: AccountsService, Sendable {
             try AccountsArea.openingBalance(
                 session, id: id, balance: NSDecimalNumber(decimal: balance).doubleValue, day: date, currency: currency.rawValue)
         }
-        followUps.scheduleAggregationRefresh()
         return result.data["warning"]?.stringValue.flatMap { $0.isEmpty ? nil : $0 }
     }
 
@@ -141,11 +140,19 @@ public struct BackendAccountsService: AccountsService, Sendable {
         }
     }
 
-    public func reconcile(id: AccountID, mode: ReconcileMode, currency: CurrencyCode) async throws {
-        _ = try await call { session in
-            try AccountsArea.reconcile(session, id: id, mode: mode.rawValue, currency: currency.rawValue)
+    public func reconcile(
+        id: AccountID, mode: ReconcileMode, currency: CurrencyCode, reading: StatementReading?
+    ) async throws {
+        try await call { session in
+            try session.transaction {
+                if let reading {
+                    _ = try AccountsArea.setStatementBalance(
+                        session, id: id, currency: currency.rawValue,
+                        balance: NSDecimalNumber(decimal: reading.balance).doubleValue, date: reading.date)
+                }
+                _ = try AccountsArea.reconcile(session, id: id, mode: mode.rawValue, currency: currency.rawValue)
+            }
         }
-        followUps.scheduleAggregationRefresh()
     }
 
     public func mergePreview(sourceId: AccountID, targetId: AccountID) async throws -> AccountMergePreview {
@@ -185,7 +192,6 @@ public struct BackendAccountsService: AccountsService, Sendable {
         _ = try await call { session in
             try AccountsArea.close(session, id: id, handling: balanceHandling.rawValue)
         }
-        followUps.scheduleAggregationRefresh()
     }
 
     public func lotPreview(accountId: AccountID) async throws -> AccountLotPreview {

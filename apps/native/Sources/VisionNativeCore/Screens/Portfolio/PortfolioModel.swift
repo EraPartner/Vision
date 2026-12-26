@@ -308,6 +308,11 @@ public final class PortfolioModel {
         isNewsLoading = false
         isExposureLoading = false
     }
+    /// The next load reads the figures again; what is shown stays until then.
+    func expireFigures() {
+        loadedAt = [:]
+        performanceCache = [:]
+    }
     /// The period and FX-neutral switch the destination carries.
     public func load(currency: CurrencyCode, period: PortfolioPeriod, fxNeutral: Bool, force: Bool = false) async {
         showFxNeutral = fxNeutral
@@ -437,13 +442,11 @@ public final class PortfolioModel {
         _ = await (quotes, news, exposure)
     }
     private nonisolated static func result<T: Sendable>(_ body: @Sendable () async throws -> T) async -> Result<
-        T, APIError
+        T, DomainError
     > {
-        do { return .success(try await body()) } catch let error as APIError { return .failure(error) } catch {
-            return .failure(APIError.wrapping(error))
-        }
+        do { return .success(try await body()) } catch { return .failure(DomainError.wrapping(error)) }
     }
-    private func assign<T>(_ value: Result<T, APIError>?, key: String, body: (T) throws -> Void) {
+    private func assign<T>(_ value: Result<T, DomainError>?, key: String, body: (T) throws -> Void) {
         guard let value else { return }
         do {
             try body(value.get())
@@ -454,8 +457,8 @@ public final class PortfolioModel {
     private func validate(_ currency: CurrencyCode, expected: CurrencyCode) throws {
         if currency != expected { throw invalid("Wrong portfolio reporting currency") }
     }
-    private func invalid(_ message: String) -> APIError {
-        .contract(.init(endpoint: "/api/info/portfolio-summary", issues: [message]))
+    private func invalid(_ message: String) -> DomainError {
+        .defect(message)
     }
     public func refreshQuotes(force: Bool = false) async {
         guard isOnline, widgets.isVisible("ticker") else { return }
@@ -623,10 +626,7 @@ public final class PortfolioModel {
                 page.items.allSatisfy({ $0.investmentId == investmentId && seen.insert($0.id).inserted }),
                 items.count + page.items.count <= page.total
             else {
-                throw APIError.contract(
-                    .init(
-                        endpoint: "/api/investments/\(investmentId)/transactions",
-                        issues: ["Incomplete or changing transaction history"]))
+                throw DomainError.defect("Incomplete or changing transaction history")
             }
             total = page.total
             items += page.items
@@ -646,8 +646,7 @@ public final class PortfolioModel {
                 !page.items.isEmpty || items.count == page.total,
                 page.items.allSatisfy({ seen.insert($0.id).inserted }), items.count + page.items.count <= page.total
             else {
-                throw APIError.contract(
-                    .init(endpoint: "/api/investments", issues: ["Incomplete or changing investment list"]))
+                throw DomainError.defect("Incomplete or changing investment list")
             }
             total = page.total
             items += page.items

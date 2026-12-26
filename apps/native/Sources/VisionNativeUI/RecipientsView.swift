@@ -136,7 +136,7 @@ public struct RecipientsView: View {
             .accessibilityLabel(strings.t(.commonLoading))
         } else if let error = model.error {
             AccountsErrorCard(
-                message: strings.t(.recipientsPageError, ["msg": APIErrorMessage.text(error, strings: strings)]),
+                message: strings.t(.recipientsPageError, ["msg": error.localizedDescription]),
                 strings: strings
             ) {
                 Task { await model.retry() }

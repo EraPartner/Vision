@@ -91,8 +91,8 @@ public enum NativeTaxReportContext {
         case .array?, .object?: return true
         }
     }
-    private static func invalid(_ issue: String) -> APIError {
-        .contract(APIContractError(endpoint: "/api/belgian-tax/overview", issues: [issue]))
+    private static func invalid(_ issue: String) -> DomainError {
+        .defect(issue)
     }
 }
 
@@ -108,8 +108,7 @@ public enum NativeTaxReportProfile {
 
     public static func project(_ household: TaxValue, jointFiling: Bool? = nil) throws -> TaxValue {
         guard household.objectValue != nil, let partners = household["partners"]?.arrayValue else {
-            throw APIError.contract(
-                APIContractError(endpoint: "/api/belgian-tax/overview", issues: ["household: invalid source household"]))
+            throw DomainError.defect("household: invalid source household")
         }
         let partnerA = partners.first { $0["id"] == .string("A") } ?? partners.first
         let activities = partnerA?["activities"]?.arrayValue ?? []
@@ -146,27 +145,28 @@ public enum NativeTaxReportProfile {
 }
 
 @MainActor public struct NativeTaxReportContextService {
-    private let client: APIClient
+    private let overview: @Sendable (Int) async throws -> TaxValue
     private let localize: @MainActor (String) -> String
     private let projectProfile: (@MainActor (TaxValue, Int) async throws -> TaxValue)?
     /// `projectProfile` nil: the native projection, with the joint-filing answer the overview's
     /// assessment gives (`filesJointly`).
     public init(
-        client: APIClient, localize: @escaping @MainActor (String) -> String,
+        overview: @escaping @Sendable (Int) async throws -> TaxValue,
+        localize: @escaping @MainActor (String) -> String,
         projectProfile: (@MainActor (TaxValue, Int) async throws -> TaxValue)? = nil
     ) {
-        self.client = client
+        self.overview = overview
         self.localize = localize
         self.projectProfile = projectProfile
     }
     /// Every four-digit report year reads the overview: years outside the storable 1900–2200
     /// range are the year-pinned live estimate the web report's fallback computes.
     public func context(year: Int) async throws -> TaxValue {
-        guard (0...9999).contains(year) else { throw APIError.invalidRequest("Report tax year") }
-        let overview = try await client.send(NativeTaxReportOverviewOperation(year: year))
+        guard (0...9999).contains(year) else { throw DomainError.defect("Report tax year") }
+        let overview = try await self.overview(year)
         let profile: TaxValue?
         if overview["hasProfile"]?.boolValue == true {
-            guard let household = overview["household"] else { throw APIError.invalidRequest("Report household") }
+            guard let household = overview["household"] else { throw DomainError.defect("Report household") }
             if let projectProfile {
                 profile = try await projectProfile(household, year)
             } else {
@@ -192,15 +192,4 @@ public enum NativeTaxReportProfile {
         guard let mode = result?["assessment"]?["mode"], mode.stringValue != nil else { return nil }
         return mode == .string("joint")
     }
-}
-
-private struct NativeTaxReportOverviewOperation: APIOperation {
-    typealias Response = TaxValue
-    static let operationId = "getBelgianTaxOverview"
-    static let method = HTTPMethod.get
-    static let pathTemplate = "/api/belgian-tax/overview"
-    let year: Int
-    var path: String { Self.pathTemplate }
-    // The route accepts exactly four digits.
-    var queryItems: [URLQueryItem] { [URLQueryItem(name: "year", value: String(format: "%04d", year))] }
 }

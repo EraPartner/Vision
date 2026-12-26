@@ -2,7 +2,7 @@
 title: Getting Started
 type: map-of-content
 status: active
-date: 2026-11-03
+date: 2026-12-23
 tags: [getting-started, onboarding, moc, new-developer]
 description: Map of Content for new developers and AI agents to quickly navigate the Vision knowledge base
 aliases: [start here, onboarding, new dev, beginner]
@@ -21,20 +21,20 @@ Start with the [[docs/guides/setup\|Setup Guide]] to get the project running loc
 
 ```
 Setup Guide
-├── Prerequisites (Bun, Node.js, macOS 13+ for SQLite 3.39)
-├── Clone & Install
-├── Environment Variables
-├── Database Setup
-└── Run Development Server
+├── Prerequisites (macOS 26, Xcode 26, XcodeGen)
+├── Clone and install the Demo app
+├── Work in Xcode
+└── Checks
 ```
 
 ### 2. Understand the Architecture
 
 Get a high-level view before diving into code:
 
+- [[docs/architecture/native-app\|Vision Native App Architecture]] - The app, its layers and screens
+- [[docs/adr/270-swift-backend-in-process\|ADR-270]] - The backend inside the app's process
 - [[docs/architecture/index\|Architecture Overview]] - System diagrams
-- [[docs/architecture/backend-architecture\|Backend Architecture]] - Services, repos, API layer
-- [[docs/architecture/frontend-architecture\|Frontend Architecture]] - Pages, components, hooks
+- [[docs/adr/287-archive-the-javascript-code\|ADR-287]] - The archived Electron and TypeScript app
 
 ### 3. Learn the Code Style
 
@@ -54,21 +54,20 @@ When creating new docs, use the templates:
 - [[docs/templates/index|Templates Index]] - All available templates
 - [[docs/templates/api-endpoint|API Template]] - For new API endpoints
 - [[docs/templates/feature|Feature Template]] - For new features
-- [[docs/templates/component|Component Template]] - For React components
 
 ## 🔍 I Need to Find Something
 
 ### API Endpoints
 
-→ [[docs/api/index\|API Documentation]] - All REST endpoints
+→ [[docs/api/index\|API Documentation]] - All backend operations
 
 ### Database Schema
 
 → [[docs/adr/002-database-schema\|Database Schema ADR]] - Complete table definitions
 
-### Frontend Components
+### Screens
 
-→ [[docs/components/index\|Components Index]] - All React components and hooks
+→ [[docs/features/views\|Views & Pages]] - All pages and what they do
 
 ### External Integrations
 
@@ -106,11 +105,11 @@ When creating new docs, use the templates:
 | Area            | Link                                            | Description            |
 | --------------- | ----------------------------------------------- | ---------------------- |
 | 🏗️ Decisions    | [[docs/adr/index\|ADR Index]]                   | Architecture decisions |
-| 📡 APIs         | [[docs/api/index\|API Index]]                   | REST endpoints         |
+| 📡 APIs         | [[docs/api/index\|API Index]]                   | Backend operations     |
 | 📖 Guides       | [[docs/guides/index\|Guides Index]]             | How-to guides          |
 | ⚡ Features     | [[docs/features/index\|Features Index]]         | Feature docs           |
 | 🔌 Integrations | [[docs/integrations/index\|Integrations Index]] | External services      |
-| 🧩 Components   | [[docs/components/index\|Components Index]]     | React components       |
+| 🧩 Components   | [[docs/components/index\|Components Index]]     | Archived React app     |
 | 📐 Architecture | [[docs/architecture/index\|Architecture Index]] | System diagrams        |
 | 🚀 Performance  | [[docs/performance/index\|Performance Index]]   | Optimizations          |
 | 🧪 Testing      | [[docs/testing/index\|Testing Index]]           | Test strategies        |
@@ -122,20 +121,17 @@ When creating new docs, use the templates:
 ### Build Commands
 
 ```bash
-bun install --frozen-lockfile   # Install dependencies from the lockfile
-bun run dev           # Start the backend (SQLite file) and Vite
-bun run build         # Production build
-bun run test          # Backend Vitest suite
-bun run db:migrate    # Run database migrations
+./install-native.sh                                            # Build and install the Demo app
+swift test --package-path apps/native                          # App and backend tests
+swift run --package-path apps/native/Tools vision-native-lint  # Swift lint
 ```
 
 ### Key Directories
 
-| Path                     | Description          |
-| ------------------------ | -------------------- |
-| `apps/frontend/src/`     | React frontend       |
-| `apps/node-backend/src/` | Node.js backend      |
-| `db/migrations/`         | Database migrations  |
-| `docs/`                  | This knowledge base  |
-| `config/`                | Shared configuration |
-| `i18n/`                  | Localization files   |
+| Path                                    | Description                                |
+| --------------------------------------- | ------------------------------------------ |
+| `apps/native/Sources/VisionNativeUI/`   | SwiftUI screens                            |
+| `apps/native/Sources/VisionNativeCore/` | Screen models, runtime, backup, API client |
+| `apps/native/Sources/VisionBackend/`    | In-process backend                         |
+| `db/migrations/`                        | Database migrations                        |
+| `docs/`                                 | This knowledge base                        |

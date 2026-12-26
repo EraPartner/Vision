@@ -80,7 +80,6 @@ public enum PortedOperations {
         "resumeAiInvestigation", "cancelAiInvestigation",
         "adminDatabaseStats", "adminDatabaseVacuum", "adminGetTableSchema", "adminGetTableRows",
         "adminMutateTableRows", "adminProvidersHealth", "adminProviderProbe",
-        "adminMetricsRequests", "adminListEndpoints",
     ]
 }
 
@@ -194,7 +193,6 @@ public struct InProcessBackend: Sendable {
         let database = services.database
         let caches = services.caches
         let followUps = services.followUps
-        let views = services.views
         var backend = InProcessBackend(database: database)
         TagsArea.register(&backend, database: database)
         SettingsArea.register(&backend, database: database)
@@ -202,8 +200,8 @@ public struct InProcessBackend: Sendable {
             &backend, database: database, fetcher: services.network.fetcher(for: .exchangeRates))
         AccountsArea.register(&backend, database: database, followUps: followUps)
         SplitsArea.register(&backend, database: database)
-        CategoriesArea.register(&backend, database: database, views: views)
-        RecipientsArea.register(&backend, database: database, views: views)
+        CategoriesArea.register(&backend, database: database)
+        RecipientsArea.register(&backend, database: database)
         TransactionsArea.register(&backend, database: database, followUps: followUps)
         PlannedArea.register(&backend, database: database)
         TransfersArea.register(&backend, database: database, followUps: followUps)
@@ -211,10 +209,10 @@ public struct InProcessBackend: Sendable {
         AttachmentsArea.register(&backend, database: database)
         TransactionExportArea.register(&backend, database: database)
         ImportParsersArea.register(&backend, database: database)
-        ImportBatchesArea.register(&backend, database: database, followUps: followUps)
+        ImportBatchesArea.register(&backend, database: database)
         ImportReviewArea.register(&backend, database: database)
-        ImportCommitArea.register(&backend, database: database, followUps: followUps)
-        ImportUploadsArea.register(&backend, database: database, followUps: followUps)
+        ImportCommitArea.register(&backend, database: database)
+        ImportUploadsArea.register(&backend, database: database)
         InfoArea.register(&backend, database: database, caches: caches)
         InfoFiguresArea.register(&backend, database: database, caches: caches)
         AggregationsArea.register(&backend, database: database, caches: caches)
@@ -255,14 +253,8 @@ public struct InProcessBackend: Sendable {
         AiChatArea.register(&backend, database: database, service: services.chat)
         AiResearchDocumentsArea.register(&backend, database: database, stack: services.ai)
         AiInvestigationsArea.register(&backend, service: services.investigations)
-        AdminDatabaseArea.register(
-            &backend, database: database, state: AdminDatabaseArea.State(), followUps: followUps)
-        let manifest = AdminRouteManifest()
-        AdminMonitoringArea.register(
-            &backend, database: database, network: services.network, keys: services.keys,
-            manifest: manifest)
-        // `buildRouteManifest`: scanned once, after every route is registered.
-        manifest.set(backend.routes.map { ($0.method.rawValue, Self.expressPath($0.segments)) })
+        AdminDatabaseArea.register(&backend, database: database, state: services.maintenance)
+        AdminMonitoringArea.register(&backend, database: database, network: services.network, keys: services.keys)
         return backend
     }
 
@@ -280,15 +272,6 @@ public struct InProcessBackend: Sendable {
 
     static func segments(_ path: String) -> [String] {
         path.split(separator: "/", omittingEmptySubsequences: false).dropFirst().map(String.init)
-    }
-
-    /// The Express spelling of a route template (`:param`), the way the TypeScript route
-    /// manifest and the request metrics' route keys write their paths.
-    static func expressPath(_ segments: [String]) -> String {
-        "/" + segments.map { segment in
-            segment.hasPrefix("{") && segment.hasSuffix("}")
-                ? ":" + String(segment.dropFirst().dropLast()) : segment
-        }.joined(separator: "/")
     }
 
     /// Spec literal paths with no ported operation, beside a ported `{id}` route of the same
@@ -353,23 +336,16 @@ public struct RoutingAPITransport: APITransport {
     }
 
     public func send(_ request: APIRequest) async throws -> APIResponse {
-        let startedMs = AdminRequestMetrics.nowMs()
         guard let (route, parameters) = backend.match(request), await backend.isActive() else {
             throw APIError.backendUnavailable
         }
         let query = URLComponents(url: request.url, resolvingAgainstBaseURL: false)?.percentEncodedQuery ?? ""
         let items = WireQueryCodec.parse(query)
-        let response = try await DatabaseEpoch.$pinned.withValue(backend.epoch()) {
+        return try await DatabaseEpoch.$pinned.withValue(backend.epoch()) {
             try await route.handler(
                 InProcessRequest(
                     operationId: route.operationId, method: request.method, pathParameters: parameters,
                     queryItems: items, headers: request.headers, body: request.body))
         }
-        // The request metrics middleware records what the HTTP plane served itself.
-        AdminRequestMetrics.shared.record(
-            routeKey: "\(route.method.rawValue) \(InProcessBackend.expressPath(route.segments))",
-            status: response.status, startedMs: startedMs,
-            finishedMs: AdminRequestMetrics.nowMs())
-        return response
     }
 }

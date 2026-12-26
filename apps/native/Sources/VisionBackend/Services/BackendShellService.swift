@@ -42,19 +42,6 @@ public struct BackendShellService: Sendable, ShellNotificationsService, NativeSi
         }
     }
 
-    // MARK: - The admin overview
-
-    /// The overview's two database figures, without the rows and pages of every table that the
-    /// maintenance screen shows (consolidated-95 #95).
-    public func databaseSummary() async throws -> AdminDatabaseSummary {
-        let path = await database.filePath
-        return try await call { session in
-            AdminDatabaseSummary(
-                size: AdminDatabaseArea.prettySize(try AdminDatabaseArea.readDatabaseBytes(session, path: path)),
-                tableCount: try AdminDatabaseArea.listUserTables(session).count)
-        }
-    }
-
     // MARK: - NativeSidebarBadgeService
 
     public func sidebarNeedsCategoryCount() async throws -> Int {

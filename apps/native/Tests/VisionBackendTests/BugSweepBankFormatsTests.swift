@@ -259,7 +259,7 @@ import VisionNativeCore
                 + " For an export in another language, export it again in Dutch or use a custom CSV setup."
         }
         for bank in ["ING", "BNP Paribas Fortis"] {
-            await #expect(throws: ImportStreamFailure(detail: dutch(bank))) {
+            await #expect(throws: DomainError.validation(dutch(bank))) {
                 _ = try await Self.book(live, bank == "ING" ? bank : "BNP", [french])
             }
         }

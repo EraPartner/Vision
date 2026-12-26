@@ -31,8 +31,9 @@ public protocol AccountsService: Sendable {
     func setOpeningBalance(id: AccountID, balance: Decimal, date: String, currency: CurrencyCode) async throws -> String?
     /// `setStatementBalance(id, currency, { balance, date })`.
     func setStatementBalance(id: AccountID, currency: CurrencyCode, balance: Decimal, date: String) async throws
-    /// `reconcileAccount(id, mode, currency)`.
-    func reconcile(id: AccountID, mode: ReconcileMode, currency: CurrencyCode) async throws
+    /// Settles the difference with the statement. A reading typed just before is saved in the same
+    /// step: both land or neither does.
+    func reconcile(id: AccountID, mode: ReconcileMode, currency: CurrencyCode, reading: StatementReading?) async throws
     /// `previewMerge(sourceId, targetId)`.
     func mergePreview(sourceId: AccountID, targetId: AccountID) async throws -> AccountMergePreview
     /// `mergeAccounts(targetId, sourceIds)`: the moved counts.
@@ -54,6 +55,18 @@ extension AccountsService {
     public func openingAnchor(
         id: AccountID, currency: CurrencyCode
     ) async throws -> OpenAPI.Account.StatementBalancesItem? { nil }
+}
+
+/// A balance the user read from a bank statement.
+public struct StatementReading: Equatable, Sendable {
+    public var balance: Decimal
+    /// `YYYY-MM-DD`.
+    public var date: String
+
+    public init(balance: Decimal, date: String) {
+        self.balance = balance
+        self.date = date
+    }
 }
 
 /// `ReconcileMode`.
@@ -276,7 +289,12 @@ extension APIClient: AccountsService {
                 id: id, currency: currency, body: .init(balance: balance, date: CalendarDay(validating: date))))
     }
 
-    public func reconcile(id: AccountID, mode: ReconcileMode, currency: CurrencyCode) async throws {
+    public func reconcile(
+        id: AccountID, mode: ReconcileMode, currency: CurrencyCode, reading: StatementReading?
+    ) async throws {
+        if let reading {
+            try await setStatementBalance(id: id, currency: currency, balance: reading.balance, date: reading.date)
+        }
         _ = try await send(OpenAPIOperations.ReconcileAccount(id: id, body: .init(mode: .init(rawValue: mode.rawValue), currency: currency)))
     }
 

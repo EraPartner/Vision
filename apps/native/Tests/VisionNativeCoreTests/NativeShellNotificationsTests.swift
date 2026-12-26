@@ -159,6 +159,25 @@ struct NativeShellNotificationsTests {
         #expect(model.dismissalKeys == ["7:2026-03-29"])
     }
 
+    /// The launch reads the banner while the database may still be writing.
+    @Test func aBannerReadBeforeAPlannedChangeIsReadAgain() async {
+        let service = BannerService()
+        await service.setUpcoming([payment(7, "2026-03-29")])
+        await service.pauseNextUpcoming()
+        let model = ShellUpcomingPaymentsModel(service: service)
+        let first = Task { await model.load() }
+        await service.waitForUpcoming()
+        await service.setUpcoming([payment(7, "2026-03-29"), payment(8, "2026-03-30")])
+        model.invalidate()
+        await model.load()
+        #expect(model.upcoming?.map(\.id) == [7, 8])
+        await service.releaseUpcoming()
+        await first.value
+        #expect(model.upcoming?.map(\.id) == [7, 8] && !model.isFetching)
+        await model.refreshIfStale()
+        #expect(await service.windows.count == 2)
+    }
+
     @Test func upcomingCacheUsesFiveMinutesAndRekeysTheCalendarWindowAtLocalMidnight() async {
         let clock = BannerClock()
         let service = BannerService()
@@ -316,7 +335,7 @@ private final class BannerClock: @unchecked Sendable {
             },
             write: { [self] key, value in
                 writes.append((key, value))
-                if failWrites { throw APIError.network("Synthetic storage failure") }
+                if failWrites { throw DomainError.unavailable("Synthetic storage failure") }
                 values[key] = value
             })
     }
@@ -329,7 +348,7 @@ private final class BannerClock: @unchecked Sendable {
     }
 }
 
-private actor BannerService: ShellNotificationsService {
+actor BannerService: ShellNotificationsService {
     private(set) var fxReads = 0
     private(set) var refreshes = 0
     private(set) var windows: [(start: String, end: String)] = []
@@ -364,7 +383,7 @@ private actor BannerService: ShellNotificationsService {
         fxReads += 1
         if failFX {
             failFX = false
-            throw APIError.network("Synthetic read failure")
+            throw DomainError.unavailable("Synthetic read failure")
         }
         let source = fxSource
         if pauseFX {

@@ -45,6 +45,14 @@ public struct ServiceCallEvent: Equatable, Sendable, Identifiable {
     /// `Service.operation`: the key the metrics and the refresh cue group calls by.
     public var key: String { "\(service).\(operation)" }
 
+    /// The part of the app a service serves: `BackendAccountsService` serves `Accounts`.
+    public static func area(of service: String) -> String {
+        var name = Substring(service)
+        for prefix in ["Backend", "Native"] where name.hasPrefix(prefix) { name = name.dropFirst(prefix.count) }
+        if name.hasSuffix("Service") { name = name.dropLast("Service".count) }
+        return name.isEmpty ? service : String(name)
+    }
+
     public var isFailure: Bool {
         if case .failure = outcome { return true }
         return false

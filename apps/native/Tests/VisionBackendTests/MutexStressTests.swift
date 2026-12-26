@@ -98,25 +98,4 @@ import VisionNativeCore
         #expect(tuner.state.resident.isEmpty)
         #expect(tuner.state.loadedWindow("m1") == nil)
     }
-
-    /// The profile cache memoizes one in-flight task per model: concurrent profile reads of
-    /// the same model observe the same cached task within the TTL.
-    @Test func tunerProfileCacheMemoizesConcurrentLoads() async throws {
-        let tuner = ContextTuner(loadProfile: { _ in nil }, totalMemoryBytes: 1)
-        let at = Date()
-        let load: @Sendable (String) async throws -> ContextTuner.ModelProfile? = { _ in
-            try? await Task.sleep(for: .milliseconds(1))
-            return nil
-        }
-        try await withThrowingTaskGroup(of: Task<ContextTuner.ModelProfile?, any Error>.self) { group in
-            for _ in 0..<20 {
-                group.addTask {
-                    tuner.state.cachedProfile("m1", now: at, ttl: 60_000, load: load)
-                }
-            }
-            for try await task in group {
-                #expect(try await task.value == nil)
-            }
-        }
-    }
 }

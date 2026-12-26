@@ -420,17 +420,6 @@ public enum ImportOutcome: Equatable, Sendable {
     case reviewRequired(batchId: ImportBatchNumericID)
 }
 
-/// The stream's `error` event (`extractErrorDetail`): its `detail`, or "Import failed".
-public struct ImportStreamFailure: Error, Equatable, Sendable, LocalizedError {
-    public let detail: String
-
-    public init(detail: String) {
-        self.detail = detail
-    }
-
-    public var errorDescription: String? { detail }
-}
-
 /// The commit receipt the review page hands to `/import` (`readCommitReceipt`).
 public struct ImportCommitReceipt: Equatable, Sendable {
     public let imported: Int

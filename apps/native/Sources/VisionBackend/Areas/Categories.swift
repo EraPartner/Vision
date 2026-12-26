@@ -134,12 +134,10 @@ struct CategoryNode: Equatable, Sendable {
 /// category reads and writes by id and the recipient assignment are not in the generated
 /// client, so they stay on Bun.
 ///
-/// The hierarchy writes call `scheduleRefresh()`, which refills the dashboard aggregate tables
-/// (`MaterializedViewRefresher`). The `/api/info` caches it clears re-validate on
-/// `PRAGMA data_version` (ADR-270 decision 4).
+/// The `/api/info` caches re-validate on `PRAGMA data_version` (ADR-270 decision 4).
 enum CategoriesArea {
     static func register(
-        _ backend: inout InProcessBackend, database: BackendDatabase, views: MaterializedViewRefresher
+        _ backend: inout InProcessBackend, database: BackendDatabase
     ) {
         backend.serve(OpenAPIOperations.GetCategoryTree.self) { _ in
             try await database.run { session in try CategoriesArea.tree(session) }
@@ -148,7 +146,6 @@ enum CategoriesArea {
             let parsed = try CategoriesArea.parse(nodeCreateSchema, try RequestBody.parseWire(request.body))
             let input = try CategoriesArea.nodeCreateBody(parsed)
             let result = try await database.run { session in try CategoriesArea.createNode(session, input) }
-            views.schedule()
             return result
         }
         backend.serve(OpenAPIOperations.UpdateCategoryNode.self) { request in
@@ -158,7 +155,6 @@ enum CategoriesArea {
             let result = try await database.run { session in
                 try CategoriesArea.updateNode(session, id: id, segment: raw, input)
             }
-            views.schedule()
             return result
         }
         backend.serve(OpenAPIOperations.DeleteCategoryNode.self) { request in
@@ -166,7 +162,6 @@ enum CategoriesArea {
             let result = try await database.run { session in
                 try CategoriesArea.deleteNode(session, id: id, segment: raw)
             }
-            views.schedule()
             return result
         }
         backend.serve(OpenAPIOperations.MergeCategoryNode.self) { request in
@@ -177,7 +172,6 @@ enum CategoriesArea {
             let result = try await database.run { session in
                 try CategoriesArea.mergeNodes(session, source: source, target: target)
             }
-            views.schedule()
             return result
         }
         backend.serve(OpenAPIOperations.GetCategories.self) { request in

@@ -98,6 +98,8 @@ public final class PickerDataModel {
     /// The tags seam: the pickers' own service unless the app passes a native one (ADR-275).
     @ObservationIgnored private let tagsService: any TagsService
     @ObservationIgnored private var loading: Task<Void, Never>?
+    /// Counts `reset`, so a load that a reset overtook does not pass for a fresh one.
+    @ObservationIgnored private var resets = 0
 
     public init(service: any PickerDataService, tags: (any TagsService)? = nil) {
         self.service = service
@@ -111,15 +113,17 @@ public final class PickerDataModel {
             await loading.value
             return
         }
+        let resets = resets
         let task = Task { await fetchAll() }
         loading = task
         await task.value
         loading = nil
-        isLoaded = true
+        isLoaded = resets == self.resets
     }
 
     /// Forgets the lists, so the next visit refetches them.
     public func reset() {
+        resets &+= 1
         isLoaded = false
         searchedRecipients = [:]
     }
@@ -282,12 +286,12 @@ public final class PickerDataModel {
     /// `createTag`, then the tag list again. A failure (the tag may already exist) does not
     /// stop the caller adding the slug, as on the web; it is returned for `tags.createFailed`.
     @discardableResult
-    public func createTag(slug: String, color: String?) async -> APIError? {
-        var failure: APIError?
+    public func createTag(slug: String, color: String?) async -> DomainError? {
+        var failure: DomainError?
         do {
             try await tagsService.createTag(slug: slug, color: color)
         } catch {
-            failure = APIError.wrapping(error)
+            failure = DomainError.wrapping(error)
         }
         if let refreshed = try? await tagsService.tags() {
             tags = refreshed

@@ -2,29 +2,10 @@
 title: Common Tasks Quick Reference
 type: map-of-content
 status: active
-date: 2026-11-03
-updated: 2026-11-03
-tags:
-  [
-    moc,
-    tasks,
-    quick-reference,
-    navigation,
-    how-to,
-    phase-2,
-    openapi,
-    deployment,
-    cicd,
-    updates,
-    april-2026,
-    testing,
-    mutation-testing,
-    bulk-actions,
-    belgian-tax,
-    adr-059,
-    freeze-display-pattern,
-  ]
-description: Task-oriented navigation — find the right docs for what you want to do; includes Phase 2 OpenAPI and type generation; April 2026 adds deployment and update tasks; May 2026 bulk transaction operations; May 12 2026 adds Belgian Tax historical year extensions (ADR-059) tasks
+date: 2026-12-23
+updated: 2026-12-23
+tags: [moc, tasks, quick-reference, navigation, how-to, deployment, cicd, updates, testing, bulk-actions, belgian-tax]
+description: "Task-oriented navigation: find the right page for what you want to do in the Swift app."
 aliases:
   [common tasks, quick reference, i want to, task navigation, cheat sheet]
 ---
@@ -32,65 +13,38 @@ aliases:
 # Common Tasks Quick Reference
 
 > [!abstract] Purpose
-> Find the right documentation for your task. Organized by what you want to accomplish, not by document structure.
+> Find the right page for your task. A page marked "Archived code" describes the TypeScript app
+> ([[docs/adr/287-archive-the-javascript-code|ADR-287]]).
 
-## Backend Tasks
+## App Tasks
 
-| I want to...                            | Start here                                                                           | Also check                                                                                  |
-| --------------------------------------- | ------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------- |
-| Add a new API endpoint                  | [[docs/guides/how-to-add-api-endpoint\|How to Add an API Endpoint]]                  | [[docs/reference/code-patterns\|Code Patterns]], [[docs/api/index\|API Index]]              |
-| Add a new database table                | [[docs/adr/002-database-schema\|Database Schema ADR]]                                | [[docs/guides/migrations\|Migration Guide]], [[docs/reference/database-triggers\|Triggers]] |
-| Add a new service                       | [[docs/reference/code-patterns\|Code Patterns]]                                      | [[docs/architecture/backend-architecture\|Backend Architecture]]                            |
-| Add a new bank adapter                  | [[docs/integrations/bank-adapters\|Bank Adapters]]                                   | [[docs/features/import\|Import Feature]]                                                    |
-| Add a new price provider                | [[docs/integrations/price-providers\|Price Providers]]                               | [[docs/features/portfolio\|Portfolio]]                                                      |
-| Create a database migration             | [[docs/guides/migrations\|Migration Guide]]                                          | [[docs/reference/scripts#Database & Migration Scripts\|Migration Scripts]]                  |
-| Debug a database issue                  | [[docs/troubleshooting\|Troubleshooting]]                                            | [[docs/reference/database-triggers\|Triggers]]                                              |
-| Configure environment variables         | [[docs/reference/environment-variables\|Environment Variables]]                      | [[docs/guides/backend-configuration\|Backend Configuration]]                                |
-| Understand how admin endpoints are protected | [[docs/adr/233-loopback-only-backend\|ADR-233]] (loopback-only backend) | [[docs/api/admin\|Admin API]], [[docs/security/data-protection\|Data Protection]]                            |
-| Set up the project locally              | [[docs/guides/setup\|Setup Guide]]                                                   | [[docs/reference/scripts\|Scripts Reference]]                                               |
-| Package for macOS distribution          | [[docs/guides/deployment#packaging-for-macos\|Packaging for macOS]]                  | [[docs/architecture/electron\|Electron Architecture]]                                       |
-| Deploy to production                    | [[docs/guides/deployment\|Deployment Guide]]                                         | [[docs/reference/environment-variables\|Environment Variables]]                             |
-
-## Frontend Tasks
-
-| I want to...               | Start here                                                                                        | Also check                                                                                                |
-| -------------------------- | ------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------- |
-| Add a new page             | [[docs/guides/how-to-add-new-page\|How to Add a New Page]]                                        | [[docs/reference/frontend-routes\|Frontend Routes]]                                                       |
-| Add a new component        | [[docs/guides/how-to-add-react-component\|How to Add a React Component]]                          | [[docs/reference/code-patterns\|Code Patterns]]                                                           |
-| Add a new hook             | [[docs/reference/code-patterns\|Code Patterns]]                                                   | [[docs/components/hooks\|Hooks]]                                                                          |
-| Call an API endpoint       | [[docs/reference/frontend-api-client\|Frontend API Client]]                                       | [[docs/api/index\|API Documentation]]                                                                     |
-| Use OpenAPI types          | [[docs/adr/031-openapi-type-generation-frontend\|ADR-031: OpenAPI Types]]                         | [[docs/reference/frontend-api-client\|API Client Architecture]]                                           |
-| Regenerate API types       | `bun run generate:types`                                                                          | [[docs/adr/031-openapi-type-generation-frontend\|ADR-031]], [[docs/reference/scripts\|Scripts Reference]] |
-| Parse decimal values       | [[docs/reference/code-patterns#decimal-pattern-frontend-phase-22\|Decimal Pattern]]               | [[docs/adr/021-decimal-arithmetic-for-monetary-values\|ADR-021]]                                          |
-| Handle date strings safely | [[docs/reference/code-patterns#timezone-safe-date-utilities-frontend-phase-23\|Timezone Pattern]] | [[docs/adr/009-timezone-policy\|ADR-009]]                                                                 |
-| Add translations           | [[docs/i18n/translations\|Translations]]                                                          | [[docs/guides/how-to-add-new-page\|How to Add a New Page]]                                                |
-| Debug a cache issue        | [[docs/reference/react-query-keys\|React Query Keys]]                                             | [[docs/performance/caching-strategies\|Caching Strategies]]                                               |
-| Add a chart                | [[docs/performance/chart-downsampling\|Chart Downsampling]]                                       | [[docs/components/dashboard\|Dashboard Components]]                                                       |
-| Style a component          | [[docs/components/ui-components\|UI Components]]                                                  | [[AGENTS.md]] (Tailwind guidelines)                                                                       |
-
-## API Tasks
-
-| I want to...                  | Start here                                                | Also check                                      |
-| ----------------------------- | --------------------------------------------------------- | ----------------------------------------------- |
-| Test an API endpoint          | [[docs/api/index\|API Index]] (curl examples in each doc) | [[docs/reference/error-codes\|Error Codes]]     |
-| Understand error responses    | [[docs/reference/error-codes\|Error Codes]]               | [[docs/reference/code-patterns\|Code Patterns]] |
-| Check rate limits             | [[docs/reference/error-codes\|Error Codes]]               | [[docs/security/rate-limiting\|Rate Limiting]]  |
-| Understand API authentication | [[docs/api/index\|API Index]]                             | [[docs/security/index\|Security]]               |
+| I want to...                       | Start here                                                                                  | Also check                                                                      |
+| ---------------------------------- | ------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------- |
+| Set up the project                 | [[docs/guides/setup\|Setup Guide]]                                                          | [[docs/reference/scripts\|Scripts Reference]]                                   |
+| Understand the app's structure     | [[docs/architecture/native-app\|Native App Architecture]]                                   | [[docs/adr/index\|ADRs]]                                                        |
+| Follow the Swift rules             | `apps/native/AGENTS.md`                                                                     | [[docs/adr/274-swift-language-safety\|ADR-274]]                                 |
+| Add or change a backend operation  | [[docs/reference/api-endpoint-matrix\|API Endpoint Matrix]] and `openapi.yaml`              | [[docs/api/index\|API Index]], [[docs/reference/error-codes\|Error Codes]]      |
+| Create a database migration        | [[docs/guides/migrations\|Migration Guide]]                                                 | [[docs/reference/sqlite-sql-dialect\|SQLite SQL dialect]]                       |
+| Add a bank adapter                 | [[docs/integrations/bank-adapters\|Bank Adapters]]                                          | [[docs/features/import\|Import Feature]]                                        |
+| Add a price provider               | [[docs/integrations/price-providers\|Price Providers]]                                      | [[docs/features/portfolio\|Portfolio]]                                          |
+| Add or change a string             | [[docs/i18n/index\|Localization]]                                                           | [[docs/glossary\|Glossary]]                                                     |
+| Set a provider key or setting      | [[docs/reference/environment-variables\|Environment Variables]]                             | [[docs/integrations/ollama\|Ollama]]                                            |
+| Compare or copy app data           | [[docs/guides/native-macos-runtime#Copying and comparing data\|Copying and comparing data]] | [[docs/features/backup-coverage-audit\|Backup Coverage]]                        |
 
 ## Portfolio & Tax Tasks
 
 | I want to...                                          | Start here                                                                                             | Also check                                                                                                      |
 | ----------------------------------------------------- | ------------------------------------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------- |
 | Add a new investment                                  | [[docs/features/portfolio\|Portfolio Feature]]                                                         | [[docs/api/investments\|Investments API]]                                                                       |
-| Check portfolio performance                           | [[docs/features/portfolio\|Portfolio Performance]]                                                     | [[docs/reference/react-query-keys\|React Query Keys]]                                                           |
+| Check portfolio performance                           | [[docs/features/portfolio\|Portfolio Performance]]                                                     | [[docs/api/portfolio-summary\|Portfolio Summary API]]|
 | Understand inflation adjustment                       | [[docs/features/portfolio\|Portfolio]]                                                                 | [[docs/api/info\|Info API]]                                                                                     |
 | Update investment prices                              | [[docs/integrations/price-providers\|Price Providers]]                                                 | [[docs/api/investments\|Investments API]]                                                                       |
 | View a past tax year without changing my live profile | [[docs/features/belgian-tax#historical-year-viewer-adr-058\|Belgian Tax Historical Year Viewer]]       | [[docs/adr/058-belgian-tax-historical-year-snapshots\|ADR-058]], [[docs/features/portfolio-tax\|Portfolio Tax]] |
-| Create a profile snapshot for a historical year       | [[docs/features/belgian-tax#historical-year-viewer-adr-058\|Historical Year Viewer]]                   | [[apps/frontend/src/features/tax/TaxYearSwitcher.tsx\|TaxYearSwitcher]]                                         |
-| Freeze a tax year calculation to prevent engine drift | [[docs/features/belgian-tax#historical-year-extensions-adr-059\|Historical Year Extensions (ADR-059)]] | [[docs/adr/059-belgian-tax-historical-year-extensions\|ADR-059]], YearActionsMenu component                     |
-| Mark a tax year as filed with a reference number      | [[docs/features/belgian-tax#historical-year-extensions-adr-059\|Historical Year Extensions (ADR-059)]] | [[docs/adr/059-belgian-tax-historical-year-extensions\|ADR-059]], MarkAsFiledDialog component                   |
-| Export a tax year as CSV for backup                   | [[docs/features/belgian-tax#historical-year-extensions-adr-059\|Historical Year Extensions (ADR-059)]] | [[docs/adr/059-belgian-tax-historical-year-extensions\|ADR-059]], exportTaxYearCsv module                       |
-| View amendment history for a tax year                 | [[docs/features/belgian-tax#historical-year-extensions-adr-059\|Historical Year Extensions (ADR-059)]] | [[docs/adr/059-belgian-tax-historical-year-extensions\|ADR-059]], SnapshotHistoryDialog component               |
+| Create a profile snapshot for a historical year       | [[docs/features/belgian-tax#historical-year-viewer-adr-058\|Historical Year Viewer]]                   | [[docs/architecture/native-app#Tax overview, profile, and year actions (phase 3h)\|Tax screens]]|
+| Freeze a tax year calculation to prevent engine drift | [[docs/features/belgian-tax#historical-year-extensions-adr-059\|Historical Year Extensions (ADR-059)]] | [[docs/adr/059-belgian-tax-historical-year-extensions\|ADR-059]] |
+| Mark a tax year as filed with a reference number      | [[docs/features/belgian-tax#historical-year-extensions-adr-059\|Historical Year Extensions (ADR-059)]] | [[docs/adr/059-belgian-tax-historical-year-extensions\|ADR-059]] |
+| Export a tax year as CSV for backup                   | [[docs/features/belgian-tax#historical-year-extensions-adr-059\|Historical Year Extensions (ADR-059)]] | [[docs/adr/059-belgian-tax-historical-year-extensions\|ADR-059]] |
+| View amendment history for a tax year                 | [[docs/features/belgian-tax#historical-year-extensions-adr-059\|Historical Year Extensions (ADR-059)]] | [[docs/adr/059-belgian-tax-historical-year-extensions\|ADR-059]] |
 
 ## Transaction Tasks
 
@@ -108,73 +62,27 @@ aliases:
 
 | I want to...                   | Start here                                                             | Also check                                                        |
 | ------------------------------ | ---------------------------------------------------------------------- | ----------------------------------------------------------------- |
-| Release a new version          | [[docs/guides/cicd-pipelines#release-workflow\|Release Workflow]]      | [[docs/guides/deployment\|Deployment Guide]]                      |
+| Release a new version          | [[docs/guides/cicd-pipelines#Release workflow\|Release Workflow]]      | [[docs/guides/deployment\|Deployment Guide]]                      |
 | Check why a release is blocked | `CI Complete` on the tagged `main` commit                              | [[docs/adr/221-proportional-ci\|ADR-221]]                         |
-| Understand update modes        | [[docs/features/application-updates\|Application Updates]]             | [[docs/architecture/electron\|Electron Architecture]]             |
-| Verify a release was published | [[docs/guides/cicd-pipelines#release-workflow\|Release Workflow]]      | GitHub Actions dashboard                                          |
-| Fix a failed CI job            | [[docs/guides/cicd-pipelines#pull-request-and-push-ci\|CI job layout]] | [[docs/troubleshooting\|Troubleshooting]]                         |
-| Generate installer checksum    | [[docs/adr/023-update-installer-checksum-verification\|ADR-023]]       | [[docs/guides/cicd-pipelines#release-workflow\|Release Workflow]] |
+| Understand updates             | [[docs/features/application-updates\|Application Updates]]             | [[docs/adr/287-archive-the-javascript-code\|ADR-287]]             |
+| Fix a failed CI job            | [[docs/guides/cicd-pipelines#Pull-request and push CI\|CI job layout]] | [[docs/troubleshooting\|Troubleshooting]]                         |
 
-## Testing Tasks
+## Archive Tasks
 
-| I want to...                                                            | Start here                                                                                        | Also check                                                    |
-| ----------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------- | ------------------------------------------------------------- |
-| Run all local checks (lint, typecheck, locales, endpoint matrix, tests) | `bun run check`                                                                                   | [[docs/reference/scripts\|Scripts Reference]]                 |
-| Fix an import-boundary or circular-import error                         | `bun run lint:deps`                                                                               | [[docs/reference/code-patterns#static-checks\|Static checks]] |
-| Fix an unused-export or dead-file error (`@public` tag)                 | `bun run lint:dead`                                                                               | [[docs/adr/225-static-checks-for-agents\|ADR-225]]            |
-| Run all tests                                                           | [[docs/reference/scripts\|Scripts Reference]]                                                     | `bun run test`                                                |
-| Write a unit test                                                       | [[docs/testing/testing\|Testing Documentation]]                                                   | [[docs/reference/code-patterns\|Code Patterns]]               |
-| Write an integration test                                               | [[docs/testing/frontend-component-integration\|Component-Integration Test Guide]]                 | [[docs/testing/test-inventory\|Test Inventory]]               |
-| Check test coverage (CI enforces it only on pushes to `main`)           | `bun run test:coverage`                                                                           | [[docs/reference/scripts\|Scripts Reference]]                 |
-
-## Debugging Tasks
-
-| I want to...                         | Start here                                                                                           | Also check                                                      |
-| ------------------------------------ | ---------------------------------------------------------------------------------------------------- | --------------------------------------------------------------- |
-| Fix a broken build                   | [[docs/troubleshooting\|Troubleshooting]]                                                            | [[docs/reference/scripts\|Scripts Reference]]                   |
-| Fix a database connection            | [[docs/troubleshooting\|Troubleshooting]]                                                            | [[docs/reference/environment-variables\|Environment Variables]] |
-| Fix a migration failure              | [[docs/guides/migrations\|Migration Guide]]                                                          | [[docs/troubleshooting\|Troubleshooting]]                       |
-| Fix a rate limit error               | [[docs/reference/error-codes\|Error Codes]]                                                          | [[docs/security/rate-limiting\|Rate Limiting]]                  |
-| Fix a chart rendering issue          | [[docs/performance/chart-downsampling\|Chart Downsampling]]                                          | [[docs/troubleshooting\|Troubleshooting]]                       |
-| Measure Mac performance (before/after) | [[docs/performance/mac-baseline\|Mac Performance Baseline]]                                       | `bun scripts/mac-baseline.ts --help`                            |
-| Fix a React Query cache issue        | [[docs/reference/react-query-keys\|React Query Keys]]                                                | [[docs/performance/caching-strategies\|Caching Strategies]]     |
-| Fix a failing test                   | [[docs/testing/testing\|Testing Documentation]]                                                      | [[docs/testing/test-inventory\|Test Inventory]]                 |
-| Remediate dependency vulnerabilities | [[docs/security/dependency-security-remediation-2026-04\|Dependency Security Remediation (2026-04)]] | [[docs/reference/scripts\|Scripts Reference]]                   |
+| I want to...                         | Start here                                                                                   |
+| ------------------------------------ | -------------------------------------------------------------------------------------------- |
+| Read or run the archived app         | [[docs/adr/287-archive-the-javascript-code#Bringing it back\|ADR-287: Bringing it back]]     |
+| Find what only the archive can do    | [[docs/adr/287-archive-the-javascript-code\|ADR-287]]                                        |
 
 ## KB Tasks
 
 | I want to...                    | Start here                                           | Also check                                           |
 | ------------------------------- | ---------------------------------------------------- | ---------------------------------------------------- |
 | Update docs after a code change | [[docs/guides/kb-maintenance\|KB Maintenance Guide]] | [[docs/guides/ai-agent-kb-usage\|AI Agent KB Usage]] |
-| Find docs by tag                | [[docs/tag-taxonomy\|Tag Taxonomy]]                  | Use `obsidian_complex_search`                        |
-| Find docs about a topic         | [[docs/glossary\|Glossary]]                          | Use `obsidian_simple_search`                         |
-| Create a new doc                | Use template from relevant section                   | [[docs/guides/kb-maintenance\|KB Maintenance Guide]] |
-
-## Quick Command Reference
-
-```bash
-# Development
-bun run dev              # Start native Electron development (SQLite file in the dev data directory)
-bun run db:migrate       # Run migrations on the VISION_DATABASE_PATH file
-
-# Testing
-bun run check            # Run all local checks (lint, typecheck, locales, endpoint matrix, tests)
-bun run lint             # Frontend ESLint + lint:deps (import boundaries) + lint:dead (knip)
-bun run lint:backend     # Backend ESLint, including the type-aware rules
-bun run test             # Backend suite; DB tests use SQLite template copies and never skip
-bun run test:watch       # Backend watch mode, including the performance probes
-
-# Building
-bun run build            # Production build
-bun run build:dev        # Development build
-
-```
-
-See [[docs/reference/scripts\|Scripts Reference]] for the complete list.
+| Find docs by tag                | [[docs/tag-taxonomy\|Tag Taxonomy]]                  | [[docs/glossary\|Glossary]]                          |
 
 ## Related
 
 - [[docs/getting-started\|Getting Started MOC]] - Entry point for new developers
 - [[docs/index\|Knowledge Base Home]] - Main entry point
 - [[docs/reference/scripts\|Scripts Reference]] - All available commands
-- [[docs/guides/kb-maintenance\|KB Maintenance Guide]] - How to keep docs in sync

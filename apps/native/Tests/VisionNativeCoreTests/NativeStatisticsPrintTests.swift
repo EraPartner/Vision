@@ -131,12 +131,12 @@ import Testing
         let screens = StatisticsScreens(
             model: StatisticsModel(service: service), saved: SavedChartsModel(service: service),
             digest: StatisticsDigestModel(service: service))
-        #expect(throws: APIError.self) { try capture(screens, DestinationURL.Link(raw: "/statistics")!) }
+        #expect(throws: DomainError.self) { try capture(screens, DestinationURL.Link(raw: "/statistics")!) }
         let (loaded, _, route) = try await page()
-        #expect(throws: APIError.self) { try capture(loaded, DestinationURL.Link(raw: "/statistics?tab=yearly&window=all")!) }
-        #expect(throws: APIError.self) { try capture(loaded, DestinationURL.Link(raw: "/statistics?tab=overview&window=24m")!) }
-        #expect(throws: APIError.self) { try capture(loaded, DestinationURL.Link(raw: "/tax")!) }
-        #expect(throws: APIError.self) {
+        #expect(throws: DomainError.self) { try capture(loaded, DestinationURL.Link(raw: "/statistics?tab=yearly&window=all")!) }
+        #expect(throws: DomainError.self) { try capture(loaded, DestinationURL.Link(raw: "/statistics?tab=overview&window=24m")!) }
+        #expect(throws: DomainError.self) { try capture(loaded, DestinationURL.Link(raw: "/tax")!) }
+        #expect(throws: DomainError.self) {
             try NativeStatisticsPrintSnapshot(
                 screens: loaded, settings: .defaults, strings: strings, theme: .init(appearance: .light), destination: route.destination)
         }
@@ -162,11 +162,11 @@ import Testing
         #expect(flowSnapshot.sections == [.header, .flow])
         #expect(flowPresentation.screens.model.flow == flowSnapshot.flow)
         screens.model.flowYear = 2025
-        #expect(throws: APIError.self) { try capture(screens, flowRoute) }
+        #expect(throws: DomainError.self) { try capture(screens, flowRoute) }
         #expect(flowPresentation.screens.model.flowYear == 2026)
         let customRoute = DestinationURL.Link(raw: "/statistics?window=all&tab=custom")!
         await screens.model.appear(settings: settings, route: customRoute)
-        #expect(throws: APIError.self) { try capture(screens, customRoute) }
+        #expect(throws: DomainError.self) { try capture(screens, customRoute) }
         await screens.saved.appear(
             snapshot: try #require(screens.model.filtered), currency: settings.defaultCurrency, strings: strings)
         screens.saved.printLocalState.selection["7"] = "2026-09"
@@ -208,7 +208,7 @@ private actor StatisticsPrintFixtureService: StatisticsService, StatisticsDigest
     }
     func statisticsMonthly(_ query: StatisticsQuery) async throws -> InsightMonthlySummary {
         readCount += 1
-        if monthlyFails { throw APIError.network("Synthetic refresh failure") }
+        if monthlyFails { throw DomainError.unavailable("Synthetic refresh failure") }
         let amount = query.exclusions.isEmpty ? "2000.9876543210987654321" : "1000.1234567890123456789"
         let months = (1...(query.exclusions.isEmpty ? 12 : filteredMonths)).map { month in
             "{\"month\":\(month),\"year\":2026,\"period_start\":\"2026-\(String(format: "%02d", month))-01\",\"period_end\":\"2026-\(String(format: "%02d", month))-28\",\"total_spending\":-250.12,\"total_income\":\(amount),\"net_amount\":750,\"transaction_count\":4}"
@@ -261,37 +261,37 @@ private actor StatisticsPrintFixtureService: StatisticsService, StatisticsDigest
         return []
     }
     func customRecipientPivot(currency: CurrencyCode, draft: CustomChartDraft) async throws -> CustomRecipientPivot {
-        throw APIError.backendUnavailable
+        throw DomainError.notReady
     }
     func customTagPivot(currency: CurrencyCode, draft: CustomChartDraft) async throws -> CustomTagPivot {
-        throw APIError.backendUnavailable
+        throw DomainError.notReady
     }
     func saveChart(id: SavedChartID?, draft: CustomChartDraft) async throws -> OpenAPI.SavedChart {
-        throw APIError.backendUnavailable
+        throw DomainError.notReady
     }
-    func deleteSavedChart(id: SavedChartID) async throws { throw APIError.backendUnavailable }
-    func dismissStatisticsInsight(_ body: JSONValue) async throws { throw APIError.backendUnavailable }
+    func deleteSavedChart(id: SavedChartID) async throws { throw DomainError.notReady }
+    func dismissStatisticsInsight(_ body: JSONValue) async throws { throw DomainError.notReady }
     func saveHomeWidgets(_ value: JSONValue, expected: JSONValue) async throws -> OpenAPI.Setting {
-        throw APIError.backendUnavailable
+        throw DomainError.notReady
     }
     func homeMonthly(currency: CurrencyCode, exclusions: InsightExclusions) async throws -> InsightMonthlySummary {
-        throw APIError.backendUnavailable
+        throw DomainError.notReady
     }
-    func homePace(currency: CurrencyCode) async throws -> HomeSpendingPace { throw APIError.backendUnavailable }
-    func homeBalances(currency: CurrencyCode) async throws -> HomeBankBalances { throw APIError.backendUnavailable }
-    func homeNetWorth(currency: CurrencyCode) async throws -> HomeNetWorth { throw APIError.backendUnavailable }
+    func homePace(currency: CurrencyCode) async throws -> HomeSpendingPace { throw DomainError.notReady }
+    func homeBalances(currency: CurrencyCode) async throws -> HomeBankBalances { throw DomainError.notReady }
+    func homeNetWorth(currency: CurrencyCode) async throws -> HomeNetWorth { throw DomainError.notReady }
     func homeForecast(currency: CurrencyCode, exclusions: InsightExclusions, options: InsightForecastOptions) async throws
         -> InsightForecast
-    { throw APIError.backendUnavailable }
-    func homeForecastAccuracy() async throws -> InsightForecastAccuracy { throw APIError.backendUnavailable }
-    func homeTransactionCount() async throws -> Int { throw APIError.backendUnavailable }
-    func homeNeedsCategory() async throws -> Int { throw APIError.backendUnavailable }
+    { throw DomainError.notReady }
+    func homeForecastAccuracy() async throws -> InsightForecastAccuracy { throw DomainError.notReady }
+    func homeTransactionCount() async throws -> Int { throw DomainError.notReady }
+    func homeNeedsCategory() async throws -> Int { throw DomainError.notReady }
     func homeTransactions(offset: Int, limit: Int) async throws -> HomeTransactionPage {
-        throw APIError.backendUnavailable
+        throw DomainError.notReady
     }
-    func homeAccounts() async throws -> [OpenAPI.Account] { throw APIError.backendUnavailable }
+    func homeAccounts() async throws -> [OpenAPI.Account] { throw DomainError.notReady }
     func homePlanned(start: String, end: String, limit: Int) async throws -> [OpenAPI.PlannedTransaction] {
-        throw APIError.backendUnavailable
+        throw DomainError.notReady
     }
-    func homeMatchCount() async throws -> Int { throw APIError.backendUnavailable }
+    func homeMatchCount() async throws -> Int { throw DomainError.notReady }
 }

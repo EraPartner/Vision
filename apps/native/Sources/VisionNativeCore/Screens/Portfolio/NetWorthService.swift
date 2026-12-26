@@ -29,7 +29,7 @@ extension APIClient: NetWorthService {
             guard page.offset == offset, page.total >= offset + page.items.count, page.limit > 0,
                 !page.items.isEmpty || offset >= page.total
             else {
-                throw APIError.invalidRequest("Incomplete investment price history")
+                throw DomainError.defect("Incomplete investment price history")
             }
             rows += page.items
             offset += page.items.count

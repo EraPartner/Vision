@@ -109,9 +109,9 @@ public final class PlannedRecurringModel {
 
     @ObservationIgnored private let service: any PlannedEditingService
     @ObservationIgnored private let store: PlannedDismissalStore
-    @ObservationIgnored private let now: @Sendable () -> Date
-    @ObservationIgnored private var fetchedAt: Date?
-    @ObservationIgnored private var inFlight: Task<Void, Never>?
+    @ObservationIgnored private let patternsRead: ScreenRead<OnlyAnswer>
+    /// Read once: later changes are this panel's own.
+    @ObservationIgnored private let dismissedRead: ScreenRead<OnlyAnswer>
     /// The baseline of the last read or write of the setting; `nil` when it is unknown, so
     /// a save is not attempted (the web throws "Settings were not loaded").
     @ObservationIgnored private var baseline: JSONValue?
@@ -122,7 +122,8 @@ public final class PlannedRecurringModel {
     public init(service: any PlannedEditingService, store: PlannedDismissalStore, now: @escaping @Sendable () -> Date) {
         self.service = service
         self.store = store
-        self.now = now
+        patternsRead = ScreenRead(lifetime: Self.staleAfter, now: now)
+        dismissedRead = ScreenRead(lifetime: .infinity, now: now)
     }
 
     // MARK: Loading
@@ -130,54 +131,35 @@ public final class PlannedRecurringModel {
     /// The panel appeared: dismissals load once, the patterns unless a fresh answer is
     /// cached. A second caller awaits the load in flight.
     public func load() async {
-        if let inFlight {
-            await inFlight.value
-            return
-        }
-        let needsDismissals = !dismissedLoaded
-        let needsPatterns: Bool
-        if case .loaded = patterns, let fetchedAt, now().timeIntervalSince(fetchedAt) < Self.staleAfter {
-            needsPatterns = false
-        } else {
-            needsPatterns = true
-        }
-        guard needsDismissals || needsPatterns else { return }
-        let task = Task { [weak self] in
-            guard let self else { return }
-            let dismissals: Task<Void, Never>? = needsDismissals ? Task { await self.loadDismissed() } : nil
-            if needsPatterns { await self.fetchPatterns() }
-            await dismissals?.value
-        }
-        inFlight = task
-        await task.value
-        inFlight = nil
+        async let dismissals: Void = dismissedRead.load { [weak self] in await self?.loadDismissed() ?? false }
+        await patternsRead.load { [weak self] in await self?.readPatterns() ?? false }
+        await dismissals
     }
 
     /// Transactions changed elsewhere: the patterns refetch on the next load.
-    func invalidate() { fetchedAt = nil }
+    func invalidate() { patternsRead.expire() }
 
     /// Track invalidated the patterns: fetch again.
     public func reloadPatterns() async {
-        fetchedAt = nil
+        invalidate()
         await load()
     }
 
-    private func fetchPatterns() async {
+    private func readPatterns() async -> Bool {
         do {
-            let answer = try await service.recurringPatterns()
-            patterns = .loaded(answer)
-            fetchedAt = now()
+            patterns = .loaded(try await service.recurringPatterns())
+            return true
         } catch is CancellationError {
-            return
+            return false
         } catch {
             patterns = .failed
-            fetchedAt = nil
+            return false
         }
     }
 
     /// `loadDismissed`: this Mac's ids merged with the setting's, written back locally; the
     /// local ids alone when the setting cannot be read.
-    private func loadDismissed() async {
+    private func loadDismissed() async -> Bool {
         let local = store.load()
         do {
             let setting = try await service.setting(key: PlannedDismissalStore.settingKey)
@@ -186,12 +168,13 @@ public final class PlannedRecurringModel {
             dismissed = Set(merged)
             store.save(merged)
         } catch {
-            if case .client(let failure) = APIError.wrapping(error), failure.status == 404 {
+            if case .notFound = error as? DomainError {
                 baseline = .object(["exists": .bool(false)])
             }
             dismissed = Set(local)
         }
         dismissedLoaded = true
+        return true
     }
 
     /// `new Set([...local, ...setting])` in insertion order.

@@ -20,23 +20,10 @@ public struct PortfolioImportView: View {
                     symbol: VisionPageSymbol.of("/portfolio/import", fallback: "briefcase"))
                 PortfolioImportSessionView(
                     model: screens.session, shell: shell, history: screens.history, historyExpanded: $historyOpen,
-                    isLocked: screens.advanced.isBusy || screens.history.isBusy,
-                    onReviewHistory: {
-                        historyOpen = true
-                        Task { await screens.history.load(offset: 0, force: true) }
-                    },
-                    onRecover: {
-                        historyOpen = true
-                        await screens.history.load(offset: 0, force: true)
-                        if screens.history.error == nil { screens.session.acknowledgeUncertainOutcome() }
-                    })
+                    isLocked: screens.advanced.isBusy || screens.history.isBusy)
                 PortfolioImportAdvancedView(
                     model: screens.advanced, shell: shell,
-                    isLocked: screens.session.locked || screens.history.isBusy,
-                    onReviewHistory: {
-                        historyOpen = true
-                        Task { await screens.history.load(offset: 0, force: true) }
-                    })
+                    isLocked: screens.session.locked || screens.history.isBusy)
             }.padding(VisionPageLayout.padding).frame(maxWidth: .infinity, alignment: .leading)
         }
         .task { await screens.load() }
