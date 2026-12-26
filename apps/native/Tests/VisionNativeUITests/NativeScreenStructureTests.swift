@@ -928,7 +928,8 @@ actor StaticAccountsService: AccountsService {
         await model.appear(showAll: true, defaultCurrency: fixtureCurrency("EUR"))
         #expect(model.payments.count == 4)
         #expect(model.tablePayments.count == 4)
-        #expect(model.strip.dueCount == 2)
+        // The rent of today is marked as paid: it stands on its day, but is not due.
+        #expect(model.strip.dueCount == 1)
         // The static service has no server totals: the figures stay skeletons.
         #expect(model.windowTotal == nil)
         #expect(model.estimatedMonthly == nil)
