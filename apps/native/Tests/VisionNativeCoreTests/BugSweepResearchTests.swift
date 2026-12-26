@@ -10,7 +10,7 @@ import Testing
     /// 0.85 euro per dollar and 1.20 euro per pound.
     @Test func theChartWindowComparesInTheTargetsCurrency() async throws {
         let api = ResearchAPI(target: 230, currency: "EUR", quoted: 250, unit: "USD")
-        let model = ResearchWatchlistModel(service: api.service)
+        let model = ResearchWatchlistModel(service: api.service, cache: .stopped())
         await model.load()
         await model.openChart(id: 1)
         #expect(model.chartPrice == Decimal(string: "212.5"))
@@ -22,7 +22,7 @@ import Testing
 
     @Test func theChartWindowReadsPenceAsPounds() async throws {
         let api = ResearchAPI(target: Decimal(string: "2.6")!, currency: "GBP", quoted: 250, unit: "GBp")
-        let model = ResearchWatchlistModel(service: api.service)
+        let model = ResearchWatchlistModel(service: api.service, cache: .stopped())
         await model.load()
         await model.openChart(id: 1)
         #expect(model.chartPrice == Decimal(string: "2.5") && model.chartMetrics?.isAtOrBelowTarget == true)
@@ -32,7 +32,7 @@ import Testing
     /// Without a stored rate the closes stay in dollars and nothing is compared.
     @Test func theChartWindowComparesNothingWithoutARate() async throws {
         let api = ResearchAPI(target: 230, currency: "EUR", quoted: 250, unit: "CHF")
-        let model = ResearchWatchlistModel(service: api.service)
+        let model = ResearchWatchlistModel(service: api.service, cache: .stopped())
         await model.load()
         await model.openChart(id: 1)
         #expect(model.chartPrice == nil && model.chartQuote?.price == 250)

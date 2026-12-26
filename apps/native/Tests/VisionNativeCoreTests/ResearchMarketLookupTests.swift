@@ -53,7 +53,7 @@ struct ResearchMarketLookupTests {
         let transport = LookupTransport()
         await transport.pause("/api/info/portfolio-summary")
         let model = ResearchMarketLookupModel(
-            service: lookupClient(transport), now: { Date(timeIntervalSince1970: 1_800_000_000) })
+            service: lookupClient(transport), cache: .stopped(), now: { Date(timeIntervalSince1970: 1_800_000_000) })
         let load = Task {
             await model.load(route: DestinationURL.Link(raw: "/research/market?symbol=SYNTH&investmentId=2&range=3mo")!)
         }
@@ -75,7 +75,7 @@ struct ResearchMarketLookupTests {
     }
     @Test func successfulRefreshClearsProviderHistoryAndDetailFailures() async throws {
         let transport = LookupTransport()
-        let model = ResearchMarketLookupModel(service: lookupClient(transport))
+        let model = ResearchMarketLookupModel(service: lookupClient(transport), cache: .stopped())
         defer { model.didDisappear() }
         let provider = try #require(DestinationURL.Link(raw: "/research/market?symbol=SYNTH&investmentId=2"))
         await model.load(route: provider)
@@ -100,7 +100,7 @@ struct ResearchMarketLookupTests {
     /// A09-5: the details follow a mapping that the user has just confirmed.
     @Test func aConfirmedMappingAsksForTheDetailsAgain() async throws {
         let transport = LookupTransport()
-        let model = ResearchMarketLookupModel(service: lookupClient(transport))
+        let model = ResearchMarketLookupModel(service: lookupClient(transport), cache: .stopped())
         defer { model.didDisappear() }
         await model.load(route: try #require(DestinationURL.Link(raw: "/research/market?symbol=SYNTH")))
         #expect(await transport.scorecardReads == 1)
@@ -116,7 +116,7 @@ struct ResearchMarketLookupTests {
     @Test func currencyChangeRetiresLateProviderBridge() async throws {
         let transport = LookupTransport()
         await transport.pause("research-presentation")
-        let model = ResearchMarketLookupModel(service: lookupClient(transport))
+        let model = ResearchMarketLookupModel(service: lookupClient(transport), cache: .stopped())
         let route = DestinationURL.Link(raw: "/research/market?symbol=SYNTH&investmentId=2")!
         let first = Task { await model.load(route: route) }
         await transport.waitForPause()
@@ -131,7 +131,7 @@ struct ResearchMarketLookupTests {
     }
     @Test func mappingSameContextReopensButNewInstrumentRequiresFreshConfirmationAndIgnoresLateProposal() async throws {
         let transport = LookupTransport()
-        let mapping = ResearchMarketMappingModel(service: lookupClient(transport))
+        let mapping = ResearchMarketMappingModel(service: lookupClient(transport), cache: .stopped())
         mapping.configure(instrumentKey: "FIRST", displayName: "First", investmentId: nil)
         await mapping.begin()
         #expect(mapping.selectedCount == 1)
@@ -230,7 +230,7 @@ struct ResearchMarketLookupTests {
     }
     @Test func yahooPriceChartAndBothDirtyFormsSurviveDefaultCurrencyChange() async throws {
         let transport = LookupTransport()
-        let model = ResearchMarketLookupModel(service: lookupClient(transport))
+        let model = ResearchMarketLookupModel(service: lookupClient(transport), cache: .stopped())
         let route = DestinationURL.Link(raw: "/research/market?symbol=SYNTH")!
         model.configure(settings: .init(numberFormat: .us))
         await model.load(route: route)
