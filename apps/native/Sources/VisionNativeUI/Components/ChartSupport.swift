@@ -333,6 +333,25 @@ struct ChartHoverRule<Key: Hashable>: View {
     }
 }
 
+/// A vertical rule over the plot at `x`, in the overlay's coordinates: the hovered point's
+/// `RuleMark(x:)`, drawn outside the marks.
+struct ChartPlotRule: View {
+    let x: CGFloat
+    let plot: CGRect
+    let color: Color
+    var dash: [CGFloat] = []
+
+    var body: some View {
+        Path { path in
+            path.move(to: CGPoint(x: x, y: plot.minY))
+            path.addLine(to: CGPoint(x: x, y: plot.maxY))
+        }
+        .stroke(color, style: StrokeStyle(lineWidth: 1, dash: dash))
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
+    }
+}
+
 /// One line's active dot at the hovered point.
 struct ChartHoverRing: Identifiable {
     let id: String

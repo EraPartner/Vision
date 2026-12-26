@@ -151,6 +151,49 @@ public final class SQLiteConnection {
         if role != .writer { try execute("PRAGMA query_only = ON") }
     }
 
+    // MARK: Flushing the disk
+
+    private var flushesOnce = false
+
+    /// Runs `body`, which commits several times, and flushes the disk once at its end instead of
+    /// at every commit.
+    ///
+    /// `synchronous = NORMAL` leaves the commits of `body` in the write-ahead log unflushed. After
+    /// a power cut in the middle the file is still sound and holds the first commits of `body`,
+    /// none of them in part: the state it would have had if the power had gone a little sooner.
+    /// Nothing is lost when only the app ends. When this returns or throws, all that `body`
+    /// committed is on the disk.
+    func flushingOnce<T>(_ body: () throws -> T) throws -> T {
+        guard isAutocommit, !flushesOnce else { return try body() }
+        let before = totalChanges
+        let pagesPerCheckpoint = try pragma("wal_autocheckpoint")
+        // Copying the log into the file flushes three times, so that waits longer as well: until
+        // the log holds about 40 MB.
+        try execute("PRAGMA synchronous = NORMAL; PRAGMA wal_autocheckpoint = \(pagesPerCheckpoint * 10)")
+        flushesOnce = true
+        let result = Result { try body() }
+        flushesOnce = false
+        let flushed = Result {
+            try execute("PRAGMA synchronous = FULL; PRAGMA wal_autocheckpoint = \(pagesPerCheckpoint)")
+            if totalChanges != before { try flush() }
+        }
+        let value = try result.get()
+        try flushed.get()
+        return value
+    }
+
+    /// Commits a page of the file unchanged. A commit under `synchronous = FULL` flushes the
+    /// whole write-ahead log, so also the commits before it.
+    private func flush() throws(DatabaseError) {
+        try execute("PRAGMA user_version = \(pragma("user_version"))")
+    }
+
+    /// The value of a setting that is a number.
+    private func pragma(_ name: String) throws(DatabaseError) -> Int64 {
+        guard case .integer(let value)? = try scalar("PRAGMA \(name)") else { return 0 }
+        return value
+    }
+
     // MARK: Which tables were written
 
     /// The tables named by the write operations SQLite compiled last, filled by the authorizer.
@@ -547,6 +590,53 @@ public final class SQLiteConnection {
         }
     }
 
+    /// A test of a text against a text pattern that is asked of every row; NULL when either is NULL.
+    /// `quick` answers from the bytes where SQLite keeps them. When it has no answer, or an argument
+    /// is not text, `body` decides.
+    func defineTextTest(
+        _ name: String, quick: @escaping (_ value: Span<UInt8>, _ pattern: Span<UInt8>) -> Bool?,
+        _ body: @escaping ([SQLValue]) throws -> SQLValue
+    ) throws {
+        let box = Unmanaged.passRetained(TextTestBox(quick, body)).toOpaque()
+        let status = sqlite3_create_function_v2(
+            handle, name, 2, SQLITE_UTF8 | SQLITE_DETERMINISTIC, box,
+            { context, count, values in
+                guard let context else { return }
+                let box = Unmanaged<TextTestBox>.fromOpaque(sqlite3_user_data(context)).takeUnretainedValue()
+                if let answer = SQLiteConnection.quickAnswer(box, values) {
+                    SQLiteConnection.setResult(answer, on: context)
+                    return
+                }
+                do {
+                    SQLiteConnection.setResult(try box.body(SQLiteConnection.arguments(count, values)), on: context)
+                } catch {
+                    SQLiteConnection.setError(error, on: context)
+                }
+            },
+            nil, nil,
+            { pointer in
+                guard let pointer else { return }
+                Unmanaged<TextTestBox>.fromOpaque(pointer).release()
+            })
+        guard status == SQLITE_OK else {
+            throw DatabaseError.translate(sqliteCode: status, message: String(cString: sqlite3_errmsg(handle)))
+        }
+    }
+
+    /// The answer of a `defineTextTest` that needs no `SQLValue` of its arguments.
+    private static func quickAnswer(_ box: TextTestBox, _ values: UnsafeMutablePointer<OpaquePointer?>?) -> SQLValue? {  // lint:allow unsafe-pointer SQLite FFI handle/aux pointer, the raw FFI surface
+        guard let values, let value = values[0], let pattern = values[1] else { return nil }
+        let types = (value: sqlite3_value_type(value), pattern: sqlite3_value_type(pattern))
+        if types.value == SQLITE_NULL || types.pattern == SQLITE_NULL { return .null }
+        // The length is asked after the text, which a conversion could still change.
+        guard types.value == SQLITE_TEXT, types.pattern == SQLITE_TEXT, let text = sqlite3_value_text(value),
+            let form = sqlite3_value_text(pattern)
+        else { return nil }
+        let bytes = UnsafeBufferPointer(start: text, count: Int(sqlite3_value_bytes(value)))  // lint:allow unsafe-pointer SQLite FFI handle/aux pointer, the raw FFI surface
+        let wanted = UnsafeBufferPointer(start: form, count: Int(sqlite3_value_bytes(pattern)))  // lint:allow unsafe-pointer SQLite FFI handle/aux pointer, the raw FFI surface
+        return box.quick(bytes.span, wanted.span).map { .integer($0 ? 1 : 0) }
+    }
+
     /// An aggregate. With `inverse`, it is also a window function whose `inverse` removes a
     /// value from the frame; without, SQLite recomputes each window frame (PostgreSQL's
     /// max/min have no inverse transition either).
@@ -731,6 +821,18 @@ public protocol SQLAggregateAccumulator: AnyObject {
 private final class ScalarFunctionBox {
     let body: ([SQLValue]) throws -> SQLValue
     init(_ body: @escaping ([SQLValue]) throws -> SQLValue) { self.body = body }
+}
+
+private final class TextTestBox {
+    let quick: (Span<UInt8>, Span<UInt8>) -> Bool?
+    let body: ([SQLValue]) throws -> SQLValue
+
+    init(
+        _ quick: @escaping (Span<UInt8>, Span<UInt8>) -> Bool?, _ body: @escaping ([SQLValue]) throws -> SQLValue
+    ) {
+        self.quick = quick
+        self.body = body
+    }
 }
 
 private final class AggregateFunctionBox {

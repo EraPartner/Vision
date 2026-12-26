@@ -286,7 +286,7 @@ enum InsightsArea {
         for _ in 0..<count {
             m -= 1
             if m == 0 { m = 12; y -= 1 }
-            keys.append(String(format: "%04d-%02d", y, m))
+            keys.append(FixedText.month(y, m))
         }
         return keys
     }
@@ -301,7 +301,7 @@ enum InsightsArea {
     ) -> [OutlierFinding] {
         guard let parts = calendarParts(today) else { return [] }
         let windowDay = parts.day
-        let currentKey = String(format: "%04d-%02d", parts.year, parts.month)
+        let currentKey = FixedText.month(parts.year, parts.month)
         let priorKeys = priorMonthKeys(year: parts.year, month: parts.month, count: 6)
         var considered = Set(priorKeys)
         considered.insert(currentKey)
@@ -314,7 +314,7 @@ enum InsightsArea {
         var categoryOrder: [Int] = []
         for row in rows {
             guard let rowParts = calendarParts(row.date), rowParts.day <= windowDay else { continue }
-            let key = String(format: "%04d-%02d", rowParts.year, rowParts.month)
+            let key = FixedText.month(rowParts.year, rowParts.month)
             guard considered.contains(key) else { continue }
             if byCategory[row.categoryId] == nil {
                 byCategory[row.categoryId] = Group(categoryName: row.categoryName ?? "Unknown")

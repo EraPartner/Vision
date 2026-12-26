@@ -294,7 +294,7 @@ public struct SecureRandomSource: RandomSource {
         var bytes = [UInt8](repeating: 0, count: byteCount)
         let status = SecRandomCopyBytes(kSecRandomDefault, byteCount, &bytes)
         precondition(status == errSecSuccess, "SecRandomCopyBytes failed")
-        return bytes.map { String(format: "%02x", $0) }.joined()
+        return FixedText.hex(bytes)
     }
 
     public func integer(in range: ClosedRange<Int>) -> Int {
@@ -477,7 +477,7 @@ public struct LocalFileSystem: RuntimeFileSystem {
             hasher.update(data: chunk)
             return true
         }) {}
-        let hex = hasher.finalize().map { String(format: "%02x", $0) }.joined()
+        let hex = FixedText.hex(hasher.finalize())
         return (total, hex)
     }
 

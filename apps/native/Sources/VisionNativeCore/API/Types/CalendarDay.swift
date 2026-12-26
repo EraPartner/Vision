@@ -75,7 +75,7 @@ public struct CalendarDay: Hashable, Comparable, Sendable, Codable, CustomString
 
     /// The wire text, `YYYY-MM-DD`.
     public var description: String {
-        Self.pad(year, 4) + "-" + Self.pad(month, 2) + "-" + Self.pad(day, 2)
+        FixedText.day(year, month, day)
     }
 
     public static func < (lhs: Self, rhs: Self) -> Bool {
@@ -107,24 +107,24 @@ public struct CalendarDay: Hashable, Comparable, Sendable, Codable, CustomString
 
     /// The three numbers of exactly `YYYY-MM-DD`, not yet checked against the calendar.
     private static func parts(of text: String) -> (year: Int, month: Int, day: Int)? {
-        let bytes = Array(text.utf8)
-        guard bytes.count == 10, bytes[4] == 0x2D, bytes[7] == 0x2D else { return nil }
-        func number(_ range: Range<Int>) -> Int? {
+        guard text.utf8.count == 10 else { return nil }
+        var bytes = text.utf8.makeIterator()
+        var valid = true
+        func number(digits: Int) -> Int {
             var value = 0
-            for index in range {
-                let digit = Int(bytes[index]) - 0x30
-                guard (0...9).contains(digit) else { return nil }
+            for _ in 0..<digits {
+                let digit = Int(bytes.next() ?? 0) - 0x30
+                if !(0...9).contains(digit) { valid = false }
                 value = value * 10 + digit
             }
             return value
         }
-        guard let year = number(0..<4), let month = number(5..<7), let day = number(8..<10) else { return nil }
-        return (year, month, day)
-    }
-
-    private static func pad(_ value: Int, _ width: Int) -> String {
-        let text = String(value)
-        return text.count >= width ? text : String(repeating: "0", count: width - text.count) + text
+        let year = number(digits: 4)
+        if bytes.next() != UInt8(ascii: "-") { valid = false }
+        let month = number(digits: 2)
+        if bytes.next() != UInt8(ascii: "-") { valid = false }
+        let day = number(digits: 2)
+        return valid ? (year, month, day) : nil
     }
 }
 

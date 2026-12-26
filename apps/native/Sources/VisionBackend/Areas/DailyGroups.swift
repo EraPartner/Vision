@@ -27,7 +27,7 @@ extension AggregationsArea {
             """
             SELECT \(id) AS entity_id, t.date, t.currency, t.amount
             FROM \(tables)
-            WHERE t.is_active = 1 AND dec_sign(t.amount) < 0 AND t.is_transfer = 0
+            WHERE \(LedgerScan.active) AND dec_sign(t.amount) < 0 AND t.is_transfer = 0
               \(filter)
             ORDER BY 1, 2, 3
             """, []

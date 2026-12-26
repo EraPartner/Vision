@@ -74,12 +74,34 @@ public final class NetWorthModel {
         LocalTableQuery.uniqueValues(allTableRows, key: key) { $0.rawValue($1) }
     }
     public private(set) var snapshots: [OpenAPI.NetWorthSnapshot] = []
-    public var displaySnapshots: [OpenAPI.NetWorthSnapshot] { period.filter(snapshots) }
+    /// The snapshots of the period with their extremes, kept until either changes: the page reads
+    /// them six times per render, and a daily history is thousands of snapshots.
+    private var window: Window {
+        let input = WindowInput(snapshots: snapshots, period: period)
+        return windowMemo.output(for: input) {
+            let shown = input.period.filter(input.snapshots)
+            return Window(
+                snapshots: shown, highest: shown.lazy.map(\.netWorth).max(), lowest: shown.lazy.map(\.netWorth).min())
+        }
+    }
+    private struct WindowInput: Equatable {
+        let snapshots: [OpenAPI.NetWorthSnapshot]
+        let period: NetWorthPeriod
+    }
+    private struct Window {
+        let snapshots: [OpenAPI.NetWorthSnapshot]
+        let highest: Decimal?
+        let lowest: Decimal?
+    }
+    @ObservationIgnored private let windowMemo = ChartDerivedMemo<WindowInput, Window>()
+    /// How often the period's snapshots were selected, for tests.
+    public var windowBuilds: Int { windowMemo.builds }
+    public var displaySnapshots: [OpenAPI.NetWorthSnapshot] { window.snapshots }
     public var peak: Decimal? {
-        data.map { max($0.current.netWorth, displaySnapshots.map(\.netWorth).max() ?? $0.current.netWorth) }
+        data.map { max($0.current.netWorth, window.highest ?? $0.current.netWorth) }
     }
     public var trough: Decimal? {
-        data.map { min($0.current.netWorth, displaySnapshots.map(\.netWorth).min() ?? $0.current.netWorth) }
+        data.map { min($0.current.netWorth, window.lowest ?? $0.current.netWorth) }
     }
     public var allTimeChange: Decimal? { data.map { $0.current.netWorth - (snapshots.first?.netWorth ?? 0) } }
     public var allTimePercent: Decimal? {

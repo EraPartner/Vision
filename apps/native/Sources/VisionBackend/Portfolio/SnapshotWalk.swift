@@ -2,14 +2,28 @@ import Foundation
 import VisionNativeCore
 
 extension SnapshotBuilder {
-    /// `computeDailySnapshots`: the day walk from the first data date to today, over the
-    /// loaded rows. Pure data computation — no writes. The money accumulators stay exact
-    /// decimals, as float drift compounds across a multi-year walk and is persisted into
-    /// `portfolio_performance_snapshots`.
-    static func computeDailySnapshots(
-        _ targetCurrency: String, _ session: BackendSession  // lint:allow raw-currency the target currency the walk converts to, from the service's parameter
-    ) throws -> [Row] {
-        guard let firstDateYmd = try firstDataDate(session) else { return [] }
+    /// Everything the day walk reads, so that the walk itself needs no connection.
+    struct Source: Sendable {
+        fileprivate let firstDateYmd: String
+        fileprivate let todayYmd: String
+        fileprivate let unitRows: [SQLRow]
+        fileprivate let allTxRows: [UnionRow]
+        fileprivate let fixedIncomeRows: [SQLRow]
+        fileprivate let priceHistoryRows: [SQLRow]
+        fileprivate let inflationRows: [SQLRow]
+        fileprivate let fxRows: [SQLRow]
+        fileprivate let fxHistoryRows: [SQLRow]
+
+        /// The tables the rows come from.
+        static let tables = [
+            "investments", "portfolio_transactions", "portfolio_asset_transfers", "portfolio_asset_adjustments",
+            "asset_price_history", "belgian_inflation_rates", "exchange_rates",
+        ]
+    }
+
+    /// The rows of the walk, or nil without any portfolio data.
+    static func source(_ session: BackendSession) throws -> Source? {
+        guard let firstDateYmd = try firstDataDate(session) else { return nil }
 
         // The walk and the queries both end on the app-zone calendar day (ADR-009).
         let todayYmd = session.today()
@@ -21,7 +35,7 @@ extension SnapshotBuilder {
             FROM investments AS i \
             WHERE i.is_active = 1 AND i.asset_class IN ('stock', 'etf', 'crypto', 'metals')
             """)
-        let storedTxRows = try unionRows(session, from: firstDateYmd, to: todayYmd)
+        let allTxRows = try unionRows(session, from: firstDateYmd, to: todayYmd)
         let fixedIncomeRows = try session.rows(
             """
             SELECT id, COALESCE(currency, 'EUR') AS currency, \
@@ -34,7 +48,7 @@ extension SnapshotBuilder {
             [.text(firstDateYmd)])
         let priceHistoryRows = try session.rows(
             """
-            SELECT investment_id, to_char(price_date, 'YYYY-MM-DD') AS day, close_price \
+            SELECT investment_id, price_date AS day, close_price \
             FROM asset_price_history \
             WHERE price_date >= ? AND price_date <= ? ORDER BY investment_id, price_date
             """,
@@ -58,11 +72,32 @@ extension SnapshotBuilder {
             GROUP BY currency_code) ORDER BY currency_code, rate_date
             """,
             [.text(firstDateYmd)])
+        return Source(
+            firstDateYmd: firstDateYmd, todayYmd: todayYmd, unitRows: unitRows, allTxRows: allTxRows,
+            fixedIncomeRows: fixedIncomeRows, priceHistoryRows: priceHistoryRows, inflationRows: inflationRows,
+            fxRows: fxRows, fxHistoryRows: fxHistoryRows)
+    }
+
+    /// The walk over the rows `session` holds now; none without any portfolio data.
+    static func computeDailySnapshots(
+        _ targetCurrency: String, _ session: BackendSession  // lint:allow raw-currency the target currency the walk converts to, from the service's parameter
+    ) throws -> [Row] {
+        try source(session).map { try computeDailySnapshots(targetCurrency, $0) } ?? []
+    }
+
+    /// `computeDailySnapshots`: the day walk from the first data date to today, over the
+    /// loaded rows. Pure data computation — no writes. The money accumulators stay exact
+    /// decimals, as float drift compounds across a multi-year walk and is persisted into
+    /// `portfolio_performance_snapshots`.
+    static func computeDailySnapshots(
+        _ targetCurrency: String, _ source: Source  // lint:allow raw-currency the target currency the walk converts to, from the service's parameter
+    ) throws -> [Row] {
+        let (firstDateYmd, todayYmd) = (source.firstDateYmd, source.todayYmd)
 
         // --- Build lookup maps ---
 
         var fxRates: [String: Double] = ["EUR": 1]
-        for row in fxRows {
+        for row in source.fxRows {
             let rate = nanToZero(number(text: try row.optionalText("rate_to_eur")))
             if rate > 0 { fxRates[try row.text("currency_code").uppercased()] = rate }
         }
@@ -76,7 +111,7 @@ extension SnapshotBuilder {
 
         var unitInvestments: [UnitInvestment] = []
         var investmentsById: [Double: UnitInvestment] = [:]
-        for row in unitRows {
+        for row in source.unitRows {
             let investment = UnitInvestment(
                 id: Double(try row.optionalInt64("id") ?? 0),
                 currency: try row.text("currency"),
@@ -89,7 +124,7 @@ extension SnapshotBuilder {
 
         var nonUnitInvestments: [NonUnitInvestment] = []
         var nonUnitInvestmentsById: [Double: NonUnitInvestment] = [:]
-        for row in fixedIncomeRows {
+        for row in source.fixedIncomeRows {
             let investment = NonUnitInvestment(
                 id: Double(try row.optionalInt64("id") ?? 0),
                 currency: try row.text("currency"),
@@ -101,13 +136,13 @@ extension SnapshotBuilder {
             nonUnitInvestments.append(investment)
             nonUnitInvestmentsById[investment.id] = investment
         }
-        let allTxRows = storedTxRows.filter {
+        let allTxRows = source.allTxRows.filter {
             investmentsById[$0.investmentId] != nil || nonUnitInvestmentsById[$0.investmentId] != nil
         }
 
         var priceHistoryByInvestment: [Double: [String: Double]] = [:]
         var priceHistorySortedDays: [Double: [String]] = [:]
-        for row in priceHistoryRows {
+        for row in source.priceHistoryRows {
             let invId = Double(try row.optionalInt64("investment_id") ?? 0)
             let day = try row.text("day")
             priceHistoryByInvestment[invId, default: [:]][day] =
@@ -119,14 +154,14 @@ extension SnapshotBuilder {
         }
 
         var inflationByMonth: [String: Double] = [:]
-        for row in inflationRows {
+        for row in source.inflationRows {
             inflationByMonth[try row.text("month")] =
                 nanToZero(number(text: try row.optionalText("monthly_rate")))
         }
 
         var fxHistoryByCurrency: [String: [String: Double]] = [:]
         var fxHistorySortedDays: [String: [String]] = [:]
-        for row in fxHistoryRows {
+        for row in source.fxHistoryRows {
             guard let cur = try row.optionalText("currency_code"), !cur.isEmpty else { continue }
             let rate = nanToZero(number(text: try row.optionalText("rate_to_eur")))
             guard rate > 0 else { continue }
