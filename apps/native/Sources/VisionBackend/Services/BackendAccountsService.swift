@@ -9,15 +9,17 @@ public import VisionNativeCore
 /// this seam.
 public struct BackendAccountsService: AccountsService, Sendable {
     let scope: ServiceScope
+    private let followUps: LedgerFollowUps
     private let caches: BackendResponseCaches
 
     public init(dependencies: InProcessBackend.AppDependencies) {
         self.init(
-            database: dependencies.database, caches: dependencies.caches)
+            database: dependencies.database, followUps: dependencies.followUps, caches: dependencies.caches)
     }
 
-    init(database: BackendDatabase, caches: BackendResponseCaches) {
+    init(database: BackendDatabase, followUps: LedgerFollowUps, caches: BackendResponseCaches) {
         scope = ServiceScope(database)
+        self.followUps = followUps
         self.caches = caches
     }
 
@@ -179,6 +181,7 @@ public struct BackendAccountsService: AccountsService, Sendable {
             try AccountsArea.merge(session, target: targetId, sources: sourceIds.map(\.rawValue)).data
                 .decode(JSONValue.self)
         }
+        followUps.scheduleReconcile()
         let reassigned = answer["reassigned"]?.objectValue
         return AccountMergeCounts(
             transactions: reassigned?["transactions"].flatMap(Self.wholeNumber) ?? 0,

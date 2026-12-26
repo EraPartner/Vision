@@ -357,6 +357,8 @@ public final class CategoriesModel {
         }
         post(.success, "categories.updated")
         if merge?.source.id == draft.source.id { merge = nil }
+        // A merge also moves the categories that the settings name.
+        await shell?.nativeSettings?.reloadCategoryIds()
         await refreshAfterWrite()
     }
 
@@ -457,6 +459,7 @@ public final class CategoriesModel {
             return
         }
         post(.success, "categories.deleted")
+        await shell?.nativeSettings?.reloadCategoryIds()
         await refreshAfterWrite()
     }
 

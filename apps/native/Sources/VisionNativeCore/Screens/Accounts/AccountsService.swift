@@ -8,6 +8,8 @@ public protocol AccountsService: Sendable {
     func accounts(active: String) async throws -> [OpenAPI.Account]
     /// Superseded readings, most recently replaced first. Older transports cannot supply them.
     func statementHistory(id: AccountID, currency: CurrencyCode) async throws -> [OpenAPI.Account.StatementBalancesItem]?
+    /// The stored opening-balance anchor of one currency, which Set opening balance edits.
+    func openingAnchor(id: AccountID, currency: CurrencyCode) async throws -> OpenAPI.Account.StatementBalancesItem?
     /// `getPortfolioSummary({ currency })`: its `byAccount` and `accountTotals` rows
     /// (`getBrokerAccountMetrics`).
     func portfolioAccountRows(currency: CurrencyCode) async throws -> AccountPortfolioSummary
@@ -49,6 +51,10 @@ extension AccountsService {
     public func statementHistory(
         id: AccountID, currency: CurrencyCode
     ) async throws -> [OpenAPI.Account.StatementBalancesItem]? { nil }
+
+    public func openingAnchor(
+        id: AccountID, currency: CurrencyCode
+    ) async throws -> OpenAPI.Account.StatementBalancesItem? { nil }
 }
 
 /// A balance the user read from a bank statement.

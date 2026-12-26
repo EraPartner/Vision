@@ -102,6 +102,16 @@ public actor NativeSettingsPersistence {
         if baselines[key.rawValue] == nil { baselines[key.rawValue] = record.expected }
         return record
     }
+    /// The stored value and its baseline again, after the writes in flight: the backend changed
+    /// the setting by itself.
+    public func reread(_ key: SettingKey) async throws -> NativeSettingsRecord {
+        // lint:allow discarded-error a failed save is reported to the screen that made it
+        _ = try? await tails[key.rawValue]?.value
+        let record = try await service.readNativeSetting(key)
+        guard !retired, !suspended else { throw CancellationError() }
+        baselines[key.rawValue] = record.expected
+        return record
+    }
     public func baseline(_ key: SettingKey) -> TaxValue? {
         baselines[key.rawValue] ?? (allRead ? .object(["exists": .bool(false)]) : nil)
     }

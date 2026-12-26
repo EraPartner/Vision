@@ -438,6 +438,34 @@ enum FMPAdapter {
         return out.object
     }
 
+    /// Daily closes, newest first in the answer. Asked only when the user picks this provider for a
+    /// chart (ADR-081): the automatic chain leaves its small day budget to the fundamentals.
+    static func chart(_ context: KeyedResearchContext, _ symbol: String, range: String?) async throws -> WireObject {
+        let days = ResearchLeaf.chartRange([1.0, 5, 31, 93, 186, 366, 731, 1827, 7300], range)
+        let now = await context.clock()
+        let from = try CalendarDays.utcDay(epochMilliseconds: Int(now - days * 86_400_000))
+        let to = try CalendarDays.utcDay(epochMilliseconds: Int(now))
+        let data = try await context.getJson(
+            "\(base)/historical-price-eod/full?symbol=\(KeyedResearchContext.encoded(symbol))&from=\(from)&to=\(to)&apikey=\(try context.key("fmp"))"
+        )
+        let points = ResearchLeaf.rows(data).compactMap { row -> WireValue? in
+            guard let time = ResearchLeaf.text(row["date"]).flatMap({ ResearchLeaf.dateParse("\($0)T00:00:00Z") }),
+                let close = ResearchLeaf.num(row["close"])
+            else { return nil }
+            var point = ResearchShape()
+            point.put("time", time)
+            point.put("close", close)
+            point.put("high", ResearchLeaf.num(row["high"]))
+            point.put("low", ResearchLeaf.num(row["low"]))
+            point.put("volume", ResearchLeaf.num(row["volume"]))
+            return .object(point.object)
+        }
+        var out = ResearchShape()
+        out.put("symbol", symbol)
+        out.put("points", .array(points.reversed()))
+        return out.object
+    }
+
     /// One call's first row, or its failure.
     private static func firstRow(_ context: KeyedResearchContext, _ url: String) async -> Result<WireValue?, any Error> {
         do {

@@ -489,8 +489,9 @@ extension OpenAPI.ImportBatch {
     /// Resume review: only a parked batch.
     public var canResumeReview: Bool { status == .awaitingReview }
 
-    /// Roll back: a completed batch with transactions left.
-    public var canRollBack: Bool { status == .complete && transactionsRemaining > 0 }
+    /// Roll back: an ended batch with transactions left. A large import that failed on a later
+    /// part has booked the parts before it.
+    public var canRollBack: Bool { (status == .complete || status == .failed) && transactionsRemaining > 0 }
 
     /// `formatDate(parseISO(started_at), "yyyy-MM-dd HH:mm")` in the local time zone.
     public func startedText(timeZone: TimeZone = .current) -> String {

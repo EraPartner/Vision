@@ -198,7 +198,7 @@ public struct InProcessBackend: Sendable {
         SettingsArea.register(&backend, database: database)
         ExchangeRatesArea.register(
             &backend, database: database, fetcher: services.network.fetcher(for: .exchangeRates))
-        AccountsArea.register(&backend, database: database)
+        AccountsArea.register(&backend, database: database, followUps: followUps)
         SplitsArea.register(&backend, database: database)
         CategoriesArea.register(&backend, database: database)
         RecipientsArea.register(&backend, database: database)

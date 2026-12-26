@@ -2,8 +2,8 @@
 title: "Native parity inventory: Accounts, categories, payees and tags"
 type: reference
 status: active
-date: 2026-12-21
-updated: 2026-12-21
+date: 2026-12-23
+updated: 2026-12-23
 tags:
   [
     reference,
@@ -205,7 +205,7 @@ Component: `apps/frontend/src/pages/AccountDetailPage.tsx`. Feature doc: [[docs/
 | 6   | Header menu           | `accounts.merge` "Merge into…"                                                                        | select        | Opens the Merge account dialog. Shown only when more than one account exists                                                                                                                                                           | `apps/frontend/src/pages/AccountDetailPage.tsx:443` | native |
 | 7   | Header menu           | `portfolio.brokerTransfer.action` "Transfer portfolio lots"                                           | select        | Opens the Transfer lots dialog. Shown only for active portfolio-type accounts                                                                                                                                                          | `apps/frontend/src/pages/AccountDetailPage.tsx:454` | native |
 | 8   | Header menu           | `accounts.close.action` "Close account"                                                               | select        | Opens the Close account dialog. Shown while the account is active                                                                                                                                                                      | `apps/frontend/src/pages/AccountDetailPage.tsx:467` | native |
-| 9   | Header menu           | `accounts.restore` "Reopen"                                                                           | select        | Calls `PATCH /api/accounts/:id` with `{is_active:true}`. Shown while the account is closed. It does not restore `in_net_worth`                                                                                                         | `apps/frontend/src/pages/AccountDetailPage.tsx:477` | native |
+| 9   | Header menu           | `accounts.restore` "Reopen"                                                                           | select        | Calls `PATCH /api/accounts/:id` with `{is_active:true}`. Shown while the account is closed. In the Swift app the account counts in net worth as before the close                                                                                                         | `apps/frontend/src/pages/AccountDetailPage.tsx:477` | native |
 | 10  | Header menu           | `common.delete` "Delete" (destructive)                                                                | select        | Asks for confirmation, then calls `DELETE /api/accounts/:id` and navigates to `/accounts`. A 409 response shows the info toast `accounts.delete.stillReferenced` and opens Close account. Shown only when `has_transactions === false` | `apps/frontend/src/pages/AccountDetailPage.tsx:488` | native |
 | 11  | Header menu           | Disabled `common.delete` with `accounts.delete.hasTransactions` "Has transactions. Close it instead." | none          | Explains why Delete is unavailable                                                                                                                                                                                                     | `apps/frontend/src/pages/AccountDetailPage.tsx:499` | native |
 | 12  | Balance card          | Drift chip button (aria `accounts.reconcile.open`)                                                    | click         | Opens the Reconcile dialog                                                                                                                                                                                                             | `apps/frontend/src/pages/AccountDetailPage.tsx:574` | native |
@@ -253,7 +253,7 @@ Opened from: row 6 above. Source: `apps/frontend/src/features/accounts/MergeAcco
 
 Fields:
 
-- Keep this account (`accounts.mergeTargetLabel`): select with placeholder `accounts.mergeTargetPlaceholder`. It lists every other account, with archived accounts suffixed "(`accounts.archived`)". Source: `apps/frontend/src/features/accounts/MergeAccountDialog.tsx:125`.
+- Keep this account (`accounts.mergeTargetLabel`): select with placeholder `accounts.mergeTargetPlaceholder`. It lists every other account, with archived accounts suffixed "(`accounts.archived`)"; the Swift app lists only open accounts. Source: `apps/frontend/src/features/accounts/MergeAccountDialog.tsx:125`.
 - Acknowledgement checkbox (`accounts.mergeAcknowledge`): required. It is enabled only once the preview has loaded, and it resets whenever the target changes. Source: `apps/frontend/src/features/accounts/MergeAccountDialog.tsx:277`.
 
 Regions:

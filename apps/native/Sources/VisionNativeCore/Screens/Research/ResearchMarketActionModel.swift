@@ -122,14 +122,17 @@ public enum ResearchMarketActionStep: String, Sendable {
         isPresented = false
     }
     private func reset(quote: ResearchQuote, notes: String) {
+        // A London share is quoted in pence and booked in pounds: 250 GBp is 2.50 GBP.
+        let major = ResearchMoney.minorUnits[quote.currency]
+        let price = LocaleNumber.editable(quote.price.map { major == nil ? $0 : $0 / 100 }, format: numberFormat)
         investment = .init()
         investment.name = quote.name ?? ""
-        investment.currency = quote.currency
-        investment.currentPrice = LocaleNumber.editable(quote.price, format: numberFormat)
+        investment.currency = major ?? quote.currency
+        investment.currentPrice = price
         investment.notes = notes
         trade = .init()
         trade.date = Self.ymd(now())
-        trade.price = LocaleNumber.editable(quote.price, format: numberFormat)
+        trade.price = price
         baselineInvestment = investment
         baselineTrade = trade
         step = .choose

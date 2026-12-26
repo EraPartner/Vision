@@ -30,10 +30,12 @@ public extension InProcessBackend {
         ) {
             self.database = database
             self.caches = caches
-            followUps = LedgerFollowUps(database: database)
             network = ProviderNetwork(fetcher, database: database)
+            followUps = LedgerFollowUps(
+                database: database, rates: FxBackfill.importDeps(database, network.fetcher(for: .exchangeRates)))
             keys = ResearchProviderKeyService(database: database)
-            prices = PricesService(fetcher: network.fetcher(for: .marketData))
+            prices = PricesService(
+                fetcher: network.fetcher(for: .marketData), rates: network.fetcher(for: .exchangeRates))
             quotes = QuoteRefresher(database: database, service: prices)
             market = MarketLookupService(fetcher: network.fetcher(for: .marketData), database: database)
             research = ResearchStack(database: database, fetcher: network.fetcher(for: .marketData), keys: keys)

@@ -553,6 +553,7 @@
       }
     },
     {
+      "swift_divergence": "A06-11 of the 2026-12 bug sweep: a holding whose currency has no stored rate has no value; Bun counts its amounts 1:1. Here the asked currency has none, so there is nothing to forecast.",
       "operationId": "researchPortfolioForecast",
       "method": "POST",
       "path": "/api/research/portfolio-forecast",
@@ -566,8 +567,7 @@
         "ok": true,
         "data": {
           "available": false,
-          "reason": "insufficient_history",
-          "historyDays": 0
+          "reason": "no_holdings"
         }
       }
     },

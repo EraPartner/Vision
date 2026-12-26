@@ -9,7 +9,8 @@ public struct StatisticsDigest: Decodable, Equatable, Sendable {
         public let currency: CurrencyCode
         public let detectedPattern: String
         public let predictedNext: String
-        public var id: RecipientID { recipientId }
+        /// One payee has a series per currency.
+        public var id: String { "\(recipientId.rawValue):\(currency.rawValue)" }
         public var dismissal: JSONValue {
             .object(["kind": .string("subscription_new"), "recipient_id": .int(recipientId.rawValue)])
         }
@@ -22,7 +23,8 @@ public struct StatisticsDigest: Decodable, Equatable, Sendable {
         public let percentChange: Decimal
         public let direction: String
         public let currency: CurrencyCode
-        public var id: RecipientID { recipientId }
+        /// One payee has a series per currency.
+        public var id: String { "\(recipientId.rawValue):\(currency.rawValue)" }
         public var dismissal: JSONValue {
             .object(["kind": .string("subscription_price_change"), "recipient_id": .int(recipientId.rawValue)])
         }
@@ -34,6 +36,8 @@ public struct StatisticsDigest: Decodable, Equatable, Sendable {
         public let comparisonEndDay: Int
         public let currentAmount: Decimal
         public let baselineMedian: Decimal
+        /// The currency of both amounts.
+        public let currency: CurrencyCode?
         public let deviation: Decimal
         public let direction: String
         public var id: String { "\(categoryId.rawValue):\(monthKey)" }

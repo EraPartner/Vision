@@ -15,6 +15,7 @@
   "now": "2026-06-15T09:00:00.000Z",
   "steps": [
     {
+      "swift_divergence": "A10-10 of the 2026-12 bug sweep: the flow chart and the report's categories convert each amount at the rate of its day, as the monthly figures beside them; Bun used the latest rate.",
       "operationId": "getSankey",
       "method": "GET",
       "path": "/api/aggregations/sankey",
@@ -32,7 +33,7 @@
               {
                 "id": "__spending__",
                 "label": "__spending__",
-                "value": 485.1
+                "value": 446.4
               },
               {
                 "id": "cat:2",
@@ -42,19 +43,19 @@
               {
                 "id": "cat:3",
                 "label": "Home",
-                "value": 201
+                "value": 162.3
               },
               {
                 "id": "__savings__",
                 "label": "__savings__",
-                "value": 2014.9
+                "value": 2053.6
               }
             ],
             "links": [
               {
                 "source": "__income__",
                 "target": "__spending__",
-                "value": 485.1
+                "value": 446.4
               },
               {
                 "source": "__spending__",
@@ -64,12 +65,12 @@
               {
                 "source": "__spending__",
                 "target": "cat:3",
-                "value": 201
+                "value": 162.3
               },
               {
                 "source": "__income__",
                 "target": "__savings__",
-                "value": 2014.9
+                "value": 2053.6
               }
             ],
             "year": 2026,
@@ -287,6 +288,7 @@
       }
     },
     {
+      "swift_divergence": "A10-10 of the 2026-12 bug sweep: the flow chart and the report's categories convert each amount at the rate of its day, as the monthly figures beside them; Bun used the latest rate.",
       "operationId": "getSankey",
       "method": "GET",
       "path": "/api/aggregations/sankey?year=2026&excluded_category_ids=2",
@@ -304,34 +306,34 @@
               {
                 "id": "__spending__",
                 "label": "__spending__",
-                "value": 201
+                "value": 162.3
               },
               {
                 "id": "cat:3",
                 "label": "Home",
-                "value": 201
+                "value": 162.3
               },
               {
                 "id": "__savings__",
                 "label": "__savings__",
-                "value": 2299
+                "value": 2337.7
               }
             ],
             "links": [
               {
                 "source": "__income__",
                 "target": "__spending__",
-                "value": 201
+                "value": 162.3
               },
               {
                 "source": "__spending__",
                 "target": "cat:3",
-                "value": 201
+                "value": 162.3
               },
               {
                 "source": "__income__",
                 "target": "__savings__",
-                "value": 2299
+                "value": 2337.7
               }
             ],
             "year": 2026,
@@ -616,6 +618,7 @@
       }
     },
     {
+      "swift_divergence": "A10-10 of the 2026-12 bug sweep: the flow chart and the report's categories convert each amount at the rate of its day, as the monthly figures beside them; Bun used the latest rate.",
       "operationId": "getSankey",
       "method": "GET",
       "path": "/api/aggregations/sankey?year=2026&excluded_category_ids=2",
@@ -633,34 +636,34 @@
               {
                 "id": "__spending__",
                 "label": "__spending__",
-                "value": 201
+                "value": 162.3
               },
               {
                 "id": "cat:3",
                 "label": "Home",
-                "value": 201
+                "value": 162.3
               },
               {
                 "id": "__savings__",
                 "label": "__savings__",
-                "value": 2299
+                "value": 2337.7
               }
             ],
             "links": [
               {
                 "source": "__income__",
                 "target": "__spending__",
-                "value": 201
+                "value": 162.3
               },
               {
                 "source": "__spending__",
                 "target": "cat:3",
-                "value": 201
+                "value": 162.3
               },
               {
                 "source": "__income__",
                 "target": "__savings__",
-                "value": 2299
+                "value": 2337.7
               }
             ],
             "year": 2026,
@@ -1291,6 +1294,7 @@
       }
     },
     {
+      "swift_divergence": "A10-10 of the 2026-12 bug sweep: the flow chart and the report's categories convert each amount at the rate of its day, as the monthly figures beside them; Bun used the latest rate.",
       "operationId": "getSankey",
       "method": "GET",
       "path": "/api/aggregations/sankey?excluded_category_ids=35&excluded_category_ids=2",
@@ -1308,34 +1312,34 @@
               {
                 "id": "__spending__",
                 "label": "__spending__",
-                "value": 201
+                "value": 162.3
               },
               {
                 "id": "cat:3",
                 "label": "Home",
-                "value": 201
+                "value": 162.3
               },
               {
                 "id": "__savings__",
                 "label": "__savings__",
-                "value": 2299
+                "value": 2337.7
               }
             ],
             "links": [
               {
                 "source": "__income__",
                 "target": "__spending__",
-                "value": 201
+                "value": 162.3
               },
               {
                 "source": "__spending__",
                 "target": "cat:3",
-                "value": 201
+                "value": 162.3
               },
               {
                 "source": "__income__",
                 "target": "__savings__",
-                "value": 2299
+                "value": 2337.7
               }
             ],
             "year": 2026,
@@ -1867,6 +1871,7 @@
       }
     },
     {
+      "swift_divergence": "A10-10 of the 2026-12 bug sweep: the flow chart and the report's categories convert each amount at the rate of its day, as the monthly figures beside them; Bun used the latest rate.",
       "operationId": "getSankey",
       "method": "GET",
       "path": "/api/aggregations/sankey?year=abc",
@@ -1884,7 +1889,7 @@
               {
                 "id": "__spending__",
                 "label": "__spending__",
-                "value": 485.1
+                "value": 446.4
               },
               {
                 "id": "cat:2",
@@ -1894,19 +1899,19 @@
               {
                 "id": "cat:3",
                 "label": "Home",
-                "value": 201
+                "value": 162.3
               },
               {
                 "id": "__savings__",
                 "label": "__savings__",
-                "value": 2014.9
+                "value": 2053.6
               }
             ],
             "links": [
               {
                 "source": "__income__",
                 "target": "__spending__",
-                "value": 485.1
+                "value": 446.4
               },
               {
                 "source": "__spending__",
@@ -1916,12 +1921,12 @@
               {
                 "source": "__spending__",
                 "target": "cat:3",
-                "value": 201
+                "value": 162.3
               },
               {
                 "source": "__income__",
                 "target": "__savings__",
-                "value": 2014.9
+                "value": 2053.6
               }
             ],
             "year": 2026,
@@ -1988,6 +1993,7 @@
       }
     },
     {
+      "swift_divergence": "A10-10 of the 2026-12 bug sweep: the flow chart and the report's categories convert each amount at the rate of its day, as the monthly figures beside them; Bun used the latest rate.",
       "operationId": "getSankey",
       "method": "GET",
       "path": "/api/aggregations/sankey?currency=USD&excluded_category_ids=4&currency=USD",
@@ -2005,7 +2011,7 @@
               {
                 "id": "__spending__",
                 "label": "__spending__",
-                "value": 485.1
+                "value": 446.4
               },
               {
                 "id": "cat:2",
@@ -2015,19 +2021,19 @@
               {
                 "id": "cat:3",
                 "label": "Home",
-                "value": 201
+                "value": 162.3
               },
               {
                 "id": "__savings__",
                 "label": "__savings__",
-                "value": 2014.9
+                "value": 2053.6
               }
             ],
             "links": [
               {
                 "source": "__income__",
                 "target": "__spending__",
-                "value": 485.1
+                "value": 446.4
               },
               {
                 "source": "__spending__",
@@ -2037,12 +2043,12 @@
               {
                 "source": "__spending__",
                 "target": "cat:3",
-                "value": 201
+                "value": 162.3
               },
               {
                 "source": "__income__",
                 "target": "__savings__",
-                "value": 2014.9
+                "value": 2053.6
               }
             ],
             "year": 2026,
@@ -2479,6 +2485,7 @@
       }
     },
     {
+      "swift_divergence": "A10-10 of the 2026-12 bug sweep: the flow chart and the report's categories convert each amount at the rate of its day, as the monthly figures beside them; Bun used the latest rate.",
       "operationId": "getSankey",
       "method": "GET",
       "path": "/api/aggregations/sankey",
@@ -2496,7 +2503,7 @@
               {
                 "id": "__spending__",
                 "label": "__spending__",
-                "value": 485.1
+                "value": 446.4
               },
               {
                 "id": "cat:2",
@@ -2506,19 +2513,19 @@
               {
                 "id": "cat:3",
                 "label": "Home",
-                "value": 201
+                "value": 162.3
               },
               {
                 "id": "__savings__",
                 "label": "__savings__",
-                "value": 2014.9
+                "value": 2053.6
               }
             ],
             "links": [
               {
                 "source": "__income__",
                 "target": "__spending__",
-                "value": 485.1
+                "value": 446.4
               },
               {
                 "source": "__spending__",
@@ -2528,12 +2535,12 @@
               {
                 "source": "__spending__",
                 "target": "cat:3",
-                "value": 201
+                "value": 162.3
               },
               {
                 "source": "__income__",
                 "target": "__savings__",
-                "value": 2014.9
+                "value": 2053.6
               }
             ],
             "year": 2026,
@@ -2730,6 +2737,7 @@
       }
     },
     {
+      "swift_divergence": "A10-10 of the 2026-12 bug sweep: the flow chart and the report's categories convert each amount at the rate of its day, as the monthly figures beside them; Bun used the latest rate.",
       "operationId": "getSankey",
       "method": "GET",
       "path": "/api/aggregations/sankey",
@@ -2747,7 +2755,7 @@
               {
                 "id": "__spending__",
                 "label": "__spending__",
-                "value": 485.1
+                "value": 446.4
               },
               {
                 "id": "cat:2",
@@ -2757,19 +2765,19 @@
               {
                 "id": "cat:3",
                 "label": "Home",
-                "value": 201
+                "value": 162.3
               },
               {
                 "id": "__savings__",
                 "label": "__savings__",
-                "value": 2014.9
+                "value": 2053.6
               }
             ],
             "links": [
               {
                 "source": "__income__",
                 "target": "__spending__",
-                "value": 485.1
+                "value": 446.4
               },
               {
                 "source": "__spending__",
@@ -2779,12 +2787,12 @@
               {
                 "source": "__spending__",
                 "target": "cat:3",
-                "value": 201
+                "value": 162.3
               },
               {
                 "source": "__income__",
                 "target": "__savings__",
-                "value": 2014.9
+                "value": 2053.6
               }
             ],
             "year": 2026,
@@ -2801,6 +2809,7 @@
       }
     },
     {
+      "swift_divergence": "A10-10 of the 2026-12 bug sweep: the flow chart and the report's categories convert each amount at the rate of its day, as the monthly figures beside them; Bun used the latest rate.",
       "operationId": "getSankey",
       "method": "GET",
       "path": "/api/aggregations/sankey",
@@ -2818,7 +2827,7 @@
               {
                 "id": "__spending__",
                 "label": "__spending__",
-                "value": 485.1
+                "value": 446.4
               },
               {
                 "id": "cat:2",
@@ -2828,19 +2837,19 @@
               {
                 "id": "cat:3",
                 "label": "Home",
-                "value": 201
+                "value": 162.3
               },
               {
                 "id": "__savings__",
                 "label": "__savings__",
-                "value": 2014.9
+                "value": 2053.6
               }
             ],
             "links": [
               {
                 "source": "__income__",
                 "target": "__spending__",
-                "value": 485.1
+                "value": 446.4
               },
               {
                 "source": "__spending__",
@@ -2850,12 +2859,12 @@
               {
                 "source": "__spending__",
                 "target": "cat:3",
-                "value": 201
+                "value": 162.3
               },
               {
                 "source": "__income__",
                 "target": "__savings__",
-                "value": 2014.9
+                "value": 2053.6
               }
             ],
             "year": 2026,
@@ -3153,6 +3162,7 @@
       }
     },
     {
+      "swift_divergence": "A10-10 of the 2026-12 bug sweep: the flow chart and the report's categories convert each amount at the rate of its day, as the monthly figures beside them; Bun used the latest rate.",
       "operationId": "getSankey",
       "method": "GET",
       "path": "/api/aggregations/sankey?currency=USD&currency=USD",
@@ -3170,7 +3180,7 @@
               {
                 "id": "__spending__",
                 "label": "__spending__",
-                "value": 485.1
+                "value": 446.4
               },
               {
                 "id": "cat:2",
@@ -3180,19 +3190,19 @@
               {
                 "id": "cat:3",
                 "label": "Home",
-                "value": 201
+                "value": 162.3
               },
               {
                 "id": "__savings__",
                 "label": "__savings__",
-                "value": 2014.9
+                "value": 2053.6
               }
             ],
             "links": [
               {
                 "source": "__income__",
                 "target": "__spending__",
-                "value": 485.1
+                "value": 446.4
               },
               {
                 "source": "__spending__",
@@ -3202,12 +3212,12 @@
               {
                 "source": "__spending__",
                 "target": "cat:3",
-                "value": 201
+                "value": 162.3
               },
               {
                 "source": "__income__",
                 "target": "__savings__",
-                "value": 2014.9
+                "value": 2053.6
               }
             ],
             "year": 2026,
@@ -3518,6 +3528,7 @@
       }
     },
     {
+      "swift_divergence": "A10-10 of the 2026-12 bug sweep: the flow chart and the report's categories convert each amount at the rate of its day, as the monthly figures beside them; Bun used the latest rate.",
       "operationId": "getSankey",
       "method": "GET",
       "path": "/api/aggregations/sankey",
@@ -3535,7 +3546,7 @@
               {
                 "id": "__spending__",
                 "label": "__spending__",
-                "value": 485.1
+                "value": 446.4
               },
               {
                 "id": "cat:2",
@@ -3545,19 +3556,19 @@
               {
                 "id": "cat:3",
                 "label": "Home",
-                "value": 201
+                "value": 162.3
               },
               {
                 "id": "__savings__",
                 "label": "__savings__",
-                "value": 2014.9
+                "value": 2053.6
               }
             ],
             "links": [
               {
                 "source": "__income__",
                 "target": "__spending__",
-                "value": 485.1
+                "value": 446.4
               },
               {
                 "source": "__spending__",
@@ -3567,12 +3578,12 @@
               {
                 "source": "__spending__",
                 "target": "cat:3",
-                "value": 201
+                "value": 162.3
               },
               {
                 "source": "__income__",
                 "target": "__savings__",
-                "value": 2014.9
+                "value": 2053.6
               }
             ],
             "year": 2026,
@@ -4940,6 +4951,7 @@
       }
     },
     {
+      "swift_divergence": "A10-10 of the 2026-12 bug sweep: the flow chart and the report's categories convert each amount at the rate of its day, as the monthly figures beside them; Bun used the latest rate.",
       "operationId": "getSankey",
       "method": "GET",
       "path": "/api/aggregations/sankey?year=33&currency=USD",
@@ -4952,49 +4964,49 @@
               {
                 "id": "__income__",
                 "label": "__income__",
-                "value": 2777.78
+                "value": 4810.87
               },
               {
                 "id": "__spending__",
                 "label": "__spending__",
-                "value": 539
+                "value": 909.13
               },
               {
                 "id": "cat:2",
                 "label": "Food",
-                "value": 315.67
+                "value": 563.81
               },
               {
                 "id": "cat:3",
                 "label": "Home",
-                "value": 223.33
+                "value": 345.32
               },
               {
                 "id": "__savings__",
                 "label": "__savings__",
-                "value": 2238.78
+                "value": 3901.74
               }
             ],
             "links": [
               {
                 "source": "__income__",
                 "target": "__spending__",
-                "value": 539
+                "value": 909.13
               },
               {
                 "source": "__spending__",
                 "target": "cat:2",
-                "value": 315.67
+                "value": 563.81
               },
               {
                 "source": "__spending__",
                 "target": "cat:3",
-                "value": 223.33
+                "value": 345.32
               },
               {
                 "source": "__income__",
                 "target": "__savings__",
-                "value": 2238.78
+                "value": 3901.74
               }
             ],
             "year": 2026,

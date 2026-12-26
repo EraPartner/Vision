@@ -164,6 +164,13 @@ public final class SQLiteConnection {
         return writtenTables
     }
 
+    /// Runs statements that move the rows of every table but change none, as VACUUM does.
+    func rewritingTheFile(_ body: () throws -> Void) rethrows {
+        let before = (writtenTables, writesByTable)
+        defer { (writtenTables, writesByTable) = before }
+        try body()
+    }
+
     /// Counts a statement that may write `tables`, when it changed any row.
     private func countWrites(_ tables: Set<String>, since changes: Int64) {
         guard totalChanges != changes else { return }

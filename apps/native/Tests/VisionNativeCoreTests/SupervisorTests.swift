@@ -93,6 +93,25 @@ private func makeSupervisor(
         #expect(!harness.fileSystem.exists(harness.layout.env))
     }
 
+    /// An update that adds a migration migrates the user's database after a copy; it does not put
+    /// Demo data in its place.
+    @Test func anUpdateMigratesTheDatabaseOfTheStandardVariant() async throws {
+        let harness = try Harness()
+        let old = harness.installDatabase(userVersion: Harness.packagedSchemaVersion - 1)
+        harness.fileSystem.addFile(
+            harness.layout.state,
+            try JSONValue.object([
+                "version": .int(1), "runtimeId": .string(harness.layout.runtimeId),
+                "demoSeed": currentDemoSeedMarker(schemaVersion: Harness.packagedSchemaVersion - 1),
+            ]).serialized(), mode: 0o600)
+        _ = try await makeSupervisor(harness).launch()
+        #expect(!harness.toolCommands.contains { $0.first == "create" })
+        #expect(harness.toolCommands.contains(["migrate", harness.layout.database]))
+        let kept = harness.fileSystem.paths(withPrefix: harness.layout.databaseDirectory + "/pre-migration-backups/")
+        #expect(try kept.map { try harness.fileSystem.readFile($0) } == [old])
+        #expect(harness.fileSystem.paths(withPrefix: testUserData + "/database.previous").isEmpty)
+    }
+
     @Test func launchSeedsStartsAndReturnsTheLoopbackURL() async throws {
         let harness = try Harness()
         let log = RecordingLog()

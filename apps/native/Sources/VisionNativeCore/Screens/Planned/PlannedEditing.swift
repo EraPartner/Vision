@@ -406,7 +406,8 @@ public struct PlannedRecurringPattern: Equatable, Sendable, Decodable, Identifia
     public let isAlreadyPlanned: Bool
     public let confidence: Decimal
 
-    public var id: String { "\(recipientId.rawValue)-\(direction.rawValue)" }
+    /// One payee has a series per currency and direction.
+    public var id: String { "\(recipientId.rawValue)-\(currency.rawValue)-\(direction.rawValue)" }
 
     public init(
         recipientId: RecipientID, recipientName: String, direction: PlannedPatternDirection = .expense,

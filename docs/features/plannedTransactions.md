@@ -2,8 +2,8 @@
 title: Planned Transactions
 type: feature
 status: active
-date: 2026-12-22
-updated: 2026-12-18
+date: 2026-12-23
+updated: 2026-12-23
 tags: [feature, planned, recurring, bills, loans, phase-3, phase-12, calculations, immutability, error-handling, toast, atomic-patch, virtual-data-table, i18n-toasts, upcoming-payments-hook, occurrence-key-dismissal, june-2026, auto-link, planned-match, exchange-rates, fx]
 aliases: [planned-payments, scheduled-payments, recurring-payments, bills, subscriptions, loan-amortization]
 description: "Scheduled and recurring payment tracking - manage bills, subscriptions, and future expenses. June 2026: auto-link & auto-clear planned payments on match — ingested transactions are automatically linked to matching planned payments (same recipient cluster, same sign, ±5% amount, ±5 days); ambiguous matches surface as confirmable suggestions. PlannedPaymentsPage migrated from DataTable to VirtualDataTable; native alert() replaced with toast.error (new i18n keys plannedPage.toggleFailed/deleteFailed). V11: useUpcomingPlannedPayments shared hook (single fetch + shared dismissed-ID store); UpcomingPaymentsNotification renders its dashboard reminder without duplicating the planned-payments page, while native badge synchronization remains active throughout AppLayout. June 2026 (B1 fix): dismissals now keyed per occurrence (id:YYYY-MM-DD) so recurring reminders re-surface each cycle; past-dated keys pruned on load; legacy id-only entries silently dropped on next load. August 2026: Planned aggregates omit payments whose exchange rate is unavailable and visibly report the omission instead of blending currencies."
@@ -13,7 +13,7 @@ related_code: ["apps/node-backend/src/routes/plannedTransactions.ts", "apps/node
 # Planned Transactions
 
 > [!tip] Recurring suggestions and posted-payment matching
-> [Open the journey](../flow-visualizer.html#recurring-detection) or [the companion flow](../flow-visualizer.html#planned-payment-completion). See [[docs/guides/visual-learning|Understand Vision Visually]] for the reading paths and conceptual diagrams.
+> See [[docs/guides/visual-learning|Understand Vision Visually]] for the conceptual diagrams.
 
 Account detail pages expose active, unexecuted plans in a separate forecast section. The section is informational: planned amounts do not affect the account's current balance, posted ledger, running-balance calculation, or reconciliation when a real posted transaction is linked to the plan. Execution does not create a new ledger row.
 
@@ -233,6 +233,10 @@ A planned payment matches a transaction when **all four criteria** are met:
 | Amount            | Within ±5 % of the larger amount; minimum floor of ±1 (mirrors `LinkTransactionDialog` tolerance)                       |
 | Date              | Transaction date within ±5 calendar days of `planned_date`                                                              |
 
+In the Swift app a planned payment that is assigned to an account is cleared only by a transaction of
+that same account, for manual entries and imports alike (`PlannedMatching.accountAllows`, checked again
+when the plan is executed). A planned payment without an account matches any account.
+
 Loan-type planned payments (`is_loan = true`) are **excluded** from auto-match; their amortization semantics require explicit execution.
 
 ### Unambiguous-only rule
@@ -244,6 +248,10 @@ Auto-link only fires when exactly one planned payment matches exactly one transa
 - Two transactions in the same import batch match the same planned payment
 
 This prevents incorrect auto-execution and leaves the user in control for any ambiguous case.
+
+The Swift app matches an import in rounds: a repeating planned payment that was cleared moves to its next
+due date and is compared again with the rows not linked yet, until a round links nothing. One statement
+with three monthly rents clears three due dates. The unambiguous-only rule applies within each round.
 
 ### Auto-link execution path
 
@@ -466,6 +474,17 @@ Analyzes transaction history to detect recurring payment patterns and suggests p
 
 **Minimum Requirements:** 3 occurrences to consider a pattern.
 
+**Swift app only:**
+
+- Each currency of a payee is its own series, so a payee that changed its currency shows no price
+  change.
+- Transfers between own accounts are left out, unless Settings counts transfers as income and
+  spending.
+- A series is dropped once two intervals plus five days have passed since its last payment.
+- A monthly, quarterly or yearly payment is expected on its usual day of the month; Track plans it
+  on that date.
+- "Already planned" looks at open planned payments only, not at one that was paid.
+
 **Output per Pattern:**
 
 - `detectedPattern` — Pattern name (weekly, monthly, custom, etc.)
@@ -607,7 +626,7 @@ Right-hand sheet (`Sheet`, `side="right"`, the `AddTransactionSheet` pattern) fo
 **Validation:**
 
 - Name and due date always required
-- Amount required for non-loan payments
+- Amount required for non-loan payments; the Swift app refuses zero
 - Loan requires principal, rate, and term (1-600 months)
 - When loan is enabled, recurrence inputs are cleared before submission
 - A blocked submit shows an inline error beside each invalid field, links the message through
@@ -837,6 +856,22 @@ were not included.
 
 ---
 
+### Dates and amounts of a plan (Swift app, December 2026)
+
+Every projection of the Swift app takes a plan's dates and amounts from one rule in
+[[apps/native/Sources/VisionBackend/Areas/Planned.swift]] (`PlannedArea.occurrencesBetween`): the
+totals above, the forecast overlay, the report outlook, the commitment-aware cash estimate and the
+assistant's planned tools.
+
+- A repeating plan contributes its amount on every date in the window, bounded by its end date and
+  the occurrences left.
+- A loan contributes the dates and payments of its own installment table, so the falling payments
+  of a fixed-principal loan and the final repayment of an interest-only loan have their real
+  amounts. A due date the user moved counts as the installment it belongs to, once.
+- Est. Monthly uses the amount of a loan's next installment.
+
+---
+
 ## Related Documentation
 
 - [[docs/api/plannedTransactions]] - Planned Transactions API
@@ -880,6 +915,30 @@ Deleting a posted transaction linked to an execution now returns a conflict. Exp
 its planned record is a separate action; transaction deletion and import rollback never rewrite
 recurrence counts or remove execution history implicitly. See [[docs/api/plannedTransactions]]
 and [[docs/api/transactions]].
+
+## Edits and completion (Swift app, December 2026)
+
+Whether a plan is finished follows from its limits after an edit too, not only after a payment:
+
+- More occurrences or a later end date make a finished plan due again on the date after the one it
+  last paid. A longer loan term makes a paid loan due on its next installment.
+- Fewer occurrences than already paid, or an end date before the next date, finish the plan. It then
+  stands on its last paid date, so undoing the edit brings the same date back.
+- A paid one-time payment moved to a later date is due again. A move to an earlier date is a
+  correction and leaves it paid.
+- Edits of other fields never change the state.
+
+A plan that becomes a loan ends with its installment table: its maximum count and end date are
+removed, and the payments made before are no installments. `planned_transaction_loan_schedule` then
+numbers its rows after those payments; every answer still numbers them from 1.
+
+A due date moved onto another installment takes that installment's payment, unless the same edit
+sets another amount.
+
+The app refuses an amount of zero and a custom interval above 3650 days, in the form and in the
+backend. The form's upcoming dates use the rule of [[docs/adr/284-planned-recurrence-day|ADR-284]],
+so January 31 is followed by February 28 and March 31. For a plan that already stands on a shortened
+date they still count from the 28th, because the row does not carry the remembered day.
 
 ## Matching performance evidence
 

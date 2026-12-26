@@ -37,6 +37,9 @@ public enum ResearchReadKey {
     /// The most answers kept at once. Search results, quotes and chart series are keyed by what
     /// was asked, so without a bound every query typed would stay in memory for the session.
     public static let defaultCapacity = 24
+    /// How long a screen reuses fundamentals, analysts and news. The backend keeps a good answer for
+    /// hours and a partial one for a minute, so a screen that holds one longer hides the full one.
+    nonisolated static let providerFreshFor: TimeInterval = 60
 
     private var entries: [String: Entry] = [:]
     private var pending: [String: Pending] = [:]

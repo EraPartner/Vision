@@ -95,7 +95,10 @@ import Testing
             case "yahoo":
                 let ids: [String?] = (at(2).flatMap { value -> [WireValue]? in if case .array(let items) = value { return items } else { return nil } } ?? []).map(\.stringValue)
                 let batch = PriceProviders.yahooQuotes(raw(1), ids: ids)
-                var found = batch.quotes
+                // Swift divergence (bug sweep A09-2): the TypeScript labelled a quote without a
+                // currency USD, here it has none and counts as the holding's own.
+                var found = batch.quotes.map { ($0.symbol, PriceProviders.Quote(
+                    price: $0.quote.price, currency: $0.quote.currency ?? "USD", source: $0.quote.source)) }
                 for symbol in batch.unresolved {
                     if let close = PriceProviders.yahooLatestClose(at(3)?.objectValue?[symbol]) {
                         found.append((symbol, PriceProviders.Quote(price: close, currency: "USD", source: .close)))

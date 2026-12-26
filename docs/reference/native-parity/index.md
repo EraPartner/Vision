@@ -2,14 +2,20 @@
 title: "Native parity inventory"
 type: reference
 status: active
-date: 2026-10-25
-updated: 2026-10-25
+date: 2026-12-23
+updated: 2026-12-23
 tags: [reference, swift-rewrite, native-parity, index, adr-203]
 description: "Index of the code-derived inventory of every screen, dialog and user action in the web UI. It is the parity checklist for the Swift rewrite (ADR-204): each row is web today and flips to native when a screen PR ports it."
 aliases: [native parity, parity inventory, swift parity checklist]
 ---
 
 # Native parity inventory
+
+> [!note] Behaviour is current, TypeScript paths are archived
+> These pages were written for the Electron and TypeScript app. The Swift app keeps the behaviour,
+> but paths under `apps/frontend/`, `apps/node-backend/`, `packages/` and `packaging/electron/` are
+> in the archive ([[docs/adr/287-archive-the-javascript-code|ADR-287]]). Swift counterparts are in
+> `apps/native/Sources/`.
 
 > [!abstract] Purpose
 > The Swift rewrite ([[docs/adr/204-vision-native-swift-app-target|ADR-204]]) follows the parity rule: never cut functionality. These pages list every screen, dialog and user action of the React frontend, derived from the code on 2026-10-12 (main `2ba25c9`), each with its source line and English label key. Every screen PR in phase 3 shows where each row lives in SwiftUI and flips its `Status` from `web` to `native`.

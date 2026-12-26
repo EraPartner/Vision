@@ -34,8 +34,14 @@ extension SnapshotBuilder {
         _ targetCurrency: String = "EUR", database: BackendDatabase  // lint:allow raw-currency the target currency the service's parameter names
     ) async throws -> [Row] {
         try await database.run { session in
+            // Without a holding there are no rows: the history of holdings that are gone must not
+            // stay in the charts.
             let snapshots = try computeDailySnapshots(targetCurrency, session)
-            guard let first = snapshots.first?.snapshotDate, let last = snapshots.last?.snapshotDate else { return [] }
+            guard let first = snapshots.first?.snapshotDate, let last = snapshots.last?.snapshotDate else {
+                _ = try session.write(
+                    "DELETE FROM portfolio_performance_snapshots WHERE currency = ?", [.text(targetCurrency)])
+                return []
+            }
 
             let includeFxNeutral = hasFxNeutralColumn(session)
             let columns = decimalColumns.filter { includeFxNeutral || $0.name != "value_fx_neutral" }
@@ -181,32 +187,26 @@ extension SnapshotBuilder {
                         reconciled ?? decimal((prev * next).squareRoot()))
 
                 guard let reconciled else { continue }
-                // The FX-neutral parallel total, rescaled to the shared cash leg.
-                let shared = sumOf(out[i], [\Row.cashValue]) ?? .zero
-                let prevShared = sumOf(out[i - 1], [\Row.cashValue]) ?? .zero
-                let nextShared = sumOf(out[i + 1], [\Row.cashValue]) ?? .zero
-                let prevParallel = out[i - 1].valueFxNeutral
-                let nextParallel = out[i + 1].valueFxNeutral
-                guard prevParallel.isFinite, nextParallel.isFinite else { continue }
+                // The FX-neutral parallel total: the quoted part rescaled, the cash leg kept.
+                guard out[i - 1].valueFxNeutral.isFinite, out[i + 1].valueFxNeutral.isFinite else { continue }
                 var ratios: [Double] = []
-                for (parallelTotal, mainTotal, rowShared) in [
-                    (prevParallel, prev, prevShared),
-                    (nextParallel, next, nextShared),
-                ] {
-                    let exclusive = decimal(mainTotal).minus(rowShared)
+                for (neighbor, mainTotal) in [(out[i - 1], prev), (out[i + 1], next)] {
+                    let exclusive = decimal(mainTotal).minus(decimal(neighbor.cashValue))
                     guard exclusive.gt(.zero) else { continue }
                     let rowRatio =
-                        (try? decimal(parallelTotal).minus(rowShared).dividedBy(exclusive))?
+                        (try? decimal(neighbor.valueFxNeutral).minus(decimal(neighbor.cashValueFxNeutral))
+                            .dividedBy(exclusive))?
                         .toNumber
                     if let rowRatio, rowRatio.isFinite, rowRatio > 0 { ratios.append(rowRatio) }
                 }
-                // A neighbor holding nothing outside the shared legs carries no ratio; with
-                // neither usable the exclusive part is degenerate, and 1 keeps a shared-only
-                // total (an all-cash portfolio) exactly on `value`.
+                // A neighbor holding nothing outside the cash leg carries no ratio; with neither
+                // usable the quoted part is degenerate, and 1 leaves an all-cash portfolio on its
+                // own FX-neutral cash leg.
                 let ratio =
                     ratios.count == 2 ? (ratios[0] * ratios[1]).squareRoot() : (ratios.first ?? 1)
                 out[i].valueFxNeutral = PortfolioSummaryResponse.round(
-                    reconciled.minus(shared).times(decimal(ratio)).plus(shared))
+                    reconciled.minus(decimal(out[i].cashValue)).times(decimal(ratio))
+                        .plus(decimal(out[i].cashValueFxNeutral)))
             }
         }
         return out
@@ -214,25 +214,26 @@ extension SnapshotBuilder {
 
     // MARK: - Helpers
 
-    /// `getFirstDataDate`: the earliest of the first transaction date and the active
-    /// investments' created_at day, or nil over an empty database.
-    static func firstDataDate(_ session: BackendSession) -> String? {
-        guard
-            let row = try? session.row(
-                """
-                SELECT MIN(first_date) AS "first_data_date::date" FROM (
-                  SELECT MIN(date) AS first_date FROM portfolio_transactions
-                  UNION ALL
-                  SELECT MIN(COALESCE(ts_date(created_at), today())) AS first_date
-                  FROM investments WHERE is_active = 1
-                ) seed
-                """)
-        else { return nil }
-        return try? row.text("first_data_date::date")
+    /// `getFirstDataDate`: the earliest of the active investments' first transaction date and
+    /// created_at day, or nil when no investment is active. A failed read throws: nil clears the
+    /// stored history.
+    static func firstDataDate(_ session: BackendSession) throws -> String? {
+        try session.row(
+            """
+            SELECT MIN(first_date) AS "first_data_date::date" FROM (
+              SELECT MIN(pt.date) AS first_date FROM portfolio_transactions pt
+              JOIN investments i ON i.id = pt.investment_id WHERE i.is_active = 1
+              UNION ALL
+              SELECT MIN(COALESCE(ts_date(created_at), today())) AS first_date
+              FROM investments WHERE is_active = 1
+            ) seed
+            """)?.optionalText("first_data_date::date")
     }
 
-    /// The three-way UNION of `getRowsForPortfolioMath` (`sellsLastWithinDay: true`), its
-    /// filters and its ordering verbatim.
+    /// The three-way UNION of `getRowsForPortfolioMath` (`sellsLastWithinDay: true`) and its
+    /// ordering, for the active investments only (`activeInvestmentsOnly`). The walk values the
+    /// active investments, so the money put into an archived one must not stay in "invested",
+    /// and its asset transfers must not be replayed.
     static func unionRows(
         _ session: BackendSession, from firstDateYmd: String, to todayYmd: String
     ) throws -> [UnionRow] {
@@ -254,7 +255,7 @@ extension SnapshotBuilder {
                    NULL AS "eligible_source_record_hashes::json", pt.income_recognition_role
             FROM portfolio_transactions pt
             JOIN investments i ON i.id = pt.investment_id
-            WHERE pt.date >= ? AND pt.date <= ?
+            WHERE i.is_active = 1 AND pt.date >= ? AND pt.date <= ?
             UNION ALL
             SELECT at.id, at.investment_id, 'asset_transfer' AS type, '0' AS amount,
                     at.units, '0' AS fees, '0' AS taxes, to_char(at.date,'YYYY-MM-DD') AS date,
@@ -263,14 +264,14 @@ extension SnapshotBuilder {
                     at.source_account_id, at.destination_account_id, at.fee_units,
                     at.source_record_hash,NULL,NULL,NULL,'standard'
                FROM portfolio_asset_transfers at JOIN investments i ON i.id=at.investment_id
-               WHERE at.date >= ? AND at.date <= ?
+               WHERE i.is_active = 1 AND at.date >= ? AND at.date <= ?
             UNION ALL
             SELECT aa.id,aa.investment_id,'asset_adjustment','0',aa.units,'0','0',
                    to_char(aa.date,'YYYY-MM-DD'),to_char(aa.date,'YYYY-MM-DD'),COALESCE(i.currency,'EUR'),
                    NULL,aa.account_id,NULL,NULL,'0',aa.source_record_hash,
                    aa.adjustment_kind,aa.basis_policy,aa.eligible_source_record_hashes,'standard'
               FROM portfolio_asset_adjustments aa JOIN investments i ON i.id=aa.investment_id
-              WHERE aa.date >= ? AND aa.date <= ?
+              WHERE i.is_active = 1 AND aa.date >= ? AND aa.date <= ?
             ) events ORDER BY events.date, CASE WHEN events.type = 'sell' THEN 1 ELSE 0 END, events."id::bigint"
             """,
             [
@@ -314,18 +315,6 @@ extension SnapshotBuilder {
             if case .string(let value) = item { return value }
             return nil
         }
-    }
-
-    /// `closePrincipalSegment`: a principal change from `day` on accrues at the new principal.
-    static func closePrincipalSegment(
-        _ state: inout [Double: NonUnitState], _ investmentId: Double, _ current: NonUnitState,
-        _ day: String
-    ) {
-        guard let segmentStart = current.segmentStart, day > segmentStart else { return }
-        let principal = current.runningInvested.gt(.zero) ? current.runningInvested : .zero
-        state[investmentId]?.closedPrincipalDays = current.closedPrincipalDays.plus(
-            principal.times(decimal(Double(calendarDaysBetween(segmentStart, day)))))
-        state[investmentId]?.segmentStart = day
     }
 
     /// `createSleeveAccumulator`.

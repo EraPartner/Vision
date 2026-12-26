@@ -1407,6 +1407,8 @@ public final class TransactionsModel {
             try await service.setRecipientDefaultCategory(recipientId: recipientId, categoryId: categoryId)
             post(.success, "recipients.updated")
             await inspector.load(recipientId: recipientId, force: true)
+            // The category pickers name the payee's default.
+            if let recipient = inspector.recipient { pickers.remember(recipient) }
         } catch {
             post(.error, "recipients.updateFailedTitle", detail: error.localizedDescription)
         }
@@ -1439,7 +1441,7 @@ public final class TransactionsModel {
         guard exportingFormat == nil else { return }
         exportingFormat = format
         defer { exportingFormat = nil }
-        let query = TransactionExportQuery(filters: filters, search: search)
+        let query = TransactionExportQuery(filters: filters, search: search, includeExcluded: showAll)
         do {
             let data = try await service.exportFilteredTransactions(format, query: query)
             if try await save(data, query.fileName(format, today: today)) {

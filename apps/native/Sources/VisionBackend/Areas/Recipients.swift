@@ -319,7 +319,7 @@ enum RecipientsArea {
         if filters.active { conditions.append("r.is_active = true") }
         if let name = filters.name {
             conditions.append("r.name REGEXP ?")
-            arguments.append(.text(RecipientText.unicodeIlikeRegex("%\(name)%")))
+            arguments.append(.text(RecipientText.unicodeIlikeRegex(SQLText.contains(name))))
         }
         if filters.uncategorized {
             conditions.append(
@@ -339,7 +339,7 @@ enum RecipientsArea {
             arguments.append(category.sqlValue)
         }
         if let search = filters.search {
-            let pattern = SQLValue.text(RecipientText.unicodeIlikeRegex("%\(search)%"))
+            let pattern = SQLValue.text(RecipientText.unicodeIlikeRegex(SQLText.contains(search)))
             conditions.append(
                 """
                 (
@@ -534,13 +534,28 @@ enum RecipientsArea {
         }
     }
 
-    /// The update body as `recipientRepository.update` reads it: null name and is_active leave
-    /// the column unchanged, a name also rewrites `normalized_name`.
-    /// `DELETE /:id`: no row deleted is a 404 (the typed core behind the route, ADR-275).
+    /// `DELETE /:id`: no row deleted is a 404 (the typed core behind the route, ADR-275). A payee
+    /// that something else uses stays, with a 409 that says why. The schema refuses this for
+    /// transactions, planned payments and bank accounts, but would delete the payee's shared
+    /// expenses, and with them what is still owed and paid.
     static func remove(_ session: BackendSession, _ id: RecipientID) throws -> HandlerResult {
-        guard try session.row("DELETE FROM recipients WHERE id = ? RETURNING id", [id.sqlValue]) != nil else {
-            throw BackendHTTPError.notFound("Recipient not found")
+        let removed = try session.transaction { () throws -> SQLRow? in
+            if try session.row("SELECT 1 AS found FROM transaction_splits WHERE recipient_id = ? LIMIT 1", [id.sqlValue])
+                != nil
+            {
+                throw BackendHTTPError.conflict(
+                    "This payee has shared expenses, so it cannot be deleted. "
+                        + "Merge it into another payee, or delete its splits first.")
+            }
+            do {
+                return try session.row("DELETE FROM recipients WHERE id = ? RETURNING id", [id.sqlValue])
+            } catch let error where CategoriesArea.isCode(error, "23503", "23001") {
+                throw BackendHTTPError.conflict(
+                    "This payee is still used by transactions, planned payments or bank accounts, "
+                        + "so it cannot be deleted. Reassign those or merge the payee first.")
+            }
         }
+        guard removed != nil else { throw BackendHTTPError.notFound("Recipient not found") }
         return HandlerResult.noContent
     }
 
@@ -572,6 +587,8 @@ enum RecipientsArea {
         return changes
     }
 
+    /// The update body as `recipientRepository.update` reads it: null name and is_active leave
+    /// the column unchanged, a name also rewrites `normalized_name`.
     static func changes(_ body: WireObject) throws -> [(String, SQLValue)] {
         var changes: [(String, SQLValue)] = []
         if case .string(let name)? = body["name"] {
@@ -648,6 +665,7 @@ enum RecipientsArea {
                 throw BackendHTTPError.conflict("Primary recipient is now an alias. Use its primary instead.")
             }
             let aliases = jsonIds(ids)
+            try keepCategories(session, primary, aliases: aliases)
             var reassigned = Reassigned()
             reassigned.transactions = try count(
                 session,
@@ -714,6 +732,42 @@ enum RecipientsArea {
                  WHERE primary_recipient_id IN (SELECT value FROM json_each(?)) AND id <> ?
                 """, [primary.sqlValue, aliases, primary.sqlValue])
             return (merged, reassigned)
+        }
+    }
+
+    /// A row without a category of its own has its payee's default. So before the rows of the
+    /// aliases move, a primary without a default takes the first one of the aliases, and the rows
+    /// whose default is another category get that category themselves: a merge changes no
+    /// category. Swift only.
+    static func keepCategories(_ session: BackendSession, _ primary: RecipientID, aliases: SQLValue) throws {
+        try session.write(
+            """
+            UPDATE recipients SET default_category_id = first.category_id, updated_at = now()
+              FROM (SELECT default_category_id AS category_id FROM recipients
+                     WHERE id IN (SELECT value FROM json_each(?2)) AND default_category_id IS NOT NULL
+                     ORDER BY id LIMIT 1) AS first
+             WHERE id = ?1 AND default_category_id IS NULL
+            """, [primary.sqlValue, aliases])
+        // A payee merged into one of the aliases keeps its rows, so only the default it had from
+        // that alias is written.
+        let previous = """
+            SELECT COALESCE(r.default_category_id, pr.default_category_id)
+              FROM recipients r LEFT JOIN recipients pr ON pr.id = r.primary_recipient_id
+             WHERE r.id = recipient_id
+               AND (r.id IN (SELECT value FROM json_each(?2))
+                    OR (r.default_category_id IS NULL AND pr.id IN (SELECT value FROM json_each(?2))))
+            """
+        for table in ["transactions", "planned_transactions"] {
+            try session.write(
+                """
+                UPDATE \(table) SET category_id = (\(previous)), updated_at = now()
+                 WHERE category_id IS NULL
+                   AND recipient_id IN (SELECT id FROM recipients
+                                         WHERE id IN (SELECT value FROM json_each(?2))
+                                            OR primary_recipient_id IN (SELECT value FROM json_each(?2)))
+                   AND COALESCE((\(previous)), -1)
+                       NOT IN (-1, (SELECT COALESCE(default_category_id, -1) FROM recipients WHERE id = ?1))
+                """, [primary.sqlValue, aliases])
         }
     }
 

@@ -34,6 +34,8 @@ aliases: [vision native, native app, swift app]
 
 # Vision Native App Architecture
 
+> [!note] Since [[docs/adr/287-archive-the-javascript-code|ADR-287]] (2026-12-23) this is the only app in the repository. The TypeScript, React and Electron code that passages below refer to is archived in Git history, and the backend is Swift code in the app's process ([[docs/adr/272-swift-app-drops-bun|ADR-272]]).
+
 > [!note] Since [[docs/adr/280-swift-app-free-of-javascript|ADR-280]] (2026-12-09) building, running, testing and maintaining the Swift app needs no Bun, Node, JavaScript or TypeScript. The Demo seed is generated in-process, the former code generators and parity recorders are deleted (their outputs are hand-maintained sources and frozen fixtures), and the lint and data tools are Swift executables in `apps/native/Tools`. Older passages below that mention a generator, a recorder or a bundled seed describe the history.
 
 > [!warning] Restarted on 2026-11-05 by [[docs/adr/269-restart-swift-port|ADR-269]] from `7334283`. The runtime, backup and restore sections describe the SQLite runtime ([[docs/adr/263-sqlite-replaces-postgresql|ADR-263]], catch-up phase 1). The screen sections still describe the TypeScript app of 2026-10-26 and are updated as the later catch-up phases land.
@@ -49,7 +51,8 @@ aliases: [vision native, native app, swift app]
 > SQLite database file on synthetic Demo data; every route is a native screen, and the React
 > frontend is not loaded. The only WebKit use is `NativeReportHTMLPrinter`, which prints the server's
 > report HTML off screen (see [[docs/architecture/native-app#Shell overlays and reports (phase 3p)|reports]]).
-> Electron stays the product until a switch-over ADR. The phase 1 hand-over is recorded in
+> The Electron app it was ported from is archived
+> ([[docs/adr/287-archive-the-javascript-code|ADR-287]]). The phase 1 hand-over is recorded in
 > [[docs/adr/205-vision-native-hand-over|ADR-205]], and
 > [[docs/reference/native-parity/phase-1-exit|the phase 1 exit checklist]] maps shell and settings
 > actions to their Swift code. The TypeScript backend keeps the financial calculations,
@@ -253,8 +256,11 @@ backend.
    whose `ps -o command=` shows another program is never signalled. The migration runner then
    applies the pending migrations (a verified pre-migration copy first for a database that holds
    data), the market-data keys of `runtime.env` are exported, and the in-process connection opens
-   in `APP_TIMEZONE` (the Mac's zone unless `runtime.env` pins one, ADR-264). A failed
-   pre-migration copy shows the localized `app.preMigrationBackupFailed` text.
+   in `APP_TIMEZONE` (the Mac's zone unless `runtime.env` pins one, ADR-264). When the Mac's
+   zone changes while the app is open (`NSSystemTimeZoneDidChange`), the connection opens again in
+   the new zone (`RuntimeSupervisor.systemTimeZoneDidChange`), which also drops the cached answers;
+   an open screen shows them at its next load. A failed pre-migration copy shows the localized
+   `app.preMigrationBackupFailed` text.
 7. After a seed switch, verify the database again (the schema must not have moved backwards, and
    the stable tables keep the seed's row counts) and finalize the switch. Any failure rolls the
    switch back.
@@ -569,16 +575,16 @@ result.
 The Keychain service of the backup passphrase uses the runtime id with
 hyphens, for example `com.vaultvoyager.vision-native-demo.backup-passphrase`. The iCloud backup
 folder follows the app name (`Vision Native Demo/Backups`). Both variants generate the synthetic Demo
-dataset on first launch and when the generator version or migration head changes, so the standard
-variant holds no real data until the phase 4 switch-over (ADR-204 decision 1).
+dataset when they have no database yet. The Demo variant generates it again when the generator
+version or migration head changes; the standard variant never replaces a database it has, but
+migrates it in place after a verified copy (`NativeDemo.holdsUserData`).
 `install-native.sh` builds the Demo variant unless `VISION_NATIVE_VARIANT=standard`; a plain Xcode
 or CI build is the standard variant.
 
 The Demo reset follows `native-demo.ts`: a regular `demo-reset-request.json` (`version: 1`) in
 `Vision Native Demo/` makes the next launch generate a fresh seed. `vision-native-data demo-reset
---execute` (the Swift tool in `apps/native/Tools`, ADR-280) writes that file; `bun run
-demo:reset-native` targets Electron's Vision Demo only, and Vision Native has no reset action in
-the app.
+--execute` (the Swift tool in `apps/native/Tools`, ADR-280) writes that file. Vision
+Native has no reset action in the app.
 
 ## Native navigation and screens (phase 2)
 
@@ -1255,7 +1261,9 @@ The analysis SQL sandbox is ported too (`Analysis/AnalysisSandbox.swift`): a fre
 in-memory SQLite connection with every Vision SQL function registered (the clock seeded
 from the request's start), the approved views copied as `vision_analysis.<view>` over
 per-row `vision_sandbox_tick` deadline checks, `query_only` on, and exactly one read
-statement run through `SQLStatementScan`'s rewrite with the prepare tail refused. The
+statement run through `SQLStatementScan`'s rewrite with the prepare tail refused.
+SQLite's progress handler and a long regular expression check the same 5 s deadline and the
+cancel, so a statement that reads no copied row stops too. The
 result columns' kinds come from the hint a name carries, else the declared type SQLite
 reports through the view (the copied column's own kind; a `TEXT_ARRAY` copy of
 PostgreSQL `integer[]` is told apart by its name — Apple's SQLite library does not
@@ -1276,7 +1284,8 @@ service (`strictDatedConversion` over the stored decimal rates, the partitioned
 portfolio core behind positions with their FX and quote coverage), applies the
 scenario-model and workbench pipeline over the result, and the formula model last;
 `/cancel/:requestId` refuses a job the registry does not hold (`not-running`) or marks
-one cancelled before its sandbox starts; `/drill` rebuilds the plan of a result row
+one cancelled, which stops it before its sandbox starts or while its statement runs;
+`/drill` rebuilds the plan of a result row
 (the fixed primary keys, at most eight of the dataset's fields, the `is-null` filters of
 absent group slots); `/pivot` re-aggregates the complete filtered source per level, in
 SQL (`UNION ALL` over the compiled levels) for the sandbox datasets and in the canonical
@@ -1755,7 +1764,10 @@ are the production collaborators, so Bun's boot behaviour is unchanged. The `fx-
 plan corpus (19 scenarios over scratch migrated schemas: the repair and its tolerance, the
 flag's single run, the 7-day lookback, the weekend on-or-before save, the provenance filters
 of the stamp, the unreachable feeds, the blocked and offline policy, and the set-based
-resolver's persistence) pins them, replayed by `FxBackfillParityTests`.
+resolver's persistence) pins them, replayed by `FxBackfillParityTests`. The warmup calls it through
+`FxBackfill.bringUpToDate` (`Areas/FxLedgerRates.swift`, Swift only), which first stores and corrects
+the daily ECB rates of every currency the ledger uses; see
+[[docs/integrations/currency-conversion|Currency conversion]].
 
 The portfolio performance snapshots run in-process too (`Portfolio/SnapshotBuilder.swift` +
 `SnapshotWalk.swift` + `SnapshotStore.swift`, the twelfth P27 sub-phase): the daily walk of
@@ -1805,9 +1817,8 @@ for the orchestration itself is the follow-up once that split lands;
 end-to-end over a migrated database instead.
 
 The warmup wiring closes the phase (`Startup/WarmupAdapters.swift` + the supervisor hookup,
-the fourteenth P27 sub-phase): the real `WarmupEffects` — the one-time transfer backfill behind its
-settings flag, the
-import prune, the network probe (`getifaddrs` for `hasRoutableNetworkInterface`, the policy
+the fourteenth P27 sub-phase): the real `WarmupEffects` — the transfer matching at every start,
+the import prune, the network probe (`getifaddrs` for `hasRoutableNetworkInterface`, the policy
 and the synthetic-smoke switch) and the policy JSON the gates read, the exchange-rate warm
 and the inflation warm/clear over the shared `BelgianInflationState`, the FX backfill over
 the shared `FxHistoricalCache` with its repair flag, the Kinesis sanitize, the portfolio
@@ -1817,7 +1828,8 @@ the nightly forecast recompute — plus the Task-backed scheduler, the three dai
 the `user_settings` checkpoint store, and `startWarmup`, the one-call `runWarmupTasks`.
 The two recorded non-ports are documented no-ops in the adapters (`warmInfoCaches`, the
 response-plane ADR-270 decision, and `clearExchangeRateCache`, the rate cache the Swift
-backend keeps none of); the broker-split snapshot wrapper remains the recorded follow-up.
+backend keeps none of). The snapshot effect runs `SnapshotBuilder.refreshHistory`
+(`Portfolio/SnapshotHistory.swift`): the daily snapshots, then today's broker split of ADR-143.
 The hourly quote refresh stores the prices of the active holdings too, and a failed effect goes to
 `main.log` (ADR-286). The boot hookup is `BackgroundWork` (`Startup/BackgroundWork.swift`): since
 ADR-272 no launch starts a compiled backend, and `SupervisorConfiguration.inProcessWarmup` starts
@@ -1967,15 +1979,16 @@ The price routes run in-process (`Areas/Prices.swift`, with the pure `VisionBack
 core): `POST /refresh-prices` walks the same live-price chain (`refreshPrices` ->
 `fetchLivePricesDetailed`): the five-minute in-memory cache, then the provider bucket fetches
 (Binance's batched `/ticker/price`, Yahoo's batched quote with the per-symbol chart fallback,
-the SSRF-guarded custom JSON fetch with manual redirects, Kinesis converted at the latest
-stored rate), then the stored `current_price` tier and the `asset_price_history` fallback, and
+the SSRF-guarded custom JSON fetch with manual redirects, Kinesis), each quote converted to the
+holding's currency at the latest stored rate, then the stored `current_price` tier and the `asset_price_history` fallback, and
 finally one `json_each` UPDATE of every live price with `price_updated_at = now()`. The
 `GET /:id/price-history` route reproduces `fetchHistoricalPrices`: `db_only` (default true)
 serves the persisted series, a spanning series skips the provider, Yahoo's chart URL is
 composed exactly as yahoo-finance2 composes it (`query2.finance.yahoo.com`, its parameter
 order and `Math.floor(ms/1000)` periods), Binance klines paginate past the 1000-row limit, the
-custom provider fetch passes `assertPublicHttpUrl` at every redirect hop, and a remapped
-Kinesis series converts per point at the historical (else latest) stored rate. Yahoo answers
+custom provider fetch passes `assertPublicHttpUrl` at every redirect hop, and every series converts
+per point at the stored rate of its day ([[docs/integrations/price-providers|Price Providers]],
+"Currency, Units and Splits"). Yahoo answers
 reach the Swift side through the same `fetch` map the recorder stubbed. The provider-health
 success writes of the task runners land in `provider_health` as Bun's do. The corpus is
 `prices-mutations` (10 steps on the 2026-11-26 fixed clock): the provider list, two refreshes
@@ -2452,10 +2465,9 @@ Net worth. The Belgian tax figures follow the server overview.
 
 Linux cannot build macOS apps. The `swift` job ("Swift app (macOS)") in `.github/workflows/ci.yml`
 compiles the app on the GitHub-hosted `macos-26` runner ([[docs/adr/269-restart-swift-port|ADR-269]]).
-`scripts/ci-classify.ts` sets its `swift` output when the diff touches `apps/native/`; other diffs skip the job and pay nothing
-for it. A diff only under `apps/native/` skips the TypeScript tiers like `docs/` does. When the job
-runs, `CI Complete` requires it to pass. It runs in parallel with the other jobs and times out after
-40 minutes.
+`scripts/ci-classify.sh` lists the paths that cannot affect the app; every other diff runs the job,
+and `CI Complete` then requires it to pass. It times out after 40 minutes. See
+[[docs/guides/cicd-pipelines|CI/CD Pipelines]] for the other jobs.
 
 The job prints `xcodebuild -version`, installs XcodeGen 2.46.0 from its release zip after checking a
 pinned SHA-256, generates the project and builds the Debug app with `CODE_SIGNING_ALLOWED=NO`
@@ -2467,7 +2479,7 @@ separate Core and UI test processes: the Core invocation skips
 `VisionNativeUITests`, and the UI invocation uses `--skip-build --no-parallel --filter
 VisionNativeUITests`, because serial execution keeps process-global AppKit activation, key-window
 ownership and display transactions from racing. Both run before the step fails, and the log shows
-only errors and failed tests. Last, with no Bun set up, it runs the tools' tests (`swift test --package-path apps/native/Tools`)
+only errors and failed tests. Last, it runs the tools' tests (`swift test --package-path apps/native/Tools`)
 and the lint (`swift run --package-path apps/native/Tools vision-native-lint`); it also fails when two `.swift` files in one Sources or Tests target
 share a basename.
 
@@ -2779,8 +2791,7 @@ Portable Core/API/route and golden estimator checks cover these paths. The full 
 and the owner's synthetic Vision Demo visual/keyboard checks remain pending. Implemented action
 mappings are recorded in [[docs/reference/native-parity/portfolio-wealth-tools|Wealth tools parity]];
 [[docs/features/portfolio-import|Portfolio Import]] and [[docs/features/portfolio-tax|Portfolio Tax]]
-retain the shared processing contracts. [[docs/flow-visualizer.html|The flow visualizer]] includes
-native probe/staging, reviewed reconciliation/commit, and Portfolio Tax read/settings journeys.
+retain the shared processing contracts.
 
 ### Analysis workspace and Monitors (phase 3k)
 
@@ -2842,9 +2853,7 @@ evaluate conditions or invoke providers. See [[docs/features/analysis-monitors|A
 Portable Core/presentation, backend route and browser/Node golden checks cover these paths. The full
 macOS package build and synthetic Vision Demo visual/keyboard review remain pending, including
 EN/NL layout, focus, query cancellation, chart/pivot interaction, version/proposal dialogs and monitor
-errors. [[docs/reference/native-parity/analysis|Analysis parity]] records implemented controls;
-[[docs/flow-visualizer.html|the flow visualizer]] includes native execution/refinement, saved-version,
-interchange and monitor journeys.
+errors. [[docs/reference/native-parity/analysis|Analysis parity]] records implemented controls.
 
 ### Research Home, Markets, Lookup, Watchlist and Compare (phase 3l)
 
@@ -2909,8 +2918,7 @@ No migration, fiscal semantics or provider-selection change accompanies these po
 model/transport tests and frontend/backend source goldens cover the paths, including an independent
 comparison against the pre-extraction source. The full macOS package build and synthetic Vision Demo
 visual/keyboard checks remain pending. [[docs/reference/native-parity/research-and-ai-chat|Research
-parity]] records action coverage; [[docs/features/research|Research]] and
-[[docs/flow-visualizer.html|the flow visualizer]] retain the shared processing boundaries.
+parity]] records action coverage; [[docs/features/research|Research]] retains the shared processing boundaries.
 
 ### Research Chart Builder and Forecast (phase 3m)
 
@@ -3432,8 +3440,8 @@ present, shows the primary dot on the sidebar's Settings button when a newer rel
 shows the status, release date, release-notes summary and link, Check for updates and Install
 update in Settings > About. The current version is the runtime payload's `appVersion` (the Vision
 version), which the About section and backups also report; the Demo variant is always up to date
-and does not call GitHub. No release carries a Swift app archive, so the app runs in Electron's
-`source` mode: Install update makes the pre-update backup into `<userData>/pre-update-backups`,
+and does not call GitHub. The app does not install updates
+itself: Install update makes the pre-update backup into `<userData>/pre-update-backups`,
 then opens the release page and shows `update.manualDownload`.
 
 ## Related

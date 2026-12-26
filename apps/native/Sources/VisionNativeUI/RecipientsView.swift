@@ -4,7 +4,7 @@ public import VisionNativeCore
 /// `/recipients` (apps/frontend/src/pages/RecipientsPage.tsx) in SwiftUI: the server-paged
 /// payees table with its search, sort, column filters and infinite scroll, the inline edit
 /// (double-click or Edit: name, notes and the default category), each row's ••• menu (Edit,
-/// Match rules, Unmerge, Mark inactive / active with Undo, Delete), the View menu (Show
+/// Match rules, Unlink, Mark inactive / active with Undo, Delete), the View menu (Show
 /// inactive, Uncategorized only), the More actions menu (Merge payees) and Add payee.
 public struct RecipientsView: View {
     private let model: RecipientsModel
@@ -403,7 +403,7 @@ public struct RecipientsView: View {
         }
     }
 
-    /// The ••• menu: Edit, Match rules, Unmerge (aliases), Mark inactive / active, Delete.
+    /// The ••• menu: Edit, Match rules, Unlink (aliases), Mark inactive / active, Delete.
     private func rowMenu(_ payee: OpenAPI.Recipient) -> some View {
         VisionMenu {
             Button {

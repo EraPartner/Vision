@@ -130,7 +130,8 @@ enum ResearchForecastArea {
                     id: summary.json["id"].map { Self.projectionNumber($0) } ?? .number(Double(summary.id)),
                     symbol: summary.json["symbol"]?.stringValue,
                     assetClass: summary.assetClass,
-                    currentValue: summary.currentValue)
+                    currentValue: summary.currentValue,
+                    ticker: Self.yahooTicker(summary.json))
             }
             return PortfolioProjection.Summary(
                 totalPortfolioValue: total("totalPortfolioValue"),
@@ -170,7 +171,7 @@ enum ResearchForecastArea {
                 }
                 .prefix(PortfolioProjection.maximumForwardHoldings).map(\.element)
             for holding in ranked {
-                guard let symbol = holding.symbol, !symbol.isEmpty,
+                guard let symbol = holding.researchSymbol, !symbol.isEmpty,
                     PortfolioProjection.forwardEligible.contains(
                         UnicodeCase.lowercased(holding.assetClass ?? ""))
                 else { continue }
@@ -193,6 +194,16 @@ enum ResearchForecastArea {
             snapshots: snapshots,
             today: today,
             providers: { symbol in providerData[symbol] ?? PortfolioProjection.ProviderData() })
+    }
+
+    /// The ticker of a holding priced by Yahoo, as the price refresh asks for it: LVMH can be `MC` at
+    /// the broker and `MC.PA` at Yahoo, where `MC` is another company.
+    private static func yahooTicker(_ holding: [String: JSONValue]) -> String? {
+        let isYahoo = holding["price_provider"]?.stringValue == "yahoo"  // lint:allow string-literal-compare the recorded provider name, from the investment column
+        guard isYahoo else { return nil }
+        let ticker = PriceProviders.yahooSymbol(
+            .init(symbol: holding["symbol"]?.stringValue, providerID: holding["price_provider_id"]?.stringValue))
+        return ticker.isEmpty ? nil : ticker
     }
 
     /// The summary's `id` as the projection keys holdings by.

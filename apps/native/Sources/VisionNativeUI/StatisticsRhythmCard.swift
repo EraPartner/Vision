@@ -32,7 +32,7 @@ struct StatisticsRhythmCard: View {
             let previous = shownIndex > 0 ? months[shownIndex - 1] : nil
             AdminCard(padding: VisionPageLayout.padding) {
                 HStack(alignment: .top, spacing: 24) {
-                    headline(shown: shown, previous: previous, months: months)
+                    headline(shown: shown, previous: previous)
                         .frame(minWidth: 240, maxWidth: 304, alignment: .leading)
                     strip(months: months, scrubIndex: scrubIndex, first: months[0], latest: latest)
                         .frame(maxWidth: .infinity)
@@ -46,15 +46,16 @@ struct StatisticsRhythmCard: View {
                         strings.t(.statsPageRhythmToughest), value: signedMoney(net(extremes.worst)),
                         color: MoneyTone(net(extremes.worst)).color(theme, neutral: theme.foreground), hint: label(extremes.worst.id))
                     fact(
-                        strings.t(.statsPageRhythmInTheBlack), value: "\(extremes.positive)/\(months.count)",
+                        strings.t(.statsPageRhythmInTheBlack), value: "\(extremes.positive)/\(extremes.count)",
                         color: theme.primary, hint: strings.t(.statsPageRhythmInTheBlackHint))
                 }
             }
         }
     }
 
-    private func headline(shown: InsightMonth, previous: InsightMonth?, months: [InsightMonth]) -> some View {
+    private func headline(shown: InsightMonth, previous: InsightMonth?) -> some View {
         let value = net(shown)
+        let typical = snapshot.typicalMonth(currentPeriod: currentPeriod)
         return VStack(alignment: .leading, spacing: 0) {
             Text(strings.t(.statsPageRhythmTitle))
                 .font(.visionCallout.weight(.semibold))
@@ -81,10 +82,8 @@ struct StatisticsRhythmCard: View {
                 .padding(.top, 6)
             Divider().opacity(0.5).padding(.top, 20)
             HStack(alignment: .firstTextBaseline, spacing: 32) {
-                figure(
-                    strings.t(.statsPageRhythmTypicalIn),
-                    value: money(snapshot.totalIncome / Decimal(max(1, months.count))), color: theme.gain)
-                figure(strings.t(.statsPageRhythmTypicalOut), value: money(snapshot.averageSpending), color: theme.loss)
+                figure(strings.t(.statsPageRhythmTypicalIn), value: money(typical.income), color: theme.gain)
+                figure(strings.t(.statsPageRhythmTypicalOut), value: money(typical.spending), color: theme.loss)
             }
             .padding(.top, 16)
         }

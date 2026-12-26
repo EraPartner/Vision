@@ -108,7 +108,8 @@ import VisionNativeCore
     /// service, which does not pass the route's own check.
     @Test func anAccountIsNotMergedIntoItself() async throws {
         let database = try R2.database([])
-        let service = BackendAccountsService(database: database, caches: BackendResponseCaches())
+        let service = BackendAccountsService(
+            database: database, followUps: LedgerFollowUps(database: database), caches: BackendResponseCaches())
         await #expect(throws: DomainError.self) {
             _ = try await service.merge(targetId: AccountID(rawValue: 1), sourceIds: [AccountID(rawValue: 1)])
         }

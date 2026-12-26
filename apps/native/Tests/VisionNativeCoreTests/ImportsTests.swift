@@ -43,7 +43,11 @@ actor FakeImportService: ImportService {
     func failHistory(_ fail: Bool) { historyFails = fail }
     func failRollbacks(_ fail: Bool) { rollbackFails = fail }
     func setBatches(_ list: [OpenAPI.ImportBatch]) { batches = list }
-    func holdStream(_ gate: CallGate?) { streamGate = gate }
+    private var streamStops = true
+    func holdStream(_ gate: CallGate?, stopsWhenCancelled: Bool = true) {
+        streamGate = gate
+        streamStops = stopsWhenCancelled
+    }
 
     func scriptStream(_ progress: [ImportProgress], _ result: Result<ImportOutcome, any Error>) {
         streamProgress = progress
@@ -93,7 +97,7 @@ actor FakeImportService: ImportService {
         for progress in streamProgress { await onProgress(progress) }
         if let streamGate {
             await streamGate.wait()
-            try Task.checkCancellation()
+            if streamStops { try Task.checkCancellation() }
         }
         return try streamResult.get()
     }
@@ -601,14 +605,36 @@ enum ImportFixture {
         #expect(!model.canImport)
         #expect(model.hasUnsavedChanges)
         model.cancelImport()
-        #expect(!model.isImporting)
+        // The import still has to stop: nothing is claimed before it answers.
+        #expect(model.isImporting && model.isCancelling)
+        #expect(model.notice == nil)
+        gate.open()
+        await running.value
+        #expect(!model.isImporting && !model.isCancelling)
         #expect(model.progress == nil)
         #expect(model.notice?.key == "importPage.toast.importCancelled")
         #expect(model.notice?.kind == .info)
+        #expect(model.file != nil)
+    }
+
+    /// A cancel that comes after the booking began reports the finished import, not "canceled"
+    /// (bug sweep A03-12).
+    @Test func aCancelThatComesTooLateReportsTheImport() async {
+        let service = FakeImportService()
+        let gate = CallGate()
+        await service.holdStream(gate, stopsWhenCancelled: false)
+        await service.scriptStream([ImportProgress(phase: .parsing, percent: 5)], .success(.completed(ImportFixture.completion)))
+        let model = ImportFixture.model(service)
+        model.chooseFile(ImportFixture.file())
+        model.selectSource(.adapter("kbc"))
+        let running = Task { await model.startImport() }
+        while model.progress?.phase != .parsing { await Task.yield() }
+        model.cancelImport()
         gate.open()
         await running.value
-        #expect(model.notice?.key == "importPage.toast.importCancelled")
-        #expect(model.file != nil)
+        #expect(!model.isImporting && !model.isCancelling)
+        #expect(model.notice?.key == "importPage.toast.importSuccess")
+        #expect(model.notice?.kind == .success)
     }
 
     @Test func aCustomImportIsOneRequestWithTheSetup() async {

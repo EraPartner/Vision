@@ -427,6 +427,7 @@
       }
     },
     {
+      "swift_divergence": "A06-11 of the 2026-12 bug sweep: a holding whose currency has no stored rate has no value; Bun counts its amounts 1:1. Here the asked currency has none.",
       "operationId": "getAccountTotals",
       "method": "GET",
       "path": "/api/accounts/totals?currency=XYZ",
@@ -460,9 +461,9 @@
               ]
             },
             "portfolio": {
-              "total": 495,
+              "total": 0,
               "cash": 0,
-              "holdings": 495,
+              "holdings": 0,
               "holdings_unavailable": false,
               "unconverted_count": 1,
               "unconverted_currencies": [
@@ -684,6 +685,7 @@
       }
     },
     {
+      "swift_divergence": "A06-11 of the 2026-12 bug sweep: a holding whose currency has no stored rate has no value; Bun counts its amounts 1:1. Here the asked currency has none.",
       "operationId": "getAccountTotals",
       "method": "GET",
       "path": "/api/accounts/totals?currency=Jpy",
@@ -715,9 +717,9 @@
               ]
             },
             "portfolio": {
-              "total": 495,
+              "total": 0,
               "cash": 0,
-              "holdings": 495,
+              "holdings": 0,
               "holdings_unavailable": false,
               "unconverted_count": 1,
               "unconverted_currencies": [
@@ -2979,6 +2981,7 @@
       }
     },
     {
+      "swift_divergence": "A06-11 of the 2026-12 bug sweep: a holding whose currency has no stored rate has no value; Bun counts its amounts 1:1. Here the asked currency has none.",
       "operationId": "getAccountTotals",
       "method": "GET",
       "path": "/api/accounts/totals?currency=XYZ",
@@ -3012,9 +3015,9 @@
               ]
             },
             "portfolio": {
-              "total": 495,
+              "total": 0,
               "cash": 0,
-              "holdings": 495,
+              "holdings": 0,
               "holdings_unavailable": false,
               "unconverted_count": 1,
               "unconverted_currencies": [
@@ -3210,6 +3213,7 @@
       }
     },
     {
+      "swift_divergence": "A06-11 of the 2026-12 bug sweep: a holding whose currency has no stored rate has no value; Bun counts its amounts 1:1. Here the asked currency has none.",
       "operationId": "getAccountTotals",
       "method": "GET",
       "path": "/api/accounts/totals?currency=JPY",
@@ -3241,9 +3245,9 @@
               ]
             },
             "portfolio": {
-              "total": 495,
+              "total": 0,
               "cash": 0,
-              "holdings": 495,
+              "holdings": 0,
               "holdings_unavailable": false,
               "unconverted_count": 1,
               "unconverted_currencies": [
@@ -4023,6 +4027,7 @@
       }
     },
     {
+      "swift_divergence": "A06-11 of the 2026-12 bug sweep: a holding whose currency has no stored rate has no value; Bun counts its amounts 1:1. Here the asked currency has none.",
       "operationId": "getAccountTotals",
       "method": "GET",
       "path": "/api/accounts/totals?currency=jpy",
@@ -4054,9 +4059,9 @@
               ]
             },
             "portfolio": {
-              "total": 495,
+              "total": 0,
               "cash": 0,
-              "holdings": 495,
+              "holdings": 0,
               "holdings_unavailable": false,
               "unconverted_count": 1,
               "unconverted_currencies": [
@@ -5837,6 +5842,7 @@
       }
     },
     {
+      "swift_divergence": "A06-11 of the 2026-12 bug sweep: a holding whose currency has no stored rate has no value; Bun counts its amounts 1:1. Here the asked currency has none.",
       "operationId": "getAccountTotals",
       "method": "GET",
       "path": "/api/accounts/totals?currency=jpy",
@@ -5868,9 +5874,9 @@
               ]
             },
             "portfolio": {
-              "total": 495,
+              "total": 0,
               "cash": 0,
-              "holdings": 495,
+              "holdings": 0,
               "holdings_unavailable": false,
               "unconverted_count": 1,
               "unconverted_currencies": [
@@ -5987,6 +5993,7 @@
       }
     },
     {
+      "swift_divergence": "A06-11 of the 2026-12 bug sweep: a holding whose currency has no stored rate has no value; Bun counts its amounts 1:1. Here the asked currency has none.",
       "operationId": "getAccountTotals",
       "method": "GET",
       "path": "/api/accounts/totals?currency=XYZ",
@@ -6020,9 +6027,9 @@
               ]
             },
             "portfolio": {
-              "total": 495,
+              "total": 0,
               "cash": 0,
-              "holdings": 495,
+              "holdings": 0,
               "holdings_unavailable": false,
               "unconverted_count": 1,
               "unconverted_currencies": [
@@ -7583,6 +7590,7 @@
       }
     },
     {
+      "swift_divergence": "A06-11 of the 2026-12 bug sweep: a holding whose currency has no stored rate has no value; Bun counts its amounts 1:1. Here the asked currency has none.",
       "operationId": "getAccountTotals",
       "method": "GET",
       "path": "/api/accounts/totals?currency=XYZ",
@@ -7616,9 +7624,9 @@
               ]
             },
             "portfolio": {
-              "total": 495,
+              "total": 0,
               "cash": 0,
-              "holdings": 495,
+              "holdings": 0,
               "holdings_unavailable": false,
               "unconverted_count": 1,
               "unconverted_currencies": [
@@ -7710,6 +7718,7 @@
       }
     },
     {
+      "swift_divergence": "A06-11 of the 2026-12 bug sweep: a holding whose currency has no stored rate has no value; Bun counts its amounts 1:1. Here the asked currency has none.",
       "operationId": "getAccountTotals",
       "method": "GET",
       "path": "/api/accounts/totals?currency=JPY",
@@ -7741,9 +7750,9 @@
               ]
             },
             "portfolio": {
-              "total": 495,
+              "total": 0,
               "cash": 0,
-              "holdings": 495,
+              "holdings": 0,
               "holdings_unavailable": false,
               "unconverted_count": 1,
               "unconverted_currencies": [
@@ -7951,6 +7960,7 @@
       }
     },
     {
+      "swift_divergence": "A06-11 of the 2026-12 bug sweep: a holding whose currency has no stored rate has no value; Bun counts its amounts 1:1. Here the asked currency has none.",
       "operationId": "getAccountTotals",
       "method": "GET",
       "path": "/api/accounts/totals?currency=JPY",
@@ -7982,9 +7992,9 @@
               ]
             },
             "portfolio": {
-              "total": 495,
+              "total": 0,
               "cash": 0,
-              "holdings": 495,
+              "holdings": 0,
               "holdings_unavailable": false,
               "unconverted_count": 1,
               "unconverted_currencies": [
@@ -9206,6 +9216,7 @@
       }
     },
     {
+      "swift_divergence": "A06-11 of the 2026-12 bug sweep: a holding whose currency has no stored rate has no value; Bun counts its amounts 1:1. Here the asked currency has none.",
       "operationId": "getAccountTotals",
       "method": "GET",
       "path": "/api/accounts/totals?currency=XYZ",
@@ -9239,9 +9250,9 @@
               ]
             },
             "portfolio": {
-              "total": 495,
+              "total": 0,
               "cash": 0,
-              "holdings": 495,
+              "holdings": 0,
               "holdings_unavailable": false,
               "unconverted_count": 1,
               "unconverted_currencies": [
@@ -10126,6 +10137,7 @@
       }
     },
     {
+      "swift_divergence": "A06-11 of the 2026-12 bug sweep: a holding whose currency has no stored rate has no value; Bun counts its amounts 1:1. Here the asked currency has none.",
       "operationId": "getAccountTotals",
       "method": "GET",
       "path": "/api/accounts/totals?currency=GBP",
@@ -10159,9 +10171,9 @@
               ]
             },
             "portfolio": {
-              "total": 495,
+              "total": 0,
               "cash": 0,
-              "holdings": 495,
+              "holdings": 0,
               "holdings_unavailable": false,
               "unconverted_count": 1,
               "unconverted_currencies": [
@@ -10253,6 +10265,7 @@
       }
     },
     {
+      "swift_divergence": "A06-11 of the 2026-12 bug sweep: a holding whose currency has no stored rate has no value; Bun counts its amounts 1:1. Here the asked currency has none.",
       "operationId": "getAccountTotals",
       "method": "GET",
       "path": "/api/accounts/totals?currency=SEK",
@@ -10286,9 +10299,9 @@
               ]
             },
             "portfolio": {
-              "total": 495,
+              "total": 0,
               "cash": 0,
-              "holdings": 495,
+              "holdings": 0,
               "holdings_unavailable": false,
               "unconverted_count": 1,
               "unconverted_currencies": [
@@ -10952,6 +10965,7 @@
       }
     },
     {
+      "swift_divergence": "A06-11 of the 2026-12 bug sweep: a holding whose currency has no stored rate has no value; Bun counts its amounts 1:1. Here the asked currency has none.",
       "operationId": "getAccountTotals",
       "method": "GET",
       "path": "/api/accounts/totals?currency=JPY",
@@ -10983,9 +10997,9 @@
               ]
             },
             "portfolio": {
-              "total": 495,
+              "total": 0,
               "cash": 0,
-              "holdings": 495,
+              "holdings": 0,
               "holdings_unavailable": false,
               "unconverted_count": 1,
               "unconverted_currencies": [
@@ -13507,6 +13521,7 @@
       }
     },
     {
+      "swift_divergence": "A06-11 of the 2026-12 bug sweep: a holding whose currency has no stored rate has no value; Bun counts its amounts 1:1. Here the asked currency has none.",
       "operationId": "getAccountTotals",
       "method": "GET",
       "path": "/api/accounts/totals?currency=XYZ",
@@ -13540,9 +13555,9 @@
               ]
             },
             "portfolio": {
-              "total": 495,
+              "total": 0,
               "cash": 0,
-              "holdings": 495,
+              "holdings": 0,
               "holdings_unavailable": false,
               "unconverted_count": 1,
               "unconverted_currencies": [
@@ -13738,6 +13753,7 @@
       }
     },
     {
+      "swift_divergence": "A06-11 of the 2026-12 bug sweep: a holding whose currency has no stored rate has no value; Bun counts its amounts 1:1. Here the asked currency has none.",
       "operationId": "getAccountTotals",
       "method": "GET",
       "path": "/api/accounts/totals?currency=GBP",
@@ -13771,9 +13787,9 @@
               ]
             },
             "portfolio": {
-              "total": 495,
+              "total": 0,
               "cash": 0,
-              "holdings": 495,
+              "holdings": 0,
               "holdings_unavailable": false,
               "unconverted_count": 1,
               "unconverted_currencies": [
@@ -14346,6 +14362,7 @@
       }
     },
     {
+      "swift_divergence": "A06-11 of the 2026-12 bug sweep: a holding whose currency has no stored rate has no value; Bun counts its amounts 1:1. Here the asked currency has none.",
       "operationId": "getAccountTotals",
       "method": "GET",
       "path": "/api/accounts/totals?currency=SEK",
@@ -14379,9 +14396,9 @@
               ]
             },
             "portfolio": {
-              "total": 495,
+              "total": 0,
               "cash": 0,
-              "holdings": 495,
+              "holdings": 0,
               "holdings_unavailable": false,
               "unconverted_count": 1,
               "unconverted_currencies": [
@@ -14577,6 +14594,7 @@
       }
     },
     {
+      "swift_divergence": "A06-11 of the 2026-12 bug sweep: a holding whose currency has no stored rate has no value; Bun counts its amounts 1:1. Here the asked currency has none.",
       "operationId": "getAccountTotals",
       "method": "GET",
       "path": "/api/accounts/totals?currency=JPY",
@@ -14608,9 +14626,9 @@
               ]
             },
             "portfolio": {
-              "total": 495,
+              "total": 0,
               "cash": 0,
-              "holdings": 495,
+              "holdings": 0,
               "holdings_unavailable": false,
               "unconverted_count": 1,
               "unconverted_currencies": [

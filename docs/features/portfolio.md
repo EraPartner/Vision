@@ -2,9 +2,9 @@
 title: Feature - Portfolio & Investments
 type: feature
 status: active
-date: 2026-12-22
-last_modified: 2026-12-22
-updated: 2026-12-22
+date: 2026-12-23
+last_modified: 2026-12-23
+updated: 2026-12-23
 tags: [feature, portfolio, investments, stocks, crypto, metals, phase-1, phase-3.5, phase-3.6, phase-9, phase-8, phase-14, pdf-export, offline-resilience, stale-prices, online-status-detection, graceful-degradation, portfolio-summary, realtime-totals, decimal-precision, monetary-math, snapshot-valuation-parity, fixed-income-accrual, real-estate-appreciation, net-worth-reconciliation, historical-fx, snapshot-fx, loading-states, error-states, page-error, skeleton, portfolio-unit-math, shared-utils, splits-event, return-of-capital, banker-rounding, fx-attribution, asset-gain, fx-gain, purchase-date-rates, value-fx-neutral, adr-074, adr-091, adr-100, per-account, move-holding, close-account, brokerage-fanout, rebalancing, saved-plans, cash-aware, cross-workspace, adr-098, portfolio-ticker, marquee, live-quotes, ticker-manager, show-in-ticker, migration-0061, fx-aware-pnl, unified-detail-dialog, useFxAwarePnl]
 aliases: [portfolio-feature, investments-feature, holdings, net-worth, stocks, crypto, real-estate, savings, bonds, metals, performance, watchlist]
 description: "Track stocks, ETFs, crypto, metals, real estate, savings, and bonds; includes Phase 8 PDF report export with 6 portfolio sections. 2026-05-29 adds historical FX in snapshots and loading/error states on all asset pages. June 2026 adds snapshotBuilder split/return_of_capital events, APP_TIMEZONE day-boundary fix, shared portfolioUnitMath.ts, and FX attribution UI (ADR-074): asset gain / FX effect decomposition on overview, performance, asset pages, and investment detail."
@@ -54,7 +54,7 @@ holdings in the browser; see [[docs/api/portfolio-summary|Portfolio Summary API]
 
 
 > [!tip] Historical performance and current totals
-> [Open the journey](../flow-visualizer.html#portfolio-valuation). See [[docs/guides/visual-learning|Understand Vision Visually]] for the reading paths and conceptual diagrams.
+> See [[docs/guides/visual-learning|Understand Vision Visually]] for the conceptual diagrams.
 
 ## Shareable view state
 
@@ -295,6 +295,7 @@ that context in keyboard-focus tooltips.
 Rules:
 
 - `type` is immutable (cannot be changed after creation).
+- An imported split has no amount: the edit form shows the units after the split instead.
 - All other transaction fields are editable, including date, amount/unit/price inputs, fees/taxes, note, and recurring settings.
 - `fx_rate_to_eur` is editable as an optional field in the transaction dialogs.
 - Unit-based buy/sell edit math keeps the same 2-of-3 pricing normalization rules as create.
@@ -329,6 +330,13 @@ buy/gift/sell cost basis. A gross dividend of 100 with withholding tax 30 contri
 gain/loss. Gross dividend/income labels and expense totals remain separate. Acquisition and
 disposal expenses are counted once through cost basis/net proceeds. Converted expenses use
 their transaction-date FX rate, preserving asset/FX gain attribution.
+
+Property, bonds and savings have no units. A sale takes the invested money first; what it brings above
+that is the realized gain (see [[docs/features/net-worth#Non-Unit Asset Valuation Formulas (2026-05-18, ADR-061)|Net Worth]]
+for the rule and its limits).
+
+A return of capital lowers the cost of the held units. What it brings above that cost is a realized
+gain (Swift app, December 2026; before, that part was in no figure).
 
 Oversell safety behavior:
 
@@ -406,6 +414,32 @@ insufficient dated source holdings, or an unavailable adjustment allocation reje
 snapshots. Invalid history therefore leaves the existing stored series intact; a valid rebuild
 still replaces the series atomically. Regression cases are in
 [[apps/node-backend/tests/portfolioPerformanceSnapshotService.test.ts]].
+
+### Portfolio history in the Swift app (December 2026)
+
+The Swift app owns the daily snapshots since ADR-272
+([[apps/native/Sources/VisionBackend/Portfolio/SnapshotHistory.swift]]). Its rules where they differ
+from the text above:
+
+- **Active holdings only.** An archived holding counts neither in the value nor in the invested
+  amount, and its transfers are not replayed. Restoring it brings its history back.
+- **No holdings, no history.** When the last holding is deleted or archived, the next run clears the
+  stored snapshots.
+- **Foreign savings, bonds and property** are valued at the exchange rate of each day, like the unit
+  holdings and the live totals. `value_fx_neutral` keeps their cost-weighted purchase-date rate. This
+  lifts the limitation that [[docs/adr/074-fx-attribution-historical-rates|ADR-074]] had accepted.
+- **Splits, first weekend and closed bonds.** A split without a newer quote keeps the position's
+  value. A first trade on a day without a rate, such as a Saturday, converts at the last rate before it.
+  A bond, property or savings account that was bought or sold never falls back to its stored
+  `current_price` (nor does a gifted bond or savings account), and a return of capital lowers a bond
+  that also carries units.
+- **Reporting currency.** The history is kept in EUR and in the reporting currency of the settings.
+  Saving another reporting currency computes its history before the save returns.
+- **When it runs.** At start, after the daily gap-fill, and about five seconds after the last of a burst
+  of portfolio writes, imports or import rollbacks. A price refresh alone does not start it.
+- **Performance by broker.** Each run also replaces today's rows of `portfolio_broker_snapshots`
+  ([[docs/adr/143-forward-only-broker-performance-history|ADR-143]]). Between the retirement of the
+  Electron backend and 2026-12-23 no run wrote them, and those days cannot be rebuilt.
 
 ### Portfolio Decimal Precision (May 2026 Audit)
 
@@ -1225,7 +1259,8 @@ Before computing a plan, the page calls `POST /api/cross-workspace/commitment-aw
 with an editable reserve floor. The server starts from spendable account balances and projects
 active, unexecuted planned bills through the next 90 days. Future income is excluded so the cap
 does not depend on it arriving as planned. Each recurring occurrence
-counts once, subject to its end date and remaining execution limit. Overdue pending items count
+counts once, subject to its end date and remaining execution limit. In the Swift app a loan counts
+each installment with its own payment. Overdue pending items count
 on the current day. The page shows the lowest projected end-of-day balance and a candidate cash
 cap after the reserve floor. It uses the lower of that cap and any custom-plan cap for every
 allocation source, including presets.
@@ -1407,6 +1442,8 @@ The portfolio summary precedes the exposure breakdown. Add investment is restric
 Stocks, Crypto, Metals, Real estate and Savings share `features/portfolio/assetPageParts.tsx` and `useHoldingActions.tsx` ([[docs/components/portfolio|Portfolio components]]). The header has the primary _Add investment_ and a ••• menu with _Export PDF_ (hidden on Crypto, which passes `showEmptyStateExport={false}` to `StocksPage`) and _Import history_. Holding rows (and the Real estate and Savings cards) carry a ••• menu with Details, Add transaction, Archive (confirmed, same as the Portfolio page) and Delete (confirmed). Rebalance's cash-cap option is a `Switch`. Empty states offer one Add action.
 
 ### Investment form feedback and transfer recovery
+
+Edit investment shows the class fields and the notes of the holding too (Swift app, December 2026): interest rate and maturity date for savings and bonds; location, municipality, cadastral income and municipality tax rate for property. An emptied field is cleared. The interest rate applies to the whole period since the last interest payment.
 
 Add and Edit investment show linked inline errors for malformed numeric text and focus the first invalid field before any save request. Optional zero values keep their existing meaning. The initial purchase form asks for total cost and, for unit-based assets, units; price per unit is calculated and is not an editable third input. Hidden asset-specific numeric fields and manual prices under another provider are not submitted by Add investment.
 

@@ -362,8 +362,10 @@ enum EditingFixture {
         #expect(try #require(form.submit()).create.amount == Decimal(string: "2500.5"))
         form.direction = .expense
         #expect(try #require(form.submit()).create.amount == Decimal(string: "-2500.5"))
+        // A payment of nothing can never be matched.
         form.amount = "0"
-        #expect(try #require(form.submit()).create.amount == 0)
+        #expect(form.submit() == nil)
+        #expect(form.visibleErrorKey(.amount) == "addTxn.zeroAmount")
         form.amount = "100"
         form.direction = .income
         form.isLoan = true
@@ -382,8 +384,12 @@ enum EditingFixture {
         form.isRecurring = true
         form.frequency = .monthly
         form.dueDate = PlannedDay(year: 2028, month: 1, day: 31)
-        form.endDate = PlannedDay(year: 2028, month: 3, day: 29)
-        #expect(form.upcomingDates?.map(\.ymd) == ["2028-01-31", "2028-02-29", "2028-03-29"])
+        // A short month shortens only itself, as the app pays them (ADR-284).
+        #expect(form.upcomingDates?.map(\.ymd) == ["2028-01-31", "2028-02-29", "2028-03-31", "2028-04-30"])
+        form.endDate = PlannedDay(year: 2028, month: 3, day: 30)
+        #expect(form.upcomingDates?.map(\.ymd) == ["2028-01-31", "2028-02-29"])
+        form.endDate = PlannedDay(year: 2028, month: 3, day: 31)
+        #expect(form.upcomingDates?.map(\.ymd) == ["2028-01-31", "2028-02-29", "2028-03-31"])
         form.maxOccurrences = "2"
         #expect(form.upcomingDates?.map(\.ymd) == ["2028-01-31", "2028-02-29"])
         form.frequency = .custom
@@ -397,6 +403,19 @@ enum EditingFixture {
         #expect(form.upcomingDates == [])
         form.isLoan = true
         #expect(form.upcomingDates == nil)
+    }
+
+    /// A finished plan already paid the date it stands on: more occurrences continue after it.
+    @Test func theNextDatesOfAFinishedPlanStartAfterItsLastPayment() {
+        let form = EditingFixture.form(
+            PlannedFixture.payment(
+                PlannedFixture.row(
+                    id: 1, date: "2028-01-31", recurring: true, pattern: "monthly", isExecuted: true,
+                    executionCount: 2)))
+        form.maxOccurrences = "2"
+        #expect(form.upcomingDates == [])
+        form.maxOccurrences = "4"
+        #expect(form.upcomingDates?.map(\.ymd) == ["2028-02-29", "2028-03-31"])
     }
 
     @Test func aLoanPreviewsItsScheduleOnceItsTermsAreValid() throws {
@@ -477,6 +496,11 @@ enum EditingFixture {
         #expect(form.submit() == nil)
         #expect(form.focusField == .customDays)
         #expect(form.visibleErrorKey(.customDays) == "plannedForm.customDaysInvalid")
+        form.customDays = "3651"
+        #expect(form.errorKey(.customDays) == "plannedForm.customDaysTooLong")
+        form.amount = "0,00"
+        #expect(form.errorKey(.amount) == "addTxn.zeroAmount")
+        form.amount = "40"
         form.customDays = "10"
         form.endDate = PlannedDay(year: 2027, month: 6, day: 30)
         form.maxOccurrences = "12"

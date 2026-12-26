@@ -2,8 +2,8 @@
 title: Feature - Internal Transfers
 type: feature
 status: active
-date: 2026-10-19
-updated: 2026-10-19
+date: 2026-12-23
+updated: 2026-12-23
 tags: [feature, transfers, internal-transfer, cash-flow, reconciliation, detection, statistics, aggregations, adr-083, migration-0044, migration-0045, mark-transfer-validation, release-orphans-manual]
 description: "Automatic detection of transfers between a user's own accounts via a windowed cross-batch reconciliation pass, persisted as a transfer_peer_id pairing, and excluded from cash-flow aggregates by default with a global includeTransfers toggle. 2026-06-25: markTransfer() now validates both rows exist, are active, are on different accounts, and have opposite signs; releaseOrphans() now covers MANUAL transfers."
 aliases: [internal transfers, transfer detection, transfer exclusion]
@@ -12,7 +12,7 @@ aliases: [internal transfers, transfer detection, transfer exclusion]
 # Feature: Internal Transfers
 
 > [!tip] Internal transfer reconciliation
-> [Open the journey](../flow-visualizer.html#internal-transfer-reconciliation). See [[docs/guides/visual-learning|Understand Vision Visually]] for the reading paths and conceptual diagrams.
+> See [[docs/guides/visual-learning|Understand Vision Visually]] for the conceptual diagrams.
 
 > [!abstract] Overview
 > Money moved between a user's own accounts (e.g. checking → savings) is recorded as two
@@ -63,16 +63,15 @@ A candidate pair is: opposite sign, **equal amount, same currency**, on **two di
 Reconcile is **idempotent and self-correcting**: it releases pairs invalidated by an edit and
 orphans left by a deletion before re-matching.
 
-**Triggers:** after every import commit (before the MV refresh), after manual transaction
-mutations (the transactions route uses `scheduleReconcile`), and a one-time **backfill on upgrade**
-(`backfillTransfersOnce`, gated by the `transfers_backfilled` setting).
+**Triggers:** after every import commit and rollback, after manual transaction
+mutations (`LedgerFollowUps.scheduleReconcile`), after an account merge, and at every start, so a
+pass that a quit cut off is made up for.
 
 ## Exclusion
 
 Marked transfers are excluded from income/spending **everywhere by default**:
 
-- Materialized views `mv_monthly_summary` and `mv_category_totals`
-  (`AND t.is_transfer = false`). Account balances are computed live and still reflect the real money movement of a transfer.
+- The monthly and category totals. Account balances still reflect the real money movement of a transfer.
 - The `agg_recipient_totals` trigger (migration `0045_exclude_transfers_from_aggregations`) — a row counts only when `is_active AND NOT is_transfer`.
 - The base monthly / statistics / recipient queries.
 - The cash-flow forecast is **net-based**, so same-day transfer legs already net to zero — no change needed.
@@ -136,7 +135,8 @@ transaction mutations).
 
 ## Out of scope
 
-- **Cross-currency** transfers (amounts differ) — manual marking only (now validated to require opposite signs but not equal amounts or same currency).
+- **Cross-currency** transfers (amounts differ) — manual marking only (now validated to require opposite signs but not equal amounts or same currency). In the Swift app this includes both sides of a Wise conversion.
+- **Transfers with a fee** — the leg that left holds the fee (Revolut, and Wise in the Swift app), so the amounts differ: manual marking only.
 - **Never-imported counterpart** (only one bank tracked) — stays counted; manual marking requires a peer to avoid being released as an orphan.
 
 ## Related

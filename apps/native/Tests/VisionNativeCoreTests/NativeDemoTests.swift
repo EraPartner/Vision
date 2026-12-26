@@ -178,6 +178,22 @@ private let stagingDirectory = "\(testUserData)/\(NativeDemo.seedStagingName)"
         #expect(prepared.previousDemoSeed == marker)
     }
 
+    /// The standard variant holds the user's own data: no seed record, or one of an older
+    /// migration head, replaces it. Without a database it starts with a seed.
+    @Test func theStandardVariantKeepsItsDatabase() async throws {
+        let harness = try Harness()
+        let runtime = FakeDemoRuntime(layout: harness.layout, fileSystem: harness.fileSystem)
+        #expect(try await !NativeDemo.holdsUserData(runtime: runtime, fileSystem: harness.fileSystem))
+        harness.installDatabase()
+        #expect(try await NativeDemo.holdsUserData(runtime: runtime, fileSystem: harness.fileSystem))
+        #expect(runtime.events.contains("recoverInterruptedRestore"))
+
+        let demo = try RuntimeLayout(variant: .demo, homeDirectory: testHome)
+        harness.fileSystem.addFile(demo.database, sqliteDatabase(userVersion: 1))
+        let demoRuntime = FakeDemoRuntime(layout: demo, fileSystem: harness.fileSystem)
+        #expect(try await !NativeDemo.holdsUserData(runtime: demoRuntime, fileSystem: harness.fileSystem))
+    }
+
     @Test func todaysSeedIsGeneratedCreatedActivatedThenFinalizedAfterStart() async throws {
         let harness = try Harness()
         let runtime = FakeDemoRuntime(layout: harness.layout, fileSystem: harness.fileSystem)

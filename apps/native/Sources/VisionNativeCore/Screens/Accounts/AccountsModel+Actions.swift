@@ -191,6 +191,18 @@ extension AccountsModel {
     public func openOpeningBalance(_ account: OpenAPI.Account) {
         opening = OpeningBalanceDraft(
             account: account, today: today, numberFormat: settings.numberFormat, calendar: calendar)
+        Task { [weak self] in await self?.prefillOpeningAnchor(account) }  // lint:allow fire-and-forget-task one database read; a dialog closed or changed meanwhile ignores the answer
+    }
+
+    /// Shows the stored opening balance, so that saving the dialog untouched does not move it to
+    /// today. What the user typed in the meantime stays.
+    func prefillOpeningAnchor(_ account: OpenAPI.Account) async {
+        guard let draft = opening, draft.accountId == account.id,
+            let anchor = try? await service.openingAnchor(id: draft.accountId, currency: draft.currency),
+            opening == draft
+        else { return }
+        opening = OpeningBalanceDraft(
+            account: account, today: today, numberFormat: settings.numberFormat, calendar: calendar, anchor: anchor)
     }
 
     public func closeOpeningBalance() {
@@ -223,10 +235,10 @@ extension AccountsModel {
         merge = nil
     }
 
-    /// Every other account, archived ones included (suffixed in the view).
+    /// Every other open account: money merged into a closed one would leave every total (A02-8).
     public var mergeCandidates: [OpenAPI.Account] {
         guard let merge else { return [] }
-        return (accounts ?? []).filter { $0.id != merge.source.id }
+        return (accounts ?? []).filter { $0.id != merge.source.id && $0.isActive }
     }
 
     /// The survivor select: the preview of the new pair loads.
@@ -490,7 +502,7 @@ extension AccountsModel {
 
     // MARK: Reopen and delete
 
-    /// Reopen: `PATCH { is_active: true }` (it does not restore `in_net_worth`).
+    /// Reopen: `PATCH { is_active: true }`. The account counts in net worth as it did before.
     public func reopen(_ account: OpenAPI.Account) async {
         guard !isReopening else { return }
         isReopening = true

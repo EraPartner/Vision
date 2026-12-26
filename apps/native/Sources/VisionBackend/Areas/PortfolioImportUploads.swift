@@ -552,7 +552,7 @@ enum PortfolioImportUploadsArea {
             throw PortfolioImportReconciliationArea.RequiredValueError(
                 message: "IBKR funding history cannot be filtered by investment symbol")
         }
-        let parsed = try PortfolioAdapters.parse(file.bytes, built.parser)
+        let parsed = try ImportUploadsArea.readingStatement { try PortfolioAdapters.parse(file.bytes, built.parser) }
         let rows = try applyAssetScope(parsed, built.includedSymbols)
         if built.includedSymbols != nil {
             try mergeBatchConfig(
@@ -742,7 +742,7 @@ enum PortfolioImportUploadsArea {
         let batch = try session.row(
             """
             SELECT b.default_asset_class, b.default_type, b.is_brokerage,
-                   a.import_identity AS account_import_identity
+                   a.id AS account_id, a.import_identity AS account_import_identity
               FROM portfolio_import_batches b
               LEFT JOIN accounts a ON a.id = b.account_id
              WHERE b.id = ?
@@ -794,28 +794,51 @@ enum PortfolioImportUploadsArea {
         let pending = all.filter { $0.status == "pending" }  // lint:allow string-literal-compare the staged row statuses the phase reads
         let total = pending.count
 
-        var identityById: [Int64: ImportIdentity.Value] = [:]
-        var occurrenceByBase: [String: Int] = [:]
-        for row in all {
-            let resolution = resolveAndCheck(
+        let resolutions = all.map { row in
+            resolveAndCheck(
                 row,
                 typeMapping: typeMapping, defaultType: defaultType, unitBased: unitBased,
                 isBrokerage: isBrokerage, today: today)
-            let base = portfolioIdentityBase(row, resolution: resolution, accountIdentity: accountIdentity)
-            let occurrence: Int
-            if !base.sourceId.isEmpty {
-                occurrence = 1
-            } else {
-                let next = (occurrenceByBase[base.base] ?? 0) + 1
-                occurrenceByBase[base.base] = next
-                occurrence = next
+        }
+        func identities(under accountIdentity: String) -> [Int64: ImportIdentity.Value] {
+            var identityById: [Int64: ImportIdentity.Value] = [:]
+            var occurrenceByBase: [String: Int] = [:]
+            for (row, resolution) in zip(all, resolutions) {
+                let base = portfolioIdentityBase(row, resolution: resolution, accountIdentity: accountIdentity)
+                let occurrence: Int
+                if !base.sourceId.isEmpty {
+                    occurrence = 1
+                } else {
+                    let next = (occurrenceByBase[base.base] ?? 0) + 1
+                    occurrenceByBase[base.base] = next
+                    occurrence = next
+                }
+                identityById[row.id] = ImportIdentity.Value(
+                    sourceRecordHash: row.rawData.map { ImportIdentity.sha256Hex($0) },
+                    fingerprint: ImportIdentity.sha256Hex(
+                        ImportIdentity.canonicalTuple([
+                            .string(base.base), .string("occurrence"), .number(Double(occurrence)),
+                        ])),
+                    version: ImportIdentity.version,
+                    occurrence: occurrence)
             }
-            identityById[row.id] = ImportIdentity.Value(
-                sourceRecordHash: row.rawData.map { ImportIdentity.sha256Hex($0) },
-                fingerprint: ImportIdentity.sha256Hex(
-                    ImportIdentity.canonicalTuple([.string(base.base), .string("occurrence"), .number(Double(occurrence))])),
-                version: ImportIdentity.version,
-                occurrence: occurrence)
+            return identityById
+        }
+        var identityById = identities(under: accountIdentity)
+        // Rows imported into an account that was merged into this one carry the merged
+        // account's identity: such a row keeps the fingerprint the ledger knows it by, so an
+        // overlapping file does not book it again (ADR-288). Swift only.
+        if let account = try batch?.optionalInt64("account_id") {
+            for merged in try AccountImportLabels.mergedIdentities(
+                session, of: AccountID(rawValue: Int(account)))
+            {
+                let earlier = identities(under: merged)
+                let known = try ledgerFingerprints(
+                    session, identityById.values.map { $0.fingerprint } + earlier.values.map { $0.fingerprint })
+                for (id, identity) in earlier where known.contains(identity.fingerprint) {
+                    if let own = identityById[id], !known.contains(own.fingerprint) { identityById[id] = identity }
+                }
+            }
         }
 
         var errors = 0
@@ -1002,6 +1025,21 @@ enum PortfolioImportUploadsArea {
             return "portfolio"
         }
         return "review"
+    }
+
+    /// The fingerprints of `fingerprints` that a cash row or a trade in the ledger holds.
+    static func ledgerFingerprints(_ session: BackendSession, _ fingerprints: [String]) throws -> Set<String> {
+        let rows = try session.rows(
+            """
+            WITH wanted AS (SELECT DISTINCT value AS fingerprint FROM json_each(?1))
+            SELECT fingerprint FROM wanted
+             WHERE EXISTS (SELECT 1 FROM transactions t
+                            WHERE t.dedup_fingerprint_version = ?2 AND t.dedup_fingerprint = fingerprint)
+                OR EXISTS (SELECT 1 FROM portfolio_transactions p
+                            WHERE p.dedup_fingerprint_version = ?2 AND p.dedup_fingerprint = fingerprint)
+            """,
+            [.text(WireValue.array(fingerprints.map { .string($0) }).jsonText), .integer(Int64(ImportIdentity.version))])
+        return Set(try rows.map { try $0.text("fingerprint") })
     }
 
     /// `portfolioIdentityBase`: the canonical identity tuple of one staged row.

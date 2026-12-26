@@ -37,15 +37,14 @@ public struct ResearchWatchlistAddSheet: View {
                                 Button(strings.t(.addWatchlistChange)) { model.changeAsset() }
                                     .buttonStyle(.vision(.ghost, size: .sm))
                             }
-                            if let price = model.quote?.price, price > 0 {
+                            if let quote = model.quote, let price = quote.price, price > 0 {
+                                // The quote's own currency; the target below can be in another one.
                                 Text(
                                     strings.t(
                                         "addWatchlist.currentPrice",
                                         [
-                                            "price": price.formatted(
-                                                Decimal.FormatStyle(locale: Locale(identifier: "en_US_POSIX"))
-                                                    .grouping(.never).precision(.fractionLength(2)).rounded(
-                                                        rule: .toNearestOrAwayFromZero))
+                                            "price": ResearchMarketDisplay.money(
+                                                price, currency: quote.currency, shell: shell, digits: 2)
                                         ])
                                 )
                                 .font(.visionFootnote).foregroundStyle(theme.secondaryLabel)
@@ -145,7 +144,7 @@ public struct ResearchWatchlistAddSheet: View {
         return standard.contains(model.draft.currency) ? standard : standard + [model.draft.currency]
     }
     private var placeholder: String {
-        guard let price = model.quote?.price, price > 0 else { return strings.t(.addWatchlistTargetPlaceholder) }
+        guard let price = model.currentPrice else { return strings.t(.addWatchlistTargetPlaceholder) }
         let rounded = NSDecimalNumber(decimal: price).rounding(
             accordingToBehavior:
                 NSDecimalNumberHandler(

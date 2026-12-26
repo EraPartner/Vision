@@ -231,19 +231,25 @@ import VisionNativeCore
             let database = BackendDatabase(path: file.path)
             try await database.run { session in
                 _ = try session.write(Self.settings(#"{"offlineMode":true,"priceRefresh":"manual"}"#))
+                for sql in [
+                    AstraReport4BackendTests.recipients,
+                    BugSweepAccountsTests.account(1), BugSweepAccountsTests.account(2),
+                    BugSweepAccountsTests.transaction(1, "2026-06-01", "-500"),
+                    BugSweepAccountsTests.transaction(2, "2026-06-01", "500", account: 2),
+                ] { _ = try session.write(sql) }
             }
         }
         let services = InProcessBackend.AppDependencies(database: files.database, fetcher: CountingFetcher())
         let work = BackgroundWork(services: services)
         await work.start()
-        func transfersRewritten() async throws -> Bool {
+        func transfersMatched() async throws -> Bool {
             try await files.database.run { session in
-                try session.row("SELECT 1 AS done FROM user_settings WHERE key = 'transfers_backfilled'") != nil
+                try session.row("SELECT 1 AS done FROM transactions WHERE is_transfer = 1") != nil
             }
         }
         func settles() async throws -> Bool {
             for _ in 0..<200 {
-                if try await transfersRewritten() { return true }
+                if try await transfersMatched() { return true }
                 try await Task.sleep(for: .milliseconds(25))
             }
             return false

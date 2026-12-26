@@ -69,7 +69,11 @@ enum ImportReviewArea {
                 isr.row_index,
                 isr.recipient_raw,
                 isr.amount,
-                isr.currency,
+                COALESCE(
+                    NULLIF(btrim(isr.currency), ''),
+                    (SELECT NULLIF(a.currency, 'EUR') FROM accounts a
+                      WHERE lower(btrim(a.name)) = lower(btrim(isr.bank_account))),
+                    isr.currency) AS currency,
                 to_char(isr.tx_date, 'YYYY-MM-DD') AS tx_date,
                 isr.memo,
                 isr.bank_account,
@@ -79,7 +83,7 @@ enum ImportReviewArea {
                 isr.resolved_recipient_id,
                 isr.user_override_recipient_id,
                 isr.override_category_id,
-                COALESCE(isr.user_override_recipient_id, isr.resolved_recipient_id) AS effective_recipient_id,
+                r.id AS effective_recipient_id,
                 r.name AS recipient_name,
                 r.default_category_id AS recipient_default_category_id,
                 rdc.general AS recipient_default_category_general,
@@ -100,8 +104,7 @@ enum ImportReviewArea {
                      AND t.dedup_fingerprint_version = isr.dedup_fingerprint_version
                 ) AS "already_imported::bool"
                FROM import_staging_rows isr
-               LEFT JOIN recipients r
-                 ON r.id = COALESCE(isr.user_override_recipient_id, isr.resolved_recipient_id)
+              \(ImportCommitArea.effectiveRecipientJoins)
                LEFT JOIN categories rdc ON rdc.id = r.default_category_id
                LEFT JOIN categories oc ON oc.id = isr.override_category_id
                LEFT JOIN recipient_match_patterns rmp ON rmp.id = isr.matched_pattern_id
@@ -211,13 +214,18 @@ enum ImportReviewArea {
             fields["row_count"] = .int(group.rows.count)
             return .object(fields)
         }
-        return HandlerResult(
-            data: .object([
-                "batch_id": .int(batch),
-                "groups": .array(groupJSON),
-                "totals": .object(totalsJSON),
-                "already_imported": .int(alreadyImported),
-            ]))
+        var data: [String: JSONValue] = [
+            "batch_id": .int(batch),
+            "groups": .array(groupJSON),
+            "totals": .object(totalsJSON),
+            "already_imported": .int(alreadyImported),
+        ]
+        // Labels of merged or renamed accounts, which commit books on the account they became
+        // (ADR-288): the review must not announce a new account for them. Swift only.
+        let known = try Set(rows.compactMap { try $0.optionalText("bank_account") }).sorted()
+            .filter { try AccountImportLabels.accountName(session, forLabel: $0) != nil }
+        if !known.isEmpty { data["known_account_labels"] = .array(known.map(JSONValue.string)) }
+        return HandlerResult(data: .object(data))
     }
 
     // MARK: - Overrides

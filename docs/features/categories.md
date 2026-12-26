@@ -2,7 +2,7 @@
 title: Categories
 type: feature
 status: active
-date: 2026-10-19
+date: 2026-12-23
 tags: [feature, categories, transactions, organization, hierarchy]
 description: Parent-linked transaction categories with stable IDs, ordered paths, and legacy GENERAL:DETAIL compatibility
 aliases:
@@ -81,7 +81,8 @@ intact so existing imports and references still resolve. Renaming or moving a st
 root preserves its old general prefix and former root names as redirects. A merge records the removed pair as a
 durable redirect, including through later merges. Merging a structural legacy root records its
 general prefix so future imported details attach beneath the selected target. A new depth-one
-node is assignable.
+node is assignable. In the Swift app a `GENERAL:DETAIL` text of a file also finds a category that
+was made, renamed or moved in the tree, by its current path.
 
 ### Example Categories
 
@@ -123,6 +124,11 @@ Rename and move keep the same ID. Deleting a node requires moving or deleting it
 direct assignments then follow the existing foreign-key uncategorization behavior. Merge moves
 children and direct references atomically to an active target, or fails without partial changes
 when sibling names or unique memberships conflict. A cycle is rejected by the database.
+In the Swift app only a duplicate subcategory name conflicts, and the message names it: a saved
+chart that holds both categories and an overspend notice dismissed for both keep one entry.
+In the Swift app the settings that hold category IDs follow a merge and drop a deleted category:
+the excluded categories, the income categories of the tax profiles and their yearly snapshots, and
+the categories of a portfolio import's cash rows.
 The legacy PATCH and DELETE endpoints cannot mutate tree-only or structural-root nodes; use the
 tree API for those nodes. A merge target with legacy redirects cannot be deleted until those
 redirects are resolved.

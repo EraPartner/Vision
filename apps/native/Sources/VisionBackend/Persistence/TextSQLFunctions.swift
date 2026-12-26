@@ -3,7 +3,8 @@ import VisionNativeCore
 
 extension SQLiteConnection {
     /// The text, jsonb, UUID, GREATEST/LEAST, trim and math functions of functions.ts.
-    public func registerTextFunctions() throws {
+    /// `stopReason` ends a regular expression that runs long (`SQLText.regexpMatch`).
+    public func registerTextFunctions(stopReason: (() -> (any Error)?)? = nil) throws {
         typealias A = SQLArguments
         /// `typeof value === "string" ? value : String(value)`.
         func textOf(_ value: SQLValue) -> String {
@@ -61,11 +62,13 @@ extension SQLiteConnection {
         // `X REGEXP Y` calls regexp(Y, X).
         try defineFunction("regexp", argumentCount: 2) { args in
             if args[0].isNull || args[1].isNull { return .null }
-            return A.bool(try SQLText.regexpMatch(textOf(args[0]), textOf(args[1])))
+            return A.bool(try SQLText.regexpMatch(textOf(args[0]), textOf(args[1]), stopReason: stopReason))
         }
         try defineFunction("regexp_i", argumentCount: 2) { args in
             if args[0].isNull || args[1].isNull { return .null }
-            return A.bool(try SQLText.regexpMatch(textOf(args[1]), textOf(args[0]), insensitive: true))
+            return A.bool(
+                try SQLText.regexpMatch(
+                    textOf(args[1]), textOf(args[0]), insensitive: true, stopReason: stopReason))
         }
         try defineFunction("similarity", argumentCount: 2) { args in
             if args[0].isNull || args[1].isNull { return .null }

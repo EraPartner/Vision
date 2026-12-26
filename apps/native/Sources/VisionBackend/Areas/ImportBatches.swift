@@ -8,6 +8,8 @@ import VisionNativeCore
 enum ImportBatchesArea {
     /// The pipeline statuses `deleteImportBatch` refuses to roll back.
     static let inProgressStatuses = ["staging", "validating", "matching", "committing"]
+    /// The statuses of a batch whose staged rows can still reach the ledger, as an SQL list.
+    static let unfinishedStatuses = "'awaiting_review', 'staging', 'validating', 'matching', 'committing'"
     /// The status whose second delete answers "Batch is already aborted".
     static let abortStatuses = ["aborted"]
     /// `MAX_SAFE_ID` of `lib/validation.ts`: `import_batches.id` is BIGSERIAL.
@@ -95,14 +97,26 @@ enum ImportBatchesArea {
         return HandlerResult(data: .object(listBody(rows, total: total, page: page)))
     }
 
-    /// `DELETE /batches/:id` (`rollbackBatch`): delete the batch's transactions, drop
-    /// the orphaned auto-created recipients, abort the batch.
-    static func delete(_ session: BackendSession, id: Int) throws -> HandlerResult {
+    /// `DELETE /batches/:id`: the rollback and what follows it.
+    static func rollback(_ session: BackendSession, id: Int, root: String?) throws -> HandlerResult {
+        let result = try delete(session, id: id, root: root)
+        LedgerFollowUps.afterImportRollback(
+            session,
+            changed: TransactionBulkArea.count(result, "deleted") > 0
+                || TransactionBulkArea.count(result, "recipientsRemoved") > 0)
+        return result
+    }
+
+    /// `rollbackBatch`: delete the batch's transactions, drop
+    /// the orphaned auto-created recipients, abort the batch. `root` is the attachments folder:
+    /// the files attached to the deleted transactions go too, as in the other deletes.
+    static func delete(_ session: BackendSession, id: Int, root: String?) throws -> HandlerResult {
         guard let advisory = try status(session, id: id) else {
             throw BackendHTTPError.notFound("Import batch \(id) not found")
         }
         try assertRollbackable(advisory)
-        return try session.transaction {
+        var attached: [String] = []
+        let result = try session.transaction { () throws -> HandlerResult in
             // The route's earlier read is advisory; the write transaction re-reads.
             guard let batchStatus = try status(session, id: id) else {
                 throw BackendHTTPError.notFound("Import batch \(id) not found")
@@ -113,6 +127,10 @@ enum ImportBatchesArea {
             ).map { try $0.integerId("id") }
             try TransactionBulkArea.lockAccounts(session, targets)
             try protectPlannedExecutions(session, targets)
+            attached = try session.rows(
+                "SELECT stored_path FROM attachments WHERE transaction_id IN (SELECT value FROM json_each(?))",
+                [.text(WireValue.array(targets.map { .int($0) }).jsonText)]
+            ).compactMap { try $0.optionalText("stored_path") }
             let deleted = try session.rows(
                 """
                 DELETE FROM transactions
@@ -122,6 +140,11 @@ enum ImportBatchesArea {
 
             // Auto-created recipients the batch no longer needs: referenced by its staging
             // rows, born during the import window, referenced by nothing else.
+            // Swift only: a payee that a split, a match rule, a saved chart, a dismissed insight
+            // or another import under review still uses stays, and so does one the user gave a
+            // default category or a note, or merged. Deleting it took those along by cascade.
+            // A payee two parked imports shared was born in the first one's window, so the
+            // windows of the discarded batches that staged it count too.
             let orphans = try session.rows(
                 """
                 SELECT r.id FROM recipients r
@@ -133,12 +156,32 @@ enum ImportBatchesArea {
                         WHERE batch_id = ? AND user_override_recipient_id IS NOT NULL
                    )
                    AND r.created_at >= COALESCE(
-                       (SELECT started_at FROM import_batches WHERE id = ?), '1970-01-01T00:00:00.000000Z')
+                       (SELECT MIN(b.started_at) FROM import_batches b
+                         WHERE b.id = ? OR (b.status = 'aborted' AND b.id IN (
+                               SELECT s.batch_id FROM import_staging_rows s WHERE s.resolved_recipient_id = r.id
+                               UNION ALL
+                               SELECT s.batch_id FROM import_staging_rows s WHERE s.user_override_recipient_id = r.id))),
+                       '1970-01-01T00:00:00.000000Z')
+                   AND r.default_category_id IS NULL AND COALESCE(r.notes, '') = '' AND r.primary_recipient_id IS NULL
                    AND NOT EXISTS (SELECT 1 FROM transactions t WHERE t.recipient_id = r.id)
                    AND NOT EXISTS (SELECT 1 FROM planned_transactions pt WHERE pt.recipient_id = r.id)
                    AND NOT EXISTS (SELECT 1 FROM recipients r2 WHERE r2.primary_recipient_id = r.id)
+                   AND NOT EXISTS (SELECT 1 FROM transaction_splits ts WHERE ts.recipient_id = r.id)
+                   AND NOT EXISTS (SELECT 1 FROM recipient_match_patterns mp WHERE mp.recipient_id = r.id)
+                   AND NOT EXISTS (SELECT 1 FROM saved_chart_recipients sc WHERE sc.recipient_id = r.id)
+                   AND NOT EXISTS (SELECT 1 FROM insight_dismissals d WHERE d.recipient_id = r.id)
+                   AND r.id NOT IN (
+                       SELECT u.id FROM (
+                           SELECT s.batch_id, s.status, s.resolved_recipient_id AS id FROM import_staging_rows s
+                            WHERE s.resolved_recipient_id IS NOT NULL
+                           UNION ALL
+                           SELECT s.batch_id, s.status, s.user_override_recipient_id FROM import_staging_rows s
+                            WHERE s.user_override_recipient_id IS NOT NULL) u
+                         JOIN import_batches b ON b.id = u.batch_id
+                        WHERE u.batch_id <> ? AND u.status = 'matched'
+                          AND b.status IN (\(unfinishedStatuses)))
                 """,
-                [.integer(Int64(id)), .integer(Int64(id)), .integer(Int64(id))]
+                [.integer(Int64(id)), .integer(Int64(id)), .integer(Int64(id)), .integer(Int64(id))]
             ).map { Int(try $0.int64("id")) }
             var recipientsRemoved = 0
             if !orphans.isEmpty {
@@ -163,6 +206,8 @@ enum ImportBatchesArea {
                     "recipientsRemoved": .int(recipientsRemoved),
                 ]))
         }
+        AttachmentsArea.removeStoredFiles(attached, root: root)
+        return result
     }
 
     /// The route's status guards, in their order.
@@ -205,8 +250,9 @@ enum ImportBatchesArea {
         }
         backend.serve(OpenAPIOperations.DeleteImportBatch.self) { request in
             let id = try ImportBatchesArea.batchId(request)
+            let root = await database.attachmentsDirectory
             return try await database.run { session in
-                try ImportBatchesArea.delete(session, id: id)
+                try ImportBatchesArea.rollback(session, id: id, root: root)
             }
         }
     }

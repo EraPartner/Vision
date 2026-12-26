@@ -993,7 +993,7 @@
       "response": {
         "ok": true,
         "data": {
-          "ok": true,
+          "ok": false,
           "quotes": [
             {
               "provider": "yahoo",
@@ -1002,7 +1002,8 @@
           ],
           "discrepancies": []
         }
-      }
+      },
+      "swift_divergence": "A09-6 of the 2026-12 bug sweep: an audit is only ok when two providers gave a price to compare; Bun also says ok without a price."
     },
     {
       "operationId": "researchAuditMappings",
@@ -1016,11 +1017,12 @@
       "response": {
         "ok": true,
         "data": {
-          "ok": true,
+          "ok": false,
           "quotes": [],
           "discrepancies": []
         }
-      }
+      },
+      "swift_divergence": "A09-6 of the 2026-12 bug sweep: an audit is only ok when two providers gave a price to compare; Bun also says ok without a price."
     },
     {
       "operationId": "researchAuditMappings",

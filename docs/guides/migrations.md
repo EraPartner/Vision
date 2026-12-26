@@ -2,42 +2,25 @@
 title: Database Migration Guide
 type: guide
 status: active
-date: 2026-11-04
-updated: 2026-11-04
+date: 2026-12-23
+updated: 2026-12-23
 tags: [guide, database, migrations, sqlite, destructive-ddl, ci]
-description: How to create, run, check and roll back Vision's SQLite migrations, including the table-rebuild procedure for changes ALTER TABLE cannot make
+description: How to create, check and roll back Vision's SQLite migrations, including the table-rebuild procedure for changes ALTER TABLE cannot make
 aliases: [migration-guide, database-schema, schema-changes]
-related_code:
-  [
-    "db/migrations/",
-    "apps/node-backend/src/database/migrate.ts",
-    "apps/node-backend/scripts/db-migrate.ts",
-    "apps/node-backend/scripts/db-codegen.ts",
-    "apps/node-backend/db-codegen.config.json",
-    "apps/node-backend/tests/database/migrations.test.ts",
-    "apps/node-backend/tests/database/sqlDialect.test.ts",
-  ]
+related_code: ["db/migrations/", "apps/native/Sources/VisionBackend/Persistence/MigrationRunner.swift", "apps/native/Tests/VisionBackendTests/MigrationFilesTests.swift", "apps/native/Tests/VisionBackendTests/MigrationRunnerTests.swift"]
 ---
 
 # Database Migration Guide
 
-Vision's schema lives in numbered SQL files in `db/migrations/`. The backend applies pending files
-before it listens, with the runner in `apps/node-backend/src/database/migrate.ts`
-([[docs/adr/263-sqlite-replaces-postgresql|ADR-263]]). The SQL is SQLite in the dialect described in
+Vision's schema lives in numbered SQL files in `db/migrations/`. The app applies pending files at
+launch, before a screen reads the database
+([[docs/adr/263-sqlite-replaces-postgresql|ADR-263]], [[docs/adr/272-swift-app-drops-bun|ADR-272]]).
+The SQL is SQLite in the dialect described in
 [[docs/reference/sqlite-sql-dialect|SQLite SQL dialect]].
 
-## Quick Reference
-
-| Action                               | Command                                 |
-| ------------------------------------ | --------------------------------------- |
-| Apply pending migrations             | `bun run db:migrate`                    |
-| Revert the latest migration          | `bun run db:migrate:down`               |
-| Show applied and pending migrations  | `bun run db:status`                     |
-| Create a migration file              | `bun run db:new -- describe_the_change` |
-| Regenerate the Kysely database types | `bun run db:codegen`                    |
-
-The commands use `VISION_DATABASE_PATH` (falling back to `config/.env.local`). Point it at a
-disposable copy, never at the database the app uses.
+There is no migration command. Launching the app migrates its database, and the tests migrate
+databases in temporary folders. The archived `db:*` commands are listed in
+[[docs/adr/287-archive-the-javascript-code|ADR-287]].
 
 ## How migrations work
 
@@ -45,9 +28,8 @@ disposable copy, never at the database the app uses.
   applied migration: the ledger stores each file's SHA-256 and the runner refuses a database whose
   recorded checksum differs.
 - Every later `NNNN_name.sql` is one migration, numbered without gaps. An optional
-  `NNNN_name.down.sql` makes it reversible; without one, `db:migrate:down` refuses and recovery is
-  a backup restore.
-- `runMigrations()` runs all pending files in one `BEGIN IMMEDIATE` transaction with foreign keys
+  `NNNN_name.down.sql` holds the SQL that reverts it; without one, recovery is a backup restore.
+- The runner runs all pending files in one `BEGIN IMMEDIATE` transaction with foreign keys
   switched off for the run. Before `COMMIT` it runs `PRAGMA foreign_key_check`; any violation, or
   any error, rolls the whole run back and the database is unchanged.
 - The ledger is the `vision_migrations` table (version, name, SHA-256, applied time), and
@@ -67,21 +49,27 @@ The runner refuses, and changes nothing, when the database:
 
 ## Creating a migration
 
-1. `bun run db:new -- add_recipient_notes` creates `db/migrations/NNNN_add_recipient_notes.sql`.
+1. Create `db/migrations/NNNN_add_recipient_notes.sql` with the next number.
 2. Write plain SQLite SQL in the Vision dialect: money columns are `DECIMAL_TEXT(p,s)` with their
    `<table>_<column>__vtype` CHECK, timestamps `TIMESTAMPTZ_TEXT`, dates `DATE_TEXT`, and so on
    ([[docs/reference/sqlite-sql-dialect|storage types]]). Do not add `BEGIN`, `COMMIT`, `PRAGMA`,
    `VACUUM`, `ATTACH` or `DETACH`: the runner owns the transaction and the connection.
 3. Add `NNNN_add_recipient_notes.down.sql` with the rollback.
-4. Run `bun run db:migrate`, `bun run db:migrate:down` and `bun run db:migrate` on a disposable
-   database.
-5. Run `bun run db:codegen` and commit the regenerated `schema.generated.ts` and
-   `schemaMap.generated.ts` with the migration. A new money, id or currency column whose generated
-   type needs a narrower TypeScript type gets an entry in
-   `apps/node-backend/db-codegen.config.json`.
-6. Run the backend tests. `tests/database/migrations.test.ts` applies every migration to an empty
-   database and to a database at each earlier version, and requires the result to equal a fresh
-   install. `tests/database/sqlDialect.test.ts` checks the migration's SQL.
+4. Run the migration tests:
+
+```bash
+swift test --package-path apps/native --filter 'MigrationFilesTests|MigrationRunnerTests'
+```
+
+`MigrationFilesTests` upgrades a database at each earlier version and requires the same schema as a
+fresh install, runs every down file and requires the schema before it, requires an index on every
+foreign key, and refuses the statements below.
+
+## Rolling back
+
+Restore a backup or the copy in `pre-migration-backups/`. No tool runs a down file on a real
+database: it exists so that a revert is written and tested with the migration. An older build
+refuses a database with a migration it does not know.
 
 ## What ALTER TABLE can and cannot do
 
@@ -96,8 +84,7 @@ foreign key. Those changes rebuild the table:
 5. Recreate the indexes, triggers and views that belonged to `x`.
 
 Foreign keys are off during the run, so step 3 does not cascade. The `foreign_key_check` before
-`COMMIT` refuses the run if the rebuild lost a row that another table references. The migration
-test covers this procedure with a foreign key, a trigger, a view and a CHECK.
+`COMMIT` refuses the run if the rebuild lost a row that another table references.
 
 `ADD COLUMN` is cheap, with limits: a `NOT NULL` column needs a non-NULL default, the default
 must be a constant (not an expression such as `(now())` or `(nextval(...))`), and the column cannot
@@ -105,7 +92,7 @@ be `PRIMARY KEY` or `UNIQUE`. Use a rebuild for anything else.
 
 ## Destructive statements
 
-Migrations apply automatically on the next start of the app. The dialect test refuses
+Migrations apply automatically on the next start of the app. `MigrationFilesTests` refuses
 `DROP TABLE`, `DROP VIEW`, `DROP INDEX`, `DROP TRIGGER`, `ALTER TABLE ... DROP COLUMN` and
 `DELETE` without `WHERE` in every migration after the baseline, unless the line directly above
 carries `-- destructive-ok: <reason>`. `.down.sql` files are exempt. When a drop is genuinely
@@ -114,8 +101,7 @@ Tor's machine. If it cannot, the drop does not belong in a migration yet.
 
 ## Cost: migrations run inside the start-up window
 
-`main.ts` awaits `runMigrations()` before `app.listen()`, and the Electron shell shows an error
-page when `/health` does not answer in time. The expensive shapes:
+The window waits for the migrations, so a slow one shows as a long launch. The expensive shapes:
 
 - **Table rebuilds** copy every row. They are fine for Vision's tables, but rebuild each table
   once per migration and build indexes after the copy.

@@ -235,21 +235,7 @@ enum PortfolioImportRollbackArea {
         }
         try PortfolioImportReconciliationArea.assertProjectedHistory(
             history,
-            projected.map { image in
-                PortfolioImportReconciliationArea.ProjectedEvent(
-                    id: Double(image.id.rawValue),
-                    investmentID: image.investmentID.rawValue,
-                    kind: image.kind.rawValue,
-                    day: image.day,
-                    amount: image.amount,
-                    units: image.units,
-                    fees: image.fees,
-                    taxes: image.taxes,
-                    accountID: image.accountID?.rawValue,
-                    sourceAccountID: image.sourceAccountID?.rawValue,
-                    destinationAccountID: image.destinationAccountID?.rawValue,
-                    feeUnits: image.feeUnits)
-            })
+            projected.map(PortfolioImportReconciliationArea.projectedEvent))
         return receipts
     }
 

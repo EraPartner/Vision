@@ -9,6 +9,7 @@ public struct BackendPortfolioImportService: PortfolioImportService {
     let scope: ServiceScope
     private let caches: BackendResponseCaches
     private let followUps: LedgerFollowUps
+    private let snapshots: SnapshotRefresher
 
     private static let investmentsPerRead = 1000
 
@@ -16,6 +17,7 @@ public struct BackendPortfolioImportService: PortfolioImportService {
         scope = ServiceScope(dependencies.database)
         caches = dependencies.caches
         followUps = dependencies.followUps
+        snapshots = dependencies.quotes.snapshots
     }
 
     // MARK: - The statement
@@ -43,6 +45,7 @@ public struct BackendPortfolioImportService: PortfolioImportService {
                         session, file: PortfolioImportUploadsArea.uploadedFile(file), fields: fields,
                         onProgress: { report(ImportRunPanels.panel($0)) })
                 }
+                if !result.requiresReview { snapshots.schedule() }
                 return try Self.ending(result)
             }
             report(panel)
@@ -169,13 +172,15 @@ public struct BackendPortfolioImportService: PortfolioImportService {
             try PortfolioImportCommitArea.commit(session, batchId.rawValue, accountId: accountId?.rawValue)
                 .decode(PortfolioImportCommitResult.self)
         }
+        snapshots.schedule()
         // The statement's cash rows are ledger rows: their other half may be in the bank's.
         followUps.scheduleReconcile()
         return result
     }
 
     public func importRollback(batchId: PortfolioImportBatchNumericID) async throws -> Int {
-        try await call { session in
+        defer { snapshots.schedule() }
+        return try await call { session in
             try PortfolioImportBatchesArea.deleteBatch(session, batchId.rawValue, followUps: followUps).deleted
         }
     }
@@ -200,6 +205,7 @@ public struct BackendPortfolioImportService: PortfolioImportService {
                 session, PortfolioImportReconciliationArea.scope(scope)
             ).json.decode(PortfolioImportReconciliationResult.self)
         }
+        snapshots.schedule()
         followUps.scheduleReconcile()
         return result
     }

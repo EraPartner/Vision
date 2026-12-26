@@ -21,6 +21,26 @@ public struct InsightMonthlySummary: Decodable, Equatable, Sendable {
     public var unconvertedCount: Int { unconverted_count ?? 0 }
     public var orderedMonths: [InsightMonth] { months.sorted { $0.id < $1.id } }
     public var latest: InsightMonth? { orderedMonths.last { $0.transaction_count > 0 } }
+    /// The months a monthly average or count stands on, oldest first (`ObservedMonths`).
+    public func observedMonths(currentPeriod: String) -> [InsightMonth] {
+        ObservedMonths.of(
+            orderedMonths, currentPeriod: currentPeriod, period: \.id, hasRecords: { $0.transaction_count > 0 })
+    }
+}
+
+/// The one rule for "a typical month" in Statistics and the report, the span Home's pace card
+/// divides by: from the first month with a record through the last complete one. The summary lists
+/// every month of the asked range, so months before the ledger began and months still to come
+/// would water an average down (A10-11). The running month counts only when it is all there is.
+public enum ObservedMonths: Sendable {
+    /// `months` oldest first, each with its `YYYY-MM` period.
+    public static func of<Month>(
+        _ months: [Month], currentPeriod: String, period: (Month) -> String, hasRecords: (Month) -> Bool
+    ) -> [Month] {
+        let recorded = months.drop { !hasRecords($0) }.filter { period($0) <= currentPeriod }
+        let complete = recorded.filter { period($0) != currentPeriod }
+        return complete.isEmpty ? recorded : complete
+    }
 }
 
 public struct InsightDailyAmount: Decodable, Equatable, Sendable {
@@ -129,10 +149,21 @@ public struct InsightExclusions: Equatable, Sendable {
     /// (`useExcludedIds().exclusionsApply`). The Statistics toggles show whenever it is true,
     /// even with nothing excluded; the ids alone only say what to filter.
     public var applies: Bool
+    /// The categories below the excluded ones and the payees merged with them. The database
+    /// leaves these out by itself; `includes` needs them listed.
+    private var coveredCategoryIds: Set<CategoryID> = []
+    private var coveredRecipientIds: Set<RecipientID> = []
     public init(categoryIds: [CategoryID] = [], recipientIds: [RecipientID] = [], applies: Bool = true) {
         self.categoryIds = Array(Set(categoryIds)).sorted()
         self.recipientIds = Array(Set(recipientIds)).sorted()
         self.applies = applies
+    }
+    /// The same exclusions, with every id they reach for `includes`.
+    public func covering(categoryIds: [CategoryID], recipientIds: [RecipientID]) -> InsightExclusions {
+        var covering = self
+        covering.coveredCategoryIds = Set(categoryIds)
+        covering.coveredRecipientIds = Set(recipientIds)
+        return covering
     }
     public var isEmpty: Bool { categoryIds.isEmpty && recipientIds.isEmpty }
     public var queryItems: [URLQueryItem] {
@@ -140,8 +171,8 @@ public struct InsightExclusions: Equatable, Sendable {
             + recipientIds.map { URLQueryItem(name: "excluded_recipient_ids", value: String($0.rawValue)) }
     }
     public func includes(_ row: OpenAPI.Transaction) -> Bool {
-        !(row.categoryId.map(categoryIds.contains) ?? false)
-            && !(row.recipientId.map(recipientIds.contains) ?? false)
+        !(row.categoryId.map { categoryIds.contains($0) || coveredCategoryIds.contains($0) } ?? false)
+            && !(row.recipientId.map { recipientIds.contains($0) || coveredRecipientIds.contains($0) } ?? false)
     }
     public static func resolve(settings: JSONValue?, scope: String, hiddenIds: [CategoryID])
         -> InsightExclusions

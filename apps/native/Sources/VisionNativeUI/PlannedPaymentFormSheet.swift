@@ -115,7 +115,9 @@ struct PlannedPaymentFormSheet: View {
                 }
             }
             field("plannedForm.category") {
-                CategoryPicker(pickers: pickers, value: form.categoryId, disabled: saving, strings: strings) { id in
+                CategoryPicker(
+                    pickers: pickers, value: form.categoryId, disabled: saving, payee: form.recipientId, strings: strings
+                ) { id in
                     form.categoryId = id
                 }
             }

@@ -9,13 +9,15 @@ public import VisionNativeCore
 /// reports its panels as it goes (`ImportRunPanels`).
 public struct BackendImportsService: Sendable, ImportService, ImportExportService, ImportReviewService {
     let scope: ServiceScope
+    private let followUps: LedgerFollowUps
 
     public init(dependencies: InProcessBackend.AppDependencies) {
-        self.init(database: dependencies.database)
+        self.init(database: dependencies.database, followUps: dependencies.followUps)
     }
 
-    init(database: BackendDatabase) {
+    init(database: BackendDatabase, followUps: LedgerFollowUps) {
         scope = ServiceScope(database)
+        self.followUps = followUps
     }
 
     // MARK: - ImportService
@@ -72,7 +74,7 @@ public struct BackendImportsService: Sendable, ImportService, ImportExportServic
                 return Self.ending(
                     try ImportUploadsArea.runPipeline(
                         session, file: upload, adapterName: bankName, customConfig: nil,
-                        filename: upload.originalName, size: upload.size,
+                        filename: upload.originalName, size: upload.size, followUps: followUps,
                         onProgress: { report(ImportRunPanels.panel($0)) }))
             }
             report(panel)
@@ -84,7 +86,8 @@ public struct BackendImportsService: Sendable, ImportService, ImportExportServic
         -> ImportOutcome
     {
         try await call { session in
-            try ImportUploadsArea.custom(session, file: file, bankName: bankName, config: config)
+            try ImportUploadsArea.custom(
+                session, file: file, bankName: bankName, config: config, followUps: followUps)
                 .data.decode(ImportCsvResponse.self).outcome
         }
     }
@@ -97,8 +100,9 @@ public struct BackendImportsService: Sendable, ImportService, ImportExportServic
     }
 
     public func rollbackImportBatch(id: ImportBatchID) async throws -> Int {
-        try await call { session in
-            try Self.deleteBatch(session, id: id).data
+        let root = await database.attachmentsDirectory
+        return try await call { session in
+            try ImportBatchesArea.rollback(session, id: try ImportBatchesArea.batchInt(id.rawValue), root: root).data
                 .decode(OpenAPIOperations.DeleteImportBatch.Response.self).deleted
         }
     }
@@ -197,14 +201,16 @@ public struct BackendImportsService: Sendable, ImportService, ImportExportServic
     public func commitImportBatch(batchId: ImportBatchID) async throws -> ImportCommitResult {
         try await call { session in
             let batch = try ImportBatchesArea.batchInt(batchId.rawValue)
-            return try ImportCommitArea.commit(session, batch: batch).data
+            return try ImportCommitArea.commit(session, batch: batch, followUps: followUps).data
                 .decode(ImportCommitResult.self)
         }
     }
 
     public func discardImportBatch(batchId: ImportBatchID) async throws {
+        let root = await database.attachmentsDirectory
         try await call { session in
-            _ = try Self.deleteBatch(session, id: batchId)
+            _ = try ImportBatchesArea.rollback(
+                session, id: try ImportBatchesArea.batchInt(batchId.rawValue), root: root)
         }
     }
 
@@ -232,13 +238,6 @@ public struct BackendImportsService: Sendable, ImportService, ImportExportServic
                     total: result.total, imported: imported, duplicates: duplicates, errors: errors, batchId: batchId)),
             ImportProgress(phase: .complete, imported: imported, duplicates: duplicates, errors: errors, percent: 100)
         )
-    }
-
-    /// `DELETE /batches/:id`: the rollback, its orphan cleanup and its follow-up tail.
-    private static func deleteBatch(
-        _ session: BackendSession, id: ImportBatchID
-    ) throws -> HandlerResult {
-        try ImportBatchesArea.delete(session, id: try ImportBatchesArea.batchInt(id.rawValue))
     }
 
     private static func items(of page: HandlerResult) throws -> JSONValue {

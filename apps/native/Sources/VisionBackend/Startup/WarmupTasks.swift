@@ -7,7 +7,7 @@ import Synchronization
 /// wires fixtures that trace the orchestration.
 public struct WarmupEffects: Sendable {
     public var hydrateResearchKeys: @Sendable () async throws -> Int
-    public var backfillTransfersOnce: @Sendable () async throws -> Void
+    public var matchTransfers: @Sendable () async throws -> Void
     public var pruneOldImportBatches: @Sendable () async -> Void
     public var isInternetReachable: @Sendable () async -> Bool
     /// The Settings network policy as the JSON the gates read.
@@ -30,7 +30,7 @@ public struct WarmupEffects: Sendable {
 
     public init(
         hydrateResearchKeys: @escaping @Sendable () async throws -> Int,
-        backfillTransfersOnce: @escaping @Sendable () async throws -> Void,
+        matchTransfers: @escaping @Sendable () async throws -> Void,
         pruneOldImportBatches: @escaping @Sendable () async -> Void,
         isInternetReachable: @escaping @Sendable () async -> Bool,
         getNetworkPolicy: @escaping @Sendable () async -> WireObject,
@@ -49,7 +49,7 @@ public struct WarmupEffects: Sendable {
         refreshCashflowForecastMc: @escaping @Sendable () async throws -> Int
     ) {
         self.hydrateResearchKeys = hydrateResearchKeys
-        self.backfillTransfersOnce = backfillTransfersOnce
+        self.matchTransfers = matchTransfers
         self.pruneOldImportBatches = pruneOldImportBatches
         self.isInternetReachable = isInternetReachable
         self.getNetworkPolicy = getNetworkPolicy
@@ -192,12 +192,11 @@ public enum WarmupTasks {
             event("startup", "hydrate:failed")
         }
 
-        // The one-time transfer pairing of a ledger from before transfers were recognised. The next
-        // reconcile makes up for a failure.
+        // The next reconcile makes up for a failure.
         let transferBackfill = Task<Void, Never> {
             event("viewsBackfill", "mv:backfill")
             do {
-                try await effects.backfillTransfersOnce()
+                try await effects.matchTransfers()
             } catch {
                 event("viewsBackfill", "mv:backfill-failed")
             }

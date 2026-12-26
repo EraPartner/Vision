@@ -439,7 +439,7 @@ public struct TableDataEditorView: View {
         Binding(get: { model.editingText }, set: { model.editingText = $0 })
     }
 
-    /// Enter commits, Escape reverts the cell, and leaving the field commits (blur).
+    /// Enter commits, Escape reverts the cell, and leaving the field commits changed text (blur).
     private func inlineEditor(_ cell: TableDataEditorModel.Cell, label: String) -> some View {
         TextField(label, text: editingText)
             .textFieldStyle(.vision)
@@ -447,7 +447,7 @@ public struct TableDataEditorView: View {
             .labelsHidden()
             .accessibilityLabel(label)
             .focused($focusedEditor, equals: cell)
-            .onSubmit { model.commitEditing() }
+            .onSubmit { model.submitEditing() }
             .onKeyPress(.escape) {
                 model.cancelEditing()
                 return .handled

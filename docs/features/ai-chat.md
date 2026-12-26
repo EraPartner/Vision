@@ -2,9 +2,9 @@
 title: Feature - AI Chat
 type: feature
 status: active
-date: 2026-11-03
-updated: 2026-11-03
-last_modified: 2026-11-03
+date: 2026-12-23
+updated: 2026-12-23
+last_modified: 2026-12-23
 tags:
   [
     feature,
@@ -47,7 +47,7 @@ related_code:
 # Feature: AI Chat
 
 > [!tip] Bounded chat and configured Ollama
-> [Open the journey](../flow-visualizer.html#ai-chat). See [[docs/guides/visual-learning|Understand Vision Visually]] for the reading paths and conceptual diagrams.
+> See [[docs/guides/visual-learning|Understand Vision Visually]] for the conceptual diagrams.
 
 > [!abstract] Overview
 > Natural-language chat uses the configured Ollama endpoint, which defaults to local on desktop.
@@ -252,10 +252,15 @@ Tools are declared with JSON Schema params. Backend validates args before dispat
 
 ### Planned / Recurring (4 tools)
 
-- `getUpcomingPlanned(horizonDays?)` — upcoming recurring/planned transactions
+- `getUpcomingPlanned(horizonDays?)` — upcoming recurring/planned transactions; in the Swift app one row per due date
 - `getSubscriptionTotal(period: "monthly" | "yearly")` — total subscription spend
 - `getLoanSchedule(plannedId)` — loan repayment schedule details
 - `getProjectedBalance(horizonDays?)` — bank balance + upcoming planned = projected balance
+
+In the Swift app these tools use the same dates, amounts and stored exchange rates as the Planned
+page ([[docs/features/plannedTransactions#Dates and amounts of a plan (Swift app, December 2026)|Dates and amounts of a plan]]).
+Amounts are in euros. A plan whose currency has no stored rate has `amount: null` with its original
+amount and currency, stays out of the totals, and is counted in `meta.unconvertedCount`.
 
 ### Belgian Tax (3 tools)
 

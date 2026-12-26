@@ -23,6 +23,22 @@ enum AccountBalanceSQL {
         """
     }
 
+    /// An account that counts in net worth now (ADR-288): the user's flag, and open.
+    static func countsNow(_ account: String) -> String {
+        "(\(account).in_net_worth = 1 AND \(account).is_active = 1)"
+    }
+
+    /// An account that counts in net worth on some day: the user's flag, and open or closed on a
+    /// known day. `closingDay` ends its series.
+    static func countsInHistory(_ account: String) -> String {
+        "(\(account).in_net_worth = 1 AND (\(account).is_active = 1 OR \(account).closed_at IS NOT NULL))"
+    }
+
+    /// The local day a closed account stopped counting, NULL while it is open.
+    static func closingDay(_ account: String) -> String {
+        "CASE WHEN \(account).is_active = 0 THEN to_char(\(account).closed_at, 'YYYY-MM-DD') END"
+    }
+
     /// `balanceProvenanceLateral`: per account, the latest stamped row up to `asOfDate`
     /// (`anchor_date`) and how many active rows follow it (`post_anchor_count`, as text).
     static func provenanceJoin(asOfDate: String) -> String {

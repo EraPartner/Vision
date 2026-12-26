@@ -231,7 +231,8 @@ public struct BackendHomeService: Sendable, HomeService {
                     tree.items.filter { !$0.isActive }.map(\.id)
                     + legacy.items.filter { !$0.isActive }.map(\.id)
             }
-            return InsightExclusions.resolve(settings: value, scope: scope, hiddenIds: hidden)
+            let exclusions = InsightExclusions.resolve(settings: value, scope: scope, hiddenIds: hidden)
+            return try await run { try AggregationsArea.covering(exclusions, $0) }
         }
     }
 

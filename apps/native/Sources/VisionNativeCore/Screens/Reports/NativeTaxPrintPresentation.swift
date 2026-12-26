@@ -64,6 +64,7 @@ private struct NativeTaxPrintDeductions: TaxDeductionsService {
         guard let data = snapshot.deductionData else { throw DomainError.notReady }
         return TaxDeductionCandidates(
             year: data.year, from: data.from, to: data.to, currency: data.currency,
-            byDeductionType: snapshot.deductionGroups)
+            byDeductionType: snapshot.deductionGroups, unconvertedCount: data.unconvertedCount,
+            unconvertedCurrencies: data.unconvertedCurrencies)
     }
 }

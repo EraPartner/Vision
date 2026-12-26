@@ -2,8 +2,8 @@
 title: Currency Conversion
 type: integration
 status: active
-date: 2026-11-26
-updated: 2026-10-28
+date: 2026-12-24
+updated: 2026-12-24
 tags: [integration, currency, exchange-rates, phase-0, phase-1, phase-3-1, offline-resilience, network-reachability, startup-optimization, historical-rates, ecb-full-history, purchase-date-rates, fx-attribution, adr-074]
 description: Multi-currency support with automatic conversion to target currencies using ECB and supplementary exchange rates, including date-aware historical conversion and batch grouped conversion (Phase 3.1+). Startup FX warmup is skipped when offline (2026-05-03). 2026-06-11 (ADR-074): ECB full-history tier (daily since 1999), on-or-before weekend convention, one-time repair of fabricated old rates, and bulk-stamp of fx_rate_to_eur on non-EUR portfolio transactions.
 related_code: ["apps/node-backend/src/services/currency/rateFetcher.ts", "apps/node-backend/src/services/currency/currencyConversionService.ts", "apps/node-backend/src/lib/unconvertedTally.ts", "apps/node-backend/src/services/currency/latestRateConversion.ts", "apps/node-backend/src/repositories/infoRepositoryHelpers.ts", "apps/node-backend/src/lib/network.ts"]
@@ -391,7 +391,8 @@ the row diagnostics away. Rows where the rate resolved normally carry neither in
 ### Sparse Historical Backfill (Portfolio)
 
 - `backfillPortfolioHistoricalRates()` backfills only missing `(portfolio_transactions.currency, portfolio_transactions.date)` pairs (excluding EUR)
-- Existing historical rows are preserved
+- Existing historical rows are preserved by this backfill; the Swift app corrects them in the step
+  below ([[#Daily rates of the ledger's currencies (Swift app, 2026-12-23)]])
 - Backfill favors exact-date ECB data, then on-or-before ECB or stored quotes; future quotes are excluded
 
 ### Full History Startup Backfill (ADR-074, 2026-06-11)
@@ -405,6 +406,31 @@ Three new startup phases run once (guarded by flags in `user_settings`):
 | **Bulk stamp**      | Iterates the canonical flat `portfolio_transactions` table for rows with `currency ≠ EUR` and no `fx_rate_to_eur`, then writes the on-or-before stored rate (≤7-day lookback). Never blocks on HTTP — it uses only stored `exchange_rates` rows. | None (idempotent upsert)      |
 
 If the app starts offline, the repair and gap-fill phases are skipped (the `fx_full_history_repair_done` flag is not set), so they will retry on the next online startup.
+
+### Daily rates of the ledger's currencies (Swift app, 2026-12-23)
+
+`FxBackfill.bringUpToDate` (`apps/native/Sources/VisionBackend/Areas/FxLedgerRates.swift`) runs in
+the background at every start, before the portfolio backfill. It stores the ECB rate of every
+published day before today, for each currency of the transactions, planned payments and portfolio
+transactions and for the display currency, starting a week before that currency's first day. So a
+bank transaction in a foreign currency converts at the rate of its own day, also when it is older
+than the first launch. Before, only portfolio days were filled, and an older bank transaction
+converted at the current rate.
+
+- The 90-day feed is read at every start. A stored day that differs from it is corrected, because the
+  app may have stored a day before the ECB published its rate. Manual portfolio transactions that
+  were stamped with the corrected rate follow it; a rate that came with an import stays.
+- The full history feed is read once per currency, and again only when an older transaction appears
+  or the app was closed for longer than the 90 days. The setting `fx_ledger_series` holds the range
+  each currency covers.
+- A bank import whose rows lie before the stored range fetches the missing rates in the same run,
+  before the summaries refresh. A broker import does not: its rates come with the next start.
+- The price history of a holding fetches the rates of the currency its provider quotes in, when they
+  are not stored yet. From then on that currency is kept up to date like the others.
+- Today's rate stays what the latest refresh stored.
+
+Offline, or with exchange rates turned off in Settings, nothing is fetched and the next start tries
+again.
 
 ### Transaction Write-Time Stamping (ADR-074)
 
@@ -424,7 +450,8 @@ const amountInSar = await convertToCurrency(125, "USD", "SAR");
 
 No configuration required - service auto-initializes on startup.
 
-Startup triggers a background sparse historical backfill for portfolio transaction dates.
+Startup triggers a background sparse historical backfill for portfolio transaction dates, and in the
+Swift app the daily rates of every currency the ledger uses.
 
 **Optional environment variables:**
 

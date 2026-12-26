@@ -54,7 +54,7 @@ enum PayeePendingAction {
 /// The state of `/recipients` (RecipientsPage): the server-paged payees table with its View
 /// menu (Show inactive, Uncategorized only), search, sort, column filters on the loaded
 /// rows, infinite scroll and its load-more Retry, the inline edit, each row's ••• menu
-/// (Edit, Match rules, Unmerge, Mark inactive / active with Undo, Delete), and the Add payee,
+/// (Edit, Match rules, Unlink, Mark inactive / active with Undo, Delete), and the Add payee,
 /// Merge payees and Match rules dialogs.
 @MainActor
 @Observable
@@ -469,7 +469,8 @@ public final class RecipientsModel {
         await refreshAfterWrite()
     }
 
-    /// The row menu's Unmerge (aliases only).
+    /// The row menu's Unlink (aliases only): the payee is its own again, and what the merge moved
+    /// stays with the payee that was kept.
     public func unmerge(_ payee: OpenAPI.Recipient) async {
         guard payee.primaryRecipientId != nil, !isUnmerging else { return }
         isUnmerging = true

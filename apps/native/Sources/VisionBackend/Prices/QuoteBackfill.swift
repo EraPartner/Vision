@@ -25,7 +25,7 @@ enum QuoteBackfill {
         var toDate: String?
     }
 
-    /// `HoldingWindowTx`: one buy, gift or sell leg.
+    /// `HoldingWindowTx`: one buy, gift, sell or split leg; a split holds the new total.
     struct HoldingTx: Equatable, Sendable {
         var id: Int
         var type: String
@@ -54,6 +54,9 @@ enum QuoteBackfill {
             switch tx.type {
             case "buy", "gift": heldUnits += units  // lint:allow string-literal-compare the stored portfolio_txn_type values the TypeScript dispatches on
             case "sell": heldUnits -= units  // lint:allow string-literal-compare as above
+            // The units after the split, as the snapshot walk reads them. Without it a sale after
+            // a split looked like the end of a position that is still held.
+            case "split" where heldUnits > 0 && units > 0: heldUnits = units  // lint:allow string-literal-compare as above
             default: break
             }
             // Clamped to zero against floating-point drift.
@@ -121,7 +124,7 @@ enum QuoteBackfill {
     // MARK: - Database
 
     /// `getInvestmentWithHoldingWindows(investmentId)` over `selectHoldingWindowRows`: the
-    /// investment's provider columns and its buy, gift and sell legs, or nil when it is not
+    /// investment's provider columns and its buy, gift, sell and split legs, or nil when it is not
     /// priceable, has no such legs, or holds nothing in any window. The projection has no
     /// `name` and no `current_price`, as the TypeScript's.
     static func investmentWithHoldingWindows(
@@ -137,7 +140,7 @@ enum QuoteBackfill {
             i.price_provider_history_price_path, \
             pt.id AS tx_id, pt.type AS tx_type, pt.date AS tx_date, COALESCE(pt.units, '0') AS tx_units \
             FROM investments i \
-            JOIN portfolio_transactions pt ON pt.investment_id = i.id AND pt.type IN ('buy', 'gift', 'sell') \
+            JOIN portfolio_transactions pt ON pt.investment_id = i.id AND pt.type IN ('buy', 'gift', 'sell', 'split') \
             WHERE i.asset_class IN (SELECT value FROM json_each(?)) AND i.id = ? \
             ORDER BY pt.date, pt.id
             """,
@@ -185,21 +188,47 @@ enum QuoteBackfill {
 
     /// `backfillInvestmentQuotes(investment, holdingWindows, { force })`: per window, the
     /// provider series (`fetchHistoricalPrices`, forced only by the gap walk), spike-sanitized
-    /// and re-saved over what the fetch persisted. True when any window had points.
+    /// and re-saved over what the fetch persisted. True when any window had points. Stored closes
+    /// whose basis no longer holds (`QuoteBasis`) are fetched again and replaced.
     @discardableResult
     static func backfillInvestmentQuotes(
         _ investment: PricesArea.Investment, _ windows: [HoldingWindow], force: Bool = false,
         now: Double, database: BackendDatabase, service: PricesService
     ) async throws -> Bool {
         var hasHistory = false
+        let (isStale, basis) = try await database.run { session in
+            (try QuoteBasis.isStale(session, investment), try QuoteBasis.current(session, investment))
+        }
+        if isStale, QuoteBasis.isCoinPair(investment) {
+            try await database.run { session in
+                try session.write(
+                    "DELETE FROM asset_price_history WHERE investment_id = ?", [.integer(Int64(investment.id))])
+                try QuoteBasis.record(session, investment, basis)
+            }
+            return false
+        }
+        var isRenewed = true
         for window in windows {
             // `Date.parse("<from>T00:00:00.000Z")` and `"<to>T23:59:59.999Z"`, or `Date.now()`.
             let fromMs = PriceHistory.noon(window.fromDate) - 12 * 3_600_000
             let toMs = window.toDate.map { PriceHistory.noon($0) + 12 * 3_600_000 - 1 } ?? now
             guard fromMs.isFinite else { continue }
-            let raw = try await PricesArea.historicalPoints(
-                investment, from: fromMs, to: toMs.isFinite ? toMs : nil, dbOnly: false, force: force,
-                now: now, database: database, service: service)
+            let to = toMs.isFinite ? toMs : nil
+            let raw: [PricePoint]
+            if isStale {
+                let cached = try await database.run { session in
+                    try PricesArea.storedPoints(session, investment.id, from: fromMs, to: to)
+                }
+                let renewed = try await PricesArea.fetchedPoints(
+                    investment, cached, from: fromMs, to: to, replacing: true, now: now, database: database,
+                    service: service)
+                raw = renewed.points
+                if !renewed.isAnswered { isRenewed = false }
+            } else {
+                raw = try await PricesArea.historicalPoints(
+                    investment, from: fromMs, to: to, dbOnly: false, force: force, now: now, database: database,
+                    service: service)
+            }
             guard !raw.isEmpty else { continue }
             hasHistory = true
             let clean = sanitizeIsolatedSpikes(raw)
@@ -207,12 +236,14 @@ enum QuoteBackfill {
             // nothing to save again. (Kinesis answers its own repaired points, stored or not.)
             let unchanged = clean == raw && investment.provider != "kinesis"  // lint:allow string-literal-compare the recorded provider name, from the investment column
             try await database.run { session in
+                guard try PricesArea.isUnchanged(session, investment) else { return }
                 if unchanged, let provider = investment.provider,
                     try PricesArea.isStored(session, investment.id, raw, source: provider)
                 { return }
                 try PricesArea.storePoints(session, investment.id, clean, investment.provider)
             }
         }
+        if isRenewed { try await database.run { session in try QuoteBasis.record(session, investment, basis) } }
         return hasHistory
     }
 
@@ -247,19 +278,25 @@ enum QuoteBackfill {
 
 /// The fire-and-forget `refreshQuotesForInvestment(id).catch(...)` the portfolio transaction
 /// routes start after a successful create, update or delete: the answer does not wait for it.
+/// The portfolio history follows: soon after the write, and again when the quotes came later.
 final class QuoteRefresher: Sendable {
     let database: BackendDatabase
     let service: PricesService
+    /// Also for the portfolio writes that need no quotes.
+    let snapshots: SnapshotRefresher
 
     init(database: BackendDatabase, service: PricesService) {
         self.database = database
         self.service = service
+        self.snapshots = SnapshotRefresher(database: database)
     }
 
     func schedule(investment: Int) {  // lint:allow raw-id as above
         let database = database
         let service = service
         let epoch = database.epoch
+        let snapshots = snapshots
+        snapshots.schedule()
         Task {
             // The id belongs to today's file: a restore while the provider answers ends the refresh.
             await epoch.pin {
@@ -267,6 +304,7 @@ final class QuoteRefresher: Sendable {
                     try? await QuoteBackfill.refreshQuotes(
                         forInvestment: investment, database: database, service: service)
                 }
+                snapshots.schedule()
             }
         }
     }

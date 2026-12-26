@@ -82,11 +82,17 @@ struct ResearchChartBuilderSeriesView: View {
         if let macro = series.macro {
             VisionBadge(text: macro.provider.capitalized, tone: .secondary, small: true)
                 .accessibilityLabel(strings.t(.researchBuilderProviderLabel) + ": " + macro.provider)
+            if let month = model.snapshots[series.fetchKey]?.data.lastMonth(format: shell.settings.dateFormat) {
+                Text(strings.t(.researchBuilderLastValue, ["month": month])).font(.visionCaption)
+                    .foregroundStyle(theme.secondaryLabel)
+            }
         } else {
             VisionSelect(
                 selection: field(series, \.provider), options: providerOptions,
                 accessibilityLabel: strings.t(.researchBuilderProviderLabel) + ": " + label(series)
             ).frame(minWidth: 150)
+            // Another provider answers when the chosen one has no key or no data (ADR-081).
+            ResearchProvenanceBadge(meta: model.snapshots[series.fetchKey]?.meta, shell: shell)
         }
     }
     private func typeOptions(_ series: ResearchChartBuilderSeries) -> [VisionSelectOption<ResearchChartSeriesKind>] {

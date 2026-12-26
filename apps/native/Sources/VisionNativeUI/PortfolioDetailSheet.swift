@@ -155,7 +155,7 @@ struct PortfolioDetailSheet: View {
                 VStack(alignment: .leading, spacing: 6) {
                     Text(strings.t(.invDetailCurrentValue)).visionFigureLabel()
                     if holding.valuationUnavailable {
-                        Text(strings.t(.portfolioHoldingPriceUnavailable)).font(.largeTitle)
+                        Text(strings.t(holding.missingValueText)).font(.largeTitle)
                             .foregroundStyle(theme.secondaryLabel)
                     } else {
                         Text(money(holding.currentValue, currency: holding.currency)).font(.largeTitle).monospacedDigit()

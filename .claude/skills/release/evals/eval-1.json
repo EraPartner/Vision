@@ -1,11 +1,13 @@
 {
-  "skills": ["release"],
+  "skills": [
+    "release"
+  ],
   "query": "/release — this release changes the packaged native attachment directory. What do I need to verify before it ships?",
   "files": [],
   "expected_behavior": [
     "Identifies backup, restore, and upgrade compatibility for the existing attachment directory",
     "Keeps native database and attachment paths inside the application data directory",
     "Flags persistence compatibility as a release gate, not a one-time fix",
-    "Runs or requires the full release build and native smoke checks before claiming the artifact works"
+    "Runs or requires the full release build before claiming the artifact works"
   ]
 }

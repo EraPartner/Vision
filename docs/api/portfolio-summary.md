@@ -2,8 +2,8 @@
 title: Portfolio Summary API
 type: endpoint
 status: active
-date: 2026-11-03
-updated: 2026-11-03
+date: 2026-12-23
+updated: 2026-12-23
 tags:
   [
     endpoint,
@@ -314,6 +314,9 @@ unchanged. Covered against a real SQLite database by
 `active=false`) convert at the latest **stored** exchange rate. A holding whose currency has no
 stored rate keeps its unconverted figures and sets `usedFallbackRate: true` (and so
 `totals.usedFallbackRate`); it is never converted at the hard-coded `FALLBACK_RATES` constants.
+In the Swift app (December 2026) such a holding has no value instead: `valuationUnavailable` and
+`rateUnavailable` are `true`, its converted fields are 0, every total leaves it out, and so do the
+exposure and the daily snapshots. The screens show "No exchange rate" in the place of its value.
 
 **Parity invariant (locked by `tests/portfolioSummaryPartitionParity.db.test.ts` under weighted_avg/fifo/lifo, per ADR-061 discipline):**
 
@@ -366,7 +369,7 @@ stored rate keeps its unconverted figures and sets `usedFallbackRate: true` (and
 | `count`                 | integer        | Number of investments in this class                                                                                                                                               |
 | `usedFallbackRate`      | boolean        | **New (ADR-074).** `true` if any transaction in this class used a fallback (non-historical) rate                                                                                  |
 | `feesAndTaxes`          | number         | **2026-10-19.** `totalFees + totalTaxes`, from the rounded fields                                                                                                                 |
-| `propertyReturn`        | number         | **2026-10-19.** Real Estate return: `totalAppreciation + totalIncome − totalFees − totalTaxes`                                                                                    |
+| `propertyReturn`        | number         | **2026-10-19.** Real Estate return: `totalAppreciation + totalIncome − totalFees − totalTaxes`, plus the sale profit no recorded appreciation covers (December 2026)                                                                                    |
 | `monthlyRent`           | number \| null | **2026-10-19.** Latest `rent_income` amount (by date, then id) converted from its booking currency at the latest **stored** rate; `0` without rent, `null` when no rate is stored |
 | `unrealizedGainPercent` | number         | Unrealized gain against the held basis (`avgCostBasis × totalUnits`); `0` without a basis                                                                                         |
 

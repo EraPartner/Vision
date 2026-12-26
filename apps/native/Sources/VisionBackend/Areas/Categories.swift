@@ -465,6 +465,7 @@ enum CategoriesArea {
             } catch let error where isCode(error, "23503", "23001") {
                 throw conflict("Category is still referenced or has legacy merge redirects")
             }
+            try repointSettings(session, from: id, to: nil)
             return true
         }
         guard deleted else { throw BackendHTTPError.notFound("Category \(segment) not found") }
@@ -506,7 +507,26 @@ enum CategoriesArea {
             {
                 throw BackendHTTPError.validation("Merge target cannot be inside the source subtree")
             }
+            if let twin = try session.row(
+                """
+                SELECT child.name FROM categories child
+                  JOIN categories kept ON kept.parent_id = ? AND kept.name = child.name
+                 WHERE child.parent_id = ? ORDER BY child.name LIMIT 1
+                """, [targetId.sqlValue, sourceId.sqlValue])?.text("name")
+            {
+                throw conflict(
+                    "The target already has a subcategory named \(twin). Rename or merge one of the two first.")
+            }
             do {
+                // What both categories have once stays once: a dismissed overspend notice of a
+                // month and the place in a saved chart. Swift only: Bun refuses the merge.
+                for (table, owner) in [("insight_dismissals", "month_start"), ("saved_chart_categories", "saved_chart_id")] {
+                    try session.write(
+                        """
+                        DELETE FROM \(table) WHERE category_id = ?
+                           AND \(owner) IN (SELECT \(owner) FROM \(table) WHERE category_id = ?)
+                        """, [sourceId.sqlValue, targetId.sqlValue])
+                }
                 _ = try session.rows(
                     "UPDATE categories SET parent_id = ?, updated_at = now() WHERE parent_id = ?", [targetId.sqlValue, sourceId.sqlValue])
                 // Every single-column foreign key that references categories, from the schema.
@@ -551,6 +571,7 @@ enum CategoriesArea {
                 if try sourceRow.bool("hierarchy_only") {
                     try upsertRootAlias(session, try sourceRow.text("general"), targetId)
                 }
+                try repointSettings(session, from: sourceId, to: targetId)
                 _ = try session.rows("DELETE FROM categories WHERE id = ?", [sourceId.sqlValue])
             } catch let error where isCode(error, "23505") {
                 throw conflict(
@@ -560,6 +581,57 @@ enum CategoriesArea {
         }
         guard let node else { throw BackendHTTPError.notFound("Source or target category not found") }
         return HandlerResult(data: node.json)
+    }
+
+    /// The settings that hold category ids: the excluded categories, the income categories of the
+    /// tax profiles and the cash categories of portfolio imports. No foreign key reaches them.
+    static let categorySettingKeys = [
+        "dashboard_settings", cashCategoriesKey, "belgian_tax_household_v2",
+        "belgian_tax_household_snapshots_v2", "belgian_tax_profile", "belgian_tax_profile_snapshots_v1",
+    ]
+    private static let cashCategoriesKey = "brokerage_cash_category_ids"
+    private static let categoryLists: Set<String> = ["excludedCategoryIds", "taxIncomeCategoryIds"]
+
+    /// Replaces a category that is merged away in those settings by its target, or removes one
+    /// that is deleted. Swift only.
+    static func repointSettings(_ session: BackendSession, from source: CategoryID, to target: CategoryID?) throws {
+        let rows = try session.rows(
+            "SELECT key, value FROM user_settings WHERE key IN (SELECT value FROM json_each(?))",
+            [.text(WireValue.array(categorySettingKeys.map(WireValue.string)).jsonText)])
+        for row in rows {
+            let key = try row.text("key")
+            let value = SettingsArea.revive(key: key, try SettingsArea.stored(row))
+            let new = target.map { WireValue.number(Double($0.rawValue)) }
+            let next = key == cashCategoriesKey
+                ? repointValues(value, from: source, to: new) : repointLists(value, from: source, to: new)
+            guard next != value else { continue }
+            try session.write(
+                "UPDATE user_settings SET value = vision_jsonb(?), updated_at = now() WHERE key = ?",
+                [.text(next.jsonText), .text(key)])
+        }
+    }
+
+    /// `{ dividend, interest, fee, tax }`, each one category or null.
+    private static func repointValues(_ value: WireValue, from source: CategoryID, to new: WireValue?) -> WireValue {
+        guard case .object(var object) = value else { return value }
+        for (name, id) in object.entries where id == .number(Double(source.rawValue)) { object[name] = new ?? .null }
+        return .object(object)
+    }
+
+    /// The category lists of a settings value, at any depth: a snapshot setting holds one household per year.
+    private static func repointLists(_ value: WireValue, from source: CategoryID, to new: WireValue?) -> WireValue {
+        guard case .object(var object) = value else { return value }
+        let old = WireValue.number(Double(source.rawValue))
+        for (name, field) in object.entries {
+            guard case .array(let ids) = field, categoryLists.contains(name) else {
+                object[name] = repointLists(field, from: source, to: new)
+                continue
+            }
+            var kept: [WireValue] = []
+            for id in ids.compactMap({ $0 == old ? new : $0 }) where !kept.contains(id) { kept.append(id) }
+            if ids.contains(old) { object[name] = .array(kept) }
+        }
+        return .object(object)
     }
 
     // MARK: - GET /api/categories
@@ -675,8 +747,24 @@ enum CategoriesArea {
         try session.row("SELECT * FROM categories WHERE id = ?", [id.sqlValue]).map(CategoryRow.init)
     }
 
-    /// `categoryRepository.createOrGet`: a merge redirect, else insert, else the existing row;
-    /// 201 when created, else 200.
+    /// The category at `general:detail` in the tree, as an SQL value: a category made or renamed
+    /// on the Categories page has other `general` and `detail` texts, and a second row at its
+    /// place is refused. The first level resolves as the insert trigger does, through the
+    /// renamed roots.
+    static func treeMatch(general: String, detail: String) -> String {
+        """
+        (SELECT node.id FROM categories node
+          WHERE node.path_name = COALESCE(
+                  (SELECT root.name FROM categories root WHERE root.parent_id IS NULL AND root.name = \(general)),
+                  (SELECT target.path_name FROM category_root_aliases renamed
+                     JOIN categories target ON target.id = renamed.target_category_id WHERE renamed.general = \(general)))
+                || ':' || \(detail)
+          ORDER BY node.is_active DESC, node.id LIMIT 1)
+        """
+    }
+
+    /// `categoryRepository.createOrGet`: a merge redirect, else the category at that place of the
+    /// tree, else insert, else the existing row; 201 when created, else 200.
     static func createOrGet(_ session: BackendSession, _ input: OpenAPI.CategoryCreate) throws -> HandlerResult {
         let general = TextWhitespace.trim(input.general.uppercased())
         let detail = TextWhitespace.trim(input.detail.uppercased())
@@ -686,6 +774,14 @@ enum CategoriesArea {
                 [.text(general), .text(detail)])
             {
                 return (try getById(session, CategoryID(rawValue: try alias.integerId("id"))), false)
+            }
+            if let placed = try session.row(
+                """
+                SELECT \(treeMatch(general: "?1", detail: "?2")) AS id
+                 WHERE NOT EXISTS (SELECT 1 FROM categories WHERE general = ?1 AND detail = ?2)
+                """, [.text(general), .text(detail)])?.optionalInt64("id")
+            {
+                return (try getById(session, CategoryID(rawValue: Int(placed))), false)
             }
             if let inserted = try session.row(
                 """

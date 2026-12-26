@@ -483,10 +483,11 @@ public final class AccountsModel {
     /// The header menu rows in order (AccountDetailPage.tsx:410).
     public func menuItems(_ account: OpenAPI.Account) -> [AccountMenuItem] {
         var items: [AccountMenuItem] = [.edit]
-        if !AccountKinds.isHoldingsOnly(account) { items.append(.openingBalance) }
+        // A closed account takes no new balance, and none merges into one (A02-8).
+        if account.isActive && !AccountKinds.isHoldingsOnly(account) { items.append(.openingBalance) }
         if AccountKinds.canViewTransactions(account) { items.append(.viewTransactions) }
         items.append(.separator)
-        if (accounts?.count ?? 0) > 1 { items.append(.merge) }
+        if (accounts ?? []).contains(where: { $0.id != account.id && $0.isActive }) { items.append(.merge) }
         if account.isActive && AccountKinds.isPortfolio(account) { items.append(.transferLots) }
         items.append(account.isActive ? .close : .reopen)
         items.append(account.hasTransactions == false ? .delete : .deleteDisabled)
@@ -516,8 +517,8 @@ public final class AccountsModel {
                 labelKey: "accounts.field.spendable", value: strings.t(account.spendable ? "common.yes" : "common.no")))
         entries.append(
             AccountDetailEntry(
-                labelKey: "accounts.field.inNetWorth", value: strings.t(account.inNetWorth ? "common.yes" : "common.no")
-            ))
+                labelKey: "accounts.field.inNetWorth",
+                value: strings.t(AccountKinds.countsInNetWorth(account) ? "common.yes" : "common.no")))
         return entries
     }
 

@@ -2,8 +2,8 @@
 title: PDF Report Export
 type: feature
 status: active
-date: 2026-10-28
-updated: 2026-10-28
+date: 2026-12-23
+updated: 2026-12-23
 tags:
   [
     feature,
@@ -495,7 +495,7 @@ The PDF report system is a three-layer architecture:
 The PDF contains:
 
 - **Cover page**: Report title, period, currency, generation timestamp, confidentiality footer
-- **Executive Summary**: KPI grid (total income/expenses/net/count) + per-month table (most recent first, up to 24 months)
+- **Executive Summary**: KPI grid (total income/expenses/net/count) + per-month table (most recent first, up to 24 months). In the Swift app the monthly averages count from the first month with a transaction through the last complete one, as on the Statistics page
 - **Cashflow Trend**: Grouped bar chart (income vs expenses per month) + monthly table
 - **Category Breakdown**: Horizontal bar chart of top categories + ranked detail table
 - **Top Recipients**: Horizontal bar chart of top merchants + month-over-month change alerts

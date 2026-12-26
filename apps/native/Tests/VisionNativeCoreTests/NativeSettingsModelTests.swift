@@ -227,6 +227,31 @@ struct NativeSettingsModelTests {
         await model.setCashCategory("fee", nil)
         #expect(model.cashRaw?["fee"] == .null && model.cashRaw?["future"] == .number(2))
     }
+    /// A04-4: the backend replaced a merged category in the stored settings. The next save keeps
+    /// that, after an earlier save in this session too.
+    @Test func aCategoryMergeReachesTheLoadedSettings() async throws {
+        let transport = NativeSettingsFixture(values: [
+            "dashboard_settings": .object(["excludedCategoryIds": .array([.number(5)])]),
+            "brokerage_cash_category_ids": .object(["dividend": .number(5)]),
+        ])
+        let model = settingsModel(transport)
+        await model.load()
+        await model.setCashCategory("fee", 9)
+        model.setExcludedCategoryIds([5, 6])
+        await model.flush()
+        await transport.setValue("dashboard_settings", .object(["excludedCategoryIds": .array([.number(7), .number(6)])]))
+        await transport.setValue("brokerage_cash_category_ids", .object(["dividend": .number(7), "fee": .number(9)]))
+        await model.reloadCategoryIds()
+        #expect(model.excludedCategoryIds == [7, 6])
+        #expect(model.cashCategoryId("dividend") == 7)
+        await model.setCashCategory("tax", 8)
+        model.setExcludedCategoryIds([7, 6, 8])
+        await model.flush()
+        #expect(model.saveErrorNonce == 0)
+        #expect(await transport.value("dashboard_settings")?["excludedCategoryIds"] == .array([.number(7), .number(6), .number(8)]))
+        #expect(await transport.value("brokerage_cash_category_ids")?["dividend"] == .number(7))
+        #expect(await transport.value("brokerage_cash_category_ids")?["tax"] == .number(8))
+    }
     @Test func resetPreferencesDropsOnlyAppAndDashboardUnknownsAndLeavesOtherSettings() async throws {
         let transport = NativeSettingsFixture(values: [
             "app_settings": .object(["future": .number(1)]), "dashboard_settings": .object(["future": .number(2)]),

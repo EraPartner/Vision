@@ -296,7 +296,7 @@ struct AccountHubRow: View {
             if !account.isActive {
                 VisionBadge(text: strings.t(.accountsArchived), tone: .outline, small: true)
             }
-            if !account.inNetWorth {
+            if !AccountKinds.countsInNetWorth(account) {
                 VisionBadge(text: strings.t(.accountsNotInNetWorth), tone: .outline, small: true)
             }
         }

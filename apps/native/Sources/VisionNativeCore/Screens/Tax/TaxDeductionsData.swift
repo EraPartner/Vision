@@ -15,6 +15,22 @@ public struct TaxDeductionCandidates: Decodable, Equatable, Sendable {
     public let to: String
     public let currency: CurrencyCode
     public let byDeductionType: [TaxDeductionGroup]
+    /// The outflows without a stored exchange rate, which no total contains; absent without any.
+    public let unconvertedCount: Int?
+    public let unconvertedCurrencies: [CurrencyCode]?
+
+    init(
+        year: Int, from: String, to: String, currency: CurrencyCode, byDeductionType: [TaxDeductionGroup],
+        unconvertedCount: Int? = nil, unconvertedCurrencies: [CurrencyCode]? = nil
+    ) {
+        self.year = year
+        self.from = from
+        self.to = to
+        self.currency = currency
+        self.byDeductionType = byDeductionType
+        self.unconvertedCount = unconvertedCount
+        self.unconvertedCurrencies = unconvertedCurrencies
+    }
 }
 
 public struct TaxDeductionGroup: Decodable, Equatable, Sendable, Identifiable {

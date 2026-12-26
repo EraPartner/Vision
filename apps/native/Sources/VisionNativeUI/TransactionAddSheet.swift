@@ -132,7 +132,7 @@ struct TransactionAddSheet: View {
                     .accessibilityHint(errorText(.recipient))
                 }
                 field("addTxn.categoryOptional") {
-                    CategoryPicker(pickers: pickers, value: draft.categoryId, strings: strings) { id in
+                    CategoryPicker(pickers: pickers, value: draft.categoryId, payee: draft.recipientId, strings: strings) { id in
                         form.selectCategory(id)
                     }
                     if form.categoryAuto, let source = form.usualCategorySource {

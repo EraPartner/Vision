@@ -396,7 +396,15 @@ enum PortfolioImportBatchesArea {
                     (Int(try row.int64("id")),
                      (try row.optionalInt64("investment_id")).flatMap { Int(exactly: $0) })
                 }
-            let validatedAdoptions = adoptionReceipts.isEmpty
+            // A batch that moved or removed units needs the same check: `validateImportBatchRemoval`
+            // below sees the history only after its transfers and adjustments are gone.
+            let ownsCustody = try session.row(
+                """
+                SELECT 1 FROM portfolio_asset_transfers WHERE import_batch_id = ?
+                UNION ALL SELECT 1 FROM portfolio_asset_adjustments WHERE import_batch_id = ? LIMIT 1
+                """,
+                [.integer(Int64(id)), .integer(Int64(id))]) != nil
+            let validatedAdoptions = adoptionReceipts.isEmpty && !(ownsCustody && repairReceipts.isEmpty)
                 ? []
                 : try PortfolioImportRollbackArea.validateAdoptionRollback(session, id, portfolioRows)
             if !repairReceipts.isEmpty {
@@ -540,8 +548,10 @@ enum PortfolioImportBatchesArea {
                 try PortfolioImportBatchesArea.preview(session, id)
             }
         }
+        let snapshots = SnapshotRefresher(database: database)
         backend.serve(OpenAPIOperations.DeletePortfolioImportBatch.self) { request in
             let id = try PortfolioImportBatchesArea.batchId(request)
+            defer { snapshots.schedule() }
             return try await database.run { session in
                 try PortfolioImportBatchesArea.delete(session, id, followUps: followUps)
             }

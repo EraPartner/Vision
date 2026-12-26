@@ -279,6 +279,25 @@ public final class NativeSettingsModel {
             isLoaded = true
         } catch { if token == loadingRevision { loadError = "settings.saveFailed" } }
     }
+    /// A category merge or delete rewrites the category ids these settings store (A04-4). Takes
+    /// the stored values and baselines again, so the next save neither conflicts nor brings the
+    /// old id back. When a read fails, that save is refused and says to reload.
+    public func reloadCategoryIds() async {
+        guard !retired, !isSuspendedForRestore, isLoaded else { return }
+        if pendingDrafts[.dashboardSettings] == nil,
+            // lint:allow discarded-error the next save reports the stale baseline
+            let record = try? await persistence.reread(.dashboardSettings), pendingDrafts[.dashboardSettings] == nil
+        {
+            let dashboard = NativeSettingsDefaults.migrateDashboard(record.value)
+            dashboardRaw = dashboard
+            didChangeDashboard?(dashboard)
+        }
+        // lint:allow discarded-error the next save reports the stale baseline
+        if !cashSaving, let record = try? await persistence.reread(.brokerageCashCategoryIds), !cashSaving {
+            cashRaw = record.value
+            cashAcknowledged = record.value
+        }
+    }
     /// These reads belong to their active sections, not global settings hydration.
     public func loadOptions(force: Bool = false) async {
         async let categories: Void = loadCategories(force: force)

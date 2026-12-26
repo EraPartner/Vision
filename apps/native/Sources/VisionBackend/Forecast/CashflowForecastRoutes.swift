@@ -26,6 +26,14 @@ extension CashflowForecast {
         var userId = "anonymous"
         /// `_forceCache`: the nightly job's read-bypass write.
         var forceCache = false
+
+        /// The stored accuracy has no currency or filter, and it weighs the ensemble of every
+        /// forecast, so only the whole ledger in euros writes it: the nightly job, the insights
+        /// digest and an unfiltered request. Swift only.
+        var recordsAccuracy: Bool {
+            targetCurrency.uppercased() == "EUR" && excludedCategoryIds.isEmpty && excludedRecipientIds.isEmpty  // lint:allow string-literal-compare the stored rows' currency
+                && historyMonths == CashflowForecast.historyMonths
+        }
     }
 
     /// The rolling endpoint's options (its own MC defaults, backtest off).
@@ -86,6 +94,16 @@ extension CashflowForecast {
         }
     }
 
+    /// The planned overlay: every date of a plan inside the window, so a weekly bill counts each
+    /// week, a loan each installment, and an ended plan nothing.
+    private static func plannedDayRows(
+        _ session: BackendSession, from: String, to: String, exclusions: AggregationsArea.ExclusionClauses
+    ) throws -> [DayRow] {
+        try PlannedArea.dueTotals(session, from: from, to: to, exclusions: exclusions).map { total in
+            DayRow(amount: total.amount.toNumber, currency: total.currency, date: total.date, count: total.count)
+        }
+    }
+
     private static func convertDayRows(
         _ rows: [DayRow], with converter: AggregationsArea.RateConverter, tally: inout AggregationsArea.UnconvertedTally
     ) -> [DayRow] {
@@ -140,6 +158,9 @@ extension CashflowForecast {
         let excl = AggregationsArea.ExclusionClauses.build(
             excludedCategoryIds: options.excludedCategoryIds,
             excludedRecipientIds: options.excludedRecipientIds)
+        let plannedExcl = AggregationsArea.ExclusionClauses.build(
+            excludedCategoryIds: options.excludedCategoryIds,
+            excludedRecipientIds: options.excludedRecipientIds, alias: "pt")
         let anchor: SQLValue = .text(monthAnchor)
 
         let historySql = """
@@ -164,30 +185,24 @@ extension CashflowForecast {
               \(excl.whereClause)
             GROUP BY t.date, t.currency
             """
-        let plannedCurrentSql = """
-            SELECT dec_sum(pt.amount) AS amount, count(*) AS cnt, pt.currency, pt.planned_date AS date
-            FROM planned_transactions pt
-            WHERE pt.is_active = true
-              AND pt.is_executed = false
-              AND pt.planned_date >= date_trunc('month', ?)
-              AND pt.planned_date <= month_end(?)
-            GROUP BY pt.planned_date, pt.currency
-            """
         // `sqlPlannedHist`: the history window's unexecuted plans feed nothing but the
         // unconverted disclosure, which counts them as Bun does (Astra audit-102 #47).
         let plannedHistorySql = """
             SELECT dec_sum(pt.amount) AS amount, count(*) AS cnt, pt.currency, pt.planned_date AS date
             FROM planned_transactions pt
+            \(plannedExcl.joins)
             WHERE pt.is_active = true
               AND pt.is_executed = false
               AND pt.planned_date >= add_months(date_trunc('month', ?), -\(options.historyMonths))
               AND pt.planned_date < date_trunc('month', ?)
+              \(plannedExcl.whereClause)
             GROUP BY pt.planned_date, pt.currency
             """
 
         let historyRows = try readDayRows(session, historySql, [anchor, anchor])
         let currentRows = try readDayRows(session, currentSql, [anchor, anchor])
-        let plannedRows = try readDayRows(session, plannedCurrentSql, [anchor, anchor])
+        let plannedRows = try plannedDayRows(
+            session, from: monthAnchor, to: all.last ?? today, exclusions: plannedExcl)
         let plannedHistoryRows = try readDayRows(session, plannedHistorySql, [anchor, anchor])
         // One set of rates for every read of the request (consolidated-95 #32).
         let converter = try AggregationsArea.RateConverter(
@@ -211,6 +226,9 @@ extension CashflowForecast {
         let excl = AggregationsArea.ExclusionClauses.build(
             excludedCategoryIds: options.excludedCategoryIds,
             excludedRecipientIds: options.excludedRecipientIds)
+        let plannedExcl = AggregationsArea.ExclusionClauses.build(
+            excludedCategoryIds: options.excludedCategoryIds,
+            excludedRecipientIds: options.excludedRecipientIds, alias: "pt")
         let anchor: SQLValue = .text(todayIso)
 
         let historySql = """
@@ -235,19 +253,12 @@ extension CashflowForecast {
               \(excl.whereClause)
             GROUP BY t.date, t.currency
             """
-        let plannedFutureSql = """
-            SELECT dec_sum(pt.amount) AS amount, count(*) AS cnt, pt.currency, pt.planned_date AS date
-            FROM planned_transactions pt
-            WHERE pt.is_active = true
-              AND pt.is_executed = false
-              AND pt.planned_date > ?
-              AND pt.planned_date <= add_days(?, \(options.daysForward))
-            GROUP BY pt.planned_date, pt.currency
-            """
 
         let historyRows = try readDayRows(session, historySql, [anchor, anchor])
         let currentRows = try readDayRows(session, currentSql, [anchor, anchor])
-        let plannedRows = try readDayRows(session, plannedFutureSql, [anchor, anchor])
+        let plannedRows = try plannedDayRows(
+            session, from: CalendarDays.adding(1, to: todayIso),
+            to: CalendarDays.adding(options.daysForward, to: todayIso), exclusions: plannedExcl)
         // One set of rates for every read of the request (consolidated-95 #32).
         let converter = try AggregationsArea.RateConverter(
             session, target: options.targetCurrency,
@@ -329,10 +340,13 @@ extension CashflowForecast {
                     seasonality: seasonality)
             }),
         ]
+        // The Monte Carlo lines: the median of each method's summed paths, per method.
+        var pathMedians: [String: [ForecastPoint]] = [:]
         for method in mcMethods {
             do {
                 let summary = try method.forecast(trainHistory, future)
                 outputs.append((method.id, method.label, summary.series, summary.bands, summary.cumulativeBands, nil))
+                pathMedians[method.id] = summary.cumulativeSeries
             } catch {
                 outputs.append((method.id, method.label, future.map { ForecastPoint(date: $0, value: 0) },
                     nil, nil, "forecast_failed"))
@@ -376,10 +390,19 @@ extension CashflowForecast {
             }
         }
 
+        /// A Monte Carlo line is the middle of its own bands: summing the daily medians would lose
+        /// every rare large day (a salary, the rent) and leave the bands.
+        func cumulativeLine(of method: String, _ daily: [ForecastPoint]) -> [ForecastPoint] {
+            guard let medians = pathMedians[method], let line = overlayBands([(method, medians)]).first else {
+                return cumulativeFor(daily)
+            }
+            return cumulativeFor(daily).prefix(todayIndex) + line.points
+        }
+
         let methods = outputs.map { output in
             MethodResult(
                 id: output.id, label: output.label, daily: output.series,
-                cumulative: cumulativeFor(output.series),
+                cumulative: cumulativeLine(of: output.id, output.series),
                 bands: output.bands,
                 cumulativeBands: output.cumulativeBands.map(overlayBands),
                 error: output.error)
@@ -419,11 +442,16 @@ extension CashflowForecast {
         let (all, future, todayDay, daysInMonth, yyyymm) = currentMonthDates(today)
         let includeTransfers = try InsightsArea.settingIncludeTransfers(session)
         let hash = filterHash(options, effectiveDate: all[todayDay - 1], includeTransfers: includeTransfers)
+        // Read first: a stored forecast answers only for the same inputs. The reads are cheap,
+        // the simulation is what the store saves.
+        let (inputs, tally) = try loadMonthInputs(
+            session, options: options, includeTransfers: includeTransfers, today: today)
 
         if !options.forceCache, isDefaultMcParams(options.mcPaths, options.mcPercentiles),
             // A cache that cannot be read is a miss, never the request's failure (Astra
             // audit-102 #46).
-            let hit = try? cachedPayload(session, userId: options.userId, month: yyyymm, hash: hash),
+            let hit = try? cachedPayload(
+                session, userId: options.userId, month: yyyymm, hash: hash, stamp: inputs.stamp),
             !options.includeBacktest || hit.payload["diagnostics"]?["ensemble_weights"] != nil
         {
             let cached = hit.payload
@@ -444,8 +472,6 @@ extension CashflowForecast {
             return (cached, "cache", hit.computedAt)
         }
 
-        let (inputs, tally) = try loadMonthInputs(
-            session, options: options, includeTransfers: includeTransfers, today: today)
         let seed = Double(ForecastRandom.hash("\(yyyymm)|\(hash)"))
 
         // When no current-month data is imported, forecast the full month.
@@ -477,9 +503,11 @@ extension CashflowForecast {
                 inputs.history + inputs.currentActual.filter { $0.date <= today }, through: today)
             let backtest = try ForecastBacktest.walkForward(
                 history: trainHistory, methods: allMethods(seed: seed), asOfMonth: yyyymm)
-            for result in backtest {
-                try recordAccuracy(
-                    session, userId: options.userId, methodId: result.id, asOfMonth: yyyymm, result: result)
+            if options.recordsAccuracy {
+                for result in backtest {
+                    try recordAccuracy(
+                        session, userId: options.userId, methodId: result.id, asOfMonth: yyyymm, result: result)
+                }
             }
             var built = WireObject()
             built["history_months"] = .number(Double(options.historyMonths))
@@ -513,7 +541,7 @@ extension CashflowForecast {
 
         if isDefaultMcParams(options.mcPaths, options.mcPercentiles) {
             try? writeCache(
-                session, userId: options.userId, month: yyyymm, hash: hash,
+                session, userId: options.userId, month: yyyymm, hash: hash, stamp: inputs.stamp,
                 mcPaths: options.mcPaths, payload: payload)
         }
 
@@ -594,20 +622,24 @@ extension CashflowForecast {
                 historyMonths: options.historyMonths),
             effectiveDate: todayIso, includeTransfers: includeTransfers)
 
+        // Read first, as the month forecast does. The accuracy rows set the ensemble's weights
+        // and are written by the month forecast, so they count as an input here.
+        let (inputs, tally) = try loadRollingInputs(
+            session, options: options, includeTransfers: includeTransfers, todayIso: todayIso)
+        let accuracy = try latestAccuracy(session, userId: options.userId)
+        let stamp = "\(inputs.stamp)|\(accuracyText(accuracy))"
+
         if isDefaultRollingMcParams(options.mcPaths, options.mcPercentiles), !options.includeBacktest,
             let hit = try? cachedRollingPayload(
                 session, userId: options.userId, todayIso: todayIso, daysBack: options.daysBack,
-                daysForward: options.daysForward, hash: hash)
+                daysForward: options.daysForward, hash: hash, stamp: stamp)
         {
             return (hit.payload, "cache", hit.computedAt)
         }
 
-        let (inputs, tally) = try loadRollingInputs(
-            session, options: options, includeTransfers: includeTransfers, todayIso: todayIso)
         let seed = Double(ForecastRandom.hash(
             "\(options.userId)|\(todayIso)|\(options.daysBack)|\(options.daysForward)|\(hash)"))
 
-        let accuracy = try latestAccuracy(session, userId: options.userId)
         let runEngine = {
             try runEngineOptions(
                 history: inputs.history, currentActual: inputs.currentActual,
@@ -659,7 +691,8 @@ extension CashflowForecast {
         if isDefaultRollingMcParams(options.mcPaths, options.mcPercentiles), !options.includeBacktest {
             try? writeRollingCache(
                 session, userId: options.userId, todayIso: todayIso, daysBack: options.daysBack,
-                daysForward: options.daysForward, hash: hash, mcPaths: options.mcPaths, payload: payload)
+                daysForward: options.daysForward, hash: hash, stamp: stamp, mcPaths: options.mcPaths,
+                payload: payload)
         }
         return (payload, "live", nil)
     }
@@ -931,7 +964,7 @@ extension CashflowForecast {
 
     /// `mcCacheRepo.get` with `isFresh`: the payload and its computed_at, or nil.
     static func cachedPayload(
-        _ session: BackendSession, userId: String, month: String, hash: String  // lint:allow raw-id the anonymous user id column, not an entity id
+        _ session: BackendSession, userId: String, month: String, hash: String, stamp: String  // lint:allow raw-id the anonymous user id column, not an entity id
     ) throws -> (payload: WireObject, computedAt: String)? {
         guard let row = try session.row(
             """
@@ -942,9 +975,7 @@ extension CashflowForecast {
         else { return nil }
         let instant = try row.instant("computed_at")
         guard nowMs(session) - Double(epochMilliseconds(instant.date)) < cacheTtlMs else { return nil }
-        guard let parsed = WireValue.parse(Data(try row.text("payload").utf8)),
-            case .object(let payload) = parsed
-        else { return nil }
+        guard let payload = payload(ofStored: try row.text("payload"), stamp: stamp) else { return nil }
         return (payload, try cachedComputedAt(row))
     }
 
@@ -957,9 +988,9 @@ extension CashflowForecast {
 
     /// `mcCacheRepo.upsert`.
     static func writeCache(
-        _ session: BackendSession, userId: String, month: String, hash: String, mcPaths: Int, payload: WireObject  // lint:allow raw-id the anonymous user id column, not an entity id
+        _ session: BackendSession, userId: String, month: String, hash: String,  // lint:allow raw-id the anonymous user id column, not an entity id
+        stamp: String, mcPaths: Int, payload: WireObject
     ) throws {
-        let json = WireValue.object(payload).jsonText
         _ = try session.write(
             """
             INSERT INTO cashflow_forecast_mc (user_id, month, filter_hash, mc_paths, payload, computed_at)
@@ -968,12 +999,13 @@ extension CashflowForecast {
               mc_paths = excluded.mc_paths, payload = excluded.payload, computed_at = now()
             """,
             [.text(userId), .text("\(month)-01"), .text(hash), .integer(Int64(mcPaths)),
-             .text(json)])
+             .text(stored(payload, stamp: stamp))])
     }
 
     /// `mcRollingCacheRepo.get` with `isFresh`.
     static func cachedRollingPayload(
-        _ session: BackendSession, userId: String, todayIso: String, daysBack: Int, daysForward: Int, hash: String  // lint:allow raw-id the anonymous user id column, not an entity id
+        _ session: BackendSession, userId: String, todayIso: String, daysBack: Int, daysForward: Int,  // lint:allow raw-id the anonymous user id column, not an entity id
+        hash: String, stamp: String
     ) throws -> (payload: WireObject, computedAt: String)? {
         guard let row = try session.row(
             """
@@ -985,18 +1017,15 @@ extension CashflowForecast {
         else { return nil }
         let instant = try row.instant("computed_at")
         guard nowMs(session) - Double(epochMilliseconds(instant.date)) < cacheTtlMs else { return nil }
-        guard let parsed = WireValue.parse(Data(try row.text("payload").utf8)),
-            case .object(let payload) = parsed
-        else { return nil }
+        guard let payload = payload(ofStored: try row.text("payload"), stamp: stamp) else { return nil }
         return (payload, try cachedComputedAt(row))
     }
 
     /// `mcRollingCacheRepo.upsert`.
     static func writeRollingCache(
         _ session: BackendSession, userId: String, todayIso: String, daysBack: Int,  // lint:allow raw-id the anonymous user id column, not an entity id
-        daysForward: Int, hash: String, mcPaths: Int, payload: WireObject
+        daysForward: Int, hash: String, stamp: String, mcPaths: Int, payload: WireObject
     ) throws {
-        let json = WireValue.object(payload).jsonText
         _ = try session.write(
             """
             INSERT INTO cashflow_forecast_mc_rolling (user_id, today_iso, days_back, days_forward, filter_hash, mc_paths, payload, computed_at)
@@ -1005,7 +1034,7 @@ extension CashflowForecast {
               mc_paths = excluded.mc_paths, payload = excluded.payload, computed_at = now()
             """,
             [.text(userId), .text(todayIso), .integer(Int64(daysBack)), .integer(Int64(daysForward)),
-             .text(hash), .integer(Int64(mcPaths)), .text(json)])
+             .text(hash), .integer(Int64(mcPaths)), .text(stored(payload, stamp: stamp))])
     }
 
     /// `getLatestAccuracyByMethod` for an arbitrary user.

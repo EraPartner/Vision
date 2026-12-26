@@ -9,6 +9,7 @@ extension DataArea {
         "transfer_dismissals": .ledger,
         "transaction_splits": .splits, "split_payments": .splits,
         "accounts": .accounts, "account_statement_balances": .accounts, "account_statement_history": .accounts,
+        "account_import_labels": .accounts,
         "categories": .categories,
         "recipients": .recipients, "recipient_bank_accounts": .recipients, "recipient_match_patterns": .recipients,
         "recipient_pattern_reviews": .recipients,
@@ -63,7 +64,9 @@ enum StoredForecasts {
         "transactions", "planned_transactions", "recipients", "categories", "exchange_rates",
     ]
 
+    /// `WHERE TRUE` turns off SQLite's shortcut for clearing a whole table, which writes to the
+    /// file even when the table is empty, as it is after most changes.
     static func drop(_ session: BackendSession) {
-        for table in tables { _ = try? session.write("DELETE FROM \(table)") }
+        for table in tables { _ = try? session.write("DELETE FROM \(table) WHERE TRUE") }
     }
 }

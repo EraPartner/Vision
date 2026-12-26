@@ -2,8 +2,8 @@
 title: Research API
 type: endpoint
 status: active
-date: 2026-10-20
-updated: 2026-10-20
+date: 2026-12-24
+updated: 2026-12-24
 tags:
   - api
   - research
@@ -237,6 +237,16 @@ There is no standalone fundamentals operation (the unused `GET /api/research/fun
 
 **Cache TTL:** 12 hours (`fundamentals:merged:<assetClass>:<symbol>`)
 
+> [!info] Swift app (2026-12-24)
+> A merged answer is kept for 24 hours when every usable provider answered, and for one minute when
+> one of them failed. The key also holds the providers that were asked, so a new API key counts at
+> once. FMP keeps its precedence when it answers last.
+>
+> `currency` is the unit of the share price (`GBp` for pence). `financialCurrency` is the currency of
+> the company's accounts: `revenue` and `freeCashFlow` are in it, and `eps` is in the whole unit of
+> `currency`. `fcfYield` converts the cash flow to the trading currency at the stored exchange rates,
+> and is left out without a rate.
+
 ---
 
 ### GET /api/research/analyst
@@ -404,7 +414,7 @@ Monte Carlo projection of aggregate portfolio value. Results are not persisted; 
 | `monthly_contribution`          | number   | No       | `0`                 | Fixed nonnegative monthly cash contribution in `currency`                                                                                 |
 | `monthly_contribution_schedule` | number[] | No       | —                   | Per-month nonnegative contributions, starting with month 1; trailing months use `monthly_contribution`; at most `horizon_months` values   |
 | `paths`                         | integer  | No       | `1000`              | Number of simulation paths (100–5000)                                                                                                     |
-| `forward_blend`                 | number   | No       | `0`                 | Fraction of drift from forward-looking provider inputs (0 = pure historical, 1 = pure analyst consensus)                                  |
+| `forward_blend`                 | number   | No       | `0`                 | Fraction of drift from forward-looking provider inputs (0 = pure historical, 1 = pure analyst consensus). A holding priced by Yahoo is looked up by its Yahoo ticker (`price_provider_id`), else by its symbol. |
 | `method`                        | string   | No       | `"parametric"`      | Simulation method: `"parametric"` (Gaussian monthly steps) or `"block_bootstrap"` (stationary Politis–Romano resample of daily residuals) |
 | `target_value`                  | number   | No       | —                   | Optional target portfolio value — enables `probTarget` in summary                                                                         |
 | `goal_month`                    | integer  | No       | final month         | Evaluate `probTarget` at this month when `target_value` is supplied                                                                       |
@@ -572,6 +582,10 @@ Fetch observations for a specific macro series from a specific provider (no fall
 
 ## Symbol Mapping Endpoints (ADR-079)
 
+In the Swift app every chart, fundamentals, analyst and news request asks a provider for its confirmed
+symbol (`instrument_key` is the symbol on the screen, `key_type=internal`). A provider without a
+mapping is asked for the symbol as typed. Saving or deleting a mapping counts from the next request.
+
 The cross-provider symbol map is the fool-proof anchor against silent wrong-instrument merges: a provider's data is only used for an instrument when a mapping records which symbol on that provider backs it. Mappings are stored in `instrument_provider_map`, anchored on ISIN (`key_type=isin`) where available or a Vision-internal id (`key_type=internal`) for crypto/metals. See [[apps/node-backend/src/services/research/researchMappingService.ts]].
 
 ### GET /api/research/mappings
@@ -608,7 +622,7 @@ positive integer"`). Idempotency covers _unknown_ ids, not _malformed_ ones. **C
 
 ### POST /api/research/mappings/audit
 
-Cross-provider self-audit: fetches a quote from each mapped provider and flags `currency_mismatch` or `price_outlier` (>5% from the median) discrepancies, then stamps `verified_at` on the instrument's rows.
+Cross-provider self-audit: fetches a quote from each mapped provider and flags `currency_mismatch` or `price_outlier` (>5% from the median) discrepancies, then stamps `verified_at` on the instrument's rows. In the Swift app fewer than two prices compare nothing: `ok` is false and `verified_at` stays as it was.
 
 **Body:** `{ instrument_key, key_type? }`. **Response:** `{ ok: boolean, quotes: [ { provider, currency?, price?, skipped?/error? } ], discrepancies: [ { type, ... } ] }`.
 
@@ -636,7 +650,7 @@ key is not an error. `400` on unknown provider.
 
 The six data endpoints are thin wrappers over the `researchAggregator` singleton in [[apps/node-backend/src/services/research/researchAggregator.ts]]. The orchestration steps on every request are:
 
-1. **Cache check** — `researchCache.get(key)` keyed by `dataType:assetClass:symbol:range`. A hit returns `source: 'cache'` immediately; no quota is spent.
+1. **Cache check** — `researchCache.get(key)` keyed by `dataType:assetClass:symbol:range`. A hit returns `source: 'cache'` immediately; no quota is spent. The Swift app's key also holds the number of articles asked for and the providers with their confirmed symbols.
 2. **Capability chain** — `resolveProviderChain(dataType, assetClass)` from [[apps/node-backend/src/services/research/capabilityMap.ts]] returns the ordered provider preference for that data type and asset class. Providers absent an adapter method or API key are filtered out by `isProviderKeyed` ([[apps/node-backend/src/services/research/providerKeys.ts]]).
 3. **Quota gate** — `governor.canSpend(provider)` checks per-minute (in-memory) and per-day (persisted to `provider_quota` table via [[apps/node-backend/src/repositories/providerQuotaRepository.ts]]) token buckets. A full bucket moves to the next provider instead of issuing a 429.
 4. **Race-to-first** — The first provider that returns successfully wins. `governor.spend()` records the token, `providerHealthService.recordSuccess()` updates health, the result is cached with the type TTL. **Exception: `fundamentals`** — `GET /api/research/fundamentals` and `GET /api/research/scorecard` bypass this step and call `researchAggregator.fetchFundamentals()`, which fetches FMP and Yahoo **in parallel** and merges field-by-field (FMP preferred). See the `/fundamentals` endpoint doc above.

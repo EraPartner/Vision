@@ -47,7 +47,7 @@ struct NormalizedSource: Equatable, Sendable {
     }
 
     /// `normalizeBuySellMath`: any two of amount, units and price give the third; the three
-    /// must agree within one cent.
+    /// must agree within `PortfolioCore.tradeTolerance`.
     private static func buySellMath(amount: Double?, units: Double?, pricePerUnit: Double?) throws -> (
         amount: Double, units: Double, pricePerUnit: Double
     ) {
@@ -70,10 +70,15 @@ struct NormalizedSource: Equatable, Sendable {
         if nextAmount == nil { nextAmount = roundMoney(try decimal(nextUnits).times(try decimal(nextPrice)), 4) }
         if nextUnits == nil { nextUnits = roundMoney(try decimal(nextAmount).dividedBy(try decimal(nextPrice)), 8) }
         if nextPrice == nil { nextPrice = roundMoney(try decimal(nextAmount).dividedBy(try decimal(nextUnits)), 6) }
+        // A price that rounds to zero cannot be stored, as `PortfolioTransactionsArea.buySellMath` says.
+        guard roundMoney(try decimal(nextPrice), 6) > 0 else {
+            throw TransactionPayloadError(
+                message: "For buy/sell transactions, amount, units, and price_per_unit must be positive")
+        }
         let expectedAmount = roundMoney(try decimal(nextUnits).times(try decimal(nextPrice)), 4)
         let comparableAmount = roundMoney(try decimal(nextAmount), 4)
         let difference = try PrecisionDecimal(expectedAmount).minus(try PrecisionDecimal(comparableAmount)).abs
-        if difference.gt(try PrecisionDecimal("0.01")) {
+        if difference.gt(PortfolioCore.tradeTolerance(units: nextUnits ?? 0)) {
             throw TransactionPayloadError(message: "amount must equal units * price_per_unit for buy/sell transactions")
         }
         return (comparableAmount, roundMoney(try decimal(nextUnits), 8), roundMoney(try decimal(nextPrice), 6))

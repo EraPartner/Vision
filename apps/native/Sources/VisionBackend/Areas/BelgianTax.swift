@@ -326,7 +326,7 @@ enum BelgianTaxArea {
         // Without income sources the dashboard reads nothing from the pivot (consolidated-95 #90).
         let pivot =
             try BelgianTaxDashboard.readsPivot(overview: overviewObject)
-            ? AggregationsArea.categoryPivotData(session, request: request) : WireObject()
+            ? AggregationsArea.categoryPivotData(session, request: request, withUncategorised: false) : WireObject()
 
         // One pseudo-investment over every portfolio transaction (`getRowsForPortfolioMath`
         // with `activeInvestmentsOnly: false`), restated at its own date's rate.

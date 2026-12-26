@@ -69,6 +69,14 @@ entity "accounts" as accounts {
   updated_at : timestamptz
 }
 
+entity "account_import_labels" as account_import_labels {
+  * id : serial <<PK>>
+  * account_id : integer <<FK>>
+  * kind : bank_label | import_identity
+  * label : text <<UQ normalized per kind>>
+  * created_at : timestamptz
+}
+
 entity "recipient_bank_accounts" as recipient_bank_accounts {
   * id : serial <<PK>>
   * recipient_id : integer
@@ -514,6 +522,7 @@ entity "manual_transaction_dedup_claims" as manual_transaction_dedup_claims {
 ' One-to-One / One-to-Many relationships
 categories |o--o{ categories : parent_id
 accounts |o--o{ accounts : funding_account_id
+account_import_labels }o--|| accounts : account_id CASCADE
 category_paths ..> categories : recursive path projection
 category_ancestors ..> categories : recursive ancestor projection
 categories ||--o{ recipients : default_category_id

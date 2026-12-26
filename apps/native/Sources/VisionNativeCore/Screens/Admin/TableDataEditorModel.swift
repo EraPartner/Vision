@@ -68,6 +68,8 @@ public final class TableDataEditorModel {
     /// The cell whose inline editor is open, and its text.
     public private(set) var editingCell: Cell?
     public var editingText = ""
+    /// The text the editor opened with: leaving it as it was stages nothing.
+    @ObservationIgnored private var editingPrefill = ""
 
     /// `previewMutation.isPending`.
     public private(set) var isPreviewing = false
@@ -187,8 +189,16 @@ public final class TableDataEditorModel {
     private func show(_ next: OpenAPI.DbEditorRows?) {
         page = next
         let keys = next?.primaryKey ?? []
-        rows = (next?.rows ?? []).enumerated().map { index, values in
-            Row(id: Self.rowKey(values, primaryKey: keys, index: index), index: index, values: values)
+        let jsonColumns = (next?.columns ?? []).filter(TableCellValue.isJSON).map(\.name)
+        rows = (next?.rows ?? []).enumerated().map { index, loaded in
+            var values = loaded
+            // The answer holds the parsed JSON, and typed text is stored as JSON: a JSON text
+            // keeps its quotes here, so it shows, edits and compares as what is stored.
+            for column in jsonColumns {
+                guard let value = loaded[column], case .string = value else { continue }
+                values[column] = .string(TableCellValue.json(value))
+            }
+            return Row(id: Self.rowKey(values, primaryKey: keys, index: index), index: index, values: values)
         }
         rowsByKey = Dictionary(rows.map { ($0.id, $0) }, uniquingKeysWith: { _, last in last })
     }
@@ -473,15 +483,30 @@ public final class TableDataEditorModel {
     public func beginEditing(_ cell: Cell) {
         guard canEdit(cell), let column = column(cell.column), !TableCellValue.isBoolean(column) else { return }
         if let open = editingCell, open != cell { commitEditing() }
-        editingText = TableCellValue.editText(value(cell))
+        editingPrefill = TableCellValue.editText(value(cell))
+        editingText = editingPrefill
         editingCell = cell
     }
 
-    /// Enter or blur: stages the typed text and closes the editor.
+    /// Leaving the editor (blur, Preview): stages the text if it was changed, and closes it. A
+    /// NULL cell opens empty, so a look at it must not stage an empty text.
     public func commitEditing() {
         guard let cell = editingCell else { return }
         editingCell = nil
+        guard editingText != editingPrefill else { return }
         setValue(.string(editingText), for: cell)
+    }
+
+    /// Enter: as `commitEditing`, and on a text cell without a value it stages the empty text,
+    /// which cannot be typed.
+    public func submitEditing() {
+        guard let cell = editingCell, let column = column(cell.column) else { return }
+        if editingText.isEmpty, TableCellValue.isText(column), TableCellValue.display(value(cell)).isNull {
+            editingCell = nil
+            setValue(.string(""), for: cell)
+        } else {
+            commitEditing()
+        }
     }
 
     /// Escape: reverts the cell's staged value and closes the editor.

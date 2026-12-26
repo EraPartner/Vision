@@ -192,9 +192,12 @@ final class LedgerFollowUps: Sendable {
 
     private let database: BackendDatabase
     private let reconcileDebounce: TrailingDebounce
+    /// What `completeRates` reads the ECB feeds with; nil where imports fetch no rates.
+    private let rates: FxBackfill.Deps?
 
-    init(database: BackendDatabase, timing: Timing = .standard) {
+    init(database: BackendDatabase, rates: FxBackfill.Deps? = nil, timing: Timing = .standard) {
         self.database = database
+        self.rates = rates
         reconcileDebounce = TrailingDebounce(quiet: timing.reconcileDebounce, maxWait: timing.reconcileMaxWait)
     }
 
@@ -208,9 +211,32 @@ final class LedgerFollowUps: Sendable {
         }
     }
 
+    /// After an import: a currency or an earlier day that is new to the ledger gets its ECB rates
+    /// at once instead of at the next start (A02-1).
+    func completeRates() {
+        guard let rates else { return }
+        _ = Task<Void, Never> {
+            // The amounts of the imported rows are on the screen already, without these rates.
+            await DataChanges.$behindTheScreen.withValue(true) {
+                let feeds = FxHistoricalCache()
+                _ = try? await FxBackfill.completeLedgerRates(state: feeds, deps: rates, onlyNew: true)
+                feeds.clearFetchCaches()
+            }
+        }
+    }
+
     /// `commitImport`'s tail, run in the request after the batch is stamped complete: the
-    /// reconcile over the whole corpus. Its failure is not the import's.
-    static func afterImportCommit(_ session: BackendSession) {
+    /// reconcile over the whole corpus, whose failure is not the import's, then the ECB rates of a
+    /// new currency or earlier day.
+    static func afterImportCommit(_ session: BackendSession, imported: Int, followUps: LedgerFollowUps?) {
+        _ = try? TransferReconciliation.reconcile(session)
+        if imported > 0 { followUps?.completeRates() }
+    }
+
+    /// The rollback's tail when anything was removed: the reconcile, which releases the other leg
+    /// of a transfer whose row went.
+    static func afterImportRollback(_ session: BackendSession, changed: Bool) {
+        guard changed else { return }
         _ = try? TransferReconciliation.reconcile(session)
     }
 }

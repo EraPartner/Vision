@@ -167,6 +167,7 @@ public struct BackendPortfolioService: Sendable, PortfolioService, PortfolioEdit
     public func portfolioCreateInvestment(
         _ payload: PortfolioEditingPayload, firstPurchase: PortfolioEditingPayload?
     ) async throws -> PortfolioInvestment {
+        defer { quotes.snapshots.schedule() }
         let created: PortfolioInvestment = try await call { session in
             let body = try InvestmentWrites.parseBody(WireValue(try JSONValue(encoding: payload)))
             guard case .object(let fields)? = body else {
@@ -192,22 +193,33 @@ public struct BackendPortfolioService: Sendable, PortfolioService, PortfolioEdit
     public func portfolioUpdateInvestment(id: InvestmentID, payload: PortfolioEditingPayload) async throws
         -> PortfolioInvestment
     {
-        try await call { session in
+        defer { quotes.snapshots.schedule() }
+        let (result, isRepriced) = try await call { session in
             let body = try InvestmentWrites.parseBody(WireValue(try JSONValue(encoding: payload)))
             guard case .object(let fields)? = body else {
                 throw UnhandledJSError(
                     "Cannot read properties of undefined (reading 'price_provider_url')")
             }
             try InvestmentWrites.validateProviderUrls(fields)
-            return try InvestmentWrites.update(session, id, fields).data.decode(PortfolioInvestment.self)
+            func source() throws -> String? {
+                guard let stored = try PricesArea.investment(session, id), let source = PricesArea.closeSource(stored)
+                else { return nil }
+                return "\(QuoteCurrency.own(stored)) \(source)"
+            }
+            let before = try source()
+            let updated = try InvestmentWrites.update(session, id, fields).data.decode(PortfolioInvestment.self)
+            let after = try source()
+            return (updated, after != nil && after != before)
         }
+        // The closes of the new source or in the new currency, in place of the old ones.
+        if isRepriced { quotes.schedule(investment: id.rawValue) }
+        return result
     }
 
     public func portfolioDeleteInvestment(id: InvestmentID) async throws {
+        defer { quotes.snapshots.schedule() }
         try await call { session in
-            let removed = try session.write(
-                "DELETE FROM investments WHERE id = ?", [InvestmentWrites.idValue(id)])
-            guard removed > 0 else { throw BackendHTTPError.notFound("Investment not found") }
+            try InvestmentWrites.remove(session, id)
         }
     }
 
@@ -300,7 +312,8 @@ public struct BackendPortfolioService: Sendable, PortfolioService, PortfolioEdit
     public func portfolioRetagLots(_ payload: PortfolioEditingPayload) async throws
         -> OpenAPI.PortfolioBrokerRetagReceipt
     {
-        try await call { session in
+        defer { quotes.snapshots.schedule() }
+        return try await call { session in
             try PortfolioTransactionsArea.retag(session, WireValue(try JSONValue(encoding: payload)))
                 .data.decode(OpenAPI.PortfolioBrokerRetagReceipt.self)
         }

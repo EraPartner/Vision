@@ -34,6 +34,7 @@ actor FakeAccountsService: AccountsService {
         AccountLotPreview(accountId: 0, eligibleCount: 0, transactionIds: [], limit: 500))
     var retagFailure: DomainError?
     private var openingGate: CallGate?
+    private var anchor: OpenAPI.Account.StatementBalancesItem?
 
     private(set) var log: [String] = []
     private(set) var created: [OpenAPI.AccountCreate] = []
@@ -63,6 +64,7 @@ actor FakeAccountsService: AccountsService {
     func set(updateFailure: DomainError?) { self.updateFailure = updateFailure }
     func set(deleteFailure: DomainError?) { self.deleteFailure = deleteFailure }
     func set(openingWarning: String?) { self.openingWarning = openingWarning }
+    func set(anchor: OpenAPI.Account.StatementBalancesItem?) { self.anchor = anchor }
     func holdNextOpening(_ gate: CallGate) { openingGate = gate }
     func set(reconcileFailure: DomainError?) { self.reconcileFailure = reconcileFailure }
     func set(preview: Result<AccountMergePreview, DomainError>?) { self.preview = preview }
@@ -126,6 +128,10 @@ actor FakeAccountsService: AccountsService {
         }
         if let openingFailure { throw openingFailure }
         return openingWarning
+    }
+
+    func openingAnchor(id: AccountID, currency: CurrencyCode) async throws -> OpenAPI.Account.StatementBalancesItem? {
+        anchor
     }
 
     func setStatementBalance(id: AccountID, currency: CurrencyCode, balance: Decimal, date: String) async throws {
@@ -869,6 +875,21 @@ enum AccountsFixture {
         #expect(!empty.canSubmit)
     }
 
+    /// A02-2: the dialog shows the opening balance it changes, so that saving it untouched does
+    /// not move that balance to the statement's day or today.
+    @Test func theOpeningBalancePrefillsTheStoredAnchor() async throws {
+        let account = Self.drifting()
+        let service = FakeAccountsService(list: [account])
+        let day: CalendarDay = "2026-01-10"
+        await service.set(anchor: .init(currency: account.currency, balance: 100, balanceDate: day))
+        let (model, shell) = try await AccountsFixture.opened(service, route: "/accounts/\(account.id.rawValue)")
+        defer { withExtendedLifetime(shell) {} }
+        model.openOpeningBalance(account)
+        await model.prefillOpeningAnchor(account)
+        #expect(model.opening?.balance == "100")
+        #expect(model.opening?.date == PlannedDay(year: 2026, month: 1, day: 10))
+    }
+
     @Test func setOpeningBalancePostsTheAnchorCurrency() async throws {
         let account = AccountsFixture.account(2, "B", balance: 30, reconcilableBalance: 20, reconcilableCurrency: "USD")
         let service = FakeAccountsService(list: [account])
@@ -1117,6 +1138,22 @@ enum AccountsFixture {
             model.menuItems(broker)
                 == [.edit, .openingBalance, .viewTransactions, .separator, .merge, .transferLots, .close, .deleteDisabled])
         #expect(model.menuItems(wallet) == [.edit, .separator, .merge, .transferLots, .close, .delete])
+    }
+
+    /// A02-8: a closed account takes no opening balance, and nothing merges into it; it can still
+    /// be merged into an open account itself.
+    @Test func aClosedAccountIsNoMergeTarget() async throws {
+        let open = AccountsFixture.account(1, "Open")
+        let closed = AccountsFixture.account(2, "Closed", isActive: false)
+        let (model, shell) = try await AccountsFixture.opened(FakeAccountsService(list: [open, closed]))
+        defer { withExtendedLifetime(shell) {} }
+        #expect(model.menuItems(open) == [.edit, .openingBalance, .viewTransactions, .separator, .close, .deleteDisabled])
+        #expect(model.menuItems(closed) == [.edit, .viewTransactions, .separator, .merge, .reopen, .deleteDisabled])
+        model.openMerge(open)
+        #expect(model.mergeCandidates.isEmpty)
+        model.openMerge(closed)
+        #expect(model.mergeCandidates.map { $0.id } == [1])
+        #expect(!AccountKinds.countsInNetWorth(closed))
     }
 }
 

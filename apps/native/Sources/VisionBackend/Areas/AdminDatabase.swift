@@ -3,6 +3,10 @@ import Foundation
 import Synchronization
 import VisionNativeCore
 
+#if canImport(os)
+import os
+#endif
+
 /// `maintenanceRuns` of `routes/admin.ts`: when this backend process last ran VACUUM
 /// (the whole file) and ANALYZE (per table). SQLite records neither, so the stats route
 /// reports this process's own bookkeeping, null before the first run.
@@ -72,6 +76,8 @@ struct AdminTableInfo: Sendable {
     let columns: [AdminColumnMeta]
     let primaryKey: [String]
     let storage: [String: AdminColumnStorage]
+    /// The `vision_sequences` name behind each column whose default is `nextval('...')`.
+    let sequences: [String: String]
 
     /// The meta as `getTableMeta`'s answer writes it.
     var json: JSONValue {
@@ -115,6 +121,35 @@ extension AdminChange {
 
     private static func object(_ values: [String: JSONValue]) -> WireObject {
         WireObject(values.sorted { $0.key < $1.key }.map { ($0.key, WireValue($0.value)) })
+    }
+}
+
+/// A committed change of the data editor, for its log line: no table records these edits
+/// (ADR-231).
+struct AdminCommittedChange: Sendable, Equatable {
+    let table: String
+    let operation: AdminChange.Operation
+    /// The primary key, for example `id=42`.
+    let key: String
+    /// Whether the key holds text, which can be the user's own words.
+    let keyIsText: Bool
+
+    #if canImport(os)
+    private static let logger = Logger(subsystem: "com.vaultvoyager.vision-native", category: "data-editor")
+    #endif
+
+    /// The unified log, at a level that macOS keeps on disk.
+    static func writeToSystemLog(_ change: AdminCommittedChange) {
+        #if canImport(os)
+        let (table, operation, key) = (change.table, change.operation.rawValue, change.key)
+        if change.keyIsText {
+            logger.notice(
+                "db-editor mutation committed: \(operation, privacy: .public) \(table, privacy: .public) \(key, privacy: .private)")
+        } else {
+            logger.notice(
+                "db-editor mutation committed: \(operation, privacy: .public) \(table, privacy: .public) \(key, privacy: .public)")
+        }
+        #endif
     }
 }
 
@@ -348,6 +383,7 @@ enum AdminDatabaseArea {
             [.text(safeTable)])
         var pkRows: [(pk: Int64, name: String, type: String)] = []
         var storage: [String: AdminColumnStorage] = [:]
+        var sequences: [String: String] = [:]
         var columns: [AdminColumnMeta] = []
         var rowidAlias: String?
         for row in rows {
@@ -357,6 +393,7 @@ enum AdminDatabaseArea {
             if pk > 0 { pkRows.append((pk, name, type)) }
             let store = storageOf(type)
             storage[name] = store
+            sequences[name] = try row.optionalText("dflt_value").flatMap(sequenceName)
             let hidden = try row.int64("hidden")
             let generated = hidden == 2 || hidden == 3
             let names: (String, String)
@@ -387,7 +424,15 @@ enum AdminDatabaseArea {
             }
         }
         return AdminTableInfo(
-            table: safeTable, columns: columns, primaryKey: pkRows.map(\.name), storage: storage)
+            table: safeTable, columns: columns, primaryKey: pkRows.map(\.name), storage: storage,
+            sequences: sequences)
+    }
+
+    /// The sequence a `nextval('name')` column default draws from.
+    static func sequenceName(_ defaultSQL: String) -> String? {
+        let (prefix, suffix) = ("nextval('", "')")
+        guard defaultSQL.hasPrefix(prefix), defaultSQL.hasSuffix(suffix) else { return nil }
+        return String(defaultSQL.dropFirst(prefix.count).dropLast(suffix.count))
     }
 
     // MARK: - Value coercion
@@ -730,7 +775,7 @@ extension AdminDatabaseArea {
         if nullFilterOps.contains(op) { return "\(col) IS NULL" }
         if notNullFilterOps.contains(op) { return "\(col) IS NOT NULL" }
         if likeFilterOps.contains(op) {
-            let text = filterText(filter.value ?? .null)
+            let text = SQLText.likeLiteral(filterText(filter.value ?? .null))
             arguments.append(.text(containsFilterOps.contains(op) ? "%\(text)%" : "\(text)%"))
             return "ilike(\(columnText(col, store)), ?)"
         }
@@ -1157,7 +1202,9 @@ extension AdminDatabaseArea {
             let key = change.operation == .insert ? change.values?["key"] : change.pk?["key"]
             let value = change.operation == .insert ? change.values?["value"] : change.set?["value"]
             if key?.stringValue == transferSettingKey, value != nil {  // lint:allow string-literal-compare the TS guard's own setting key
-                guard case .bool? = value else {
+                // The editor's text field sends the JSON as typed text.
+                let json = value?.stringValue.map { WireValue.parse($0) } ?? value
+                guard case .bool? = json else {
                     throw BackendHTTPError.validation(
                         "user_settings.includeTransfers must be a JSON boolean")
                 }
@@ -1318,20 +1365,34 @@ extension AdminDatabaseArea {
             ]))
     }
 
+    /// Moves the sequences of an inserted row up to its ids. PostgreSQL's sequences step over a
+    /// typed id after one failed insert; here the step is part of the failing transaction, so
+    /// without this every later insert would ask for the same taken id again.
+    static func advanceSequences(
+        _ session: BackendSession, past row: SQLRow, _ info: AdminTableInfo
+    ) throws {
+        for (column, sequence) in info.sequences {
+            try session.write(
+                "UPDATE vision_sequences SET last_value = max(last_value, ?) WHERE name = ?",
+                [try row.value(column), .text(sequence)])
+        }
+    }
+
     /// `applyOne`: one change inside the batch's transaction. UPDATE and DELETE verify the
     /// row's version first: the transaction holds the write lock, so nothing changes the
-    /// row in between.
+    /// row in between. Answers the change's result and the key its log line names.
     static func applyOne(
         _ session: BackendSession, _ table: String, _ change: AdminChange,
         _ info: AdminTableInfo, index: Int
-    ) throws -> JSONValue {
+    ) throws -> (result: JSONValue, key: String) {
         if change.operation == .insert {
             let statement = try buildMutationSql(table, change, info, index: index)
             let row = try session.row(statement.sql, statement.arguments)
-            // The committed log carries the pk; the answer carries only op and after.
+            if let row { try advanceSequences(session, past: row, info) }
             var answer: [String: JSONValue] = ["op": .string("insert")]
             if let after = try readBack(session, table, row, info) { answer["after"] = after }
-            return .object(answer)
+            let key = try keyText(info) { column in storedText(try row?.value(column) ?? .null) }
+            return (.object(answer), key)
         }
 
         let tbl = quoteIdent(table)
@@ -1352,26 +1413,26 @@ extension AdminDatabaseArea {
 
         let statement = try buildMutationSql(table, change, info, index: index)
         let row = try session.row(statement.sql, statement.arguments)
-        if change.operation == .delete {
-            let answer: [String: JSONValue] = [
-                "op": .string("delete"),
-                "pk": (change.pk ?? WireObject()).envelopeValue,
-            ]
-            return .object(answer)
-        }
+        let key = keyText(info) { change.pk?[$0].map(inputText) }
+        if change.operation == .delete { return (.object(["op": .string("delete")]), key) }
         let after = try readBack(session, table, row, info)
-        let answer: [String: JSONValue] = [
-            "op": .string("update"),
-            "pk": (change.pk ?? WireObject()).envelopeValue,
-            "after": after ?? .null,
-        ]
-        return .object(answer)
+        return (.object(["op": .string("update"), "after": after ?? .null]), key)
+    }
+
+    /// A row's primary key for the log: `id=42`, or `general=FOOD, detail=Bread`.
+    static func keyText(_ info: AdminTableInfo, _ value: (String) throws -> String?) rethrows -> String {
+        try info.primaryKey.map { column in
+            let text = try value(column) ?? "NULL"
+            return "\(column)=\(text)"
+        }.joined(separator: ", ")
     }
 
     /// `applyMutations`: the whole batch. With `dryRun`, the statements that would run
-    /// without touching the DB; otherwise one all-or-nothing transaction.
+    /// without touching the DB; otherwise one all-or-nothing transaction, and one log line per
+    /// change.
     static func applyMutations(
-        _ session: BackendSession, table: String, changes: [AdminChange], dryRun: Bool
+        _ session: BackendSession, table: String, changes: [AdminChange], dryRun: Bool,
+        log: (AdminCommittedChange) -> Void = AdminCommittedChange.writeToSystemLog
     ) throws -> HandlerResult {
         let info = try tableInfo(session, table)
         let safeTable = info.table
@@ -1411,29 +1472,32 @@ extension AdminDatabaseArea {
                 "Table \"\(safeTable)\" is derived from the ledger and cannot be edited")
         }
 
-        let results: [JSONValue]
+        let applied: [(result: JSONValue, key: String)]
         do {
-            results = try session.transaction {
-                var applied: [JSONValue] = []
-                for (index, change) in changes.enumerated() {
-                    // `applied.push({ op, after })`: the pk goes only to the commit log.
-                    var result = try applyOne(session, safeTable, change, info, index: index)
-                    if case .object(var fields) = result {
-                        fields["pk"] = nil
-                        result = .object(fields)
+            applied = try session.transaction {
+                try changes.enumerated().map { index, change in
+                    do {
+                        return try applyOne(session, safeTable, change, info, index: index)
+                    } catch {
+                        throw mapDbError(error, table: safeTable, operation: change.operation)
                     }
-                    applied.append(result)
                 }
-                return applied
             }
         } catch {
             throw mapDbError(error, table: safeTable)
         }
+        let keyIsText = info.primaryKey.contains { info.storage[$0]?.kind == .text }
+        for (change, outcome) in zip(changes, applied) {
+            guard let operation = change.operation else { continue }
+            log(
+                AdminCommittedChange(
+                    table: safeTable, operation: operation, key: outcome.key, keyIsText: keyIsText))
+        }
         return HandlerResult(
             data: .object([
                 "dryRun": .bool(false),
-                "applied": .int(results.count),
-                "results": .array(results),
+                "applied": .int(applied.count),
+                "results": .array(applied.map(\.result)),
                 "refreshScheduled": .bool(matviewBaseTables.contains(safeTable)),
             ]))
     }
@@ -1593,11 +1657,14 @@ extension AdminDatabaseArea {
         if table != nil, target == nil {
             throw BackendHTTPError.validation("Unknown table: \(table ?? "")")
         }
-        try session.connection.execute("VACUUM")
+        try session.connection.rewritingTheFile { try session.connection.execute("VACUUM") }
         let analyzed = target ?? ""
         try session.connection.execute(
             target == nil ? "ANALYZE" : "ANALYZE \(quoteIdent(analyzed))")
         try session.connection.execute("PRAGMA optimize")
+        // VACUUM rewrote the whole file through the write-ahead log, which keeps its size until
+        // the connection closes: empty it, or the database uses more disk space than before.
+        try session.connection.execute("PRAGMA wal_checkpoint(TRUNCATE)")
         // `new Date().toISOString()`: the wire's millisecond instant text.
         let finishedAt = Instant(
             date: Date(timeIntervalSince1970: Double(session.currentInstant().ms) / 1000)
@@ -1607,10 +1674,15 @@ extension AdminDatabaseArea {
         return HandlerResult(data: .object(["vacuumed": .string(table ?? "all")]))
     }
 
+    /// The SQLSTATE of a RESTRICT foreign key that other rows still point through.
+    static let restrictCode = "23001"
+
     /// `mapDbError`: the SQLSTATEs the driver reports, as the friendly typed API errors
     /// the UI shows. Raw driver text is never echoed back: with identifiers allowlisted
     /// the unreachable branches answer a plain "Invalid query".
-    static func mapDbError(_ error: any Error, table: String? = nil) -> any Error {
+    static func mapDbError(
+        _ error: any Error, table: String? = nil, operation: AdminChange.Operation? = nil
+    ) -> any Error {
         if let error = error as? BackendHTTPError { return error }
         guard let error = error as? DatabaseError else { return error }
         let detail = error.detail
@@ -1621,9 +1693,19 @@ extension AdminDatabaseArea {
                 message: "Column \"\(error.column ?? "")\" cannot be empty",
                 details: detail.map { .object(["dbDetail": .string($0)]) })
         case "23001", "23503":  // lint:allow string-literal-compare SQLSTATEs the driver reports, not a Swift enum
+            // SQLite reports both directions of a foreign key alike: a RESTRICT (23001) and a
+            // failed delete mean that other rows point here, anything else a missing parent.
+            let stillUsed = operation == .delete || error.code == restrictCode
             return BackendHTTPError(
                 status: 400, code: "VALIDATION_ERROR",
-                message: "References a row that does not exist (foreign key)",
+                message: stillUsed
+                    ? "Other rows still use this row (foreign key)"
+                    : "References a row that does not exist (foreign key)",
+                details: merged(constraint: error.constraint, detail: detail))
+        case "P0001":  // lint:allow string-literal-compare SQLSTATEs the driver reports, not a Swift enum
+            // A trigger that protects the row; the migration wrote its text for the reader.
+            return BackendHTTPError(
+                status: 409, code: "CONFLICT", message: error.message,
                 details: merged(constraint: error.constraint, detail: detail))
         case "23505":  // lint:allow string-literal-compare SQLSTATEs the driver reports, not a Swift enum
             return BackendHTTPError(

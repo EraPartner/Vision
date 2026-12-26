@@ -4,8 +4,8 @@ type: endpoint
 method: GET, POST, PATCH, DELETE
 path: /api/recipients
 description: Recipient (payee/payer) management with atomic merge and normalization-based matching
-date: 2026-12-09
-updated: 2026-12-09
+date: 2026-12-23
+updated: 2026-12-23
 tags: [api, recipients, payees, merge, atomic, phase-6, recipient-clusters]
 status: active
 aliases: [recipients-api, payee, payer, counterparty, recipient-management]
@@ -177,6 +177,9 @@ that field unchanged. A wrong type, such as `"is_active": "false"`, or a missing
 Permanently delete a recipient (hard delete).
 
 **Response:** `204 No Content` — empty body, no envelope. `404` if not found.
+
+Swift app: `409 CONFLICT` while transactions, splits, planned payments or bank accounts still use the
+recipient. The schema would delete its splits, and with them what that person owes.
 
 ### POST /api/recipients/:id/merge
 

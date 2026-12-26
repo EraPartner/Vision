@@ -212,7 +212,7 @@ import VisionNativeCore
         ])
         let occurrences = try await live.database.run { session in
             let rows = try PlannedArea.commitments(session, horizonEnd: "2025-01-07")
-            return try rows.map { try PlannedArea.occurrencesBetween($0, "2025-01-01", "2025-01-07") }
+            return try rows.map { try PlannedArea.occurrencesBetween($0, "2025-01-01", "2025-01-07").map(\.date) }
         }
         #expect(occurrences == [[
             "2025-01-01", "2025-01-02", "2025-01-03", "2025-01-04", "2025-01-05", "2025-01-06", "2025-01-07",

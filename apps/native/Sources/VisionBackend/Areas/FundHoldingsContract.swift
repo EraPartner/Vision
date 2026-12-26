@@ -340,11 +340,12 @@ enum FundHoldingsContract {
         return era * 146_097 + doe - 719_468
     }
 
-    /// `asScaledInteger(value, 12)` of a validated weight.
+    /// `asScaledInteger(value, 12)` of a weight. One that is too long to be a percentage has its own
+    /// issue and counts as 10^15 here, so that no sum of weights can overflow (bug sweep A09-12).
     static func scaled(_ text: String) -> Int128 {
         let parts = text.split(separator: ".", omittingEmptySubsequences: false)
-        let whole = Int128(String(parts[0])) ?? 0
-        var fraction = parts.count > 1 ? String(parts[1]) : ""
+        let whole = parts[0].count > 15 ? 1_000_000_000_000_000 : Int128(String(parts[0])) ?? 0
+        var fraction = parts.count > 1 ? String(parts[1].prefix(12)) : ""
         while fraction.count < 12 { fraction += "0" }
         return whole * 1_000_000_000_000 + (Int128(fraction) ?? 0)
     }

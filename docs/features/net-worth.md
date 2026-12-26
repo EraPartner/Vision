@@ -2,8 +2,8 @@
 title: Net Worth Feature
 type: feature
 status: active
-date: 2026-10-28
-updated: 2026-10-28
+date: 2026-12-23
+updated: 2026-12-23
 tags:
   [
     feature,
@@ -115,6 +115,10 @@ into history nor change today's liquid value; they enter the cash-flow forecast 
 An in-net-worth account with no active balance partitions contributes no current-point override,
 so it cannot erase a transaction-flow fallback derived from unattributed ledger rows.
 
+A closed account counts in the history for the days before it closed and in no current figure
+([[docs/adr/288-merged-and-closed-accounts-keep-their-past|ADR-288]], Swift app), so closing or
+emptying an account changes no past day.
+
 The history span starts only from an active transaction that its answering path can value, or from
 an investment snapshot ([[docs/adr/124-net-worth-active-source-span|ADR-124]]). Inactive-only
 ledgers therefore return an empty snapshot series instead of a run of zero-value days measured out
@@ -144,6 +148,10 @@ const data = await resolveCacheWithInflight(netWorthResponseCache, cacheKey, {
 `computeAndStoreSnapshots()` runs only at startup warmup. After the hourly `refreshActiveHoldingQuotes` mutates `investments.current_price`, the stored snapshots do not change — but Dashboard and Performance recompute from the live service immediately. Before this fix, Net Worth froze at the boot-time price.
 
 The fix mirrors the pattern already used by the Performance route (`services/info/performanceHelpers.ts`): a new shared helper `resolveLivePortfolioValue(targetCurrency)` (in [[apps/node-backend/src/services/info/liveSummary.ts]]) reads `portfolioSummaryService.getPortfolioSummary().totals.totalPortfolioValue` from the shared 60-second `portfolioSummaryCache`. The repository overlays this value onto the latest snapshot row before computing `current` and `monthlyChange`. Historical rows are untouched.
+
+Since 2026-12-23 the Swift app also recomputes the snapshots about five seconds after the last of a
+burst of portfolio writes or imports, and again when the quotes of a changed trade came in later, so a
+back-dated trade reaches the history without a restart.
 
 Staleness budget: the overlay is baked into the 5-minute net-worth cache; the live value refreshes ~hourly. Net Worth therefore tracks Dashboard within ≤5 min vs. the previous "frozen since startup" behaviour.
 
@@ -211,12 +219,26 @@ runningInvested     = sum of `buy` transaction amounts (converted to target curr
 cumulativeAppreciation = sum of `appreciation` transaction amounts
 ```
 
+**Sales of property, bonds and savings (Swift app, December 2026).** A sale, withdrawal or return of
+capital takes the invested money first. What it brings above that is a realised gain, taken out of the
+recorded value increases as far as they go, and neither the invested amount nor the value goes below
+zero. The live summary and the snapshots share this rule
+(`PortfolioCore.CarriedPosition`, [[apps/native/Sources/VisionBackend/Portfolio/PortfolioCore.swift]]):
+
+- Bought for 200,000 and sold for 250,000: value 0, realised gain 50,000. A value increase of 50,000
+  that is recorded before or after that sale does not count again.
+- A sale below the carried value leaves the rest as invested, without a loss. A sale carries no sign
+  that it closes the holding, so a holding sold at a loss keeps the difference as its value.
+- A withdrawal from a savings account that takes recorded `interest` along books no second gain for
+  it. More than the principal and the recorded interest is a realised gain, and it restarts the
+  accrual clock, as an `interest` transaction does.
+
 The transaction form labels appreciation as **Increase in value**. Enter the change since the
 last recorded value, not the property's full valuation. For example, a property recorded at
 300,000 with a new value of 315,000 needs an appreciation amount of 15,000. See
 [[docs/features/portfolio#Editing Portfolio Transactions|Portfolio transaction forms]].
 
-**Legacy fallback:** If an investment has no buy transactions but has `current_price` set and the current day is on or after `active_from`, the snapshot uses `current_price` (converted). This preserves display for manually-entered investments without seed transactions.
+**Legacy fallback:** If an investment has no buy or sell transactions (for savings and bonds: no gift either) but has `current_price` set and the current day is on or after `active_from`, the snapshot uses `current_price` (converted). This preserves display for manually-entered investments without seed transactions.
 
 **Unit-based assets (stock, etf, crypto, metals) — latest day only:**
 On the most recent snapshot day, `investments.current_price` is used directly instead of `asset_price_history` forward-fill. Historical days are unchanged. This guarantees the latest snapshot reconciles with the live summary even when `asset_price_history` lags behind a price refresh.
@@ -289,8 +311,8 @@ The **By account** card is a current-point view, not historical per-broker repor
 inset `List` of `ListRow`s: the account name, the account type as subtitle (plus the cash and
 holdings split when a row carries both), and the converted balance trailing. Since 2026-10-19 the
 rows and their total come from [[docs/api/info|GET /api/info/net-worth/by-account]]
-(`services/info/netWorthByAccount.ts`, ADR-216): the server composes today's `in_net_worth` ledger
-cash, converted at the latest stored rate, with the live portfolio summary's `byAccount`
+(`services/info/netWorthByAccount.ts`, ADR-216): the server composes today's ledger cash of the open
+`in_net_worth` accounts, converted at the latest stored rate, with the live portfolio summary's `byAccount`
 partitions. The page only localizes labels and sorts rows (unassigned last). When an account's cash
 currency has no stored rate the server returns `total: null` and the card shows its unavailable
 state instead of mixing currencies.
