@@ -677,7 +677,7 @@ extension AdminDatabaseArea {
     /// `rowVersionToken`: a sha256 digest of the row-version text, as `__xmin` goes out.
     static func rowVersionToken(_ text: String) -> String {
         let digest = SHA256.hash(data: Data(text.utf8))
-        return String(digest.map { String(format: "%02x", $0) }.joined().prefix(32))
+        return String(FixedText.hex(digest).prefix(32))
     }
 
     /// `filterText`: a filter value for LIKE patterns.
@@ -804,7 +804,7 @@ extension AdminDatabaseArea {
             return .object(object)
         }
         let digest = SHA256.hash(data: Data(WireValue.array(items).jsonText.utf8))
-        return digest.map { String(format: "%02x", $0) }.joined()
+        return FixedText.hex(digest)
     }
 
     /// The cursor's JSON text, in the object literal's key order (`{...cursorContext,

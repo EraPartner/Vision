@@ -16,6 +16,14 @@ public final class LocalTableMemo<Source: Equatable, Context: Equatable, Row> {
 
     public init() {}
 
+    /// Lets go of the rows and their inputs, for a screen that releases its data off-page.
+    public func reset() {
+        source = nil
+        context = nil
+        query = nil
+        result = []
+    }
+
     public func rows(source: Source, context: Context, query: LocalTableQuery, make: () -> [Row]) -> [Row] {
         let hidden = BalancePrivacy.isHidden
         if self.hidden == hidden, let cachedSource = self.source, let cachedContext = self.context, let cachedQuery = self.query,

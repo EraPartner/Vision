@@ -319,6 +319,16 @@ public struct SQLTimestamps: Sendable {
         plainDate(text) == nil && !isDateText(trimmed(text))
     }
 
+    /// Whether `text` is exactly what `canonicalTimestamp` makes of it. The CHECK of every
+    /// timestamp column asks this per value written, so the stored form with a real day and time
+    /// answers without being formatted again; only `24:00:00` and a second 60 roll over.
+    func isCanonicalTimestamp(_ text: String) -> Bool {
+        if let stored = Self.storedTimestamp(text), stored.hour < 24, stored.second < 60 {
+            return stored.minute < 60 && Self.validCivil(stored.date.year, stored.date.month, stored.date.day)
+        }
+        return Self.isTimestampText(text) && (try? canonicalTimestamp(text)) == text
+    }
+
     /// Canonical TIMESTAMPTZ text.
     public static func formatInstant(_ instant: Instant) throws -> String {
         guard abs(instant.ms) <= 8_640_000_000_000_000 else { throw timeError("timestamp out of range", "22008") }

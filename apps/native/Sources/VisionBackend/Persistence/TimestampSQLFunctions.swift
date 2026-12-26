@@ -47,8 +47,7 @@ extension SQLiteConnection {
         }
         try defineFunction("vision_ts_ok", argumentCount: 1) { args in
             guard case .text(let text) = args[0] else { return args[0].isNull ? .null : .integer(0) }
-            let canonical = try? time.canonicalTimestamp(text)
-            return A.bool(T.isTimestampText(text) && canonical == text)
+            return A.bool(time.isCanonicalTimestamp(text))
         }
         try defineFunction("vision_date_ok", argumentCount: 1) { args in
             guard case .text(let text) = args[0] else { return args[0].isNull ? .null : .integer(0) }

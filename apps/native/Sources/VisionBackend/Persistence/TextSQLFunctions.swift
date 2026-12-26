@@ -27,7 +27,7 @@ extension SQLiteConnection {
         }
         // The last pattern asked for: a query asks for the same one on every row.
         var known: (pattern: String, escape: String, folded: [Unicode.Scalar])?
-        try defineFunction("ilike", argumentCount: -1) { args in
+        func ilike(_ args: [SQLValue]) throws -> SQLValue {
             guard args.count >= 2 else { throw SQLFunctionArgumentError("ilike: expected a value and a pattern") }
             let escape = args.count > 2 ? args[2] : .text("\\")
             if args[0].isNull || args[1].isNull || escape.isNull { return .null }
@@ -42,6 +42,11 @@ extension SQLiteConnection {
             }
             return A.bool(try SQLText.ilike(textOf(args[0]), folded: folded))
         }
+        try defineFunction("ilike", argumentCount: -1, ilike)
+        // A search asks this of several columns of every row, and finds `%text%` in the bytes SQLite
+        // holds instead of making a text per value.
+        let searched = SQLText.ContainedTextMemo()
+        try defineTextTest("ilike", quick: { searched.text(of: $1)?.isContained(in: $0) }, ilike)
         // `CAST(x AS TEXT)` with a double rendered as SQLite 3.53 renders it (`SQLiteRealText`).
         try defineFunction("vision_real_text", argumentCount: 1) { args in
             switch args[0] {
