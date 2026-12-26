@@ -13,7 +13,7 @@ extension CashflowForecast {
     // MARK: - Options
 
     /// `CashflowForecastOptions` of `computeCashflowForecast`.
-    struct MonthOptions {
+    struct MonthOptions: Sendable {
         var excludedCategoryIds: [Int] = []
         var excludedRecipientIds: [Int] = []
         var targetCurrency = "EUR"
@@ -37,7 +37,7 @@ extension CashflowForecast {
     }
 
     /// The rolling endpoint's options (its own MC defaults, backtest off).
-    struct RollingOptions {
+    struct RollingOptions: Sendable {
         var excludedCategoryIds: [Int] = []
         var excludedRecipientIds: [Int] = []
         var targetCurrency = "EUR"
@@ -483,7 +483,8 @@ extension CashflowForecast {
     /// `computeCashflowForecast`'s payload plus its envelope source: a cache read answers
     /// "cache", a computation "live".
     static func computeMonth(
-        _ session: BackendSession, options: MonthOptions, caches: BackendResponseCaches? = nil
+        _ session: BackendSession, options: MonthOptions, caches: BackendResponseCaches? = nil,
+        simulations: ForecastSimulations = .inPlace
     ) throws -> (payload: WireObject, source: String, computedAt: String?) {
         let today = session.today()
         let (all, future, todayDay, daysInMonth, yyyymm) = currentMonthDates(today)
@@ -536,50 +537,21 @@ extension CashflowForecast {
         let monteCarloKey = "\(options.mcPaths)|" + options.mcPercentiles.map { "\($0)" }.joined(separator: ",")
         let memoKey = "\(parametersKey)|\(monteCarloKey)|\(options.includeBacktest)"
             + "|\(seriesKey)|\(unconvertedKey)|\(accuracyKey)"
+        let work = MonthWork(
+            options: options, inputs: inputs, tally: tally, accuracy: accuracy, seed: seed, today: today,
+            all: all, future: effectiveFuture, todayDay: todayDay, effectiveTodayDay: effectiveTodayDay,
+            daysInMonth: daysInMonth, month: yyyymm)
         let simulate = { () throws -> WireObject in
-        let engine = try runEngine(
-            history: inputs.history, currentActual: inputs.currentActual,
-            scheduledActual: inputs.scheduledActual, plannedCurrent: inputs.plannedCurrent,
-            all: all, future: effectiveFuture, todayIndex: effectiveTodayDay,
-            coveredByPlans: inputs.coveredByPlans, includePlanned: options.includePlanned,
-            mcPaths: options.mcPaths,
-            mcPercentiles: options.mcPercentiles, seed: seed, accuracy: accuracy)
-
-        var diagnostics: WireObject? = nil
-        if options.includeBacktest {
-            let trainHistory = try ForecastCalendar.densify(
-                inputs.history + inputs.currentActual.filter { $0.date <= today }, through: today)
-            let backtest = try ForecastBacktest.walkForward(
-                history: trainHistory, methods: allMethods(seed: seed), asOfMonth: yyyymm)
-            if options.recordsAccuracy {
+            let simulated = try simulations.result(memoKey) { try simulateMonth(work) }
+            if options.recordsAccuracy, !simulated.backtest.isEmpty {
                 try session.transaction {
-                    for result in backtest {
+                    for result in simulated.backtest {
                         try recordAccuracy(
                             session, userId: options.userId, methodId: result.id, asOfMonth: yyyymm, result: result)
                     }
                 }
             }
-            var built = WireObject()
-            built["history_months"] = .number(Double(options.historyMonths))
-            built["ensemble_weights"] = weightsJson(engine.ensembleWeights)
-            built["backtest"] = .array(backtest.map(backtestJson))
-            diagnostics = built
-        }
-
-        var built = WireObject()
-        built["month"] = .string(yyyymm)
-        built["currency"] = .string(options.targetCurrency)
-        built["days_in_month"] = .number(Double(daysInMonth))
-        built["current_day"] = .number(Double(todayDay))
-        built["actual"] = actualJson(engine.actualDaily)
-        built["scheduled_actual"] = .array(engine.scheduled.map(dailyNetJson))
-        built["planned"] = .array(engine.planned.map(dailyNetJson))
-        built["methods"] = .array(engine.methods.map(methodJson))
-        built["diagnostics"] = diagnostics.map { .object($0) } ?? .null
-        built["history_months"] = .number(Double(options.historyMonths))
-        built["include_planned"] = .bool(options.includePlanned)
-        tally.fields(&built)
-        return built
+            return simulated.payload
         }
         var payload: WireObject
         if let caches {
@@ -603,6 +575,65 @@ extension CashflowForecast {
                 referenceDaily: referenceDaily(of: payload, future: effectiveFuture)))
         }
         return (payload, "live", nil)
+    }
+
+    /// What the month's simulation reads: the loaded rows and the axis they are laid out on.
+    private struct MonthWork: Sendable {
+        let options: MonthOptions
+        let inputs: ForecastInputs
+        let tally: AggregationsArea.UnconvertedTally
+        let accuracy: [ForecastEnsemble.Accuracy]
+        let seed: Double
+        let today: String
+        let all: [String]
+        let future: [String]
+        let todayDay: Int
+        /// Zero when the month has no imported row yet, so that the whole month is forecast.
+        let effectiveTodayDay: Int
+        let daysInMonth: Int
+        let month: String
+    }
+
+    /// The month's payload without its breakdown, and the backtest whose accuracy is stored.
+    private static func simulateMonth(
+        _ work: MonthWork
+    ) throws -> (payload: WireObject, backtest: [ForecastBacktest.MethodResult]) {
+        let (options, inputs) = (work.options, work.inputs)
+        let engine = try runEngine(
+            history: inputs.history, currentActual: inputs.currentActual,
+            scheduledActual: inputs.scheduledActual, plannedCurrent: inputs.plannedCurrent,
+            all: work.all, future: work.future, todayIndex: work.effectiveTodayDay,
+            coveredByPlans: inputs.coveredByPlans, includePlanned: options.includePlanned, mcPaths: options.mcPaths,
+            mcPercentiles: options.mcPercentiles, seed: work.seed, accuracy: work.accuracy)
+
+        var backtest: [ForecastBacktest.MethodResult] = []
+        var diagnostics: WireObject? = nil
+        if options.includeBacktest {
+            let trainHistory = try ForecastCalendar.densify(
+                inputs.history + inputs.currentActual.filter { $0.date <= work.today }, through: work.today)
+            backtest = try ForecastBacktest.walkForward(
+                history: trainHistory, methods: allMethods(seed: work.seed), asOfMonth: work.month)
+            var built = WireObject()
+            built["history_months"] = .number(Double(options.historyMonths))
+            built["ensemble_weights"] = weightsJson(engine.ensembleWeights)
+            built["backtest"] = .array(backtest.map(backtestJson))
+            diagnostics = built
+        }
+
+        var built = WireObject()
+        built["month"] = .string(work.month)
+        built["currency"] = .string(options.targetCurrency)
+        built["days_in_month"] = .number(Double(work.daysInMonth))
+        built["current_day"] = .number(Double(work.todayDay))
+        built["actual"] = actualJson(engine.actualDaily)
+        built["scheduled_actual"] = .array(engine.scheduled.map(dailyNetJson))
+        built["planned"] = .array(engine.planned.map(dailyNetJson))
+        built["methods"] = .array(engine.methods.map(methodJson))
+        built["diagnostics"] = diagnostics.map { .object($0) } ?? .null
+        built["history_months"] = .number(Double(options.historyMonths))
+        built["include_planned"] = .bool(options.includePlanned)
+        work.tally.fields(&built)
+        return (built, backtest)
     }
 
     /// One rolling backtest method as the diagnostics' `backtest` entry.
@@ -655,13 +686,11 @@ extension CashflowForecast {
     /// `computeCashflowForecastRolling`: past `daysBack` days of actuals plus `daysForward`
     /// days of projection on one continuous date axis.
     static func computeRolling(
-        _ session: BackendSession, options: RollingOptions, caches: BackendResponseCaches? = nil
+        _ session: BackendSession, options: RollingOptions, caches: BackendResponseCaches? = nil,
+        simulations: ForecastSimulations = .inPlace
     ) throws -> (payload: WireObject, source: String, computedAt: String?) {
         let todayIso = session.today()
-        var all: [String] = []
-        for offset in -options.daysBack...options.daysForward {
-            all.append(try CalendarDays.adding(offset, to: todayIso))
-        }
+        let all = try (-options.daysBack...options.daysForward).map { try CalendarDays.adding($0, to: todayIso) }
         let todayIndex = options.daysBack + 1
         let future = Array(all.dropFirst(todayIndex))
         let includeTransfers = try InsightsArea.settingIncludeTransfers(session)
@@ -692,7 +721,7 @@ extension CashflowForecast {
         let seed = Double(ForecastRandom.hash(
             "\(options.userId)|\(todayIso)|\(options.daysBack)|\(options.daysForward)|\(hash)"))
 
-        let simulate = {
+        let simulate = { @Sendable in
             try runEngine(
                 history: inputs.history, currentActual: inputs.currentActual,
                 scheduledActual: inputs.scheduledActual, plannedCurrent: inputs.plannedCurrent,
@@ -703,21 +732,25 @@ extension CashflowForecast {
         }
         // The key covers every argument; the seed comes from the user, the day, the window and
         // the filter hash.
+        let engineKey = [
+            inputs.key, accuracyText(accuracy), options.userId, hash, todayIso,
+            "\(options.daysBack)|\(options.daysForward)|\(options.includePlanned)|\(options.mcPaths)|\(options.mcPercentiles)",
+        ].joined(separator: "|")
+        let simulateEngine = { try simulations.result("engine|\(engineKey)", simulate) }
         let engine =
             try caches?.rollingForecastEngine.resolve(
-                key: [
-                    inputs.key, accuracyText(accuracy), options.userId, hash, todayIso,
-                    "\(options.daysBack)|\(options.daysForward)|\(options.includePlanned)|\(options.mcPaths)|\(options.mcPercentiles)",
-                ].joined(separator: "|"),
-                ttlMs: nil, nowMs: session.currentInstant().ms, stamp: nil, simulate) ?? simulate()
+                key: engineKey, ttlMs: nil, nowMs: session.currentInstant().ms, stamp: nil, simulateEngine)
+            ?? simulateEngine()
 
         var diagnostics: WireObject? = nil
         if options.includeBacktest {
-            let trainHistory = try ForecastCalendar.densify(
-                inputs.history + inputs.currentActual.filter { $0.date <= todayIso }, through: todayIso)
-            let backtest = try ForecastBacktest.walkForwardRolling(
-                history: trainHistory, methods: allMethods(seed: seed), todayIso: todayIso,
-                daysForward: options.daysForward)  // `walkForwardBacktestRolling` ignores daysBack
+            let backtest = try simulations.result("backtest|\(engineKey)") {
+                let trainHistory = try ForecastCalendar.densify(
+                    inputs.history + inputs.currentActual.filter { $0.date <= todayIso }, through: todayIso)
+                return try ForecastBacktest.walkForwardRolling(
+                    history: trainHistory, methods: allMethods(seed: seed), todayIso: todayIso,
+                    daysForward: options.daysForward)  // `walkForwardBacktestRolling` ignores daysBack
+            }
             var built = WireObject()
             built["history_months"] = .number(Double(options.historyMonths))
             built["ensemble_weights"] = weightsJson(engine.ensembleWeights)
@@ -1159,17 +1192,17 @@ extension CashflowForecast {
     /// is pinned by the forecast corpus and its route tests; the warmup's call of the job by
     /// the `warmup-run` corpus.
     static func refreshNightlyMc(
-        _ session: BackendSession
-    ) throws -> (success: Int, failed: Int) {
-        let userIds = try activeUserIds(session)
+        _ database: BackendDatabase
+    ) async throws -> (success: Int, failed: Int) {
+        let userIds = try await database.run { session in try activeUserIds(session) }
         var success = 0
         var failed = 0
         for userId in userIds {
-            var options = MonthOptions()
-            options.userId = userId
-            options.forceCache = true
+            let options = MonthOptions(userId: userId, forceCache: true)
             do {
-                _ = try computeMonth(session, options: options)
+                try await ForecastSimulations.run({ try await database.run($0) }) { session, simulations in
+                    _ = try computeMonth(session, options: options, simulations: simulations)
+                }
                 success += 1
             } catch {
                 failed += 1

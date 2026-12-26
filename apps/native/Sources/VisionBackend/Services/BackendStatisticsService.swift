@@ -49,7 +49,7 @@ extension BackendHomeService: StatisticsService, SavedChartsService, StatisticsD
                 session, target: query.currency.rawValue,
                 excludedCategoryIds: query.exclusions.categoryIds.map(\.rawValue),
                 excludedRecipientIds: query.exclusions.recipientIds.map(\.rawValue),
-                startDate: startDate, endDate: endDate).value
+                startDate: startDate, endDate: endDate, caches: caches).value
         }
     }
 
