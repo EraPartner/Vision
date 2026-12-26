@@ -1850,6 +1850,7 @@ public enum NativeTextKey: String, Sendable, Hashable {
     case researchMappingReresolve = "research.mapping.reresolve"
     case researchMappingResolveError = "research.mapping.resolveError"
     case researchMappingRowMenu = "research.mapping.rowMenu"
+    case researchMappingStatusSkipped = "research.mapping.status.skipped"
     case researchMappingStatusUnavailable = "research.mapping.status.unavailable"
     case researchMappingTitle = "research.mapping.title"
     case researchMarketsEmpty = "research.markets.empty"

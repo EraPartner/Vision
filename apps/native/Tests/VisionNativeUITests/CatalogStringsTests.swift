@@ -43,6 +43,15 @@ import VisionNativeCore
         used.formUnion([NavigationRegistry.adminSection.labelKey].compactMap { $0 })
         used.formUnion([NavigationRegistry.settingsTitleKey, "nav.primary", "common.error", "common.retry"])
         used.formUnion(["admin.providers.never"])
+        // Keys the screens build from a value, so no text search for the whole key finds them.
+        used.formUnion(NetWorthColumn.allCases.flatMap { [$0.titleKey, $0.seriesLabelKey] })
+        for name in [
+            "adjustment.kind.yield_reversal", "adjustment.kind.asset_fee", "adjustment.basis.zero_yield_only",
+            "adjustment.basis.carried", "existingId",
+        ] {
+            used.insert("portfolioImport.session.\(name)")
+        }
+        used.formUnion(["notFound", "permission", "diskFull", "notReady", "unknown"].map { "electronError.\($0)" })
         #expect(used.subtracting(keys).isEmpty, "\(used.subtracting(keys).sorted())")
     }
 

@@ -51,7 +51,7 @@ enum InvestmentWrites {
         do {
             let removed = try session.write("DELETE FROM investments WHERE id = ?", [idValue(id)])
             guard removed > 0 else { throw BackendHTTPError.notFound("Investment not found") }
-        } catch let error as DatabaseError where error.code == "23503" || error.code == "23001" {
+        } catch let error as DatabaseError where error.code == "23503" || error.code == "23001" {  // lint:allow string-literal-compare SQLSTATE codes
             throw BackendHTTPError.conflict(
                 "This holding has imported transfers or fees between accounts, so it cannot be deleted. "
                     + "Roll back that import first, or archive the holding instead.")
