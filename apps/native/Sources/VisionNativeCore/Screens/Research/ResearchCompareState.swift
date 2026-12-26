@@ -54,12 +54,16 @@ public struct ResearchCompareMetric: Equatable, Sendable, Identifiable {
     public let higherIsBetter: Bool
     /// The format of the amounts in the company's own currency.
     public static let moneyFormat = "largeNum"
+    /// The format of an amount per share, which is written in full.
+    public static let perShareFormat = "perShare"
+    /// Whether the value has a currency.
+    public var isAmount: Bool { format == Self.moneyFormat || format == Self.perShareFormat }
     public static let all: [Self] = [
         .init(id: "pe", labelKey: "market.pe", format: "ratio", higherIsBetter: false),
         .init(id: "forwardPE", labelKey: "market.forwardPE", format: "ratio", higherIsBetter: false),
         .init(id: "marketCap", labelKey: "market.marketCap", format: "largeNum", higherIsBetter: true),
         .init(id: "dividendYield", labelKey: "market.divYield", format: "pct", higherIsBetter: true),
-        .init(id: "eps", labelKey: "market.eps", format: "ratio", higherIsBetter: true),
+        .init(id: "eps", labelKey: "market.eps", format: "perShare", higherIsBetter: true),
         .init(id: "beta", labelKey: "market.beta", format: "ratio", higherIsBetter: false),
         .init(id: "priceToBook", labelKey: "market.priceBook", format: "ratio", higherIsBetter: false),
         .init(id: "profitMargin", labelKey: "research.fundamentals.profitMargin", format: "pct", higherIsBetter: true),

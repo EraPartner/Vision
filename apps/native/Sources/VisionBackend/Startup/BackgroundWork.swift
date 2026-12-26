@@ -91,16 +91,7 @@ public actor BackgroundWork {
             let ids = try await services.database.run { session in
                 try AiInvestigationRepository.listRecoverableJobIds(session)
             }
-            let investigations = services.investigations
-            for id in ids {
-                Task(priority: .utility) {  // lint:allow fire-and-forget-task the job's state lands in its row, and a restore ends it through the pin
-                    do {
-                        _ = try await investigations.run(id: id)
-                    } catch {
-                        DiagnosticLog.shared.failure("investigation resume", error)
-                    }
-                }
-            }
+            for id in ids { await services.investigations.start(id: id) }
         } catch {
             DiagnosticLog.shared.failure("investigation recovery", error)
         }

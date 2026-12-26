@@ -2,8 +2,8 @@
 title: PDF Report Export
 type: feature
 status: active
-date: 2026-12-23
-updated: 2026-12-23
+date: 2026-12-24
+updated: 2026-12-24
 tags:
   [
     feature,
@@ -923,6 +923,9 @@ and [[docs/adr/208-bounded-report-pipeline|ADR-208]].
 - **Parallel loading**: Selected sources fetch concurrently, including only needed portfolio datasets
 - **Source failures**: A requested source failure aborts the report rather than presenting incomplete totals
 - **Missing exchange rates**: A dividend or recorded tax without a stored rate is left out, never added 1:1, and the section says so with an "Incomplete" warning
+- **Holdings without a price or exchange rate**: The portfolio sections leave them out of every total and name them in the same "Incomplete" warning; Top Holdings prints "Unavailable" for them, never a 1:1 amount or a -100% loss
+- **Taxes on a sale**: Split as on the Portfolio tax page (ADR-240): up to the statutory TOB it is TOB, the rest is capital gains tax from 2026 and another tax before
+- **Savings, bonds & property**: The snapshots hold these classes as one value; the money put in is the snapshot's total minus the other classes
 - **Electron printing**: the desktop app's own Chromium prints the document; no second browser is bundled or launched
 - **No streaming chunking**: Entire document buffered; suitable for typical reports (< 20 pages)
 

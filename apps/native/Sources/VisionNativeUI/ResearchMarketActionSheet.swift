@@ -143,7 +143,9 @@ struct ResearchMarketActionSheet: View {
             dateField("addPortTxn.date", \.date)
             if ["buy", "sell"].contains(model.trade.type) {
                 tradeField("addPortTxn.units", \.units)
-                tradeField("addPortTxn.pricePerUnit", \.price)
+                tradeField(
+                    "addPortTxn.pricePerUnit", \.price,
+                    suffix: " (" + (model.holding?.currency ?? ReportingFallbackCurrency.euro).rawValue + ")")
             }
             tradeField("addPortTxn.totalAmount", \.amount, variables: ["currency": model.holding?.currency.rawValue ?? ReportingFallbackCurrency.euro.rawValue])
             if model.deriveUnits, model.unitMath?["isConsistent"] == .bool(false) {
@@ -248,20 +250,20 @@ struct ResearchMarketActionSheet: View {
     }
     private func tradeField(
         _ key: String, _ path: WritableKeyPath<ResearchMarketTradeDraft, String>, variables: [String: String] = [:],
-        limit: Int? = nil
+        suffix: String = "", limit: Int? = nil
     ) -> some View {
         let binding = Binding(
             get: { model.trade[keyPath: path] },
             set: { value in model.trade[keyPath: path] = limit.map { String(value.prefix($0)) } ?? value })
         return VStack(alignment: .leading, spacing: 8) {
-            fieldLabel(strings.t(key, variables))
+            fieldLabel(strings.t(key, variables) + suffix)
             if path == \.note {
                 TextEditor(text: binding).focused($editorFocus, equals: key)
                     .visionTextEditor(isFocused: editorFocus == key, minHeight: 75).frame(height: 75)
-                    .accessibilityLabel(strings.t(key, variables))
+                    .accessibilityLabel(strings.t(key, variables) + suffix)
             } else {
                 TextField("", text: binding).textFieldStyle(.vision).accessibilityLabel(
-                    strings.t(key, variables))
+                    strings.t(key, variables) + suffix)
             }
         }
     }

@@ -215,6 +215,8 @@ enum AnalysisExecutionArea {
                 result["declaredColumns"] = .array(fallbackColumns)
             }
             result["generatedSql"] = .string(sql)
+            // The values of its `$1`, `$2`: the SQL alone would compare with nothing. Swift only.
+            if compiled != nil, !values.isEmpty { result["generatedSqlValues"] = .array(values) }
             result = try ScenarioModel.apply(result, scenarioModel)
             result = try workbenchApplied(result, workbench)
             if let formulaModel {

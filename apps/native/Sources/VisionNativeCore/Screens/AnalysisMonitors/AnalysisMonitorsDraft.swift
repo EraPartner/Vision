@@ -8,23 +8,35 @@ public struct AnalysisMonitorDraft: Equatable, Sendable {
     public var dossierId: ResearchDossierID?
     public var fieldId = ""
     public var `operator`: AnalysisMonitorOperator = .above
+    /// As typed, in `numberFormat`.
     public var threshold = ""
+    public var numberFormat: NumberFormat
     public var enabled = true
     public var intervalMinutes = "1440"
     public var cooldownMinutes = "1440"
     public var scheduleExpanded = false
-    public init() {}
-    public init(rule: AnalysisMonitorRule) {
+    public init(numberFormat: NumberFormat = .us) { self.numberFormat = numberFormat }
+    public init(rule: AnalysisMonitorRule, numberFormat: NumberFormat = .us) {
+        self.numberFormat = numberFormat
         kind = rule.kind
         title = rule.title
         savedAnalysisId = rule.savedAnalysisId
         dossierId = rule.dossierId
         fieldId = rule.fieldId ?? ""
         self.operator = rule.operator ?? .above
-        threshold = rule.threshold ?? ""
+        threshold = AnalysisNumberText.shown(rule.threshold ?? "", format: numberFormat)
         enabled = rule.enabled
         intervalMinutes = String(rule.intervalMinutes)
         cooldownMinutes = String(rule.cooldownMinutes)
+    }
+    /// The threshold as the backend takes it; empty, and so refused, when the text is no number.
+    public var thresholdValue: String { AnalysisNumberText.number(threshold, format: numberFormat) ?? "" }
+    /// The same draft for another number format.
+    mutating func convert(to format: NumberFormat) {
+        if let number = AnalysisNumberText.number(threshold, format: numberFormat) {
+            threshold = AnalysisNumberText.shown(number, format: format)
+        }
+        numberFormat = format
     }
     public var interval: Int? { Self.minutes(intervalMinutes) }
     public var cooldown: Int? { Self.minutes(cooldownMinutes) }
@@ -54,7 +66,7 @@ public struct AnalysisMonitorDraft: Equatable, Sendable {
             value["savedAnalysisId"] = .string(savedAnalysisId?.rawValue ?? "")
             value["fieldId"] = .string(fieldId)
             value["operator"] = .string(self.operator.rawValue)
-            value["threshold"] = .string(threshold)
+            value["threshold"] = .string(thresholdValue)
         } else {
             value["dossierId"] = .string(dossierId?.rawValue ?? "")
         }
@@ -71,7 +83,7 @@ public struct AnalysisMonitorDraft: Equatable, Sendable {
         if kind == .threshold {
             value["fieldId"] = .string(fieldId)
             value["operator"] = .string(self.operator.rawValue)
-            value["threshold"] = .string(threshold)
+            value["threshold"] = .string(thresholdValue)
         }
         return .object(value)
     }

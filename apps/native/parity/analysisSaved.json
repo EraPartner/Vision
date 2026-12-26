@@ -53,7 +53,8 @@
                 "rows": [],
                 "columns": [],
                 "complete": true
-              }
+              },
+              "lastResultCurrent": true
             },
             {
               "id": "sa-two",
@@ -122,7 +123,8 @@
           ],
           "total": 3
         }
-      }
+      },
+      "swift_divergence": "A11-4 of the 2026-12 bug sweep: Swift tells whether the last result answers the current version's query."
     },
     {
       "operationId": "listSavedAnalyses",
@@ -215,7 +217,8 @@
                 "rows": [],
                 "columns": [],
                 "complete": true
-              }
+              },
+              "lastResultCurrent": true
             },
             {
               "id": "sa-two",
@@ -284,7 +287,8 @@
           ],
           "total": 3
         }
-      }
+      },
+      "swift_divergence": "A11-4 of the 2026-12 bug sweep: Swift tells whether the last result answers the current version's query."
     },
     {
       "operationId": "listSavedAnalyses",
@@ -507,7 +511,8 @@
                 "rows": [],
                 "columns": [],
                 "complete": true
-              }
+              },
+              "lastResultCurrent": true
             },
             {
               "id": "sa-one",
@@ -543,7 +548,8 @@
           ],
           "total": 2
         }
-      }
+      },
+      "swift_divergence": "A11-4 of the 2026-12 bug sweep: Swift tells whether the last result answers the current version's query."
     }
   ]
 }

@@ -126,6 +126,23 @@ struct NativeSettingsBackupTests {
         #expect(host.passphrases.last == "")
         #expect(model.notices.last?.key == "settings.backup.passphrase.cleared")
     }
+    /// A23-6: the button asks first and offers nothing when no passphrase is saved.
+    @Test func clearingTheSavedPassphraseAsksFirst() async throws {
+        let host = BackupDesktopFixture()
+        host.encryption = .init(hasEnvPassphrase: false, hasStoredPassphrase: true, secureStorageAvailable: true)
+        let model = NativeSettingsBackupModel(service: host)
+        await model.load()
+        #expect(model.canClearPassphrase)
+        model.requestClearPassphrase()
+        #expect(model.isClearPassphrasePresented)
+        #expect(host.passphrases.isEmpty)
+        model.didDisappear()
+        #expect(!model.isClearPassphrasePresented)
+        host.encryption = .init(hasEnvPassphrase: false, hasStoredPassphrase: false, secureStorageAvailable: true)
+        await model.load()
+        model.requestClearPassphrase()
+        #expect(!model.canClearPassphrase && !model.isClearPassphrasePresented)
+    }
     @Test func sourceEcmascriptTrimClassifiesBomAndNelWithoutChangingPasswordBytes() async throws {
         let host = BackupDesktopFixture()
         let model = NativeSettingsBackupModel(service: host)

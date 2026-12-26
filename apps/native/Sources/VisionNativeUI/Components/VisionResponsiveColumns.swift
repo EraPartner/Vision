@@ -155,12 +155,17 @@ struct VisionListDivider: View {
 
 private struct VisionListSurface: ViewModifier {
     @Environment(\.visionTheme) private var theme
+    @Environment(\.colorSchemeContrast) private var contrast
+    private var frame: Color {
+        contrast == .increased
+            ? theme.foreground.opacity(DesignTokens.Glass.highContrastBorderAlpha) : theme.border.opacity(0.6)
+    }
 
     func body(content: Content) -> some View {
         let shape = RoundedRectangle(cornerRadius: DesignTokens.Radius.card, style: .continuous)
         content
             .background(theme.card.opacity(0.7), in: shape)
             .clipShape(shape)
-            .overlay(shape.strokeBorder(theme.border.opacity(0.6), lineWidth: 1))
+            .overlay(shape.strokeBorder(frame, lineWidth: 1))
     }
 }

@@ -30,7 +30,7 @@ public protocol PlannedPaymentsService: Sendable {
 /// The in-process service captures contributions during the same read as the totals.
 /// An absent receipt is distinct from an empty set of commitments.
 public struct PlannedCalculation: Sendable {
-    public struct Line: Identifiable, Sendable {
+    public struct Line: Equatable, Identifiable, Sendable {
         public let id: PlannedTransactionID
         public let dates: [String]
         public let amount: Decimal?
@@ -226,11 +226,16 @@ public final class PlannedPaymentsModel {
     @ObservationIgnored private let pickerService: any PickerDataService
     @ObservationIgnored private var totalsKey: String?
     @ObservationIgnored private var totalsFetchedAt: Date?
+    /// Counts the writes: an answer asked for before the latest one is not fresh.
+    @ObservationIgnored private var totalsRevision = 0
     @ObservationIgnored private var totalsInFlight: Task<Void, Never>?
     /// The totals refetch a planned mutation starts (tests await it).
     @ObservationIgnored private(set) var totalsRefresh: Task<Void, Never>?
     @ObservationIgnored private var suggestionsFetchedAt: Date?
+    /// Counts the writes, as `totalsRevision` does for the totals.
+    @ObservationIgnored private var suggestionsRevision = 0
     @ObservationIgnored private var suggestionsInFlight: Task<Void, Never>?
+    @ObservationIgnored private var suggestionsInFlightRevision = 0
     /// The suggestions refetch Mark as paid starts after it closes (tests await it).
     @ObservationIgnored private(set) var suggestionsRefresh: Task<Void, Never>?
     @ObservationIgnored private let now: @Sendable () -> Date
@@ -297,30 +302,35 @@ public final class PlannedPaymentsModel {
         {
             return
         }
-        if let totalsInFlight {
+        while let totalsInFlight {
             await totalsInFlight.value
             if key == totalsKey, totalsFetchedAt != nil { return }
         }
         let currency = defaultCurrency
         let service = service
+        let revision = totalsRevision
         let task = Task { [weak self] in
+            // Cleared here, before any waiting caller goes on, so each of them sees the end.
+            defer { self?.totalsInFlight = nil }
             let answer = try? await service.plannedCalculation(currency: currency)
             guard let self, !Task.isCancelled else { return }
             if key != self.totalsKey { self.calculation = nil }
             if let answer {
                 self.calculation = answer
                 self.totalsKey = key
-                self.totalsFetchedAt = self.now()
+                self.totalsFetchedAt = revision == self.totalsRevision ? self.now() : nil
             }
         }
         totalsInFlight = task
         await task.value
-        totalsInFlight = nil
     }
 
     /// Planned mutations invalidate the totals through the upcoming prefix.
     private func invalidateTotals() {
         totalsFetchedAt = nil
+        totalsRevision += 1
+        suggestionsFetchedAt = nil
+        suggestionsRevision += 1
         totalsRefresh = Task { [weak self] in await self?.loadTotals() }
     }
 
@@ -421,6 +431,9 @@ public final class PlannedPaymentsModel {
     public func invalidate() {
         for key in Array(lists.keys) { lists[key]?.fetchedAt = nil }
         totalsFetchedAt = nil
+        totalsRevision += 1
+        suggestionsFetchedAt = nil
+        suggestionsRevision += 1
         pickers.reset()
         recurring.invalidate()
     }
@@ -439,14 +452,16 @@ public final class PlannedPaymentsModel {
 
     /// The Next 7 days strip from today.
     public var strip: PlannedStrip {
-        let input = StripInput(payments: payments, day: calendar.startOfDay(for: now()), calendar: calendar)
+        let input = StripInput(
+            payments: payments, due: calculation?.window, day: calendar.startOfDay(for: now()), calendar: calendar)
         return stripMemo.output(for: input) {
-            PlannedStrip(payments: input.payments, today: input.day, calendar: input.calendar)
+            PlannedStrip(payments: input.payments, due: input.due, today: input.day, calendar: input.calendar)
         }
     }
     /// Everything the strip reads: a new day, calendar or time zone rebuilds it.
     private struct StripInput: Equatable {
         let payments: [PlannedPayment]
+        let due: [PlannedCalculation.Line]?
         let day: Date
         let calendar: Calendar
     }
@@ -488,10 +503,12 @@ public final class PlannedPaymentsModel {
     /// One filtered array per input, so the row memo compares it in O(1).
     @ObservationIgnored private let tablePaymentsMemo = ChartDerivedMemo<TableInput, [PlannedPayment]>()
 
+    /// How the table writes its values, for its filters; the view sets it from the settings.
+    public var tableDisplay: TableValueDisplay?
     /// The rows the table shows: filtered, searched and sorted on the raw fields.
     public var visibleRows: [PlannedPayment] {
         let payments = tablePayments
-        let query = table
+        let query = tableDisplay.map(table.displayed) ?? table
         return visibleRowsMemo.rows(source: payments, context: 0, query: query) {
             query.apply(payments, keys: PlannedColumn.allCases.map(\.rawValue)) { payment, key in
                 payment.rawValue(key)
@@ -504,7 +521,9 @@ public final class PlannedPaymentsModel {
 
     /// The distinct values the column filter lists.
     public func filterValues(_ column: PlannedColumn) -> [String] {
-        LocalTableQuery.uniqueValues(tablePayments, key: column.rawValue) { payment, key in payment.rawValue(key) }
+        LocalTableQuery.uniqueValues(
+            tablePayments, key: column.rawValue, display: tableDisplay
+        ) { payment, key in payment.rawValue(key) }
     }
 
     /// What an empty table says.
@@ -553,6 +572,7 @@ public final class PlannedPaymentsModel {
                 post(.success, "plannedPage.toast.created", ["name": submission.name])
             }
             if editor === form { dismissEditor() }
+            suggestionsRefresh = Task { [weak self] in await self?.loadSuggestions(force: true) }
         } catch {
             post(
                 .error, "plannedPage.saveFailed",
@@ -570,9 +590,12 @@ public final class PlannedPaymentsModel {
     }
 
     /// Mark as paid (and the match suggestions' Review).
-    public func openLinkDialog(for payment: PlannedPayment) {
+    public func openLinkDialog(
+        for payment: PlannedPayment, numberFormat: NumberFormat = NativeAppSettings.defaults.numberFormat
+    ) {
         linkRequest = payment
-        link = PlannedLinkModel(payment: payment, service: editing, pickers: pickerService, calendar: calendar)
+        link = PlannedLinkModel(
+            payment: payment, service: editing, pickers: pickerService, calendar: calendar, numberFormat: numberFormat)
     }
 
     /// Cancel, the close button or Escape: selection and search go with the dialog.
@@ -596,7 +619,9 @@ public final class PlannedPaymentsModel {
             replace(updated, in: key)
             post(.success, "plannedPage.toast.executed", ["name": dialog.payment.name])
             if link === dialog { dismissLinkDialog() }
-            suggestionsRefresh = Task { [weak self] in await self?.loadSuggestions(force: true) }
+            suggestionsRefresh = Task { [weak self] in  // lint:allow fire-and-forget-task one read, ends by itself
+                await self?.loadSuggestions(force: true)
+            }
         } catch {
             post(
                 .error, "plannedPage.link.executeFailed",
@@ -610,8 +635,9 @@ public final class PlannedPaymentsModel {
     /// failed fetch keeps the last answer.
     public func loadSuggestions(force: Bool = false) async {
         if let suggestionsInFlight {
+            let asked = suggestionsInFlightRevision
             await suggestionsInFlight.value
-            if !force { return }
+            if !force, asked == suggestionsRevision { return }
         }
         if !force, let fetched = suggestionsFetchedAt,
             now().timeIntervalSince(fetched) < PlannedRecurringModel.staleAfter
@@ -619,11 +645,13 @@ public final class PlannedPaymentsModel {
             return
         }
         let editing = editing
+        let revision = suggestionsRevision
+        suggestionsInFlightRevision = revision
         let task = Task { [weak self] in
             guard let answer = try? await editing.matchSuggestions() else { return }
             guard let self else { return }
             self.suggestions = answer
-            self.suggestionsFetchedAt = self.now()
+            self.suggestionsFetchedAt = revision == self.suggestionsRevision ? self.now() : nil
         }
         suggestionsInFlight = task
         await task.value

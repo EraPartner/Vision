@@ -87,6 +87,8 @@ public final class PortfolioModel {
     public private(set) var priceError: String?
     public private(set) var isQuotesLoading = false
     public private(set) var isNewsLoading = false
+    /// How often the news was read, so a picture that failed is asked for again.
+    public private(set) var newsReads = 0
     public private(set) var isExposureLoading = false
     public private(set) var currency = PortfolioCurrency.eur
     public var period: PortfolioPeriod = .all
@@ -402,6 +404,8 @@ public final class PortfolioModel {
                 })
             else { throw invalid("Invalid active portfolio summary") }
             summary = value
+            // A broker without holdings is no choice any more; the whole list is.
+            if !brokerFilter.isAll, !brokerOptions.contains(where: { $0.id == brokerFilter }) { brokerFilter = .all }
         }
         assign(answers.1, key: "archive") { value in
             try validate(value.currency, expected: currency)
@@ -504,6 +508,7 @@ public final class PortfolioModel {
         }
         assign(answer, key: key) {
             news = $0
+            newsReads += 1
             newsCache[key] = $0
         }
     }

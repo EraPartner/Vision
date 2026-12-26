@@ -31,19 +31,33 @@ public enum NativeTaxReportContext {
         var pit: [String: TaxValue] = [:]
         pit["taxableIncome"] = calculation["taxableIncome"]
         pit["totalTax"] = calculation["totalPIT"]
-        pit["brackets"] = .array(
-            try breakdown.filter { truthy($0["bracket"]) }.map { entry in
-                guard entry.objectValue != nil else { throw invalid("breakdown: invalid bracket entry") }
-                var bracket: [String: TaxValue] = [:]
-                if truthy(entry["bracketNumber"]), let number = entry["bracketNumber"]?.decimalValue {
-                    bracket["label"] = .string(localize("tax.pit.row.bracket\(number.description)"))
-                } else {
-                    bracket["label"] = entry["label"]
-                }
-                bracket["rate"] = entry["rate"]
-                bracket["taxAmount"] = entry["amount"]
-                return .object(bracket)
-            })
+        var bracketTotal = Decimal(0)
+        var rows = try breakdown.filter { truthy($0["bracket"]) }.map { entry -> TaxValue in
+            guard entry.objectValue != nil else { throw invalid("breakdown: invalid bracket entry") }
+            var bracket: [String: TaxValue] = [:]
+            if truthy(entry["bracketNumber"]), let number = entry["bracketNumber"]?.decimalValue {
+                bracket["label"] = .string(localize("tax.pit.row.bracket\(number.description)"))
+            } else {
+                bracket["label"] = entry["label"]
+            }
+            bracket["rate"] = entry["rate"]
+            // The breakdown writes tax as a deduction from the income; the report lists tax.
+            let amount = entry["amount"]?.decimalValue?.magnitude
+            bracketTotal += amount ?? 0
+            bracket["taxAmount"] = amount.map(TaxValue.number)
+            return .object(bracket)
+        }
+        // What turns the brackets into the total, so that the table adds up.
+        func row(_ key: String, _ amount: Decimal) {
+            if amount != 0 { rows.append(.object(["label": .string(localize(key)), "taxAmount": .number(amount)])) }
+        }
+        if let federal = calculation["federalPITAfterReductions"]?.decimalValue,
+            let communal = calculation["communalSurcharge"]?.decimalValue
+        {
+            row("tax.pit.row.taxFreeAmountAndReductions", federal - bracketTotal)
+            row("tax.pit.row.communalSurcharge", communal)
+        }
+        pit["brackets"] = .array(rows)
         var context: [String: TaxValue] = ["taxProfile": .object(reportProfile), "precomputedPIT": .object(pit)]
         guard let partners = household["partners"]?.arrayValue else { throw invalid("household.partners: missing") }
         if partners.count == 2 {

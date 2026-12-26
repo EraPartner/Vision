@@ -373,7 +373,7 @@ enum AnalysisMonitors {
         guard case .object(let keys) = body else { throw failure(400) }
         let kind = keys["kind"]?.stringValue
         let title = (keys["title"]?.stringValue ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
-        guard (1...200).contains(title.utf8.count) else { throw failure(400) }
+        guard (1...200).contains(title.utf16.count) else { throw failure(400) }
         let interval = try intField(keys["intervalMinutes"], 15, 10080, 1440)
         let cooldown = try intField(keys["cooldownMinutes"], 0, 10080, 1440)
         let id = UUID().uuidString.lowercased()
@@ -454,7 +454,7 @@ enum AnalysisMonitors {
         for key in keys.keys where !patchFields.contains(key) { throw failure(400) }
         if keys.has("title") {
             let title = (keys["title"]?.stringValue ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
-            guard (1...200).contains(title.utf8.count) else { throw failure(400) }
+            guard (1...200).contains(title.utf16.count) else { throw failure(400) }
             changes["title"] = .string(title)
         }
         if keys.has("enabled") {
@@ -482,7 +482,7 @@ enum AnalysisMonitors {
         }
         let updated: Void = try session.transaction {
             guard let current = try session.row(
-                "SELECT kind, enabled FROM analysis_monitors WHERE id = ?", [.text(id)])
+                "SELECT kind, field_id, operator, threshold FROM analysis_monitors WHERE id = ?", [.text(id)])
             else { throw failure(404) }
             let kind = try current.text("kind")
             if kind != "analysis-threshold",
@@ -504,9 +504,17 @@ enum AnalysisMonitors {
                 ).flatMap { row in try jsonbDocument(row, "definition_json") }
                 guard declaresNumericColumn(definition, fieldId) else { throw failure(400) }
             }
-            let conditionChanged =
-                changes.keys.contains("fieldId") || changes.keys.contains("operator")
-                || changes.keys.contains("threshold")
+            // The form sends the whole rule with every edit: only a condition that differs starts a
+            // new baseline, so a rename or another interval keeps a waiting alert.
+            func differs(_ key: String, _ column: String) throws -> Bool {
+                guard let text = changes[key]?.stringValue else { return false }
+                return try text != current.optionalText(column)
+            }
+            let conditionChanged = try differs("fieldId", "field_id") || differs("operator", "operator")
+                || (changes["threshold"]?.stringValue).map {
+                    // "100" and "100.0" are one threshold.
+                    try !PrecisionDecimal.from($0).eq(PrecisionDecimal.from(current.optionalText("threshold")))
+                } ?? false
             try session.write(
                 """
                 UPDATE analysis_monitors SET
@@ -515,7 +523,8 @@ enum AnalysisMonitors {
                   threshold = COALESCE(?, threshold),
                   interval_minutes = COALESCE(?, interval_minutes),
                   cooldown_minutes = COALESCE(?, cooldown_minutes),
-                  next_due_at = CASE WHEN ? OR (? AND NOT enabled) THEN now() ELSE next_due_at END,
+                  next_due_at = CASE WHEN ? OR (? AND NOT enabled) THEN now()
+                    ELSE min(next_due_at, coalesce(add_interval(now(), ?), next_due_at)) END,
                   active_episode_key = CASE WHEN ? THEN NULL ELSE active_episode_key END,
                   pending_signature = CASE WHEN ? THEN NULL ELSE pending_signature END,
                   pending_since = CASE WHEN ? THEN NULL ELSE pending_since END,
@@ -530,6 +539,8 @@ enum AnalysisMonitors {
                     intOrNull(changes["intervalMinutes"]), intOrNull(changes["cooldownMinutes"]),
                     .integer(conditionChanged ? 1 : 0),
                     .integer(changes["enabled"] == .bool(true) ? 1 : 0),
+                    // A shorter interval counts from now, not from the next check of the longer one.
+                    changes["intervalMinutes"].map { .text("\($0.wireString) minutes") } ?? .null,
                     .integer(conditionChanged ? 1 : 0), .integer(conditionChanged ? 1 : 0),
                     .integer(conditionChanged ? 1 : 0), .integer(conditionChanged ? 1 : 0),
                     .text(id),

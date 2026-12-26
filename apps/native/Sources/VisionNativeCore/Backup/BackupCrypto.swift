@@ -12,8 +12,9 @@ public protocol PassphraseStore: Sendable {
     func write(_ passphrase: String) throws
     /// Removes the stored passphrase; a missing one is not an error.
     func delete() throws
-    /// Whether a passphrase is stored, without reading its value.
-    func contains() -> Bool
+    /// Whether a passphrase is stored, without reading its value; throws when the store does
+    /// not say, which is not the same as "none".
+    func contains() throws -> Bool
 }
 
 public struct KeychainError: Error, Equatable, Sendable, LocalizedError {
@@ -27,7 +28,9 @@ public struct KeychainError: Error, Equatable, Sendable, LocalizedError {
 
 /// A generic password in the login Keychain: service
 /// `com.vaultvoyager.vision-native.backup-passphrase` (the Demo variant's own
-/// `NativeVariant.backupPassphraseService`), account = the backup device id.
+/// `NativeVariant.backupPassphraseService`), account = the backup device id. The service holds
+/// one passphrase: with none under this device id, that of an earlier id counts, because a lost
+/// `settings.json` on a renamed Mac makes a new id and must not turn the encryption off.
 public struct KeychainPassphraseStore: PassphraseStore {
     public static let standardService = "com.vaultvoyager.vision-native.backup-passphrase"
     public let account: String
@@ -39,22 +42,33 @@ public struct KeychainPassphraseStore: PassphraseStore {
     }
 
     // lint:allow string-any-dict Security framework query dictionary
+    private var serviceQuery: [String: Any] {
+        [kSecClass as String: kSecClassGenericPassword, kSecAttrService as String: service]
+    }
+
+    // lint:allow string-any-dict Security framework query dictionary
     private var query: [String: Any] {
-        [
-            kSecClass as String: kSecClassGenericPassword,
-            kSecAttrService as String: service,
-            kSecAttrAccount as String: account,
-        ]
+        serviceQuery.merging([kSecAttrAccount as String: account]) { _, new in new }
+    }
+
+    /// The stored item, this device id's first; `nil` when the service holds none.
+    private func find(returning field: String) throws -> CFTypeRef? {
+        for base in [query, serviceQuery] {
+            var request = base
+            request[field] = true
+            request[kSecMatchLimit as String] = kSecMatchLimitOne
+            var result: CFTypeRef?
+            let status = SecItemCopyMatching(request as CFDictionary, &result)
+            if status == errSecItemNotFound { continue }
+            guard status == errSecSuccess, let result else { throw KeychainError(status: status) }
+            return result
+        }
+        return nil
     }
 
     public func read() throws -> String? {
-        var request = query
-        request[kSecReturnData as String] = true
-        request[kSecMatchLimit as String] = kSecMatchLimitOne
-        var result: CFTypeRef?
-        let status = SecItemCopyMatching(request as CFDictionary, &result)
-        if status == errSecItemNotFound { return nil }
-        guard status == errSecSuccess, let data = result as? Data else { throw KeychainError(status: status) }
+        guard let item = try find(returning: kSecReturnData as String) else { return nil }
+        guard let data = item as? Data else { return nil }
         return String(data: data, encoding: .utf8)
     }
 
@@ -71,16 +85,13 @@ public struct KeychainPassphraseStore: PassphraseStore {
     }
 
     public func delete() throws {
-        let status = SecItemDelete(query as CFDictionary)
+        // Also those of earlier device ids, which would count again otherwise.
+        let status = SecItemDelete(serviceQuery as CFDictionary)
         guard status == errSecSuccess || status == errSecItemNotFound else { throw KeychainError(status: status) }
     }
 
-    public func contains() -> Bool {
-        var request = query
-        request[kSecReturnAttributes as String] = true
-        request[kSecMatchLimit as String] = kSecMatchLimitOne
-        var result: CFTypeRef?
-        return SecItemCopyMatching(request as CFDictionary, &result) == errSecSuccess
+    public func contains() throws -> Bool {
+        try find(returning: kSecReturnAttributes as String) != nil
     }
 }
 
@@ -139,8 +150,8 @@ public enum BackupPassphrase {
     /// `getBackupPassphrase`: the environment value, else the stored one, else `nil`.
     public static func resolve(environment: [String: String], store: (any PassphraseStore)?) -> String? {
         if let value = environment[environmentKey], !value.isEmpty { return value }
-        guard let store, store.contains() else { return nil }
-        guard let stored = try? store.read(), !stored.isEmpty else { return nil }
+        // lint:allow discarded-error `isStoredButUnreadable` tells an unreadable store from none
+        guard let stored = try? store?.read(), !stored.isEmpty else { return nil }
         return stored
     }
 
@@ -148,11 +159,15 @@ public enum BackupPassphrase {
         "The backup passphrase could not be read from the Keychain, so no unencrypted backup was written."
 
     /// Whether the store says a passphrase is saved but does not return it (a locked or
-    /// refused Keychain item).
+    /// refused Keychain item), or does not even say whether there is one.
     public static func isStoredButUnreadable(store: (any PassphraseStore)?) -> Bool {
-        guard let store, store.contains() else { return false }
-        guard let stored = try? store.read(), !stored.isEmpty else { return true }
-        return false
+        guard let store else { return false }
+        do {
+            guard try store.contains() else { return false }
+            return try store.read()?.isEmpty ?? true
+        } catch {
+            return true
+        }
     }
 
     /// `getBackupPassphraseStatus`. The Keychain needs no availability probe: it is present
@@ -160,8 +175,13 @@ public enum BackupPassphrase {
     public static func status(environment: [String: String], store: (any PassphraseStore)?) -> PassphraseStatus {
         PassphraseStatus(
             hasEnvPassphrase: !(environment[environmentKey] ?? "").isEmpty,
-            hasStoredPassphrase: store?.contains() ?? false,
+            hasStoredPassphrase: isStored(store),
             secureStorageAvailable: store != nil)
+    }
+
+    /// A store that does not answer counts as holding one: backups are refused then.
+    private static func isStored(_ store: (any PassphraseStore)?) -> Bool {
+        do { return try store?.contains() ?? false } catch { return true }
     }
 
     /// `setBackupPassphrase` with the already-trimmed value: empty removes it.

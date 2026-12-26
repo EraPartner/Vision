@@ -266,9 +266,11 @@ struct PlannedPaymentFormSheet: View {
                         .focused($focused, equals: .loanTerm)
                         .onSubmit(save)
                 }
-                field("plannedForm.loanPaymentDay") {
+                field("plannedForm.loanPaymentDay", error: .loanPaymentDay) {
                     TextField(form.loanPaymentDayPlaceholder, text: $form.loanPaymentDay)
                         .textFieldStyle(.vision)
+                        .accessibilityLabel(strings.t(.plannedFormLoanPaymentDay))
+                        .focused($focused, equals: .loanPaymentDay)
                         .onSubmit(save)
                 }
             }

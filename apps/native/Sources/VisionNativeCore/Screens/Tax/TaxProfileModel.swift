@@ -21,6 +21,8 @@ public final class TaxProfileModel {
     public private(set) var categoriesError: String?
     public private(set) var year = 0
     public private(set) var editingHistorical = false
+    /// The past year on screen that has no profile of its own: the form edits the live profile.
+    public private(set) var estimatedYear: Int?
     public private(set) var isFiled = false
     public private(set) var filedOverride = false
     public var isLocked: Bool { isFiled && !filedOverride }
@@ -69,15 +71,18 @@ public final class TaxProfileModel {
                 TaxYearMutation.snapshotsKey, fallback: TaxValue(encoding: overview.householdSnapshots),
                 records: overview.records, replaceInvalid: invalid.contains(TaxYearMutation.snapshotsKey))
             metadata = try seed(TaxYearMutation.metadataKey, fallback: .object([:]), records: overview.records)
-            year = overview.year
             editingHistorical = overview.year != overview.liveYear && overview.hasSnapshot
+            // A past year without a saved profile is estimated from the live one, so the form edits
+            // the live year, with that year's filing lock.
+            estimatedYear = overview.year != overview.liveYear && !overview.hasSnapshot ? overview.year : nil
+            year = estimatedYear == nil ? overview.year : overview.liveYear
             let source = editingHistorical ? snapshots[String(year)] : live
             guard let source, source.objectValue != nil else { throw APIError.invalidRequest("Missing tax household") }
             draft = TaxProfileDraft(value: source)
             committed = source
             initialValue = source
             records = overview.records
-            initial = overview
+            initial = estimatedYear == nil ? overview : nil
             // TaxProfileDialog: any filed year, the current one included, needs an explicit amend.
             isFiled = metadata[String(year)]?["filing"] != nil && metadata[String(year)]?["filing"] != .null
             filedOverride = false
@@ -129,7 +134,7 @@ public final class TaxProfileModel {
         body(&draft)
         if editingHistorical { draft.set(["taxYear"], .number(Decimal(year))) }
         guard draft != previous else { return }
-        validationErrorKey = nil
+        validationErrorKey = draft.limitErrorKey
         hasPendingChanges = draft.value != committed
         debounce?.cancel()
         debounce = Task { [weak self] in
@@ -145,7 +150,7 @@ public final class TaxProfileModel {
             validationErrorKey = key
             return
         }
-        validationErrorKey = nil
+        validationErrorKey = draft.limitErrorKey
         step = target
     }
     public func back() { if step.index > 0 { go(to: TaxProfileStep.allCases[step.index - 1]) } }
@@ -168,16 +173,30 @@ public final class TaxProfileModel {
         if !isLocked { edit { $0.set(["profileConfigured"], .bool(true)) } }
         return await close()
     }
+    /// The edits on screen are refused, so closing cannot save them.
+    public var canCloseWithoutSaving: Bool {
+        isPresented && !isSaving && hasPendingChanges && (error != nil || draft.limitErrorKey != nil)
+    }
+    /// Leaves the form and drops the edits that were not saved.
+    public func closeWithoutSaving() {
+        guard canCloseWithoutSaving else { return }
+        hasPendingChanges = false
+        error = nil
+        endPresentation()
+    }
+    private func endPresentation() {
+        isPresented = false
+        debounce?.cancel()
+        previewTask?.cancel()
+        revision = UUID()
+    }
     /// Closing keeps edits, including edits waiting for the debounce. A failed save keeps the sheet open.
     public func close() async -> Bool {
         repeat {
             guard await flush() else { return false }
             if hasPendingChanges { await Task.yield() }
         } while hasPendingChanges
-        isPresented = false
-        debounce?.cancel()
-        previewTask?.cancel()
-        revision = UUID()
+        endPresentation()
         return true
     }
     @discardableResult public func flush() async -> Bool {
@@ -185,6 +204,10 @@ public final class TaxProfileModel {
         debounce = nil
         if let writeTask { return await writeTask.value }
         guard hasPendingChanges else { return true }
+        if let key = draft.limitErrorKey {
+            validationErrorKey = key
+            return false
+        }
         isSaving = true
         let token = revision
         let task = Task { [weak self] () -> Bool in

@@ -730,45 +730,23 @@ enum PortfolioImportUploadsArea {
         var error: String?
     }
 
-    /// `validateBatch`: normalize each pending row's type, pre-check its numbers, and
-    /// stamp its identity, in 500-row JSON-array chunks.
-    static func validateBatch(
-        _ session: BackendSession, batchId: Int, typeMapping: [String: String],  // lint:allow raw-id the staged batch the phase validates
-        onProgress: ((PipelineProgress) -> Void)? = nil
-    ) throws -> (validated: Int, duplicates: Int, errors: Int) {
-        _ = try session.row(
-            "UPDATE portfolio_import_batches SET status = 'validating' WHERE id = ? RETURNING id",
-            [.integer(Int64(batchId))])
-        let batch = try session.row(
-            """
-            SELECT b.default_asset_class, b.default_type, b.is_brokerage,
-                   a.id AS account_id, a.import_identity AS account_import_identity
-              FROM portfolio_import_batches b
-              LEFT JOIN accounts a ON a.id = b.account_id
-             WHERE b.id = ?
-            """,
-            [.integer(Int64(batchId))])
-        let defaultAssetClass = try batch?.optionalText("default_asset_class")
-        let defaultType = try batch?.optionalText("default_type")
-        let isBrokerage = (try batch?.optionalInt64("is_brokerage") ?? 0) != 0
-        let accountIdentity = try batch?.optionalText("account_import_identity") ?? "UNASSIGNED"
-        let unitBased = defaultAssetClass.map {
-            PortfolioTransactionsArea.unitBasedAssetClasses.contains($0)
-        } ?? false
-
-        let rows = try session.rows(
+    /// Every staged row of a batch in file order, with the type and route validation gave it.
+    static func stagedRows(
+        _ session: BackendSession, batchId: Int  // lint:allow raw-id the staged batch the phase validates
+    ) throws -> [(row: StagedPendingRow, resolution: RowResolution)] {
+        try session.rows(
             """
             SELECT id, status, to_char(tx_date, 'YYYY-MM-DD') AS tx_date, type_raw, symbol_raw,
                    name_raw, units, price_per_unit, amount, fees, taxes, currency, note,
                    raw_data, source_transaction_id, source_account_identity,
-                   asset_transfer_details, asset_adjustment_details
+                   asset_transfer_details, asset_adjustment_details, type, route
               FROM portfolio_import_staging_rows
              WHERE batch_id = ?
              ORDER BY row_index
             """,
-            [.integer(Int64(batchId))])
-        let all: [StagedPendingRow] = try rows.map { row in
-            StagedPendingRow(
+            [.integer(Int64(batchId))]
+        ).map { row in
+            (StagedPendingRow(
                 id: try row.int64("id"),
                 status: try row.text("status"),
                 txDate: try row.optionalText("tx_date"),
@@ -788,22 +766,24 @@ enum PortfolioImportUploadsArea {
                 transferDirection: try PortfolioImportReconciliationArea.jsonObject(
                     row, "asset_transfer_details")?["direction"]?.stringValue,
                 adjustmentKind: try PortfolioImportReconciliationArea.jsonObject(
-                    row, "asset_adjustment_details")?["kind"]?.stringValue)
+                    row, "asset_adjustment_details")?["kind"]?.stringValue),
+             RowResolution(type: try row.optionalText("type"), route: try row.optionalText("route"), error: nil))
         }
-        let today = session.today()
-        let pending = all.filter { $0.status == "pending" }  // lint:allow string-literal-compare the staged row statuses the phase reads
-        let total = pending.count
+    }
 
-        let resolutions = all.map { row in
-            resolveAndCheck(
-                row,
-                typeMapping: typeMapping, defaultType: defaultType, unitBased: unitBased,
-                isBrokerage: isBrokerage, today: today)
-        }
+    /// The import identity of every row of a batch that is booked on `account`. The ledger may
+    /// already hold a row under another account's identity: it was imported into an account that
+    /// was merged into this one (ADR-288), or its trade was moved to this account afterwards, from
+    /// another account or from no account at all. Such a row keeps the fingerprint the ledger
+    /// knows it by, so an overlapping file does not book it again. Swift only.
+    static func identities(
+        _ session: BackendSession, _ rows: [(row: StagedPendingRow, resolution: RowResolution)],
+        accountIdentity: String, account: AccountID?
+    ) throws -> [Int64: ImportIdentity.Value] {
         func identities(under accountIdentity: String) -> [Int64: ImportIdentity.Value] {
             var identityById: [Int64: ImportIdentity.Value] = [:]
             var occurrenceByBase: [String: Int] = [:]
-            for (row, resolution) in zip(all, resolutions) {
+            for (row, resolution) in rows {
                 let base = portfolioIdentityBase(row, resolution: resolution, accountIdentity: accountIdentity)
                 let occurrence: Int
                 if !base.sourceId.isEmpty {
@@ -825,21 +805,109 @@ enum PortfolioImportUploadsArea {
             return identityById
         }
         var identityById = identities(under: accountIdentity)
-        // Rows imported into an account that was merged into this one carry the merged
-        // account's identity: such a row keeps the fingerprint the ledger knows it by, so an
-        // overlapping file does not book it again (ADR-288). Swift only.
-        if let account = try batch?.optionalInt64("account_id") {
-            for merged in try AccountImportLabels.mergedIdentities(
-                session, of: AccountID(rawValue: Int(account)))
-            {
-                let earlier = identities(under: merged)
-                let known = try ledgerFingerprints(
-                    session, identityById.values.map { $0.fingerprint } + earlier.values.map { $0.fingerprint })
-                for (id, identity) in earlier where known.contains(identity.fingerprint) {
-                    if let own = identityById[id], !known.contains(own.fingerprint) { identityById[id] = identity }
-                }
+        guard let account else { return identityById }
+        var known = try ledgerFingerprints(session, identityById.values.map(\.fingerprint))
+        func keep(under other: String, bookedOn owner: AccountID?) throws {
+            guard identityById.values.contains(where: { !known.contains($0.fingerprint) }) else { return }
+            let earlier = identities(under: other)
+            let held = try ledgerFingerprints(session, earlier.values.map(\.fingerprint), on: owner)
+            for (id, identity) in earlier where held.contains(identity.fingerprint) {
+                guard let own = identityById[id], !known.contains(own.fingerprint) else { continue }
+                identityById[id] = identity
+                known.insert(identity.fingerprint)
             }
         }
+        for merged in try AccountImportLabels.mergedIdentities(session, of: account) {
+            try keep(under: merged, bookedOn: nil)
+        }
+        for other in try AccountImportLabels.otherImportIdentities(session, than: account) + [unassignedIdentity] {
+            try keep(under: other, bookedOn: account)
+        }
+        return identityById
+    }
+
+    /// The account part of the identity of a row that is imported without an account.
+    static let unassignedIdentity = "UNASSIGNED"
+
+    /// A review that books its batch on another account than it was staged for: the open rows get
+    /// the identity of that account, so its earlier and later imports recognise them. Swift only.
+    static func restampIdentities(
+        _ session: BackendSession, batchId: Int, account: AccountID  // lint:allow raw-id the staged batch the review commits
+    ) throws {
+        guard let owner = try session.row(
+            "SELECT import_identity FROM accounts WHERE id = ?", [.integer(Int64(account.rawValue))])
+        else { return }
+        let rows = try stagedRows(session, batchId: batchId)
+        let identityById = try identities(
+            session, rows, accountIdentity: try owner.text("import_identity"), account: account)
+        let updates = rows.compactMap { row, _ in
+            identityById[row.id].map { identity in
+                WireValue.object(WireObject([
+                    ("id", .int(Int(row.id))), ("fingerprint", .string(identity.fingerprint)),
+                ]))
+            }
+        }
+        _ = try session.rows(
+            """
+            WITH v AS (
+                SELECT CAST(value ->> 'id' AS INTEGER) AS id, value ->> 'fingerprint' AS fingerprint
+                  FROM json_each(?)
+            )
+            UPDATE portfolio_import_staging_rows
+               SET dedup_fingerprint = v.fingerprint
+              FROM v
+             WHERE portfolio_import_staging_rows.id = v.id
+               AND portfolio_import_staging_rows.status IN ('matched', 'error')
+               AND portfolio_import_staging_rows.dedup_fingerprint IS NOT NULL
+            """,
+            [.text(WireValue.array(updates).jsonText)])
+    }
+
+    /// `validateBatch`: normalize each pending row's type, pre-check its numbers, and
+    /// stamp its identity, in 500-row JSON-array chunks.
+    static func validateBatch(
+        _ session: BackendSession, batchId: Int, typeMapping: [String: String],  // lint:allow raw-id the staged batch the phase validates
+        onProgress: ((PipelineProgress) -> Void)? = nil
+    ) throws -> (validated: Int, duplicates: Int, errors: Int) {
+        _ = try session.row(
+            "UPDATE portfolio_import_batches SET status = 'validating' WHERE id = ? RETURNING id",
+            [.integer(Int64(batchId))])
+        let batch = try session.row(
+            """
+            SELECT b.default_asset_class, b.is_brokerage,
+                   -- The default type is for a file without a type column. A blank cell in a mapped
+                   -- column is a row error, never a purchase.
+                   CASE WHEN b.custom_config ->> 'format' IS NULL
+                         AND NULLIF(b.custom_config ->> '$.column_mapping.type', '') IS NOT NULL
+                        THEN NULL ELSE b.default_type END AS default_type,
+                   a.id AS account_id, a.import_identity AS account_import_identity
+              FROM portfolio_import_batches b
+              LEFT JOIN accounts a ON a.id = b.account_id
+             WHERE b.id = ?
+            """,
+            [.integer(Int64(batchId))])
+        let defaultAssetClass = try batch?.optionalText("default_asset_class")
+        let defaultType = try batch?.optionalText("default_type")
+        let isBrokerage = (try batch?.optionalInt64("is_brokerage") ?? 0) != 0
+        let accountIdentity = try batch?.optionalText("account_import_identity") ?? unassignedIdentity
+        let unitBased = defaultAssetClass.map {
+            PortfolioTransactionsArea.unitBasedAssetClasses.contains($0)
+        } ?? false
+
+        let all = try stagedRows(session, batchId: batchId).map(\.row)
+        let today = session.today()
+        let pending = all.filter { $0.status == "pending" }  // lint:allow string-literal-compare the staged row statuses the phase reads
+        let total = pending.count
+
+        let resolutions = all.map { row in
+            resolveAndCheck(
+                row,
+                typeMapping: typeMapping, defaultType: defaultType, unitBased: unitBased,
+                isBrokerage: isBrokerage, today: today)
+        }
+        let account = try batch?.optionalInt64("account_id").map { AccountID(rawValue: Int($0)) }
+        let identityById = try identities(
+            session, Array(zip(all, resolutions)), accountIdentity: accountIdentity, account: account)
 
         var errors = 0
         onProgress?(PipelineProgress(phase: "validating", current: 0, total: total))
@@ -1027,18 +1095,24 @@ enum PortfolioImportUploadsArea {
         return "review"
     }
 
-    /// The fingerprints of `fingerprints` that a cash row or a trade in the ledger holds.
-    static func ledgerFingerprints(_ session: BackendSession, _ fingerprints: [String]) throws -> Set<String> {
+    /// The fingerprints of `fingerprints` that a cash row or a trade in the ledger holds, only
+    /// those booked on `account` when one is given.
+    static func ledgerFingerprints(
+        _ session: BackendSession, _ fingerprints: [String], on account: AccountID? = nil
+    ) throws -> Set<String> {
         let rows = try session.rows(
             """
             WITH wanted AS (SELECT DISTINCT value AS fingerprint FROM json_each(?1))
             SELECT fingerprint FROM wanted
              WHERE EXISTS (SELECT 1 FROM transactions t
-                            WHERE t.dedup_fingerprint_version = ?2 AND t.dedup_fingerprint = fingerprint)
+                            WHERE t.dedup_fingerprint_version = ?2 AND t.dedup_fingerprint = fingerprint
+                              AND (?3 IS NULL OR t.account_id = ?3))
                 OR EXISTS (SELECT 1 FROM portfolio_transactions p
-                            WHERE p.dedup_fingerprint_version = ?2 AND p.dedup_fingerprint = fingerprint)
+                            WHERE p.dedup_fingerprint_version = ?2 AND p.dedup_fingerprint = fingerprint
+                              AND (?3 IS NULL OR p.account_id = ?3))
             """,
-            [.text(WireValue.array(fingerprints.map { .string($0) }).jsonText), .integer(Int64(ImportIdentity.version))])
+            [.text(WireValue.array(fingerprints.map { .string($0) }).jsonText), .integer(Int64(ImportIdentity.version)),
+             account.map { SQLValue.integer(Int64($0.rawValue)) } ?? .null])
         return Set(try rows.map { try $0.text("fingerprint") })
     }
 

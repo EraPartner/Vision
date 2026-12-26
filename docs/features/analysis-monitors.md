@@ -2,7 +2,7 @@
 title: Analysis Monitors
 type: feature
 status: active
-date: 2026-11-03
+date: 2026-12-24
 tags: [feature, analysis, monitoring, research, dossiers, notifications]
 description: Local scheduled checks for saved-analysis thresholds and dossier evidence changes, with durable observations and an in-app inbox.
 aliases: [saved analysis conditions, evidence change monitors]
@@ -21,7 +21,8 @@ result moves from not meeting the boundary to meeting it. `above` and `below` ar
 does not meet either condition. An evidence rule alerts when the evidence content changes; merely
 reordering entries does not count. The scheduler deduplicates each episode and applies the
 configured cooldown. A condition edit or saved-analysis definition version change starts a new
-baseline rather than comparing unlike results.
+baseline rather than comparing unlike results. Another title, interval or cooldown keeps the
+baseline and a waiting alert, and a shorter interval counts from the moment of the edit.
 
 Only a completed, current-version, single-row, finite numeric saved-analysis result can drive a
 threshold alert. Partial, stale, or failed checks appear in the observation history and cannot
@@ -32,9 +33,10 @@ fact-checked. If a target is deleted, its rule and past observations remain visi
 target label; future checks fail visibly until the rule is deleted.
 
 All checks and notifications stay in the local backend and its SQLite database. No monitor check
-contacts an AI model, market-data provider, or public web service, and no operating-system push
-notification is sent. The inbox is an in-app view only. The three monitor tables are included in
-normal `.visionbak` backups. Deleting a rule also deletes its observations and inbox entries.
+contacts an AI model, and no operating-system push notification is sent. Only a rule on a
+**Benchmark history** analysis reads its chart from the market-data provider, as a run does. The
+inbox is an in-app view only. The three monitor tables are included in normal `.visionbak` backups.
+Deleting a rule also deletes its observations and inbox entries.
 
 ## Rule list and actions
 

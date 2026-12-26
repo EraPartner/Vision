@@ -115,17 +115,17 @@ struct PortfolioTaxCostTypesView: View {
             Text(strings.t(.taxGainsContext)).font(.headline)
             TaxMoneyRow(
                 title: strings.t(.portfolioRealizedGains), amount: data.totals.totalRealizedGain,
-                shell: shell, signed: true, tone: theme.portfolioTaxTone(data.totals.totalRealizedGain, settings: shell.settings, cost: false))
+                shell: shell, currency: data.currency, signed: true, tone: theme.portfolioTaxTone(data.totals.totalRealizedGain, settings: shell.settings, cost: false))
             TaxMoneyRow(
                 title: strings.t(.portfolioUnrealizedGains), amount: data.totals.totalUnrealizedGain,
-                shell: shell, signed: true, tone: theme.portfolioTaxTone(data.totals.totalUnrealizedGain, settings: shell.settings, cost: false))
+                shell: shell, currency: data.currency, signed: true, tone: theme.portfolioTaxTone(data.totals.totalUnrealizedGain, settings: shell.settings, cost: false))
         }
     }
     private func breakdown(_ title: String, rows: [PortfolioTaxCostBreakdown]) -> some View {
         VStack(alignment: .leading, spacing: 5) {
             Text(strings.t(title)).font(.headline)
             ForEach(Array(rows.enumerated()), id: \.offset) { _, row in
-                TaxMoneyRow(title: strings.t(row.nameKey), amount: row.value, shell: shell,
+                TaxMoneyRow(title: strings.t(row.nameKey), amount: row.value, shell: shell, currency: data.currency,
                     tone: theme.portfolioTaxTone(row.value, settings: shell.settings))
             }
         }
@@ -142,20 +142,20 @@ struct PortfolioTaxRecordedManualView: View {
         ) {
             TaxMoneyRow(
                 title: shell.strings.t(.taxRecordedTaxes), amount: data.totals.totalRecordedTaxes,
-                shell: shell, tone: theme.portfolioTaxTone(data.totals.totalRecordedTaxes, settings: shell.settings))
+                shell: shell, currency: data.currency, tone: theme.portfolioTaxTone(data.totals.totalRecordedTaxes, settings: shell.settings))
             TaxMoneyRow(
                 title: shell.strings.t(.taxRecordedFees), amount: data.totals.totalRecordedFees,
-                shell: shell, tone: theme.portfolioTaxTone(data.totals.totalRecordedFees, settings: shell.settings))
+                shell: shell, currency: data.currency, tone: theme.portfolioTaxTone(data.totals.totalRecordedFees, settings: shell.settings))
             TaxMoneyRow(
                 title: shell.strings.t(.taxManualTaxAdjustments), amount: data.totals.totalManualTaxes,
-                shell: shell, tone: theme.secondaryLabel)
+                shell: shell, currency: data.currency, tone: theme.secondaryLabel)
             TaxMoneyRow(
                 title: shell.strings.t(.taxManualFeeAdjustments), amount: data.totals.totalManualFees,
-                shell: shell, tone: theme.secondaryLabel)
+                shell: shell, currency: data.currency, tone: theme.secondaryLabel)
             Divider()
             TaxMoneyRow(
                 title: shell.strings.t(.taxTotalCosts), amount: data.totals.totalTaxesAndFees,
-                shell: shell, strong: true, tone: theme.portfolioTaxTone(data.totals.totalTaxesAndFees, settings: shell.settings))
+                shell: shell, currency: data.currency, strong: true, tone: theme.portfolioTaxTone(data.totals.totalTaxesAndFees, settings: shell.settings))
         }
     }
 }
@@ -169,14 +169,14 @@ struct PortfolioTaxBudgetView: View {
         {
             TaxMoneyRow(
                 title: shell.strings.t(.taxCardTotalPIT), amount: data.totals.totalPIT,
-                shell: shell, tone: theme.portfolioTaxTone(data.totals.totalPIT, settings: shell.settings))
+                shell: shell, currency: data.currency, tone: theme.portfolioTaxTone(data.totals.totalPIT, settings: shell.settings))
             TaxMoneyRow(
                 title: shell.strings.t(.taxTotalTaxesPaid), amount: data.totals.totalTaxes,
-                shell: shell, tone: theme.portfolioTaxTone(data.totals.totalTaxes, settings: shell.settings))
+                shell: shell, currency: data.currency, tone: theme.portfolioTaxTone(data.totals.totalTaxes, settings: shell.settings))
             Divider()
             TaxMoneyRow(
                 title: shell.strings.t(.taxTotalWithPIT), amount: data.totals.portfolioTaxesPlusPIT,
-                shell: shell, strong: true)
+                shell: shell, currency: data.currency, strong: true)
         }
     }
 }

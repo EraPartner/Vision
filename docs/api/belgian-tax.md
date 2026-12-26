@@ -2,8 +2,8 @@
 title: Belgian Tax Computation API
 type: endpoint
 status: active
-date: 2026-10-21
-updated: 2026-10-21
+date: 2026-12-24
+updated: 2026-12-24
 method: GET, POST
 path: /api/belgian-tax
 tags: [api, tax, belgian]
@@ -72,8 +72,9 @@ percent badges. `isEmpty` reflects holdings; `hasProfile` reflects the live prof
 ordinary dividend conventions leave gross dividend base, reclaim, and net cost null; included-in-
 units dividends do not enter dividend income/WHT estimates.
 
-Source scope preserves `usePortfolioTaxData` rather than introducing fiscal changes: first 500 name-ordered investment metadata rows, newest 1000 ordinary transactions
-per investment, and the canonical all-holdings summaries (`active=false`) from
+Source scope preserves `usePortfolioTaxData` rather than introducing fiscal changes: first 500 name-ordered investment metadata rows, their transactions of the viewed year
+(since 2026-12-24; before, the newest 1000 per investment, which lost the first years of a
+holding with daily interest), and the canonical all-holdings summaries (`active=false`) from
 [[docs/api/portfolio-summary|Portfolio Summary]]. Since 2026-10-21 ordinary recorded amounts
 (taxes, fees, dividends and TOB legs) convert at their transaction date's rate: the stamped
 `fx_rate_to_eur`, else the stored rate on or before the date; the latest stored rate is only the
@@ -88,7 +89,10 @@ them) are the viewed tax year's: the summary replayed through 31 December of tha
 summary through 31 December of the year before (ADR-240). Unrealized gains and current-value
 estimates remain the current holdings figures. The TOB estimate and recorded TOB count sale legs
 as well as purchases (WDRT art. 122).
-PIT retains the selected overview's frozen-first number and existing currency behavior. Monthly
+PIT retains the selected overview's frozen-first number; it is a euro amount, converted to the
+page's currency at the latest stored rate, and left out (0, with `EUR` in `unconvertedCurrencies`)
+without one. The TACR estimate leaves property and savings accounts out: they are not in a
+securities account. Monthly
 series include transaction months with zero costs and exclude manual adjustments. Explicit tax/fee
 transactions retain existing breakdown bucket precedence, which can differ from aggregate recorded
 costs when their own `taxes`/`fees` fields are also populated.
@@ -108,9 +112,10 @@ including the frontend compatibility exports. Clients must not recalculate fisca
 optional four-digit `year`, a three-letter `currency` (default EUR), `start_date` and
 `end_date` calendar dates, and repeatable `excluded_category_ids` / `excluded_recipient_ids`.
 Malformed dates (including impossible days), IDs, repeated scalar inputs, and retired
-`start`/`end` aliases return `400`. If bounds are omitted, the operation uses the first day
-23 calendar months before today through today in the application timezone. Callers
-send their explicit calendar window and resolve the Statistics settings/hidden-category
+`start`/`end` aliases return `400`. If bounds are omitted, the operation takes whole years through
+today in the application timezone: from 1 January of the viewed year, or of the year 23 calendar
+months back when that is earlier, so no bar shows a part of a year. The app omits them. Callers
+resolve the Statistics settings/hidden-category
 exclusions before requesting the data. The server does not invent exclusion defaults.
 
 The response supplies monthly income/reserve and yearly income/PIT/net series, selected-category
@@ -120,14 +125,16 @@ deduction suggestions, the viewed profile projection, and household breakdown di
 `exportProfile` includes the complete v1 projection used by the existing CSV format; the editable
 source remains the v2 household. Fiscal amounts remain server-owned TypeScript results.
 
-Chart estimates preserve the web hook's behavior: selected category ancestors include descendants;
+Chart estimates: selected category ancestors include descendants;
 positive income is split with account owner `partner` and half of `joint`; a frozen PIT scales by
-the bar's gross relative to the frozen gross. Monthly reserves prorate one annual PIT over income
-shares, limited to the viewed historical year or the live trailing twelve observed months. Trend
+the bar's gross relative to the frozen gross. Recorded income replaces the income of all of a
+partner's activities, in proportion to the entered amounts. Monthly reserves prorate one annual PIT
+over income shares, limited to the viewed historical year or the last twelve calendar months. Trend
 and comparison entries prefer frozen calculations verbatim. Legacy missing calculation fields stay
 unavailable, including a null property-inclusive total when no property estimate was frozen.
 Household rows are omitted for single-person households and legacy frozen filings without a frozen
-household result.
+household result. `tableYear` (on the answer for the viewed year, and on each yearly row) is present
+only for a year without its own tax table and names the year whose amounts were used.
 
 Recorded portfolio taxes include active and inactive investments, explicit tax transactions and
 per-transaction tax fields. Since 2026-10-21 they convert at each transaction date's rate

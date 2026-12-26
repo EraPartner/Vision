@@ -426,6 +426,7 @@ public struct NetWorthView: View {
                 }
                 // `VirtualDataTable maxHeight={520}`: the rows scroll under the fixed header.
                 .bodyMaxHeight(520)
+                .onChange(of: TableValueDisplay(settings), initial: true) { _, display in model.tableDisplay = display }
             }
             if let error = model.tableError {
                 Text(error).foregroundStyle(theme.destructive)

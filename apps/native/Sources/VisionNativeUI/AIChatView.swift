@@ -145,7 +145,7 @@ struct AIChatStatusBanner: View {
                     Task { await model.retryStatus() }
                 }
                 .buttonStyle(.visionOutline)
-                .disabled(model.isLoadingStatus || !model.isOnline)
+                .disabled(model.isLoadingStatus)
                 if showSetup {
                     Link(destination: URL.literal("https://ollama.com/download")) {
                         Label(strings.t(.aiChatBannerSetup), systemImage: "arrow.up.right.square")

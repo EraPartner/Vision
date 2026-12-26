@@ -62,6 +62,8 @@ actor FakeImportReviewService: ImportReviewService {
     private var discardFails = false
     private var result = ImportCommitResult(imported: 3, duplicates: 1, errors: 0, autoLinkedCount: 0)
     private var previewGate: CallGate?
+    /// The saved category of a row, which the next preview answers with, as the backend does.
+    private var rowCategories: [ImportStagingRowID: CategoryID] = [:]
 
     init(preview: ImportPreview = ReviewFixture.preview, accounts: [OpenAPI.Account] = ReviewFixture.accounts) {
         self.preview = preview
@@ -82,12 +84,28 @@ actor FakeImportReviewService: ImportReviewService {
     func importPreview(batchId: ImportBatchID) async throws -> ImportPreview {
         previewLoads.append(batchId)
         if previewFails { throw APIError.client(APIClientError(status: 404, code: .notFound, message: "Batch not found")) }
-        let answer = preview
+        let answer = savedPreview
         if let gate = previewGate {
             previewGate = nil
             await gate.wait()
         }
         return answer
+    }
+
+    private var savedPreview: ImportPreview {
+        let groups = preview.groups.map { group in
+            guard let category = group.rows.first.flatMap({ rowCategories[$0.id] }) else { return group }
+            return ImportPreviewGroup(
+                recipientId: group.recipientId, recipientName: group.recipientName,
+                recipientDefaultCategoryId: group.recipientDefaultCategoryId,
+                recipientDefaultCategoryLabel: group.recipientDefaultCategoryLabel, overrideCategoryId: category,
+                currentCategoryId: category, currentCategoryLabel: group.currentCategoryLabel,
+                matchedPatternId: group.matchedPatternId, matchedPatternText: group.matchedPatternText,
+                matchedPatternKind: group.matchedPatternKind, rowCount: group.rowCount, rows: group.rows)
+        }
+        return ImportPreview(
+            batchId: preview.batchId, groups: groups, totals: preview.totals, alreadyImported: preview.alreadyImported,
+            knownAccountLabels: preview.knownAccountLabels)
     }
 
     func overrideImportRow(batchId: ImportBatchID, rowId: ImportStagingRowID, recipientId: RecipientID?) async throws {
@@ -98,6 +116,7 @@ actor FakeImportReviewService: ImportReviewService {
     func overrideImportRowCategory(batchId: ImportBatchID, rowId: ImportStagingRowID, categoryId: CategoryID?) async throws {
         categoryOverrides.append("\(rowId):\(categoryId.map { String($0.rawValue) } ?? "null")")
         if categoryFails { throw APIError.network("offline") }
+        rowCategories[rowId] = categoryId
     }
 
     func setRecipientDefaultCategory(recipientId: RecipientID, categoryId: CategoryID) async throws {
@@ -216,11 +235,14 @@ enum ReviewFixture {
         model.toggleCategory(1)
         #expect(model.filters.categoryIds == [1, 3, 5, 8])
         #expect(model.categoriesLabel(strings) == "4 selected")
-        // A child of a picked parent cannot leave alone.
+        // A child of a picked parent can leave: the parent goes along, its siblings stay (A22-6).
         model.toggleCategory(5)
+        #expect(model.filters.categoryIds == [3, 8])
+        // The whole branch goes with one click.
+        model.toggleCategory(1)
         #expect(model.filters.categoryIds == [1, 3, 5, 8])
         model.toggleCategory(1)
-        #expect(model.filters.categoryIds == [3, 5, 8])
+        #expect(model.filters.categoryIds == [8])
     }
 
     @Test func theListsShowPickedItemsFirstAndFilterBySearch() {
@@ -450,13 +472,43 @@ enum ReviewFixture {
         await review.setRecipient(77, name: "Bakery & Co", for: ReviewFixture.bakery, strings: ImportFixture.strings)
         #expect(await service.recipientOverrides.sorted() == ["101:77", "102:77"])
         #expect(await service.previewLoads == ["42", "42"])
-        let state = review.state(for: ReviewFixture.bakery)
-        #expect(state.recipientId == 77)
-        #expect(state.recipientName == "Bakery & Co")
-        #expect(!state.recipientSaving)
+        // The preview read afterwards says who the rows belong to; no local copy stays.
+        #expect(review.groupStates.isEmpty)
         // No payee sends null for each row.
         await review.setRecipient(nil, name: nil, for: ReviewFixture.unknown, strings: ImportFixture.strings)
         #expect(await service.recipientOverrides.suffix(1) == ["201:null"])
+    }
+
+    /// A22-1: rows that go to another payee and come back show, and set the default of, the payee
+    /// that is booked.
+    @Test func rowsThatComeBackToAPayeeShowThatPayee() async {
+        let service = FakeImportReviewService()
+        let review = ReviewFixture.model(service).review
+        await review.appear(batchId: 42)
+        let moved = ImportPreviewGroup(
+            recipientId: 77, recipientName: "Other", rowCount: 2, rows: ReviewFixture.bakery.rows)
+        await service.setPreview(ImportPreview(batchId: 42, groups: [moved], totals: [:]))
+        await review.setRecipient(77, name: "Other", for: ReviewFixture.bakery, strings: ImportFixture.strings)
+        #expect(review.state(for: moved).recipientId == 77)
+        await service.setPreview(ReviewFixture.preview)
+        await review.setRecipient(11, name: "Bakery", for: moved, strings: ImportFixture.strings)
+        #expect(review.state(for: ReviewFixture.bakery).recipientId == 11)
+        #expect(review.heading(for: ReviewFixture.bakery, strings: ImportFixture.strings) == "Bakery")
+        review.setPersistDefault(true, for: ReviewFixture.bakery)
+        await review.setCategory(3, label: "Groceries", for: ReviewFixture.bakery, strings: ImportFixture.strings)
+        #expect(await service.defaults == ["11:3"])
+    }
+
+    /// A22-2: a failed edit blocks its own import only.
+    @Test func aFailedEditDoesNotBlockTheNextImport() async {
+        let service = FakeImportReviewService()
+        await service.failOverride(row: "102")
+        let review = ReviewFixture.model(service).review
+        await review.appear(batchId: 42)
+        await review.setRecipient(77, name: "Other", for: ReviewFixture.bakery, strings: ImportFixture.strings)
+        #expect(review.hasEditErrors)
+        await review.appear(batchId: 43)
+        #expect(!review.hasEditErrors)
     }
 
     @Test func aPayeeChangeRefetchesAfterAPreviewRequestAlreadyRunning() async {
@@ -505,7 +557,7 @@ enum ReviewFixture {
         await review.setCategory(8, label: "Food", for: ReviewFixture.bakery, strings: ImportFixture.strings)
         #expect(await service.categoryOverrides.sorted() == ["101:8", "102:8"])
         #expect(await service.defaults == ["11:8"])
-        #expect(review.state(for: ReviewFixture.bakery).categoryId == 8)
+        #expect(review.preview?.groups.first { $0.key == ReviewFixture.bakery.key }.map(review.state(for:))?.categoryId == 8)
         #expect(!review.state(for: ReviewFixture.bakery).categorySaving)
         // Unchecked: only the rows change. No category never touches the default.
         review.setPersistDefault(false, for: ReviewFixture.bakery)
@@ -543,7 +595,7 @@ enum ReviewFixture {
         await review.appear(batchId: 42)
         await review.setCategory(8, label: "Food", for: ReviewFixture.bakery, strings: ImportFixture.strings)
         #expect(page.notice?.key == "importReview.toast.persistDefaultFailed")
-        #expect(review.state(for: ReviewFixture.bakery).categoryId == 8)
+        #expect(review.preview?.groups.first { $0.key == ReviewFixture.bakery.key }.map(review.state(for:))?.categoryId == 8)
         await service.failCategories(true)
         await review.setCategory(4, label: "Food", for: ReviewFixture.bakery, strings: ImportFixture.strings)
         #expect(page.notice?.key == "importReview.toast.categoryOverrideFailed")

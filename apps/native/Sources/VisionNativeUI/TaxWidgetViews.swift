@@ -28,6 +28,8 @@ struct TaxMoneyRow: View {
     let title: String
     let amount: Decimal?
     let shell: NativeShellModel
+    /// The currency of `amount`: the tax pages work in euros, the portfolio figures in their own.
+    var currency: CurrencyCode = TaxScreens.currency
     var signed = false
     var strong = false
     var tone: Color? = nil
@@ -38,7 +40,7 @@ struct TaxMoneyRow: View {
     var body: some View {
         let text =
             amount.map {
-                MoneyText.text($0, currency: TaxScreens.currency, settings: shell.settings, signed: signed)
+                MoneyText.text($0, currency: currency, settings: shell.settings, signed: signed)
             } ?? "—"
         HStack(alignment: .firstTextBaseline, spacing: 16) {
             Text(title).frame(maxWidth: .infinity, alignment: .leading)

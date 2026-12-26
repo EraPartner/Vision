@@ -122,15 +122,15 @@ extension TransactionsModel {
                         amount: magnitude, currency: currency, comment: comment))
             } catch {
                 // The legs are separate writes: a failed inflow must not leave the debit posted.
-                try? await service.deleteTransaction(id: outflow.id)
+                _ = try? await service.deleteTransaction(id: outflow.id)
                 throw error
             }
             do {
                 try await bulk.markTransfer(outflow.id, inflow.id)
             } catch {
                 // Unlinked legs would count as spending and income: take both back.
-                try? await service.deleteTransaction(id: inflow.id)
-                try? await service.deleteTransaction(id: outflow.id)
+                _ = try? await service.deleteTransaction(id: inflow.id)
+                _ = try? await service.deleteTransaction(id: outflow.id)
                 throw error
             }
             await finishAdd(outflow)
@@ -218,10 +218,12 @@ extension TransactionsModel {
 
     /// Select all {n} matching filter: every loaded row is checked and more match.
     public var canSelectAllMatching: Bool {
-        selection.mode == .ids && selection.ids.count == (rows?.count ?? 0) && total > (rows?.count ?? 0)
+        // The server's filter knows nothing of the column filters (A17-5).
+        columnFilters.isEmpty && selection.mode == .ids && selection.ids.count == (rows?.count ?? 0) && total > (rows?.count ?? 0)
     }
 
     public func selectAllMatching() {
+        guard columnFilters.isEmpty else { return }
         selection.selectAllMatching()
     }
 
@@ -231,7 +233,7 @@ extension TransactionsModel {
     /// `buildSelector`.
     public var bulkSelector: BulkSelector {
         if selection.mode == .filter {
-            return .filter(BulkFilterSelection(filters: filters, search: search, active: !showAll), expectedCount: total)
+            return .filter(BulkFilterSelection(filters: filters, search: search, active: !listsExcluded), expectedCount: total)
         }
         return .ids(selection.ids.sorted())
     }
@@ -338,7 +340,7 @@ extension TransactionsModel {
         case .markTransfer(let first, let second)?:
             return (
                 strings.t(.txPageBulkConfirmTransferTitle),
-                strings.t(.txPageBulkConfirmTransferBody, Self.transferVariables(first, second)),
+                strings.t(.txPageBulkConfirmTransferBody, Self.transferVariables(first, second, settings: settings)),
                 strings.t(.txPageBulkMarkTransfer)
             )
         case nil:
@@ -347,15 +349,19 @@ extension TransactionsModel {
     }
 
     /// `confirmTransferBody`'s values: id, account (the bank string, else the account id),
-    /// date, amount and currency of each record.
-    nonisolated static func transferVariables(_ first: TransactionRow, _ second: TransactionRow) -> [String: String] {
+    /// date, amount and currency of each record, in the user's formats.
+    nonisolated static func transferVariables(
+        _ first: TransactionRow, _ second: TransactionRow, settings: NativeAppSettings
+    ) -> [String: String] {
         var variables: [String: String] = [:]
         for (prefix, leg) in [("first", first), ("second", second)] {
             let bank = leg.bank.flatMap { $0.isEmpty ? nil : $0 } ?? leg.accountId.map { String($0.rawValue) } ?? ""
             variables["\(prefix)Id"] = String(leg.id.rawValue)
             variables["\(prefix)Account"] = bank
-            variables["\(prefix)Date"] = leg.date
-            variables["\(prefix)Amount"] = VisionFormat.plain(leg.amount)
+            variables["\(prefix)Date"] = VisionFormat.appDate(leg.date, format: settings.dateFormat)
+            variables["\(prefix)Amount"] = BalancePrivacy.amount(
+                VisionFormat.decimal(
+                    leg.amount, fractionDigits: settings.showDecimalPlaces, locale: settings.numberFormat.locale))
             variables["\(prefix)Currency"] = leg.currency?.rawValue ?? ""
         }
         return variables
@@ -495,12 +501,12 @@ extension TransactionsModel {
         guard !bulkBusy, !bulkIdsOnly, !bulkDrafts.tagsEmpty else { return }
         let add = bulkDrafts.tagsToAdd
         let remove = bulkDrafts.tagsToRemove
-        bulkDrafts.tagsToAdd = []
-        bulkDrafts.tagsToRemove = []
         bulkBusy = true
         defer { bulkBusy = false }
         do {
             _ = try await bulkService.bulkTag(ids: selection.ids.sorted(), add: add, remove: remove)
+            bulkDrafts.tagsToAdd = []
+            bulkDrafts.tagsToRemove = []
             post(.success, "tags.bulkApplied")
             if bulkDialog == .tag { bulkDialog = nil }
             selection.clear()

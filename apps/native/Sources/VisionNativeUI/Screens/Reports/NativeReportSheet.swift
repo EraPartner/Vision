@@ -155,7 +155,7 @@ private struct NativeReportDateField: View {
             get: {
                 let pieces = value.split(separator: "-").compactMap { Int($0) }
                 guard pieces.count == 3 else { return Date() }
-                return Calendar.current.date(from: DateComponents(year: pieces[0], month: pieces[1], day: pieces[2]))
+                return NativeReportForm.gregorian().date(from: DateComponents(year: pieces[0], month: pieces[1], day: pieces[2]))
                     ?? Date()
             }, set: { value = NativeReportForm.day($0, calendar: .current) })
     }

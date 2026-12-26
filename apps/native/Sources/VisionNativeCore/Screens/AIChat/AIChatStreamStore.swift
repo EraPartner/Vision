@@ -148,6 +148,13 @@ import Observation
         flushDrafts()
         generations[id] = generation
         tasks[id]?.cancel()
+        // The backend drops the tool results of the attempt before, which this one makes again.
+        if request.retryLastTurn, let detail = details[id],
+            let question = detail.messages.lastIndex(where: { $0.role == .user })
+        {
+            let kept = detail.messages.enumerated().filter { $0.offset <= question || $0.element.role != .tool }
+            cache(.init(conversation: detail.conversation, messages: kept.map(\.element)), date: detailDates[id])
+        }
         var initial = AIChatStreamSnapshot()
         initial.begin()
         initial.lastRequest = request

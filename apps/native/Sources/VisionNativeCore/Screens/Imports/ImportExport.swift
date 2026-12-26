@@ -132,6 +132,19 @@ public enum MultiSelection {
         }
         return expanded.sorted()
     }
+
+    /// The selection without `id`, the nodes under it and the nodes above it (those stand for the
+    /// whole branch); everything else stays picked.
+    public static func withoutBranch(
+        _ id: CategoryID, in selection: [CategoryID], nodes: [OpenAPI.CategoryNode]
+    ) -> [CategoryID] {
+        var removed: Set<CategoryID> = [id]
+        for node in nodes {
+            if node.id == id { removed.formUnion(node.pathIds) }
+            if node.pathIds.contains(id) { removed.insert(node.id) }
+        }
+        return selection.filter { !removed.contains($0) }
+    }
 }
 
 /// `ExportCard`: the filter panel (dates, bank accounts, categories) and Export CSV / Export
@@ -225,10 +238,13 @@ public final class TransactionExportModel {
         filters.bankAccounts = MultiSelection.toggle(label, in: filters.bankAccounts)
     }
 
-    /// A category click: toggled, then every descendant of a picked category joins.
+    /// A category click: a picked category brings its descendants; one taken away takes its
+    /// descendants and parents along, and its siblings stay.
     public func toggleCategory(_ id: CategoryID) {
-        filters.categoryIds = MultiSelection.withDescendants(
-            MultiSelection.toggle(id, in: filters.categoryIds), nodes: categories)
+        filters.categoryIds =
+            filters.categoryIds.contains(id)
+            ? MultiSelection.withoutBranch(id, in: filters.categoryIds, nodes: categories)
+            : MultiSelection.withDescendants(MultiSelection.toggle(id, in: filters.categoryIds), nodes: categories)
     }
 
     /// Export CSV / Export JSON: the file with the filters, saved under
@@ -376,9 +392,9 @@ public final class SimpleCSVImportModel {
     }
 
     /// A dropped or picked file that could not be read (a folder, unreadable, or above
-    /// `CSVHandoff.maximumBytes`): refused like a file that is not a CSV.
-    public func fileUnreadable() {
-        importNotices.post(.error, "importPage.toast.noFile")
+    /// `CSVHandoff.maximumBytes`): refused with the reason.
+    public func fileUnreadable(_ failure: ImportFile.ReadFailure) {
+        importNotices.post(.error, failure.messageKey, failure.messageValues)
     }
 
     /// Remove: the file and the last result go.
@@ -419,7 +435,8 @@ public final class SimpleCSVImportModel {
                     .success, "importPage.toast.importSuccess",
                     ["n": String(data.imported), "dups": String(data.skipped), "total": String(data.totalProcessed)])
             }
-            self.file = nil
+            // A file chosen while this one imported stays for the next import.
+            if self.file == file { self.file = nil }
             await didMutateData()
         } catch is CancellationError {
             return

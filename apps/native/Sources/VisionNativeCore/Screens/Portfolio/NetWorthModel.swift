@@ -56,10 +56,12 @@ public final class NetWorthModel {
             }
         }
     }
+    /// How the table writes its values, for its filters; the view sets it from the settings.
+    public var tableDisplay: TableValueDisplay?
     /// The rows searched, filtered and sorted by `tableQuery`; the table asks for them on every
     /// render, so they are kept until the snapshots or the query change.
     public var tableRows: [NetWorthTableRow] {
-        let query = tableQuery
+        let query = tableDisplay.map(tableQuery.displayed) ?? tableQuery
         let all = allTableRows
         let keys = tableKeys
         return visibleRowsMemo.rows(source: tableSnapshots, context: 0, query: query) {
@@ -71,7 +73,7 @@ public final class NetWorthModel {
     /// How often the visible table rows were rebuilt, for tests.
     public var visibleRowBuilds: Int { visibleRowsMemo.builds }
     public func tableFilterValues(_ key: String) -> [String] {
-        LocalTableQuery.uniqueValues(allTableRows, key: key) { $0.rawValue($1) }
+        LocalTableQuery.uniqueValues(allTableRows, key: key, display: tableDisplay) { $0.rawValue($1) }
     }
     public private(set) var snapshots: [OpenAPI.NetWorthSnapshot] = []
     public var displaySnapshots: [OpenAPI.NetWorthSnapshot] { period.filter(snapshots) }

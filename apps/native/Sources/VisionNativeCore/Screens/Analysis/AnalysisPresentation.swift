@@ -4,6 +4,30 @@ public enum AnalysisValueDisplayMode: String, CaseIterable, Sendable {
     case exact, formatted, raw
 }
 
+/// The number fields of analyses and monitors: typed and shown in the user's number format, kept and
+/// sent as plain text with a point.
+public enum AnalysisNumberText: Sendable {
+    /// Plain decimal text, as the backend takes it.
+    public static func isExact(_ text: String) -> Bool {
+        text.range(of: #"^-?[0-9]+(?:\.[0-9]+)?$"#, options: .regularExpression) != nil
+    }
+    /// The number typed, or nil when the text is none in this format. Longer numbers than a money
+    /// field takes keep every digit.
+    public static func number(_ typed: String, format: NumberFormat) -> String? {
+        let text = typed.trimmingCharacters(in: .whitespacesAndNewlines)
+        if isExact(text), format != .eu || !text.contains(".") { return text }
+        return LocaleNumber.parse(text, format: format).map(VisionFormat.plain)
+    }
+    /// The number typed, or the text itself.
+    public static func canonical(_ typed: String, format: NumberFormat) -> String {
+        number(typed, format: format) ?? typed
+    }
+    /// A kept number as the user types it; other text as it is.
+    public static func shown(_ kept: String, format: NumberFormat) -> String {
+        isExact(kept) && format == .eu ? kept.replacingOccurrences(of: ".", with: ",") : kept
+    }
+}
+
 /// Presentation checks inspect returned metadata and retain every financial value as returned.
 public enum AnalysisPresentation {
     public static func isComplete(_ result: TaxValue) -> Bool {
@@ -36,12 +60,13 @@ public enum AnalysisPresentation {
         mode: AnalysisValueDisplayMode = .exact, decimalPlaces: Int = 2
     ) -> String {
         let original = rawText(value)
-        guard value != nil, value != .null, mode != .raw, isNumeric(type),
+        guard value != nil, value != .null, isNumeric(type),
             id.range(of: #"(^|[_.])id$"#, options: .regularExpression) == nil,
             original.range(of: #"^-?[0-9]+(?:\.[0-9]+)?$"#, options: .regularExpression) != nil
         else { return original }
-        // A result column can hold any amount, so "Hide balances" masks every number.
+        // A result column can hold any amount, so "Hide balances" masks every number, raw ones too.
         if BalancePrivacy.isHidden { return BalancePrivacy.mask }
+        if mode == .raw { return original }
         let text = mode == .formatted ? round(original, places: max(0, min(20, decimalPlaces))) : original
         let negative = text.hasPrefix("-")
         let pieces = (negative ? String(text.dropFirst()) : text).split(

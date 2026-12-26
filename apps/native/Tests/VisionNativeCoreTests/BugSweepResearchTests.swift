@@ -68,6 +68,122 @@ import Testing
         #expect(model.draft.currency == "GBP" && model.draft.targetPrice == "2.5")
     }
 
+    // MARK: A24-1: a trade is booked in the holding's currency
+
+    @Test func aTradePriceIsPrefilledInTheHoldingsCurrency() async throws {
+        let api = ResearchAPI(target: 1, currency: "EUR", quoted: 190, unit: "USD")
+        for (held, price) in [("EUR", "161.5"), ("GBP", "134.5833"), ("USD", "190"), ("CHF", "")] {
+            let model = ResearchMarketActionModel(service: api.service)
+            model.configure(
+                quote: try Self.quote("AAPL", 190, "USD"), holding: try Self.holding(currency: held), numberFormat: .us)
+            await model.begin(notes: "")
+            #expect(model.trade.price == price && !model.isDirty)
+            // A new investment is in the share's own currency.
+            #expect(model.investment.currentPrice == "190" && model.investment.currency == "USD")
+        }
+    }
+
+    @Test func anotherBookingCurrencyConvertsAnUntouchedPrice() async throws {
+        let api = ResearchAPI(target: 1, currency: "EUR", quoted: 190, unit: "USD")
+        let model = ResearchMarketActionModel(service: api.service)
+        let quote = try Self.quote("AAPL", 190, "USD")
+        model.configure(quote: quote, holding: try Self.holding(currency: "USD"), numberFormat: .us)
+        await model.begin(notes: "")
+        model.configure(quote: quote, holding: try Self.holding(currency: "EUR"), numberFormat: .us)
+        #expect(model.trade.price == "161.5")
+        model.trade.price = "160"
+        model.configure(quote: quote, holding: try Self.holding(currency: "USD"), numberFormat: .us)
+        #expect(model.trade.price == "160")
+    }
+
+    // MARK: A24-5: one rule for "already held"
+
+    @Test func aHoldingIsFoundByItsPriceSource() throws {
+        func match(_ quoted: String, _ symbol: String?, _ id: String?) -> ResearchHeldSymbol? {
+            ResearchHeldSymbol.match(quoted, symbol: symbol, provider: id == nil ? nil : .yahoo, source: id)
+        }
+        #expect(match("IWDA.AS", "IWDA", "IWDA.AS") == .priceSource)
+        #expect(match("iwda", "IWDA", nil) == .ticker)
+        #expect(match("BTC-USD", "BTC", nil) == .coin)
+        #expect(match("BTC-EUR", "BTC", nil) == nil && match("SWDA.L", "IWDA", "IWDA.AS") == nil)
+        #expect(ResearchHeldSymbol.match("X.AS", symbol: "X", provider: .manual, source: "X.AS") == nil)
+    }
+
+    // MARK: A24-7: an indicator period while it is typed
+
+    @Test func aHalfTypedPeriodDoesNotCount() async throws {
+        let model = ResearchChartBuilderModel(
+            client: APIClient(baseURL: { nil }, transport: ResearchAPI(target: 1, currency: "EUR", quoted: 1, unit: "EUR")))
+        await model.load()
+        model.addSeries(symbol: "AAPL")
+        model.addIndicator(type: .sma)
+        let id = try #require(model.state.indicators.first?.id)
+        for (typed, period) in [("1", 50), ("14", 14), ("", 14), ("1", 14), ("10", 10), ("100", 100), ("1000", 100)] {
+            model.typeIndicatorPeriod(id: id, raw: typed)
+            #expect(model.state.indicators.first?.period == period)
+        }
+        model.didDisappear()
+    }
+
+    // MARK: A24-13: chart layouts this version cannot read
+
+    @Test func unreadableChartLayoutsAreKeptUntilTheUserSavesOne() async throws {
+        let stored = Data(#"{"version":3,"layouts":[]}"#.utf8)
+        let store = ResearchChartLayoutMemoryStore(data: stored)
+        let model = ResearchChartBuilderModel(
+            client: APIClient(baseURL: { nil }, transport: ResearchAPI(target: 1, currency: "EUR", quoted: 1, unit: "EUR")),
+            store: store)
+        await model.load()
+        model.state.range = "3mo"
+        await model.flushStorage()
+        #expect(store.data == stored)
+        #expect(model.storageStatus == .failed && model.canEdit && model.state.range == "3mo")
+        model.layoutName = "Mine"
+        #expect(await model.saveAs())
+        #expect(try ResearchChartLayoutCodec.load(store.data).layouts.map(\.name) == ["Mine"])
+        model.state.range = "6mo"
+        await model.flushStorage()
+        #expect(try ResearchChartLayoutCodec.load(store.data).activeState.range == "6mo")
+        model.didDisappear()
+    }
+
+    // MARK: A24-14: a search that failed
+
+    @Test func aFailedWatchlistSearchIsNoEmptyAnswer() async throws {
+        let api = ResearchAPI(target: 1, currency: "EUR", quoted: 1, unit: "EUR")
+        let model = ResearchWatchlistAddModel(service: api.service)
+        model.begin(numberFormat: .us)
+        model.updateSearch("AAPL")
+        for _ in 0..<500 where !model.searchFailed { try await Task.sleep(for: .milliseconds(10)) }
+        #expect(model.searchFailed && !model.isSearching)
+        model.updateSearch("A")
+        #expect(!model.searchFailed)
+    }
+
+    private static func quote(_ symbol: String, _ price: Decimal, _ currency: String) throws -> ResearchQuote {
+        try .init(
+            raw: .object([
+                "symbol": .string(symbol), "name": .string(symbol), "type": .string("EQUITY"),
+                "currency": .string(currency), "price": .number(price),
+            ]))
+    }
+
+    private static func holding(currency: String) throws -> PortfolioHolding {
+        var raw: TaxValue = .object([
+            "id": .number(2), "name": .string("Share"), "symbol": .string("AAPL"), "assetClass": .string("stock"),
+            "is_active": .bool(true), "currency": .string(currency), "originalCurrency": .string("USD"),
+            "created_at": .string("2026-01-01"), "updated_at": .string("2026-01-01"),
+            "fullyAssigned": .bool(true), "oversold": .bool(false), "byAccount": .array([]),
+        ])
+        for key in [
+            "totalUnits", "currentPrice", "interestRate", "totalInvested", "totalBuyCost", "totalSellProceeds",
+            "currentValue", "totalFees", "totalTaxes", "totalDividends", "totalIncome", "avgCostBasis", "realizedGain",
+            "unrealizedGain", "totalGain", "gainLoss", "gainLossPercent", "accruedInterest", "projectedAnnualInterest",
+            "totalAppreciation",
+        ] { raw[key] = .number(0) }
+        return try raw.decode(PortfolioHolding.self)
+    }
+
     private func eventually(_ predicate: () -> Bool) async {
         for _ in 0..<10_000 {
             if predicate() { return }

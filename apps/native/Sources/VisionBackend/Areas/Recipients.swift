@@ -423,6 +423,11 @@ enum RecipientsArea {
         }
     }
 
+    /// A name with nothing to match on, such as a space or a full stop, is no name. Swift only.
+    static func assertNamed(_ name: String) throws {
+        if RecipientText.normalizeForMatching(name).isEmpty { throw BackendHTTPError.validation("Payee name is required") }
+    }
+
     /// The typed create input (ADR-276): `createOrGet`'s body without the wire parse. The
     /// absent/null/value triples stay: `.some(nil)` is the wire's explicit `null`, `nil` an
     /// absent key.
@@ -578,6 +583,7 @@ enum RecipientsArea {
     static func changes(_ patch: PayeePatch) throws -> [(String, SQLValue)] {
         var changes: [(String, SQLValue)] = []
         if let name = patch.name {
+            try assertNamed(name)
             try assertNotSystem(name)
             changes.append(("name", .text(TextWhitespace.trim(name.uppercased()))))
             changes.append(("normalized_name", .text(RecipientText.normalizeForMatching(name))))
@@ -595,6 +601,7 @@ enum RecipientsArea {
     static func changes(_ body: WireObject) throws -> [(String, SQLValue)] {
         var changes: [(String, SQLValue)] = []
         if case .string(let name)? = body["name"] {
+            try assertNamed(name)
             try assertNotSystem(name)
             changes.append(("name", .text(TextWhitespace.trim(name.uppercased()))))
             changes.append(("normalized_name", .text(RecipientText.normalizeForMatching(name))))
@@ -605,20 +612,73 @@ enum RecipientsArea {
         return changes
     }
 
-    /// `recipientRepository.update`: the enriched row, or nil when absent.
+    static let nameColumns: Set<String> = ["name", "normalized_name"]
+
+    /// `recipientRepository.update`: the enriched row, or nil when absent. Swift only: a name
+    /// another payee has is a 409 that says so, and a new name leaves the old one behind as an alias.
     static func update(_ session: BackendSession, _ id: RecipientID, _ changes: [(String, SQLValue)]) throws
         -> RecipientRow?
     {
         if changes.isEmpty { return try getById(session, id) }
         return try session.transaction { () throws -> RecipientRow? in
-            let assignments = changes.map { "\($0.0) = ?" }.joined(separator: ", ")
-            guard
-                try session.row(
-                    "UPDATE recipients SET \(assignments), updated_at = now() WHERE id = ? RETURNING id",
-                    changes.map(\.1) + [id.sqlValue]) != nil
+            guard let stored = try session.row("SELECT name, normalized_name FROM recipients WHERE id = ?", [id.sqlValue])
             else { return nil }
+            let old = (name: try stored.text("name"), form: try stored.text("normalized_name"))
+            // The inline edit always sends the name. One that did not change is left alone: another
+            // payee can hold the form it has today (`RecipientText.renormalizeOnce`).
+            let values = Dictionary(uniqueKeysWithValues: changes)
+            let isRenamed = values["name"].map { $0 != .text(old.name) } ?? false
+            let written = isRenamed ? changes : changes.filter { !nameColumns.contains($0.0) }
+            let alias = isRenamed ? try freeAlias(session, of: id, form: values["normalized_name"] ?? .null) : nil
+            do {
+                try session.write(
+                    "UPDATE recipients SET \(written.map { "\($0.0) = ?, " }.joined())updated_at = now() WHERE id = ?",
+                    written.map(\.1) + [id.sqlValue])
+            } catch let error where CategoriesArea.isCode(error, "23505") {
+                throw BackendHTTPError.conflict("Another payee already has this name. Merge the two instead.")
+            }
+            if isRenamed { try keepOldName(session, old, of: id, alias: alias) }
             return try getById(session, id)
         }
+    }
+
+    /// The payee's own alias that holds `form`, with its form given up for the payee: a payee can
+    /// take the name of one of its aliases, such as the one it had before.
+    private static func freeAlias(_ session: BackendSession, of id: RecipientID, form: SQLValue) throws -> RecipientID? {
+        // Stored forms are upper case, so this one is free.
+        try session.row(
+            "UPDATE recipients SET normalized_name = 'renamed ' || id WHERE normalized_name = ? AND primary_recipient_id = ? RETURNING id",
+            [form, id.sqlValue]
+        ).map { RecipientID(rawValue: try $0.integerId("id")) }
+    }
+
+    /// The bank goes on using the text it always used. So the old name of a payee an import knows
+    /// stays as an alias of it, as after a merge, and the next import finds the payee again
+    /// instead of making a new one. `alias` is the row whose name the payee took, which gets the
+    /// old name.
+    private static func keepOldName(
+        _ session: BackendSession, _ old: (name: String, form: String), of id: RecipientID, alias: RecipientID?
+    ) throws {
+        if let alias {
+            try session.write(
+                """
+                UPDATE recipients SET name = ?, normalized_name = ?, default_category_id = NULL, updated_at = now()
+                 WHERE id = ?
+                """, [.text(old.name), .text(old.form), alias.sqlValue])
+            return
+        }
+        let form = RecipientText.normalizeForMatching(old.name)
+        if form.isEmpty { return }
+        try session.write(
+            """
+            INSERT INTO recipients (name, normalized_name, primary_recipient_id, is_active)
+            SELECT ?2, ?3, COALESCE(primary_recipient_id, id), is_active FROM recipients
+             WHERE id = ?1
+               AND (primary_recipient_id IS NOT NULL
+                    OR EXISTS (SELECT 1 FROM transactions WHERE recipient_id = ?1 AND import_batch_id IS NOT NULL)
+                    OR EXISTS (SELECT 1 FROM import_staging_rows WHERE resolved_recipient_id = ?1))
+            ON CONFLICT (normalized_name) DO NOTHING
+            """, [id.sqlValue, .text(old.name), .text(form)])
     }
 
     // MARK: - POST /api/recipients/{id}/merge
@@ -739,10 +799,14 @@ enum RecipientsArea {
     }
 
     /// A row without a category of its own has its payee's default. So before the rows of the
-    /// aliases move, a primary without a default takes the first one of the aliases, and the rows
-    /// whose default is another category get that category themselves: a merge changes no
-    /// category. Swift only.
+    /// aliases move, a primary without a default takes the first one of the aliases, unless rows of
+    /// its own would get that category too, and the rows whose default is another category get that
+    /// category themselves: a merge changes no category. Swift only.
     static func keepCategories(_ session: BackendSession, _ primary: RecipientID, aliases: SQLValue) throws {
+        // The payees whose rows follow the default of the primary.
+        let kept = """
+            SELECT id FROM recipients WHERE id = ?1 OR (primary_recipient_id = ?1 AND default_category_id IS NULL)
+            """
         try session.write(
             """
             UPDATE recipients SET default_category_id = first.category_id, updated_at = now()
@@ -750,6 +814,9 @@ enum RecipientsArea {
                      WHERE id IN (SELECT value FROM json_each(?2)) AND default_category_id IS NOT NULL
                      ORDER BY id LIMIT 1) AS first
              WHERE id = ?1 AND default_category_id IS NULL
+               AND NOT EXISTS (SELECT 1 FROM transactions WHERE category_id IS NULL AND recipient_id IN (\(kept)))
+               AND NOT EXISTS (SELECT 1 FROM planned_transactions
+                                WHERE category_id IS NULL AND recipient_id IN (\(kept)))
             """, [primary.sqlValue, aliases])
         // A payee merged into one of the aliases keeps its rows, so only the default it had from
         // that alias is written.

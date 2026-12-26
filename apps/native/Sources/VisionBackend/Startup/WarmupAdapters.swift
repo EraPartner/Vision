@@ -317,7 +317,11 @@ public enum WarmupAdapters {
             backfillTransfersOnce: { try await backfillTransfersOnce(database) },
             refreshMaterializedViews: { try await services.views.refresh() },
             pruneOldImportBatches: {
-                _ = try? await database.run { InterruptedImports.settle($0); ImportBatchPruning.prune($0) }
+                _ = try? await database.run {
+                    InterruptedImports.settle($0)
+                    SavedAnalysisRuns.settleInterrupted($0)
+                    ImportBatchPruning.prune($0)
+                }
             },
             isInternetReachable: { await internetReachable(database: database) },
             getNetworkPolicy: { await networkPolicy(database: database) },

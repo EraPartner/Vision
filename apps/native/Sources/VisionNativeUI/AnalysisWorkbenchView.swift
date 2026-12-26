@@ -56,7 +56,7 @@ public struct AnalysisWorkbenchView: View {
             VStack(alignment: .leading, spacing: 14) {
                 Text(strings.t(.analysisWorkflowCalculate)).font(Font.visionTitle3).accessibilityAddTraits(.isHeader)
                 if !model.complete { Text(t("complete")).font(.visionCallout).foregroundStyle(theme.secondaryLabel) }
-                if let error = model.error { Text(error).foregroundStyle(theme.destructive).textSelection(.enabled) }
+                if let error = model.error { Text(strings.t(error)).foregroundStyle(theme.destructive).textSelection(.enabled) }
                 AnalysisPanel {
                     DisclosureGroup(t("formulas"), isExpanded: $formulasOpen) {
                         AnalysisFormulaEditorView(model: model, shell: shell).padding(.top, 12)
@@ -154,6 +154,41 @@ struct AnalysisWorkbenchTextField: View {
             Text(shell.strings.t("analysis.ext.workbench." + key)).font(.visionCallout)
             TextField(shell.strings.t("analysis.ext.workbench." + key), text: $value).textFieldStyle(.vision)
         }
+    }
+}
+struct AnalysisWorkbenchNumberField: View {
+    let key: String
+    @Binding var value: String
+    let shell: NativeShellModel
+    var body: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text(shell.strings.t("analysis.ext.workbench." + key)).font(.visionCallout)
+            AnalysisNumberField(
+                title: shell.strings.t("analysis.ext.workbench." + key), value: $value,
+                format: shell.settings.numberFormat)
+        }
+    }
+}
+/// A text field for a number: shown and typed in the user's number format, while `value` holds the plain
+/// text. The typed text stays as it is until `value` changes from outside.
+struct AnalysisNumberField: View {
+    let title: String
+    @Binding var value: String
+    let format: NumberFormat
+    @State private var text = ""
+    var body: some View {
+        TextField(title, text: $text).textFieldStyle(.vision)
+            .onAppear { text = AnalysisNumberText.shown(value, format: format) }
+            .onChange(of: text) { _, typed in
+                let next = AnalysisNumberText.canonical(typed, format: format)
+                if next != value { value = next }
+            }
+            .onChange(of: value) { _, next in
+                if AnalysisNumberText.canonical(text, format: format) != next {
+                    text = AnalysisNumberText.shown(next, format: format)
+                }
+            }
+            .onChange(of: format) { _, format in text = AnalysisNumberText.shown(value, format: format) }
     }
 }
 struct AnalysisWorkbenchColumnChecks: View {

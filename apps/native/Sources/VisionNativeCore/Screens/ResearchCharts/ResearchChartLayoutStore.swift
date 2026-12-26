@@ -28,11 +28,14 @@ public enum ResearchChartLayoutCodec {
     public static let storageKey = "vision.research.chartBuilder.layouts.v2"
     public static let maxLibraryBytes = 250_000
     public static let maxSharedLength = 20_000
-    public static func load(_ data: Data?) -> ResearchChartBuilderLibrary {
-        guard let data, let text = String(data: data, encoding: .utf8), text.utf16.count <= maxLibraryBytes,
-            let value = try? JSONDecoder().decode(ResearchChartBuilderLibrary.self, from: data)
-        else { return .empty }
-        return value
+    /// The stored library, empty when nothing is stored yet. Data that cannot be read throws, so it is
+    /// not mistaken for an empty library and written over.
+    public static func load(_ data: Data?) throws -> ResearchChartBuilderLibrary {
+        guard let data, !data.isEmpty else { return .empty }
+        guard let text = String(data: data, encoding: .utf8), text.utf16.count <= maxLibraryBytes else {
+            throw ResearchDecode.failure("Chart layout library is not readable")
+        }
+        return try JSONDecoder().decode(ResearchChartBuilderLibrary.self, from: data)
     }
     public static func save(_ library: ResearchChartBuilderLibrary) throws -> Data {
         try library.validate()

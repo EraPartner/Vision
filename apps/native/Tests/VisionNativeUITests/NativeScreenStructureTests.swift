@@ -499,7 +499,9 @@ actor StaticTransactionsService: TransactionsService, TransactionAttachmentsServ
         throw APIError.network("unsupported")
     }
 
-    func deleteTransaction(id: TransactionID) async throws {}
+    func deleteTransaction(id: TransactionID) async throws -> TransactionRestore {
+        return {}
+    }
 
     func categorizeUncategorised(recipientId: RecipientID, categoryId: CategoryID, expectedCount: Int) async throws
         -> BulkUpdateResult

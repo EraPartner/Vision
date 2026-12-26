@@ -73,11 +73,22 @@ public struct BackendTransactionsService: Sendable, TransactionsService, Transac
         return created
     }
 
-    public func deleteTransaction(id: TransactionID) async throws {
+    public func deleteTransaction(id: TransactionID) async throws -> TransactionRestore {
         let root = await awaitSelfAttachmentsRoot()
-        try await call { session in
+        let deleted = try await call { session in
+            let row = try TransactionsArea.deletedRow(session, id: id)
             _ = try TransactionsArea.delete(session, id: id, root: root)
+            return row
         }
+        followUps.scheduleReconcile()
+        return {
+            guard let deleted else { return }
+            try await restoreTransaction(deleted)
+        }
+    }
+
+    private func restoreTransaction(_ deleted: TransactionsArea.DeletedRow) async throws {
+        try await call { session in try TransactionsArea.restore(session, deleted) }
         followUps.scheduleReconcile()
     }
 
@@ -230,7 +241,8 @@ public struct BackendTransactionsService: Sendable, TransactionsService, Transac
         guard !name.isEmpty else { throw DomainError.validation("Missing required field") }
         let input = RecipientsArea.CreateInput(name: name)
         return try await call { session in
-            try RecipientsArea.create(session, input).data
+            try RecipientsArea.assertNamed(name)
+            return try RecipientsArea.create(session, input).data
                 .decode(CreatedRecipient.self)
         }
     }

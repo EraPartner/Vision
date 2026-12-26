@@ -1633,6 +1633,9 @@
             "charts": [
               {
                 "kind": "bar"
+              },
+              {
+                "kind": "line"
               }
             ],
             "refreshMode": "live",
@@ -1640,7 +1643,8 @@
           },
           "baseVersion": 1
         }
-      }
+      },
+      "swift_divergence": "A11-10 of the 2026-12 bug sweep: Swift inserts an added item at its position (RFC 6902) instead of overwriting the one there."
     },
     {
       "operationId": "generateAnalysisProposal",

@@ -33,7 +33,10 @@ struct AnalysisMonitorsObservationView: View {
                 Text(
                     strings.t(
                         "monitors.valueChange",
-                        ["previous": item.previousValue ?? "—", "current": item.currentValue ?? "—"])
+                        [
+                            "previous": AnalysisMonitorPresentation.value(item.previousValue),
+                            "current": AnalysisMonitorPresentation.value(item.currentValue),
+                        ])
                 )
                 .font(.visionCallout).monospacedDigit().textSelection(.enabled)
             }

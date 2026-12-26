@@ -163,7 +163,7 @@ struct ResearchCompareFundamentalsView: View {
                                         ? nil : snapshot?.data?.scorecard.flags.first { $0.metric == metric.id }
                                     let value =
                                         unavailable ? nil : snapshot?.data?.fundamentals[metric.id]?.decimalValue
-                                    Text(display(value, metric: metric, currency: model.priceCurrency(symbol)))
+                                    Text(display(value, metric: metric, currency: model.currency(symbol, of: metric)))
                                         .monospacedDigit()
                                         .foregroundStyle(tone(flag?.severity))
                                         .fontWeight(model.state.sort == metric.id ? .medium : .regular)
@@ -207,8 +207,11 @@ struct ResearchCompareFundamentalsView: View {
     private func display(_ value: Decimal?, metric: ResearchCompareMetric, currency: String?) -> String {
         switch metric.format {
         case "pct": return ResearchCompareStyle.percent(value, settings: shell.settings)
-        case "largeNum":
-            let text = ResearchCompareStyle.compact(value)
+        case ResearchCompareMetric.moneyFormat, ResearchCompareMetric.perShareFormat:
+            let text =
+                metric.format == ResearchCompareMetric.moneyFormat
+                ? ResearchCompareStyle.compact(value)
+                : ResearchCompareStyle.fixed(value, locale: shell.settings.numberFormat.locale)
             guard value != nil, let currency else { return text }
             return text + " " + currency
         default: return ResearchCompareStyle.fixed(value, locale: shell.settings.numberFormat.locale)

@@ -106,6 +106,20 @@ struct NativeSettingsModelTests {
         #expect(writes[1].expected["value"] == writes[0].value)
         #expect(writes[1].value["language"] == .string("nl") && writes[1].value["defaultCurrency"] == .string("USD"))
     }
+    /// A23-1: a value the backend refused was not stored, so the next change is saved.
+    @Test func aRefusedValueDoesNotBlockTheNextSave() async throws {
+        for refusal: any Error in [
+            DomainError.validation("must be HH:MM"),
+            APIError.client(APIClientError(status: 400, code: .validationError, message: "must be HH:MM")),
+        ] {
+            let service = RefusingSettingsService(refusal: refusal)
+            let writer = NativeSettingsPersistence(service: service)
+            _ = try await writer.readAll()
+            await #expect(throws: (any Error).self) { try await writer.save(.themeSettings, value: .string("bad")) }
+            _ = try await writer.save(.themeSettings, value: .string("good"))
+            #expect(await service.saved == [.string("good")])
+        }
+    }
     @Test func failedWriteNeverRetriesOrGetsRebasedByBackgroundReads() async throws {
         let transport = NativeSettingsFixture(values: ["app_settings": .object(["language": .string("en")])])
         let model = settingsModel(transport)
@@ -764,4 +778,27 @@ private actor NativeSettingsFixture: APITransport {
 @MainActor private final class NativeSettingsFixtureClock {
     var value: Date
     init(_ value: Date) { self.value = value }
+}
+
+/// Refuses the first save as invalid and stores the next ones.
+private actor RefusingSettingsService: NativeSettingsService {
+    private(set) var saved: [TaxValue] = []
+    private var refusal: (any Error)?
+    init(refusal: any Error) { self.refusal = refusal }
+    func readNativeSettings() async throws -> NativeSettingsSnapshot {
+        try JSONDecoder().decode(NativeSettingsSnapshot.self, from: Data(#"{"settings":{},"expected":{}}"#.utf8))
+    }
+    func readNativeSetting(_ key: SettingKey) async throws -> NativeSettingsRecord {
+        throw APIError.invalidRequest("Not read in this fixture")
+    }
+    func saveNativeSetting(_ key: SettingKey, value: TaxValue, expected: TaxValue) async throws -> NativeSettingsRecord {
+        if let refusal {
+            self.refusal = nil
+            throw refusal
+        }
+        saved.append(value)
+        return NativeSettingsRecord(key: key.rawValue, value: value, expected: .object(["exists": .bool(true), "value": value]))
+    }
+    func nativeSettingsCategories() async throws -> [OpenAPI.CategoryNode] { [] }
+    func nativeSettingsRecipients() async throws -> [OpenAPI.Recipient] { [] }
 }

@@ -768,9 +768,13 @@
           },
           "transformationErrors": [],
           "preparationLineage": [],
-          "transformationCoverage": []
+          "transformationCoverage": [],
+          "generatedSqlValues": [
+            "EUR"
+          ]
         }
-      }
+      },
+      "swift_divergence": "2026-12 bug sweep, A25-2: the answer carries the values of the generated SQL, so that it can be opened as SQL."
     },
     {
       "operationId": "executeAnalysis",
@@ -2074,10 +2078,16 @@
             "preparationLineage": [],
             "transformationErrors": [],
             "formulaLanguageVersion": "vision-formula-v1",
-            "transformationCoverage": []
-          }
+            "transformationCoverage": [],
+            "generatedSql": "SELECT date_trunc('month', analysis_base.transaction_date) AS \"month\", analysis_base.currency AS \"currency\", dec_sum(amount) AS \"sum_amount\"\nFROM vision_analysis.transactions_v2 AS analysis_base LEFT JOIN vision_analysis.accounts_v1 AS analysis_account ON analysis_account.account_id = analysis_base.account_id\nWHERE analysis_base.currency = $1\nGROUP BY date_trunc('month', analysis_base.transaction_date), analysis_base.currency\nORDER BY dec_key(dec_sum(amount)) DESC NULLS FIRST",
+            "generatedSqlValues": [
+              "EUR"
+            ]
+          },
+          "lastResultCurrent": true
         }
-      }
+      },
+      "swift_divergence": "A11-4 of the 2026-12 bug sweep: Swift tells whether the last result answers the current version's query, and stores the query text with the result. 2026-12 bug sweep, A25-2: the answer carries the values of the generated SQL, so that it can be opened as SQL."
     },
     {
       "operationId": "runSavedAnalysis",

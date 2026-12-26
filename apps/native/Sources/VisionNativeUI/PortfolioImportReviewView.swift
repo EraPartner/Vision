@@ -201,9 +201,12 @@ private struct PortfolioImportPreviewGroupView: View {
                     HStack(alignment: .firstTextBaseline, spacing: 12) {
                         Text(verbatim: row.txDate ?? "").foregroundStyle(theme.secondaryLabel)
                         VisionBadge(text: row.type?.rawValue ?? row.typeRaw ?? "", tone: .outline, small: true)
-                        if let units = row.units { Text(verbatim: "\(units) @ \(row.pricePerUnit ?? "—")") }
+                        if let units = row.units { 
+                            Text(verbatim: "\(units) @ \(row.pricePerUnit.map { BalancePrivacy.amount($0) } ?? "—")")
+                        }
                         if let amount = row.amount {
-                            Text(verbatim: "\(amount) \(row.currency ?? "")").foregroundStyle(theme.secondaryLabel)
+                            Text(verbatim: "\(BalancePrivacy.amount(amount)) \(row.currency ?? "")")
+                                .foregroundStyle(theme.secondaryLabel)
                         }
                         if row.status == "error", let error = row.errorMessage {
                             Text(verbatim: error).foregroundStyle(theme.destructive)

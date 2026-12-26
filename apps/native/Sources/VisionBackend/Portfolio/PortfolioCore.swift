@@ -252,6 +252,10 @@ enum PortfolioCore {
         }.map(\.element)
     }
 
+    /// The id of an event that is checked before it is stored: it comes after every stored event
+    /// of its day, as the id it gets from the sequence will (`Number.MAX_SAFE_INTEGER`).
+    static let candidateId: Double = 9_007_199_254_740_991
+
     /// The date-then-`Number(id ?? 0)` sort, stable on the original index.
     static func stableDateIdSort(_ txns: [Txn]) -> [Txn] {
         txns.enumerated().sorted { left, right in

@@ -275,6 +275,13 @@ enum AnalysisSandbox {
         if !isBlank(rest) {
             throw SandboxError(message: "Exactly one SQL statement is allowed", code: "42601")
         }
+        // SQLite reads a parameter without a value as NULL, so the query would answer no rows. Swift only.
+        let expected = Int(sqlite3_bind_parameter_count(statement))
+        guard expected == request.params.count else {
+            throw SandboxError(
+                message: "The query uses \(expected) parameters ($1, $2, …), but \(request.params.count) values were given",
+                code: "42P02")
+        }
         for (index, value) in request.params.enumerated() {
             try bind(boundParameter(value), to: statement, at: Int32(index + 1))
         }

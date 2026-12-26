@@ -11,6 +11,8 @@ actor FakeTransactionsService: TransactionsService, TransactionAttachmentsServic
     private(set) var patches: [TransactionPatch] = []
     private(set) var created: [OpenAPI.TransactionCreate] = []
     private(set) var deleted: [TransactionID] = []
+    /// The rows an Undo put back after their delete was sent.
+    private(set) var restored: [TransactionID] = []
     /// `"recipient:category:expected"` per Use for all.
     private(set) var bulkUpdates: [String] = []
     /// `"recipient:category"` per Always use.
@@ -27,9 +29,11 @@ actor FakeTransactionsService: TransactionsService, TransactionAttachmentsServic
     private var updateFails = false
     private var deleteFails = false
     private var deleteAttachmentFails = false
+    private var uploadError: APIError?
     private var stored: OpenAPI.Setting?
     private var updateGate: CallGate?
     private var pageGate: CallGate?
+    private var deleteGate: CallGate?
     private var nextId = 1000
     private var createConflicts = false
     private var createFails = false
@@ -45,7 +49,9 @@ actor FakeTransactionsService: TransactionsService, TransactionAttachmentsServic
     func failUpdates(_ fail: Bool) { updateFails = fail }
     func failDeletes(_ fail: Bool) { deleteFails = fail }
     func failAttachmentDeletes(_ fail: Bool) { deleteAttachmentFails = fail }
+    func refuseUploads(_ error: APIError?) { uploadError = error }
     func holdPages(_ gate: CallGate?) { pageGate = gate }
+    func holdDeletes(_ gate: CallGate?) { deleteGate = gate }
     func holdUpdates(_ gate: CallGate?) { updateGate = gate }
     /// A create without `allow_duplicate` answers 409.
     func conflictCreates(_ conflict: Bool) { createConflicts = conflict }
@@ -62,6 +68,7 @@ actor FakeTransactionsService: TransactionsService, TransactionAttachmentsServic
     private func matching(_ query: TransactionListQuery) -> [OpenAPI.Transaction] {
         rows.filter { row in
             if !query.includeExcluded && row.isActive == false { return false }
+            if let id = query.filters.transactionId, row.id != id { return false }
             if let id = query.filters.recipientId, row.recipientId != id { return false }
             if query.filters.uncategorised && row.categoryId != nil { return false }
             if !query.search.isEmpty {
@@ -142,10 +149,18 @@ actor FakeTransactionsService: TransactionsService, TransactionAttachmentsServic
         return row
     }
 
-    func deleteTransaction(id: TransactionID) async throws {
+    func deleteTransaction(id: TransactionID) async throws -> TransactionRestore {
         deleted.append(id)
+        if let deleteGate { await deleteGate.wait() }
         if deleteFails { throw APIError.network("offline") }
-        rows.removeAll { row in row.id == id }
+        guard let index = rows.firstIndex(where: { row in row.id == id }) else { return {} }
+        let row = rows.remove(at: index)
+        return { await self.putBack(row, at: index) }
+    }
+
+    private func putBack(_ row: OpenAPI.Transaction, at index: Int) {
+        restored.append(row.id)
+        rows.insert(row, at: min(index, rows.count))
     }
 
     func categorizeUncategorised(recipientId: RecipientID, categoryId: CategoryID, expectedCount: Int) async throws -> BulkUpdateResult {
@@ -205,6 +220,7 @@ actor FakeTransactionsService: TransactionsService, TransactionAttachmentsServic
     }
 
     func uploadAttachment(transactionId: TransactionID, file: AttachmentUpload) async throws -> OpenAPI.Attachment {
+        if let uploadError { throw uploadError }
         uploads.append(file.name)
         let item = TxFixture.attachment(AttachmentID(rawValue: String(500 + uploads.count)), transactionId: transactionId, name: file.name)
         attachmentList.append(item)
@@ -506,9 +522,6 @@ enum TransactionsFixture {
         #expect(row.deleteDescription(labels) == "Bread")
         #expect(row.duplicateBody?.allowDuplicate == true)
         #expect(row.duplicateBody?.balance == nil)
-        #expect(row.restoreBody?.tags == ["food"])
-        let orphan = TransactionRow(TxFixture.wire(id: 4, accountId: nil))
-        #expect(orphan.restoreBody == nil)
         #expect(CategoryColor.index("Food: Groceries") == CategoryColor.index("food"))
         #expect(CategoryColor.index("  ") == nil)
         #expect(TransactionColumn.shown(TransactionColumnVisibility()) == [.date, .recipient, .category, .bank, .amount])
@@ -842,7 +855,7 @@ extension TransactionPatch {
         model.requestDelete(try #require(model.row(3)))
         await model.confirmDelete()
         await model.loadMore()
-        #expect(await service.offsets.last == 49)
+        #expect(await service.offsets.contains(49))
         let ids = model.rows?.map(\.id) ?? []
         #expect(ids.contains(51))
         #expect(ids.count == 99)
@@ -1131,6 +1144,11 @@ extension TransactionPatch {
         #expect(attachments.items?.map(\.id) == ["41"])
         await attachments.upload(AttachmentUpload(name: "photo.png", contentType: "image/png", data: Data([1])))
         #expect(await service.uploads == ["photo.png"])
+        // A refused file keeps the reason until the next upload (A01-9).
+        await service.refuseUploads(.network("refused"))
+        await attachments.upload(AttachmentUpload(name: "scan.bmp", contentType: "image/bmp", data: Data([1])))
+        #expect(attachments.uploadError == .network("refused"))
+        await service.refuseUploads(nil)
         #expect(attachments.items?.count == 2)
         let receipt = try #require(attachments.items?.first)
         await attachments.preview(receipt)

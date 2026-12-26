@@ -156,10 +156,12 @@ enum VisualCompiler {
                 throw Failure(message: "Filter \(filter.field) requires a value")
             }
             values.append(
+                // The text as typed: `%`, `_` and a backslash stand for themselves, as they do in the
+                // filters of the financial datasets.
                 filter.operatorName == "contains"  // lint:allow string-literal-compare the TypeScript catalog's own dataset, field, operator and value-type spellings
-                    ? .string("%\(valueText(value))%")
+                    ? .string(SQLText.contains(valueText(value)))
                     : filter.operatorName == "starts-with"  // lint:allow string-literal-compare the TypeScript catalog's own dataset, field, operator and value-type spellings
-                        ? .string("\(valueText(value))%")
+                        ? .string("\(SQLText.likeLiteral(valueText(value)))%")
                         : filterValue(type: filterType, value: value))
             let parameter = values.count
             if sqlOperator == "ILIKE" {  // lint:allow string-literal-compare the TypeScript catalog's own dataset, field, operator and value-type spellings
@@ -270,7 +272,10 @@ enum VisualCompiler {
                 plan, fields: fields, groups: names(plan, "groups"), measures: measures, joins: [],
                 limit: limit, sql: nil),
             datasetId: datasetId, fields: fields, groups: names(plan, "groups"), measures: measures,
-            joins: [], filters: [], orderBy: [], limit: limit)
+            // The saved definition is built from these: without them a refresh of a saved report ran
+            // without its filters and its order.
+            joins: [], filters: try planFilters(plan).map { ($0.field, $0.operatorName, $0.value) },
+            orderBy: try orderBy(plan), limit: limit)
     }
 
     /// The money unit override: the plan's reporting currency (EUR by default), except

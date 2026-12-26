@@ -59,6 +59,7 @@ enum AiToolsInsights {
                     || allowed.contains(Int(account["account_id"]?.wireNumber ?? 0))
             }
 
+            var unconverted = AggregationsArea.UnconvertedTally()
             let accounts = scoped.map { account -> WireValue in
                 var object = WireObject()
                 let identifier = account["account_id"]?.wireNumber ?? 0
@@ -66,14 +67,13 @@ enum AiToolsInsights {
                     object["accountId"] = .int(Int(identifier))
                 }
                 object["account"] = account["bank_account"] ?? .null
-                switch account["balance"] {
-                case .number?:
-                    object["balance"] = account["balance"]
-                default:
-                    object["balance"] = WireValue.number(
-                        AiToolSupport.cents(AiToolSupport.dec(account["balance"]?.wireNumber ?? 0)))
-                }
+                // A balance without a stored rate is unknown, not zero (A13-11).
+                let leftOut = (account["unconverted_currencies"]?.arrayValue ?? []).compactMap(\.stringValue)
+                for code in leftOut { unconverted.note(code) }
+                let balance = AiToolSupport.cents(AiToolSupport.dec(account["balance"]?.wireNumber ?? 0))
+                object["balance"] = balance == 0 && !leftOut.isEmpty ? .null : .number(balance)
                 object["currency"] = .string(currency)
+                if !leftOut.isEmpty { object["unconvertedCurrencies"] = .array(leftOut.map(WireValue.string)) }
                 object["transactionCount"] = account["transaction_count"] ?? .null
                 object["firstTransaction"] = ymdOrNull(account["first_transaction"])
                 object["lastTransaction"] = ymdOrNull(account["last_transaction"])
@@ -82,20 +82,20 @@ enum AiToolsInsights {
 
             var total = PrecisionDecimal.zero
             for account in accounts {
-                total = total.plus(
-                    AiToolSupport.dec(account.objectValue?["balance"]?.wireNumber ?? 0))
+                guard case .number(let balance)? = account.objectValue?["balance"] else { continue }
+                total = total.plus(AiToolSupport.dec(balance))
             }
 
             return .object(WireObject([
                 ("ok", .bool(true)),
                 ("data", .array(Array(accounts.prefix(maxRows(context))))),
-                ("meta", .object(WireObject([
+                ("meta", AiToolSupport.meta([
                     ("totalNetPosition", .number(AiToolSupport.cents(total))),
                     ("accountCount", .int(accounts.count)),
                     ("currency", .string(currency)),
                     ("scopedAccountIds", .array((context.scope?.accountIds ?? []).map { WireValue.int($0) })),
                     ("renderAs", .string("table")),
-                ]))),
+                ], unconverted)),
             ]))
         }
     }
@@ -160,7 +160,7 @@ enum AiToolsInsights {
                         ("value", .number(value(cmp, "projected_monthly_total") * mult)),
                     ])),
                 ])),
-                ("meta", .object(WireObject([
+                ("meta", AiToolSupport.meta([
                     ("period", .string(period)),
                     ("daysElapsed", cm["days_elapsed"] ?? .null),
                     ("daysInMonth", cm["days_in_month"] ?? .null),
@@ -169,7 +169,7 @@ enum AiToolsInsights {
                     ("monthsCounted", p6["months_counted"] ?? .null),
                     ("currency", .string("EUR")),
                     ("renderAs", .string("table")),
-                ]))),
+                ], AiToolSupport.unconverted(payload))),
             ]))
         }
     }
@@ -202,37 +202,49 @@ enum AiToolsInsights {
             args["recipientId"], "recipientId", min: 1, max: 9_007_199_254_740_991)
 
         return try await AiToolSupport.withSession(context) { session in
-            let scanLimit = 50_000
+            // The payee with its aliases and its primary, whichever id of them is given (A13-13).
             var filters = TransactionWhere()
-            filters.recipientId = recipientId.map { RecipientID(rawValue: $0) }
-            var query = TransactionsArea.ListQuery()
-            query.filters = filters
-            query.limit = IntegralDouble(value: Double(scanLimit))
-            let (rows, _) = try TransactionsArea.allWithCount(session, query)
-            let truncated = rows.count >= scanLimit
+            filters.recipientGroupId = recipientId.map { RecipientID(rawValue: $0) }
+            filters.includeTransfers = try InsightsArea.settingIncludeTransfers(session)
+            let rows = try AiToolSupport.converted(
+                context.cache, session,
+                AiToolSupport.transactionPage(session, filters, limit: AiToolSupport.maxRows))
+            let truncated = rows.rows.count >= AiToolSupport.maxRows
+            var primaries: [RecipientID: RecipientID] = [:]
+            for row in try session.rows(
+                "SELECT id, primary_recipient_id AS primary_id FROM recipients WHERE primary_recipient_id IS NOT NULL")
+            {
+                primaries[RecipientID(rawValue: try row.integerId("id"))] =
+                    RecipientID(rawValue: try row.integerId("primary_id"))
+            }
 
             struct Entry {
-                var recipient: String
-                var recipientId: Int?  // lint:allow raw-id the insight row own id, not a typed entity
+                let recipient: String
+                let recipientId: RecipientID
                 var count = 0
+                var payments = 0
                 var totalSpend = PrecisionDecimal.zero
                 var totalIncome = PrecisionDecimal.zero
                 var lastDate: String?
             }
-            var byRecipient: [String: Entry] = [:]
-            for row in rows {
-                guard let name = row.recipientName, !name.isEmpty else { continue }
-                var entry = byRecipient[name]
-                    ?? Entry(recipient: name, recipientId: row.recipientId?.rawValue)
+            var unconverted = AggregationsArea.UnconvertedTally()
+            var byRecipient: [RecipientID: Entry] = [:]
+            for item in rows.rows {
+                let row = item.row
+                guard let name = row.recipientName, !name.isEmpty, let own = row.recipientId else { continue }
+                let id = primaries[own] ?? own
+                var entry = byRecipient[id] ?? Entry(recipient: name, recipientId: id)
                 entry.count += 1
-                let amount = AiToolSupport.dec(row.amount)
-                if amount.lt(.zero) {
+                if let amount = item.amount, amount.lt(.zero) {
+                    entry.payments += 1
                     entry.totalSpend = entry.totalSpend.plus(amount.abs)
-                } else {
+                } else if let amount = item.amount {
                     entry.totalIncome = entry.totalIncome.plus(amount)
+                } else {
+                    unconverted.note(row.currency)
                 }
                 if entry.lastDate.map({ row.date > $0 }) ?? true { entry.lastDate = row.date }
-                byRecipient[name] = entry
+                byRecipient[id] = entry
             }
 
             let resultLimit = recipientId != nil ? byRecipient.count : limit
@@ -240,14 +252,14 @@ enum AiToolsInsights {
                 .map { entry -> WireValue in
                     .object(WireObject([
                         ("recipient", .string(entry.recipient)),
-                        ("recipientId", entry.recipientId.map { WireValue.int($0) } ?? .null),
+                        ("recipientId", .int(entry.recipientId.rawValue)),
                         ("count", .int(entry.count)),
                         ("totalSpend", .number(AiToolSupport.cents(entry.totalSpend))),
                         ("totalIncome", .number(AiToolSupport.cents(entry.totalIncome))),
                         ("avgSpend", .number(
-                            entry.count > 0
+                            entry.payments > 0
                                 ? AiToolSupport.cents(
-                                    (try? entry.totalSpend.dividedBy(PrecisionDecimal(entry.count))) ?? .zero)
+                                    (try? entry.totalSpend.dividedBy(PrecisionDecimal(entry.payments))) ?? .zero)
                                 : 0)),
                         ("lastDate", entry.lastDate.map(WireValue.string) ?? .null),
                     ]))
@@ -261,12 +273,12 @@ enum AiToolsInsights {
             return .object(WireObject([
                 ("ok", .bool(true)),
                 ("data", .array(Array(shaped.prefix(maxRows(context))))),
-                ("meta", .object(WireObject([
+                ("meta", AiToolSupport.meta([
                     ("recipientCount", .int(byRecipient.count)),
-                    ("currency", .string("EUR")),
+                    ("currency", .string(rows.currency)),
                     ("renderAs", .string("table")),
                     ("truncated", .bool(truncated)),
-                ]))),
+                ], unconverted)),
             ]))
         }
     }
@@ -322,7 +334,7 @@ enum AiToolsInsights {
 
         // The live quote merge the watchlist UI performs client-side; quote failures
         // degrade to null prices rather than failing the tool.
-        var priceBySymbol: [String: Double] = [:]
+        var quoteBySymbol: [String: (price: Double, currency: String?)] = [:]
         let symbols = Array(Set(rows.compactMap(\.symbol)))
         if !symbols.isEmpty, let market = context.market {
             let quotes = await market.getQuotes(symbols, basic: true)
@@ -331,20 +343,20 @@ enum AiToolsInsights {
                     let symbol = object["symbol"]?.stringValue,
                     let price = object["price"]?.wireNumber
                 {
-                    priceBySymbol[symbol] = price
+                    quoteBySymbol[symbol] = (price, object["currency"]?.stringValue)
                 }
             }
         }
 
         let shaped = rows.map { item -> WireValue in
-            let livePrice = item.symbol.flatMap { priceBySymbol[$0] }
+            let quote = item.symbol.flatMap { quoteBySymbol[$0] }
             return .object(WireObject([
                 ("id", .int(item.id)),
                 ("name", .string(item.name)),
                 ("symbol", item.symbol.map(WireValue.string) ?? .null),
                 ("assetClass", .string(item.assetClass)),
-                ("currentPrice", livePrice.map { WireValue.number(AiToolSupport.cents(AiToolSupport.dec($0))) } ?? .null),
-                ("currency", .string(currencyOrEur(item.currency))),
+                ("currentPrice", quote.map { WireValue.number(AiToolSupport.cents(AiToolSupport.dec($0.price))) } ?? .null),
+                ("currency", .string(quote?.currency ?? currencyOrEur(item.currency))),
                 ("notes", item.notes.map(WireValue.string) ?? .null),
             ]))
         }
@@ -420,21 +432,21 @@ enum AiToolsInsights {
     static let recurringDetected = AiChatTools.Tool(
         name: "getRecurringDetected",
         description:
-            "Auto-detected recurring payments inferred from transaction history (subscriptions, bills). Different from planned transactions — these are discovered patterns. Use for \"what subscriptions am I missing\", \"what recurring payments haven't I tracked\", \"auto-detect my subscriptions\".",
+            "Auto-detected recurring payments and income inferred from transaction history (subscriptions, bills, salary); direction says which of the two a pattern is. Different from planned transactions — these are discovered patterns. Use for \"what subscriptions am I missing\", \"what recurring payments haven't I tracked\", \"auto-detect my subscriptions\".",
         parameters: .object(WireObject([
             ("type", .string("object")),
             ("properties", .object(WireObject([
                 ("minOccurrences", .object(WireObject([
                     ("type", .string("integer")),
                     ("description", .string("Minimum times a pattern must repeat to be included. Default 3, max 20.")),
-                    ("minimum", .int(2)),
+                    ("minimum", .int(3)),
                     ("maximum", .int(20)),
                 ]))),
             ]))),
         ]))
     ) { args, context in
         let minOccurrences = try AiChatTools.parsePositiveInt(
-            args["minOccurrences"], "minOccurrences", min: 2, max: 20, defaultValue: 3) ?? 3
+            args["minOccurrences"], "minOccurrences", min: 3, max: 20, defaultValue: 3) ?? 3
 
         return try await AiToolSupport.withSession(context) { session in
             let answer = try InfoArea.detectRecurringPatterns(session)
@@ -443,6 +455,8 @@ enum AiToolsInsights {
                 guard (object["occurrences"]?.wireNumber ?? 0) >= Double(minOccurrences) else { return nil }
                 return .object(WireObject([
                     ("recipient", object["recipientName"] ?? .null),
+                    // The amounts have no sign: a salary reads as a bill without this (A13-10).
+                    ("direction", object["direction"] ?? .null),
                     ("pattern", object["detectedPattern"] ?? .null),
                     ("intervalDays", object["intervalDays"] ?? .null),
                     ("consistency", object["consistency"] ?? .null),
@@ -464,7 +478,6 @@ enum AiToolsInsights {
                 ("meta", .object(WireObject([
                     ("minOccurrences", .int(minOccurrences)),
                     ("count", .int(patterns.count)),
-                    ("currency", .string("EUR")),
                     ("renderAs", .string("table")),
                 ]))),
             ]))

@@ -189,7 +189,7 @@ public struct BackendPlannedService: Sendable, PlannedPaymentsService, PlannedEd
             } else {
                 list.filters.active = query.active
             }
-            list.limit = IntegralDouble(value: 50)
+            list.limit = IntegralDouble(value: Double(PlannedLinkModel.candidateLimit))
             return try TransactionsArea.list(session, list).data
                 .decode(OpenAPI.TransactionList.self).items
         }

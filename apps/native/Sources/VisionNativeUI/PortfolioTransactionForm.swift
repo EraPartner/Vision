@@ -100,7 +100,7 @@ struct PortfolioTransactionForm: View {
         dateField("addPortTxn.date", \.date, "date", allowClear: false)
         if draft?.showUnits == true {
             field("addPortTxn.units", \.units, "units")
-            field("addPortTxn.pricePerUnit", \.pricePerUnit, "pricePerUnit")
+            field("addPortTxn.pricePerUnit", \.pricePerUnit, "pricePerUnit", inCurrency: true)
         }
         if draft?.isSplit == true {
             field("addPortTxn.unitsAfterSplit", \.units, "units")
@@ -117,7 +117,7 @@ struct PortfolioTransactionForm: View {
                 } else if draft.units.isEmpty, let units = input.units {
                     derivedValue(strings.t(.addPortTxnUnits), units)
                 } else if draft.pricePerUnit.isEmpty, let price = input.price {
-                    derivedValue(strings.t(.addPortTxnPricePerUnit), price)
+                    derivedValue(strings.t(.addPortTxnPricePerUnit) + " (\(draft.currency.rawValue))", price)
                 }
             } else if !input.consistent || input.providedCount < 2 {
                 Text(strings.t(.addPortTxnErrorTwoOfThreeRequired)).font(.visionFootnote).foregroundStyle(
@@ -125,8 +125,8 @@ struct PortfolioTransactionForm: View {
             }
         }
         if draft?.showFeesTaxes == true {
-            field("addPortTxn.fees", \.fees, "fees")
-            field("addPortTxn.taxes", \.taxes, "taxes")
+            field("addPortTxn.fees", \.fees, "fees", inCurrency: true)
+            field("addPortTxn.taxes", \.taxes, "taxes", inCurrency: true)
         }
         if draft?.type == .dividend {
             VStack(alignment: .leading, spacing: 6) {
@@ -176,13 +176,14 @@ struct PortfolioTransactionForm: View {
     }
     private func field(
         _ key: String, _ path: WritableKeyPath<PortfolioTradeDraft, String>, _ id: String,
-        variables: [String: String] = [:], lockGift: Bool = false
+        variables: [String: String] = [:], lockGift: Bool = false, inCurrency: Bool = false
     ) -> some View {
-        VStack(alignment: .leading, spacing: 6) {
-            Text(strings.t(key, variables)).font(.subheadline.weight(.medium)).foregroundStyle(theme.foreground)
+        // The amounts are in the booking currency, not in the currency of the quote.
+        let title = strings.t(key, variables) + (inCurrency ? " (\(draft?.currency.rawValue ?? "EUR"))" : "")
+        return VStack(alignment: .leading, spacing: 6) {
+            Text(title).font(.subheadline.weight(.medium)).foregroundStyle(theme.foreground)
             TextField("", text: lockGift ? .constant("0") : text(path)).textFieldStyle(.vision)
-                .disabled(lockGift).focused($focused, equals: id).onSubmit(save).accessibilityLabel(
-                    strings.t(key, variables))
+                .disabled(lockGift).focused($focused, equals: id).onSubmit(save).accessibilityLabel(title)
             if let issue = model.issue, issue.field == id {
                 Text(strings.t(issue.key)).font(.visionFootnote).foregroundStyle(theme.destructive)
             }

@@ -30,7 +30,7 @@ public struct ResearchMarketTradeDraft: Equatable, Sendable {
 public enum ResearchMarketActionStep: String, Sendable {
     case choose, new, transaction
 }
-/// This flow intentionally keeps the quote-native price while booking in the held summary's currency, matching web.
+/// A trade is booked in the held summary's currency, so its prefilled price is the quote converted into it.
 @MainActor @Observable public final class ResearchMarketActionModel {
     public var isPresented = false
     public var step = ResearchMarketActionStep.choose
@@ -56,6 +56,10 @@ public enum ResearchMarketActionStep: String, Sendable {
     @ObservationIgnored private var baselineInvestment = ResearchMarketInvestmentDraft()
     @ObservationIgnored private var baselineTrade = ResearchMarketTradeDraft()
     @ObservationIgnored private var numberFormat: NumberFormat = .eu
+    /// The stored euro rates; nil until they are read.
+    @ObservationIgnored private var rates: [CurrencyCode: Decimal]?
+    /// The quote the open drafts were filled from: polling does not change a filled-in price.
+    @ObservationIgnored private var draftQuote: ResearchQuote?
     @ObservationIgnored private var context = UUID()
     @ObservationIgnored private var mathRevision = UUID()
     @ObservationIgnored private var mathTask: Task<Void, Never>?
@@ -91,6 +95,7 @@ public enum ResearchMarketActionStep: String, Sendable {
         } else if changesBookingContext {
             // A delayed two-of-three response cannot authorize a trade in an earlier booking context.
             context = UUID()
+            prefillTradePrice()
         }
     }
     public func begin(notes: String) async {
@@ -100,6 +105,8 @@ public enum ResearchMarketActionStep: String, Sendable {
         error = nil
         errorKey = nil
         let stamp = context
+        if let stored = try? await service.researchRatesToEur() { rates = stored }
+        prefillTradePrice()
         if let value = await brokerContext?(holding?.id), stamp == context {
             brokers = value.accounts
             preferredBrokerId = value.preferredBrokerId
@@ -115,6 +122,7 @@ public enum ResearchMarketActionStep: String, Sendable {
         isComputing = false
         investment = .init()
         trade = .init()
+        draftQuote = nil
         baselineInvestment = investment
         baselineTrade = trade
         step = .choose
@@ -133,10 +141,30 @@ public enum ResearchMarketActionStep: String, Sendable {
         investment.notes = notes
         trade = .init()
         trade.date = Self.ymd(now())
-        trade.price = price
+        draftQuote = quote
         baselineInvestment = investment
         baselineTrade = trade
+        prefillTradePrice()
         step = .choose
+    }
+    /// The quote in the currency the trade is booked in, or nothing without a stored rate: a price
+    /// in another currency would be booked as if it were in this one. A typed price stays.
+    private func prefillTradePrice() {
+        guard let draftQuote, trade.price == baselineTrade.price else { return }
+        let unit = draftQuote.currency
+        let source = ResearchMoney.code(unit)
+        var price = draftQuote.price
+        if let target = holding?.currency ?? source {
+            price = price.flatMap { ResearchMoney.converted($0, unit: unit, to: target, rates: rates ?? [:]) }
+            if source != target, var exact = price {
+                var rounded = Decimal()
+                NSDecimalRound(&rounded, &exact, exact >= 1 ? 4 : 8, .plain)
+                price = rounded
+            }
+        }
+        let text = LocaleNumber.editable(price, format: numberFormat)
+        baselineTrade.price = text
+        trade.price = text
     }
     public static func ymd(_ date: Date) -> String {
         let formatter = DateFormatter()

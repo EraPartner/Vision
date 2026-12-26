@@ -142,7 +142,8 @@ public struct CategoryTree: Sendable {
     /// The Parent select: active nodes, without the edited node and its descendants.
     public func parentOptions(editing node: OpenAPI.CategoryNode?) -> [OpenAPI.CategoryNode] {
         all.filter { candidate in
-            candidate.isActive && (node.map { !candidate.pathIds.contains($0.id) } ?? true)
+            // The current parent stays listed when it is inactive, or Edit would show none (A18-5).
+            (candidate.isActive || candidate.id == node?.parentId) && (node.map { !candidate.pathIds.contains($0.id) } ?? true)
         }
     }
 

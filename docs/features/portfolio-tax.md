@@ -2,8 +2,8 @@
 title: Portfolio Tax Feature
 type: feature
 status: active
-date: 2026-12-23
-updated: 2026-12-23
+date: 2026-12-24
+updated: 2026-12-24
 tags: [feature, portfolio, tax, belgian, frontend, investments, audit-2026-05-11, etf-structure, reynders-override, tax-classifications, portfolio-tax-pure-module, decimal-migration, url-state]
 description: Portfolio-level tax tracking with recorded taxes, manual adjustments, per-investment breakdowns, and Belgian tax rule integration. May 2026: Added per-investment ETF structure (accumulating/distributing) and Reynders routing override metadata. 2026-05-29: Portfolio-tax estimators extracted to portfolioTax.ts (pure, tested, Decimal-accumulating); PortfolioTaxPage now calls shared functions instead of inlining math.
 aliases: [portfolio taxation, investment tax, capital gains tax, TOB]
@@ -88,7 +88,7 @@ Uses `useWidgetVisibility` with 7 configurable widgets:
 2. **Total Fees Paid**: Broker and management fees
 3. **Total Costs**: Combined taxes and fees
 4. **Effective Tax Rate**: Taxes as percentage of realized gains
-5. **Total with PIT**: Portfolio taxes + Personal Income Tax from Belgian profile
+5. **Total with PIT**: Portfolio taxes + Personal Income Tax from Belgian profile, both in the page's currency
 6. **Manual Adjustments**: Total manually entered adjustments
 
 ## Tax Classification Metadata (May 2026 Audit)
@@ -186,6 +186,11 @@ The portfolio tax page estimates two types of modern capital gains taxation:
 
 > [!warning] CGT Modeling Limitations
 > The 10% capital-gains tax (Arizona reform, effective **1 January 2026**) is estimated here using simplified assumptions. Broker-level withholding only starts 1 June 2026, but the taxable event covers the full year. The calculator does **not** model: (a) the 31 Dec 2025 step-up basis that shields historical gains (the page uses the existing `realizedGain`, which assumes original cost basis), (b) the 5-year +€1k/year carryforward of unused exemption (cumulative cap €5k single / €10k married), (c) the 33% rate on gains outside normal-management private estate. For detailed information on these limitations, see [[docs/features/belgian-tax#limitations-not-modeled|Belgian Tax Limitations]].
+
+### Securities account tax (TACR)
+
+0.15% of the current value of the holdings together once it is above €1M. Property and savings
+accounts are left out: they are not in a securities account. The real tax is per account.
 
 ### TOB (Stock Exchange Tax) caps
 

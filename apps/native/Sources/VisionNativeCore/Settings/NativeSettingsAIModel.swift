@@ -169,6 +169,16 @@ import Observation
         benchmarkError = false
         await initialReads()
     }
+    /// The section goes away. A benchmark still being typed is saved first when it is valid and new:
+    /// closing the section takes the field away without a change of focus.
+    public func didDisappear(saveBenchmark: (TaxValue?) -> Void) {
+        if active, let value = NativeSettingsAIText.benchmark(benchmarkDraft),
+            value != rawApp?["analysisBenchmark"]?.stringValue ?? ""
+        {
+            saveBenchmark(value.isEmpty ? nil : .string(value))
+        }
+        didDisappear()
+    }
     public func didDisappear() {
         active = false
         visit = UUID()

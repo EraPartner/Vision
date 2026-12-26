@@ -41,16 +41,14 @@ enum AiToolsExpenses {
         let topN = try AiChatTools.parsePositiveInt(args["topN"], "topN", min: 1, max: 100, defaultValue: 10) ?? 10
 
         return try await AiToolSupport.withSession(context) { session in
-            let rows = try AiToolSupport.fetchTransactionsInRange(
-                context.cache, session, from: from, to: to)
+            let counted = try AiToolSupport.countedTransactions(context.cache, session, from: from, to: to)
+            var unconverted = AggregationsArea.UnconvertedTally()
 
             var byCategory: [String: (category: String, total: PrecisionDecimal, count: Int)] = [:]
-            for row in rows {
-                let amount = AiToolSupport.dec(row.amount)
-                if amount.gte(.zero) { continue }
+            for (row, amount) in counted.spending(&unconverted) {
                 let label = AiToolSupport.categoryLabel(row)
                 var entry = byCategory[label] ?? (label, .zero, 0)
-                entry.total = entry.total.plus(amount.abs)
+                entry.total = entry.total.plus(amount)
                 entry.count += 1
                 byCategory[label] = entry
             }
@@ -72,16 +70,16 @@ enum AiToolsExpenses {
             return .object(WireObject([
                 ("ok", .bool(true)),
                 ("data", .array(Array(sorted.prefix(maxRows(context))))),
-                ("meta", .object(WireObject([
+                ("meta", AiToolSupport.meta([
                     ("from", .string(from)),
                     ("to", .string(to)),
-                    ("rowsScanned", .int(rows.count)),
+                    ("rowsScanned", .int(counted.rows.count)),
                     ("categoryCount", .int(byCategory.count)),
-                    ("currency", .string("EUR")),
+                    ("currency", .string(counted.currency)),
                     ("renderAs", .string("bar")),
                     ("xField", .string("category")),
                     ("yField", .string("total")),
-                ]))),
+                ], unconverted)),
             ]))
         }
     }
@@ -119,7 +117,7 @@ enum AiToolsExpenses {
             return .object(WireObject([
                 ("ok", .bool(true)),
                 ("data", .array(Array(canonical.rows.prefix(maxRows(context))))),
-                ("meta", .object(WireObject([
+                ("meta", AiToolSupport.meta([
                     ("from", .string(from)),
                     ("to", .string(to)),
                     ("groupBy", .string(groupBy)),
@@ -128,7 +126,7 @@ enum AiToolsExpenses {
                     ("renderAs", .string("line")),
                     ("xField", .string("bucket")),
                     ("yFields", .array([.string("income"), .string("spend"), .string("net")])),
-                ]))),
+                ], canonical.unconverted)),
             ]))
         }
     }
@@ -160,16 +158,14 @@ enum AiToolsExpenses {
         let topN = try AiChatTools.parsePositiveInt(args["topN"], "topN", min: 1, max: 100, defaultValue: 10) ?? 10
 
         return try await AiToolSupport.withSession(context) { session in
-            let rows = try AiToolSupport.fetchTransactionsInRange(
-                context.cache, session, from: from, to: to)
+            let counted = try AiToolSupport.countedTransactions(context.cache, session, from: from, to: to)
+            var unconverted = AggregationsArea.UnconvertedTally()
 
             var byRecipient: [String: (recipient: String, total: PrecisionDecimal, count: Int)] = [:]
-            for row in rows {
-                let amount = AiToolSupport.dec(row.amount)
-                if amount.gte(.zero) { continue }
+            for (row, amount) in counted.spending(&unconverted) {
                 let label = row.recipientName ?? AiToolSupport.unknownRecipientLabel
                 var entry = byRecipient[label] ?? (label, .zero, 0)
-                entry.total = entry.total.plus(amount.abs)
+                entry.total = entry.total.plus(amount)
                 entry.count += 1
                 byRecipient[label] = entry
             }
@@ -191,16 +187,16 @@ enum AiToolsExpenses {
             return .object(WireObject([
                 ("ok", .bool(true)),
                 ("data", .array(Array(sorted.prefix(maxRows(context))))),
-                ("meta", .object(WireObject([
+                ("meta", AiToolSupport.meta([
                     ("from", .string(from)),
                     ("to", .string(to)),
-                    ("rowsScanned", .int(rows.count)),
+                    ("rowsScanned", .int(counted.rows.count)),
                     ("recipientCount", .int(byRecipient.count)),
-                    ("currency", .string("EUR")),
+                    ("currency", .string(counted.currency)),
                     ("renderAs", .string("bar")),
                     ("xField", .string("recipient")),
                     ("yField", .string("total")),
-                ]))),
+                ], unconverted)),
             ]))
         }
     }
@@ -238,25 +234,39 @@ enum AiToolsExpenses {
             args["recipientId"], "recipientId", min: 1, max: 9_007_199_254_740_991)
 
         return try await AiToolSupport.withSession(context) { session in
+            // One row more than asked for tells whether there are more (A13-12).
             let rows = try AiToolSupport.fetchTransactionsInRange(
-                context.cache, session, from: from, to: to, limit: limit,
+                context.cache, session, from: from, to: to, limit: limit + 1,
                 categoryId: categoryId, recipientId: recipientId)
-            let shaped = rows.prefix(limit).map(AiToolSupport.shapeTransaction)
+            let (shaped, currency) = try shapedList(session, context, rows, limit: limit)
             return .object(WireObject([
                 ("ok", .bool(true)),
-                ("data", .array(Array(shaped.prefix(maxRows(context))))),
+                ("data", .array(shaped)),
                 ("meta", .object(WireObject([
                     ("from", .string(from)),
                     ("to", .string(to)),
                     ("categoryId", categoryId.map { WireValue.int($0) } ?? .null),
                     ("recipientId", recipientId.map { WireValue.int($0) } ?? .null),
-                    ("totalFetched", .int(rows.count)),
-                    ("truncated", .bool(rows.count > limit)),
-                    ("currency", .string("EUR")),
+                    ("totalFetched", .int(shaped.count)),
+                    ("truncated", .bool(rows.count > shaped.count)),
+                    ("currency", .string(currency)),
                     ("renderAs", .string("table")),
                 ]))),
             ]))
         }
+    }
+
+    /// At most `limit` rows of a list, shaped, and the currency of their amounts.
+    private static func shapedList(
+        _ session: BackendSession, _ context: AiChatTools.Context, _ rows: [TransactionRow], limit: Int,
+        withCategory: Bool = true
+    ) throws -> (rows: [WireValue], currency: String) {
+        let shown = try AiToolSupport.converted(
+            context.cache, session, Array(rows.prefix(min(limit, maxRows(context)))))
+        return (
+            shown.rows.map { AiToolSupport.shapeTransaction($0, in: shown.currency, withCategory: withCategory) },
+            shown.currency
+        )
     }
 
     // MARK: - getMonthlyCategoryBreakdown
@@ -286,34 +296,34 @@ enum AiToolsExpenses {
         let topN = try AiChatTools.parsePositiveInt(args["topN"], "topN", min: 1, max: 20, defaultValue: 5) ?? 5
 
         return try await AiToolSupport.withSession(context) { session in
-            let rows = try AiToolSupport.fetchTransactionsInRange(
-                context.cache, session, from: from, to: to)
-            let result = aggregateByMonthCategory(rows, topN: topN)
+            let counted = try AiToolSupport.countedTransactions(context.cache, session, from: from, to: to)
+            var unconverted = AggregationsArea.UnconvertedTally()
+            let result = aggregateByMonthCategory(counted.spending(&unconverted), topN: topN)
             return .object(WireObject([
                 ("ok", .bool(true)),
                 ("data", .array(Array(result.prefix(maxRows(context))))),
-                ("meta", .object(WireObject([
+                ("meta", AiToolSupport.meta([
                     ("from", .string(from)),
                     ("to", .string(to)),
                     ("topN", .int(topN)),
-                    ("currency", .string("EUR")),
+                    ("currency", .string(counted.currency)),
                     ("renderAs", .string("table")),
-                ]))),
+                ], unconverted)),
             ]))
         }
     }
 
-    /// `aggregateByMonthCategory`.
-    static func aggregateByMonthCategory(_ rows: [TransactionRow], topN: Int) -> [WireValue] {
+    /// `aggregateByMonthCategory`, over the spent amounts.
+    static func aggregateByMonthCategory(
+        _ spending: [(row: TransactionRow, amount: PrecisionDecimal)], topN: Int
+    ) -> [WireValue] {
         var byMonth: [String: [String: (total: PrecisionDecimal, count: Int)]] = [:]
-        for row in rows {
-            let amount = AiToolSupport.dec(row.amount)
-            if amount.gte(.zero) { continue }
+        for (row, amount) in spending {
             let month = AiToolSupport.bucketKey(row.date, "month")
             let category = AiToolSupport.categoryLabel(row)
             var monthMap = byMonth[month] ?? [:]
             var entry = monthMap[category] ?? (.zero, 0)
-            entry.total = entry.total.plus(amount.abs)
+            entry.total = entry.total.plus(amount)
             entry.count += 1
             monthMap[category] = entry
             byMonth[month] = monthMap
@@ -373,23 +383,24 @@ enum AiToolsExpenses {
         }
         let searchQuery = TextWhitespace.trim(rawQuery)
         let limit = try AiChatTools.parsePositiveInt(args["limit"], "limit", min: 1, max: 200, defaultValue: 50) ?? 50
-        let from = try args["from"].map { try AiChatTools.requireDate($0, "from") }
-        let to = try args["to"].map { try AiChatTools.requireDate($0, "to") }
+        let from = try AiChatTools.parseDate(args["from"], "from")
+        let to = try AiChatTools.parseDate(args["to"], "to")
         try AiChatTools.assertDateOrder(from, to)
 
         return try await AiToolSupport.withSession(context) { session in
             let rows = try AiToolSupport.searchTransactions(
-                session, search: searchQuery, from: from, to: to, limit: limit)
-            let shaped = rows.prefix(limit).map(AiToolSupport.shapeTransaction)
+                session, search: searchQuery, from: from, to: to, limit: limit + 1)
+            let (shaped, currency) = try shapedList(session, context, rows, limit: limit)
             return .object(WireObject([
                 ("ok", .bool(true)),
-                ("data", .array(Array(shaped.prefix(maxRows(context))))),
+                ("data", .array(shaped)),
                 ("meta", .object(WireObject([
                     ("query", .string(searchQuery)),
                     ("from", from.map(WireValue.string) ?? .null),
                     ("to", to.map(WireValue.string) ?? .null),
                     ("count", .int(shaped.count)),
-                    ("currency", .string("EUR")),
+                    ("truncated", .bool(rows.count > shaped.count)),
+                    ("currency", .string(currency)),
                     ("renderAs", .string("table")),
                 ]))),
             ]))
@@ -430,31 +441,30 @@ enum AiToolsExpenses {
             args["direction"], "direction", ["expense", "income", "both"], defaultValue: "expense") ?? "expense"
 
         return try await AiToolSupport.withSession(context) { session in
-            let rows = try AiToolSupport.fetchTransactionsInRange(
-                context.cache, session, from: from, to: to, limit: AiToolSupport.maxRows)
+            let counted = try AiToolSupport.countedTransactions(context.cache, session, from: from, to: to)
+            var unconverted = AggregationsArea.UnconvertedTally()
 
             // Ranked first: only the rows returned are shaped (consolidated-95 #68).
-            var withAbs: [(row: TransactionRow, abs: Double)] = []
-            for row in rows {
-                let amount = AiToolSupport.dec(row.amount)
-                let keep =
+            var ranked = counted.amounts(
+                where: { amount in
                     direction == "expense" ? amount.lt(.zero) : direction == "income" ? amount.gt(.zero) : true  // lint:allow string-literal-compare the tool direction literals
-                guard keep else { continue }
-                withAbs.append((row, amount.abs.toNumber))
-            }
-            withAbs.sort { $0.abs > $1.abs }
+                }, &unconverted
+            ).map { (row: $0.row, amount: $0.amount, size: $0.amount.abs.toNumber) }
+            ranked.sort { $0.size > $1.size }
 
             return .object(WireObject([
                 ("ok", .bool(true)),
                 ("data", .array(
-                    withAbs.prefix(topN).prefix(maxRows(context)).map { AiToolSupport.shapeTransaction($0.row) })),
-                ("meta", .object(WireObject([
+                    ranked.prefix(topN).prefix(maxRows(context)).map {
+                        AiToolSupport.shapeTransaction(.init(row: $0.row, amount: $0.amount), in: counted.currency)
+                    })),
+                ("meta", AiToolSupport.meta([
                     ("from", .string(from)),
                     ("to", .string(to)),
                     ("direction", .string(direction)),
-                    ("currency", .string("EUR")),
+                    ("currency", .string(counted.currency)),
                     ("renderAs", .string("table")),
-                ]))),
+                ], unconverted)),
             ]))
         }
     }
@@ -491,16 +501,15 @@ enum AiToolsExpenses {
             let to = session.today()
             let from = try CalendarDays.firstOfMonth(to, monthOffset: -(months - 1))
 
-            let rows = try AiToolSupport.fetchTransactionsInRange(
+            let counted = try AiToolSupport.countedTransactions(
                 context.cache, session, from: from, to: to, categoryId: categoryId)
+            var unconverted = AggregationsArea.UnconvertedTally()
 
             var byMonth: [String: (bucket: String, total: PrecisionDecimal, count: Int)] = [:]
-            for row in rows {
-                let amount = AiToolSupport.dec(row.amount)
-                if amount.gte(.zero) { continue }
+            for (row, amount) in counted.spending(&unconverted) {
                 let key = AiToolSupport.bucketKey(row.date, "month")
                 var entry = byMonth[key] ?? (key, .zero, 0)
-                entry.total = entry.total.plus(amount.abs)
+                entry.total = entry.total.plus(amount)
                 entry.count += 1
                 byMonth[key] = entry
             }
@@ -518,16 +527,16 @@ enum AiToolsExpenses {
             return .object(WireObject([
                 ("ok", .bool(true)),
                 ("data", .array(Array(series.prefix(maxRows(context))))),
-                ("meta", .object(WireObject([
+                ("meta", AiToolSupport.meta([
                     ("categoryId", .int(categoryId)),
                     ("from", .string(from)),
                     ("to", .string(to)),
                     ("months", .int(months)),
-                    ("currency", .string("EUR")),
+                    ("currency", .string(counted.currency)),
                     ("renderAs", .string("line")),
                     ("xField", .string("bucket")),
                     ("yField", .string("total")),
-                ]))),
+                ], unconverted)),
             ]))
         }
     }
@@ -564,24 +573,21 @@ enum AiToolsExpenses {
             : year - 1
 
         return try await AiToolSupport.withSession(context) { session in
-            let currRows = try AiToolSupport.fetchTransactionsInRange(
-                context.cache, session, from: "\(year)-01-01", to: "\(year)-12-31")
-            let prevRows = try AiToolSupport.fetchTransactionsInRange(
-                context.cache, session, from: "\(prevYear)-01-01", to: "\(prevYear)-12-31")
+            var unconverted = AggregationsArea.UnconvertedTally()
 
-            func sumByCategory(_ rows: [TransactionRow]) -> [String: PrecisionDecimal] {
+            func sumByCategory(_ year: Int) throws -> [String: PrecisionDecimal] {
+                let counted = try AiToolSupport.countedTransactions(
+                    context.cache, session, from: "\(year)-01-01", to: "\(year)-12-31")
                 var map: [String: PrecisionDecimal] = [:]
-                for row in rows {
-                    let amount = AiToolSupport.dec(row.amount)
-                    if amount.gte(.zero) { continue }
+                for (row, amount) in counted.spending(&unconverted) {
                     let label = AiToolSupport.categoryLabel(row)
-                    map[label] = (map[label] ?? .zero).plus(amount.abs)
+                    map[label] = (map[label] ?? .zero).plus(amount)
                 }
                 return map
             }
 
-            let currMap = sumByCategory(currRows)
-            let prevMap = sumByCategory(prevRows)
+            let currMap = try sumByCategory(year)
+            let prevMap = try sumByCategory(prevYear)
 
             let comparison = Set(currMap.keys).union(prevMap.keys)
                 .map { category -> (category: String, curr: Double, prev: Double) in
@@ -612,12 +618,12 @@ enum AiToolsExpenses {
             return .object(WireObject([
                 ("ok", .bool(true)),
                 ("data", .array(Array(comparison.prefix(maxRows(context))))),
-                ("meta", .object(WireObject([
+                ("meta", AiToolSupport.meta([
                     ("year", .int(year)),
                     ("prevYear", .int(prevYear)),
-                    ("currency", .string("EUR")),
+                    ("currency", .string(try AiToolSupport.displayCurrency(context.cache, session))),
                     ("renderAs", .string("table")),
-                ]))),
+                ], unconverted)),
             ]))
         }
     }
@@ -643,22 +649,16 @@ enum AiToolsExpenses {
         let limit = try AiChatTools.parsePositiveInt(args["limit"], "limit", min: 1, max: 200, defaultValue: 50) ?? 50
 
         return try await AiToolSupport.withSession(context) { session in
-            let rows = try AiToolSupport.uncategorisedTransactions(session, limit: limit)
-            let shaped = rows.map { row in
-                WireValue.object(WireObject([
-                    ("id", .int(row.id.rawValue)),
-                    ("date", .string(row.date)),
-                    ("amount", .number(AiToolSupport.cents(AiToolSupport.dec(row.amount)))),
-                    ("recipient", .string(row.recipientName ?? AiToolSupport.unknownRecipientLabel)),
-                    ("memo", .string(row.memo ?? "")),
-                ]))
-            }
+            let (rows, total) = try AiToolSupport.uncategorisedTransactions(session, limit: limit)
+            let (shaped, currency) = try shapedList(session, context, rows, limit: limit, withCategory: false)
             return .object(WireObject([
                 ("ok", .bool(true)),
-                ("data", .array(Array(shaped.prefix(maxRows(context))))),
+                ("data", .array(shaped)),
                 ("meta", .object(WireObject([
+                    ("total", .int(total)),
                     ("count", .int(shaped.count)),
-                    ("currency", .string("EUR")),
+                    ("truncated", .bool(total > shaped.count)),
+                    ("currency", .string(currency)),
                     ("renderAs", .string("table")),
                 ]))),
             ]))
@@ -723,7 +723,7 @@ enum AiToolsExpenses {
             return .object(WireObject([
                 ("ok", .bool(true)),
                 ("data", .array(Array(shaped.prefix(maxRows(context))))),
-                ("meta", .object(WireObject([
+                ("meta", AiToolSupport.meta([
                     ("from", .string(from)),
                     ("to", .string(to)),
                     ("groupBy", .string(groupBy)),
@@ -735,7 +735,7 @@ enum AiToolsExpenses {
                     ("renderAs", .string("bar")),
                     ("xField", .string("period")),
                     ("yField", .string("net")),
-                ]))),
+                ], canonical.unconverted)),
             ]))
         }
     }

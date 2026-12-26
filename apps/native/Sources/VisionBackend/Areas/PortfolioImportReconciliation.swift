@@ -997,7 +997,7 @@ enum PortfolioImportReconciliationArea {
             if byBatch != 0 { return byBatch < 0 }
             return left.row.rowIndex < right.row.rowIndex
         }
-        let base = Double(Int.max) - Double(proposedActions.count)
+        let base = PortfolioCore.candidateId - Double(proposedActions.count)
         for (index, proposed) in proposedActions.enumerated() {
             let id = base + Double(index)
             switch proposed.action.action {

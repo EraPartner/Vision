@@ -213,7 +213,7 @@ Component: `apps/frontend/src/pages/admin/ExchangeRatesPage.tsx`. Feature doc: [
 - Page header `exchangeRates.title` "Exchange rates", subtitle `exchangeRates.subtitle` (`apps/frontend/src/pages/admin/ExchangeRatesPage.tsx:127`).
 - Loading skeleton: two cards and a table placeholder (the fallback view is gone).
 - Error: `PageError` with message `exchangeRates.failedToLoad` (`:189`).
-- Two summary cards (`apps/frontend/src/pages/admin/ExchangeRatesPage.tsx:191`): `exchangeRates.storedRates` (`total_rates`, sub `storedRatesDesc`), `exchangeRates.latestFetch` (rate date, sub `exchangeRates.fetchedAt` or `exchangeRates.noDataFetched`). The built-in fallback rates and their cards were removed; conversions use stored rates only (ADR-216).
+- Two summary cards (`apps/frontend/src/pages/admin/ExchangeRatesPage.tsx:191`): `exchangeRates.storedRates` (`total_rates`, sub `storedRatesDesc`), `exchangeRates.latestFetch` (newest rate date; the Swift app also shows the date of an older rate beside its currency, sub `exchangeRates.fetchedAt` or `exchangeRates.noDataFetched`). The built-in fallback rates and their cards were removed; conversions use stored rates only (ADR-216).
 - Rates card: card `exchangeRates.latestEcbRates` "Latest ECB rates" with description `exchangeRates.latestEcbDesc`, or empty state with `exchangeRates.noRates` (`:284`).
 - Rates table: `exchangeRates.col.currency`, `col.unitToEur` (6 decimals), `col.eurToUnit` (4 decimals), `col.hundredInEur` (currency formatted) (`apps/frontend/src/pages/admin/ExchangeRatesPage.tsx:49`).
 - Data: `GET /api/info/exchange-rates?db_only=true` (shared cache `exchangeRateKeys.all`) (`apps/frontend/src/features/admin/useAdminQueries.ts:59`, `apps/frontend/src/lib/api/info.ts:493`).

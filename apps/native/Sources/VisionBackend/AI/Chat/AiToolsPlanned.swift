@@ -64,13 +64,8 @@ enum AiToolsPlanned {
 
         /// `meta`, saying which plans the totals leave out.
         func meta(_ fields: [(String, WireValue)]) -> WireValue {
-            var meta = WireObject(fields)
-            if unconverted.count > 0 {
-                meta["unconvertedCount"] = .int(unconverted.count)
-                meta["unconvertedCurrencies"] = .array(unconverted.currencies.sorted().map(WireValue.string))
-                meta["note"] = .string("Planned payments without a stored exchange rate are not in any total.")
-            }
-            return .object(meta)
+            AiToolSupport.meta(
+                fields, unconverted, note: "Planned payments without a stored exchange rate are not in any total.")
         }
 
         /// Every planned date inside the window, date ascending.
@@ -327,11 +322,15 @@ enum AiToolsPlanned {
             }
 
             let projected = AiToolSupport.cents(AiToolSupport.dec(currentBalance).plus(plannedNet))
+            // The accounts and the plans that the projection leaves out (A13-11).
+            var unconverted = AiToolSupport.unconverted(payload)
+            unconverted.count += plans.unconverted.count
+            unconverted.currencies.formUnion(plans.unconverted.currencies)
 
             return .object(WireObject([
                 ("ok", .bool(true)),
                 ("data", .array(plannedRows)),
-                ("meta", plans.meta([
+                ("meta", AiToolSupport.meta([
                     ("currentBalance", .number(currentBalance)),
                     ("plannedNetChange", .number(AiToolSupport.cents(plannedNet))),
                     ("projectedBalance", .number(projected)),
@@ -340,7 +339,7 @@ enum AiToolsPlanned {
                     ("toDate", .string(endString)),
                     ("currency", .string("EUR")),
                     ("renderAs", .string("table")),
-                ])),
+                ], unconverted)),
             ]))
         }
     }
@@ -435,7 +434,7 @@ enum AiToolsTax {
             return .object(WireObject([
                 ("ok", .bool(true)),
                 ("data", .array(Array(rows.prefix(maxRows(context))))),
-                ("meta", .object(WireObject([
+                ("meta", AiToolSupport.meta([
                     ("year", .int(year)),
                     ("from", .string(from)),
                     ("to", .string(to)),
@@ -447,7 +446,7 @@ enum AiToolsTax {
                     ("renderAs", .string("bar")),
                     ("xField", .string("source")),
                     ("yField", .string("amount")),
-                ]))),
+                ], monthly.unconverted)),
             ]))
         }
     }

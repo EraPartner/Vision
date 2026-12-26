@@ -11,6 +11,14 @@ enum ReportTaxSections {
     private static func amount(_ value: WireValue?) -> Double { value.isNullish ? 0 : value.n }
     private static func symbol(_ row: WireValue) -> String { row["symbol"].isNullish ? "—" : row["symbol"].s }
     private static func year(_ data: WireValue?) -> String { data["taxYear"].isNullish ? "—" : data["taxYear"].s }
+    private static let names = [
+        "single": "Single", "married_joint": "Married or legally cohabiting, joint assessment", "flanders": "Flanders",
+        "wallonia": "Wallonia", "brussels": "Brussels",
+    ]
+    /// A filing status or region as words; any other text as it is.
+    private static func name(_ code: WireValue?) -> String {
+        code.isNullish ? "—" : names[code.s] ?? code.s
+    }
     private static let warningStyle = "color:hsl(var(--warning, 38 92% 50%));font-size:11px;margin:0 0 12px;"
     private static let mutedStyle = "color:hsl(var(--muted));font-size:11px;margin:0 0 12px;"
     private static let captionStyle =
@@ -49,15 +57,14 @@ enum ReportTaxSections {
             ? ""
             : "<p style=\"\(warningStyle)\"><strong>Incomplete:</strong> no exchange rate was available for \(unconverted.map { $0 == .null ? "" : $0.s }.joined(separator: ", ")); \(unconvertedCount == 1 ? "1 transaction was" : "\(NumberText.text(unconvertedCount)) transactions were") left out of these totals.</p>"
         let profile = data["taxProfile"]
-        func field(_ value: WireValue?) -> String { value.isNullish ? "" : value.s }
         let profileLine =
             profile.isTruthy
-            ? "<p style=\"\(mutedStyle)\">Tax profile: \(escape(field(profile["filingStatus"]))) · \(escape(field(profile["region"])))</p>" : ""
+            ? "<p style=\"\(mutedStyle)\">Tax profile: \(escape(name(profile["filingStatus"]))) · \(escape(name(profile["region"])))</p>" : ""
         let conventionWarning =
             unknownConvention > 0
             ? "<p style=\"\(warningStyle)\"><strong>Incomplete dividend metrics:</strong> \(NumberText.text(unknownConvention)) dividend \(unknownConvention == 1 ? "row has" : "rows have") an unknown gross/net amount convention. Recorded amounts and taxes remain shown, but the effective withholding rate and net dividend result are unavailable.</p>"
             : ""
-        func share(_ value: Double) -> String { costs > 0 ? F.percent(value / costs * 100, raw: true) : "—" }
+        func share(_ value: Double) -> String { costs > 0 ? F.rate(value / costs * 100, raw: true) : "—" }
         let small = "font-size:18px;"
         let first = M.grid([
             M.Card(label: "Total Taxes Paid", value: F.currency(taxes, currency), cls: "neg"),
@@ -71,7 +78,7 @@ enum ReportTaxSections {
                 M.Card(label: "Dividend WHT", value: F.currency(withholding, currency), valueStyle: small),
                 M.Card(label: "Capital Gains Tax", value: F.currency(sell, currency), valueStyle: small),
                 M.Card(
-                    label: "Effective WHT Rate", value: effectiveRate.map { F.percent($0, raw: true) } ?? "Incomplete", valueStyle: small),
+                    label: "Effective WHT Rate", value: effectiveRate.map { F.rate($0, raw: true) } ?? "Incomplete", valueStyle: small),
             ], style: "margin-top: 8px;")
         return M.page(
             title: "Tax Summary", subtitle: "Taxes and fees for tax year \(taxYear)",
@@ -123,7 +130,7 @@ enum ReportTaxSections {
 <tr>
     <td>\(escape(c.label))</td>
     <td class="num neg">\(F.currency(c.amount, currency))</td>
-    <td class="num">\(total > 0 ? F.percent(c.amount / total * 100, raw: true) : "—")</td>
+    <td class="num">\(total > 0 ? F.rate(c.amount / total * 100, raw: true) : "—")</td>
   </tr>
 """
         }.joined()
@@ -304,7 +311,7 @@ enum ReportTaxSections {
 <tr>
       <td>\(escape(row.label))</td>
       <td class="num neg">\(F.currency(row.fees, currency))</td>
-      <td class="num">\(F.percent(share(row.fees), raw: true))</td>
+      <td class="num">\(F.rate(share(row.fees), raw: true))</td>
     </tr>
 """
         }.joined()
@@ -352,7 +359,7 @@ enum ReportTaxSections {
             """
 <tr>
       <td>\(escape(tobLabels[key] ?? key))</td>
-      <td class="num">\(F.percent(bracket["rate"].n, digits: 2))</td>
+      <td class="num">\(F.rate(bracket["rate"].n, digits: 2))</td>
       <td class="num">\(F.currency(bracket["cap"].n, "EUR"))</td>
     </tr>
 """
@@ -362,7 +369,7 @@ enum ReportTaxSections {
             ? incomeTaxBlock(pit, profile: data["taxProfile"])
             : "<p>Annual personal income tax is not included. It requires a full calendar year with its own configured profile or saved snapshot.</p>"
         let exemption = tables["dividendExemption"].isNullish ? "—" : F.currency(tables["dividendExemption"].n, "EUR")
-        let rate = tables["dividendWHTRate"].isNullish ? "—" : F.percent(tables["dividendWHTRate"].n)
+        let rate = tables["dividendWHTRate"].isNullish ? "—" : F.rate(tables["dividendWHTRate"].n)
         // A year without its own table borrows the latest one; say so instead of presenting it
         // as that year's rules (Astra report 9 #23).
         let subtitle =
@@ -378,7 +385,7 @@ enum ReportTaxSections {
           <div style="\(captionStyle)">Dividend Tax</div>
           <table class="data-table">
             <tbody>
-              <tr><td>Exemption (first-year allowance)</td><td class="num">\(exemption)</td></tr>
+              <tr><td>Exempt dividends per person per year</td><td class="num">\(exemption)</td></tr>
               <tr><td>Withholding Tax Rate</td><td class="num">\(rate)</td></tr>
             </tbody>
           </table>
@@ -449,30 +456,34 @@ enum ReportTaxSections {
 
     /// `renderPITBlock(pit, profile, 'EUR')`.
     private static func incomeTaxBlock(_ pit: WireValue?, profile: WireValue?) -> String {
+        // The app's own estimate has no taxable amount per bracket: no column of dashes then.
+        let hasTaxable = pit["brackets"].items.contains { !$0["taxableIncome"].isNullish }
         let rows = pit["brackets"].items.map { b in
-            """
+            let taxable =
+                hasTaxable
+                ? "\n    <td class=\"num\">\(b["taxableIncome"].isNullish ? "—" : F.currency(b["taxableIncome"].n))</td>" : ""
+            return """
 <tr>
     <td>\(b["label"].isNullish ? "—" : escape(b["label"].s))</td>
-    <td class="num">\(b["rate"].isNullish ? "—" : F.percent(b["rate"].n, raw: true))</td>
-    <td class="num">\(b["taxableIncome"].isNullish ? "—" : F.currency(b["taxableIncome"].n))</td>
+    <td class="num">\(b["rate"].isNullish ? "—" : F.rate(b["rate"].n, raw: true))</td>\(taxable)
     <td class="num neg">\(b["taxAmount"].isNullish ? "—" : F.currency(b["taxAmount"].n))</td>
   </tr>
 """
         }.joined()
         let profileLine =
             profile.isTruthy
-            ? "<p style=\"color:hsl(var(--muted));font-size:11px;margin:0 0 8px;\">Filing status: \(escape(profile["filingStatus"].isNullish ? "—" : profile["filingStatus"].s)) · Taxable income: \(pit["taxableIncome"].isNullish ? "—" : F.currency(pit["taxableIncome"].n))</p>"
+            ? "<p style=\"color:hsl(var(--muted));font-size:11px;margin:0 0 8px;\">Filing status: \(escape(name(profile["filingStatus"]))) · Taxable income: \(pit["taxableIncome"].isNullish ? "—" : F.currency(pit["taxableIncome"].n))</p>"
             : ""
         let total =
             pit["totalTax"].isNullish
             ? ""
-            : "<tfoot><tr style=\"font-weight:600;\"><td colspan=\"3\">Estimated Total PIT</td><td class=\"num neg\">\(F.currency(pit["totalTax"].n))</td></tr></tfoot>"
+            : "<tfoot><tr style=\"font-weight:600;\"><td colspan=\"\(hasTaxable ? 3 : 2)\">Estimated Total PIT</td><td class=\"num neg\">\(F.currency(pit["totalTax"].n))</td></tr></tfoot>"
         let table =
             rows.isEmpty
             ? "<p style=\"color:hsl(var(--muted));font-size:12px;\">Bracket detail not provided.</p>"
             : """
 <table class="data-table">
-        <thead><tr><th>Bracket</th><th class="num">Rate</th><th class="num">Taxable</th><th class="num">Tax</th></tr></thead>
+        <thead><tr><th>Bracket</th><th class="num">Rate</th>\(hasTaxable ? "<th class=\"num\">Taxable</th>" : "")<th class="num">Tax</th></tr></thead>
         <tbody>\(rows)</tbody>
         \(total)
       </table>

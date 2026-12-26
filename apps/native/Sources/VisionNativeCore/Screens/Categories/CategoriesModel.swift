@@ -384,7 +384,7 @@ public final class CategoriesModel {
         do {
             try await service.setCategoryActive(id: node.id, isActive: nextActive)
         } catch {
-            post(.error, "categoriesPage.toggleFailed")
+            post(.error, "categoriesPage.toggleFailed", detail: errorText(error))
             return
         }
         let notice = notices.make(
@@ -411,7 +411,7 @@ public final class CategoriesModel {
         do {
             try await service.setCategoryActive(id: id, isActive: active)
         } catch {
-            post(.error, "categoriesPage.toggleFailed")
+            post(.error, "categoriesPage.toggleFailed", detail: errorText(error))
             return
         }
         await refreshAfterWrite()

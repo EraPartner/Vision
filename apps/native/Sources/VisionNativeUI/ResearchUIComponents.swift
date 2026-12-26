@@ -220,13 +220,18 @@ struct ResearchSymbolSearchView: View {
 
 struct ResearchNewsCard: View {
     let articles: [ResearchNewsArticle]
+    let reads: Int
     let isLoading: Bool
     let error: String?
     let isOnline: Bool
     let shell: NativeShellModel
     @Environment(\.visionTheme) private var theme
-    init(articles: [ResearchNewsArticle], isLoading: Bool, error: String?, isOnline: Bool, shell: NativeShellModel) {
+    init(
+        articles: [ResearchNewsArticle], reads: Int, isLoading: Bool, error: String?, isOnline: Bool,
+        shell: NativeShellModel
+    ) {
         self.articles = articles
+        self.reads = reads
         self.isLoading = isLoading
         self.error = error
         self.isOnline = isOnline
@@ -266,7 +271,7 @@ struct ResearchNewsCard: View {
                 ScrollView {
                     VStack(alignment: .leading, spacing: 0) {
                         ForEach(Array(articles.prefix(6).enumerated()), id: \.offset) { _, article in
-                            ResearchNewsRow(article: article, shell: shell)
+                            ResearchNewsRow(article: article, reads: reads, shell: shell)
                             Divider()
                         }
                     }
@@ -281,11 +286,13 @@ struct ResearchNewsCard: View {
 
 private struct ResearchNewsRow: View {
     let article: ResearchNewsArticle
+    let reads: Int
     let shell: NativeShellModel
     @State private var hovered = false
     @Environment(\.visionTheme) private var theme
-    init(article: ResearchNewsArticle, shell: NativeShellModel) {
+    init(article: ResearchNewsArticle, reads: Int, shell: NativeShellModel) {
         self.article = article
+        self.reads = reads
         self.shell = shell
     }
     var body: some View {
@@ -301,7 +308,7 @@ private struct ResearchNewsRow: View {
     private func content(interactive: Bool) -> some View {
         HStack(alignment: .top, spacing: 12) {
             if let url = article.thumbnail.flatMap(ResearchURLs.image) {
-                ResearchRemoteThumbnail(url: url)
+                ResearchRemoteThumbnail(url: url, attempt: reads)
             }
             VStack(alignment: .leading, spacing: 6) {
                 HStack(alignment: .top, spacing: 4) {
@@ -346,10 +353,14 @@ private struct ResearchNewsRow: View {
 
 struct ResearchRemoteThumbnail: View {
     let url: URL
+    let attempt: Int
     @Environment(\.visionTheme) private var theme
-    init(url: URL) { self.url = url }
+    init(url: URL, attempt: Int) {
+        self.url = url
+        self.attempt = attempt
+    }
     var body: some View {
-        PreparedAsyncImage(url: url, pixels: 288) { phase in
+        PreparedAsyncImage(url: url, pixels: 288, attempt: attempt) { phase in
             switch phase {
             case .success(let image):
                 image.resizable().scaledToFill().frame(width: 96, height: 64).clipped()

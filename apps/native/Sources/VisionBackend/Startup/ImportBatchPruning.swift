@@ -2,10 +2,11 @@ import Foundation
 
 /// `pruneOldImportBatches` of `startup/warmup.ts`: the startup retention sweep over terminal
 /// import batches older than thirty days, staging rows cascading with their batch. The SQL is
-/// the TypeScript's compiled Kysely statement verbatim, including the preserve predicates of
+/// the TypeScript's compiled Kysely statement, including the preserve predicates of
 /// the portfolio sweep (the reconciliation journal's own link and its `sourceBindings`
 /// containment, the income and repair journals, transfers, adjustments, adjustment sources,
 /// Kinesis cash receipts, the native detail keys and the account-internal annotation route).
+/// Swift only: a broker import whose rows are in the ledger is kept too.
 /// A failed sweep of one table is swallowed, as the TypeScript logs it and keeps warming; the
 /// caller owns when it runs (the warmup port ticks it once per boot).
 enum ImportBatchPruning {
@@ -39,6 +40,15 @@ enum ImportBatchPruning {
            AND NOT EXISTS (SELECT 1 FROM portfolio_import_staging_rows cash_source WHERE cash_source.batch_id=portfolio_import_batches.id AND portfolio_cash_receipt(cash_source.raw_data) IS NOT NULL)
            AND NOT EXISTS (SELECT 1 FROM portfolio_import_staging_rows native_source WHERE native_source.batch_id=portfolio_import_batches.id AND (\(jsonHasKeySql("native_source.asset_transfer_details", "networkBinding")) OR \(jsonHasKeySql("native_source.asset_transfer_details", "nativeGiftGroupReceipt")) OR \(jsonHasKeySql("native_source.asset_adjustment_details", "networkReceipt"))))
            AND NOT EXISTS (SELECT 1 FROM portfolio_import_staging_rows annotation WHERE annotation.batch_id = portfolio_import_batches.id AND annotation.route = 'account_internal')
+           AND NOT \(brokerImportInLedger)
+        """
+
+    /// A broker import that is not undone and has rows in the ledger. The broker cash fees of the
+    /// portfolio, the pairing with another export of the same broker, the Nexo Pro check and the
+    /// yield that a correction may take back all read those rows, however old the import is.
+    private static let brokerImportInLedger = """
+        (portfolio_import_batches.is_brokerage AND portfolio_import_batches.status <> 'aborted'
+             AND EXISTS (SELECT 1 FROM portfolio_import_staging_rows booked WHERE booked.batch_id = portfolio_import_batches.id AND booked.status IN ('committed', 'duplicate')))
         """
 
     /// One table's `DELETE`, the compiled statement of the `sql` template.

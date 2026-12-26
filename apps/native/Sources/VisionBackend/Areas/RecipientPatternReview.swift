@@ -6,10 +6,10 @@
 /// a `recipient_pattern_reviews` row is checked once: compiled under the Swift engine with
 /// its kind and case flag, then matched against the probe set of the raw names it assigned
 /// in past imports (`import_staging_rows.recipient_raw` where `matched_pattern_id` is the
-/// pattern), each trimmed and upper-cased as the import matches it. A pattern that does not
-/// compile, or that misses one of those names, is recorded with `needs_review = 1` and the
-/// rule builder shows it for review; any other is recorded with 0. The pattern's own row
-/// and text are never written.
+/// pattern), each as the import matches it. A pattern that does not compile, that could cause
+/// catastrophic backtracking or that misses one of those names is recorded with
+/// `needs_review = 1` and the rule builder shows it for review; any other is recorded with 0.
+/// The pattern's own row and text are never written.
 ///
 /// Creating a pattern, or editing its text, kind or case flag, validates it under the Swift
 /// engine and records 0 (`markChecked`).
@@ -35,8 +35,12 @@ enum RecipientPatternReview {
         }
     }
 
-    /// Whether the Swift engine fails to compile `pattern` or misses one of its probe names.
+    /// Whether `pattern` could backtrack without end, fails to compile or misses one of its probe
+    /// names.
     static func needsReview(_ session: BackendSession, _ pattern: ImportUploadsArea.ActivePattern) throws -> Bool {
+        if pattern.patternKind == RecipientPatternKind.regex, RecipientPatternRegex.hasRedosRisk(pattern.pattern) {
+            return true
+        }
         guard case .success(let regex) = ImportUploadsArea.compiledPattern(pattern) else { return true }
         let probes = try session.rows(
             """
@@ -46,7 +50,7 @@ enum RecipientPatternReview {
         for probe in probes {
             let raw = try probe.text("recipient_raw")
             guard !raw.isEmpty else { continue }
-            if !regex.matches(UnicodeCase.uppercased(TextWhitespace.trim(raw))) { return true }
+            if !ImportUploadsArea.matches(pattern, regex, raw: raw) { return true }
         }
         return false
     }

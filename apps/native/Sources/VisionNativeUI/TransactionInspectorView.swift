@@ -358,6 +358,11 @@ struct TransactionInspectorView: View {
                         .font(.visionFootnote)
                         .foregroundStyle(theme.destructive)
                 }
+                if field == .currency && inspector.currencyError {
+                    Text(strings.t(.validationCurrencyCode))
+                        .font(.visionFootnote)
+                        .foregroundStyle(theme.destructive)
+                }
             }
             .padding(.vertical, 8)
         } else {
@@ -536,10 +541,15 @@ struct TransactionAttachmentsPanel: View {
                 .buttonStyle(.vision(.outline, size: .sm))
                 .disabled(attachments.isUploading)
             }
-            if attachments.uploadFailed {
-                Text(strings.t(.txPageUploadError))
-                    .font(.visionFootnote)
-                    .foregroundStyle(theme.destructive)
+            if let error = attachments.uploadError {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(strings.t(.txPageUploadError))
+                        .foregroundStyle(theme.destructive)
+                    Text(APIErrorMessage.text(error, strings: strings))
+                        .foregroundStyle(theme.secondaryLabel)
+                }
+                .font(.visionFootnote)
+                .accessibilityElement(children: .combine)
             }
             list
         }
@@ -651,7 +661,11 @@ struct TransactionAttachmentsPanel: View {
     private func thumbnail(_ item: OpenAPI.Attachment) -> some View {
         if let data = attachments.thumbnails[item.id] {
             // 32 pt filled on Retina; decoded off the main actor, the muted tile shows meanwhile.
-            PreparedDataImage(key: "attachment:\(item.id.rawValue)", data: data, pixels: Self.thumbnailPixels) { image in
+            // The id alone can come back for another file after a restored backup.
+            PreparedDataImage(
+                key: "attachment:\(item.id.rawValue):\(item.sizeBytes):\(item.createdAt.text)", data: data,
+                pixels: Self.thumbnailPixels
+            ) { image in
                 image
                     .resizable()
                     .scaledToFill()

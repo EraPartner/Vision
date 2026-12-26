@@ -75,6 +75,9 @@ struct AIInvestigationDocumentsView: View {
             VStack(alignment: .leading, spacing: 4) {
                 Text(document.title).font(.visionCallout)
                 Text(document.extractionStatus.rawValue).font(.visionCaption).foregroundStyle(theme.secondaryLabel)
+                if document.isCutOff {
+                    Text(strings.t(.aiResearchDocumentCutOff)).font(.visionCaption).foregroundStyle(theme.secondaryLabel)
+                }
             }
             Spacer(minLength: 12)
             Button {

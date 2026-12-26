@@ -131,13 +131,16 @@ struct PreparedAsyncImage<Content: View>: View {
     let url: URL
     /// The longer side in pixels to decode to.
     let pixels: Int
+    /// Another number tries again after a failure: how often the list around the image was read.
+    let attempt: Int
     @ViewBuilder let content: (AsyncImagePhase) -> Content
     @State private var phase: AsyncImagePhase = .empty
     @State private var loadedURL: URL?
 
-    init(url: URL, pixels: Int, @ViewBuilder content: @escaping (AsyncImagePhase) -> Content) {
+    init(url: URL, pixels: Int, attempt: Int = 0, @ViewBuilder content: @escaping (AsyncImagePhase) -> Content) {
         self.url = url
         self.pixels = pixels
+        self.attempt = attempt
         self.content = content
         if let image = PreparedImageStore.shared.cached(key: url.absoluteString, pixels: pixels) {
             _phase = State(initialValue: .success(Image(nsImage: image)))
@@ -149,9 +152,14 @@ struct PreparedAsyncImage<Content: View>: View {
         // The loader sits in a zero-size view: an empty phase may render nothing, and a task on
         // nothing never starts.
         ZStack {
-            Color.clear.frame(width: 0, height: 0).task(id: url) { await load() }
+            Color.clear.frame(width: 0, height: 0).task(id: Request(url: url, attempt: attempt)) { await load() }
             content(phase)
         }
+    }
+
+    private struct Request: Equatable {
+        let url: URL
+        let attempt: Int
     }
 
     private func load() async {
@@ -166,7 +174,6 @@ struct PreparedAsyncImage<Content: View>: View {
         } catch {
             if Task.isCancelled { return }
             phase = .failure(error)
-            loadedURL = url
         }
     }
 }

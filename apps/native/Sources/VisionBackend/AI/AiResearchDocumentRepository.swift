@@ -220,7 +220,12 @@ enum AiResearchIngest {
             }
             pending = ""
         }
+        var complete = true
         for raw in text.components(separatedBy: "\n") {
+            if passages.count >= maxPassages {
+                complete = false
+                break
+            }
             if let heading = heading(of: raw) {
                 flush()
                 section = String(TextWhitespace.trim(heading).prefix(500))
@@ -231,15 +236,50 @@ enum AiResearchIngest {
                 if pending.utf16.count >= targetChars / 2 { flush() }
                 continue
             }
-            if pending.utf16.count + line.utf16.count + 1 > targetChars { flush() }
-            pending += pending.isEmpty ? line : " " + line
-            if passages.count >= maxPassages { break }
+            // A paragraph can be one long line, which no passage may hold whole (A13-15).
+            for piece in pieces(of: line) {
+                if pending.utf16.count + piece.utf16.count + 1 > targetChars { flush() }
+                pending += pending.isEmpty ? piece : " " + piece
+            }
         }
         flush()
+        if passages.count > maxPassages {
+            complete = false
+            passages.removeLast(passages.count - maxPassages)
+        }
         if passages.isEmpty {
             return Extracted(status: "failed", error: "No readable text was extracted", passages: [])
         }
-        return Extracted(status: "ready", error: nil, passages: passages)
+        // `error` on a ready document is the note that its end is missing.
+        return Extracted(
+            status: "ready", error: complete ? nil : "Only the first \(maxPassages) passages can be searched",
+            passages: passages)
+    }
+
+    /// The line in parts of at most `targetChars`, cut after a sentence or else at a space.
+    static func pieces(of line: String) -> [String] {
+        let space: Character = " "
+        var out: [String] = []
+        var rest = Substring(line)
+        while let limit = rest.utf16.index(rest.startIndex, offsetBy: targetChars, limitedBy: rest.endIndex),
+            limit < rest.endIndex
+        {
+            // On a character boundary, so that no character is cut in two.
+            var end = limit
+            while end > rest.startIndex, String.Index(end, within: rest) == nil { end = rest.utf16.index(before: end) }
+            if end == rest.startIndex { end = limit }
+            let head = rest[..<end]
+            let half = head.index(head.startIndex, offsetBy: head.count / 2)
+            let gap = head[half...].lastIndex(of: space)
+            let sentence = head[half...].indices.last { index in
+                ".!?".contains(head[index]) && rest.index(after: index) < end && rest[rest.index(after: index)] == space
+            }
+            let cut = sentence.map { rest.index(after: $0) } ?? gap ?? end
+            out.append(String(rest[..<cut]))
+            rest = rest[cut...].drop { $0 == space }
+        }
+        if !rest.isEmpty { out.append(String(rest)) }
+        return out
     }
 
     /// `/\s+/g` to a single space.
@@ -291,7 +331,8 @@ enum AiResearchIngest {
     /// `addEmbeddings`: the Ollama batches of `EMBEDDING_BATCH_SIZE`; a failure of any batch
     /// degrades to the passages without embeddings.
     static func addEmbeddings(
-        _ passages: [AiResearchDocumentRepository.PassageInput], stack: AiChatStack
+        _ passages: [AiResearchDocumentRepository.PassageInput], stack: AiChatStack,
+        model: String? = AiSettings.embeddingModel
     ) async -> [AiResearchDocumentRepository.PassageInput] {
         do {
             var embedded: [AiResearchDocumentRepository.PassageInput] = []
@@ -300,7 +341,7 @@ enum AiResearchIngest {
                 let batch = Array(passages[index..<Swift.min(index + embeddingBatchSize, passages.count)])
                 index += embeddingBatchSize
                 let result = try await stack.client.embed(
-                    input: batch.map(\.content),
+                    input: batch.map(\.content), model: model,
                     keepAlive: AiResearchDocuments.embeddingKeepAlive)
                 for (offset, passage) in batch.enumerated() {
                     guard offset < result.embeddings.count, !result.embeddings[offset].isEmpty else {
@@ -323,6 +364,39 @@ enum AiResearchIngest {
         }
     }
 
+    /// Embeds the passages of a stored document again when they have no vector of the current model:
+    /// it was added while Ollama was off, or before the model was chosen (A13-27).
+    private static func fillEmbeddings(
+        _ database: BackendDatabase, stack: AiChatStack, document: String, model: String?
+    ) async throws {
+        guard let model else { return }
+        let passages = try await database.run { session in
+            try session.rows(
+                """
+                SELECT ordinal, content, embedding_json FROM ai_research_passages WHERE document_id = ? ORDER BY ordinal
+                """, [.text(document)])
+        }
+        let missing = try passages.filter { row in
+            let stored = try row.optionalText("embedding_json").flatMap { WireValue.parse($0)?.objectValue?["model"]?.stringValue }
+            return stored != model && stored != "\(model):latest"
+        }.map { row in
+            AiResearchDocumentRepository.PassageInput(
+                ordinal: Int(try row.int64("ordinal")), section: nil, content: try row.text("content"))
+        }
+        guard !missing.isEmpty else { return }
+        let embedded = await addEmbeddings(missing, stack: stack, model: model)
+        try await database.run { session in
+            try session.transaction {
+                for passage in embedded {
+                    guard let embedding = passage.embedding else { continue }
+                    try session.write(
+                        "UPDATE ai_research_passages SET embedding_json = vision_jsonb(?) WHERE document_id = ? AND ordinal = ?",
+                        [.text(embedding.jsonText), .text(document), .integer(Int64(passage.ordinal))])
+                }
+            }
+        }
+    }
+
     /// One of the plain `Error`s `ingestResearchDocument` throws, which the route wraps into
     /// its own 400.
     struct IngestError: Error, Sendable {
@@ -334,7 +408,8 @@ enum AiResearchIngest {
     /// of a ready document, and the row `createDocument` returns.
     static func ingest(
         _ database: BackendDatabase, stack: AiChatStack,
-        title: String?, sourceName: String?, mediaType: String, buffer: Data
+        title: String?, sourceName: String?, mediaType: String, buffer: Data,
+        embeddingModel: String? = AiSettings.embeddingModel
     ) async throws -> SQLRow {
         guard !buffer.isEmpty else { throw IngestError("A non-empty document is required") }
         guard buffer.count <= maxBytes else { throw IngestError("Research documents are limited to 5 MiB") }
@@ -351,12 +426,13 @@ enum AiResearchIngest {
         if let existing = try await database.run({ session in
             try AiResearchDocumentRepository.existingDocument(session, sourceName: source, contentSha256: digest)
         }) {
+            try await fillEmbeddings(database, stack: stack, document: try existing.text("id"), model: embeddingModel)
             return existing
         }
         let extracted = extractDocument(buffer, mediaType: mediaType)
         let passages =
             extracted.status == "ready"  // lint:allow string-literal-compare the extraction statuses, compared as recorded
-            ? await addEmbeddings(extracted.passages, stack: stack)
+            ? await addEmbeddings(extracted.passages, stack: stack, model: embeddingModel)
             : []
         return try await database.run { session in
             try AiResearchDocumentRepository.createDocument(

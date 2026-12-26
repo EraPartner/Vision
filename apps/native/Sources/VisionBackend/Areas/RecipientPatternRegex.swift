@@ -68,12 +68,46 @@ struct RecipientPatternRegex {
 
     /// `hasRedosRisk` of `recipientPatternService.ts`: character classes collapsed to `[]`,
     /// then an innermost group holding `+` or `*` and followed by `+`, `*`, `{` or `?`, or an
-    /// innermost group holding `|` and followed by `+`, `*` or `{`.
+    /// innermost group holding `|` and followed by `+`, `*` or `{`. Swift adds the groups that
+    /// hold other groups (`repeatsRepetition`).
     static func hasRedosRisk(_ pattern: String) -> Bool {
-        let stripped = collapsingClasses(Array(pattern.unicodeScalars))
+        let scalars = Array(pattern.unicodeScalars)
+        if repeatsRepetition(scalars) { return true }
+        let stripped = collapsingClasses(scalars)
         return hasInnermostGroup(
             stripped, holding: [Code.plus, Code.star], followedBy: [Code.plus, Code.star, Code.leftBrace, Code.question])
             || hasInnermostGroup(stripped, holding: [Code.bar], followedBy: [Code.plus, Code.star, Code.leftBrace])
+    }
+
+    /// Whether a group followed by `+`, `*` or `{` holds a `+`, `*`, `{n,}`, `{n,m}` or `|` at any
+    /// depth: `(([A-Z]+) ?)+` tries every split of a long name before it gives up. Swift only.
+    private static func repeatsRepetition(_ scalars: [Unicode.Scalar]) -> Bool {
+        // Per open group: whether it holds one so far. The first entry is the whole pattern.
+        var holds = [false]
+        var index = 0
+        while index < scalars.count {
+            let value = scalars[index].value
+            index += 1
+            switch value {
+            case Code.backslash: index += 1
+            case Code.leftBracket: index = classEnd(scalars, from: index).map { $0 + 1 } ?? index
+            case Code.leftParen: holds.append(false)
+            case Code.rightParen where holds.count > 1:
+                let repeats = holds.removeLast()
+                if repeats, index < scalars.count,
+                    [Code.plus, Code.star, Code.leftBrace].contains(scalars[index].value)
+                {
+                    return true
+                }
+                if repeats { holds[holds.count - 1] = true }
+            case Code.plus, Code.star, Code.bar: holds[holds.count - 1] = true
+            case Code.leftBrace:
+                let bounds = scalars[index...].prefix { $0.value != Code.rightBrace }
+                if bounds.contains(where: { $0.value == Code.comma }) { holds[holds.count - 1] = true }
+            default: break  // lint:allow switch-default code points, not an enum
+            }
+        }
+        return false
     }
 
     /// `pattern.replace(/\[(?:[^\]\\]|\\.)*\]/g, '[]')`.

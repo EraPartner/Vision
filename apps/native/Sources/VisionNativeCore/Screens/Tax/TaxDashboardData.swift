@@ -25,6 +25,8 @@ public struct TaxDashboardData: Decodable, Sendable {
     public let unconvertedCurrencies: [CurrencyCode]?
     /// Response fields that miss such an amount.
     public let incompleteFigures: [String]?
+    /// The year whose tax table stands in for `year`; nil when `year` has a table of its own.
+    public let tableYear: Int?
 }
 public struct TaxYearlyIncomeDatum: Decodable, Sendable, Identifiable {
     public let year: String
@@ -32,6 +34,8 @@ public struct TaxYearlyIncomeDatum: Decodable, Sendable, Identifiable {
     public let estimatedTax: Decimal
     public let netAfterTax: Decimal
     public let isApproximated: Bool
+    /// The year whose tax table was used instead; nil when `year` has a table of its own.
+    public let tableYear: Int?
     public var id: String { year }
 }
 public struct TaxMonthlyIncomeDatum: Decodable, Sendable, Identifiable {

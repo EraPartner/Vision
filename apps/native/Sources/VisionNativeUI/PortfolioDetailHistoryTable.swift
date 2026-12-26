@@ -64,10 +64,11 @@ struct PortfolioDetailHistoryTable: View {
                 AdminCard(padding: 0) {
                     LocalDataTable(
                         title: "", subtitle: "", columns: lotsOnly ? lotColumns : columns,
-                        rows: query.apply(source, keys: keys, value: rawValue), totalCount: source.count,
+                        rows: query.displayed(TableValueDisplay(shell.settings)).apply(source, keys: keys, value: rawValue), totalCount: source.count,
                         query: $query,
                         filterValues: { key in
-                            LocalTableQuery.uniqueValues(source, key: key, value: rawValue)
+                            LocalTableQuery.uniqueValues(
+                                source, key: key, display: TableValueDisplay(shell.settings), value: rawValue)
                         }, strings: strings
                     ) {
                         Text(strings.t(.tableNoFilterResults))

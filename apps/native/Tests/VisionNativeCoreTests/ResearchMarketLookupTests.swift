@@ -159,7 +159,7 @@ struct ResearchMarketLookupTests {
     @Test func actionDismissKeepsBothDraftsPollingKeepsNativePriceAndSymbolChangeResets() async throws {
         let transport = LookupTransport()
         let action = ResearchMarketActionModel(service: lookupClient(transport))
-        let quote = try lookupQuote("SYNTH", price: 10)
+        let quote = try lookupQuote("SYNTH", price: 10, currency: "EUR")
         let holding = try lookupHolding(currency: "EUR").decode(PortfolioHolding.self)
         action.configure(quote: quote, holding: holding, numberFormat: .us)
         await action.begin(notes: "Initial")
@@ -167,7 +167,7 @@ struct ResearchMarketLookupTests {
         action.trade.amount = "123"
         action.step = .transaction
         action.close()
-        action.configure(quote: try lookupQuote("SYNTH", price: 20), holding: holding, numberFormat: .us)
+        action.configure(quote: try lookupQuote("SYNTH", price: 20, currency: "EUR"), holding: holding, numberFormat: .us)
         await action.begin(notes: "Fresh")
         #expect(action.investment.name == "Edited")
         #expect(action.trade.amount == "123")

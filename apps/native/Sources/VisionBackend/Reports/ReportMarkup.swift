@@ -249,6 +249,28 @@ enum ReportMarkup {
         var invested: Double
     }
 
+    /// The line above a section's figures that says what they leave out. `text` is HTML.
+    static func incomplete(_ text: String) -> String {
+        "<p style=\"color:hsl(var(--warning, 38 92% 50%));font-size:11px;margin:0 0 12px;\"><strong>Incomplete:</strong> \(text)</p>"
+    }
+
+    /// Names the currencies whose amounts `data` leaves out for want of an exchange rate; empty
+    /// when everything converted.
+    static func unconvertedNote(_ data: WireValue?) -> String {
+        let currencies = data["unconverted_currencies"].items.map { ReportFormat.escape($0.s) }
+        if currencies.isEmpty { return "" }
+        return incomplete(
+            "no exchange rate was available for \(currencies.joined(separator: ", ")); amounts in \(currencies.count == 1 ? "that currency" : "those currencies") are left out of these figures.")
+    }
+
+    /// Names the holdings of `breakdown` that have no price or exchange rate; empty when all do.
+    static func unvaluedNote(_ breakdown: [WireValue]) -> String {
+        let names = breakdown.filter { $0["valuationUnavailable"].isTruthy }.map { ReportFormat.escape($0["name"].s) }
+        if names.isEmpty { return "" }
+        return incomplete(
+            "no current price or exchange rate was available for \(names.joined(separator: ", ")); the current figures leave \(names.count == 1 ? "it" : "them") out.")
+    }
+
     /// `buildAssetClassBuckets(latest, breakdown)`.
     static func assetClassBuckets(latest: WireValue?, breakdown: [WireValue]) -> [Bucket] {
         var buckets: [Bucket] = []
@@ -262,13 +284,19 @@ enum ReportMarkup {
             add("Stocks & ETFs", "stocks_etfs_value", "stocks_etfs_invested")
             add("Crypto", "crypto_value", "crypto_invested")
             add("Metals", "metals_value", "metals_invested")
-            let cash = amount("cash_value")
-            if cash > 0 { buckets.append(Bucket(label: "Cash / Savings", value: cash, invested: cash)) }
+            // `cash_value` is every other class together; the money in it is what is left of the
+            // snapshot's total.
+            let rest = amount("cash_value")
+            let restInvested = ReportFormat.decimalSum(
+                [amount("invested")] + ["stocks_etfs_invested", "crypto_invested", "metals_invested"].map { -amount($0) })
+            if rest > 0 {
+                buckets.append(Bucket(label: "Savings, bonds & property", value: rest, invested: max(restInvested, 0)))
+            }
             return buckets
         }
         var order: [String] = []
         var grouped: [String: Bucket] = [:]
-        for investment in breakdown {
+        for investment in breakdown where !investment["valuationUnavailable"].isTruthy {
             let assetClass = investment["assetClass"].s
             if grouped[assetClass] == nil {
                 order.append(assetClass)

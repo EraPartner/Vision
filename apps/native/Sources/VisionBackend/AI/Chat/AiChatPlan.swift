@@ -149,6 +149,32 @@ enum AiChatPlan {
         return ModelCallPlan(options: options, keepAlive: residency.active, context: context)
     }
 
+    /// Makes a turn that outgrew the model's window fit again (A13-18). Otherwise the server drops
+    /// the oldest messages, and with them the question. First the earlier turns go, oldest first,
+    /// then the longest tool results of this turn are cut in half until it fits.
+    static func shorten(
+        _ messages: inout [AiChatPrompts.Message], question: inout Int, tools: [WireValue], window: Int
+    ) {
+        func overflows(_ messages: [AiChatPrompts.Message]) -> Bool {
+            ContextTuner.promptTokens(.array(messages.map(\.json)), tools.isEmpty ? nil : .array(tools)) > window
+        }
+        while question > 1, overflows(messages) {
+            // A whole turn at a time, so that no tool result stays without its call.
+            let next = messages[2...question].firstIndex { $0.role == "user" } ?? question  // lint:allow string-literal-compare the repository role literal
+            messages.removeSubrange(1..<next)
+            question -= next - 1
+        }
+        while overflows(messages) {
+            let results = messages.indices.filter { $0 > question && messages[$0].role == "tool" }  // lint:allow string-literal-compare the repository role literal
+            guard let longest = results.max(by: { messages[$0].content.count < messages[$1].content.count }),
+                messages[longest].content.count > 400
+            else { return }
+            let content = messages[longest].content
+            messages[longest].content = AiChatPrompts.serializeToolResultForPrompt(
+                WireValue.parse(content) ?? .string(content), maxChars: content.count / 2)
+        }
+    }
+
     // MARK: - The schema readers
 
     /// The schema's `function.name`.

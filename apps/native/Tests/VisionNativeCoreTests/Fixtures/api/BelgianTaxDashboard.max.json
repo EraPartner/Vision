@@ -5,6 +5,7 @@
   "incompleteFigures": [
     "string"
   ],
+  "tableYear": 1,
   "year": 1,
   "currency": "EUR",
   "isHistorical": true,
@@ -20,7 +21,8 @@
       "income": 1.5,
       "estimatedTax": 1.5,
       "netAfterTax": 1.5,
-      "isApproximated": true
+      "isApproximated": true,
+      "tableYear": 1
     }
   ],
   "monthlyIncomeTax": [
@@ -42,6 +44,7 @@
         "spouseProfessionalIncome": 1.5,
         "householdGrossIncome": 1.5,
         "employeeSocialSecurity": 1.5,
+        "selfEmployedContributions": 1.5,
         "specialSocialSecurityContribution": 1.5,
         "personalExemptionAmount": 1.5,
         "netIncomeAfterSS": 1.5,

@@ -4,6 +4,8 @@ public protocol SavedChartsService: Sendable {
     func savedCharts() async throws -> [OpenAPI.SavedChart]
     func saveChart(id: SavedChartID?, draft: CustomChartDraft) async throws -> OpenAPI.SavedChart
     func deleteSavedChart(id: SavedChartID) async throws
+    /// The categories over the chart's own dates, whatever window and exclusions the page has.
+    func customCategoryPivot(currency: CurrencyCode, draft: CustomChartDraft) async throws -> StatisticsCategoryPivot
     func customRecipientPivot(currency: CurrencyCode, draft: CustomChartDraft) async throws -> CustomRecipientPivot
     func customTagPivot(currency: CurrencyCode, draft: CustomChartDraft) async throws -> CustomTagPivot
     func customChartRecipients() async throws -> [OpenAPI.Recipient]
@@ -29,6 +31,11 @@ extension APIClient: SavedChartsService {
     }
     public func deleteSavedChart(id: SavedChartID) async throws {
         _ = try await send(OpenAPIOperations.DeleteSavedChart(id: id))
+    }
+    public func customCategoryPivot(currency: CurrencyCode, draft: CustomChartDraft) async throws -> StatisticsCategoryPivot {
+        try await sendAggregation(
+            OpenAPIOperations.GetCategoryPivot(),
+            query: customPivotQuery(currency: currency, draft: draft).filter { $0.name != "bucket" })
     }
     public func customRecipientPivot(currency: CurrencyCode, draft: CustomChartDraft) async throws -> CustomRecipientPivot {
         var items = customPivotQuery(currency: currency, draft: draft)

@@ -97,8 +97,8 @@
             "real_estate": 2.4999993750001564e-07
           },
           "actualValues": {
-            "stocks": 1505,
-            "bonds": 5000,
+            "stocks": 0,
+            "bonds": 0,
             "real_estate": 0
           },
           "availableCash": 0,
@@ -133,7 +133,8 @@
           "deployment": {},
           "links": []
         }
-      }
+      },
+      "swift_divergence": "2026-12 bug sweep, A12-5: a holding whose currency has no exchange rate is left out of the values; the old answer counted it 1:1."
     },
     {
       "operationId": "computeCommitmentAwareCash",
@@ -874,8 +875,8 @@
             "crypto": 1
           },
           "actualValues": {
-            "stocks": 1505,
-            "bonds": 5000,
+            "stocks": 0,
+            "bonds": 0,
             "real_estate": 0
           },
           "availableCash": 0,
@@ -910,7 +911,8 @@
           "deployment": {},
           "links": []
         }
-      }
+      },
+      "swift_divergence": "2026-12 bug sweep, A12-5: a holding whose currency has no exchange rate is left out of the values; the old answer counted it 1:1."
     },
     {
       "operationId": "computeRebalance",
@@ -948,8 +950,8 @@
             "bonds": 0.4
           },
           "actualValues": {
-            "stocks": 1505,
-            "bonds": 5000,
+            "stocks": 0,
+            "bonds": 0,
             "real_estate": 0
           },
           "availableCash": 0,
@@ -984,7 +986,8 @@
           "deployment": {},
           "links": []
         }
-      }
+      },
+      "swift_divergence": "2026-12 bug sweep, A12-5: a holding whose currency has no exchange rate is left out of the values; the old answer counted it 1:1."
     },
     {
       "operationId": "computeRebalance",
@@ -1157,8 +1160,8 @@
             "stocks": 1
           },
           "actualValues": {
-            "stocks": 1505,
-            "bonds": 5000,
+            "stocks": 0,
+            "bonds": 0,
             "real_estate": 0
           },
           "availableCash": 0,
@@ -1193,7 +1196,8 @@
           "deployment": {},
           "links": []
         }
-      }
+      },
+      "swift_divergence": "2026-12 bug sweep, A12-5: a holding whose currency has no exchange rate is left out of the values; the old answer counted it 1:1."
     },
     {
       "operationId": "computeCommitmentAwareCash",
@@ -1555,8 +1559,8 @@
             "crypto": 2.4999993750001564e-07
           },
           "actualValues": {
-            "stocks": 1505,
-            "bonds": 5000,
+            "stocks": 0,
+            "bonds": 0,
             "real_estate": 0
           },
           "availableCash": 0,
@@ -1591,7 +1595,8 @@
           "deployment": {},
           "links": []
         }
-      }
+      },
+      "swift_divergence": "2026-12 bug sweep, A12-5: a holding whose currency has no exchange rate is left out of the values; the old answer counted it 1:1."
     },
     {
       "operationId": "computeCommitmentAwareCash",
@@ -1978,8 +1983,8 @@
             "real_estate": 1
           },
           "actualValues": {
-            "stocks": 1505,
-            "bonds": 5000,
+            "stocks": 0,
+            "bonds": 0,
             "real_estate": 0
           },
           "availableCash": 0,
@@ -2014,7 +2019,8 @@
           "deployment": {},
           "links": []
         }
-      }
+      },
+      "swift_divergence": "2026-12 bug sweep, A12-5: a holding whose currency has no exchange rate is left out of the values; the old answer counted it 1:1."
     },
     {
       "operationId": "computeRebalance",
@@ -2091,8 +2097,8 @@
             "savings": 0.2
           },
           "actualValues": {
-            "stocks": 1505,
-            "bonds": 5000,
+            "stocks": 0,
+            "bonds": 0,
             "real_estate": 0
           },
           "availableCash": 0,
@@ -2127,7 +2133,8 @@
           "deployment": {},
           "links": []
         }
-      }
+      },
+      "swift_divergence": "2026-12 bug sweep, A12-5: a holding whose currency has no exchange rate is left out of the values; the old answer counted it 1:1."
     },
     {
       "operationId": "computeRebalance",
@@ -2150,8 +2157,8 @@
             "savings": 0.2
           },
           "actualValues": {
-            "stocks": 1505,
-            "bonds": 5000,
+            "stocks": 0,
+            "bonds": 0,
             "real_estate": 0
           },
           "availableCash": 0,
@@ -2186,7 +2193,8 @@
           "deployment": {},
           "links": []
         }
-      }
+      },
+      "swift_divergence": "2026-12 bug sweep, A12-5: a holding whose currency has no exchange rate is left out of the values; the old answer counted it 1:1."
     },
     {
       "operationId": "computeCommitmentAwareCash",

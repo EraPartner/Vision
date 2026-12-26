@@ -6,6 +6,7 @@ import Observation
     public private(set) var isFetching = false
     public private(set) var isRefreshing = false
     public private(set) var isStorageLoaded = false
+    /// Dismissed within the last hour, as of the last `load()`.
     public private(set) var dismissed = false
     /// Failed passive reads are silent, as in useFxStatus; a cached warning remains visible.
     public private(set) var readError: String?
@@ -37,6 +38,7 @@ import Observation
     @ObservationIgnored private var storageTask: Task<Void, Never>?
     @ObservationIgnored private var writeTask: Task<Void, Never>?
     @ObservationIgnored private var pendingRefresh = false
+    @ObservationIgnored private var dismissedAt: Double?
     @ObservationIgnored private var notices = NoticeCounter()
 
     public init(
@@ -58,6 +60,11 @@ import Observation
         async let stored: Void = restoreDismissal()
         async let rates: Void = loadRates(force: force)
         _ = await (stored, rates)
+        if active, let dismissedAt { dismissed = isRecent(dismissedAt) }
+    }
+
+    private func isRecent(_ milliseconds: Double) -> Bool {
+        milliseconds.isFinite && now().timeIntervalSince1970 * 1000 - milliseconds < 3_600_000
     }
     public func refreshIfStale() async { await load() }
     public func invalidate() {
@@ -86,7 +93,8 @@ import Observation
             }
             guard active, token == revision, !Task.isCancelled else { return }
             if edits == storageRevision, let raw, !raw.isEmpty, let milliseconds = Self.dismissalMilliseconds(raw) {
-                dismissed = milliseconds.isFinite && now().timeIntervalSince1970 * 1000 - milliseconds < 3_600_000
+                dismissedAt = milliseconds
+                dismissed = isRecent(milliseconds)
             }
             isStorageLoaded = true
         }
@@ -162,9 +170,11 @@ import Observation
 
     public func dismiss() {
         guard active else { return }
+        let milliseconds = (now().timeIntervalSince1970 * 1000).rounded(.down)
         dismissed = true
+        dismissedAt = milliseconds
         storageRevision += 1
-        let timestamp = String(Int64((now().timeIntervalSince1970 * 1000).rounded(.down)))
+        let timestamp = String(Int64(milliseconds))
         let previous = writeTask
         let storage = storage
         writeTask = Task {
@@ -187,6 +197,9 @@ import Observation
         do {
             try await service.notificationRefreshExchangeRates()
             invalidate()
+            // Rates that are still old after a refresh deserve the warning again.
+            dismissed = false
+            dismissedAt = nil
             await didRefreshRates?()
             // The mutation itself survives route changes; a retired shell starts no new read.
             if active { await loadRates(force: true) }

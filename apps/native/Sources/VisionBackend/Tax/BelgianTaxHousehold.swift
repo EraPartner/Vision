@@ -76,6 +76,10 @@ struct PartnerTaxResult: Equatable, Sendable {
     var savingsInterestTax: Double
     var marginalRate: Double
 
+    /// The self-employed contributions the partner's activities deducted: money paid, as the
+    /// employee's contributions are.
+    var socialContributionsPaid: Double { TaxMath.sum(activities, \.socialContributionsPaid) }
+
     var jsonValue: WireValue {
         let number = TaxJSON.number
         return TaxJSON.object([
@@ -643,7 +647,9 @@ enum HouseholdTax {
         totals.totalPIT = totals.federalPITAfterReductions + totals.communalSurcharge
         totals.specialSocialSecurityContribution = csss.total
         totals.propertyTaxEstimate = propertyTax
-        totals.totalTaxBurden = totals.totalPIT + totals.employeeSocialSecurity + csss.total + propertyTax
+        totals.totalTaxBurden =
+            totals.totalPIT + totals.employeeSocialSecurity + TaxMath.sum(results, \.socialContributionsPaid)
+            + csss.total + propertyTax
         totals.netTakeHome = totals.grossIncome - totals.totalTaxBurden
         return HouseholdTaxResult(
             incomeYear: incomeYear, assessment: decision, partners: results, quotient: quotient, csss: csss,

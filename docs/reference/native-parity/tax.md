@@ -2,8 +2,8 @@
 title: "Native parity inventory: Belgian tax"
 type: reference
 status: active
-date: 2026-12-21
-updated: 2026-12-19
+date: 2026-12-24
+updated: 2026-12-24
 tags: [reference, swift-rewrite, native-parity, tax, belgian-tax, household]
 description: "Code-derived inventory of the /tax route (TaxOverviewPage): year switcher, year actions, as-filed snapshots, exports, widget customisation, the six-step tax profile sheet with every household, income, home, deduction and region input, and the deduction review cards."
 aliases: [native parity tax]
@@ -51,7 +51,7 @@ Page title `tax.page.title` "Taxes"; subtitle `tax.page.subtitle` "Estimated Bel
 - Possible deductions (always shown): card `tax.suggestions.title`; list of rule-based suggestions (pension, life insurance, group insurance, donations, childcare, domestic help, alimony) each with title, description, optional note, estimate (gain colour) or `tax.suggestions.estimateNote`; footer `tax.suggestions.regionalTitle`, `tax.suggestions.regionalDesc`, `tax.suggestions.multipleResidencesNote`; or the empty text `tax.suggestions.none` + `tax.suggestions.regionalNote` (`apps/frontend/src/features/tax/SuggestedDeductionsCard.tsx:44-359`).
 - Suggested deductions from your transactions (shown only when the request fails or applicable groups remain): card `tax.deductionCandidates.title`, description, disclaimer; per deduction type a section with `tax.deductionCandidates.type.{type}`, `tax.deductionCandidates.fromCategories`, per-category totals, either per-partner shares `tax.deductionCandidates.partnerShare` "{partner}: {value} (now {current})" or `tax.deductionCandidates.currentValue`, the group total, and actions or an `tax.deductionCandidates.applied` badge (`apps/frontend/src/features/tax/DeductionCandidatesCard.tsx:184-363`). Data: `GET /api/info/deduction-candidates?year=` (`apps/frontend/src/lib/api/info.ts:242`).
 - Year comparison (`yearComparison`, hidden with fewer than two years): card `tax.comparison.title` "{year} vs another year", table Metric / viewed year / compare year (with status icon) / Delta pill for gross income, total income tax, effective rate, net take-home; delta colour inverted where higher is worse (`apps/frontend/src/features/tax/YearComparisonCard.tsx:184-322`).
-- Yearly overview (`yearlyOverview`): card `tax.yearly.title`, bar chart per year (series `tax.chart.netAfterTax`, `tax.chart.pit`), footnote `tax.yearly.approximatedNote` when any year is approximated; loader / income-sources empty state / no-data states (`apps/frontend/src/features/tax/YearlyTaxChartCard.tsx:144-200`).
+- Yearly overview (`yearlyOverview`): card `tax.yearly.title`, bar chart per year (series `tax.chart.netAfterTax`, `tax.chart.pit`), footnote `tax.yearly.approximatedNote` per year without its own tax table, naming the table used (the same note stands above the cards when it is the viewed year); loader / income-sources empty state / no-data states (`apps/frontend/src/features/tax/YearlyTaxChartCard.tsx:144-200`).
 - Automation explainer (always shown): `tax.automation.title` with three labelled paragraphs (`apps/frontend/src/features/tax/TaxAutomationCard.tsx:206-244`).
 
 **URL state:** `?year=YYYY` via `useTaxYearParam` (`apps/frontend/src/pages/TaxOverviewPage.tsx:91`; `apps/frontend/src/hooks/useTaxYearParam.ts:36-101`). Read once after the profile loads; adopted when it has a snapshot or lies in [live year − 30, live year + 1]; otherwise ignored. The viewed year is then mirrored back to `?year=` with history replace on every change.

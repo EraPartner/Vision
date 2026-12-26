@@ -221,10 +221,9 @@ struct NativeSettingsAppearanceTimeField: View {
     @FocusState private var focused: Bool
     @Environment(\.visionTheme) private var theme
 
-    /// The `HH:mm` form of a typed time, `""` for an empty field, or nil when it is no time.
+    /// The `HH:mm` form of a typed time, or nil when it is no time (yet); an emptied field is none.
     nonisolated static func normalized(_ typed: String) -> String? {
         let trimmed = typed.trimmingCharacters(in: .whitespaces)
-        if trimmed.isEmpty { return "" }
         let parts = trimmed.split(separator: trimmed.contains(":") ? ":" : ".", omittingEmptySubsequences: false)
         guard parts.count == 2, (1...2).contains(parts[0].count), parts[1].count == 2,
             parts.allSatisfy({ $0.allSatisfy(\.isASCII) && $0.allSatisfy(\.isNumber) }),
@@ -249,7 +248,7 @@ struct NativeSettingsAppearanceTimeField: View {
                 .onChange(of: value) { _, next in if !focused { text = next } }
                 .onChange(of: text) { _, next in
                     if invalid { invalid = false }
-                    if let time = Self.normalized(next), time.count == next.count || time.isEmpty, time != value {
+                    if let time = Self.normalized(next), time.count == next.count, time != value {
                         change(time)
                     }
                 }

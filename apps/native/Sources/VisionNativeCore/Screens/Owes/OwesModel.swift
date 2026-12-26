@@ -654,7 +654,7 @@ public final class OwesModel {
     /// The rows after the search, column filters and sort.
     public var recentRows: [OwesRecentRow] {
         let all = recentAllRows
-        let query = recentQuery
+        let query = recentQuery.displayed(TableValueDisplay(settings))
         return recentRowsMemo.rows(source: all, context: 0, query: query) {
             query.apply(all, keys: OwesRecentRow.keys) { row, key in row.rawValue(key) }
         }
@@ -662,7 +662,7 @@ public final class OwesModel {
     @ObservationIgnored private let recentRowsMemo = LocalTableMemo<[OwesRecentRow], Int, OwesRecentRow>()
 
     public func recentFilterValues(_ key: String) -> [String] {
-        LocalTableQuery.uniqueValues(recentAllRows, key: key) { row, key in row.rawValue(key) }
+        LocalTableQuery.uniqueValues(recentAllRows, key: key, display: TableValueDisplay(settings)) { row, key in row.rawValue(key) }
     }
 
     // MARK: Notices

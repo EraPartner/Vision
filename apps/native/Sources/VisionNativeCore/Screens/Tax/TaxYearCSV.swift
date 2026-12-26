@@ -37,7 +37,10 @@ public enum TaxYearCSV {
         // A year frozen before its household result was stored has none to read the assessment from.
         let assessed = frozen && householdResultSource != .frozen ? nil : householdResult
         for (label, key) in profileRows {
-            if key == "filingStatus" {
+            if key == "serviceVoucherCount", let spent = coalesce(profile["serviceVoucherSpend"], nil) {
+                // The profile asks for the amount spent; the credit then ignores the older count.
+                lines.append(row([.string(serviceVoucherSpendLabel), spent]))
+            } else if key == "filingStatus" {
                 lines.append(row([.string(label), filingStatus(profile, assessed)]))
             } else {
                 lines.append(row([.string(label), coalesce(profile[key], profileDefaults[key])]))
@@ -45,6 +48,8 @@ public enum TaxYearCSV {
         }
         lines += ["", row([.string("# Calculation")]), row([.string("Component"), .string("Amount (\(currency))")])]
         for (label, key) in calculationRows {
+            // Only a self-employed person who entered contributions has this figure.
+            if key == ownContributionsKey, coalesce(calculation[key], nil) == nil { continue }
             // Missing legacy figures are unavailable. Never replace them with current-engine
             // calculations or an invented zero in an as-filed export.
             let value = coalesce(calculation[key], !frozen && key == "pensionReduction" ? .number(0) : nil)
@@ -104,8 +109,11 @@ public enum TaxYearCSV {
         if let status = profile["filingStatus"]?.stringValue { return .string(status) }
         return .string("")
     }
+    private static let serviceVoucherSpendLabel = "Service vouchers bought"
+    private static let ownContributionsKey = "selfEmployedContributions"
     private static let calculationRows: [(String, String)] = [
         ("Gross income", "grossIncome"), ("Employee social security", "employeeSocialSecurity"),
+        ("Self-employed social contributions", ownContributionsKey),
         ("Special social security contribution", "specialSocialSecurityContribution"),
         ("Professional expenses", "professionalExpenses"),
         ("Other deductions total", "otherDeductionsTotal"), ("Taxable income", "taxableIncome"),
@@ -151,6 +159,16 @@ public enum TaxYearCSV {
         for index in inputs[0].indices {
             let values = inputs.map { $0[index].1 }
             lines.append(row([.string(inputs[0][index].0)] + values.map(rounded) + [rounded(total(values))]))
+        }
+        let vouchers = ids.map { id in
+            coalesce(
+                (household["partners"]?.arrayValue ?? []).first { $0["id"]?.stringValue == id }?["reductions"]?[
+                    "serviceVoucherSpend"], nil)
+        }
+        if vouchers.contains(where: { $0 != nil }) {
+            let values = vouchers.map { coalesce($0, .number(0)) }
+            lines.append(
+                row([.string(serviceVoucherSpendLabel)] + values.map(rounded) + [rounded(total(values))]))
         }
         lines += [
             "", row([.string("# Per-partner calculation")]),

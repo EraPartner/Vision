@@ -10,10 +10,11 @@ public protocol TransactionsService: Sendable {
     func uncategorisedCount(recipientId: RecipientID?) async throws -> Int
     /// `updateTransaction(id, data)` with explicit nulls.
     func updateTransaction(id: TransactionID, patch: TransactionPatch) async throws -> OpenAPI.Transaction
-    /// `createTransaction(data)`: Duplicate and the delete Undo.
+    /// `createTransaction(data)`: Add and Duplicate.
     func createTransaction(_ body: OpenAPI.TransactionCreate) async throws -> OpenAPI.Transaction
-    /// `deleteTransaction(id)`.
-    func deleteTransaction(id: TransactionID) async throws
+    /// `deleteTransaction(id)`: answers what its Undo runs.
+    @discardableResult
+    func deleteTransaction(id: TransactionID) async throws -> TransactionRestore
     /// `bulkUpdateTransactions({ filter: { recipient_id, uncategorised, active }, expected_count,
     /// fields: { category_id } })`: the inspector's Use for all.
     func categorizeUncategorised(recipientId: RecipientID, categoryId: CategoryID, expectedCount: Int) async throws
@@ -31,6 +32,10 @@ public protocol TransactionsService: Sendable {
     /// `saveSetting(key, value)` against the baseline of the last read.
     func saveSetting(key: SettingKey, value: JSONValue, expected: JSONValue) async throws -> OpenAPI.Setting
 }
+
+/// Puts a deleted transaction back as it was, under its own id: its bank balance, its import and
+/// its exclusion too. Attachments, splits and links to planned payments went with the delete.
+public typealias TransactionRestore = @Sendable () async throws -> Void
 
 /// The Attachments panel's calls (apps/frontend/src/lib/api/attachments.ts).
 public protocol TransactionAttachmentsService: Sendable {
@@ -78,8 +83,9 @@ extension APIClient: TransactionsService {
         try await send(OpenAPIOperations.CreateTransaction(body: body))
     }
 
-    public func deleteTransaction(id: TransactionID) async throws {
+    public func deleteTransaction(id: TransactionID) async throws -> TransactionRestore {
         _ = try await send(OpenAPIOperations.DeleteTransaction(id: id))
+        return { throw APIError.backendUnavailable }
     }
 
     public func categorizeUncategorised(recipientId: RecipientID, categoryId: CategoryID, expectedCount: Int) async throws

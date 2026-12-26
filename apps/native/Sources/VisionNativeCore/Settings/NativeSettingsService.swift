@@ -117,7 +117,7 @@ public actor NativeSettingsPersistence {
         guard !suspended, !retired else { throw CancellationError() }
         let previous = tails[key.rawValue]
         let task = Task {
-            _ = try await previous?.value
+            try await SettingsWriteError.follow(previous)
             return try await self.write(key, value: value)
         }
         tails[key.rawValue] = task

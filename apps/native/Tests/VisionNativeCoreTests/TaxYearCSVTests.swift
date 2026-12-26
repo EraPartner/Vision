@@ -16,6 +16,24 @@ struct TaxYearCSVTests {
         #expect(file.data.last != 10)
     }
 
+    /// A21-9: the export holds what the profile asks for, the amount spent on service vouchers.
+    @Test func serviceVoucherSpendReplacesTheOldCount() throws {
+        var profile = try value(profileFixture)
+        profile["serviceVoucherSpend"] = .number(900)
+        var household = try value(partnerHousehold)
+        var partners = household["partners"]?.arrayValue ?? []
+        partners[0]["reductions"]?["serviceVoucherSpend"] = .number(900)
+        household["partners"] = .array(partners)
+        let file = TaxYearCSV.build(
+            year: 2025, profile: profile, calculation: try value(calculationFixture),
+            currency: "EUR", isFiled: false, calculationSource: .computed, householdResultSource: .computed,
+            generatedAt: "stamp", household: household, householdResult: try value(partnerResult))
+        let csv = String(decoding: file.data, as: UTF8.self)
+        #expect(csv.contains("\nService vouchers bought,900\n"))
+        #expect(!csv.contains("\nService vouchers,"))
+        #expect(csv.contains("\nService vouchers bought,900,0,900\n") || csv.contains("\nService vouchers bought,0,900,900\n"))
+    }
+
     @Test func sparseFrozenFilingRetainsItsFiguresAndOmitsRecomputedHouseholdDetails() throws {
         let file = TaxYearCSV.build(
             year: 2024, profile: try value(profileFixture),
