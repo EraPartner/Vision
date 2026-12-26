@@ -58,15 +58,28 @@ import VisionNativeCore
         let id = "endless-query-1"
         let body = try AstraReport3BackendTests.json(
             #"{"mode":"sql","sql":"\#(Self.endless[1])","datasetIds":["transactions"],"requestId":"\#(id)"}"#)
+        let ended = Mutex(false)
+        let cancelled = Mutex(false)
         let running = Task {
+            defer { ended.withLock { $0 = true } }
             try await database.run { session in _ = try AnalysisExecutionArea.execute(session, body) }
         }
-        while AnalysisExecutionArea.cancel(id)["cancelled"] != .bool(true) { try await Task.sleep(for: .milliseconds(5)) }
+        // Its own thread: in a busy test process a task can wait longer than the query's time limit.
+        Thread.detachNewThread {
+            while !ended.withLock({ $0 }) {
+                if AnalysisExecutionArea.cancel(id)["cancelled"] == .bool(true) {
+                    cancelled.withLock { $0 = true }
+                    return
+                }
+                Thread.sleep(forTimeInterval: 0.005)
+            }
+        }
         await #expect {
             try await running.value
         } throws: { error in
             (error as? BackendHTTPError)?.code == "ANALYSIS_CANCELLED_OR_TIMED_OUT"
         }
+        #expect(cancelled.withLock { $0 })
         let accounts = try await database.run { session in try session.rows("SELECT id FROM accounts").count }
         #expect(accounts == 0)
     }
