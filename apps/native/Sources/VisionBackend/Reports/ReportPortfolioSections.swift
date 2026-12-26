@@ -68,7 +68,7 @@ enum ReportPortfolioSections {
                 : "Current valuation; dividends for the selected period",
             content: """
 
-      \(first)
+      \(M.unvaluedNote(data["breakdown"].items))\(first)
       \(second)
       \(table)
 """)
@@ -77,7 +77,7 @@ enum ReportPortfolioSections {
     /// `renderPortfolioAllocation(data, { currency })`.
     static func allocation(_ data: WireValue?, _ context: ReportContext) -> String {
         let currency = context.currency
-        let latest = data["snapshots"].items.last
+        let latest = data["totalsFromHoldings"].isTruthy ? nil : data["snapshots"].items.last
         let breakdown = data["breakdown"].items
         if !latest.isTruthy && breakdown.isEmpty {
             return M.emptySection(
@@ -94,7 +94,7 @@ enum ReportPortfolioSections {
       <td>\(escape(c.label))</td>
       <td class="num">\(F.currency(c.value, currency))</td>
       <td class="num">\(F.currency(c.invested, currency))</td>
-      <td class="num">\(F.percent(total > 0 ? c.value / total : 0))</td>
+      <td class="num">\(F.rate(total > 0 ? c.value / total : 0))</td>
       <td class="num \(gain >= 0 ? "pos" : "neg")">\(F.currency(gain, currency))</td>
     </tr>
 """
@@ -103,7 +103,7 @@ enum ReportPortfolioSections {
             title: "Asset Allocation", subtitle: "Distribution of portfolio value across asset classes",
             content: """
 
-      <div class="chart-wrap">\(M.horizontalBars(bars, maxItems: 8))</div>
+      \(M.unvaluedNote(breakdown))<div class="chart-wrap">\(M.horizontalBars(bars, maxItems: 8))</div>
       <table class="data-table">
         <thead><tr>
           <th>Asset Class</th>
@@ -132,12 +132,28 @@ enum ReportPortfolioSections {
             let value = row["currentValue"].n
             let gain = row["gainLoss"].n
             let share = totalValue > 0 ? value / totalValue * 100 : 0
-            return """
+            let identity = """
 <tr>
       <td style="color:hsl(var(--muted));font-size:10px;">\(index + 1)</td>
       <td>\(escape(row["name"].s))</td>
       <td>\(escape(symbol(row)))</td>
       <td><span class="badge badge-neutral">\(escape(F.assetClassLabel(row["assetClass"].s)))</span></td>
+"""
+            if row["valuationUnavailable"].isTruthy {
+                // Without a quote the money put in is still known; without a rate it is not.
+                let invested = row["totalInvested"].n
+                return identity + """
+
+      <td class="num">\(invested > 0 ? F.currency(invested, currency) : "Unavailable")</td>
+      <td class="num">Unavailable</td>
+      <td class="num">—</td>
+      <td class="num">—</td>
+      <td class="num">—</td>
+    </tr>
+"""
+            }
+            return identity + """
+
       <td class="num">\(F.currency(row["totalInvested"].n, currency))</td>
       <td class="num">\(F.currency(value, currency))</td>
       <td class="num \(F.sign(gain))">\(F.currency(gain, currency))</td>
@@ -150,7 +166,7 @@ enum ReportPortfolioSections {
             title: "Top Holdings", subtitle: "Largest positions by current value (top \(sorted.count) of \(breakdown.count))",
             content: """
 
-      <table class="data-table">
+      \(M.unvaluedNote(breakdown))<table class="data-table">
         <thead><tr>
           <th>#</th>
           <th>Investment</th>
@@ -173,9 +189,13 @@ enum ReportPortfolioSections {
         let trend = data["performanceTrend"]
         let points = trend["points"].items
         if !trend.isTruthy || points.isEmpty {
+            let kept = data["historyCurrencies"].items.map(\.s).joined(separator: " and ")
             return M.emptySection(
                 title: "Performance Trend", subtitle: "Portfolio value vs. invested capital over time",
-                message: "Performance snapshots are generated nightly. Check back tomorrow.", heading: "No snapshot data")
+                message: kept.isEmpty
+                    ? "Performance snapshots are generated nightly. Check back tomorrow."
+                    : "The portfolio history is kept in \(kept). Make the report in \(kept.contains(" ") ? "one of these currencies" : "this currency") to see this section.",
+                heading: "No snapshot data")
         }
         let chart = M.lineChart(
             [
@@ -223,7 +243,7 @@ enum ReportPortfolioSections {
     /// `renderAssetClassDetail(data, { currency })`.
     static func assetClassDetail(_ data: WireValue?, _ context: ReportContext) -> String {
         let currency = context.currency
-        let latest = data["snapshots"].items.last
+        let latest = data["totalsFromHoldings"].isTruthy ? nil : data["snapshots"].items.last
         let breakdown = data["breakdown"].items
         if !latest.isTruthy && breakdown.isEmpty {
             return M.emptySection(
@@ -256,7 +276,7 @@ enum ReportPortfolioSections {
             title: "Asset Class Detail", subtitle: "Invested capital vs. current value per asset class",
             content: """
 
-      <div class="chart-wrap">\(chart)</div>
+      \(M.unvaluedNote(breakdown))<div class="chart-wrap">\(chart)</div>
       <table class="data-table">
         <thead><tr>
           <th>Asset Class</th>

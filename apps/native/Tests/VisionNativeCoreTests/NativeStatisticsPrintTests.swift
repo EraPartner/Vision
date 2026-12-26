@@ -260,6 +260,11 @@ private actor StatisticsPrintFixtureService: StatisticsService, StatisticsDigest
         readCount += 1
         return []
     }
+    func customCategoryPivot(currency: CurrencyCode, draft: CustomChartDraft) async throws -> StatisticsCategoryPivot {
+        try await statisticsCategories(
+            StatisticsQuery(
+                currency: currency, window: .all, exclusions: InsightExclusions(), today: Date(), calendar: .current))
+    }
     func customRecipientPivot(currency: CurrencyCode, draft: CustomChartDraft) async throws -> CustomRecipientPivot {
         throw APIError.backendUnavailable
     }

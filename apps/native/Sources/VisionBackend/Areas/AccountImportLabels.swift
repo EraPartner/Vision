@@ -59,4 +59,17 @@ enum AccountImportLabels {
             [.integer(Int64(account.rawValue))]
         ).map { try $0.text("label") }
     }
+
+    /// The broker identities of the other accounts a portfolio import can go to. A trade that was
+    /// moved to `account` after its import still has one of these in its fingerprint.
+    static func otherImportIdentities(_ session: BackendSession, than account: AccountID) throws -> [String] {
+        let types = PortfolioImportCommitArea.portfolioAccountTypes.sorted()
+        return try session.rows(
+            """
+            SELECT import_identity FROM accounts
+             WHERE id <> ? AND type IN (\(types.map { _ in "?" }.joined(separator: ", "))) ORDER BY id
+            """,
+            [.integer(Int64(account.rawValue))] + types.map { .text($0) }
+        ).map { try $0.text("import_identity") }
+    }
 }

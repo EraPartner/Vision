@@ -1,4 +1,5 @@
 import Foundation
+import Synchronization
 import Testing
 
 @testable import VisionNativeCore
@@ -22,6 +23,50 @@ struct TaxScreensTests {
         #expect(screens.dashboard.data?.year == 2024)
         #expect(await screens.profile.close())
         #expect(await transport.writes.isEmpty)
+    }
+
+    /// A21-5: the live year also moves when the new year starts while Vision is open.
+    @Test func theLiveYearMovesWhenTheYearChangesInTheSameRun() async throws {
+        let transport = try TaxScreenTransport()
+        let clock = TaxScreenClock(year: 2025, month: 12, day: 31)
+        let screens = TaxScreens(client: screenClient(transport), now: { clock.now })
+        await screens.advanceLiveYearIfNeeded()
+        #expect(await transport.writes.isEmpty)
+        clock.set(year: 2026, month: 1, day: 1)
+        await screens.advanceLiveYearIfNeeded()
+        await screens.advanceLiveYearIfNeeded()
+        #expect(await transport.writes.count == 1)
+        #expect(await transport.settings[TaxYearMutation.householdKey]?["taxYear"] == .number(2026))
+        #expect(await transport.settings[TaxYearMutation.snapshotsKey]?["2025"]?["taxYear"] == .number(2025))
+        #expect(screens.liveYearError == nil)
+    }
+    @Test func aFailedMoveOfTheLiveYearIsReported() async throws {
+        let transport = try TaxScreenTransport()
+        await transport.loseNextWriteAcknowledgement()
+        let clock = TaxScreenClock(year: 2026, month: 6, day: 1)
+        let screens = TaxScreens(client: screenClient(transport), now: { clock.now })
+        await screens.advanceLiveYearIfNeeded()
+        #expect(screens.liveYearError != nil)
+    }
+    /// The Mac's own calendar (Buddhist, Japanese) never decides the income year.
+    @Test func reportsAndTaxCountInGregorianYears() {
+        var buddhist = Calendar(identifier: .buddhist)
+        buddhist.timeZone = .gmt
+        let date = Date(timeIntervalSince1970: 1_767_225_600)
+        #expect(NativeReportForm.day(date, calendar: buddhist) == "2026-01-01")
+        #expect(NativeReportForm.gregorian(buddhist).component(.year, from: date) == 2026)
+    }
+    /// A21-6: the limits beside the bracket amounts are those of the calculation's own year.
+    @Test func bracketLimitsComeFromTheCalculation() throws {
+        let calculation = try JSONDecoder().decode(
+            OpenAPI.BelgianTaxHistoricalCalculation.self,
+            from: Data(
+                #"{"totalPIT":1,"breakdown":[{"label":"Bracket 2 (40%)","amount":-5116,"rate":40,"bracket":"€16720 – €29510","bracketNumber":2},{"label":"Bracket 4 (50%)","amount":-10,"rate":50,"bracket":"€51070+","bracketNumber":4}]}"#
+                    .utf8))
+        let locale = Locale(identifier: "en_US")
+        #expect(calculation.bracketRange(2, locale: locale) == "EUR 16,720 - EUR 29,510")
+        #expect(calculation.bracketRange(4, locale: locale) == "> EUR 51,070")
+        #expect(calculation.bracketRange(3, locale: locale) == nil)
     }
 
     @Test func unfilingTheEditorYearCannotUnfileTheDifferentOverviewYear() async throws {
@@ -158,6 +203,16 @@ struct TaxScreensTests {
     }
 }
 
+private final class TaxScreenClock: Sendable {
+    private let date: Mutex<Date>
+    init(year: Int, month: Int, day: Int) { date = Mutex(Self.noon(year, month, day)) }
+    var now: Date { date.withLock { $0 } }
+    func set(year: Int, month: Int, day: Int) { date.withLock { $0 = Self.noon(year, month, day) } }
+    private static func noon(_ year: Int, _ month: Int, _ day: Int) -> Date {
+        Calendar(identifier: .gregorian).date(from: DateComponents(year: year, month: month, day: day, hour: 12))
+            ?? .distantPast
+    }
+}
 private func screenClient(_ transport: TaxScreenTransport) -> APIClient {
     APIClient(baseURL: { URL(string: "http://127.0.0.1:3100") }, transport: transport)
 }

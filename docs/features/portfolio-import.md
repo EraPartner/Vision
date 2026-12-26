@@ -2,9 +2,9 @@
 title: Feature - Portfolio Import
 type: feature
 status: active
-date: 2026-12-23
-updated: 2026-12-23
-last_modified: 2026-12-23
+date: 2026-12-24
+updated: 2026-12-24
+last_modified: 2026-12-24
 tags:
   [
     feature,
@@ -700,6 +700,11 @@ Converts raw CSV type strings → canonical `portfolio_txn_type` values:
 
 3. If the type string is non-empty but unknown after both steps → **row error** (not a silent default). The error detail names the unrecognized value.
 4. If no `type_column` is mapped at all → `default_type` from the config is used (default `buy`).
+5. If a `type_column` is mapped and the cell is empty → **row error** `missing transaction type` (Swift app).
+
+In the Swift app an own column mapping must fit the file. Spaces around a column name do not matter.
+A mapped column that the file does not have, or has more than once, stops the import with the name of
+that column, because an absent type or currency would read as a purchase in euros.
 
 > [!warning] Unknown type = row error
 > A row with a present but unrecognized type string is rejected, not silently cast to the default. This prevents misclassified trades from polluting the portfolio.
@@ -721,7 +726,10 @@ separate while allowing the same export to move between parser paths. Repeated i
 receive different fingerprints, while a full re-import reproduces the same fingerprint set. After an
 account merge the Swift app also checks the identities of the merged accounts, so a row the ledger
 already holds under one of them is a duplicate
-([[docs/adr/288-merged-and-closed-accounts-keep-their-past|ADR-288]]).
+([[docs/adr/288-merged-and-closed-accounts-keep-their-past|ADR-288]]). The same holds for a trade that
+was imported without a broker, or for another account, and moved to this account afterwards. When the
+review books a batch on another account than it was staged for, its open rows get that account's
+identity.
 
 Commit first checks the exact fingerprint. Historical rows without migration 0103 metadata use the
 previous occurrence-count field match. The canonical partial unique fingerprint index is the race
@@ -740,7 +748,9 @@ reverses duplicate repairs applied before ADR-236 from their journal snapshots. 
 otherwise rollback returns a conflict. It also validates the projected remaining history, so a
 later transfer or sale cannot be orphaned. Restore receipts append to the journal; original IDs and
 notes survive. Receipt- and custody-ledger foreign keys retain their referenced batch/staging
-provenance instead of allowing the ordinary terminal-batch sweep to remove it. See the guarded
+provenance instead of allowing the ordinary terminal-batch sweep to remove it. The Swift app also
+keeps every broker import that is not undone and has rows in the ledger: broker cash fees, yield
+corrections and the pairing with a later export read them. See the guarded
 migration rollback plans in [[docs/adr/177-reviewed-history-reconciliation-and-custody-ledger]].
 The session's collapsed import history exposes whole-statement rollback for completed batches,
 including adoption-only batches. Its confirmation distinguishes restoring adopted records from

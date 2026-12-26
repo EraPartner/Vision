@@ -2,7 +2,7 @@
 title: Troubleshooting & FAQ
 type: reference
 status: active
-date: 2026-11-04
+date: 2026-12-24
 tags:
   [
     troubleshooting,
@@ -27,8 +27,8 @@ aliases: [troubleshooting, FAQ, common issues, errors, debugging, problems]
 Vision has no database server. The backend opens `<userData>/database/vision.sqlite3` itself
 ([[docs/adr/263-sqlite-replaces-postgresql|ADR-263]]).
 
-1. Open logs from the recovery screen and inspect `backend.log`
-   (`native/<runtime id>/logs/backend.log`).
+1. Open logs from the recovery screen and inspect `main.log` (`<userData>/logs/main.log`). The
+   deprecated Electron app writes `native/<runtime id>/logs/backend.log` instead.
 2. If the log says the SQLite library is too old, the Mac needs macOS 13 or later (SQLite 3.39.0
    or later).
 3. If payload verification fails, reinstall the same Vision release. Runtime data and attachments

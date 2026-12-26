@@ -10,6 +10,7 @@ struct AiInvestigationService {
     let database: BackendDatabase
     let stack: AiChatStack
     let research: ResearchStack?
+    var market: MarketLookupService? = nil
 
     /// One of the plain `Error`s the service throws, which the error handler forwards as a
     /// masked 500 (or, for the two resume guards, as the reason-phrase 400/409 the corpus
@@ -283,7 +284,9 @@ struct AiInvestigationService {
 
     /// `generateLocal`: every investigation model pass runs on the configured Ollama
     /// endpoint, the context window the tuner picks, and the residency the chat model keeps.
-    func generate(_ request: Request, _ messages: [WireValue]) async throws -> (text: String, provider: String) {
+    func generate(
+        _ request: Request, _ messages: [WireValue], format: WireValue? = nil
+    ) async throws -> (text: String, provider: String) {
         let model = request.model ?? AiSettings.defaultModel
         let choice = await stack.tuner.choose(model, .array(messages), nil)
         let keepAlive = model == AppleFoundationModel.name
@@ -291,7 +294,8 @@ struct AiInvestigationService {
             : (await stack.tuner.residencyFor(model)).active
         let options = WireObject([("num_ctx", .int(choice.numCtx))])
         let response = try await stack.client.chat(
-            model: model, messages: messages, tools: nil, options: options, keepAlive: keepAlive)
+            model: model, messages: messages, tools: nil, options: options, keepAlive: keepAlive,
+            format: format)
         return (TextWhitespace.trim(response.content), "ollama")
     }
 
@@ -315,7 +319,7 @@ struct AiInvestigationService {
         }
         if let analysisId = request.savedAnalysisId {
             step(
-                "saved-analysis", "getSavedAnalysisContext", WireObject([("id", .string(analysisId))]),
+                savedAnalysisStep, "getSavedAnalysisContext", WireObject([("id", .string(analysisId))]),
                 "Preserve the current saved analysis scope and version", parallel: false)
         }
         func includes(_ workspace: String) -> Bool { request.workspaces.contains(workspace) }
@@ -344,7 +348,7 @@ struct AiInvestigationService {
         }
         if includes("research") || includes("cross-workspace") {
             step(
-                "documents", "searchLocalResearchDocuments",
+                documentsStep, "searchLocalResearchDocuments",
                 WireObject([
                     ("query", .string(request.question)),
                     ("mode", .string("hybrid")),
@@ -370,17 +374,20 @@ struct AiInvestigationService {
             }
         }
         if request.researchMode == "public-providers" {  // lint:allow string-literal-compare the TS literals, compared as recorded
-            for rawSymbol in request.publicSymbols {
-                let symbol = rawSymbol.uppercased()
+            var symbols: [(symbol: String, slug: String)] = []
+            for symbol in request.publicSymbols.map({ $0.uppercased() })
+            where !symbols.contains(where: { $0.symbol == symbol }) {
+                let slug = String(symbol.lowercased().map { $0.isLetter || $0.isNumber ? $0 : "-" })
+                // BRK.B and BRK-B read the same here, and each needs its own steps (A13-28).
+                let taken = symbols.contains { $0.slug == slug }
+                symbols.append((symbol, taken ? "\(slug)_\(symbols.count + 1)" : slug))
+            }
+            for (symbol, slug) in symbols {
                 for (suffix, tool, purpose) in [
                     ("quote", "getResearchQuote", "Retrieve a dated public market quote"),
                     ("fundamentals", "getResearchFundamentals", "Retrieve bounded public fundamentals"),
                     ("news", "getResearchNews", "Retrieve bounded public market news"),
                 ] {
-                    let slug = String(
-                        symbol.lowercased().map { character in
-                            character.isLetter || character.isNumber ? character : "-"
-                        })
                     step(
                         "\(suffix)-\(slug)", tool, WireObject([("symbol", .string(symbol))]), purpose, parallel: true)
                 }
@@ -472,6 +479,9 @@ struct AiInvestigationService {
         return .object(object)
     }
 
+    private static let documentsStep = "documents"
+    private static let savedAnalysisStep = "saved-analysis"
+
     /// `LOCALLY_RETRYABLE_TOOLS`.
     static let locallyRetryableTools: Set<String> = [
         "getSavedAnalysisContext", "getBankBalances", "getPortfolioHoldings", "getNetCashflow",
@@ -515,9 +525,7 @@ struct AiInvestigationService {
             else { continue }
             seen.insert(id)
             var retry = original.objectValue ?? WireObject()
-            var retryId = "retry-" + (retry["id"]?.stringValue ?? "")
-            if retryId.count > 64 { retryId = String(retryId.prefix(64)) }
-            retry["id"] = .string(retryId)
+            retry["id"] = .string(retryId(id))
             var purpose = "Retry after inspecting the partial result: \(retry["purpose"]?.stringValue ?? "")"
             if purpose.count > 500 { purpose = String(purpose.prefix(500)) }
             retry["purpose"] = .string(purpose)
@@ -534,6 +542,15 @@ struct AiInvestigationService {
         object["assumptions"] = .array(assumptions)
         object["steps"] = .array(planSteps + retries)
         return .object(object)
+    }
+
+    /// The id of the step that tries `stepId` once more.
+    static func retryId(_ stepId: String) -> String { String("retry-\(stepId)".prefix(64)) }  // lint:allow raw-id the step ids of a stored plan are text
+
+    /// The steps that have no result: a failed step whose retry succeeded is not one (A13-21).
+    static func failures(_ rows: [AiInvestigationRepository.Step]) -> [AiInvestigationRepository.Step] {
+        let completed = Set(rows.filter { $0.state == "completed" }.map(\.stepId))  // lint:allow string-literal-compare the TS literals, compared as recorded
+        return rows.filter { $0.state == "failed" && !completed.contains(retryId($0.stepId)) }  // lint:allow string-literal-compare the TS literals, compared as recorded
     }
 
     /// `selectedStepIds`.
@@ -613,7 +630,8 @@ struct AiInvestigationService {
                         },
                         dateFrom: request.dateFrom,
                         dateTo: request.dateTo,
-                        currency: request.scope.objectValue?["currency"]?.stringValue))
+                        currency: request.scope.objectValue?["currency"]?.stringValue),
+                    market: market)
                 )
             let ok = dispatched.result.objectValue?["ok"] == WireValue.bool(true)
             let error: WireValue? = ok ? nil : dispatched.result.objectValue?["error"]
@@ -640,7 +658,7 @@ struct AiInvestigationService {
             guard step.state == "completed" else { return [] }  // lint:allow string-literal-compare the TS literals, compared as recorded
             let result = step.result
             let data = AiInvestigationRepository.field(result, "data")
-            if step.stepId == "documents", case .array(let citations)? = data {  // lint:allow string-literal-compare the TS literals, compared as recorded
+            if [documentsStep, retryId(documentsStep)].contains(step.stepId), case .array(let citations)? = data {  // lint:allow string-literal-compare the TS literals, compared as recorded
                 return citations.map { passage in
                     let object = passage.objectValue ?? WireObject()
                     var locator: [String] = []
@@ -667,7 +685,7 @@ struct AiInvestigationService {
                             "locator",
                             .string(slice(locator.filter { !$0.isEmpty }.joined(separator: " · "), 1000))
                         ),
-                        ("excerpt", passage["text"] ?? .null),
+                        ("excerpt", .string(slice(MacroCatalog.valueText(object["text"]), 2000))),
                         ("available", .bool(true)),
                     ]))
                 }
@@ -711,7 +729,7 @@ struct AiInvestigationService {
                     ]))
                 ]
             }
-            if step.stepId == "saved-analysis", let data, data != .null {  // lint:allow string-literal-compare the TS literals, compared as recorded
+            if [savedAnalysisStep, retryId(savedAnalysisStep)].contains(step.stepId), let data, data != .null {  // lint:allow string-literal-compare the TS literals, compared as recorded
                 let object = data.objectValue ?? WireObject()
                 return [
                     .object(WireObject([
@@ -754,9 +772,89 @@ struct AiInvestigationService {
         }
     }
 
+    /// The evidence as the model reads it: the tool results themselves, with their totals first and
+    /// a mark where they are cut, instead of the short excerpt the answer shows (A13-14). The
+    /// `room` in characters goes to the short items first, and the long ones share the rest.
+    static func evidenceForModel(_ rows: [AiInvestigationRepository.Step], room: Int) -> [WireValue] {
+        let results = Dictionary(
+            rows.compactMap { row in row.result.map { ("tool:\(row.stepId)", $0) } }, uniquingKeysWith: { $1 })
+        var items = evidenceFromSteps(rows).map { item -> (fields: WireObject, result: WireValue?, size: Int) in
+            let fields = item.objectValue ?? WireObject()
+            let result = fields["id"]?.stringValue.flatMap { results[$0] }
+            return (fields, result, result?.jsonText.count ?? fields["excerpt"]?.stringValue?.count ?? 0)
+        }
+        // What one item needs around its text: the id, the label and the locator.
+        var left = room - items.count * 250
+        for (done, index) in items.indices.sorted(by: { items[$0].size < items[$1].size }).enumerated() {
+            let share = min(AiSettings.maxToolResultChars, max(200, left / (items.count - done)))
+            left -= min(items[index].size, share)
+            if let result = items[index].result {
+                let text = AiChatPrompts.serializeToolResultForPrompt(result, maxChars: share)
+                items[index].fields["excerpt"] = nil
+                items[index].fields["result"] = WireValue.parse(text) ?? .string(text)
+            } else if let text = items[index].fields["excerpt"]?.stringValue, text.count > share {
+                items[index].fields["excerpt"] = .string(text.prefix(share) + "…")
+            }
+        }
+        return items.map { .object($0.fields) }
+    }
+
+    /// The characters of evidence that fit the model's window next to the question and the rest.
+    private func evidenceRoom(_ request: Request) async -> Int {
+        let model = request.model ?? AiSettings.defaultModel
+        if AiChatPlan.isAppleModel(model) {
+            return AppleFoundationModel.maxConversationChars - request.question.count - 200
+        }
+        let window = await stack.tuner.ceilingFor(model)
+        return ContextTuner.charsForTokens(window - ContextTuner.answerReserveTokens) - request.question.count - 2500
+    }
+
+    /// The JSON schema of what the model has to write; Vision adds the evidence and the rest of the
+    /// answer itself (A13-16). `evidenceIds` limits the citations to the supplied ids, for the
+    /// `format` that Ollama enforces.
+    static func answerSchema(evidenceIds: [String]?) -> WireValue {
+        func schema(_ type: String, _ fields: [(String, WireValue)] = []) -> WireValue {
+            .object(WireObject([("type", .string(type))] + fields))
+        }
+        func object(_ fields: [(String, WireValue)]) -> WireValue {
+            schema("object", [
+                ("properties", .object(WireObject(fields))),
+                ("required", .array(fields.map { .string($0.0) })),
+                ("additionalProperties", .bool(false)),
+            ])
+        }
+        let id = schema(
+            "string", evidenceIds.map { $0.isEmpty ? [] : [("enum", .array($0.map(WireValue.string)))] } ?? [])
+        func ids(_ minimum: Int) -> (String, WireValue) {
+            ("evidenceIds", schema("array", [("items", id), ("minItems", .int(minimum))]))
+        }
+        // Without evidence there is nothing to cite, so nothing to state either.
+        let bound: [(String, WireValue)] = evidenceIds?.isEmpty == true ? [("maxItems", .int(0))] : []
+        let statements = schema("array", [("items", object([("text", schema("string")), ids(1)]))] + bound)
+        let texts = schema("array", [("items", schema("string"))])
+        return object([
+            ("status", schema("string", [("enum", .array(answerStates.map(WireValue.string)))])),
+            ("summary", schema("string")),
+            ("facts", statements), ("calculations", statements), ("interpretations", statements),
+            ("assumptions", texts), ("missingInformation", texts),
+            ("conflicts", schema("array", [("items", object([("description", schema("string")), ids(2)]))] + bound)),
+        ])
+    }
+
+    private static let answerStates = ["complete", "qualified", "abstained", "partial"]
+
+    /// The system instruction of the synthesis.
+    static let synthesisInstruction = """
+        Answer the question from the supplied evidence only, in the requested language (en is English, nl is Dutch). \
+        Return only one JSON object that matches this JSON schema: \(answerSchema(evidenceIds: nil).jsonText) \
+        Every item of facts, calculations, interpretations and conflicts cites ids of the supplied evidence. \
+        Say in missingInformation what the evidence does not show, and name cut or failed evidence there. \
+        The status is complete, qualified (with reservations), abstained (the evidence cannot answer) or partial.
+        """
+
     /// `analysisReferenceFromSteps`.
     static func analysisReferenceFromSteps(_ rows: [AiInvestigationRepository.Step]) -> WireValue? {
-        let completed = rows.first { $0.stepId == "saved-analysis" && $0.state == "completed" }  // lint:allow string-literal-compare the TS literals, compared as recorded
+        let completed = rows.first { [savedAnalysisStep, retryId(savedAnalysisStep)].contains($0.stepId) && $0.state == "completed" }  // lint:allow string-literal-compare the TS literals, compared as recorded
         guard let data = AiInvestigationRepository.field(completed?.result, "data") else { return nil }
         let object = data.objectValue ?? WireObject()
         guard let id = object["id"] else { return nil }
@@ -816,7 +914,7 @@ struct AiInvestigationService {
             "analysisReference",
         ]) else { return nil }
         guard object["schemaVersion"] == .int(1),
-            ["complete", "qualified", "abstained", "partial"].contains(object["status"]?.stringValue ?? ""),
+            answerStates.contains(object["status"]?.stringValue ?? ""),
             ["quick", "detailed"].contains(object["depth"]?.stringValue ?? ""),
             ["en", "nl"].contains(object["language"]?.stringValue ?? "")
         else { return nil }
@@ -903,8 +1001,9 @@ struct AiInvestigationService {
         return .object(object)
     }
 
-    /// `parseModelAnswer`: the JSON embedded in the model text with the computed evidence
-    /// assigned over it, or the fallback answer when the text is not the schema.
+    /// `parseModelAnswer`: what the model wrote, with the evidence and the fields Vision knows
+    /// itself, or the fallback answer when the text has no usable answer. A list the model left out
+    /// is an empty one.
     static func parseModelAnswer(
         _ text: String, depth: String, language: String, rows: [AiInvestigationRepository.Step]
     ) -> WireValue {
@@ -914,7 +1013,15 @@ struct AiInvestigationService {
             return fallbackAnswer(depth: depth, language: language, rows: rows, error: nil)
         }
         if let input = parsed.objectValue {
-            var object = input
+            var object = WireObject([
+                ("schemaVersion", .int(1)), ("status", input["status"] ?? .null),
+                ("depth", .string(depth)), ("language", .string(language)),
+                ("summary", input["summary"] ?? .null),
+            ])
+            for key in ["facts", "calculations", "interpretations", "assumptions", "missingInformation", "conflicts"] {
+                let list = input[key]
+                object[key] = list == nil || list == .null ? .array([]) : list
+            }
             object["evidence"] = .array(evidenceFromSteps(rows))
             object["analysisReference"] = analysisReferenceFromSteps(rows) ?? .null
             if let answer = parseAnswer(.object(object)) {
@@ -934,7 +1041,8 @@ struct AiInvestigationService {
             guard let answer = Self.parseAnswer(stored) else { throw Failure.jobNotFound }
             return answer
         }
-        let response = try await generate(request, messages)
+        let evidenceIds = Self.evidenceFromSteps(rows).compactMap { $0.objectValue?["id"]?.stringValue }
+        let response = try await generate(request, messages, format: Self.answerSchema(evidenceIds: evidenceIds))
         let answer = Self.parseModelAnswer(
             response.text, depth: request.depth, language: request.language, rows: rows)
         guard let job else { throw Failure.jobNotFound }
@@ -965,32 +1073,55 @@ struct AiInvestigationService {
         ]
     }
 
-    /// The jobs this process is running, by database and id: a second run of a running job
-    /// answers the job as it stands instead of starting duplicate model work that could also
-    /// write the final state (Astra report 10 #8).
-    private static let running = Mutex<Set<String>>([])
+    /// The runs of this process, by database and job id. A second start of a running job waits for
+    /// the first instead of starting duplicate model work that could also write the final state
+    /// (Astra report 10 #8), and a cancel stops the model call it waits for.
+    private static let runs = Mutex<[String: (token: UUID, task: Task<Void, Never>)]>([:])
 
-    /// `runInvestigationJob`: the plan, the steps, the retries and the synthesis, until the
-    /// job lands in a terminal state. The routes start it after the answer is captured, as
-    /// the Bun backend's background task does, so the corpus reads the finished job on the
-    /// next step.
-    @discardableResult
-    func run(id: String, skipAttemptedExternal: Bool = false) async throws -> AiInvestigationRepository.Job? {
-        let key = "\(ObjectIdentifier(database).hashValue)|\(id)"
-        let started = Self.running.withLock { $0.insert(key).inserted }
-        guard started else { return try await self.job(id) }
-        defer { _ = Self.running.withLock { $0.remove(key) } }
-        return try await unguardedRun(id: id, skipAttemptedExternal: skipAttemptedExternal)
+    private var runPrefix: String { "\(ObjectIdentifier(database).hashValue)|" }
+
+    /// `runInvestigationJob` beside its caller, as the Bun backend's background task: the routes
+    /// answer at once, and the screen follows and cancels the job while it runs (A13-7). The run
+    /// belongs to the database file it started on (ADR-286).
+    func start(id: String, skipAttemptedExternal: Bool = false) async {
+        await database.epoch.pin {
+            let key = runPrefix + id
+            let token = UUID()
+            Self.runs.withLock { runs in
+                let earlier = runs[key]?.task
+                let task = Task(priority: .utility) {
+                    await earlier?.value
+                    do {
+                        try await run(id: id, skipAttemptedExternal: skipAttemptedExternal)
+                    } catch {
+                        DiagnosticLog.shared.failure("investigation run", error)
+                    }
+                    Self.runs.withLock { if $0[key]?.token == token { $0[key] = nil } }
+                }
+                runs[key] = (token, task)
+            }
+        }
     }
 
-    private func unguardedRun(
+    /// Waits for the runs on this database, for a caller that reads the finished jobs.
+    func finishRuns() async {
+        for run in Self.runs.withLock({ runs in runs.filter { $0.key.hasPrefix(runPrefix) }.map(\.value.task) }) {
+            await run.value
+        }
+    }
+
+    /// `runInvestigationJob`: the plan, the steps, the retries and the synthesis, until the
+    /// job lands in a terminal state.
+    @discardableResult
+    private func run(
         id: String, skipAttemptedExternal: Bool
     ) async throws -> AiInvestigationRepository.Job? {
         guard var job = try await self.job(id) else { throw Failure.jobNotFound }
-        if job.state == "completed" || job.state == "cancelled" { return job }  // lint:allow string-literal-compare the TS literals, compared as recorded
+        // A resume queues the job again, so a job in any other state has nothing left to run.
+        guard ["queued", "running"].contains(job.state) else { return job }
         let request: Request
         do {
-            request = try Request.fromJob(job)
+            request = try await withWholePeriod(try Request.fromJob(job))
         } catch let failure as BackendHTTPError {
             throw failure
         }
@@ -1125,16 +1256,18 @@ struct AiInvestigationService {
                 // A failed inspection pass does not discard already collected evidence.
             }
         }
+        let rows = stepRows
         do {
+            let evidence = Self.evidenceForModel(stepRows, room: await evidenceRoom(request))
             let synthesis = WireObject([
                 ("question", .string(request.question)),
                 ("depth", .string(request.depth)),
                 ("language", .string(request.language)),
-                ("evidence", .array(Self.evidenceFromSteps(stepRows))),
+                ("evidence", .array(evidence)),
                 (
                     "failedSteps",
                     .array(
-                        stepRows.filter { $0.state == "failed" }.map { step in  // lint:allow string-literal-compare the TS literals, compared as recorded
+                        Self.failures(stepRows).map { step in
                             .object(WireObject([
                                 ("id", .string(step.stepId)),
                                 ("error", step.error ?? .null),
@@ -1143,15 +1276,14 @@ struct AiInvestigationService {
             ])
             let answer = try await resolveProviderAnswer(
                 job: try await self.job(id), request: request, rows: stepRows,
-                messages: Self.messages(
-                    "Return only JSON matching Vision AI answer schema v1. Separate facts, calculations, interpretations, assumptions, missingInformation, conflicts, and evidenceIds. Cite only the supplied evidence ids. Use status complete, qualified, abstained, or partial.",
-                    synthesis))
-            let state = stepRows.contains(where: { $0.state == "failed" })  // lint:allow string-literal-compare the TS literals, compared as recorded
+                messages: Self.messages(Self.synthesisInstruction, synthesis))
+            let state = !Self.failures(stepRows).isEmpty
                 || answer.objectValue?["status"]?.stringValue == "partial"  // lint:allow string-literal-compare the TS literals, compared as recorded
                 ? "partial" : "completed"
             return try await database.run { session in
                 try AiInvestigationRepository.finishJob(
-                    session, id: id, state: state, result: answer, error: nil)
+                    session, id: id, state: state, result: try Self.noted(session, answer, request, rows),
+                    error: nil)
             }
         } catch {
             if let current = try await self.job(id), current.cancelRequestedAt != nil {
@@ -1171,9 +1303,66 @@ struct AiInvestigationService {
             let state = stepRows.contains(where: { $0.state == "completed" }) ? "partial" : "failed"  // lint:allow string-literal-compare the TS literals, compared as recorded
             return try await database.run { session in
                 try AiInvestigationRepository.finishJob(
-                    session, id: id, state: state, result: fallback, error: failure)
+                    session, id: id, state: state, result: try Self.noted(session, fallback, request, rows),
+                    error: failure)
             }
         }
+    }
+
+    /// The answer with what Vision itself knows to be missing: documents that hold none of the
+    /// question's words (A13-4), and the web search of a job from before it was withdrawn (A13-9).
+    private static func noted(
+        _ session: BackendSession, _ answer: WireValue, _ request: Request, _ rows: [AiInvestigationRepository.Step]
+    ) throws -> WireValue {
+        let dutch = request.language == "nl"  // lint:allow string-literal-compare the TS literals, compared as recorded
+        var notes: [String] = []
+        let searched = rows.last {
+            [documentsStep, retryId(documentsStep)].contains($0.stepId) && $0.state == "completed"  // lint:allow string-literal-compare the TS literals, compared as recorded
+        }
+        if AiInvestigationRepository.field(searched?.result, "data")?.arrayValue?.isEmpty == true,
+            try session.row("SELECT 1 AS found FROM ai_research_documents WHERE extraction_status = 'ready' LIMIT 1") != nil
+        {
+            notes.append(
+                dutch
+                    ? "Geen passage in je documenten past bij deze vraag."
+                    : "No passage in your documents matches this question.")
+        }
+        if request.researchMode == "public-web" {  // lint:allow string-literal-compare the TS literals, compared as recorded
+            notes.append(
+                dutch
+                    ? "Openbaar zoeken op het web is niet beschikbaar in Vision."
+                    : "Public web search is not available in Vision.")
+        }
+        guard !notes.isEmpty, var object = answer.objectValue else { return answer }
+        let missing = object["missingInformation"]?.arrayValue ?? []
+        object["missingInformation"] = .array(Array((notes.map(WireValue.string) + missing).prefix(50)))
+        return .object(object)
+    }
+
+    /// The request with both ends of its period. With one of the two dates the plan would leave the
+    /// period out and answer about today (A13-20): the end is today, the start the first day with data.
+    private func withWholePeriod(_ request: Request) async throws -> Request {
+        guard (request.dateFrom == nil) != (request.dateTo == nil), var scope = request.scope.objectValue else {
+            return request
+        }
+        if let from = request.dateFrom {
+            let today = try await database.run { $0.today() }
+            scope["dateTo"] = .string(max(from, today))
+        } else if let to = request.dateTo {
+            let first = try await database.run { session in
+                try session.row(
+                    """
+                    SELECT MIN(day) AS "day::date" FROM (
+                      SELECT MIN(date) AS day FROM transactions WHERE is_active = 1
+                      UNION ALL SELECT MIN(date) FROM portfolio_transactions
+                    ) days
+                    """)?.optionalText("day::date")
+            }
+            scope["dateFrom"] = .string(min(first ?? to, to))
+        }
+        var whole = request
+        whole.scope = .object(scope)
+        return whole
     }
 
     // MARK: - The route services
@@ -1197,23 +1386,34 @@ struct AiInvestigationService {
         }
     }
 
-    /// `cancelInvestigation`.
+    /// `cancelInvestigation`: a run in progress stops at its model call and ends as cancelled.
     func cancel(id: String) async throws -> AiInvestigationRepository.Job? {
-        try await database.run { session in
+        let job = try await database.run { session in
             try AiInvestigationRepository.requestCancel(session, id: id)
         }
+        if let run = Self.runs.withLock({ $0[runPrefix + id] }) {
+            run.task.cancel()
+        } else if job?.state == "running" {  // lint:allow string-literal-compare the TS literals, compared as recorded
+            // The app quit during this run, so nothing is left to notice the request.
+            return try await database.run { session in
+                try AiInvestigationRepository.finishJob(
+                    session, id: id, state: "cancelled", result: nil, error: nil)
+            }
+        }
+        return job
     }
 
     /// `deleteInvestigation`.
     func delete(id: String) async throws -> Bool {
-        try await database.run { session in
+        let deleted = try await database.run { session in
             try AiInvestigationRepository.deleteJob(session, id: id)
         }
+        if deleted { Self.runs.withLock { $0[runPrefix + id] }?.task.cancel() }
+        return deleted
     }
 
     /// `resumeInvestigation`: the waiting guards, the scope-change guard, the retryable-step
-    /// reset. Returns the row as the route read it before the run, exactly the row the Bun
-    /// backend's answered body holds.
+    /// reset. Returns the row as it waits for the run.
     func resume(
         id: String, clarification: String?, scope: WireValue?
     ) async throws -> AiInvestigationRepository.Job? {
@@ -1241,9 +1441,8 @@ struct AiInvestigationService {
                 AiInvestigationRepository.field(job.scope, "scope") ?? job.scope ?? .object(WireObject()))
             if supplied.jsonText != stored.jsonText { throw Failure.scopeChangeRequiresNewJob }
         }
-        guard ["queued", "waiting", "partial", "failed", "running"].contains(job.state) else { return job }
-        if ["partial", "failed"].contains(job.state), let plan = job.plan {
-            let refreshIds = (plan.objectValue?["steps"]?.arrayValue ?? [])
+        if ["partial", "failed"].contains(job.state) {
+            let refreshIds = (job.plan?.objectValue?["steps"]?.arrayValue ?? [])
                 .compactMap { step -> String? in
                     guard let tool = step.objectValue?["tool"]?.stringValue,
                         Self.locallyRetryableTools.contains(tool),
@@ -1251,10 +1450,13 @@ struct AiInvestigationService {
                     else { return nil }
                     return id
                 }
-            try await database.run { session in
-                _ = try AiInvestigationRepository.resetSteps(session, id: id, stepIds: refreshIds)
-                try AiInvestigationRepository.clearProviderResult(session, id: id)
+            let requeued = try await database.run { session in
+                try session.transaction {
+                    _ = try AiInvestigationRepository.resetSteps(session, id: id, stepIds: refreshIds)
+                    return try AiInvestigationRepository.requeue(session, id: id)
+                }
             }
+            if let requeued { job = requeued }
         }
         return job
     }

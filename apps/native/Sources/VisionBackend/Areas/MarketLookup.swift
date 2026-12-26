@@ -209,19 +209,20 @@ struct MarketQuoteHistory: Sendable {
 /// `undefined` leaf is dropped, a `null` kept).
 final class MarketLookupService: Sendable {
     private let yahoo: YahooClient
-    private let instant: @Sendable () async -> SQLTimestamps.Instant
+    /// The request's instant and the zone the backend was started with (ADR-264).
+    private let clock: @Sendable () async -> (instant: SQLTimestamps.Instant, zone: TimeZone)
 
     init(fetcher: NetworkPolicyFetcher, database: BackendDatabase) {
         self.yahoo = YahooClient(fetcher: fetcher)
-        self.instant = { @Sendable in
-            (try? await database.run { session in session.currentInstant() })
-                ?? SQLTimestamps.Instant(ms: Int64((Date().timeIntervalSince1970 * 1000).rounded(.down)))
+        self.clock = { @Sendable in
+            (try? await database.run { session in (session.currentInstant(), session.time.timeZone) })
+                ?? (SQLTimestamps.Instant(ms: Int64((Date().timeIntervalSince1970 * 1000).rounded(.down))), .current)
         }
     }
 
     /// The whole request's instant, as the recorder's `setSystemTime` pinned it.
     func now() async -> Double {
-        Double((await instant()).ms)
+        Double((await clock()).instant.ms)
     }
 
     /// The cache and the in-flight map of `getCachedQuote`.
@@ -644,23 +645,30 @@ final class MarketLookupService: Sendable {
     }
 
     /// The bars of the last `count` trading days, which on a Sunday are not the last days: "1D" is
-    /// Friday then. A market that never closes keeps the full last `count` times 24 hours. A day is
-    /// one at the exchange, `utcOffset` seconds from UTC.
+    /// Friday then. A market that never closes, one without a gap in its last 24 hours, keeps the full
+    /// last `count` times 24 hours. A day is one at the exchange, `utcOffset` seconds from UTC.
     static func lastSessions(_ count: Int, of bars: [WireObject], utcOffset: Double) -> [WireObject] {
         func time(_ bar: WireObject) -> Double { bar["date"]?.wireNumber ?? 0 }
         func day(_ bar: WireObject) -> Double { ((time(bar) + utcOffset * 1000) / 86_400_000).rounded(.down) }
         guard let last = bars.map(time).max(), let first = Set(bars.map(day)).sorted().suffix(count).first
         else { return bars }
-        return bars.filter { day($0) >= first || time($0) > last - Double(count) * 86_400_000 }
+        let recent = bars.map(time).filter { $0 > last - 86_400_000 }.sorted()
+        let closes = zip(recent, recent.dropFirst()).contains { $1 - $0 > sessionGap }
+        return bars.filter { day($0) >= first || !closes && time($0) > last - Double(count) * 86_400_000 }
     }
+
+    /// The time without a bar after which a market was closed: longer than a lunch break or a daily
+    /// pause of the futures markets, shorter than a night.
+    private static let sessionGap = 4.0 * 3_600_000
 
     /// `getChart`: the `{ symbol, currency, items, total }` payload of
     /// `GET /api/market/chart`; an unusable payload answers the empty collection.
     func getChart(_ symbol: String, range: String?, interval: String?) async throws
         -> [String: JSONValue]
     {
-        let now = await now()
-        let parts = AppTimeZone.app.parts(at: Date(timeIntervalSince1970: now / 1000))
+        let reading = await clock()
+        let now = Double(reading.instant.ms)
+        let parts = AppTimeZone(zone: reading.zone).parts(at: Date(timeIntervalSince1970: now / 1000))
         let period1 = Self.rangeToDate(
             range ?? "1mo", nowMs: now, parts: (parts.year, parts.month, parts.day))
         let payload = try await yahoo.chart(

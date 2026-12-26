@@ -329,6 +329,8 @@ extension AccountsModel {
                     "accounts.mergedReceipt",
                     ["transactions": String(counts.transactions), "planned": String(counts.planned)]))
             merge = nil
+            // The page of the merged account would say "not found" (A18-11).
+            if case .detail(draft.source.id) = visible { navigate(to: .accountDetail(target, since: nil)) }
             await refreshAfterWrite()
         } catch {
             merge?.isMerging = false

@@ -107,9 +107,15 @@ struct TaxYearlyOverviewView: View {
                         legend: .bottomLeading, yAxis: .full, selection: $selection, rangeStart: $rangeStart
                     )
                     .environment(\.locale, shell.settings.numberFormat.locale)
-                    if data.yearlyIncome.contains(where: \.isApproximated) {
-                        Label(shell.strings.t(.taxYearlyApproximatedNote), systemImage: "info.circle")
+                    ForEach(data.yearlyIncome) { row in
+                        if let table = row.tableYear {
+                            Label(
+                                shell.strings.t(
+                                    .taxYearlyApproximatedNote, ["year": row.year, "table": String(table)]),
+                                systemImage: "info.circle"
+                            )
                             .font(.visionFootnote).foregroundStyle(.secondary)
+                        }
                     }
                 }
             } else {

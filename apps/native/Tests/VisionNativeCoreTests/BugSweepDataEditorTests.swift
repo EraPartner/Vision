@@ -43,6 +43,28 @@ import Testing
         #expect(model.isDirty(name))
     }
 
+    /// A23-4: a text still open in its cell is a pending change: the page stays and leaving asks.
+    @Test func anOpenChangedCellHoldsThePageAndAsksOnLeaving() async {
+        let model = await Self.loaded()
+        let name = DatabaseFixture.cell(1, "name")
+        model.beginEditing(name)
+        #expect(!model.hasPending)
+        model.editingText = "Changed"
+        #expect(model.hasPending && model.pendingCount == 1)
+        #expect(model.leaveGuard.hasUnsavedChanges())
+        let page = model.pageIndex
+        await model.nextPage()
+        await model.toggleSort("name")
+        #expect(model.pageIndex == page && model.sort == nil)
+        model.commitEditing()
+        #expect(model.value(name) == .string("Changed") && model.pendingCount == 1)
+        model.beginEditing(name)
+        model.editingText = "Again"
+        #expect(model.pendingCount == 1)
+        model.discardAll()
+        #expect(!model.hasPending && model.editingCell == nil)
+    }
+
     /// Enter on an empty text cell stages the empty text, and nothing on a cell of another type.
     @Test func enterStagesAnEmptyTextOnlyOnText() async {
         let model = await Self.loaded()

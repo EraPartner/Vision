@@ -32,7 +32,8 @@ public struct PortfolioTaxView: View {
         return data
     }
     private var taxData: TaxDashboardData? {
-        guard let value = tax.dashboard.data, value.year == overview?.year, value.currency == currency else {
+        // The shared tax dashboard is always in euros (its inputs are euro amounts).
+        guard let value = tax.dashboard.data, value.year == overview?.year, value.currency == TaxScreens.currency else {
             return nil
         }
         return value
@@ -50,7 +51,7 @@ public struct PortfolioTaxView: View {
                 } else {
                     ProgressView().frame(maxWidth: .infinity).padding(60)
                 }
-                if let error = tax.actions.error ?? tax.exportError ?? tax.profileOpenError ?? tax.profile.error {
+                if let error = tax.actions.error ?? tax.exportError ?? tax.liveYearError ?? tax.profileOpenError ?? tax.profile.error {
                     Text(error).foregroundStyle(theme.destructive)
                 }
                 if !model.settingsLoaded, let error = model.adjustmentsError {
@@ -71,7 +72,7 @@ public struct PortfolioTaxView: View {
             let destination = shell.destination
             let requestedCurrency = currency
             Task {
-                await tax.dashboard.load(year: source.year, currency: requestedCurrency, force: true)
+                await tax.dashboard.load(year: source.year, currency: TaxScreens.currency, force: true)
                 guard !Task.isCancelled, shell.destination == destination, currency == requestedCurrency,
                     overview?.year == source.year
                 else { return }

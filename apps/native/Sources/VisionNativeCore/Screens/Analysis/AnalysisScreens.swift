@@ -69,6 +69,7 @@ public final class AnalysisScreens {
     }
     public func configure(settings: NativeAppSettings, timezone: String = TimeZone.current.identifier) {
         workspace.configure(settings: settings, timezone: timezone)
+        workbench.numberFormat = settings.numberFormat
     }
     private func synchronizeWorkbench() {
         let result = workspace.displayedResult

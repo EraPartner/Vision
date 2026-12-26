@@ -85,7 +85,17 @@ enum ReportFinancialSections {
         return "\(row["year"].s)-\(String(repeating: "0", count: max(0, 2 - month.utf16.count)))\(month)"
     }
 
+    /// The notice of a section without rows: amounts left out for want of a rate are not "no data".
+    private static func emptyMessage(_ data: WireValue?, _ message: String) -> String {
+        let currencies = data["unconverted_currencies"].items.map(\.s)
+        if currencies.isEmpty { return message }
+        return "Every amount is left out: no exchange rate was available for \(currencies.joined(separator: ", "))."
+    }
+
     private static func sum(_ rows: [WireValue], _ key: String) -> Double { rows.reduce(0) { $0 + $1[key].n } }
+    private static func smallNote(_ text: String) -> String {
+        "<p style=\"font-size:10px;color:hsl(var(--muted));margin-top:8px\">\(text)</p>"
+    }
     private static func plural(_ count: Int) -> String { count != 1 ? "s" : "" }
 
     /// `renderExecutiveSummary(data, { currency, period })`.
@@ -156,7 +166,7 @@ enum ReportFinancialSections {
       </thead>
       <tbody>\(rows)</tbody>
     </table>
-"""
+""" + (months.count > 24 ? smallNote("Showing the last 24 of \(months.count) months.") : "")
 
         var impact = ""
         if data["filteredMonthly"].isTruthy {
@@ -169,7 +179,7 @@ enum ReportFinancialSections {
                 if value == 0 { return "<span class=\"badge badge-neutral\">—</span>" }
                 let sign = value > 0 ? "+" : ""
                 let formatted = isCount ? "\(sign)\(NumberText.text(value))" : "\(sign)\(F.currency(value, currency))"
-                let percent = isCount && txCount != 0 ? " (\(F.percent(value / txCount * 100, raw: true)))" : ""
+                let percent = isCount && txCount != 0 ? " (\(F.rate(value / txCount * 100, raw: true)))" : ""
                 return "<span class=\"badge \(value > 0 ? "badge-pos" : "badge-neg")\">\(escape(formatted + percent))</span>"
             }
             let lines: [(label: String, filtered: String, all: String, difference: String)] = [
@@ -216,7 +226,7 @@ enum ReportFinancialSections {
             title: "Executive Summary", subtitle: "Period overview — income, expenses & net position",
             content: """
 
-      \(kpi)
+      \(M.unconvertedNote(data["monthly"]))\(kpi)
       \(averages)
       \(table)
       \(impact)
@@ -256,7 +266,7 @@ enum ReportFinancialSections {
             title: "Cashflow Trend", subtitle: "Monthly income vs. expenses — \(months.count) month\(plural(months.count))",
             content: """
 
-      <div class="chart-wrap">\(chart)</div>
+      \(M.unconvertedNote(data["monthly"]))<div class="chart-wrap">\(chart)</div>
       <table class="data-table">
         <thead>
           <tr>
@@ -284,7 +294,8 @@ enum ReportFinancialSections {
         let hasExclusions = !excluded.isEmpty || !data["exclusions"]["recipientIds"].items.isEmpty
         if categories.isEmpty {
             return M.emptySection(
-                title: "Category Breakdown", subtitle: "Spending by category", message: "No category data available.",
+                title: "Category Breakdown", subtitle: "Spending by category", 
+                message: emptyMessage(data["categories"], "No category data available."),
                 pageBreak: true)
         }
         let sorted = byAbsoluteTotal(categories)
@@ -319,14 +330,14 @@ enum ReportFinancialSections {
         }.joined()
         let note =
             source.count > 20
-            ? "<p style=\"font-size:10px;color:hsl(var(--muted));margin-top:8px\">Showing top 20 of \(source.count) categories by spend.</p>"
+            ? smallNote("Showing top 20 of \(source.count) categories by spend.")
             : ""
         let notice =
             hasExclusions
             ? M.filterNotice(filteredCount: filtered?.count ?? 0, excludedCount: excluded.count, singular: "category", plural: "categories")
             : ""
         return """
-\(M.page(title: "Category Breakdown", subtitle: "Top spending categories for the selected period", content: chart, pageBreak: true))
+\(M.page(title: "Category Breakdown", subtitle: "Top spending categories for the selected period", content: M.unconvertedNote(data["categories"]) + chart, pageBreak: true))
     <div class="page-continuation">
       \(notice)
       <table class="data-table">
@@ -355,7 +366,8 @@ enum ReportFinancialSections {
         let monthOverMonth = (hasExclusions ? data["filteredRecipients"] : data["recipients"])["monthOverMonth"].items
         if merchants.isEmpty {
             return M.emptySection(
-                title: "Top Recipients", subtitle: "Merchants by total spend", message: "No recipient data available.",
+                title: "Top Recipients", subtitle: "Merchants by total spend", 
+                message: emptyMessage(data["recipients"], "No recipient data available."),
                 pageBreak: true)
         }
         let filtered = hasExclusions ? data["filteredRecipients"]["topMerchants"].items : nil
@@ -388,7 +400,7 @@ enum ReportFinancialSections {
         }.joined()
         let note =
             source.count > 15
-            ? "<p style=\"font-size:10px;color:hsl(var(--muted));margin-top:8px\">Showing top 15 of \(source.count) recipients.</p>" : ""
+            ? smallNote("Showing top 15 of \(source.count) recipients.") : ""
         let notice =
             hasExclusions
             ? M.filterNotice(filteredCount: filtered?.count ?? 0, excludedCount: excluded.count, singular: "recipient", plural: "recipients")
@@ -429,7 +441,7 @@ enum ReportFinancialSections {
 """
         }
         return """
-\(M.page(title: "Top Recipients", subtitle: "Merchants ranked by total spend (selected period)", content: chart, pageBreak: true))
+\(M.page(title: "Top Recipients", subtitle: "Merchants ranked by total spend (selected period)", content: M.unconvertedNote(data["recipients"]) + chart, pageBreak: true))
     <div class="page-continuation">
       \(notice)
       <table class="data-table">
@@ -462,12 +474,14 @@ enum ReportFinancialSections {
                 pageBreak: true)
         }
         let cards = F.sorted(accounts) { a, b in abs(b["balance"].n) - abs(a["balance"].n) }.map { account in
+            // Nothing of the account converts: its balance is unknown, not 0.
+            let isUnknown = !account["unconverted_currencies"].items.isEmpty && account["balance"].n == 0
             let last = account["last_transaction"].isTruthy ? F.date(account["last_transaction"], zone: context.localZone) : "—"
             return """
 
       <div class="account-card">
         <div class="account-name">\(escape(account["bank_account"].s))</div>
-        <div class="account-balance \(F.sign(account["balance"].n))">\(escape(F.currency(account["balance"].n, currency)))</div>
+        <div class="account-balance \(F.sign(account["balance"].n))">\(isUnknown ? "Unavailable" : escape(F.currency(account["balance"].n, currency)))</div>
         <div class="account-meta">\(F.count(account["transaction_count"].n)) txns · last \(escape(last))</div>
       </div>
 """
@@ -476,7 +490,7 @@ enum ReportFinancialSections {
             title: "Bank Balances", subtitle: "Current balance per account",
             content: """
 
-      <div class="account-grid">\(cards)</div>
+      \(M.unconvertedNote(data["banks"]))<div class="account-grid">\(cards)</div>
       <div class="stat-row" style="border-top:1px solid hsl(var(--border));padding-top:12px;margin-top:4px">
         <span class="stat-label" style="font-weight:700;color:hsl(var(--text))">Total Net Position</span>
         <span class="stat-value \(F.sign(position))" style="font-size:18px">\(escape(F.currency(position, currency)))</span>
@@ -552,7 +566,7 @@ enum ReportFinancialSections {
             title: "Rolling Averages", subtitle: "Current month spending pace vs. 6-month rolling average",
             content: """
 
-      \(kpi)
+      \(M.unconvertedNote(averages))\(kpi)
       \(stats)
 """, pageBreak: true)
     }
@@ -585,7 +599,8 @@ enum ReportFinancialSections {
             .joined(separator: ", ")
         let fxWarning =
             unconvertedCount > 0
-            ? "<p style=\"color:hsl(var(--warning, 38 92% 50%));font-size:11px;margin:0 0 12px;\"><strong>Incomplete:</strong> no exchange rate was available for \(escape(unconvertedCurrencies)); \(unconvertedCount == 1 ? "1 planned transaction was" : "\(NumberText.text(unconvertedCount)) planned transactions were") left out of these totals.</p>"
+            ? M.incomplete(
+                "no exchange rate was available for \(escape(unconvertedCurrencies)); \(unconvertedCount == 1 ? "1 planned transaction was" : "\(NumberText.text(unconvertedCount)) planned transactions were") left out of these totals.")
             : ""
         let days = planned["daily_data"].items.prefix(31)
         if days.isEmpty {

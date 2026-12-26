@@ -105,6 +105,7 @@ public final class StatisticsModel {
         frozenPeriod = value.currentPeriod
         currency = LedgerCurrency.display(value.settings)
         recipientQuery = value.recipientQuery
+        tableDisplay = TableValueDisplay(value.settings)
         recipientVisibleCount = value.recipientVisibleCount
         categoryMetric = value.categoryMetric
         categoryYear = value.categoryYear
@@ -212,6 +213,7 @@ public final class StatisticsModel {
             guard token == revision, !Task.isCancelled else { return }
             self.filtered = filteredValue
             self.unfiltered = unfilteredValue
+            dropMissingYears()
             error = nil
             fetchedAt = now()
             do {
@@ -271,13 +273,17 @@ public final class StatisticsModel {
         flowTask?.cancel()
     }
 
+    /// How the table writes its values, for its filters; the view sets it from the settings.
+    public var tableDisplay: TableValueDisplay?
     public var recipientRows: [StatisticsRecipientInsights.Merchant] {
-        recipientQuery.apply(
+        (tableDisplay.map(recipientQuery.displayed) ?? recipientQuery).apply(
             filtered?.recipients.topMerchants ?? [], keys: StatisticsRecipientInsights.Merchant.tableKeys
         ) { $0.rawValue($1) }
     }
     public func recipientFilterValues(_ key: String) -> [String] {
-        LocalTableQuery.uniqueValues(filtered?.recipients.topMerchants ?? [], key: key) { $0.rawValue($1) }
+        LocalTableQuery.uniqueValues(filtered?.recipients.topMerchants ?? [], key: key, display: tableDisplay) {
+            $0.rawValue($1)
+        }
     }
     public func loadMoreRecipients(pageSize: Int) {
         guard recipientVisibleCount < recipientRows.count else { return }
@@ -363,10 +369,33 @@ public final class StatisticsModel {
     public func pivotDrill(categoryIds: [CategoryID], period: String?, label: String, uncategorised: Bool = false)
         -> Destination
     {
-        let month = period.flatMap { target in filtered?.monthly.months.first { $0.id == target } }
+        // A total covers every period of the pivot, so its list has that span: never all years.
+        let periods = pivotAllPeriods
+        let months = (data(for: "pivotTable")?.monthly.months ?? [])
+        let first = (period ?? periods.first).flatMap { target in months.first { $0.id == target } }
+        let last = (period ?? periods.last).flatMap { target in months.first { $0.id == target } }
         return InsightsRoutes.drill(
-            month: month, type: categoryMetric.transactionType,
+            month: first, through: last, type: categoryMetric.transactionType,
             categoryIds: categoryIds, uncategorised: uncategorised, label: label)
+    }
+    /// A payee's transactions inside the page's window, which its row adds up.
+    public func recipientDrill(_ id: RecipientID, label: String) -> Destination {
+        InsightsRoutes.drill(
+            recipientId: id, label: label, dates: window.dateBounds(now: now(), calendar: calendar))
+    }
+    /// The years the pickers offer, newest first.
+    public var offeredYears: [Int] { (unfiltered?.years.map(\.year) ?? []).sorted(by: >) }
+    /// The money flow reads any year whatever the window, so the chosen one always stays offered.
+    public var flowYears: [Int] {
+        let current = calendar.component(.year, from: now())
+        return Set((filtered?.years.map(\.year) ?? []) + [current, flowYear]).sorted(by: >)
+    }
+    /// A year the loaded window no longer holds would leave an empty table under a blank picker.
+    private func dropMissingYears() {
+        let offered = Set(offeredYears)
+        if let year = categoryYear, !offered.contains(year) { categoryYear = nil }
+        if let year = pivotYear, !offered.contains(year) { pivotYear = nil }
+        if let year = recipientYear, !offered.contains(year) { recipientYear = nil }
     }
     public func loadFlow() async {
         flowTask?.cancel()
@@ -413,7 +442,10 @@ public final class StatisticsModel {
         widgetRevision = UUID()
         widgetError = nil
         do {
-            let saved = try await service.saveHomeWidgets(widgets.json, expected: widgetBaseline)
+            let saved = try await InsightWidgetVisibility.save(
+                widgets, change: change, expected: widgetBaseline,
+                read: { try await service.homeWidgetSetting() },
+                write: { try await service.saveHomeWidgets($0, expected: $1) })
             widgetBaseline = saved.expected.json
             widgets = InsightWidgetVisibility(saved.value)
         } catch {

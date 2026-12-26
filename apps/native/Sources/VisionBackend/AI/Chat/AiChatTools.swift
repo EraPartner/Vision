@@ -150,9 +150,10 @@ enum AiChatTools {
         }
     }
 
-    /// `parseDate`: an ISO `YYYY-MM-DD` that round-trips.
+    /// `parseDate`: an ISO `YYYY-MM-DD` that round-trips; a null is a date left out, as local
+    /// models fill the optional arguments (A13-23).
     static func parseDate(_ value: WireValue?, _ field: String) throws -> String? {
-        guard let value else { return nil }
+        guard let value, value != .null else { return nil }
         guard case .string(let text) = value, TransactionsArea.isYmdShape(text),
             let day = try? CalendarDays.epochDay(text),
             (try? CalendarDays.isoPrefix(dayNumber: day)) == text

@@ -37,6 +37,9 @@ public struct AnalysisMonitorsView: View {
                 }
             }.padding(VisionPageLayout.padding).frame(maxWidth: .infinity, alignment: .leading)
         }
+        .onChange(of: shell.settings.numberFormat, initial: true) { _, format in
+            model.configure(numberFormat: format)
+        }
         .task { await model.load() }
         // The poll idles while the app is inactive or hidden, or the user is away (ADR-256 F5),
         // like the other screens' refetches.

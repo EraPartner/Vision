@@ -2,9 +2,9 @@
 title: Feature - CSV Import, Export, Attachments & Deduplication
 type: feature
 status: active
-date: 2026-12-23
-updated: 2026-12-23
-last_modified: 2026-12-23
+date: 2026-12-24
+updated: 2026-12-24
+last_modified: 2026-12-24
 tags:
   [
     feature,
@@ -910,6 +910,8 @@ expose raw records or internal hashes.
 
 The startup retention sweep deletes terminal import batches older than 30 days. Their staging rows
 and exact source records cascade with the batch; canonical ledger rows and fingerprints remain.
+The Swift app keeps a broker import as long as its rows are in the ledger, because the broker cash
+fees and later imports read them.
 
 ## Export Formats
 

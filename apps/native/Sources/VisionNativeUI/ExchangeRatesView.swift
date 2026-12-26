@@ -208,7 +208,16 @@ public struct ExchangeRatesView: View {
                     }
                     ForEach(table.rows) { row in
                         VisionTableDivider()
-                        cell(row.currency.rawValue, font: .visionBody.monospaced().weight(.medium))
+                        HStack(spacing: 8) {
+                            cell(row.currency.rawValue, font: .visionBody.monospaced().weight(.medium))
+                            // The rate is older than the date the page names.
+                            if let date = row.olderRateDate {
+                                Text(date)
+                                    .font(.visionFootnote)
+                                    .monospacedDigit()
+                                    .foregroundStyle(theme.secondaryLabel)
+                            }
+                        }
                         cell(row.rate, font: .visionBody.monospaced())
                         cell(row.inverse, font: .visionBody.monospaced())
                         cell(row.hundredInEuro, font: .visionBody)

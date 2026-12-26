@@ -1217,7 +1217,7 @@ enum ImportUploadsArea {
     }
 
     /// `loadActivePatterns` + `applyPatterns` (`recipientPatternService.ts`): the first
-    /// matching pattern wins, evaluated against the uppercase trimmed raw value.
+    /// matching pattern wins (`matches`).
     static func applyPatterns(_ session: BackendSession, _ distinctRaw: [String]) throws -> [String: PatternMatch] {
         var result: [String: PatternMatch] = [:]
         guard !distinctRaw.isEmpty else { return result }
@@ -1238,12 +1238,19 @@ enum ImportUploadsArea {
         guard !compiled.isEmpty else { return result }
         for raw in distinctRaw {
             guard !raw.isEmpty else { continue }
-            let upper = UnicodeCase.uppercased(TextWhitespace.trim(raw))
-            if let pattern = compiled.first(where: { $0.1.matches(upper) })?.0 {
+            if let pattern = compiled.first(where: { matches($0.0, $0.1, raw: raw) })?.0 {
                 result[raw] = PatternMatch(recipientId: pattern.recipientId, patternId: pattern.id)
             }
         }
         return result
+    }
+
+    /// Whether a pattern matches a bank's payee text: the trimmed text in capitals, and for a
+    /// case-sensitive pattern also the text as the bank writes it, or one with a small letter in it
+    /// would never match. Swift only.
+    static func matches(_ pattern: ActivePattern, _ regex: RecipientPatternRegex, raw: String) -> Bool {
+        let trimmed = TextWhitespace.trim(raw)
+        return regex.matches(UnicodeCase.uppercased(trimmed)) || (pattern.caseSensitive && regex.matches(trimmed))
     }
 
     /// `buildPatternRegExp`: the kind's source (`RecipientText.patternSource`) compiled with
@@ -1514,6 +1521,19 @@ enum ImportUploadsArea {
         return resolved
     }
 
+    /// The top-level categories a file names without a colon. Such a text creates none: it can as
+    /// well be a subcategory without its parent. Swift only.
+    static func findRootCategories(
+        _ session: BackendSession, _ pairs: [CategoryPair]
+    ) throws -> [String: (id: Int64, created: Bool)] {
+        var found: [String: (id: Int64, created: Bool)] = [:]
+        for pair in pairs {
+            let row = try session.row("SELECT \(CategoriesArea.rootMatch(general: "?1")) AS id", [.text(pair.general)])
+            if let id = try row?.optionalInt64("id") { found[categoryKey(pair.general, pair.detail)] = (id, false) }
+        }
+        return found
+    }
+
     static func categoryKey(_ general: String, _ detail: String) -> String {
         "\(general)\u{0}\(detail)"
     }
@@ -1583,7 +1603,7 @@ enum ImportUploadsArea {
             }
             if !row.categoryStr.isEmpty {
                 let pair = parseCategoryPair(row.categoryStr)
-                if !pair.general.isEmpty && !pair.detail.isEmpty {
+                if !pair.general.isEmpty {
                     let key = categoryKey(pair.general, pair.detail)
                     if distinctPairs[key] == nil {
                         distinctPairs[key] = pair
@@ -1594,7 +1614,12 @@ enum ImportUploadsArea {
         }
         // The resolve phases run in one transaction, as `withTransaction` wraps them.
         let (recipients, categories) = try session.transaction {
-            (try resolveRecipients(session, orderedNames), try resolveCategories(session, orderedPairs))
+            let subcategories = try resolveCategories(session, orderedPairs.filter { !$0.detail.isEmpty })
+            let roots = try findRootCategories(session, orderedPairs.filter { $0.detail.isEmpty })
+            return (
+                try resolveRecipients(session, orderedNames),
+                subcategories.merging(roots) { subcategory, _ in subcategory }
+            )
         }
         try importRecipientRowsFold(session, rows, recipients, categories, &results)
     }
@@ -1629,16 +1654,14 @@ enum ImportUploadsArea {
             }
             if !row.categoryStr.isEmpty {
                 let pair = parseCategoryPair(row.categoryStr)
-                if !pair.general.isEmpty && !pair.detail.isEmpty {
-                    guard let category = resolvedCategories[categoryKey(pair.general, pair.detail)] else {
-                        outcomes[index] = .error
-                        continue
-                    }
-                    if recipient.defaultCategoryId == nil {
-                        categoryUpdates.append((index, recipient.id, category.id))
-                        recipient.defaultCategoryId = category.id
-                        recipients[normalized] = recipient
-                    }
+                guard let category = resolvedCategories[categoryKey(pair.general, pair.detail)] else {
+                    outcomes[index] = .error
+                    continue
+                }
+                if recipient.defaultCategoryId == nil {
+                    categoryUpdates.append((index, recipient.id, category.id))
+                    recipient.defaultCategoryId = category.id
+                    recipients[normalized] = recipient
                 }
             }
             let firstOccurrence = !counted.contains(recipient.id)
@@ -1659,8 +1682,8 @@ enum ImportUploadsArea {
                 """,
                 [.text(updates)])
         }
+        // Also those of a row whose category is unknown: its payee is there.
         for account in bankAccounts {
-            guard outcomes[account.rowIndex] != .error else { continue }
             do {
                 try createOrGetBankAccount(session, recipientId: account.id, accountNumber: account.accountNumber)
             } catch {

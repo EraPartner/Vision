@@ -54,6 +54,11 @@ struct TaxComputationFlowView: View {
         TaxFlowOperation(id: key + sign, label: strings.t(key), amount: amount, sign: sign)
     }
 
+    /// The social contributions a self-employed person entered; no row without them.
+    private func ownContributions(_ sign: String) -> [TaxFlowOperation] {
+        c.selfEmployedContributions.map { [operation("tax.pit.row.selfEmployedContributions", $0, sign)] } ?? []
+    }
+
     private var stages: [TaxFlowStage] {
         [grossStage, taxableStage, federalStage, totalPITStage, burdenStage, netStage]
     }
@@ -65,7 +70,8 @@ struct TaxComputationFlowView: View {
             then: TaxFlowGroup(
                 heading: strings.t(.taxFlowOpGroupDeductions),
                 items: [
-                    operation("tax.pit.row.employeeSS", c.employeeSocialSecurity, "−"),
+                    operation("tax.pit.row.employeeSS", c.employeeSocialSecurity, "−")
+                ] + ownContributions("−") + [
                     operation("tax.profile.field.professionalExpenses", c.professionalExpenses, "−"),
                     operation("tax.profile.section.otherDeductions.title", c.otherDeductionsTotal, "−"),
                 ]))
@@ -91,7 +97,8 @@ struct TaxComputationFlowView: View {
             then: TaxFlowGroup(
                 heading: strings.t(.taxFlowOpGroupAlsoOwed),
                 items: [
-                    operation("tax.pit.row.employeeSS", c.employeeSocialSecurity, "+"),
+                    operation("tax.pit.row.employeeSS", c.employeeSocialSecurity, "+")
+                ] + ownContributions("+") + [
                     operation("tax.pit.row.specialSS", c.specialSocialSecurityContribution, "+"),
                     operation("tax.pit.row.propertyTaxEstimate", c.propertyTaxEstimate, "+"),
                 ]))
@@ -344,6 +351,11 @@ struct TaxPITBreakdownView: View {
     }
 
     private var strings: any Localizing { shell.strings }
+    /// The limits of a bracket row, from the calculation of the year on screen.
+    private func bracketRange(_ key: String) -> String? {
+        guard key.hasPrefix("bracket"), let number = key.last.flatMap({ Int(String($0)) }) else { return nil }
+        return overview.calculation.bracketRange(number, locale: shell.settings.numberFormat.locale)
+    }
     private var rows: [(String, Decimal?, TaxBreakdownTone)] {
         let c = overview.calculation
         return [
@@ -387,10 +399,8 @@ struct TaxPITBreakdownView: View {
                                 amount: amount, shell: shell, signed: tone == .reduction,
                                 strong: tone == .grand || tone == .total,
                                 tone: tone == .reduction ? theme.gain : tone == .tax ? theme.loss : nil)
-                            if key.hasPrefix("bracket"), let index = key.last {
-                                VisionBadge(
-                                    text: strings.t("tax.pit.bracketRange" + String(index)), tone: .outline, small: true
-                                )
+                            if let range = bracketRange(key) {
+                                VisionBadge(text: range, tone: .outline, small: true)
                             }
                         }
                         Divider()
@@ -452,6 +462,11 @@ struct TaxCurrentInputsView: View {
             TaxMoneyRow(
                 title: strings.t(.taxPitRowEmployeeSS), amount: c.employeeSocialSecurity, shell: shell,
                 tone: theme.loss)
+            if let contributions = c.selfEmployedContributions {
+                TaxMoneyRow(
+                    title: strings.t(.taxPitRowSelfEmployedContributions), amount: contributions, shell: shell,
+                    tone: theme.loss)
+            }
             TaxMoneyRow(
                 title: strings.t(.taxPitRowSpecialSS), amount: c.specialSocialSecurityContribution, shell: shell,
                 tone: theme.loss)
@@ -603,10 +618,9 @@ extension TaxPITBreakdownView {
     @MainActor func printTable(width: CGFloat) -> NSView {
         let printedRows: [[NativeTaxPrintCell]] = rows.map { key, amount, tone in
             let strong = tone == .grand || tone == .total
-            let detail =
-                key.hasPrefix("bracket") ? key.last.map { strings.t("tax.pit.bracketRange" + String($0)) } : nil
             let label = NativeTaxPrintCell(
-                text: strings.t("tax.pit.row." + key, ["year": String(overview.year)]), detail: detail, strong: strong)
+                text: strings.t("tax.pit.row." + key, ["year": String(overview.year)]), detail: bracketRange(key),
+                strong: strong)
             let value =
                 amount.map {
                     MoneyText.text(

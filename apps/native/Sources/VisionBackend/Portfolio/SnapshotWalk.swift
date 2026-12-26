@@ -166,6 +166,9 @@ extension SnapshotBuilder {
                     fxRateToEur: row.fxRateToEur))
         }
         for (day, dayTxs) in txByDay {
+            // A split counts units before and after it, so a day with one keeps the entry order
+            // that the live summary replays.
+            let splitToday = Set(dayTxs.filter { $0.type == "split" }.map(\.investmentId))  // lint:allow string-literal-compare the walk's unit-event types
             // Array.prototype.sort is stable: equal keys keep the union's input order.
             txByDay[day] = indexedSort(dayTxs.enumerated().map { ($0.element, $0.offset) }) {
                 left, right in
@@ -174,7 +177,7 @@ extension SnapshotBuilder {
                 if a.investmentId != b.investmentId {
                     return a.investmentId < b.investmentId
                 }
-                if custodyInvestments.contains(a.investmentId) {
+                if custodyInvestments.contains(a.investmentId) || splitToday.contains(a.investmentId) {
                     if a.id != b.id { return a.id < b.id }
                 } else if (a.type == "sell") != (b.type == "sell") {  // lint:allow string-literal-compare the replay's sell-last rule
                     return a.type != "sell"  // lint:allow string-literal-compare the replay's sell-last rule

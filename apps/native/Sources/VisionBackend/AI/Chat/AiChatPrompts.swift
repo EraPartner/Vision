@@ -300,10 +300,21 @@ You cannot modify data. You cannot send transactions. You cannot reach the inter
         return trimmed
     }
 
-    /// `buildSystemPrompt`.
-    static func buildSystemPrompt(_ toolNames: [String]) -> String {
+    /// `buildSystemPrompt`, ending with the current day: the model writes the dates of "this
+    /// month" itself and otherwise takes the year of its training (A13-3). It stands at the end,
+    /// so the cached start of the prompt holds still from day to day.
+    static func buildSystemPrompt(_ toolNames: [String], today: String) -> String {
         let names = !toolNames.isEmpty ? toolNames.joined(separator: ", ") : "(none)"
         return systemPromptTemplate.replacingOccurrences(of: "{{TOOL_NAMES}}", with: names)
+            + "\n\n" + todayLine(today)
+    }
+
+    /// "Today is 2026-12-24 (Thursday)."
+    static func todayLine(_ today: String) -> String {
+        let names = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"]
+        guard let date = try? SQLTimestamps.parseDate(today) else { return "Today is \(today)." }
+        let weekday = SQLTimestamps.weekday(SQLTimestamps.wallMs(date.year, date.month, date.day))
+        return "Today is \(today) (\(names[Int(weekday)]))."
     }
 
     /// `toOllamaMessage`: one persisted row in the Ollama shape; a tool row replays its
@@ -334,6 +345,7 @@ You cannot modify data. You cannot send transactions. You cannot reach the inter
     /// budget, and the new user message.
     static func buildChatMessages(
         toolNames: [String],
+        today: String,
         history: [AiChatRepository.Message],
         userInput: String,
         maxHistoryMessages: Int = 30,
@@ -341,7 +353,7 @@ You cannot modify data. You cannot send transactions. You cannot reach the inter
         maxToolResultChars: Int = defaultToolResultChars,
         historyStep: Int = 1
     ) -> [Message] {
-        let systemMessage = Message(role: "system", content: buildSystemPrompt(toolNames), toolCalls: nil, name: nil)
+        let systemMessage = Message(role: "system", content: buildSystemPrompt(toolNames, today: today), toolCalls: nil, name: nil)
         let userMessage: Message? =
             !TextWhitespace.trim(userInput).isEmpty
             ? Message(role: "user", content: TextWhitespace.trim(userInput), toolCalls: nil, name: nil) : nil

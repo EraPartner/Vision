@@ -127,8 +127,7 @@ public actor RuntimeSupervisor: BackupSettingsStore {
         databaseFiles: (any DatabaseFileOperations)? = nil,
         inProcessWarmup: (@Sendable () async -> Void)? = nil
     ) -> RuntimeSupervisor {
-        let userData = variant.userDataDirectory(homeDirectory: homeDirectory)
-        let log = FileRuntimeLog(path: PathUtilities.join(userData, "logs", "main.log"), rotate: false)
+        let log = FileRuntimeLog(path: logPath(variant: variant, homeDirectory: homeDirectory), rotate: false)
         DiagnosticLog.shared.connect(to: log)
         return RuntimeSupervisor(
             configuration: SupervisorConfiguration(
@@ -373,11 +372,13 @@ public actor RuntimeSupervisor: BackupSettingsStore {
             configuration.variant.runtimeId, "raw-state.json")
     }
 
-    /// The runtime's log folder (`activeRuntime.paths.logs`), which `recovery:open-logs` opens.
+    /// The folder of `main.log` (`RuntimeLayout.appLog`), which "Open logs" opens.
     public nonisolated var logsDirectory: String {
-        PathUtilities.join(
-            configuration.variant.userDataDirectory(homeDirectory: configuration.homeDirectory), "native",
-            configuration.variant.runtimeId, "logs")
+        PathUtilities.dirname(Self.logPath(variant: configuration.variant, homeDirectory: configuration.homeDirectory))
+    }
+
+    static func logPath(variant: NativeVariant, homeDirectory: String) -> String {
+        PathUtilities.join(variant.userDataDirectory(homeDirectory: homeDirectory), "logs", "main.log")
     }
 
     /// `settings.json`, read synchronously before the window exists (`readSavedWindowBounds`).

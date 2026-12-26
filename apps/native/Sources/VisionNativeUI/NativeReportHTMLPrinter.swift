@@ -123,4 +123,12 @@ public final class NativeReportHTMLPrinter: NSObject, WKNavigationDelegate {
         loaded?.resume(throwing: Failure.loadFailed(error.localizedDescription))
         loaded = nil
     }
+
+    /// The page process stopped: neither of the calls above nor the print's own callback follows.
+    public func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
+        loaded?.resume(throwing: Failure.loadFailed("the page process stopped"))
+        loaded = nil
+        printed?.resume(returning: false)
+        printed = nil
+    }
 }

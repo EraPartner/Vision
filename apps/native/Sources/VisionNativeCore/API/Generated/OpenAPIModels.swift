@@ -3699,6 +3699,9 @@ extension OpenAPI {
         /// `grossIncome + spouseProfessionalIncome`; the base of `netTakeHome` and `effectiveRate`.
         public let householdGrossIncome: Decimal
         public let employeeSocialSecurity: Decimal
+        /// Social contributions of self-employed activities, as entered; part of `totalTaxBurden`. Left out
+        /// when none are entered.
+        public let selfEmployedContributions: Decimal?
         public let specialSocialSecurityContribution: Decimal
         public let personalExemptionAmount: Decimal
         public let netIncomeAfterSS: Decimal
@@ -3747,11 +3750,12 @@ extension OpenAPI {
         public let serviceVoucherCredit: Decimal
         public let breakdown: [BreakdownItem]
 
-        public init(grossIncome: Decimal, spouseProfessionalIncome: Decimal, householdGrossIncome: Decimal, employeeSocialSecurity: Decimal, specialSocialSecurityContribution: Decimal, personalExemptionAmount: Decimal, netIncomeAfterSS: Decimal, professionalExpenses: Decimal, otherDeductionsTotal: Decimal, deductions: [String: Decimal], taxableIncome: Decimal, federalPITBracket1: Decimal, federalPITBracket2: Decimal, federalPITBracket3: Decimal, federalPITBracket4: Decimal, federalPITBeforeExemption: Decimal, personalExemptionBenefit: Decimal, federalTaxCredits: Decimal, ownHomeCreditRegime: OwnHomeCreditRegime, ownHomeCredit: Decimal, taxReductions: Decimal, pensionReduction: Decimal? = nil, federalPITAfterReductions: Decimal, communalSurcharge: Decimal, totalPIT: Decimal, totalTaxBurden: Decimal, effectiveRate: Decimal, marginalRate: Decimal, netTakeHome: Decimal, monthlyTaxReserve: Decimal, propertyTaxEstimate: Decimal, dividendWhtReclaim: Decimal, savingsInterestTax: Decimal, maritalQuotientTransfer: Decimal, maritalQuotientBenefit: Decimal, serviceVoucherCredit: Decimal, breakdown: [BreakdownItem]) {
+        public init(grossIncome: Decimal, spouseProfessionalIncome: Decimal, householdGrossIncome: Decimal, employeeSocialSecurity: Decimal, selfEmployedContributions: Decimal? = nil, specialSocialSecurityContribution: Decimal, personalExemptionAmount: Decimal, netIncomeAfterSS: Decimal, professionalExpenses: Decimal, otherDeductionsTotal: Decimal, deductions: [String: Decimal], taxableIncome: Decimal, federalPITBracket1: Decimal, federalPITBracket2: Decimal, federalPITBracket3: Decimal, federalPITBracket4: Decimal, federalPITBeforeExemption: Decimal, personalExemptionBenefit: Decimal, federalTaxCredits: Decimal, ownHomeCreditRegime: OwnHomeCreditRegime, ownHomeCredit: Decimal, taxReductions: Decimal, pensionReduction: Decimal? = nil, federalPITAfterReductions: Decimal, communalSurcharge: Decimal, totalPIT: Decimal, totalTaxBurden: Decimal, effectiveRate: Decimal, marginalRate: Decimal, netTakeHome: Decimal, monthlyTaxReserve: Decimal, propertyTaxEstimate: Decimal, dividendWhtReclaim: Decimal, savingsInterestTax: Decimal, maritalQuotientTransfer: Decimal, maritalQuotientBenefit: Decimal, serviceVoucherCredit: Decimal, breakdown: [BreakdownItem]) {
             self.grossIncome = grossIncome
             self.spouseProfessionalIncome = spouseProfessionalIncome
             self.householdGrossIncome = householdGrossIncome
             self.employeeSocialSecurity = employeeSocialSecurity
+            self.selfEmployedContributions = selfEmployedContributions
             self.specialSocialSecurityContribution = specialSocialSecurityContribution
             self.personalExemptionAmount = personalExemptionAmount
             self.netIncomeAfterSS = netIncomeAfterSS
@@ -3792,6 +3796,7 @@ extension OpenAPI {
             case spouseProfessionalIncome = "spouseProfessionalIncome"
             case householdGrossIncome = "householdGrossIncome"
             case employeeSocialSecurity = "employeeSocialSecurity"
+            case selfEmployedContributions = "selfEmployedContributions"
             case specialSocialSecurityContribution = "specialSocialSecurityContribution"
             case personalExemptionAmount = "personalExemptionAmount"
             case netIncomeAfterSS = "netIncomeAfterSS"
@@ -4039,6 +4044,8 @@ extension OpenAPI {
         /// monthlyIncomeTax, recordedIncomeByPartner, portfolioTaxesForYear, totalTaxIncludingPortfolio
         /// and totalTaxIncludingPropertyEstimate.
         public let incompleteFigures: [String]
+        /// Additive (ADR-216). The year whose tax table was used, when the viewed year has none of its own.
+        public let tableYear: Int?
         public let year: Int
         public let currency: CurrencyCode
         public let isHistorical: Bool
@@ -4062,9 +4069,10 @@ extension OpenAPI {
         public let householdBreakdownRows: [OpenAPI.BelgianTaxDashboardHouseholdRow]
         public let rules: [OpenAPI.BelgianTaxDashboardRuleSection]
 
-        public init(unconvertedCurrencies: [CurrencyCode], incompleteFigures: [String], year: Int, currency: CurrencyCode, isHistorical: Bool, hasIncomeSources: Bool, hasStatsData: Bool, isEmpty: Bool, portfolioTaxesForYear: Decimal, totalTaxIncludingPortfolio: Decimal, totalTaxIncludingPropertyEstimate: Decimal? = nil, yearlyIncome: [OpenAPI.BelgianTaxDashboardYearlyIncome], monthlyIncomeTax: [OpenAPI.BelgianTaxDashboardMonthlyIncome], recordedIncomeByPartner: RecordedIncomeByPartner? = nil, yearCalculations: [OpenAPI.BelgianTaxDashboardYearCalculation], currentInputs: JSONValue, exportProfile: JSONValue, suggestions: [SuggestionsItem], householdBreakdownRows: [OpenAPI.BelgianTaxDashboardHouseholdRow], rules: [OpenAPI.BelgianTaxDashboardRuleSection]) {
+        public init(unconvertedCurrencies: [CurrencyCode], incompleteFigures: [String], tableYear: Int? = nil, year: Int, currency: CurrencyCode, isHistorical: Bool, hasIncomeSources: Bool, hasStatsData: Bool, isEmpty: Bool, portfolioTaxesForYear: Decimal, totalTaxIncludingPortfolio: Decimal, totalTaxIncludingPropertyEstimate: Decimal? = nil, yearlyIncome: [OpenAPI.BelgianTaxDashboardYearlyIncome], monthlyIncomeTax: [OpenAPI.BelgianTaxDashboardMonthlyIncome], recordedIncomeByPartner: RecordedIncomeByPartner? = nil, yearCalculations: [OpenAPI.BelgianTaxDashboardYearCalculation], currentInputs: JSONValue, exportProfile: JSONValue, suggestions: [SuggestionsItem], householdBreakdownRows: [OpenAPI.BelgianTaxDashboardHouseholdRow], rules: [OpenAPI.BelgianTaxDashboardRuleSection]) {
             self.unconvertedCurrencies = unconvertedCurrencies
             self.incompleteFigures = incompleteFigures
+            self.tableYear = tableYear
             self.year = year
             self.currency = currency
             self.isHistorical = isHistorical
@@ -4088,6 +4096,7 @@ extension OpenAPI {
         enum CodingKeys: String, CodingKey {
             case unconvertedCurrencies = "unconvertedCurrencies"
             case incompleteFigures = "incompleteFigures"
+            case tableYear = "tableYear"
             case year = "year"
             case currency = "currency"
             case isHistorical = "isHistorical"
@@ -4285,13 +4294,16 @@ extension OpenAPI {
         public let estimatedTax: Decimal
         public let netAfterTax: Decimal
         public let isApproximated: Bool
+        /// Additive (ADR-216). The year whose tax table was used, when this year has none of its own.
+        public let tableYear: Int?
 
-        public init(year: String, income: Decimal, estimatedTax: Decimal, netAfterTax: Decimal, isApproximated: Bool) {
+        public init(year: String, income: Decimal, estimatedTax: Decimal, netAfterTax: Decimal, isApproximated: Bool, tableYear: Int? = nil) {
             self.year = year
             self.income = income
             self.estimatedTax = estimatedTax
             self.netAfterTax = netAfterTax
             self.isApproximated = isApproximated
+            self.tableYear = tableYear
         }
 
         enum CodingKeys: String, CodingKey {
@@ -4300,6 +4312,7 @@ extension OpenAPI {
             case estimatedTax = "estimatedTax"
             case netAfterTax = "netAfterTax"
             case isApproximated = "isApproximated"
+            case tableYear = "tableYear"
         }
     }
 
@@ -4357,6 +4370,9 @@ extension OpenAPI {
         /// `grossIncome + spouseProfessionalIncome`; the base of `netTakeHome` and `effectiveRate`.
         public let householdGrossIncome: Decimal?
         public let employeeSocialSecurity: Decimal?
+        /// Social contributions of self-employed activities, as entered; part of `totalTaxBurden`. Left out
+        /// when none are entered.
+        public let selfEmployedContributions: Decimal?
         public let specialSocialSecurityContribution: Decimal?
         public let personalExemptionAmount: Decimal?
         public let netIncomeAfterSS: Decimal?
@@ -4405,11 +4421,12 @@ extension OpenAPI {
         public let serviceVoucherCredit: Decimal?
         public let breakdown: [BreakdownItem]?
 
-        public init(grossIncome: Decimal? = nil, spouseProfessionalIncome: Decimal? = nil, householdGrossIncome: Decimal? = nil, employeeSocialSecurity: Decimal? = nil, specialSocialSecurityContribution: Decimal? = nil, personalExemptionAmount: Decimal? = nil, netIncomeAfterSS: Decimal? = nil, professionalExpenses: Decimal? = nil, otherDeductionsTotal: Decimal? = nil, deductions: [String: Decimal]? = nil, taxableIncome: Decimal? = nil, federalPITBracket1: Decimal? = nil, federalPITBracket2: Decimal? = nil, federalPITBracket3: Decimal? = nil, federalPITBracket4: Decimal? = nil, federalPITBeforeExemption: Decimal? = nil, personalExemptionBenefit: Decimal? = nil, federalTaxCredits: Decimal? = nil, ownHomeCreditRegime: OwnHomeCreditRegime? = nil, ownHomeCredit: Decimal? = nil, taxReductions: Decimal? = nil, pensionReduction: Decimal? = nil, federalPITAfterReductions: Decimal? = nil, communalSurcharge: Decimal? = nil, totalPIT: Decimal, totalTaxBurden: Decimal? = nil, effectiveRate: Decimal? = nil, marginalRate: Decimal? = nil, netTakeHome: Decimal? = nil, monthlyTaxReserve: Decimal? = nil, propertyTaxEstimate: Decimal? = nil, dividendWhtReclaim: Decimal? = nil, savingsInterestTax: Decimal? = nil, maritalQuotientTransfer: Decimal? = nil, maritalQuotientBenefit: Decimal? = nil, serviceVoucherCredit: Decimal? = nil, breakdown: [BreakdownItem]? = nil) {
+        public init(grossIncome: Decimal? = nil, spouseProfessionalIncome: Decimal? = nil, householdGrossIncome: Decimal? = nil, employeeSocialSecurity: Decimal? = nil, selfEmployedContributions: Decimal? = nil, specialSocialSecurityContribution: Decimal? = nil, personalExemptionAmount: Decimal? = nil, netIncomeAfterSS: Decimal? = nil, professionalExpenses: Decimal? = nil, otherDeductionsTotal: Decimal? = nil, deductions: [String: Decimal]? = nil, taxableIncome: Decimal? = nil, federalPITBracket1: Decimal? = nil, federalPITBracket2: Decimal? = nil, federalPITBracket3: Decimal? = nil, federalPITBracket4: Decimal? = nil, federalPITBeforeExemption: Decimal? = nil, personalExemptionBenefit: Decimal? = nil, federalTaxCredits: Decimal? = nil, ownHomeCreditRegime: OwnHomeCreditRegime? = nil, ownHomeCredit: Decimal? = nil, taxReductions: Decimal? = nil, pensionReduction: Decimal? = nil, federalPITAfterReductions: Decimal? = nil, communalSurcharge: Decimal? = nil, totalPIT: Decimal, totalTaxBurden: Decimal? = nil, effectiveRate: Decimal? = nil, marginalRate: Decimal? = nil, netTakeHome: Decimal? = nil, monthlyTaxReserve: Decimal? = nil, propertyTaxEstimate: Decimal? = nil, dividendWhtReclaim: Decimal? = nil, savingsInterestTax: Decimal? = nil, maritalQuotientTransfer: Decimal? = nil, maritalQuotientBenefit: Decimal? = nil, serviceVoucherCredit: Decimal? = nil, breakdown: [BreakdownItem]? = nil) {
             self.grossIncome = grossIncome
             self.spouseProfessionalIncome = spouseProfessionalIncome
             self.householdGrossIncome = householdGrossIncome
             self.employeeSocialSecurity = employeeSocialSecurity
+            self.selfEmployedContributions = selfEmployedContributions
             self.specialSocialSecurityContribution = specialSocialSecurityContribution
             self.personalExemptionAmount = personalExemptionAmount
             self.netIncomeAfterSS = netIncomeAfterSS
@@ -4450,6 +4467,7 @@ extension OpenAPI {
             case spouseProfessionalIncome = "spouseProfessionalIncome"
             case householdGrossIncome = "householdGrossIncome"
             case employeeSocialSecurity = "employeeSocialSecurity"
+            case selfEmployedContributions = "selfEmployedContributions"
             case specialSocialSecurityContribution = "specialSocialSecurityContribution"
             case personalExemptionAmount = "personalExemptionAmount"
             case netIncomeAfterSS = "netIncomeAfterSS"

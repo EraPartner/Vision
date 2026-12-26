@@ -16,8 +16,8 @@ public struct TransactionLabels: Equatable, Sendable {
     }
 }
 
-/// One loaded transaction of `/transactions` (`TableTransaction` with the wire fields Undo
-/// and Duplicate need). Patches from the inspector and the row editors land here.
+/// One loaded transaction of `/transactions` (`TableTransaction` with the wire fields
+/// Duplicate needs). Patches from the inspector and the row editors land here.
 public struct TransactionRow: Equatable, Sendable, Identifiable {
     public let id: TransactionID
     /// `transaction_date`, `YYYY-MM-DD`.
@@ -136,16 +136,6 @@ public struct TransactionRow: Equatable, Sendable, Identifiable {
             transactionDate: transactionDate, accountId: accountId, recipientId: recipientId, memo: memo,
             amount: amount, currency: displayCurrency, categoryId: categoryId, comment: comment,
             tags: tags.isEmpty ? nil : tags.map(\.slug), allowDuplicate: true)
-    }
-
-    /// The delete Undo's `createTransaction`: every field of the deleted row, balance
-    /// included; `nil` when the row cannot be recreated (no payee, date or account).
-    public var restoreBody: OpenAPI.TransactionCreate? {
-        guard let recipientId, let accountId, let transactionDate = CalendarDay(day) else { return nil }
-        return OpenAPI.TransactionCreate(
-            transactionDate: transactionDate, accountId: accountId, recipientId: recipientId, memo: memo,
-            amount: amount, currency: currency, balance: balance, categoryId: categoryId, comment: comment,
-            tags: tags.map(\.slug))
     }
 
     /// `getRowLabel`: "date, payee, amount" for the row's accessibility names.

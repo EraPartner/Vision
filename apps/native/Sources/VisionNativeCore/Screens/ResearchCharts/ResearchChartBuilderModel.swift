@@ -75,6 +75,8 @@ public enum ResearchChartConfirmation: String, Sendable { case new, share }
     @ObservationIgnored private var writeTask: Task<Bool, Never>?
     @ObservationIgnored private var writeSequence = 0
     @ObservationIgnored private var storageFailureShown = false
+    /// The store holds layouts this version cannot read: only a layout the user saves replaces them.
+    @ObservationIgnored private var holdsUnreadableLayouts = false
     @ObservationIgnored private var persistedLibrary: ResearchChartBuilderLibrary?
     @ObservationIgnored private var isActive = false
     /// The share link the destination carries, until consumed.
@@ -176,7 +178,13 @@ public enum ResearchChartConfirmation: String, Sendable { case new, share }
                     return false
                 }
                 let old = state
-                library = ResearchChartLayoutCodec.load(data)
+                do {
+                    library = try ResearchChartLayoutCodec.load(data)
+                    holdsUnreadableLayouts = false
+                } catch {
+                    library = .empty
+                    holdsUnreadableLayouts = true
+                }
                 isStorageLoaded = true
                 stateChanged(from: old, schedule: false)
                 storageError = nil
@@ -195,9 +203,9 @@ public enum ResearchChartConfirmation: String, Sendable { case new, share }
         if revision == storageReadRevision { readStorageTask = nil }
         return result
     }
-    private func queueWrite(_ snapshot: ResearchChartBuilderLibrary) -> Task<Bool, Never> {
+    private func queueWrite(_ snapshot: ResearchChartBuilderLibrary, savesLayout: Bool = false) -> Task<Bool, Never> {
         let previous = writeTask
-        let authorized = isStorageLoaded
+        let authorized = isStorageLoaded && (savesLayout || !holdsUnreadableLayouts)
         writeSequence += 1
         let sequence = writeSequence
         storageStatus = .saving
@@ -217,6 +225,7 @@ public enum ResearchChartConfirmation: String, Sendable { case new, share }
     private func acknowledgeWrite(snapshot: ResearchChartBuilderLibrary, sequence: Int, success: Bool) {
         if success {
             persistedLibrary = snapshot
+            holdsUnreadableLayouts = false
             storageFailureShown = false
         }
         if sequence == writeSequence {
@@ -295,6 +304,13 @@ public enum ResearchChartConfirmation: String, Sendable { case new, share }
         let period = max(2, value == 0 || value.isNaN ? 2 : value)
         guard period.isFinite, period.rounded(.towardZero) == period, period <= 500 else { return }
         updateIndicator(id: id) { $0.period = Int(period) }
+    }
+    /// A period while it is typed: "1" is the start of "14", so only a period that can be used counts.
+    public func typeIndicatorPeriod(id: String, raw: String) {
+        guard let period = Int(raw.trimmingCharacters(in: .whitespacesAndNewlines)), (2...500).contains(period) else {
+            return
+        }
+        updateIndicator(id: id) { $0.period = period }
     }
     public func removeIndicator(id: String) {
         var state = state
@@ -449,7 +465,7 @@ public enum ResearchChartConfirmation: String, Sendable { case new, share }
         isStorageAction = true
         defer { isStorageAction = false }
         let visit = visitRevision
-        guard await queueWrite(next).value else {
+        guard await queueWrite(next, savesLayout: true).value else {
             if visit == visitRevision { isStorageLoaded = false }
             return false
         }
@@ -703,7 +719,7 @@ public enum ResearchChartConfirmation: String, Sendable { case new, share }
         }
     }
     private func preparePresentation() async {
-        guard isActive, !state.series.isEmpty, isOnline else {
+        guard isActive, !state.series.isEmpty else {
             if state.series.isEmpty {
                 preparedPresentation = nil
                 presentationStamp = nil

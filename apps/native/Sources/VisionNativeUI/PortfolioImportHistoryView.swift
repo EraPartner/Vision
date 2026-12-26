@@ -34,6 +34,17 @@ struct PortfolioImportHistoryView: View {
                                         .font(.visionCaption).foregroundStyle(theme.secondaryLabel)
                                 }
                                 Spacer()
+                                VisionBadge(
+                                    text: strings.t(batch.statusKey),
+                                    tone: batch.canResumeReview ? .primary : .outline, small: true)
+                                if batch.canResumeReview {
+                                    Button(strings.t(.importHistoryResumeReview)) {
+                                        shell.navigate(
+                                            to: .portfolioImportReview(PortfolioImportBatchID(String(batch.id.rawValue))))
+                                    }
+                                    .buttonStyle(.visionOutline).controlSize(.small)
+                                    .disabled(isLocked || model.isBusy)
+                                }
                                 if batch.canRollback {
                                     Button(strings.t(.portfolioImportSessionHistoryRollback)) {
                                         model.pendingRollback = batch

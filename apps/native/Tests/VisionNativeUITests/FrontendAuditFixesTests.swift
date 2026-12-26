@@ -103,7 +103,7 @@ import VisionNativeCore
         #expect(NativeSettingsAppearanceTimeField.normalized("7:30") == "07:30")
         #expect(NativeSettingsAppearanceTimeField.normalized("07:30") == "07:30")
         #expect(NativeSettingsAppearanceTimeField.normalized("7.30") == "07:30")
-        #expect(NativeSettingsAppearanceTimeField.normalized("") == "")
+        #expect(NativeSettingsAppearanceTimeField.normalized("") == nil)
         #expect(NativeSettingsAppearanceTimeField.normalized("25:00") == nil)
         #expect(NativeSettingsAppearanceTimeField.normalized("7:5") == nil)
     }

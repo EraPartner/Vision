@@ -116,6 +116,33 @@ struct PortfolioParserConfig: Equatable, Sendable {
         var note: String?
         var sourceAccount: String?
         var sourceReference: String?
+
+        /// The same columns under the names the file writes: the form offers the names without the
+        /// spaces around them. A column that the file does not have stops the import, because an
+        /// absent type or currency reads as a purchase in euros. So does a name that the file has
+        /// twice, because nothing says which one was meant. Swift only.
+        func found(in names: [String?]) throws -> Columns {
+            func written(_ name: String?) throws -> String? {
+                guard let name, !name.isEmpty else { return name }
+                let wanted = BankImportText.trim(name)
+                let matches = names.compactMap(\.self).filter { BankImportText.same(BankImportText.trim($0), wanted) }
+                guard let match = matches.first else {
+                    throw StatementImportError.validation(
+                        "The file has no column \"\(wanted)\". Choose the column again.")
+                }
+                guard matches.count == 1 else {
+                    throw StatementImportError.validation(
+                        "The file has more than one column \"\(wanted)\". Rename one of them in the file.")
+                }
+                return match
+            }
+            return Columns(
+                date: try written(date), type: try written(type), symbol: try written(symbol), name: try written(name),
+                units: try written(units), price: try written(price), amount: try written(amount),
+                fees: try written(fees), taxes: try written(taxes), currency: try written(currency),
+                fxRate: try written(fxRate), note: try written(note), sourceAccount: try written(sourceAccount),
+                sourceReference: try written(sourceReference))
+        }
     }
 
     var format: Format?
@@ -311,10 +338,13 @@ enum PortfolioAdapters {
         var options = options()
         options.delimiter = config.separator.flatMap { $0.isEmpty ? nil : $0 } ?? ","
         options.fromLine = config.skipRows + 1
+        options.trim = true
         let output = try Text.records(try decoded(bytes, config), options)
+        var written = config
+        if !output.records.isEmpty { written.columns = try config.columns.found(in: output.columns ?? []) }
         var parsed = ParsedPortfolioRows(skipped: 0)
         for (index, record) in output.records.enumerated() {
-            if let row = try genericRow(record, config, format: format, rowNumber: index + 1) {
+            if let row = try genericRow(record, written, format: format, rowNumber: index + 1) {
                 parsed.rows.append(row)
             } else {
                 parsed.skipped = (parsed.skipped ?? 0) + 1

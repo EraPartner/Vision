@@ -404,7 +404,11 @@ enum CategoriesArea {
             case .absent: nextParent = existing.parentId
             }
             let nextName = name.map { TextWhitespace.trim($0).uppercased() } ?? existing.name
-            if let nextParent { try requireActiveParent(session, nextParent) }
+            // An unchanged parent may be inactive, unless the category becomes active under it
+            // (A18-5).
+            if let nextParent, nextParent != existing.parentId || (isActive == true && !existing.isActive) {
+                try requireActiveParent(session, nextParent)
+            }
             // A root may not take a name another root's legacy redirect holds, or later legacy
             // creations would land under it (Astra report 1, finding 52).
             if nextParent == nil, nextName != existing.name,
@@ -766,6 +770,17 @@ enum CategoriesArea {
                      JOIN categories target ON target.id = renamed.target_category_id WHERE renamed.general = \(general)))
                 || ':' || \(detail)
           ORDER BY node.is_active DESC, node.id LIMIT 1)
+        """
+    }
+
+    /// The top-level category a text names, as an SQL value: by its name, else through the renamed
+    /// roots.
+    static func rootMatch(general: String) -> String {
+        """
+        COALESCE(
+          (SELECT root.id FROM categories root WHERE root.parent_id IS NULL AND root.name = \(general)
+            ORDER BY root.is_active DESC, root.id LIMIT 1),
+          (SELECT renamed.target_category_id FROM category_root_aliases renamed WHERE renamed.general = \(general)))
         """
     }
 

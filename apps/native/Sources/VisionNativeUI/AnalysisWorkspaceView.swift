@@ -13,6 +13,7 @@ public struct AnalysisWorkspaceView: View {
     @State private var builderOpen = false
     @State private var toolsOpen = false
     @State private var resultFocusRequest = 0
+    @State private var replacement: PendingReplacement?
     @FocusState private var builderFocused: Bool
     @Environment(\.accessibilityReduceMotion) private var reducedMotion
     @Environment(\.visionTheme) private var theme
@@ -63,7 +64,7 @@ public struct AnalysisWorkspaceView: View {
                                         onSelect: {
                                             templatesOpen = false
                                             builderOpen = true
-                                        })
+                                        }, replaceDraft: replaceDraft)
                                 }
                             }
                         }.padding(VisionPageLayout.padding).frame(maxWidth: .infinity, alignment: .leading)
@@ -89,7 +90,10 @@ public struct AnalysisWorkspaceView: View {
                 await model.load(destination: shell.destination)
             }
         }
+        .onAppear { shell.setLeaveGuard(model.leaveGuard) }
+        .discardChangesAlert($replacement, strings: strings)
         .onDisappear {
+            shell.removeLeaveGuard(id: AnalysisWorkspaceModel.path)
             guard !shell.isTemporarilyCovered("/analysis") else { return }
             if let screens = shell.analysis, screens.workspace === model, screens.workbench === workbench {
                 screens.didDisappear()
@@ -102,6 +106,15 @@ public struct AnalysisWorkspaceView: View {
                 templatesOpen = false
                 builderOpen = true
             }
+        }
+    }
+
+    /// Opens another analysis: at once, or after the question when this one has unsaved changes.
+    private func replaceDraft(_ proceed: @escaping @MainActor () -> Void) {
+        if model.hasUnsavedChanges {
+            replacement = PendingReplacement(proceed: proceed)
+        } else {
+            proceed()
         }
     }
 
@@ -179,11 +192,13 @@ public struct AnalysisWorkspaceView: View {
                     VisionResponsiveColumns(weights: [1, 1, 1], minimumPageWidth: 600, spacing: 12) {
                         ForEach(AnalysisTemplate.all) { template in
                             Button {
-                                model.applyTemplate(template, name: strings.t(template.titleKey))
-                                templatesOpen = false
-                                builderOpen = false
-                                builderFocused = true
-                                scroll(proxy, to: "analysis-data")
+                                replaceDraft {
+                                    model.applyTemplate(template, name: strings.t(template.titleKey))
+                                    templatesOpen = false
+                                    builderOpen = false
+                                    builderFocused = true
+                                    scroll(proxy, to: "analysis-data")
+                                }
                             } label: {
                                 VStack(alignment: .leading, spacing: 5) {
                                     Text(strings.t(template.titleKey)).font(.headline)
@@ -195,9 +210,11 @@ public struct AnalysisWorkspaceView: View {
                         }
                     }
                     Button(strings.t(.analysisBlank)) {
-                        model.startBlank()
-                        templatesOpen = false
-                        builderOpen = true
+                        replaceDraft {
+                            model.startBlank()
+                            templatesOpen = false
+                            builderOpen = true
+                        }
                     }.buttonStyle(.visionOutline)
                 }.padding(.top, 12)
             }

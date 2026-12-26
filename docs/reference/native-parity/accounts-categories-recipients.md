@@ -3,7 +3,7 @@ title: "Native parity inventory: Accounts, categories, payees and tags"
 type: reference
 status: active
 date: 2026-12-23
-updated: 2026-12-23
+updated: 2026-12-25
 tags:
   [
     reference,
@@ -31,6 +31,8 @@ aliases: [native parity accounts categories recipients tags]
 The reconciliation hint describes how to interpret the difference without assuming the result appears below the input.
 
 Native Add payee and Add or Edit category show a required-name hint and disable submission while the trimmed name is empty. Pressing Return in an empty name field keeps focus there and emphasizes the hint.
+
+The Swift app books the "Outstanding debt" of a new liability as a negative opening balance, with or without a typed minus sign. Reconcile shows "—" as the difference, and offers neither resolution, for a currency without a statement or a typed reading. After a merge the page of the merged account opens the account it went into. Picking a default category in a payee row being edited also saves the name and notes typed there. The payees table keeps its loaded rows after an edit, and a column filter loads further pages until enough payees match. Merge payees has no Return shortcut: Return in its search fields picks the one payee left.
 
 Native reconciliation includes up to twenty previous readings for the selected currency in replacement order. See [[docs/adr/281-account-statement-history]]. The account inspector exposes statement dates, cash exclusions and related screens.
 

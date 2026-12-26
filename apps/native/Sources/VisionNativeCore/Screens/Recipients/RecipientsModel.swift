@@ -113,7 +113,7 @@ public final class RecipientsModel {
     @ObservationIgnored private var offset = 0
     @ObservationIgnored private var generation = 0
     @ObservationIgnored private var inFlight: (key: PayeeTableKey, task: Task<Void, Never>)?
-    @ObservationIgnored private var shownRowsCache: (none: String, rows: [OpenAPI.Recipient], indices: [RecipientID: Int])?
+    @ObservationIgnored private var shownRowsCache: (none: String, display: TableValueDisplay, rows: [OpenAPI.Recipient], indices: [RecipientID: Int])?
 
     public init(service: any RecipientsService, now: @escaping @Sendable () -> Date = { Date() }) {
         self.service = service
@@ -283,6 +283,7 @@ public final class RecipientsModel {
         if next.sort != current.sort {
             await setSort(next.sort)
         }
+        await fillNarrowed()
     }
 
     // MARK: Loading
@@ -292,31 +293,42 @@ public final class RecipientsModel {
     /// More rows exist on the server.
     public var hasMore: Bool { rows != nil && offset < total }
 
+    /// How the table writes its values, for the column filters.
+    private var valueDisplay: TableValueDisplay {
+        TableValueDisplay(
+            settings, trueLabel: strings.t(.recipientsPageStatusActive),
+            falseLabel: strings.t(.recipientsPageStatusInactive))
+    }
+
     /// The rows the table shows: the loaded rows narrowed by the column filters.
     public var shownRows: [OpenAPI.Recipient] {
         // Read observable inputs even on a cache hit so consumers keep their dependencies.
         let rows = rows ?? []
         let filters = columnFilters
         let none = strings.t(.recipientsPageNone)
-        if let cached = shownRowsCache, cached.none == none { return cached.rows }
+        let display = valueDisplay
+        if let cached = shownRowsCache, cached.none == none, cached.display == display { return cached.rows }
         let interval = NativePerformance.begin("Recipients.presentation")
         defer { NativePerformance.end("Recipients.presentation", interval) }
-        let shown = filters.apply(rows) { payee, key in PayeeColumns.value(payee, key: key, none: none) }
+        let shown = filters.apply(rows, display: display) { payee, key in
+            PayeeColumns.value(payee, key: key, none: none)
+        }
         let indices = Dictionary(shown.enumerated().map { ($0.element.id, $0.offset) }, uniquingKeysWith: { first, _ in first })
-        shownRowsCache = (none, shown, indices)
+        shownRowsCache = (none, display, shown, indices)
         return shown
     }
 
     /// A column filter's value list: the distinct raw values of the loaded rows.
     public func filterValues(_ key: String) -> [String] {
         let none = strings.t(.recipientsPageNone)
-        return LocalTableQuery.uniqueValues(rows ?? [], key: key) { payee, key in
+        return LocalTableQuery.uniqueValues(rows ?? [], key: key, display: valueDisplay) { payee, key in
             PayeeColumns.value(payee, key: key, none: none)
         }
     }
 
     /// The first page for the current key: one request at a time, a fresh answer reused
-    /// unless `force`. The loaded rows stay until the new page arrives.
+    /// unless `force`. The loaded rows stay until the new page arrives, and a reload of the same
+    /// key reads as many rows as were loaded, so the place in the list stays (A18-6).
     public func load(force: Bool = false) async {
         let key = tableKey
         if let inFlight, inFlight.key == key {
@@ -329,9 +341,10 @@ public final class RecipientsModel {
             return
         }
         let service = service
+        let wanted = loadedKey == key && rows != nil ? max(key.pageSize, offset) : key.pageSize
         let task = Task { [weak self] in
             do {
-                let page = try await service.payeePage(key.query, offset: 0, limit: key.pageSize)
+                let page = try await Self.firstRows(wanted, of: key.query, service: service)
                 guard let self, self.tableKey == key || !self.visible else { return }
                 self.generation += 1
                 self.rows = page.items
@@ -355,6 +368,24 @@ public final class RecipientsModel {
         inFlight = (key, task)
         await task.value
         if inFlight?.task == task { inFlight = nil }
+        await fillNarrowed()
+    }
+
+    /// The first `count` payees, in pages the server allows.
+    private static func firstRows(
+        _ count: Int, of query: PayeePageQuery, service: any RecipientsService
+    ) async throws -> (items: [OpenAPI.Recipient], total: Int) {
+        let limit = min(count, mergePageSize)
+        let first = try await service.payeePage(query, offset: 0, limit: limit)
+        var items = first.items
+        var total = first.total
+        while items.count < min(count, total) {
+            let page = try await service.payeePage(query, offset: items.count, limit: limit)
+            if page.items.isEmpty { break }
+            items += page.items
+            total = page.total
+        }
+        return (items, total)
     }
 
     /// The error state's Retry: `refetch()`.
@@ -370,13 +401,17 @@ public final class RecipientsModel {
     /// Infinite scroll: the next page, appended without repeats. A failure shows the
     /// load-more alert, whose Retry asks for the same offset.
     public func loadMore() async {
+        await loadMore(pageSize: nil)
+    }
+
+    private func loadMore(pageSize: Int?) async {
         guard rows != nil, hasMore, !isFetchingMore, let key = loadedKey else { return }
         isFetchingMore = true
         loadMoreFailed = false
         let generation = generation
         defer { isFetchingMore = false }
         do {
-            let page = try await service.payeePage(key.query, offset: offset, limit: key.pageSize)
+            let page = try await service.payeePage(key.query, offset: offset, limit: max(pageSize ?? 0, key.pageSize))
             guard self.generation == generation else { return }
             let existing = Set((rows ?? []).map(\.id))
             let added = page.items.filter { !existing.contains($0.id) }
@@ -386,6 +421,19 @@ public final class RecipientsModel {
             total = page.total
         } catch {
             if self.generation == generation { loadMoreFailed = true }
+        }
+    }
+
+    /// While a column filter hides rows, further pages load until enough payees match or none
+    /// are left, so a match on a later page is found (A18-4, as `OwesModel.fillNarrowedRecent`).
+    /// `shown` rows were there before and are not enough: scrolling asked for more.
+    public func fillNarrowed(past shown: Int = 0) async {
+        while !columnFilters.isEmpty, !Task.isCancelled, hasMore, !loadMoreFailed, inFlight == nil,
+            shownRows.count < max(TransactionsModel.narrowedFillTarget, shown + 1)
+        {
+            let start = offset
+            await loadMore(pageSize: Self.mergePageSize)
+            if offset == start { return }
         }
     }
 
@@ -400,6 +448,7 @@ public final class RecipientsModel {
             !loadMoreFailed
         else { return }
         await loadMore()
+        await fillNarrowed(past: shown.count)
     }
 
     // MARK: Rows
@@ -425,20 +474,36 @@ public final class RecipientsModel {
         editing = nil
     }
 
-    /// Save (✓) or Return: `PATCH /api/recipients/:id` with `{ name, notes, is_active }`.
+    /// Save (✓) or Return: `PATCH /api/recipients/:id` with `{ name, notes, is_active }`. Without a
+    /// name the row stays in edit mode and says what is missing, as the Add dialog does.
     public func saveEditing() async {
-        guard let edit = editing, let payee = rows?.first(where: { $0.id == edit.id }) else { return }
-        editing = nil
+        guard !isUpdating, let edit = editing, let payee = rows?.first(where: { $0.id == edit.id }) else { return }
+        guard hasName(edit) else { return }
         await update(payee.id, PayeePatch(name: edit.name, notes: edit.notes, isActive: payee.isActive))
     }
 
-    /// The inline category combobox: edit mode ends, then the default category is set at
-    /// once (`null` for none).
-    public func setDefaultCategory(_ payee: OpenAPI.Recipient, to categoryId: CategoryID?) async {
-        editing = nil
-        await update(payee.id, PayeePatch(defaultCategoryId: .some(categoryId)))
+    private func hasName(_ edit: PayeeRowEdit) -> Bool {
+        if !edit.name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { return true }
+        post(.error, "form.nameRequired")
+        return false
     }
 
+    /// The inline category combobox: the default category is set at once (`null` for none),
+    /// with a name or note typed in the same row (A18-2), and edit mode ends.
+    public func setDefaultCategory(_ payee: OpenAPI.Recipient, to categoryId: CategoryID?) async {
+        var patch = PayeePatch(defaultCategoryId: .some(categoryId))
+        if let edit = editing, edit.id == payee.id {
+            guard hasName(edit) else { return }
+            if edit.name != payee.name { patch.name = edit.name }
+            if edit.notes != payee.notes ?? "" { patch.notes = edit.notes }
+        } else {
+            editing = nil
+        }
+        await update(payee.id, patch)
+    }
+
+    /// The row's edit mode ends once the write succeeded: after a failure the typed text is
+    /// still there (A18-7).
     private func update(_ id: RecipientID, _ patch: PayeePatch) async {
         isUpdating = true
         defer { isUpdating = false }
@@ -448,6 +513,7 @@ public final class RecipientsModel {
             post(.error, "recipients.updateFailedTitle", detail: errorText(error))
             return
         }
+        if editing?.id == id { editing = nil }
         post(.success, "recipients.updated")
         await refreshAfterWrite(touchesTransactions: false)
     }
@@ -461,7 +527,7 @@ public final class RecipientsModel {
         do {
             try await service.updatePayee(id: payee.id, patch: PayeePatch(isActive: nextActive))
         } catch {
-            post(.error, "recipientsPage.toggleFailed")
+            post(.error, "recipientsPage.toggleFailed", detail: errorText(error))
             return
         }
         let notice = notices.make(
@@ -772,7 +838,7 @@ public final class RecipientsModel {
         do {
             try await service.updatePayee(id: id, patch: PayeePatch(isActive: active))
         } catch {
-            post(.error, "recipientsPage.toggleFailed")
+            post(.error, "recipientsPage.toggleFailed", detail: errorText(error))
             return
         }
         await refreshAfterWrite(touchesTransactions: false)

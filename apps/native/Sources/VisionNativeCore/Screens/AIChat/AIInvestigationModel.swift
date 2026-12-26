@@ -27,6 +27,8 @@ import Observation
     @ObservationIgnored private var busyCount = 0
     @ObservationIgnored private var pollTask: Task<Void, Never>?
     @ObservationIgnored private var loadTask: Task<Void, Never>?
+    /// The unfinished job of the last visit: it went on without the screen.
+    @ObservationIgnored private var leftJob: AiInvestigationID?
 
     public init(service: any AIInvestigationService, pollDelay: Duration = .milliseconds(1200)) {
         self.service = service
@@ -47,8 +49,14 @@ import Observation
     public var language: AIInvestigationLanguage {
         settings.language == .nl ? .nl : .en
     }
+    /// The model of the settings, as the chat uses it; nil leaves the choice to the backend.
+    public var selectedModel: String? {
+        settings.aiDefaultModel.map(trim).flatMap { $0.isEmpty ? nil : $0 }
+    }
+    /// The job is being worked on: its state is followed, and another one cannot start beside it.
+    public var isInvestigating: Bool { job.map { [.queued, .running].contains($0.state) } ?? false }
     public var runDisabled: Bool {
-        busy || trim(question).isEmpty
+        busy || isInvestigating || trim(question).isEmpty
             || (researchMode == .publicWeb && trim(publicWebQuery).isEmpty)
             || (researchMode == .publicProviders && trim(publicSymbols).isEmpty)
     }
@@ -64,6 +72,15 @@ import Observation
                 ? "aiResearch.localOnly"
                 : researchMode == .publicWeb ? "aiResearch.publicWeb" : "aiResearch.publicProviders",
         ]
+    }
+    /// A question, or the answer to a question back, that was typed and not sent.
+    public var hasUnsentQuestion: Bool {
+        guard let job else { return !busy && !trim(question).isEmpty }
+        return job.state == .waiting && !trim(clarification).isEmpty
+    }
+    public func discardQuestion() {
+        question = ""
+        clarification = ""
     }
     public func configure(settings: NativeAppSettings) {
         self.settings = settings
@@ -82,6 +99,7 @@ import Observation
             let newDocuments = await readDocuments(visit: scope)
             guard active, visit == scope else { return }
             if let newDocuments, documentRevision == documentsScope { documents = newDocuments }
+            await returnToLeftJob(visit: scope)
         }
         loadTask = task
         await task.value
@@ -91,7 +109,20 @@ import Observation
         guard active, visit == scope, !Task.isCancelled else { return nil }
         return try? await service.investigationDocuments()
     }
+    private func returnToLeftJob(visit scope: UUID) async {
+        guard let id = leftJob else { return }
+        leftJob = nil
+        do {
+            let value = try await service.investigationGet(id: id)
+            guard active, visit == scope, job == nil else { return }
+            setJob(value)
+        } catch {
+            // The visit ended first, or a restored backup has no such job.
+            if !active || visit != scope { leftJob = id }
+        }
+    }
     public func didDisappear() {
+        if active { leftJob = canCancel ? job?.id : leftJob }
         active = false
         visit = UUID()
         jobRevision = UUID()
@@ -125,7 +156,7 @@ import Observation
                     ? publicSymbols.split(separator: ",", omittingEmptySubsequences: false).map {
                         trim(String($0)).uppercased()
                     }.filter { !$0.isEmpty }.prefix(3).map { .string($0) } : []),
-            "publicMacroQueries": .array([]), "clarification": .null, "model": .null,
+            "publicMacroQueries": .array([]), "clarification": .null, "model": optional(selectedModel),
             "depth": .string(depth.rawValue), "language": .string(language.rawValue), "scope": scope(),
             "savedAnalysisId": .null,
         ])
@@ -185,11 +216,16 @@ import Observation
             if active, visit == scope { documents.removeAll { $0.id == id } }
         } catch { if active, visit == scope { self.error = error.localizedDescription } }
     }
-    /// Source Cancel ignores the returned job and lets the existing poll observe cancellation.
+    /// A running job ends when its run notices the request, which the poll reads. One that waits for
+    /// an answer has no poll and has ended here (A13-6).
     public func cancel() async {
         guard active, let job, canCancel else { return }
         let scope = visit
-        do { _ = try await service.investigationCancel(id: job.id) } catch {
+        do {
+            let cancelled = try await service.investigationCancel(id: job.id)
+            guard active, visit == scope, self.job?.id == job.id, self.job?.state == .waiting else { return }
+            setJob(cancelled)
+        } catch {
             if active, visit == scope { self.error = error.localizedDescription }
         }
     }

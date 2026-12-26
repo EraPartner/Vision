@@ -1021,7 +1021,7 @@
           "model": null,
           "depth": "quick",
           "language": "en",
-          "state": "failed",
+          "state": "queued",
           "scope": {
             "scope": {
               "dateTo": null,
@@ -1074,53 +1074,17 @@
             },
             "schemaVersion": 1
           },
-          "checkpoint": {
-            "providerResult": {
-              "depth": "quick",
-              "facts": [],
-              "status": "abstained",
-              "summary": "There is not enough verified evidence to answer this question.",
-              "evidence": [],
-              "language": "en",
-              "conflicts": [],
-              "assumptions": [],
-              "calculations": [],
-              "schemaVersion": 1,
-              "interpretations": [],
-              "analysisReference": null,
-              "missingInformation": [
-                "A valid structured model response is unavailable."
-              ]
-            }
-          },
-          "result": {
-            "depth": "quick",
-            "facts": [],
-            "status": "abstained",
-            "summary": "There is not enough verified evidence to answer this question.",
-            "evidence": [],
-            "language": "en",
-            "conflicts": [],
-            "assumptions": [],
-            "calculations": [],
-            "schemaVersion": 1,
-            "interpretations": [],
-            "analysisReference": null,
-            "missingInformation": [
-              "A valid structured model response is unavailable."
-            ]
-          },
-          "error": {
-            "code": "SYNTHESIS_FAILED",
-            "message": "the model was offline"
-          },
+          "checkpoint": {},
+          "result": null,
+          "error": null,
           "cancelRequestedAt": null,
           "startedAt": "2025-03-04T09:00:05.000Z",
-          "completedAt": "2025-03-04T09:00:06.000Z",
+          "completedAt": null,
           "createdAt": "2025-03-04T09:00:00.000Z",
-          "updatedAt": "2025-03-04T09:00:06.000Z"
+          "updatedAt": "2026-06-15T09:00:00.000Z"
         }
-      }
+      },
+      "swift_divergence": "A13-5 of the 2026-12 bug sweep: a resumed job is queued again and its screen waits for the new answer; Bun answers the old one, which the screen then keeps."
     },
     {
       "operationId": "createAiInvestigation",
@@ -1886,7 +1850,7 @@
           "model": null,
           "depth": "quick",
           "language": "en",
-          "state": "waiting",
+          "state": "cancelled",
           "scope": {
             "scope": {
               "dateTo": null,
@@ -1948,7 +1912,8 @@
           "createdAt": "2025-03-02T09:00:00.000Z",
           "updatedAt": "2026-06-15T09:00:00.000Z"
         }
-      }
+      },
+      "swift_divergence": "A13-6 of the 2026-12 bug sweep: cancelling a job that waits for a clarification ends it; Bun leaves it waiting for good."
     },
     {
       "operationId": "resumeAiInvestigation",
@@ -3467,7 +3432,7 @@
           "workspaces": 5,
           "dateTo": null,
           "currency": "usd",
-          "extra": 1e-7
+          "extra": 1e-07
         }
       },
       "status": 400,
@@ -3623,7 +3588,7 @@
           "model": null,
           "depth": "quick",
           "language": "en",
-          "state": "waiting",
+          "state": "cancelled",
           "scope": {
             "scope": {
               "dateTo": null,
@@ -3686,7 +3651,8 @@
           "updatedAt": "2026-06-15T09:00:00.000Z",
           "steps": []
         }
-      }
+      },
+      "swift_divergence": "A13-6 of the 2026-12 bug sweep: cancelling a job that waits for a clarification ends it; Bun leaves it waiting for good."
     },
     {
       "operationId": "resumeAiInvestigation",
@@ -4411,7 +4377,7 @@
           "model": null,
           "depth": "quick",
           "language": "en",
-          "state": "waiting",
+          "state": "cancelled",
           "scope": {
             "scope": {
               "dateTo": null,
@@ -4474,7 +4440,8 @@
           "updatedAt": "2026-06-15T09:00:00.000Z",
           "steps": []
         }
-      }
+      },
+      "swift_divergence": "A13-6 of the 2026-12 bug sweep: cancelling a job that waits for a clarification ends it; Bun leaves it waiting for good."
     },
     {
       "operationId": "createAiInvestigation",
@@ -4615,80 +4582,15 @@
       "operationId": "cancelAiInvestigation",
       "method": "POST",
       "path": "/api/ai-research/investigations/11111111-0000-4000-8000-000000000001/cancel",
-      "status": 200,
+      "status": 404,
       "response": {
-        "ok": true,
-        "data": {
-          "id": "11111111-0000-4000-8000-000000000001",
-          "conversationId": null,
-          "question": "Compare my spending this month",
-          "route": "local",
-          "model": null,
-          "depth": "quick",
-          "language": "en",
-          "state": "waiting",
-          "scope": {
-            "scope": {
-              "dateTo": null,
-              "currency": "EUR",
-              "dateFrom": null,
-              "accountIds": [],
-              "workspaces": [
-                "budgeting"
-              ],
-              "constraints": [],
-              "investmentIds": []
-            },
-            "researchMode": "local-only",
-            "clarification": null,
-            "publicSymbols": [],
-            "publicWebQuery": null,
-            "savedAnalysisId": null,
-            "publicMacroQueries": []
-          },
-          "plan": {
-            "steps": [
-              {
-                "id": "context",
-                "args": {},
-                "tool": "getCategories",
-                "purpose": "Establish the available analysis context",
-                "dependsOn": [],
-                "canRunInParallel": true
-              }
-            ],
-            "language": "en",
-            "ambiguity": {
-              "material": true,
-              "question": "Which comparison periods should Vision use?"
-            },
-            "answerDepth": "quick",
-            "assumptions": [
-              "All accounts in the selected workspaces are in scope."
-            ],
-            "resolvedScope": {
-              "dateTo": null,
-              "currency": "EUR",
-              "dateFrom": null,
-              "accountIds": [],
-              "workspaces": [
-                "budgeting"
-              ],
-              "constraints": [],
-              "investmentIds": []
-            },
-            "schemaVersion": 1
-          },
-          "checkpoint": {},
-          "result": null,
-          "error": null,
-          "cancelRequestedAt": "2026-06-15T09:00:00.000Z",
-          "startedAt": null,
-          "completedAt": null,
-          "createdAt": "2025-03-02T09:00:00.000Z",
-          "updatedAt": "2026-06-15T09:00:00.000Z"
+        "ok": false,
+        "error": {
+          "code": "NOT_FOUND",
+          "message": "Investigation is not active"
         }
-      }
+      },
+      "swift_divergence": "A13-6 of the 2026-12 bug sweep: cancelling a job that waits for a clarification ends it; Bun leaves it waiting for good."
     },
     {
       "operationId": "getAiInvestigation",
@@ -4815,7 +4717,7 @@
           "model": null,
           "depth": "quick",
           "language": "en",
-          "state": "waiting",
+          "state": "cancelled",
           "scope": {
             "scope": {
               "dateTo": null,
@@ -4878,7 +4780,8 @@
           "updatedAt": "2026-06-15T09:00:00.000Z",
           "steps": []
         }
-      }
+      },
+      "swift_divergence": "A13-6 of the 2026-12 bug sweep: cancelling a job that waits for a clarification ends it; Bun leaves it waiting for good."
     },
     {
       "operationId": "deleteAiInvestigation",
@@ -5093,7 +4996,7 @@
           "model": null,
           "depth": "quick",
           "language": "en",
-          "state": "waiting",
+          "state": "cancelled",
           "scope": {
             "scope": {
               "dateTo": null,
@@ -5156,7 +5059,8 @@
           "updatedAt": "2026-06-15T09:00:00.000Z",
           "steps": []
         }
-      }
+      },
+      "swift_divergence": "A13-6 of the 2026-12 bug sweep: cancelling a job that waits for a clarification ends it; Bun leaves it waiting for good."
     },
     {
       "operationId": "resumeAiInvestigation",
@@ -5566,14 +5470,81 @@
           "dateTo": null
         }
       },
-      "status": 400,
+      "status": 202,
       "response": {
-        "ok": false,
-        "error": {
-          "code": "VALIDATION_ERROR",
-          "message": "Bad Request"
+        "ok": true,
+        "data": {
+          "id": "11111111-0000-4000-8000-000000000001",
+          "conversationId": null,
+          "question": "Compare my spending this month",
+          "route": "local",
+          "model": null,
+          "depth": "quick",
+          "language": "en",
+          "state": "cancelled",
+          "scope": {
+            "scope": {
+              "dateTo": null,
+              "currency": "EUR",
+              "dateFrom": null,
+              "accountIds": [],
+              "workspaces": [
+                "budgeting"
+              ],
+              "constraints": [],
+              "investmentIds": []
+            },
+            "researchMode": "local-only",
+            "clarification": null,
+            "publicSymbols": [],
+            "publicWebQuery": null,
+            "savedAnalysisId": null,
+            "publicMacroQueries": []
+          },
+          "plan": {
+            "steps": [
+              {
+                "id": "context",
+                "args": {},
+                "tool": "getCategories",
+                "purpose": "Establish the available analysis context",
+                "dependsOn": [],
+                "canRunInParallel": true
+              }
+            ],
+            "language": "en",
+            "ambiguity": {
+              "material": true,
+              "question": "Which comparison periods should Vision use?"
+            },
+            "answerDepth": "quick",
+            "assumptions": [
+              "All accounts in the selected workspaces are in scope."
+            ],
+            "resolvedScope": {
+              "dateTo": null,
+              "currency": "EUR",
+              "dateFrom": null,
+              "accountIds": [],
+              "workspaces": [
+                "budgeting"
+              ],
+              "constraints": [],
+              "investmentIds": []
+            },
+            "schemaVersion": 1
+          },
+          "checkpoint": {},
+          "result": null,
+          "error": null,
+          "cancelRequestedAt": "2026-06-15T09:00:00.000Z",
+          "startedAt": null,
+          "completedAt": null,
+          "createdAt": "2025-03-02T09:00:00.000Z",
+          "updatedAt": "2026-06-15T09:00:00.000Z"
         }
-      }
+      },
+      "swift_divergence": "A13-6 of the 2026-12 bug sweep: cancelling a job that waits for a clarification ends it; Bun leaves it waiting for good."
     },
     {
       "operationId": "createAiInvestigation",
@@ -6033,14 +6004,81 @@
       "body": {
         "clarification": "\r\ntrue1.5-0"
       },
-      "status": 400,
+      "status": 202,
       "response": {
-        "ok": false,
-        "error": {
-          "code": "VALIDATION_ERROR",
-          "message": "Bad Request"
+        "ok": true,
+        "data": {
+          "id": "11111111-0000-4000-8000-000000000001",
+          "conversationId": null,
+          "question": "Compare my spending this month",
+          "route": "local",
+          "model": null,
+          "depth": "quick",
+          "language": "en",
+          "state": "cancelled",
+          "scope": {
+            "scope": {
+              "dateTo": null,
+              "currency": "EUR",
+              "dateFrom": null,
+              "accountIds": [],
+              "workspaces": [
+                "budgeting"
+              ],
+              "constraints": [],
+              "investmentIds": []
+            },
+            "researchMode": "local-only",
+            "clarification": null,
+            "publicSymbols": [],
+            "publicWebQuery": null,
+            "savedAnalysisId": null,
+            "publicMacroQueries": []
+          },
+          "plan": {
+            "steps": [
+              {
+                "id": "context",
+                "args": {},
+                "tool": "getCategories",
+                "purpose": "Establish the available analysis context",
+                "dependsOn": [],
+                "canRunInParallel": true
+              }
+            ],
+            "language": "en",
+            "ambiguity": {
+              "material": true,
+              "question": "Which comparison periods should Vision use?"
+            },
+            "answerDepth": "quick",
+            "assumptions": [
+              "All accounts in the selected workspaces are in scope."
+            ],
+            "resolvedScope": {
+              "dateTo": null,
+              "currency": "EUR",
+              "dateFrom": null,
+              "accountIds": [],
+              "workspaces": [
+                "budgeting"
+              ],
+              "constraints": [],
+              "investmentIds": []
+            },
+            "schemaVersion": 1
+          },
+          "checkpoint": {},
+          "result": null,
+          "error": null,
+          "cancelRequestedAt": "2026-06-15T09:00:00.000Z",
+          "startedAt": null,
+          "completedAt": null,
+          "createdAt": "2025-03-02T09:00:00.000Z",
+          "updatedAt": "2026-06-15T09:00:00.000Z"
         }
-      }
+      },
+      "swift_divergence": "A13-6 of the 2026-12 bug sweep: cancelling a job that waits for a clarification ends it; Bun leaves it waiting for good."
     },
     {
       "operationId": "getAiInvestigation",
@@ -6403,7 +6441,7 @@
           "model": null,
           "depth": "quick",
           "language": "en",
-          "state": "waiting",
+          "state": "cancelled",
           "scope": {
             "scope": {
               "dateTo": null,
@@ -6466,7 +6504,8 @@
           "updatedAt": "2026-06-15T09:00:00.000Z",
           "steps": []
         }
-      }
+      },
+      "swift_divergence": "A13-6 of the 2026-12 bug sweep: cancelling a job that waits for a clarification ends it; Bun leaves it waiting for good."
     },
     {
       "operationId": "createAiInvestigation",

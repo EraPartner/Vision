@@ -2,8 +2,8 @@
 title: "Native parity inventory: Research and AI chat"
 type: reference
 status: active
-date: 2026-12-21
-updated: 2026-12-21
+date: 2026-12-25
+updated: 2026-12-25
 tags:
   [
     reference,
@@ -237,7 +237,7 @@ Opened from: Provider mapping dialog row 5. Source: `apps/frontend/src/features/
 Opened from: row 4 above (the dialog owns its trigger button). Source: `apps/frontend/src/features/portfolio/AddInvestmentFromMarketDialog.tsx`. Title `addInvFromMarket.title.add` "Add {symbol}", then `addInvFromMarket.title.create` "Create investment" or `addInvFromMarket.title.transaction` "Add transaction" by step (`:356`). Detailed transaction fields are shared portfolio components (`PortfolioTxnFormFields`, `PortfolioBrokerField`) and are inventoried with Portfolio.
 
 > [!note] Native add-from-market flow
-> `ResearchMarketActionSheet.swift` and `ResearchMarketActionModel.swift` retain the choose/new/transaction steps, read-only ticker, EUR/USD/GBP/CHF choice, date calendars, optional fees/taxes/FX, dividend convention, recurrence and global manual-history broker default. Back and dismissal preserve both dirty drafts; changing the quote symbol resets them. An untouched reopen seeds the latest quote and date. Buy/sell two-of-three values come from the submitted-data TypeScript bridge. The quote-native default price remains paired with the existing summary booking currency, preserving the current web discrepancy without an FX conversion. Invalid optional fees/taxes/FX block a trade; invalid new-investment price is omitted. The busy gate covers awaited validation as well as the write. An unknown create/trade acknowledgement refreshes portfolio authority and blocks repeated POST until explicit recovery; it never automatically replays the write. The existing add-form dirty navigation guard remains active after dismissal. Success feedback uses the shared native toast. macOS and Vision Demo verification remain open.
+> `ResearchMarketActionSheet.swift` and `ResearchMarketActionModel.swift` retain the choose/new/transaction steps, read-only ticker, EUR/USD/GBP/CHF choice, date calendars, optional fees/taxes/FX, dividend convention, recurrence and global manual-history broker default. Back and dismissal preserve both dirty drafts; changing the quote symbol resets them. An untouched reopen seeds the latest quote and date. Buy/sell two-of-three values come from the submitted-data TypeScript bridge. The default trade price is the quote converted into the booking currency at the stored rate, and stays empty when no rate is stored; the price label names the booking currency. The web app keeps the unconverted quote there. Invalid optional fees/taxes/FX block a trade; invalid new-investment price is omitted. The busy gate covers awaited validation as well as the write. An unknown create/trade acknowledgement refreshes portfolio authority and blocks repeated POST until explicit recovery; it never automatically replays the write. The existing add-form dirty navigation guard remains active after dismissal. Success feedback uses the shared native toast. macOS and Vision Demo verification remain open.
 
 Fields:
 
@@ -643,7 +643,7 @@ Fields:
 
 - Question: textarea `aiResearch.question` "Ask a financial or research question" (`:420`).
 - `aiResearch.depth` "Answer depth" segmented: `aiResearch.quick` "Quick" / `aiResearch.detailed` "Detailed"; default from analysis preferences (`:490`).
-- `aiResearch.researchMode` "Research access" segmented: `aiResearch.localOnly` "Local evidence only" / `aiResearch.publicProviders` "Public research providers" / `aiResearch.publicWeb` "Public web search"; (`:508`).
+- `aiResearch.researchMode` "Research access" segmented: `aiResearch.localOnly` "Local evidence only" / `aiResearch.publicProviders` "Public research providers" / `aiResearch.publicWeb` "Public web search"; (`:508`). The Swift app offers only the first two and says that public web search is not available.
 - `aiResearch.publicWebQuery` "Public search query" (public web only; required), with help (`:543`).
 - `aiResearch.publicSymbols` "Public market symbols" (public providers only; required; comma-separated, first 3 used, uppercased), with help (`:561`, `:242`).
 - `aiResearch.dateFrom` "From" and `aiResearch.dateTo` "To" date pickers, each clearable, sent as `YYYY-MM-DD` (`:664`, `:681`).

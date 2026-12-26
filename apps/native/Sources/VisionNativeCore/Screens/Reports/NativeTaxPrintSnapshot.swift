@@ -66,7 +66,8 @@ public struct NativeTaxPrintSnapshot: Sendable {
         deductionGroups: [TaxDeductionGroup] = [], appliedDeductionTypes: Set<String> = [],
         deductionError: String? = nil, deductionApplyError: String? = nil
     ) throws {
-        guard dashboard.year == overview.year, NativeReportCurrency.matches(dashboard.currency, settings.defaultCurrency)
+        // The Tax page shows euros whatever the default currency is.
+        guard dashboard.year == overview.year, NativeReportCurrency.matches(dashboard.currency, TaxScreens.currency)
         else {
             throw APIError.invalidRequest("Tax print year/currency does not match the displayed page")
         }

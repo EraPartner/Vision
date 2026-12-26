@@ -102,6 +102,7 @@ struct NativeSettingsAIView: View {
                             text: Binding(get: { model.benchmarkDraft }, set: { model.updateBenchmarkDraft($0) })
                         )
                         .textFieldStyle(.vision).focused($benchmarkFocused)
+                        .onSubmit { model.commitBenchmark { settings.setAppValue("analysisBenchmark", $0) } }
                         .onChange(of: benchmarkFocused) { wasFocused, focused in
                             if wasFocused && !focused {
                                 model.commitBenchmark { settings.setAppValue("analysisBenchmark", $0) }

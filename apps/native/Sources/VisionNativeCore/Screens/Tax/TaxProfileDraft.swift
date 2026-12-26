@@ -1,4 +1,4 @@
-import Foundation
+public import Foundation
 
 public enum TaxProfileStep: String, CaseIterable, Sendable {
     case household, income, home, incomeSources, exemptions, region
@@ -35,6 +35,10 @@ public enum TaxActivityKind: String, CaseIterable, Sendable {
     }
     /// The amount field: a net professional amount is entered net, every other kind gross.
     public var incomeField: String { self == .netProfessionalAmount ? "netProfessionalIncome" : "grossIncome" }
+    /// Whether the person pays the social contributions, which then come off the gross amount.
+    public var paysOwnContributions: Bool {
+        self == .selfEmployedProfits || self == .selfEmployedFees || self == .helpingSpouse
+    }
     /// The professional expense category the activity claims under.
     public var expenseCategory: String {
         switch self {
@@ -148,6 +152,7 @@ public struct TaxProfileDraft: Equatable, Sendable {
             set(path + [isNet ? "grossIncome" : "netProfessionalIncome"], isNet ? .number(0) : nil)
         }
         if kind != .pension { set(path + ["pensionKind"], nil) }
+        if !kind.paysOwnContributions { set(path + ["socialContributionsPaid"], nil) }
         pruneExpenses(partner)
     }
     public func expenseCategories(_ partner: TaxPartnerID) -> [String] {
@@ -202,6 +207,30 @@ public struct TaxProfileDraft: Equatable, Sendable {
             let disabled = get(["dependents", disabledKey])?.decimalValue ?? 0
             set(["dependents", disabledKey], .number(min(disabled, Decimal(count))))
         }
+    }
+    /// The communal surcharge a region starts with, in percent.
+    public static func defaultSurcharge(_ region: TaxRegion) -> Decimal {
+        region == .wallonia ? Decimal.literal("7.5") : 7
+    }
+    /// Another region brings its default communal surcharge; the region already chosen keeps the rate.
+    public mutating func setRegion(_ region: TaxRegion) {
+        guard TaxRegion(rawValue: get(["region"])?.stringValue ?? "") != region else { return }
+        set(["region"], .string(region.rawValue))
+        set(["communalSurchargePercent"], .number(Self.defaultSurcharge(region)))
+    }
+    /// The first number the settings would refuse, as a message key: a communal surcharge outside
+    /// 0 to 9 percent, or an amount below zero or above the largest amount that can be stored.
+    public var limitErrorKey: String? {
+        if let surcharge = get(["communalSurchargePercent"])?.decimalValue, !(0...9).contains(surcharge) {
+            return "tax.profile.validation.surchargeRange"
+        }
+        return ["partners", "home", "dependents"].contains { Self.hasNumberOutOfRange(value[$0]) }
+            ? "tax.profile.validation.amountRange" : nil
+    }
+    private static func hasNumberOutOfRange(_ value: TaxValue?) -> Bool {
+        if let number = value?.decimalValue { return number < 0 || number > 1_000_000_000_000 }
+        if let rows = value?.arrayValue { return rows.contains { hasNumberOutOfRange($0) } }
+        return value?.objectValue?.values.contains { hasNumberOutOfRange($0) } ?? false
     }
     public var incomeErrorKey: String? {
         let a = partners.first { TaxPartnerID($0["id"]) == .a }

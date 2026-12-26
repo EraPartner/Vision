@@ -173,13 +173,19 @@ struct AnalysisSavedLibraryView: View {
     let model: AnalysisWorkspaceModel
     let shell: NativeShellModel
     var onSelect: () -> Void = {}
+    /// Asks first when the analysis on the page has unsaved changes.
+    let replaceDraft: @MainActor (@escaping @MainActor () -> Void) -> Void
     @State private var deletion: AnalysisSaved?
     @Environment(\.visionTheme) private var theme
     private var strings: any Localizing { shell.strings }
-    init(model: AnalysisWorkspaceModel, shell: NativeShellModel, onSelect: @escaping () -> Void = {}) {
+    init(
+        model: AnalysisWorkspaceModel, shell: NativeShellModel, onSelect: @escaping () -> Void = {},
+        replaceDraft: @escaping @MainActor (@escaping @MainActor () -> Void) -> Void
+    ) {
         self.model = model
         self.shell = shell
         self.onSelect = onSelect
+        self.replaceDraft = replaceDraft
     }
     var body: some View {
         AnalysisPanel(title: strings.t(.analysisSavedTitle)) {
@@ -197,8 +203,10 @@ struct AnalysisSavedLibraryView: View {
                 ForEach(model.saved) { saved in
                     HStack(alignment: .top, spacing: 10) {
                         Button {
-                            model.selectSaved(saved)
-                            onSelect()
+                            replaceDraft {
+                                model.selectSaved(saved)
+                                onSelect()
+                            }
                         } label: {
                             VStack(alignment: .leading, spacing: 5) {
                                 Text(saved.name).fontWeight(.medium).foregroundStyle(theme.foreground)
@@ -211,7 +219,8 @@ struct AnalysisSavedLibraryView: View {
                         }.buttonStyle(.plain).accessibilityLabel(saved.name)
                         Menu {
                             Button(strings.t(.analysisRefresh), systemImage: "play") {
-                                Task { await model.runSaved(id: saved.id) }
+                                // Its new result opens it.
+                                replaceDraft { Task { await model.runSaved(id: saved.id) } }  // lint:allow fire-and-forget-task the model shows the run's progress and its error
                             }
                             Divider()
                             Button(strings.t(.analysisDelete), systemImage: "trash", role: .destructive) {

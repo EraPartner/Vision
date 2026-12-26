@@ -39,15 +39,70 @@ final class AppleHelperPool: Sendable {
         self.maxIdle = maxIdle
     }
 
+    /// `answer` that ends with its task and after `timeoutMs`, like a request to Ollama: the helper
+    /// is ended, which ends the wait for its reply (A13-26).
+    func stoppableAnswer(
+        path: String, chat: String?, body: WireObject, timeoutMs: Int
+    ) async throws -> (code: Int, body: String) {
+        let turn = Turn()
+        let limit = DispatchWorkItem {
+            turn.stop(OllamaError("The Apple model did not answer in time", code: "TIMEOUT"))
+        }
+        DispatchQueue.global(qos: .utility).asyncAfter(deadline: .now() + .milliseconds(timeoutMs), execute: limit)
+        defer { limit.cancel() }
+        return try await withTaskCancellationHandler {
+            try answer(path: path, chat: chat, body: body, turn: turn)
+        } onCancel: {
+            turn.stop(CancellationError())
+        }
+    }
+
+    /// The helper that one turn waits for, so that another thread can end the wait.
+    final class Turn: Sendable {
+        private struct State {
+            var helper: AppleHelper?
+            var stopped: (any Error)?
+        }
+
+        private let state = Mutex(State())
+
+        func stop(_ reason: any Error) {
+            let helper = state.withLock { state in
+                if state.stopped == nil { state.stopped = reason }
+                return state.helper
+            }
+            helper?.stop()
+        }
+
+        /// The helper's reply; throws when the turn is stopped before or during it.
+        fileprivate func answer(_ helper: AppleHelper, _ request: String) throws -> (code: Int, body: String)? {
+            let stopped = state.withLock { state in
+                state.helper = helper
+                return state.stopped
+            }
+            let reply = stopped == nil ? helper.answer(request) : nil
+            if let reason = state.withLock({ state in
+                state.helper = nil
+                return state.stopped
+            }) {
+                helper.stop()
+                throw reason
+            }
+            return reply
+        }
+    }
+
     /// One turn: the reply lines and the exit code a helper started for this turn would give.
     /// A session that cannot continue, or fails to, is replaced by one that reads the request's
     /// own messages.
-    func answer(path: String, chat: String?, body: WireObject) throws -> (code: Int, body: String) {
+    func answer(
+        path: String, chat: String?, body: WireObject, turn: Turn = Turn()
+    ) throws -> (code: Int, body: String) {
         var helper: AppleHelper?
         if let kept = idle.withLock({ $0.helpers.removeValue(forKey: chat) }) {
             if kept.helper.path == path {
                 helper = kept.helper
-                if let next = kept.memory?.next(body), let reply = kept.helper.answer(next.request.jsonText),
+                if let next = kept.memory?.next(body), let reply = try turn.answer(kept.helper, next.request.jsonText),
                     reply.code == 0
                 {
                     keep(kept.helper, chat: chat, memory: next.memory, reply: reply)
@@ -61,14 +116,14 @@ final class AppleHelperPool: Sendable {
         let request = (start?.request ?? AppleFoundationModel.fit(body)).jsonText
         if let helper {
             // A helper that ended while it was idle has said nothing: ask a new one.
-            if let reply = helper.answer(request) {
+            if let reply = try turn.answer(helper, request) {
                 keep(helper, chat: chat, memory: start?.memory, reply: reply)
                 return reply
             }
             helper.stop()
         }
         let new = try AppleHelper(path: path)
-        guard let reply = new.answer(request) else {
+        guard let reply = try turn.answer(new, request) else {
             new.stop()
             return (1, new.unfinishedReply)
         }

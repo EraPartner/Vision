@@ -742,7 +742,7 @@ extension PortfolioTransactionsArea {
                     type: mutation.type, date: mutation.date ?? "", units: mutation.units,
                     accountId: mutation.accountId)
             projected.append(UnitEvent(
-                id: mutation.excludeTransactionId.map(Double.init) ?? 9_007_199_254_740_991,
+                id: mutation.excludeTransactionId.map(Double.init) ?? PortfolioCore.candidateId,
                 type: mutation.type, date: mutation.date ?? "", units: units,
                 accountId: mutation.accountId,
                 amount: base.amount, fees: base.fees, taxes: base.taxes,
@@ -821,7 +821,7 @@ extension PortfolioTransactionsArea {
         type: String, date: String, units: Double?, accountId: Double?
     ) -> UnitEvent {
         UnitEvent(
-            id: 9_007_199_254_740_991, type: type, date: date,
+            id: PortfolioCore.candidateId, type: type, date: date,
             units: SQLArguments.wireText(max0(units ?? 0)), accountId: accountId)
     }
 }

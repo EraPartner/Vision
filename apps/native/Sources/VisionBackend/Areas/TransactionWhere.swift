@@ -20,6 +20,9 @@ struct TransactionWhere: Sendable {
     var recipientName: String?
     var search: String?
     var active = true
+    /// false leaves out transfers between own accounts, opening balances and balance corrections,
+    /// as the statistics do; not a query parameter.
+    var includeTransfers = true
     var transactionType: String?
     var amountMin: Double?
     var amountMax: Double?
@@ -70,6 +73,7 @@ struct TransactionWhere: Sendable {
             arguments += values
         }
         if active { add("t.is_active = 1") }
+        if !includeTransfers { add("t.is_transfer = 0") }
         if let transactionId { add("t.id = ?", [transactionId.sqlValue]) }
         if let transactionIds {
             let ids = WireValue.array(transactionIds.map { .int($0.rawValue) }).jsonText

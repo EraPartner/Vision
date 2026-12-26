@@ -281,16 +281,19 @@ struct CustomChartBuilderSheet: View {
                         entitySection(
                             title: "customChart.categoriesLabel", allKey: "customChart.allCategories",
                             addKey: "customChart.addCategory",
-                            all: binding(\.allCategories), selected: binding(\.categoryIds), options: categoryOptions)
+                            all: binding(\.allCategories), selected: binding(\.categoryIds), options: categoryOptions,
+                            fallbackName: { model.seriesName("cat:\($0.rawValue)") })
                         entitySection(
                             title: "customChart.recipientsLabel", allKey: "customChart.allRecipients",
                             addKey: "customChart.addRecipient",
                             all: binding(\.allRecipients), selected: binding(\.recipientIds),
-                            options: model.recipients.map { ChartPickerOption(id: $0.id, name: $0.name) })
+                            options: model.recipients.map { ChartPickerOption(id: $0.id, name: $0.name) },
+                            fallbackName: { model.seriesName("rec:\($0.rawValue)") })
                         entitySection(
                             title: "customChart.tagsLabel", allKey: "customChart.allTags", addKey: "customChart.addTag",
                             all: binding(\.allTags), selected: binding(\.tagIds),
-                            options: model.tags.map { ChartPickerOption(id: $0.id, name: "#" + $0.slug) })
+                            options: model.tags.map { ChartPickerOption(id: $0.id, name: "#" + $0.slug) },
+                            fallbackName: { model.seriesName("tag:\($0.rawValue)") })
                     }.padding(.horizontal, 1).padding(.trailing, 8)
                 }.frame(maxWidth: .infinity)
                 VStack(alignment: .leading, spacing: 8) {
@@ -343,7 +346,7 @@ struct CustomChartBuilderSheet: View {
     }
     private func entitySection<ID: Hashable>(
         title: String, allKey: String, addKey: String, all: Binding<Bool>, selected: Binding<[ID]>,
-        options: [ChartPickerOption<ID>]
+        options: [ChartPickerOption<ID>], fallbackName: @escaping (ID) -> String?
     ) -> some View {
         VStack(alignment: .leading, spacing: 8) {
             HStack {
@@ -359,7 +362,8 @@ struct CustomChartBuilderSheet: View {
                 ScrollView(.horizontal) {
                     HStack {
                         ForEach(selected.wrappedValue, id: \.self) { id in
-                            let name = options.first { $0.id == id }?.name ?? String(describing: id)
+                            let name = options.first { $0.id == id }?.name
+                                ?? fallbackName(id) ?? strings.t(.txPageFieldUnknown)
                             Button {
                                 selected.wrappedValue.removeAll { $0 == id }
                             } label: {

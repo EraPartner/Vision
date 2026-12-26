@@ -28,17 +28,10 @@ import Observation
         self.cache = cache ?? ResearchReadCache()
     }
     public func isHeld(_ symbol: String) -> Bool {
-        let value = symbol.uppercased()
-        let held = Set(
-            investments.flatMap { investment -> [String] in
-                var values: [String] = []
-                if let symbol = investment.symbol { values.append(symbol.uppercased()) }
-                if investment.priceProvider == .yahoo, let identity = investment.priceProviderId {
-                    values.append(identity.uppercased())
-                }
-                return values
-            })
-        return held.contains(value) || value.hasSuffix("-USD") && held.contains(String(value.dropLast(4)))
+        investments.contains {
+            ResearchHeldSymbol.match(
+                symbol, symbol: $0.symbol, provider: $0.priceProvider, source: $0.priceProviderId) != nil
+        }
     }
     private func selectionChanged() {
         quoteRevision = UUID()

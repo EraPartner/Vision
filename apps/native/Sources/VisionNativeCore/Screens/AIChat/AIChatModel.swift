@@ -7,7 +7,6 @@ import Observation
     public var draft = ""
     public var modelOverride: String? = nil { didSet { syncResidency() } }
     public var useTools = true
-    public var isOnline = true
     /// The `document.visibilityState` of the residency refresh tick: the app is frontmost and active.
     public var isForeground = true { didSet { residency.isForeground = isForeground } }
     public private(set) var conversations: [AIChatConversation] = []
@@ -206,7 +205,7 @@ import Observation
         await loadDetail()
     }
     public func loadStatus(force: Bool = false) async {
-        guard isActive, isOnline, !isLoadingStatus,
+        guard isActive, !isLoadingStatus,
             force || statusDate.map({ now().timeIntervalSince($0) >= 15 }) != false
         else {
             return
@@ -227,7 +226,7 @@ import Observation
         } catch { if revision == statusRevision, isActive { errors["status"] = error.localizedDescription } }
     }
     private func loadModels(force: Bool = false) async {
-        guard isActive, isOnline, status?.ok == true, !isLoadingModels,
+        guard isActive, status?.ok == true, !isLoadingModels,
             force || modelsDate.map({ now().timeIntervalSince($0) >= 60 }) != false
         else { return }
         let revision = UUID()
@@ -258,7 +257,7 @@ import Observation
     }
     public func loadConversations(force: Bool = false) async {
         if force, isLoadingConversations || isLoadingMore { listRefreshNeeded = true }
-        guard isActive, isOnline, !isLoadingConversations, !isLoadingMore,
+        guard isActive, !isLoadingConversations, !isLoadingMore,
             force || listDate.map({ now().timeIntervalSince($0) >= 30 }) != false
         else { return }
         let revision = UUID()
@@ -295,7 +294,7 @@ import Observation
         hasMore = pages.last.map { !$0.items.isEmpty && $0.offset + $0.items.count < $0.total } ?? false
     }
     public func loadMore() async {
-        guard isActive, isOnline, hasMore, !isLoadingMore, !isLoadingConversations, let last = pages.last else {
+        guard isActive, hasMore, !isLoadingMore, !isLoadingConversations, let last = pages.last else {
             return
         }
         let revision = listRevision
@@ -321,7 +320,7 @@ import Observation
     }
     public func loadDetail(force: Bool = false) async {
         if force, isLoadingDetail { detailRefreshNeeded = true }
-        guard isActive, isOnline, let id = selectedID, !isLoadingDetail else { return }
+        guard isActive, let id = selectedID, !isLoadingDetail else { return }
         if !force, let date = streams.detailDates[id], now().timeIntervalSince(date) < 10 {
             sweep(id: id)
             return
@@ -433,24 +432,32 @@ import Observation
         guard canSend else { return }
         let text = draft.trimmingCharacters(in: .whitespacesAndNewlines)
         draft = ""
-        await send(message: text, digest: false)
+        let visit = visit
+        // No conversation could be made: the question goes back, unless the user typed on or left.
+        if await !send(message: text, digest: false), isActive, visit == self.visit, draft.isEmpty { draft = text }
     }
+    /// A question that was typed and not sent.
+    public var hasUnsentDraft: Bool { !draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
     public func digest(prompt: String) async {
         guard !composerDisabled, !streamSnapshot.isStreaming else { return }
-        await send(message: prompt, digest: true)
+        _ = await send(message: prompt, digest: true)
     }
-    private func send(message: String, digest: Bool) async {
+    /// False when there is no conversation to send it to.
+    private func send(message: String, digest: Bool) async -> Bool {
         let model = activeModel
         let tools = digest ? true : useTools
         let id: AiConversationID
         if let selectedID {
             id = selectedID
         } else {
-            guard let created = await create(model: model?.isEmpty == true ? nil : model) else { return }
+            guard let created = await create(model: model?.isEmpty == true ? nil : model) else {
+                return false
+            }
             id = created
         }
         await streams.send(
             .init(conversationID: id, message: message, model: model, useTools: tools, insightsPreCall: digest))
+        return true
     }
     public func retryLastTurn() async {
         guard !composerDisabled, !streamSnapshot.isStreaming, var request = streamSnapshot.lastRequest else { return }

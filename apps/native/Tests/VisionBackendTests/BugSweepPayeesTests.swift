@@ -173,6 +173,28 @@ import VisionNativeCore
                     + " JOIN recipients r ON r.id = p.recipient_id") == ["70"])
     }
 
+    /// A default the kept payee takes over would give its own waiting rows a category (A04-15).
+    @Test(arguments: [true, false])
+    func aMergeGivesTheKeptPayeesRowsNoCategory(planned: Bool) async throws {
+        let waiting =
+            planned
+            ? "INSERT INTO planned_transactions (id, planned_date, amount, currency, recipient_id) VALUES"
+                + " (1, '2026-07-01', vision_numeric('-5', 18, 4), 'EUR', 10)"
+            : Self.transaction(2, "2026-06-02", "-30", payee: 10)
+        let database = try Seed.database(
+            [
+                Seed.account(1), Statistics.category(70, "BOOKS"), Self.payee(10, "AMAZON"),
+                Self.payee(11, "AMAZON BOOKS", category: 70), Self.transaction(1, "2026-06-01", "-20", payee: 11), waiting,
+            ], today: "2026-06-15")
+        let before = try await Self.categories(database)
+        #expect(before == (planned ? ["BOOKS"] : ["BOOKS", nil]))
+        try await Self.merge(database, [11], into: 10)
+        #expect(try await Self.categories(database) == before)
+        #expect(
+            try await Self.texts(database, "SELECT CAST(default_category_id AS TEXT) AS v FROM recipients WHERE id = 10")
+                == [nil])
+    }
+
     // MARK: - A04-4
 
     static func categories(_ database: BackendDatabase) -> BackendCategoriesService {
@@ -283,6 +305,152 @@ import VisionNativeCore
         #expect(
             try await Self.texts(database, "SELECT path_name AS v FROM categories ORDER BY path_name")
                 == ["FOOD", "FOOD:FRUIT", "FOOD:SNACKS", "FOOD:SNACKS:CHIPS"])
+    }
+
+    /// A payees file finds a top-level category too, by its name or the one it had. A category it
+    /// cannot find counts as an error, and the rest of that row is kept (A04-18).
+    @Test func aPayeesFileFindsTopLevelCategories() async throws {
+        let database = try Seed.database(
+            [
+                Seed.account(1), Statistics.category(70, "SALARY"), Statistics.category(71, "GIFTS"),
+                "INSERT INTO category_root_aliases (general, target_category_id) VALUES ('PRESENTS', 71)",
+            ], today: "2026-06-15")
+        let imports = BackendImportsService(database: database, views: MaterializedViewRefresher(database: database))
+        let rows = [
+            "Name;Category;Bank_account", "Acme;Salary;", "Shop;presents;", "Bar;Unknown;BE10", "Baz;:Nothing;", "Plain;;",
+        ]
+        let result = try await imports.importRecipientsCSV(
+            file: ImportFile(name: "file.csv", data: Data(rows.joined(separator: "\n").utf8), mimeType: "text/csv"),
+            separator: ";", encoding: "utf-8")
+        #expect(result.imported == 3 && result.errors == 2)
+        #expect(
+            try await Self.texts(
+                database,
+                "SELECT r.name || ' ' || COALESCE(c.path_name, '-') || ' ' || COALESCE(b.account_number, '-') AS v"
+                    + " FROM recipients r LEFT JOIN categories c ON c.id = r.default_category_id"
+                    + " LEFT JOIN recipient_bank_accounts b ON b.recipient_id = r.id WHERE r.id > 2 ORDER BY r.name")
+                == ["ACME SALARY -", "BAR - BE10", "BAZ - -", "PLAIN - -", "SHOP GIFTS -"])
+    }
+
+    // MARK: - A04-12 to A04-14
+
+    static let names = "SELECT r.name || COALESCE(' > ' || p.name, '') AS v FROM recipients r"
+        + " LEFT JOIN recipients p ON p.id = r.primary_recipient_id WHERE r.id > 2 ORDER BY r.name"
+
+    static func rename(_ database: BackendDatabase, _ id: Int, _ name: String, notes: String? = nil) async throws {
+        try await recipients(database).updatePayee(id: RecipientID(rawValue: id), patch: PayeePatch(name: name, notes: notes))
+    }
+
+    /// The bank's text keeps leading to the payee the user renamed, also when the payee gets the
+    /// bank's text back as its name.
+    @Test func theNextImportFindsARenamedPayee() async throws {
+        typealias R4 = AstraReport4BackendTests
+        typealias Imports = BugSweepBankImportTests
+        let live = try R4.Live([R4.recipients, R4.account(1), Statistics.category(70, "GROCERIES")])
+        let database = live.database
+        let batch = try Imports.parked(try await Imports.importRows(live, ["2026-01-05,Colruyt 4123 Hasselt,-25.00"]))
+        _ = try await Imports.service(live).commitImportBatch(batchId: batch)
+        let id = try #require(
+            try await Self.texts(database, "SELECT CAST(id AS TEXT) AS v FROM recipients WHERE name = 'COLRUYT 4123 HASSELT'")
+                .first?.flatMap(Int.init))
+        try await Self.recipients(database).updatePayee(
+            id: RecipientID(rawValue: id), patch: PayeePatch(defaultCategoryId: .some(CategoryID(rawValue: 70))))
+        for (day, name) in [(1, "Colruyt"), (2, "Colruyt 4123 Hasselt"), (3, "Supermarkt"), (4, "Colruyt")] {
+            try await Self.rename(database, id, name)
+            guard
+                case .completed(let result) = try await Imports.importRows(live, ["2026-02-0\(day),Colruyt 4123 Hasselt,-30.00"])
+            else {
+                Issue.record("the import made a new payee after the name \(name)")
+                return
+            }
+            #expect(result.imported == 1)
+        }
+        #expect(try await Self.categories(database) == Array(repeating: "GROCERIES", count: 5))
+        #expect(try await Self.texts(database, "SELECT DISTINCT CAST(recipient_id AS TEXT) AS v FROM transactions") == [String(id)])
+        #expect(
+            try await Self.texts(database, Self.names)
+                == ["COLRUYT", "COLRUYT 4123 HASSELT > COLRUYT", "SUPERMARKT > COLRUYT"])
+    }
+
+    /// A payee no import knows is just renamed; a merged one leaves its old name with the payee it
+    /// was merged into.
+    @Test func aRenameKeepsOnlyTheNamesOfImports() async throws {
+        let database = try Seed.database(
+            [Seed.account(1), Self.payee(10, "COLRYT"), Self.payee(11, "BOL BE"), Self.transaction(1, "2026-06-01", "-20", payee: 10)],
+            today: "2026-06-15")
+        try await Self.rename(database, 10, "Colruyt")
+        #expect(try await Self.texts(database, Self.names) == ["BOL BE", "COLRUYT"])
+        try await Self.merge(database, [11], into: 10)
+        try await Self.rename(database, 11, "Bol.com")
+        #expect(try await Self.texts(database, Self.names) == ["BOL BE > COLRUYT", "BOL.COM > COLRUYT", "COLRUYT"])
+    }
+
+    /// A payee needs a name: a space or a full stop is none.
+    @Test(arguments: ["", " ", "."])
+    func aPayeeNeedsAName(name: String) async throws {
+        let database = try Seed.database([Seed.account(1), Self.payee(10, "DELHAIZE")], today: "2026-06-15")
+        await #expect(throws: DomainError.validation("Payee name is required")) { try await Self.rename(database, 10, name) }
+        await #expect(throws: DomainError.self) { _ = try await Self.recipients(database).createPayee(name: name, notes: nil) }
+        await #expect(throws: DomainError.self) { _ = try await Self.transactions(database).createRecipient(name: name) }
+        #expect(try await Self.texts(database, Self.names) == ["DELHAIZE"])
+    }
+
+    /// A name in use says so. A note is saved on a payee whose own name stands for another one
+    /// since A03-18.
+    @Test func aNameInUseSaysSo() async throws {
+        let database = try Seed.database(
+            [
+                Seed.account(1), Self.payee(10, "DELHAIZE"), Self.payee(11, "DELHAIZE 123"), Self.payee(12, "C&A"),
+                "INSERT INTO recipients (id, name, normalized_name, is_active) VALUES (13, 'C & A', '&', 1)",
+            ], today: "2026-06-15")
+        await #expect(throws: DomainError.conflict("Another payee already has this name. Merge the two instead.")) {
+            try await Self.rename(database, 11, "Delhaize")
+        }
+        try await Self.rename(database, 13, "C & A", notes: "clothes")
+        #expect(
+            try await Self.texts(database, "SELECT name || COALESCE(' ' || notes, '') AS v FROM recipients WHERE id > 2 ORDER BY id")
+                == ["DELHAIZE", "DELHAIZE 123", "C&A", "C & A clothes"])
+    }
+
+    // MARK: - A04-16, A04-17
+
+    /// A case-sensitive rule matches the text as the bank writes it, and a rule in capitals as before.
+    @Test(arguments: [("Bakkerij", "Bakkerij Peeters", true), ("BAKKERIJ", "Bakkerij Peeters", true), ("bakkerij", "Bakkerij Peeters", false)])
+    func aCaseSensitiveRuleMatchesTheBanksText(pattern: String, text: String, matches: Bool) async throws {
+        typealias R4 = AstraReport4BackendTests
+        let live = try R4.Live([R4.recipients, R4.account(1), Self.payee(10, "BAKKERIJ")])
+        let service = Self.recipients(live.database)
+        try await service.createMatchRule(
+            recipientId: RecipientID(rawValue: 10),
+            body: MatchRuleBody(pattern: pattern, kind: .literalPrefix, caseSensitive: true, priority: 100, notes: nil))
+        #expect(
+            try await service.previewMatchRule(
+                recipientId: RecipientID(rawValue: 10), pattern: pattern, kind: .literalPrefix, caseSensitive: true) == 1)
+        _ = try await BugSweepBankImportTests.importRows(live, ["2026-01-05,\(text),-25.00"])
+        #expect(
+            try await Self.texts(live.database, "SELECT match_source AS v FROM import_staging_rows") == [matches ? "pattern" : "new"])
+    }
+
+    /// A rule that repeats a repetition at any depth could keep the app busy without end: it is
+    /// refused, and one an earlier version stored is shown for review.
+    @Test func aRuleWithNestedRepetitionIsRefused() async throws {
+        for risky in ["^(([A-Z]+) ?)+BV$", "((a+))+", "(?:x(a|b)c)*", "(([A-Z]{2,} ?))+", "((a)+b){2}"] {
+            #expect(RecipientPatternRegex.hasRedosRisk(risky), "\(risky)")
+        }
+        for safe in ["^(SNCB|NMBS) ", "^((SNCB|NMBS) )?[0-9]+", "([0-9]{4} )+", #"\(a+\)(b)+"#, "((SHOP)|(STORE)) [A-Z]+", "([+*])+"] {
+            #expect(!RecipientPatternRegex.hasRedosRisk(safe), "\(safe)")
+        }
+        let database = try Seed.database(
+            [
+                Seed.account(1), Self.payee(10, "BAKER"),
+                "INSERT INTO recipient_match_patterns (id, recipient_id, pattern, pattern_kind) VALUES"
+                    + " (1, 10, '^(([A-Z]+) ?)+BV$', 'regex'), (2, 10, '^BAKER', 'regex')",
+                "DELETE FROM recipient_pattern_reviews",
+            ], today: "2026-06-15")
+        try await database.run { session in try RecipientPatternReview.run(session) }
+        #expect(
+            try await Self.recipients(database).matchRules(recipientId: RecipientID(rawValue: 10)).map(\.needsReview)
+                == [true, nil])
     }
 
     // MARK: - A04-7 to A04-11
@@ -416,7 +584,7 @@ import VisionNativeCore
         let all = try await Self.runningBalances(database, TransactionListQuery())
         #expect(all == [1: 1000, 2: 900, 3: 880, 4: 850, 6: 300, 7: 298])
         var month = TransactionListQuery()
-        month.filters.startDate = CalendarDay(year: 2026, month: 12, day: 1)
+        month.filters.startDate = CalendarDay("2026-12-01")
         #expect(try await Self.runningBalances(database, month) == [3: 880, 4: 850, 6: 300, 7: 298])
         #expect(try await Self.runningBalances(database, TransactionListQuery(search: "baker")) == [2: 900, 3: 880, 7: 298])
         // The excluded row shows the balance without itself, and changes no other.

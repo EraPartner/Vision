@@ -547,7 +547,7 @@ private actor OnboardingFixture: NativeOnboardingService, NativeSettingsService 
             gateSave = false
             await withCheckedContinuation { saveContinuation = $0 }
         }
-        if saveFails { throw APIError.backendUnavailable }
+        if saveFails { throw APIError.network("Synthetic lost acknowledgment") }
         self.value = value
         return .init(key: key.rawValue, value: value, expected: .object(["exists": .bool(true), "value": value]))
     }

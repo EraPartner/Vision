@@ -82,9 +82,11 @@ struct AIChatToolChart: View {
                 }
             }
             .chartYAxis {
-                AxisMarks(position: .leading) { _ in
+                AxisMarks(position: .leading) { value in
                     AxisGridLine(stroke: StrokeStyle(lineWidth: 0.5, dash: [3, 3]))
-                    AxisValueLabel()
+                    AxisValueLabel {
+                        if let number = value.as(Double.self) { Text(verbatim: tick(number)) }
+                    }
                 }
             }
             .chartOverlay { proxy in
@@ -212,7 +214,11 @@ struct AIChatToolChart: View {
     }
     private func rawValue(_ index: Int, key: String) -> String {
         let value = AIChatToolPresentation.value(presentation.rows[index], key: key)
-        return value.map(AIChatText.javascriptString) ?? ""
+        return value.map { value in BalancePrivacy.amount(AIChatText.javascriptString(value)) } ?? ""
+    }
+    private func tick(_ value: Double) -> String {
+        BalancePrivacy.amount(
+            value.formatted(FloatingPointFormatStyle<Double>(locale: shell.settings.numberFormat.locale)))
     }
     private func coordinate(_ value: TaxValue?) -> Double? {
         if let decimal = value?.decimalValue { return NSDecimalNumber(decimal: decimal).doubleValue }

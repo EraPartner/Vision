@@ -13,7 +13,7 @@ enum AppleFoundationModel {
     private static let maxTools = 3
     private static let maxSystemChars = 4_500
     private static let maxMessageChars = 1_500
-    private static let maxConversationChars = 4_000
+    static let maxConversationChars = 4_000
     private static let checkTtlMs = 60_000
 
     /// `appleHelperPath`: the helper's executable path, nil off the Mac or without one.
@@ -102,14 +102,16 @@ enum AppleFoundationModel {
     }
 
     /// The message with its text cut to what one message may take.
-    static func trimmed(_ message: WireObject) -> WireObject {
+    static func trimmed(_ message: WireObject) -> WireObject { trimmed(message, to: maxMessageChars) }
+
+    private static func trimmed(_ message: WireObject, to limit: Int) -> WireObject {
         var trimmed = message
-        trimmed["content"] = .string(truncate(contentText(message), maxMessageChars))
+        trimmed["content"] = .string(truncate(contentText(message), limit))
         return trimmed
     }
 
-    /// `fitForAppleModel`: keep the trimmed system prompt, the newest messages that fit, and
-    /// the few tools whose names and descriptions share the most words with the last question.
+    /// `fitForAppleModel`: keep the trimmed system prompt, the last question, the newest messages
+    /// that fit next to it, and the few tools whose names and descriptions share the most words with the last question.
     static func fit(_ body: WireObject) -> WireObject {
         let messages = (body["messages"]?.arrayValue ?? []).compactMap { $0.objectValue }
         var system: [WireObject] = []
@@ -118,15 +120,21 @@ enum AppleFoundationModel {
             trimmed["content"] = .string(truncate(contentText(message), maxSystemChars))
             system.append(trimmed)
         }
-        var conversation: [WireObject] = []
-        var budget = maxConversationChars
-        for message in messages.reversed() where !isRole(message, "system") {
-            let trimmed = trimmed(message)
-            let count = contentText(trimmed).count
-            if count > budget, !conversation.isEmpty { break }
-            conversation.insert(trimmed, at: 0)
+        // The question comes first: a few long tool results after it would push it out (A13-17).
+        // One message takes at most 1,500 of the 4,000 characters, so the newest one fits too.
+        // A request of one message, an investigation with its evidence, has all the room.
+        let unsent = messages.filter { !isRole($0, "system") }
+        let spoken = unsent.map { trimmed($0, to: unsent.count == 1 ? maxConversationChars : maxMessageChars) }
+        let asked = spoken.lastIndex { isRole($0, "user") }
+        var budget = maxConversationChars - (asked.map { contentText(spoken[$0]).count } ?? 0)
+        var kept = Set(asked.map { [$0] } ?? [])
+        for index in spoken.indices.reversed() where index != asked {
+            let count = contentText(spoken[index]).count
+            if count > budget { break }
+            kept.insert(index)
             budget -= count
         }
+        let conversation = kept.sorted().map { spoken[$0] }
 
         let question = messages.last(where: { isRole($0, "user") }).map(contentText) ?? ""
         let stems = Set(words(question).map { String($0.prefix(5)) })
@@ -155,21 +163,24 @@ enum AppleFoundationModel {
     /// way and the helper's NDJSON is parsed by the stream reader from the complete answer. The
     /// helper stays for the next turn (`AppleHelperPool`), with the model session of `chat`.
     static func runHelper(
-        _ helper: String, _ body: WireObject, chat: String?
-    ) throws -> (status: Int, body: String) {
-        let reply = try AppleHelperPool.shared.answer(path: helper, chat: chat, body: body)
+        _ helper: String, _ body: WireObject, chat: String?, timeoutMs: Int
+    ) async throws -> (status: Int, body: String) {
+        let reply = try await AppleHelperPool.shared.stoppableAnswer(
+            path: helper, chat: chat, body: body, timeoutMs: timeoutMs)
         return (reply.code == 0 ? 200 : 500, reply.body)
     }
 
     /// `withAppleFoundation`'s `/api/chat` branch: the helper answer when the model is the
     /// Apple Foundation model, else nil (the request goes to Ollama unchanged). Requests with the
     /// same `chat` can share a model session; one without gets its own.
-    static func chatAnswer(_ body: WireValue?, chat: String?) throws -> (status: Int, body: String)? {
+    static func chatAnswer(
+        _ body: WireValue?, chat: String?, timeoutMs: Int
+    ) async throws -> (status: Int, body: String)? {
         guard let object = body?.objectValue, object["model"]?.stringValue == name else { return nil }
         guard let helper = helperPath(), available() else {
             return (503, "{\"error\":\"Apple Foundation Models are not available on this Mac\"}")
         }
-        return try runHelper(helper, object, chat: chat)
+        return try await runHelper(helper, object, chat: chat, timeoutMs: timeoutMs)
     }
 
     /// `withAppleFoundation`'s `/api/tags` branch: the Apple model listed with Ollama's when

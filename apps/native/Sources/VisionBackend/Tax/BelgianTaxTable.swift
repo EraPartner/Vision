@@ -205,5 +205,11 @@ struct BelgianTaxTable: Sendable {
     }
 
     /// `isApproximatedTaxYear(year)`.
-    static func isApproximated(year: Double) -> Bool { !byYear.contains { $0.year == year } }
+    static func isApproximated(year: Double) -> Bool { substitute(year: year) != nil }
+
+    /// The year whose amounts stand in for `year`, nil for a year with its own table.
+    static func substitute(year: Double) -> Double? {
+        let used = table(for: year).year
+        return used == year ? nil : used
+    }
 }

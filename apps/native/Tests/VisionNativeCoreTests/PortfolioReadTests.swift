@@ -210,6 +210,12 @@ struct PortfolioReadTests {
         #expect(model.metrics(for: holding).returnPercent == 0)
         model.brokerFilter = .account(999)
         #expect(model.filteredHoldings.isEmpty)
+        // A20-5: a broker without holdings is let go at the next reload.
+        await model.load(currency: "EUR", force: true)
+        #expect(model.brokerFilter.isAll && model.filteredHoldings.count == 1)
+        model.brokerFilter = .account(42)
+        await model.load(currency: "EUR", force: true)
+        #expect(model.brokerFilter == .account(42))
     }
 
     @Test func cachedHoldingRowsFollowTheSummaryBrokerFilterSortAndTableQuery() async throws {

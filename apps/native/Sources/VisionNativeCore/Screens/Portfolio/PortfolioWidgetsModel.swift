@@ -76,7 +76,10 @@ public final class PortfolioWidgetsModel {
         error = nil
         defer { isSaving = false }
         do {
-            let record = try await service.savePortfolioWidgets(value: visibility.json, expected: baseline)
+            let record = try await InsightWidgetVisibility.save(
+                visibility, change: change, expected: baseline,
+                read: { try await service.portfolioWidgetSetting() },
+                write: { try await service.savePortfolioWidgets(value: $0, expected: $1) })
             try validate(record)
             baseline = record.expected.json
             visibility = InsightWidgetVisibility(record.value)

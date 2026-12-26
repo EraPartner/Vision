@@ -503,10 +503,16 @@ enum PortfolioSummaryResponse {
             "accountTotals": .array(aggregateAccountTotals(contributions).map(JSONValue.object)),
         ]
         for (key, value) in fields { body[key] = value }
-        /// Marks the holding as not valued: the totals leave it out, the named figures are 0.
+        /// Marks the holding as not valued: the totals leave it out, the named figures are 0,
+        /// also for the readers of this struct (report, rebalancing, forecast, tax).
         func leaveOut(_ keys: [String]) {
             out.valuationUnavailable = true
             out.exactCurrentValue = .zero
+            out.currentValue = 0
+            out.unrealizedGain = 0
+            out.gainLoss = 0
+            out.gainLossPercent = 0
+            out.totalGain = 0
             for key in keys { body[key] = json(0) }
             body["unrealizedGainPercent"] = .null
             body["valuationUnavailable"] = .bool(true)
@@ -528,12 +534,28 @@ enum PortfolioSummaryResponse {
             rawPrice == nil || (try? PrecisionDecimal.from(rawPrice ?? "")) == nil
         {
             leaveOut(["currentValue", "unrealizedGain", "gainLoss", "gainLossPercent", "totalGain"])
+            out.nativeCurrentValue = 0
             body["nativeCurrentValue"] = .null
         }
         // No exchange rate: counting the amounts 1:1 would be wrong by any factor (ADR-127), so
         // every converted figure is left out, and the holding says why. Swift only.
         if unavailable.contains(invCurrency), !core.currentValue.isZero || txns.contains(where: \.fellBack) {
             leaveOut(convertedFields)
+            out.totalInvested = 0
+            out.totalBuyCost = 0
+            out.realizedGain = 0
+            out.totalIncome = 0
+            out.totalDividends = 0
+            out.totalInKindIncome = 0
+            out.totalFees = 0
+            out.totalTaxes = 0
+            out.assetGain = 0
+            out.fxGain = 0
+            out.feesAndTaxes = 0
+            out.totalAppreciation = 0
+            out.propertyReturn = 0
+            out.accruedInterest = 0
+            out.projectedAnnualInterest = 0
             out.usedFallbackRate = false
             body["usedFallbackRate"] = .bool(false)
             body["rateUnavailable"] = .bool(true)

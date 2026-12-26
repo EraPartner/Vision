@@ -146,7 +146,7 @@ public struct CustomChartDataset: Equatable, Sendable {
     /// Currencies whose totals used today's rate because the historical one was unavailable.
     public let fallbackCurrencies: [CurrencyCode]
     /// Transactions of the recipient and tag pivots left out for want of a stored rate; the
-    /// category series come from the Statistics snapshot (ADR-216).
+    /// category pivot reports none here (ADR-216).
     public let unconvertedCount: Int
     public init(
         configuration: CustomChartDraft, statistics: StatisticsSnapshot,

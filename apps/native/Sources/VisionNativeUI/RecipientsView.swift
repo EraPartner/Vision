@@ -634,8 +634,9 @@ struct PayeeMergeSheet: View {
                     Text(merge.confirmTitle(strings))
                 }
             }
+            // No Return shortcut: a merge cannot be undone in full, and Return in a search field
+            // picks a payee (A18-3).
             .buttonStyle(.visionPrimary)
-            .keyboardShortcut(.defaultAction)
             .disabled(!merge.canMerge)
         }
         .frame(minHeight: 420)
@@ -736,6 +737,13 @@ struct PayeeSearchList: View {
                     .accessibilityHidden(true)
                 TextField(placeholder, text: $search)
                     .textFieldStyle(.plain)
+                    // Return picks the one payee left by the search.
+                    .onSubmit {
+                        guard !search.isEmpty, payees.count == 1, let only = payees.first,
+                            isChecked?(only) != true
+                        else { return }
+                        select(only)
+                    }
                     .accessibilityLabel(placeholder)
             }
             .padding(8)

@@ -105,6 +105,10 @@ actor FakeImportService: ImportService {
     func importCustom(file: ImportFile, bankName: String, config: CSVParserConfig) async throws -> ImportOutcome {
         customs.append(bankName)
         customConfigs.append(config)
+        if let streamGate {
+            await streamGate.wait()
+            if streamStops { try Task.checkCancellation() }
+        }
         return try customResult.get()
     }
 
@@ -314,14 +318,27 @@ enum ImportFixture {
         #expect(model.file == nil)
     }
 
-    @Test func anUnreadableFileIsRefusedLikeAFileThatIsNotACSV() {
+    /// A22-7: a file that cannot be used is refused with the reason.
+    @Test func anUnreadableOrTooLargeFileIsRefusedWithTheReason() async throws {
         let model = ImportFixture.model()
-        model.fileUnreadable()
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("vision-import-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        #expect(await ImportFile.read(folder) == .failure(.unreadable))
+        #expect(await ImportFile.read(folder.appendingPathComponent("gone.csv")) == .failure(.unreadable))
+        let large = folder.appendingPathComponent("large.csv")
+        try Data(count: CSVHandoff.maximumBytes + 1).write(to: large)
+        #expect(await ImportFile.read(large) == .failure(.tooLarge))
+        let small = folder.appendingPathComponent("small.csv")
+        try Data("a,b".utf8).write(to: small)
+        #expect(try await ImportFile.read(small).get().name == "small.csv")
+        model.fileUnreadable(.unreadable)
         #expect(model.file == nil)
-        #expect(model.notice?.key == "importPage.toast.noFile")
-        model.recipientsCSV.fileUnreadable()
+        #expect(model.notice?.key == "importPage.toast.fileUnreadable")
+        model.recipientsCSV.fileUnreadable(.tooLarge)
         #expect(model.recipientsCSV.file == nil)
-        #expect(model.importNotices.notices.map { notice in notice.key } == ["importPage.toast.noFile", "importPage.toast.noFile"])
+        #expect(model.notice?.key == "importPage.toast.fileTooLarge")
+        #expect(model.notice?.variables["limit"] == "25")
     }
 
     @Test func aSavedParserLoadsItsSetupAndCustomStartsBlank() async {
@@ -639,6 +656,58 @@ enum ImportFixture {
         #expect(!model.isImporting && !model.isCancelling)
         #expect(model.notice?.key == "importPage.toast.importSuccess")
         #expect(model.notice?.kind == .success)
+    }
+
+    /// A22-3: an import with an own CSV setup stops on Cancel too.
+    @Test func cancelStopsAnImportWithACustomSetup() async {
+        let service = FakeImportService()
+        let gate = CallGate()
+        await service.holdStream(gate)
+        let model = ImportFixture.model(service)
+        model.chooseFile(ImportFixture.file())
+        model.selectSource(.custom)
+        model.config = ImportFixture.mapped
+        let running = Task { await model.startImport(strings: ImportFixture.strings) }
+        while await service.customs.isEmpty { await Task.yield() }
+        model.cancelImport()
+        #expect(model.isCancelling)
+        gate.open()
+        await running.value
+        #expect(!model.isImporting && !model.isCancelling)
+        #expect(model.notice?.key == "importPage.toast.importCancelled")
+    }
+
+    /// A22-4: a file chosen during an import is still there when that import ends.
+    @Test func aFileChosenDuringAnImportStays() async {
+        let service = FakeImportService()
+        let gate = CallGate()
+        await service.holdStream(gate)
+        await service.scriptStream([ImportProgress(phase: .parsing, percent: 5)], .success(.completed(ImportFixture.completion)))
+        let model = ImportFixture.model(service)
+        model.chooseFile(ImportFixture.file())
+        model.selectSource(.adapter("kbc"))
+        let running = Task { await model.startImport(strings: ImportFixture.strings) }
+        while model.progress?.phase != .parsing { await Task.yield() }
+        let next = ImportFixture.file("next.csv")
+        model.chooseFile(next)
+        gate.open()
+        await running.value
+        #expect(model.file == next)
+        // The bank was chosen for the first file.
+        #expect(model.selection == .auto)
+        #expect(model.notice?.key == "importPage.toast.importSuccess")
+    }
+
+    /// A22-5: a history that could not be loaded is not an empty one.
+    @Test func aFailedHistoryIsNotAnEmptyOne() async {
+        let service = FakeImportService()
+        await service.failHistory(true)
+        let model = ImportFixture.model(service)
+        await model.loadHistory(strings: ImportFixture.strings)
+        #expect(model.historyFailed && !model.isHistoryLoading)
+        await service.failHistory(false)
+        await model.refreshHistory(strings: ImportFixture.strings)
+        #expect(!model.historyFailed && !model.isHistoryLoading)
     }
 
     @Test func aCustomImportIsOneRequestWithTheSetup() async {

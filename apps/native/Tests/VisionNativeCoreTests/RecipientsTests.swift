@@ -417,6 +417,12 @@ enum RecipientsFixture {
         let kbc = try #require(model.rows?.first)
         model.startEditing(kbc)
         #expect(model.editing == PayeeRowEdit(id: 1, name: "KBC", notes: ""))
+        // Without a name the row stays open and says so (A04-13).
+        model.editing?.name = " "
+        await model.saveEditing()
+        #expect(model.editing?.name == " ")
+        #expect(model.notice?.key == "form.nameRequired")
+        #expect(await service.bodies.isEmpty)
         model.editing?.name = "KBC Bank"
         await model.saveEditing()
         #expect(model.editing == nil)

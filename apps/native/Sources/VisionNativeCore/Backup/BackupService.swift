@@ -362,8 +362,8 @@ public actor BackupService {
     /// `runBundleBackup`: a verified database snapshot and the attachments into a private
     /// work directory (captured while the backend is stopped, ADR-207), the bundle built there,
     /// then either encrypted into `destination` (v2, when a passphrase is configured) or moved
-    /// there as is, then retention.
-    public func runBundleBackup(destination: String, frontendStateJson: String?) async throws -> JSONValue {
+    /// there as is, then retention. Private: `runBackup` keeps a second backup or a restore out.
+    private func runBundleBackup(destination: String, frontendStateJson: String?) async throws -> JSONValue {
         guard !destination.isEmpty else { throw BackupFailure("No backup directory configured") }
         let runtime = try await requireRuntime()
         let deviceId = try await deviceId()
@@ -499,6 +499,40 @@ public actor BackupService {
         }
     }
 
+    /// The texts to try for a typed passphrase: as typed, then trimmed as `setPassphrase` stores it.
+    static func passphraseCandidates(_ typed: String) -> [String] {
+        let trimmed = trimPassphrase(typed)
+        return trimmed.isEmpty || trimmed == typed ? [typed] : [typed, trimmed]
+    }
+
+    /// The requested passphrase's candidates, else the stored passphrase.
+    private func restorePassphrases(_ requested: String?) async throws -> [String] {
+        if let requested, !requested.isEmpty { return Self.passphraseCandidates(requested) }
+        guard let stored = await passphrase() else { throw BackupFailure(BackupPassphrase.required) }
+        return [stored]
+    }
+
+    /// `body` with each passphrase until one opens the backup.
+    private static func trying<Value: Sendable>(
+        _ passphrases: [String], _ body: @escaping @Sendable (String) throws -> Value
+    ) async throws -> Value {
+        for passphrase in passphrases.dropLast() {
+            do {
+                return try await runBlocking { try body(passphrase) }
+            } catch {
+                guard isWrongPassphrase(error) else { throw error }
+            }
+        }
+        guard let last = passphrases.last else { throw BackupFailure(BackupPassphrase.required) }
+        return try await runBlocking { try body(last) }
+    }
+
+    private static func isWrongPassphrase(_ error: any Error) -> Bool {
+        let message = backupErrorMessage(error)
+        return message == BackupPassphrase.invalid
+            || PathUtilities.contains(message, invalidPassphrasePattern, caseInsensitive: true)
+    }
+
     private static let invalidPassphrasePattern =
         #"bad decrypt|wrong final block|unable to authenticate|missing metadata\.json|missing db\.sqlite3|end of central directory|not a zip file"#
 
@@ -507,24 +541,21 @@ public actor BackupService {
         guard !bundlePath.isEmpty else { throw BackupFailure("No backup file specified") }
         guard BackupFiles.exists(bundlePath) else { throw BackupFailure("File not found: \(bundlePath)") }
         let encrypted = BackupBundle.isEncrypted(bundlePath)
-        var effective: String?
-        if encrypted {
-            if let requested, !requested.isEmpty { effective = requested } else { effective = await passphrase() }
-            guard effective != nil else { throw BackupFailure(BackupPassphrase.required) }
-        }
+        let secrets = encrypted ? try await restorePassphrases(requested) : []
         let opened: OpenedBundle
         do {
-            let secret = effective
             let parent = context.temporaryDirectory
-            opened = try await runBlocking {
-                try BackupBundle.open(bundlePath, passphrase: secret, temporaryParent: parent)
+            if encrypted {
+                opened = try await Self.trying(secrets) {
+                    try BackupBundle.open(bundlePath, passphrase: $0, temporaryParent: parent)
+                }
+            } else {
+                opened = try await runBlocking {
+                    try BackupBundle.open(bundlePath, passphrase: nil, temporaryParent: parent)
+                }
             }
         } catch {
-            if encrypted,
-                PathUtilities.contains(backupErrorMessage(error), Self.invalidPassphrasePattern, caseInsensitive: true)
-            {
-                throw BackupFailure(BackupPassphrase.invalid)
-            }
+            if encrypted, Self.isWrongPassphrase(error) { throw BackupFailure(BackupPassphrase.invalid) }
             throw error
         }
         defer { opened.cleanup() }
@@ -557,18 +588,16 @@ public actor BackupService {
         var temporary: String?
         defer { if let temporary { BackupFiles.remove(temporary) } }
         if EncryptedBackupFile.isEncrypted(filePath) {
-            var candidate: String?
-            if let requested, !requested.isEmpty { candidate = requested } else { candidate = await passphrase() }
-            guard let effective = candidate else { throw BackupFailure(BackupPassphrase.required) }
+            let secrets = try await restorePassphrases(requested)
             let directory = try BackupFiles.makeTemporaryDirectory(
                 prefix: "vision_restore_", in: context.temporaryDirectory)
             temporary = directory
             let destination = PathUtilities.join(
                 directory,
                 "vision_restore_\(epochMilliseconds(now()))_\(ProcessInfo.processInfo.processIdentifier).sqlite3")
-            try await runBlocking {
+            try await Self.trying(secrets) {
                 try EncryptedFile.decrypt(
-                    encryptedPath: filePath, destinationPath: destination, passphrase: effective,
+                    encryptedPath: filePath, destinationPath: destination, passphrase: $0,
                     format: EncryptedBackupFile.format)
             }
             source = destination

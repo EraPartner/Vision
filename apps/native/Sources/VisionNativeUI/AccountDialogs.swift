@@ -560,10 +560,10 @@ struct ReconcileSheet: View {
                     Text(strings.t(.accountsReconcileDeltaLabel))
                         .fontWeight(.medium)
                     Spacer()
-                    Text(money(draft.previewDrift, draft.selectedCurrency, signed: true))
+                    Text(draft.previewDrift.map { money($0, draft.selectedCurrency, signed: true) } ?? "—")
                         .font(.headline)
                         .monospacedDigit()
-                        .foregroundStyle(draft.previewIsZero ? theme.secondaryLabel : theme.destructive)
+                        .foregroundStyle(draft.previewIsZero || draft.previewDrift == nil ? theme.secondaryLabel : theme.destructive)
                 }
                 if draft.hasReading {
                     Text(strings.t(.accountsReconcileDeltaPreview))

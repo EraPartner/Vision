@@ -309,7 +309,9 @@ enum DefinitionContract {
         var issues: [Issue] = []
         guard case .object(let keys) = definition else { return nil }
         if let name = keys["name"]?.stringValue {
-            if name.utf8.count > 200 {
+            // Zod counts UTF-16 units, here and in `validateStringSize`: a name with accents has more
+            // UTF-8 bytes than characters.
+            if name.utf16.count > 200 {
                 issues.append(
                     Issue(
                         origin: "string", code: "too_big", maximum: 200, inclusive: true, path: [.key("name")],
@@ -423,12 +425,12 @@ enum DefinitionContract {
         _ value: JSONValue?, _ path: [Issue.Path], _ lower: Int, _ upper: Int, _ issues: inout [Issue]
     ) {
         guard let text = value?.stringValue else { return }
-        if text.utf8.count > upper {
+        if text.utf16.count > upper {
             issues.append(
                 Issue(
                     origin: "string", code: "too_big", maximum: upper, inclusive: true, path: path,
                     message: "Too big: expected string to have <=\(upper) characters"))
-        } else if text.utf8.count < lower {
+        } else if text.utf16.count < lower {
             issues.append(
                 Issue(
                     origin: "string", code: "too_small", minimum: lower, inclusive: true, path: path,

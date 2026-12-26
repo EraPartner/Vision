@@ -172,6 +172,8 @@ public struct AnalysisMonitorDossier: Codable, Equatable, Sendable, Identifiable
 }
 
 public enum AnalysisMonitorPresentation {
+    /// A watched value; any of them can be an amount, so "Hide balances" masks it.
+    public static func value(_ text: String?) -> String { text.map { BalancePrivacy.amount($0) } ?? "—" }
     public static let reasonCodes: Set<String> = [
         "baseline", "threshold-not-met", "threshold-crossed", "threshold-cooldown", "threshold-already-met",
         "evidence-changed", "evidence-cooldown", "evidence-unchanged", "analysis-deleted", "analysis-unavailable",

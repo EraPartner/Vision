@@ -69,8 +69,7 @@ enum AiSettings {
     /// `AI_CHAT_MAX_TOOL_ROWS`.
     static var maxToolRows: Int { intEnv("AI_CHAT_MAX_TOOL_ROWS", default: 500) }
 
-    /// `AI_WEB_RESEARCH_ENABLED` / `AI_WEB_RESEARCH_MAX_SEARCHES` / `AI_WEB_RESEARCH_MAX_PAGES`.
-    static var webResearchEnabled: Bool { boolEnv("AI_WEB_RESEARCH_ENABLED", default: false) }
+    /// `AI_WEB_RESEARCH_MAX_SEARCHES` / `AI_WEB_RESEARCH_MAX_PAGES`.
     static var webResearchMaxSearches: Int { intEnv("AI_WEB_RESEARCH_MAX_SEARCHES", default: 3) }
     static var webResearchMaxPages: Int { intEnv("AI_WEB_RESEARCH_MAX_PAGES", default: 5) }
 }

@@ -31,6 +31,10 @@ enum BelgianTaxArea {
         var fees: Double?
         var currency: String?
         var rate: String?
+        /// Whether a dividend's amount is before or after the withholding tax, when that is known.
+        var dividendConvention: String?
+        /// How the row's income reached the holding: `included_in_units` for income paid in units.
+        var incomeRole: String?
     }
 
     static func register(_ backend: inout InProcessBackend, database: BackendDatabase) {
@@ -302,7 +306,12 @@ enum BelgianTaxArea {
     static func taxDashboard(_ session: BackendSession, options: DashboardOptions) throws -> JSONValue {
         let currency = options.currency
         let today = session.today()
-        let startDate = options.startDate ?? firstOfMonthYmd(today, -23)
+        let overviewObject = try Self.toWireObject(taxOverview(session, year: options.year))
+        // Every year on the charts is a whole year: from 1 January of the viewed year, or of the
+        // year 23 months back when that is earlier.
+        let firstYear = min(
+            Int(overviewObject["year"]?.wireNumber ?? 9999), Int(firstOfMonthYmd(today, -23).prefix(4)) ?? 9999)
+        let startDate = options.startDate ?? String(format: "%04d-01-01", firstYear)
         let endDate = options.endDate ?? today
         var queryItems: [URLQueryItem] = [
             URLQueryItem(name: "target_currency", value: currency),
@@ -321,7 +330,6 @@ enum BelgianTaxArea {
             operationId: "getBelgianTaxDashboard", method: .get, pathParameters: [:],
             queryItems: queryItems, headers: [:], body: nil)
 
-        let overviewObject = try Self.toWireObject(taxOverview(session, year: options.year))
         let monthly = try AggregationsArea.monthlySummaryData(session, request: request).data
         // Without income sources the dashboard reads nothing from the pivot (consolidated-95 #90).
         let pivot =
@@ -367,7 +375,7 @@ enum BelgianTaxArea {
             investments: [investment],
             convert: try latestRateConverter(session, target: currency),
             currency: currency,
-            monthlyUnconverted: monthlyUnconverted
+            monthlyUnconverted: monthlyUnconverted, endDate: endDate
         ).envelopeValue
     }
 
@@ -473,8 +481,8 @@ enum BelgianTaxArea {
             metadata.append((try row.integerId("id"), try row.optionalText("asset_class") ?? "unspecified"))
         }
 
-        // `getAllByInvestmentIds({ perInvestmentLimit: 1000 })`: the newest 1000 ordinary
-        // transaction rows per listed investment, restated at their own dates' rates.
+        // The year's transaction rows of the listed investments, restated at their own dates'
+        // rates; no figure of the page reads another year's.
         var dated: [DatedTaxRow] = []
         if !metadata.isEmpty {
             // lint:allow double-money the ids bound into json_each, not Money
@@ -483,20 +491,13 @@ enum BelgianTaxArea {
                 """
                 SELECT pt.investment_id, pt.type, to_char(pt.date, 'YYYY-MM-DD') AS date, pt.amount,
                        pt.taxes, pt.fees, COALESCE(pt.currency, i.currency, 'EUR') AS currency,
-                       pt.fx_rate_to_eur
+                       pt.fx_rate_to_eur, pt.dividend_amount_convention, pt.income_recognition_role
                 FROM portfolio_transactions AS pt
                 JOIN investments AS i ON i.id = pt.investment_id
-                JOIN (
-                  SELECT id FROM (
-                    SELECT pt.id, ROW_NUMBER() OVER (PARTITION BY pt.investment_id \
-                ORDER BY pt.date DESC, pt.id DESC) AS rn
-                    FROM portfolio_transactions AS pt
-                    WHERE pt.investment_id IN (SELECT value FROM json_each(?))
-                  ) WHERE rn <= 1000
-                ) AS limited ON limited.id = pt.id
+                WHERE pt.investment_id IN (SELECT value FROM json_each(?)) AND pt.date BETWEEN ? AND ?
                 ORDER BY pt.date DESC, pt.id DESC
                 """,
-                [.text(ids)])
+                [.text(ids), .text("\(overviewYear)-01-01"), .text("\(overviewYear)-12-31")])
             for row in rows {
                 let rateText = try row.optionalText("fx_rate_to_eur")
                 let stamped = rateText.map { NumberText.fromString($0) }
@@ -506,7 +507,9 @@ enum BelgianTaxArea {
                         date: try row.optionalText("date"), amount: number(try row.optionalText("amount")),
                         taxes: number(try row.optionalText("taxes")), fees: number(try row.optionalText("fees")),
                         currency: try row.optionalText("currency"),
-                        rate: stamped?.isFinite == true ? rateText : nil))
+                        rate: stamped?.isFinite == true ? rateText : nil,
+                        dividendConvention: try row.optionalText("dividend_amount_convention"),
+                        incomeRole: try row.optionalText("income_recognition_role")))
             }
         }
         let restated = try restateAtTransactionDateRates(session, dated, target: target)
@@ -533,6 +536,8 @@ enum BelgianTaxArea {
                     transaction["taxes"] = TaxJSON.number(row.taxes ?? 0)
                     transaction["fees"] = TaxJSON.number(row.fees ?? 0)
                     transaction["currency"] = row.currency.map(WireValue.string) ?? .null
+                    transaction["dividend_amount_convention"] = row.dividendConvention.map(WireValue.string)
+                    transaction["income_recognition_role"] = row.incomeRole.map(WireValue.string)
                     return .object(transaction)
                 })
             summaries.append(json)

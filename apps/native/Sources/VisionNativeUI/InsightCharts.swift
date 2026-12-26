@@ -591,17 +591,14 @@ struct HomeCategoryChart: View {
         return .handled
     }
 
-    /// A category's colour follows its root name (`getCategoryChartColor`), never its rank.
-    private func sliceColor(_ slice: HomeCategorySlice) -> Color {
-        let root =
-            slice.name.split(separator: ":").first.map(String.init)?.trimmingCharacters(in: .whitespaces)
-            .uppercased() ?? ""
-        var hash: Int32 = 0
-        for scalar in root.utf16 { hash = hash &* 31 &+ Int32(scalar) }
-        return theme.chartColors[Int(abs(Int64(hash)) % 8)]
+    /// A category's colour follows its root name, never its rank: the shared ring rule of
+    /// Statistics, which also keeps touching slices of one root apart.
+    private var sliceColors: [Color] {
+        CategoryColorSlots.ringSlots(roots: slices.map(\.root)).map { StatisticsCategoryDonut.color($0, theme: theme) }
     }
 
     var body: some View {
+        let colors = sliceColors
         VStack(spacing: 12) {
             if slices.isEmpty {
                 Text(strings.t(.categoryPieNoData)).foregroundStyle(theme.secondaryLabel).frame(
@@ -613,11 +610,11 @@ struct HomeCategoryChart: View {
                         outerRadius: .ratio(DonutHoverMotion.outer(hovered: selectedId == slice.id, reduceMotion: reduceMotion)),
                         angularInset: 2
                     )
-                    .foregroundStyle(by: .value(strings.t(.categoriesTitle), slice.name))
+                    .foregroundStyle(by: .value(strings.t(.categoriesTitle), slice.id))
                     .accessibilityLabel(slice.name).accessibilityValue(String(slice.count))
                 }
                 .chartAngleSelection(value: $selectedCount)
-                .chartForegroundStyleScale(domain: slices.map(\.name), range: slices.map(sliceColor))
+                .chartForegroundStyleScale(domain: slices.map(\.id), range: colors)
                 .chartLegend(.hidden)
                 .chartBackground { _ in
                     // The hollow stays empty until a slice is hovered, as the web `DonutChart` does.
@@ -681,7 +678,7 @@ struct HomeCategoryChart: View {
                     }
                 }
                 ChartLegendRow(
-                    items: slices.map { ChartLegendItem(id: $0.id, label: $0.name, color: sliceColor($0)) },
+                    items: zip(slices, colors).map { ChartLegendItem(id: $0.id, label: $0.name, color: $1) },
                     centered: true)
             }
         }

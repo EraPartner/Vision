@@ -133,8 +133,11 @@ struct ResearchWatchlistChartSheet: View {
                     )
                     .font(.visionCaption).foregroundStyle(signed > 0 ? theme.loss : theme.gain)
                 }
-            } else {
+            } else if model.isChartQuoteLoading {
                 ProgressView().frame(height: 30)
+            } else {
+                Text(strings.t(.researchUnavailable)).font(.visionCallout).foregroundStyle(theme.secondaryLabel)
+                    .frame(height: 30)
             }
         }
     }

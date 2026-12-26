@@ -82,7 +82,7 @@ struct LinkedPlannedPayments: View {
             Text(label).fontWeight(.medium)
         } else {
             Button(label) {
-                shell.navigate(to: .transactions(.init(selection: id)))
+                shell.navigate(to: TransactionsModel.destination(id))
             }.buttonStyle(.visionLink)
         }
     }

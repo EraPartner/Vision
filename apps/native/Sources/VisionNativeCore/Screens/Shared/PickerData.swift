@@ -92,6 +92,9 @@ public final class PickerDataModel {
     public private(set) var searchedRecipients: [String: [OpenAPI.Recipient]] = [:]
     /// `useRecipient(id)` answers, for the closed combobox's label.
     public private(set) var recipientsByID: [RecipientID: OpenAPI.Recipient] = [:]
+    /// The `recipientsByID` answers from before the last `reset`: a payee edited since may have
+    /// another name or default category, so the next use asks again (A17-1).
+    private var staleRecipients: Set<RecipientID> = []
     public private(set) var isLoaded = false
 
     @ObservationIgnored private let service: any PickerDataService
@@ -118,9 +121,11 @@ public final class PickerDataModel {
         isLoaded = true
     }
 
-    /// Forgets the lists, so the next visit refetches them.
+    /// Forgets the lists, so the next visit refetches them. The payees looked up by id stay for
+    /// their labels until their refetch answers.
     public func reset() {
         isLoaded = false
+        staleRecipients = Set(recipientsByID.keys)
         searchedRecipients = [:]
     }
 
@@ -158,9 +163,10 @@ public final class PickerDataModel {
 
     /// `useRecipient(value)`: fetches the selected recipient for its label.
     public func resolveRecipient(_ id: RecipientID?) async {
-        guard let id, recipientsByID[id] == nil else { return }
+        guard let id, recipientsByID[id] == nil || staleRecipients.contains(id) else { return }
         if let found = try? await service.recipient(id: id) {
             recipientsByID[id] = found
+            staleRecipients.remove(id)
         }
     }
 
@@ -172,12 +178,13 @@ public final class PickerDataModel {
 
     /// The recipient with this id from any loaded list.
     public func knownRecipient(_ id: RecipientID) -> OpenAPI.Recipient? {
-        if let known = recipientsByID[id] { return known }
+        let known = recipientsByID[id]
+        if let known, !staleRecipients.contains(id) { return known }
         if let listed = baseRecipients.first(where: { $0.id == id }) { return listed }
         for page in searchedRecipients.values {
             if let listed = page.first(where: { $0.id == id }) { return listed }
         }
-        return nil
+        return known
     }
 
     /// Whether the payee, or the payee it was merged into, has a default category: a transaction
@@ -209,6 +216,7 @@ public final class PickerDataModel {
     /// and the cached searches refetch (`invalidateQueries(recipientKeys.all)`).
     public func remember(_ recipient: OpenAPI.Recipient) {
         recipientsByID[recipient.id] = recipient
+        staleRecipients.remove(recipient.id)
         searchedRecipients = [:]
         if !baseRecipients.contains(where: { $0.id == recipient.id }) {
             baseRecipients.append(recipient)

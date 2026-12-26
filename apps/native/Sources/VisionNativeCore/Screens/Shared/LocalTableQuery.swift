@@ -43,6 +43,64 @@ public enum TableRawValue: Equatable, Sendable {
     }
 }
 
+/// How a table writes its raw values, so a filter typed as the cell reads ("49,99",
+/// "24/12/2026", "Included") finds the row, and the value list shows the same text (A17-6).
+public struct TableValueDisplay: Equatable, Sendable {
+    public let dateFormat: AppDateFormat
+    public let numberFormat: NumberFormat
+    /// What a `true` and a `false` cell say; without them the raw words stay.
+    public let trueLabel: String?
+    public let falseLabel: String?
+
+    public init(_ settings: NativeAppSettings, trueLabel: String? = nil, falseLabel: String? = nil) {
+        dateFormat = settings.dateFormat
+        numberFormat = settings.numberFormat
+        self.trueLabel = trueLabel
+        self.falseLabel = falseLabel
+    }
+
+    /// The value as the app writes it: a calendar day (or the day of a timestamp) in the app's
+    /// date format, a number with the format's decimal sign, a flag as its label.
+    public func text(_ value: TableRawValue) -> String? {
+        switch value {
+        case .text(let text):
+            let start = text.prefix(10)
+            guard start.utf8.count == 10, text.utf8.count == 10 || text.dropFirst(10).hasPrefix("T"),
+                let day = CalendarDay(String(start))
+            else { return text }
+            return VisionFormat.appDate(day, format: dateFormat)
+        case .number(let number): return LocaleNumber.editable(number, format: numberFormat)
+        case .bool(let flag): return (flag ? trueLabel : falseLabel) ?? value.string
+        case .none: return nil
+        }
+    }
+
+    /// The text a filter compares besides `text`: an amount with two decimals, with and without
+    /// grouping ("1.234,50" and "1234,50").
+    fileprivate func amountTexts(_ value: TableRawValue) -> [String] {
+        guard case .number(let number) = value else { return [] }
+        let grouped = VisionFormat.decimal(number, fractionDigits: 2, locale: numberFormat.locale)
+        let separator = numberFormat == .eu ? "." : ","
+        return [grouped, grouped.replacingOccurrences(of: separator, with: "")]
+    }
+}
+
+extension TableRawValue {
+    /// The filter and search rule of every table: a case-insensitive substring of the raw value
+    /// or of what the table shows for it. `needle` is lowercased already.
+    func contains(_ needle: String, display: TableValueDisplay?) -> Bool {
+        guard let string else { return false }
+        if string.lowercased().contains(needle) { return true }
+        guard let display else { return false }
+        if let shown = display.text(self)?.lowercased() {
+            // "Active" is a part of "Inactive": a flag's label counts from its start.
+            if case .bool = self { return shown.hasPrefix(needle) }
+            if shown.contains(needle) { return true }
+        }
+        return display.amountTexts(self).contains { $0.contains(needle) }
+    }
+}
+
 /// The active sort of a table: a column key and its direction.
 public struct LocalTableSort: Equatable, Sendable {
     public let key: String
@@ -70,8 +128,17 @@ public struct LocalTableQuery: Equatable, Sendable {
     /// The column filters in the order they were first set (the chips' order).
     public private(set) var filters: [TableColumnFilter] = []
     public private(set) var sort: LocalTableSort?
+    /// How the table writes its values; a filter also matches that text.
+    public var display: TableValueDisplay?
 
     public init() {}
+
+    /// The query with the table's way of writing values.
+    public func displayed(_ display: TableValueDisplay) -> LocalTableQuery {
+        var query = self
+        query.display = display
+        return query
+    }
 
     /// `activeFilterCount`: the badge on Clear all.
     public var activeFilterCount: Int { filters.count }
@@ -122,13 +189,13 @@ public struct LocalTableQuery: Equatable, Sendable {
         for columnFilter in filters {
             let needle = columnFilter.value.lowercased()
             result = result.filter { pair in
-                value(pair.element, columnFilter.key).string?.lowercased().contains(needle) ?? false
+                value(pair.element, columnFilter.key).contains(needle, display: display)
             }
         }
         if !search.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
             let needle = search.lowercased()
             result = result.filter { pair in
-                keys.contains { key in value(pair.element, key).string?.lowercased().contains(needle) ?? false }
+                keys.contains { key in value(pair.element, key).contains(needle, display: display) }
             }
         }
         if let sort {
@@ -145,14 +212,15 @@ public struct LocalTableQuery: Equatable, Sendable {
     }
 
     /// `openFilterUniqueValues`: the distinct non-blank raw values of a column, in numeric
-    /// locale order.
-    public static func uniqueValues<Row>(_ rows: [Row], key: String, value: (Row, String) -> TableRawValue)
-        -> [String]
-    {
+    /// locale order. With `display` they read as the table shows them.
+    public static func uniqueValues<Row>(
+        _ rows: [Row], key: String, display: TableValueDisplay? = nil, value: (Row, String) -> TableRawValue
+    ) -> [String] {
         var seen = Set<String>()
         var values: [String] = []
         for row in rows {
-            guard let text = value(row, key).string,
+            let raw = value(row, key)
+            guard let text = display.map({ $0.text(raw) }) ?? raw.string,
                 !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty, !seen.contains(text)
             else { continue }
             seen.insert(text)

@@ -405,6 +405,6 @@ private func makeSupervisor(
         #expect(settings["nativeLanguage"] == .string("nl"))
         #expect(WindowFrame.savedBounds(settings) == CGRect(x: 1, y: 2, width: 800, height: 600))
         #expect(supervisor.settingsPath == harness.layout.settings)
-        #expect(supervisor.logsDirectory == harness.layout.logs)
+        #expect(supervisor.logsDirectory == PathUtilities.dirname(harness.layout.appLog))
     }
 }

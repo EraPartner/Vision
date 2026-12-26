@@ -46,7 +46,7 @@ public final class NativeShellIntentCoordinator {
 
     private struct Handoff {
         let file: ImportFile
-        let expiresAt: Date
+        var expiresAt: Date
     }
 
     private let now: @MainActor () -> Date
@@ -139,6 +139,12 @@ public final class NativeShellIntentCoordinator {
         guard isCurrent(candidate), consumerReady, let pending = handoff else { return nil }
         handoff = nil
         return now() <= pending.expiresAt ? pending.file : nil
+    }
+
+    /// The consumer is there but busy with another import: the file waits for it, however long.
+    public func holdCSV(for candidate: Lease) {
+        guard isCurrent(candidate), let pending = handoff, now() <= pending.expiresAt else { return }
+        handoff?.expiresAt = .distantFuture
     }
 
     public func consumeNewTransaction(for candidate: Lease, consumerReady: Bool) -> Bool {

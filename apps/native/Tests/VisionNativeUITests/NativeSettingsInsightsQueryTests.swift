@@ -14,6 +14,14 @@ import VisionNativeCore
         .init(id: id, name: name, isActive: active, createdAt: fixtureInstant("2026-01-01T00:00:00.000Z"), links: [])
     }
 
+    /// A23-3.
+    @Test func payeesAfterTheFirstThousandCanBeFoundAndUnticked() {
+        let payees = (1...1200).map { recipient(RecipientID($0), "Payee \($0)") }
+        #expect(
+            NativeSettingsInsightsQuery.recipients(payees, search: "payee 1150", excluded: []).map(\.id.rawValue) == [1150])
+        #expect(
+            NativeSettingsInsightsQuery.recipients(payees, search: "", excluded: [1150]).first?.id.rawValue == 1150)
+    }
     @Test func groupToggleChangesOnlyTheSearchFilteredSubset() {
         let categories = [
             category(1, ["Finance", "Fees"]), category(2, ["Finance", "Interest"]), category(3, ["Travel", "Fees"]),
@@ -56,14 +64,16 @@ import VisionNativeCore
         #expect(NativeSettingsInsightsQuery.recipients(recipients, search: "", excluded: []).map(\.id) == [1])
         #expect(NativeSettingsInsightsQuery.recipients(recipients, search: "", excluded: [2]).map(\.id) == [2, 1])
     }
-    @Test func recipientContractKeepsOnlyTheFirstThousandAndStableTies() {
+    @Test func everyRecipientIsOfferedExcludedFirstWithStableTies() {
         var recipients = (1...1001).map { recipient(RecipientID(rawValue: $0), "Same") }
         recipients[1000] = recipient(1001, "First", active: false)
         let visible = NativeSettingsInsightsQuery.recipients(
             recipients, search: "", excluded: [1001], locale: Locale(identifier: "nl_BE"))
-        #expect(visible.count == 1000)
-        #expect(visible.first?.id == 1)
+        #expect(visible.count == 1001)
+        #expect(visible.first?.id == 1001)
+        #expect(visible.dropFirst().first?.id == 1)
         #expect(visible.last?.id == 1000)
-        #expect(NativeSettingsInsightsQuery.recipients(recipients, search: "First", excluded: [1001]).isEmpty)
+        #expect(
+            NativeSettingsInsightsQuery.recipients(recipients, search: "First", excluded: [1001]).map(\.id) == [1001])
     }
 }

@@ -940,13 +940,15 @@ enum TransactionsArea {
         return try looseSQL(value)
     }
 
-    /// `setTransactionTags`: replace the attached tags with the active slugs given.
+    /// `setTransactionTags`: replace the attached tags with the slugs given. A new tag must be
+    /// active; an archived one the transaction already carries stays when it is sent (A17-7).
     static func setTransactionTags(_ session: BackendSession, _ id: TransactionID, _ slugs: [WireValue]) throws {
-        try session.rows("DELETE FROM transaction_tags WHERE transaction_id = ?", [id.sqlValue])
         let resolved = try session.rows(
             """
-            SELECT id FROM tags WHERE slug IN (SELECT value FROM json_each(?)) AND is_active = 1
-            """, [.text(WireValue.array(slugs).jsonText)])
+            SELECT id FROM tags WHERE slug IN (SELECT value FROM json_each(?)) \
+            AND (is_active = 1 OR id IN (SELECT tag_id FROM transaction_tags WHERE transaction_id = ?))
+            """, [.text(WireValue.array(slugs).jsonText), id.sqlValue])
+        try session.rows("DELETE FROM transaction_tags WHERE transaction_id = ?", [id.sqlValue])
         guard !resolved.isEmpty else { return }
         let ids = try WireValue.array(resolved.map { try .int($0.integerId("id")) })
         try session.rows(
@@ -1393,5 +1395,124 @@ enum TransactionsArea {
         AttachmentsArea.removeStoredFiles(
             try paths.compactMap { try $0.optionalText("stored_path") }, root: root)
         return HandlerResult.noContent
+    }
+
+    // MARK: - Undo of a delete
+
+    /// A deleted row as it was stored, with its tags and the rows of other tables that go with it.
+    struct DeletedRow: Sendable {
+        let row: SQLRow
+        let tags: [SQLRow]
+        let carried: [CarriedRow]
+    }
+
+    struct CarriedRow: Sendable {
+        let table: Carried
+        let row: SQLRow
+    }
+
+    /// What a delete takes along or unlinks besides the tags, in the order an undo needs: the parts
+    /// friends owe before their repayments. The attachments stay gone, for their files are.
+    enum Carried: String, CaseIterable {
+        case splits = "transaction_splits"
+        case repayments = "split_payments"
+        case dismissedTransfers = "transfer_dismissals"
+        case manualEntries = "manual_transaction_dedup_claims"
+        case sourceLinks = "transaction_source_links"
+
+        var ofTransaction: String {
+            switch self {
+            case .splits, .manualEntries, .sourceLinks: "transaction_id = ?1"
+            case .repayments: "split_id IN (SELECT id FROM transaction_splits WHERE transaction_id = ?1)"
+            case .dismissedTransfers: "?1 IN (txn_a_id, txn_b_id)"
+            }
+        }
+
+        /// The key of a row that only lost its link to the transaction; nil for a deleted one.
+        var unlinkedKey: String? {
+            switch self {
+            case .manualEntries: "deduplication_hash"
+            case .sourceLinks: "id"
+            case .splits, .repayments, .dismissedTransfers: nil
+            }
+        }
+    }
+
+    static func deletedRow(_ session: BackendSession, id: TransactionID) throws -> DeletedRow? {
+        guard let row = try session.row("SELECT * FROM transactions WHERE id = ?", [id.sqlValue]) else { return nil }
+        let tags = try session.rows(
+            "SELECT tag_id, created_at FROM transaction_tags WHERE transaction_id = ?", [id.sqlValue])
+        let carried = try Carried.allCases.flatMap { table in
+            try session.rows("SELECT * FROM \(table.rawValue) WHERE \(table.ofTransaction)", [id.sqlValue])
+                .map { CarriedRow(table: table, row: $0) }
+        }
+        return DeletedRow(row: row, tags: tags, carried: carried)
+    }
+
+    /// Puts a deleted row back under its own id with every column, so the bank's balance and
+    /// sequence, the import it came from and its exclusion return with it. A new row without them
+    /// counts on top of the bank balances of its day (A01-12). The other leg of a transfer is
+    /// linked again while it is still free; the reconcile releases a leg left alone. Swift only.
+    static func restore(_ session: BackendSession, _ deleted: DeletedRow) throws {
+        let id = try deleted.row.value("id")
+        let source = try deleted.row.value("transfer_source")
+        try session.transaction {
+            let peer = try session.row(
+                """
+                SELECT id FROM transactions
+                 WHERE id = ? AND transfer_peer_id IS NULL AND (transfer_source IS NULL OR transfer_source = ?)
+                """, [deleted.row.value("transfer_peer_id"), source])
+            let names = deleted.row.columns.names
+            var values = deleted.row.values
+            if peer == nil, let index = names.firstIndex(of: "transfer_peer_id") { values[index] = .null }
+            try session.write(
+                """
+                INSERT INTO transactions (\(names.joined(separator: ", "))) \
+                VALUES (\(names.map { _ in "?" }.joined(separator: ", ")))
+                """, values)
+            if let peer {
+                try session.write(
+                    "UPDATE transactions SET is_transfer = 1, transfer_peer_id = ?, transfer_source = ? WHERE id = ?",
+                    [id, source, peer.value("id")])
+            }
+            for tag in deleted.tags {
+                try session.write(
+                    """
+                    INSERT INTO transaction_tags (transaction_id, tag_id, created_at) \
+                    SELECT ?, id, ? FROM tags WHERE id = ?
+                    """, [id, tag.value("created_at"), tag.value("tag_id")])
+            }
+            for carried in deleted.carried { try restore(session, carried, id: id) }
+            // A closed account's ledger stays as it is.
+            try TransactionBulkArea.lockAccounts(session, [deleted.row.integerId("id")])
+        }
+    }
+
+    /// A row whose payee or other transaction is gone since the delete stays away.
+    private static func restore(_ session: BackendSession, _ carried: CarriedRow, id: SQLValue) throws {
+        let table = carried.table.rawValue
+        if let key = carried.table.unlinkedKey {
+            try session.write(
+                "UPDATE \(table) SET transaction_id = ? WHERE \(key) = ? AND transaction_id IS NULL",
+                [id, carried.row.value(key)])
+            return
+        }
+        let present =
+            switch carried.table {
+            case .splits: try session.row("SELECT 1 FROM recipients WHERE id = ?", [carried.row.value("recipient_id")])
+            case .repayments: try session.row("SELECT 1 FROM transaction_splits WHERE id = ?", [carried.row.value("split_id")])
+            case .dismissedTransfers:
+                try session.row(
+                    "SELECT 1 FROM transactions a JOIN transactions b WHERE a.id = ? AND b.id = ?",
+                    [carried.row.value("txn_a_id"), carried.row.value("txn_b_id")])
+            case .manualEntries, .sourceLinks: nil as SQLRow?
+            }
+        guard present != nil else { return }
+        let names = carried.row.columns.names
+        try session.write(
+            """
+            INSERT INTO \(table) (\(names.joined(separator: ", "))) \
+            VALUES (\(names.map { _ in "?" }.joined(separator: ", ")))
+            """, carried.row.values)
     }
 }

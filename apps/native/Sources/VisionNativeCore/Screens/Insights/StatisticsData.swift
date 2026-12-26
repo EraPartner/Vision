@@ -229,6 +229,10 @@ public struct StatisticsSnapshot: Equatable, Sendable {
         self.recipients = recipients
         self.recipientYears = recipientYears
     }
+    /// The same page with other category figures: a saved chart has its own dates.
+    func with(pivot: StatisticsCategoryPivot) -> StatisticsSnapshot {
+        StatisticsSnapshot(monthly: monthly, pivot: pivot, recipients: recipients, recipientYears: recipientYears)
+    }
     public var periods: [String] { monthly.orderedMonths.map(\.id) }
     public var years: [StatisticsYear] { years(throughMonth: nil) }
     /// The last month with records in the latest year that has any, the cut-off for a
