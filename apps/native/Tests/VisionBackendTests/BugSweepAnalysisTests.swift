@@ -33,14 +33,14 @@ import VisionNativeCore
         return "\(code ?? "") \(message)"
     }
 
-    @Test(.timeLimit(.minutes(1)), arguments: endless)
+    @Test(.timeLimit(hangGuard(minutes: 1)), arguments: endless)
     func anEndlessQueryStopsAtTheTimeLimit(_ sql: String) {
         let start = ContinuousClock.now
         #expect(Self.failure(sql, timeoutMs: 200) == "57014 canceling statement due to statement timeout")
         #expect(ContinuousClock.now - start < .seconds(5))
     }
 
-    @Test(.timeLimit(.minutes(1)), arguments: endless)
+    @Test(.timeLimit(hangGuard(minutes: 1)), arguments: endless)
     func anEndlessQueryStopsOnCancel(_ sql: String) {
         let looks = Mutex(0)
         let answer = Self.failure(sql, timeoutMs: 30_000) {
@@ -53,20 +53,33 @@ import VisionNativeCore
     }
 
     /// Cancel in the app stops the query, and the pages behind it load again.
-    @Test(.timeLimit(.minutes(1))) func cancelFreesTheDatabase() async throws {
+    @Test(.timeLimit(hangGuard(minutes: 1))) func cancelFreesTheDatabase() async throws {
         let database = try Seed.database([])
         let id = "endless-query-1"
         let body = try AstraReport3BackendTests.json(
             #"{"mode":"sql","sql":"\#(Self.endless[1])","datasetIds":["transactions"],"requestId":"\#(id)"}"#)
+        let ended = Mutex(false)
+        let cancelled = Mutex(false)
         let running = Task {
+            defer { ended.withLock { $0 = true } }
             try await database.run { session in _ = try AnalysisExecutionArea.execute(session, body) }
         }
-        _ = try await polled({ AnalysisExecutionArea.cancel(id)["cancelled"] }, until: { $0 == .bool(true) })
+        // Its own thread: in a busy test process a task can wait longer than the query's time limit.
+        Thread.detachNewThread {
+            while !ended.withLock({ $0 }) {
+                if AnalysisExecutionArea.cancel(id)["cancelled"] == .bool(true) {
+                    cancelled.withLock { $0 = true }
+                    return
+                }
+                Thread.sleep(forTimeInterval: 0.005)  // lint:allow test-sleep polls until the query is there or has ended
+            }
+        }
         await #expect {
             try await running.value
         } throws: { error in
             (error as? BackendHTTPError)?.code == "ANALYSIS_CANCELLED_OR_TIMED_OUT"
         }
+        #expect(cancelled.withLock { $0 })
         let accounts = try await database.run { session in try session.rows("SELECT id FROM accounts").count }
         #expect(accounts == 0)
     }

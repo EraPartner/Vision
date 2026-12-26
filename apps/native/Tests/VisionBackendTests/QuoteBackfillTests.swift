@@ -53,7 +53,7 @@ import VisionNativeCore
         }
     }
 
-    /// The refresh runs after the answer: poll until `done` holds, at most ten seconds.
+    /// The refresh runs after the answer: poll until `done` holds.
     static func eventually(
         _ database: BackendDatabase, _ done: @escaping ([String: Double]) -> Bool
     ) async throws -> [String: Double] {
