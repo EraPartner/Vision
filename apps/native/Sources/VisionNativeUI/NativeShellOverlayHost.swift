@@ -17,8 +17,7 @@ struct NativeShellOverlayHost: View {
         _lastKind = State(initialValue: shell.nativeOverlayKind)
     }
 
-    /// The dialog geometry of an overlay. Settings is `DashboardSettingsDialog`'s `max-w-4xl`,
-    /// `h-[82vh]`, `p-0 gap-0`; the others size and pad themselves.
+    /// The dialog geometry of an overlay. They size and pad themselves.
     /// `metrics(for:)` at a View Zoom factor: the panel's width cap and padding grow with the
     /// zoomed content (audit 9).
     nonisolated static func metrics(for kind: NativeShellOverlayKind?, zoom: Double) -> VisionDialogMetrics {
@@ -31,10 +30,6 @@ struct NativeShellOverlayHost: View {
 
     nonisolated static func metrics(for kind: NativeShellOverlayKind?) -> VisionDialogMetrics {
         switch kind {
-        case .some(.settings):
-            return VisionDialogMetrics(
-                maxWidth: NativeSettingsWindow.Layout.maxWidth,
-                height: .fraction(NativeSettingsWindow.Layout.heightFraction), padding: 0, spacing: 0)
         case .some(.palette):
             // `CommandDialog`: the default `max-w-lg` panel with `p-0`, sized to its content.
             return VisionDialogMetrics(padding: 0, spacing: 0)
@@ -43,10 +38,9 @@ struct NativeShellOverlayHost: View {
         }
     }
 
-    /// The `DialogTitle` announced when the dialog opens (`sr-only` in the settings dialog).
+    /// The `DialogTitle` announced when the dialog opens.
     static func accessibilityTitle(for kind: NativeShellOverlayKind?, strings: any Localizing) -> String? {
         switch kind {
-        case .some(.settings): return strings.t(.settingsTitle)
         case .some(.shortcuts): return strings.t(.shortcutsTitle)
         default: return nil
         }
@@ -74,14 +68,6 @@ struct NativeShellOverlayHost: View {
     private var displayedKind: NativeShellOverlayKind? { shell.nativeOverlayKind ?? lastKind }
     private var content: some View {
         ZStack {
-            if let settings = shell.nativeSettings, let ai = shell.settingsAI,
-                let backup = shell.settingsBackup, let about = shell.settingsAbout,
-                shell.isPresentingNativeSettings || (shell.nativeOverlayKind == nil && lastKind == .settings)
-            {
-                retained(
-                    NativeSettingsScreenView(shell: shell, model: settings, ai: ai, backup: backup, about: about),
-                    as: .settings)
-            }
             if let palette = shell.commandPalette,
                 palette.isOpen || (shell.nativeOverlayKind == nil && lastKind == .palette)
             {

@@ -8,6 +8,7 @@ struct ResearchChartBuilderSeriesView: View {
     var shortcutsEnabled = true
     @State private var showsEconomicHelp = false
     @Environment(\.visionTheme) private var theme
+    @Environment(\.accessibilityDifferentiateWithoutColor) private var withoutColor
     private var strings: any Localizing { shell.strings }
     private let providers = ["", "yahoo", "twelve_data", "finnhub", "fmp", "alpha_vantage"]
     var body: some View {
@@ -20,10 +21,10 @@ struct ResearchChartBuilderSeriesView: View {
             ForEach(Array(model.state.series.enumerated()), id: \.element.id) { index, series in
                 VStack(alignment: .leading, spacing: 10) {
                     HStack {
-                        Circle().fill(ResearchCompareStyle.color(index, palette: theme.palette)).frame(
-                            width: 10, height: 10
-                        ).accessibilityHidden(true)
-                        Text(series.macro?.title ?? series.symbol).font(.visionCallout.weight(.medium)).lineLimit(2).visionTooltip(
+                        ChartSeriesSwatch(
+                            color: ResearchCompareStyle.color(index, palette: theme.palette),
+                            pattern: withoutColor && series.type == .line ? .line(index) : nil)
+                        Text(series.macro?.title ?? series.symbol).font(.visionCallout.weight(.medium)).lineLimit(2).help(
                             series.macro?.title ?? series.symbol)
                         if series.field == .volume {
                             Text(strings.t(.researchBuilderVolume)).font(.visionCaption).foregroundStyle(
@@ -152,7 +153,7 @@ struct ResearchChartBuilderIndicatorsView: View {
                     } label: {
                         Label(type.rawValue.uppercased(), systemImage: "plus")
                     }.buttonStyle(.vision(.outline, size: .sm)).disabled(model.state.indicators.count >= 20)
-                        .visionTooltip(indicatorHelp(type))
+                        .help(indicatorHelp(type))
                         .accessibilityHint(indicatorHelp(type))
                 }
             }
@@ -160,7 +161,7 @@ struct ResearchChartBuilderIndicatorsView: View {
                 HStack {
                     let name = indicator.type.label
                     Text(name).font(.visionCallout.monospaced().weight(.medium)).frame(width: 55, alignment: .leading)
-                        .visionTooltip(indicatorHelp(indicator.type))
+                        .help(indicatorHelp(indicator.type))
                     Text(strings.t(.researchBuilderPeriod)).font(.visionCaption).foregroundStyle(theme.secondaryLabel)
                     TextField(
                         "",

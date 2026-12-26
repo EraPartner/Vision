@@ -2,8 +2,8 @@
 title: PDF Report Export
 type: feature
 status: active
-date: 2026-12-23
-updated: 2026-12-23
+date: 2026-12-24
+updated: 2026-12-24
 tags:
   [
     feature,
@@ -48,6 +48,9 @@ aliases:
     footer,
   ]
 related_code:
+  - apps/native/Sources/VisionBackend/Reports/
+  - apps/native/Sources/VisionNativeCore/Screens/Reports/
+  - apps/native/Sources/VisionNativeUI/NativeReportPDF.swift
   - apps/node-backend/src/services/reports/
   - apps/node-backend/src/routes/reports.ts
   - apps/frontend/src/lib/api/reports.ts
@@ -59,6 +62,12 @@ related_code:
 ---
 
 # PDF Financial Report Export
+
+> [!info] 2026-12-24: drawn by the Mac app
+> The Swift app makes and draws its reports itself, in English or Dutch as the app is, with page numbers,
+> an outline and tags ([[docs/adr/295-mac-app-second-pass|ADR-295]],
+> [[docs/architecture/native-app#Shell overlays and reports (phase 3p)|how it works]]). The phases below
+> describe the archived TypeScript renderer.
 
 > [!abstract] Overview
 > Phase 3: Comprehensive PDF financial report generation with modular section architecture, theme-aware styling, and period filtering.

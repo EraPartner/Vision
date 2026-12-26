@@ -38,14 +38,14 @@ struct TaxYearSwitcherView: View {
         ).sorted(by: >)
     }
     var body: some View {
-        VisionMenu {
-            VisionMenuLabel(text: strings.t(.taxYearSwitcherMenuLabel))
-            Divider()
-            ForEach(years, id: \.self) { year in
-                Button {
-                    shell.replace(with: shell.destination.withTaxYear(year))
-                } label: {
-                    yearRow(year)
+        Menu {
+            Section(strings.t(.taxYearSwitcherMenuLabel)) {
+                ForEach(years, id: \.self) { year in
+                    Toggle(
+                        isOn: Binding(
+                            get: { year == overview.year },
+                            set: { _ in shell.replace(with: shell.destination.withTaxYear(year)) })
+                    ) { yearRow(year) }
                 }
             }
             if overview.isHistorical && !overview.hasSnapshot {
@@ -67,52 +67,35 @@ struct TaxYearSwitcherView: View {
                     .accessibilityHidden(true)
             }
         }
+        .menuStyle(.button)
         .buttonStyle(.vision(.outline))
+        .menuIndicator(.hidden)
         .fixedSize()
         .accessibilityLabel(strings.t(.taxYearSwitcherTrigger))
         .disabled(actions.isSaving)
     }
-    /// One `DropdownMenuItem` (`min-w-[240px]`): the year, its status icon, and the status badge.
+    /// The year, its status in words under it, and a lock when filed or a snowflake when frozen.
+    @ViewBuilder
     private func yearRow(_ year: Int) -> some View {
-        let filed = meta(year)["filing"]?.objectValue != nil
-        let frozen = meta(year)["frozenCalculation"]?.objectValue != nil
-        let active = year == overview.year
-        return HStack(spacing: 12) {
-            HStack(spacing: 6) {
-                Image(systemName: "checkmark")
-                    .font(.visionCaption.weight(.semibold))
-                    .foregroundStyle(theme.primary)
-                    .opacity(active ? 1 : 0)
-                    .accessibilityHidden(true)
-                Text(String(year)).monospacedDigit()
-                    .fontWeight(active ? .semibold : .regular)
-                    .foregroundStyle(active ? theme.foreground : theme.foreground.opacity(0.85))
-                // `TaxYearStatusIcon`: a lock when filed, a snowflake when frozen.
-                if filed {
-                    Image(systemName: "lock").font(.system(size: 10)).foregroundStyle(theme.warning)
-                } else if frozen {
-                    Image(systemName: "snowflake").font(.system(size: 10)).foregroundStyle(theme.info)
-                }
-            }
-            Spacer(minLength: 0)
-            if let badge = badge(year) {
-                VisionBadge(text: strings.t(badge.key), tone: badge.tone, small: true)
-            }
+        Text(verbatim: String(year))
+        if let status = status(year) { Text(strings.t(status)) }
+        if meta(year)["filing"]?.objectValue != nil {
+            Image(systemName: "lock")
+        } else if meta(year)["frozenCalculation"]?.objectValue != nil {
+            Image(systemName: "snowflake")
         }
-        .frame(minWidth: 216, alignment: .leading)
-        .accessibilityAddTraits(active ? .isSelected : [])
     }
     private func meta(_ year: Int) -> TaxValue {
         overview.snapshotMetas[String(year)].flatMap { try? TaxValue(encoding: $0) } ?? .object([:])
     }
-    /// `YearStatusBadge`, by precedence: current (unless filed) > filed > frozen > saved > data only.
-    private func badge(_ year: Int) -> (key: String, tone: BadgeTone)? {
+    /// The status of a year, by precedence: current (unless filed) > filed > frozen > saved > data only.
+    private func status(_ year: Int) -> String? {
         let filed = meta(year)["filing"]?.objectValue != nil
-        if year == overview.liveYear && !filed { return ("tax.yearSwitcher.currentBadge", .primary) }
-        if filed { return ("tax.yearSwitcher.filedBadge", .warning) }
-        if meta(year)["frozenCalculation"]?.objectValue != nil { return ("tax.yearSwitcher.frozenBadge", .outline) }
-        if overview.householdSnapshots[String(year)] != nil { return ("tax.yearSwitcher.snapshotBadge", .secondary) }
-        if availableYears.contains(year) { return ("tax.yearSwitcher.transactionsBadge", .muted) }
+        if year == overview.liveYear && !filed { return "tax.yearSwitcher.currentBadge" }
+        if filed { return "tax.yearSwitcher.filedBadge" }
+        if meta(year)["frozenCalculation"]?.objectValue != nil { return "tax.yearSwitcher.frozenBadge" }
+        if overview.householdSnapshots[String(year)] != nil { return "tax.yearSwitcher.snapshotBadge" }
+        if availableYears.contains(year) { return "tax.yearSwitcher.transactionsBadge" }
         return nil
     }
 }
@@ -324,7 +307,7 @@ struct TaxHistorySheet: View {
                             .strokeBorder(theme.border.opacity(0.6), lineWidth: 1))
                 }.frame(maxHeight: 460)
             }
-        }.visionDialogPadding().frame(width: 672)
+        }.visionDialogPadding().frame(idealWidth: 672, maxWidth: 672)
     }
     /// `tax.history.kind.*`, or the raw kind for one this build has no label for.
     private func historyKind(_ kind: String) -> String {

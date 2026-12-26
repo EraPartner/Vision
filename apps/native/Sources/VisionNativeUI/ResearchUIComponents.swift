@@ -103,7 +103,7 @@ struct ResearchSymbolSearchView: View {
     var body: some View {
         HStack(spacing: 10) {
             Image(systemName: "magnifyingglass").foregroundStyle(theme.tertiaryLabel).accessibilityHidden(true)
-            TextField(placeholder, text: $text).textFieldStyle(.plain).focused($focused)
+            TextField(placeholder, text: $text).textFieldStyle(.plain).focused($focused).findTarget($focused)
                 .accessibilityLabel(placeholder)
                 .onKeyPress(.downArrow) { move(1) }
                 .onKeyPress(.upArrow) { move(-1) }

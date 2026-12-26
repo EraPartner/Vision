@@ -137,7 +137,7 @@ not labelled ground truth.
 
 No threshold was changed from one user's data. The current middle policy remains in place: it avoids
 the extra noise of the sensitive policy without hiding as many signals as the conservative policy.
-Repeat the aggregate-only backtest with `bun run calibrate:category-outliers` when a genuinely
+The backtest script is archived ([[docs/adr/287-archive-the-javascript-code|ADR-287]]); bring it back when a genuinely
 independent sanitized history becomes available.
 
 ## Architecture

@@ -8,6 +8,8 @@ public protocol TransactionsService: Sendable {
     /// `getTransactions({ uncategorised: true, active: true, limit: 1, recipient_id? })`: the
     /// `total` the Needs category chip and the inspector's tip show.
     func uncategorisedCount(recipientId: RecipientID?) async throws -> Int
+    /// The rows with these ids as they are now, excluded ones too; a deleted row is left out.
+    func transactions(withIds ids: [TransactionID]) async throws -> [OpenAPI.Transaction]
     /// `updateTransaction(id, data)` with explicit nulls.
     func updateTransaction(id: TransactionID, patch: TransactionPatch) async throws -> OpenAPI.Transaction
     /// `createTransaction(data)`: Duplicate and the delete Undo.
@@ -68,6 +70,18 @@ extension APIClient: TransactionsService {
         try await send(
             OpenAPIOperations.GetTransactions(limit: 1, recipientId: recipientId, active: true, uncategorised: true)
         ).total
+    }
+
+    public func transactions(withIds ids: [TransactionID]) async throws -> [OpenAPI.Transaction] {
+        var found: [OpenAPI.Transaction] = []
+        for id in ids {
+            do {
+                found.append(try await send(OpenAPIOperations.GetTransaction(id: id)))
+            } catch {
+                guard case .client(let failure) = APIError.wrapping(error), failure.status == 404 else { throw error }
+            }
+        }
+        return found
     }
 
     public func updateTransaction(id: TransactionID, patch: TransactionPatch) async throws -> OpenAPI.Transaction {

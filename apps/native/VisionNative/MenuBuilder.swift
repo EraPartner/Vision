@@ -11,12 +11,15 @@ final class MenuCommandBox: NSObject {
     }
 }
 
-/// Turns the `ApplicationMenu` model into AppKit menus. Electron's role items map to the
-/// standard AppKit actions, sent through the responder chain; everything else calls the
-/// shell controller.
+/// Turns the `ApplicationMenu` model into AppKit menus. Standard items get AppKit's own actions,
+/// sent through the responder chain and validated by whoever answers them; everything else calls
+/// the shell controller, which also says what is dimmed, ticked or named differently.
 @MainActor
-final class MenuController: NSObject, NSMenuItemValidation {
+final class MenuController: NSObject, NSMenuItemValidation, NSMenuDelegate {
     weak var shell: ShellController?
+    private weak var recentFilesMenu: NSMenu?
+    /// A menu validates every item as it opens; they share one look at the shell.
+    private var openingContext: MenuContext?
 
     @objc func performMenuCommand(_ sender: NSMenuItem) {
         guard let box = sender.representedObject as? MenuCommandBox else { return }
@@ -24,11 +27,17 @@ final class MenuController: NSObject, NSMenuItemValidation {
     }
 
     func validateMenuItem(_ menuItem: NSMenuItem) -> Bool {
-        guard let box = menuItem.representedObject as? MenuCommandBox else { return true }
-        guard !AppLock.shared.isLocked else { return false }
-        if box.command == .action(.toggleBalances) { menuItem.state = shell?.hidesBalances == true ? .on : .off }
-        guard box.command == .print else { return true }
-        return shell?.canPrintCurrentPage == true
+        guard let shell, let box = menuItem.representedObject as? MenuCommandBox else { return true }
+        guard !AppLock.shared.isLocked || box.command == .showApp else { return false }
+        let context = openingContext ?? shell.menuContext
+        if openingContext == nil {
+            openingContext = context
+            Task { [weak self] in self?.openingContext = nil }
+        }
+        let state = ApplicationMenu.state(of: box.command, in: context)
+        menuItem.state = state.isChecked ? .on : .off
+        if let key = state.titleKey { menuItem.title = shell.strings.t(key) }
+        return state.isEnabled
     }
 
     func makeMenu(title: String, entries: [MenuEntry]) -> NSMenu {
@@ -37,15 +46,10 @@ final class MenuController: NSObject, NSMenuItemValidation {
             switch entry {
             case .separator:
                 menu.addItem(.separator())
+            case .header(let title):
+                menu.addItem(.sectionHeader(title: title))
             case .item(let model):
-                let item = NSMenuItem(title: model.title, action: nil, keyEquivalent: model.keyEquivalent?.key ?? "")
-                if let key = model.keyEquivalent { item.keyEquivalentModifierMask = Self.flags(key.modifiers) }
-                if model.isHidden {
-                    item.isHidden = true
-                    item.allowsKeyEquivalentWhenHidden = true
-                }
-                configure(item, model.command)
-                menu.addItem(item)
+                menu.addItem(makeItem(model))
             case .submenu(let submenuTitle, let role, let children):
                 let item = NSMenuItem(title: submenuTitle, action: nil, keyEquivalent: "")
                 let submenu = makeMenu(title: submenuTitle, entries: children)
@@ -55,11 +59,35 @@ final class MenuController: NSObject, NSMenuItemValidation {
                 case .services: NSApp.servicesMenu = submenu
                 case .window: NSApp.windowsMenu = submenu
                 case .help: NSApp.helpMenu = submenu
+                case .recentFiles:
+                    submenu.delegate = self
+                    recentFilesMenu = submenu
                 case .plain: break
                 }
             }
         }
         return menu
+    }
+
+    private func makeItem(_ model: MenuItemModel) -> NSMenuItem {
+        let item = NSMenuItem(title: model.title, action: nil, keyEquivalent: model.keyEquivalent?.key ?? "")
+        if let key = model.keyEquivalent { item.keyEquivalentModifierMask = Self.flags(key.modifiers) }
+        if let symbol = model.symbol { item.image = NSImage(systemSymbolName: symbol, accessibilityDescription: nil) }
+        if model.isHidden {
+            item.isHidden = true
+            item.allowsKeyEquivalentWhenHidden = true
+        }
+        if model.command == .importFromDevice {
+            // macOS lists the devices here, and dims the item while nothing takes a picture or PDF.
+            item.identifier = NSMenuItem.importFromDeviceIdentifier
+        } else if let action = Self.standardAction(model.command) {
+            item.action = action
+        } else {
+            item.target = self
+            item.action = #selector(performMenuCommand(_:))
+            item.representedObject = MenuCommandBox(model.command)
+        }
+        return item
     }
 
     static func flags(_ modifiers: KeyModifiers) -> NSEvent.ModifierFlags {
@@ -71,44 +99,87 @@ final class MenuController: NSObject, NSMenuItemValidation {
         return flags
     }
 
-    private func configure(_ item: NSMenuItem, _ command: MenuCommand) {
-        switch command {
-        case .hide:
-            item.action = #selector(NSApplication.hide(_:))
-        case .hideOthers:
-            item.action = #selector(NSApplication.hideOtherApplications(_:))
-        case .showAll:
-            item.action = #selector(NSApplication.unhideAllApplications(_:))
-        case .quit:
-            item.action = #selector(NSApplication.terminate(_:))
-        case .bringAllToFront:
-            item.action = #selector(NSApplication.arrangeInFront(_:))
-        case .closeWindow:
-            item.action = #selector(NSWindow.performClose(_:))
-        case .minimize:
-            item.action = #selector(NSWindow.performMiniaturize(_:))
-        case .zoom:
-            item.action = #selector(NSWindow.performZoom(_:))
-        case .toggleFullScreen:
-            item.action = #selector(NSWindow.toggleFullScreen(_:))
-        case .undo:
-            item.action = Selector(("undo:"))
-        case .redo:
-            item.action = Selector(("redo:"))
-        case .cut:
-            item.action = #selector(NSText.cut(_:))
-        case .copy:
-            item.action = #selector(NSText.copy(_:))
-        case .paste:
-            item.action = #selector(NSText.paste(_:))
-        case .selectAll:
-            item.action = #selector(NSText.selectAll(_:))
-        case .services:
-            break
-        case .action, .openExternal, .about, .reload, .resetZoom, .zoomIn, .zoomOut, .print:
+    // MARK: Open Recent
+
+    /// The recent files, newest first, then Clear Menu: the list macOS also shows in the Dock menu.
+    func menuNeedsUpdate(_ menu: NSMenu) {
+        guard menu === recentFilesMenu, let shell else { return }
+        menu.removeAllItems()
+        let files = NSDocumentController.shared.recentDocumentURLs
+        for file in files {
+            let item = NSMenuItem(
+                title: FileManager.default.displayName(atPath: file.path), action: #selector(openRecentFile(_:)),
+                keyEquivalent: "")
             item.target = self
-            item.action = #selector(performMenuCommand(_:))
-            item.representedObject = MenuCommandBox(command)
+            item.representedObject = file
+            let icon = NSWorkspace.shared.icon(forFile: file.path)
+            icon.size = NSSize(width: 16, height: 16)
+            item.image = icon
+            menu.addItem(item)
+        }
+        if !files.isEmpty { menu.addItem(.separator()) }
+        let clear = NSMenuItem(
+            title: shell.strings.t(.menuClearRecent), action: #selector(NSDocumentController.clearRecentDocuments(_:)),
+            keyEquivalent: "")
+        clear.target = files.isEmpty ? nil : NSDocumentController.shared
+        if files.isEmpty { clear.action = nil }
+        menu.addItem(clear)
+    }
+
+    @objc private func openRecentFile(_ sender: NSMenuItem) {
+        guard let file = sender.representedObject as? URL else { return }
+        shell?.openFiles([file])
+    }
+
+    // MARK: Standard items
+
+    /// AppKit's action for a standard item; `nil` for one the shell performs.
+    private static func standardAction(_ command: MenuCommand) -> Selector? {
+        switch command {
+        case .hide: return #selector(NSApplication.hide(_:))
+        case .hideOthers: return #selector(NSApplication.hideOtherApplications(_:))
+        case .showAll: return #selector(NSApplication.unhideAllApplications(_:))
+        case .quit: return #selector(NSApplication.terminate(_:))
+        case .bringAllToFront: return #selector(NSApplication.arrangeInFront(_:))
+        case .pageSetup: return #selector(NSApplication.runPageLayout(_:))
+        case .closeWindow: return #selector(NSWindow.performClose(_:))
+        case .minimize: return #selector(NSWindow.performMiniaturize(_:))
+        case .zoom: return #selector(NSWindow.performZoom(_:))
+        case .toggleFullScreen: return #selector(NSWindow.toggleFullScreen(_:))
+        case .customizeToolbar: return #selector(NSWindow.runToolbarCustomizationPalette(_:))
+        // NSWindow answers both with the window's UndoManager and names the change in the title.
+        case .undo: return Selector(("undo:"))
+        case .redo: return Selector(("redo:"))
+        case .cut: return #selector(NSText.cut(_:))
+        case .copy: return #selector(NSText.copy(_:))
+        case .paste: return #selector(NSText.paste(_:))
+        case .pasteAndMatchStyle: return #selector(NSTextView.pasteAsPlainText(_:))
+        case .delete: return #selector(NSText.delete(_:))
+        case .selectAll: return #selector(NSText.selectAll(_:))
+        case .text(let text): return textAction(text)
+        case .action, .openExternal, .transaction, .back, .forward, .find, .open, .createReport, .backUpNow,
+            .importFromDevice, .checkForUpdates, .about, .showApp, .reload, .resetZoom, .zoomIn, .zoomOut, .print:
+            return nil
+        }
+    }
+
+    /// The text view being edited answers these; without one they are dimmed.
+    private static func textAction(_ command: TextCommand) -> Selector {
+        switch command {
+        case .showSpelling: return #selector(NSText.showGuessPanel(_:))
+        case .checkSpelling: return #selector(NSText.checkSpelling(_:))
+        case .checkSpellingWhileTyping: return #selector(NSTextView.toggleContinuousSpellChecking(_:))
+        case .showSubstitutions: return #selector(NSTextView.orderFrontSubstitutionsPanel(_:))
+        case .smartCopyPaste: return #selector(NSTextView.toggleSmartInsertDelete(_:))
+        case .smartQuotes: return #selector(NSTextView.toggleAutomaticQuoteSubstitution(_:))
+        case .smartDashes: return #selector(NSTextView.toggleAutomaticDashSubstitution(_:))
+        case .smartLinks: return #selector(NSTextView.toggleAutomaticLinkDetection(_:))
+        case .textReplacement: return #selector(NSTextView.toggleAutomaticTextReplacement(_:))
+        case .makeUpperCase: return #selector(NSStandardKeyBindingResponding.uppercaseWord(_:))
+        case .makeLowerCase: return #selector(NSStandardKeyBindingResponding.lowercaseWord(_:))
+        case .capitalize: return #selector(NSStandardKeyBindingResponding.capitalizeWord(_:))
+        case .startSpeaking: return #selector(NSTextView.startSpeaking(_:))
+        case .stopSpeaking: return #selector(NSTextView.stopSpeaking(_:))
         }
     }
 }

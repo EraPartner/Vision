@@ -1,25 +1,19 @@
 import Foundation
 import VisionNativeCore
 
-/// The tax report's sections (`services/reports/sections`), from the data `fetchTaxData`
-/// returns.
+/// The tax report's sections, from the data `fetchTaxData` returns.
 enum ReportTaxSections {
     private typealias F = ReportFormat
-    private typealias M = ReportMarkup
-    private static func escape(_ text: String) -> String { ReportFormat.escape(text) }
+    private typealias B = ReportBlocks
+    private typealias Cell = NativeReportCell
+
     /// `value ?? 0` as a number.
     private static func amount(_ value: WireValue?) -> Double { value.isNullish ? 0 : value.n }
-    private static func symbol(_ row: WireValue) -> String { row["symbol"].isNullish ? "—" : row["symbol"].s }
-    private static func year(_ data: WireValue?) -> String { data["taxYear"].isNullish ? "—" : data["taxYear"].s }
-    private static let warningStyle = "color:hsl(var(--warning, 38 92% 50%));font-size:11px;margin:0 0 12px;"
-    private static let mutedStyle = "color:hsl(var(--muted));font-size:11px;margin:0 0 12px;"
-    private static let captionStyle =
-        "font-size:11px;font-weight:600;color:hsl(var(--muted));text-transform:uppercase;letter-spacing:.05em;margin-bottom:6px;"
+    private static func year(_ data: WireValue?) -> NativeReportText { data["taxYear"].isNullish ? .none : F.year(data["taxYear"].n) }
 
-    /// `renderTaxExecutiveSummary(data, { currency })`.
-    static func executiveSummary(_ data: WireValue?, _ context: ReportContext) -> String {
+    static func executiveSummary(_ data: WireValue?, _ context: ReportContext) -> NativeReportChapter {
+        let id = "taxExecutiveSummary"
         let currency = context.currency
-        let taxYear = year(data)
         let tob = amount(data["tobTotal"])
         let withholding = amount(data["dividendWHTTotal"])
         let sell = amount(data["sellTaxTotal"])
@@ -32,458 +26,407 @@ enum ReportTaxSections {
         let taxes = tob + withholding + sell + other
         let costs = taxes + fees
         let effectiveRate: Double? = grossBase.flatMap { $0 > 0 ? withholding / $0 * 100 : nil }
-        var unconverted: [WireValue] = []
-        if case .array(let list)? = data["unconvertedCurrencies"] { unconverted = list }
-        // `nanToZero(Number(value))`.
+        let unconverted = data["unconvertedCurrencies"].items
         let unconvertedCount = data["unconvertedCount"].n.isNaN ? 0 : data["unconvertedCount"].n
         // Transactions left out for a missing rate are not "no transactions": the page shows
         // the incomplete-totals warning instead (Astra report 9 #26).
         guard costs > 0 || dividends > 0 || !unconverted.isEmpty else {
-            return M.emptySection(
-                title: "Tax Summary", subtitle: "Overview of taxes and fees for \(taxYear)",
-                message: "No tax transactions found for the selected period.", heading: "No tax data")
+            return B.missing(
+                id, .reportTaxTitle, .words(.reportTaxSubtitleEmpty, ["year": year(data)]), heading: .reportEmptyTaxData,
+                message: .words(.reportEmptyTaxTransactions))
         }
-        let note = data["periodNote"].isTruthy ? "<p style=\"\(mutedStyle)\">\(data["periodNote"].s)</p>" : ""
-        let fxWarning =
-            unconverted.isEmpty
-            ? ""
-            : "<p style=\"\(warningStyle)\"><strong>Incomplete:</strong> no exchange rate was available for \(unconverted.map { $0 == .null ? "" : $0.s }.joined(separator: ", ")); \(unconvertedCount == 1 ? "1 transaction was" : "\(NumberText.text(unconvertedCount)) transactions were") left out of these totals.</p>"
-        let profile = data["taxProfile"]
-        func field(_ value: WireValue?) -> String { value.isNullish ? "" : value.s }
-        let profileLine =
-            profile.isTruthy
-            ? "<p style=\"\(mutedStyle)\">Tax profile: \(escape(field(profile["filingStatus"]))) · \(escape(field(profile["region"])))</p>" : ""
-        let conventionWarning =
-            unknownConvention > 0
-            ? "<p style=\"\(warningStyle)\"><strong>Incomplete dividend metrics:</strong> \(NumberText.text(unknownConvention)) dividend \(unknownConvention == 1 ? "row has" : "rows have") an unknown gross/net amount convention. Recorded amounts and taxes remain shown, but the effective withholding rate and net dividend result are unavailable.</p>"
-            : ""
-        func share(_ value: Double) -> String { costs > 0 ? F.percent(value / costs * 100, raw: true) : "—" }
-        let small = "font-size:18px;"
-        let first = M.grid([
-            M.Card(label: "Total Taxes Paid", value: F.currency(taxes, currency), cls: "neg"),
-            M.Card(label: "Total Fees", value: F.currency(fees, currency), cls: "neg"),
-            M.Card(label: "Total Cost", value: F.currency(costs, currency), cls: "neg"),
-            M.Card(label: "Dividend Amounts Recorded", value: F.currency(dividends, currency)),
-        ])
-        let second = M.grid(
-            [
-                M.Card(label: "TOB (Transaction Tax)", value: F.currency(tob, currency), valueStyle: small),
-                M.Card(label: "Dividend WHT", value: F.currency(withholding, currency), valueStyle: small),
-                M.Card(label: "Capital Gains Tax", value: F.currency(sell, currency), valueStyle: small),
-                M.Card(
-                    label: "Effective WHT Rate", value: effectiveRate.map { F.percent($0, raw: true) } ?? "Incomplete", valueStyle: small),
-            ], style: "margin-top: 8px;")
-        return M.page(
-            title: "Tax Summary", subtitle: "Taxes and fees for tax year \(taxYear)",
-            content: """
-
-      \(note)\(profileLine)\(fxWarning)\(conventionWarning)
-      \(first)
-      \(second)
-      <table class="data-table" style="margin-top:16px;">
-        <thead><tr>
-          <th>Tax Component</th>
-          <th class="num">Amount</th>
-          <th class="num">% of Total Cost</th>
-        </tr></thead>
-        <tbody>
-          <tr><td>TOB (Transaction Tax)</td><td class="num neg">\(F.currency(tob, currency))</td><td class="num">\(share(tob))</td></tr>
-          <tr><td>Dividend Withholding Tax</td><td class="num neg">\(F.currency(withholding, currency))</td><td class="num">\(share(withholding))</td></tr>
-          <tr><td>Capital Gains / Sell Tax</td><td class="num neg">\(F.currency(sell, currency))</td><td class="num">\(share(sell))</td></tr>
-          <tr><td>Other Taxes</td><td class="num neg">\(F.currency(other, currency))</td><td class="num">\(share(other))</td></tr>
-          <tr><td>Broker / Management Fees</td><td class="num neg">\(F.currency(fees, currency))</td><td class="num">\(share(fees))</td></tr>
-          <tr style="font-weight:600;border-top:2px solid hsl(var(--border));">
-            <td>Net Dividend Result</td>
-            <td class="num \(netResult.map(F.sign) ?? "")">\(netResult.map { F.currency($0, currency) } ?? "Incomplete")</td>
-            <td class="num">—</td>
-          </tr>
-        </tbody>
-      </table>
-""")
+        var blocks: [NativeReportBlock] = []
+        func add(_ text: NativeReportText, lead: NativeTextKey? = nil, _ tone: NativeReportTone) {
+            blocks.append(.paragraph(NativeReportParagraph(lead: lead.map { .words($0) }, text: text, tone: tone)))
+        }
+        if let note = periodNote(data["periodNote"]) { add(note, .muted) }
+        if data["taxProfile"].isTruthy {
+            let profile = data["taxProfile"]
+            add(.words(.reportTaxProfile, ["status": status(profile["filingStatus"]), "region": region(profile["region"])]), .muted)
+        }
+        if !unconverted.isEmpty {
+            add(
+                F.counted(
+                    .reportTaxMissingRateOne, .reportTaxMissingRateOther, unconvertedCount, ["currencies": F.currencies(unconverted)]),
+                lead: .reportWarningIncomplete, .warning)
+        }
+        if unknownConvention > 0 {
+            add(
+                F.counted(.reportTaxConventionOne, .reportTaxConventionOther, unknownConvention), lead: .reportTaxIncompleteDividends,
+                .warning)
+        }
+        blocks.append(
+            .cards(
+                [
+                    B.card(.reportTaxTotalTaxes, .money(taxes, currency), .negative),
+                    B.card(.reportTaxTotalFees, .money(fees, currency), .negative),
+                    B.card(.reportTaxTotalCost, .money(costs, currency), .negative),
+                    B.card(.reportTaxDividendsRecorded, .money(dividends, currency)),
+                ], columns: 4))
+        blocks.append(
+            .cards(
+                [
+                    B.card(.reportTaxTob, .money(tob, currency)), B.card(.reportTaxDividendTax, .money(withholding, currency)),
+                    B.card(.reportTaxCapitalGains, .money(sell, currency)),
+                    B.card(.reportTaxEffectiveRate, effectiveRate.map { B.signed($0).text } ?? .words(.reportTaxIncomplete)),
+                ], columns: 4))
+        func row(_ label: NativeTextKey, _ value: Double) -> [Cell] {
+            [Cell(.words(label)), B.money(value, currency, .negative), costs > 0 ? B.signed(value / costs * 100) : Cell(.none)]
+        }
+        blocks.append(
+            .table(
+                NativeReportTable(
+                    columns: [B.text(.reportTaxComponent), B.number(.reportColumnAmount), B.number(.reportTaxShareOfCost)],
+                    rows: [
+                        row(.reportTaxTob, tob), row(.reportTaxDividendTaxLong, withholding), row(.reportTaxSellTax, sell),
+                        row(.reportTaxOtherTaxes, other), row(.reportTaxBrokerFees, fees),
+                    ],
+                    total: [
+                        Cell(.words(.reportTaxNetDividend)),
+                        netResult.map { B.money($0, currency, F.tone($0)) } ?? Cell(.words(.reportTaxIncomplete)), Cell(.none),
+                    ])))
+        return NativeReportChapter(
+            id: id, title: .words(.reportTaxTitle), subtitle: .words(.reportTaxSubtitle, ["year": year(data)]), blocks: blocks)
     }
 
-    /// `renderTaxTypeBreakdown(data, { currency })`.
-    static func typeBreakdown(_ data: WireValue?, _ context: ReportContext) -> String {
+    /// Which years a period runs over, and whose rates it uses.
+    private static func periodNote(_ note: WireValue?) -> NativeReportText? {
+        guard note.isTruthy else { return nil }
+        if case .string(let text)? = note { return .verbatim(text) }
+        let years = ["from": F.year(note["from"].n), "to": F.year(note["to"].n), "year": F.year(note["year"].n)]
+        if note["months"].isNullish { return .words(.reportTaxSpanCustom, years) }
+        return .words(.reportTaxSpanRolling, years.merging(["months": .count(note["months"].n)]) { given, _ in given })
+    }
+
+    private static let statuses: [String: NativeTextKey] = [
+        "single": .reportTaxSingle, "married": .reportTaxMarried, "married_joint": .reportTaxMarriedJoint,
+        "cohabiting": .reportTaxCohabiting,
+    ]
+    private static let regions: [String: NativeTextKey] = [
+        "flanders": .taxProfileRegionFlandersLabel, "wallonia": .taxProfileRegionWalloniaLabel,
+        "brussels": .taxProfileRegionBrusselsLabel,
+    ]
+
+    private static func status(_ value: WireValue?) -> NativeReportText {
+        value.isNullish ? .none : statuses[value.s].map { .words($0) } ?? .verbatim(value.s)
+    }
+
+    private static func region(_ value: WireValue?) -> NativeReportText {
+        value.isNullish ? .none : regions[value.s].map { .words($0) } ?? .verbatim(value.s)
+    }
+
+    static func typeBreakdown(_ data: WireValue?, _ context: ReportContext) -> NativeReportChapter {
+        let id = "taxTypeBreakdown"
         let currency = context.currency
-        let all: [(label: String, amount: Double)] = [
-            ("TOB (Transaction Tax)", amount(data["tobTotal"])), ("Dividend WHT", amount(data["dividendWHTTotal"])),
-            ("Capital Gains / Sell Tax", amount(data["sellTaxTotal"])), ("Broker / Management Fees", amount(data["feesTotal"])),
-            ("Other Taxes", amount(data["otherTaxTotal"])),
+        let all: [(label: NativeTextKey, amount: Double)] = [
+            (.reportTaxTob, amount(data["tobTotal"])), (.reportTaxDividendTax, amount(data["dividendWHTTotal"])),
+            (.reportTaxSellTax, amount(data["sellTaxTotal"])), (.reportTaxBrokerFees, amount(data["feesTotal"])),
+            (.reportTaxOtherTaxes, amount(data["otherTaxTotal"])),
         ]
         let components = F.sorted(all.filter { $0.amount > 0 }) { a, b in F.descending(a.amount, b.amount) }
         if components.isEmpty {
-            return M.emptySection(
-                title: "Tax Type Breakdown", subtitle: "Distribution of taxes and fees by type",
-                message: "No tax transactions found for the selected period.", heading: "No tax data")
+            return B.missing(
+                id, .reportTaxTypesTitle, .words(.reportTaxTypesSubtitleEmpty), heading: .reportEmptyTaxData,
+                message: .words(.reportEmptyTaxTransactions))
         }
         let total = F.decimalSum(components.map(\.amount))
-        let bars = components.map { M.Bar(label: $0.label, value: $0.amount, formatted: F.currency($0.amount, currency)) }
-        let rows = components.map { c in
-            """
-<tr>
-    <td>\(escape(c.label))</td>
-    <td class="num neg">\(F.currency(c.amount, currency))</td>
-    <td class="num">\(total > 0 ? F.percent(c.amount / total * 100, raw: true) : "—")</td>
-  </tr>
-"""
-        }.joined()
-        return M.page(
-            title: "Tax Type Breakdown", subtitle: "Total cost: \(F.currency(total, currency)) across \(components.count) categories",
-            content: """
-
-      <div class="chart-wrap">\(M.horizontalBars(bars, maxItems: 8))</div>
-      <table class="data-table">
-        <thead><tr>
-          <th>Tax / Fee Type</th>
-          <th class="num">Amount</th>
-          <th class="num">Share</th>
-        </tr></thead>
-        <tbody>\(rows)</tbody>
-      </table>
-""")
+        return NativeReportChapter(
+            id: id, title: .words(.reportTaxTypesTitle),
+            subtitle: .words(
+                .reportTaxTypesSubtitle, ["amount": .money(total, currency), "count": .count(Double(components.count))]),
+            blocks: [
+                .bars(components.map { B.bar(.words($0.label), $0.amount, currency) }),
+                .table(
+                    NativeReportTable(
+                        columns: [B.text(.reportTaxTypesType), B.number(.reportColumnAmount), B.number(.reportColumnShare)],
+                        rows: components.map {
+                            [
+                                Cell(.words($0.label)), B.money($0.amount, currency, .negative),
+                                total > 0 ? B.signed($0.amount / total * 100) : Cell(.none),
+                            ]
+                        })),
+            ])
     }
 
-    private static let taxAndFeeSeries = [
-        M.Series(key: "taxes", color: "hsl(var(--chart-1))", label: "Taxes"),
-        M.Series(key: "fees", color: "hsl(var(--chart-2))", label: "Fees"),
-    ]
+    /// Taxes and fees beside each other, as columns and as a table with their sum.
+    private static func taxesAndFees(
+        _ heading: NativeTextKey, _ rows: [(label: NativeReportText, taxes: Double, fees: Double)], _ code: String
+    ) -> [NativeReportBlock] {
+        [
+            .chart(
+                NativeReportChart(
+                    kind: .columns, labels: rows.map(\.label),
+                    series: [
+                        .init(label: .words(.reportColumnTaxes), ink: .chart1, values: rows.map(\.taxes)),
+                        .init(label: .words(.reportColumnFees), ink: .chart2, values: rows.map(\.fees)),
+                    ])),
+            .table(
+                NativeReportTable(
+                    columns: [
+                        B.text(heading), B.number(.reportColumnTaxes), B.number(.reportColumnFees), B.number(.reportColumnTotal),
+                    ],
+                    rows: rows.map {
+                        [
+                            Cell($0.label), B.money($0.taxes, code, .negative), B.money($0.fees, code, .negative),
+                            B.money(F.decimalSum([$0.taxes, $0.fees]), code, .negative),
+                        ]
+                    })),
+        ]
+    }
 
-    /// `renderTaxByAssetClass(data, { currency })`.
-    static func byAssetClass(_ data: WireValue?, _ context: ReportContext) -> String {
-        let currency = context.currency
+    static func byAssetClass(_ data: WireValue?, _ context: ReportContext) -> NativeReportChapter {
+        let id = "taxByAssetClass"
         let all = data["byAssetClass"].items.map {
-            (label: F.assetClassLabel($0["assetClass"].s, plural: true), taxes: $0["taxes"].n, fees: $0["fees"].n)
+            (label: F.assetClass($0["assetClass"].s, isPlural: true), taxes: $0["taxes"].n, fees: $0["fees"].n)
         }
         let classes = F.sorted(all.filter { $0.taxes > 0 || $0.fees > 0 }) { a, b in
             F.descending(F.decimalSum([a.taxes, a.fees]), F.decimalSum([b.taxes, b.fees]))
         }
         if classes.isEmpty {
-            return M.emptySection(
-                title: "Tax by Asset Class", subtitle: "Taxes and fees broken down by asset class",
-                message: "No tax or fee data found by asset class for the selected period.", heading: "No data")
+            return B.missing(
+                id, .reportTaxClassesTitle, .words(.reportTaxClassesSubtitleEmpty), heading: .reportEmptyData,
+                message: .words(.reportTaxClassesEmpty))
         }
-        let chart = M.groupedBars(classes.map { ($0.label, ["taxes": $0.taxes, "fees": $0.fees]) }, taxAndFeeSeries)
-        let rows = classes.map { c in
-            """
-<tr>
-      <td>\(escape(c.label))</td>
-      <td class="num neg">\(F.currency(c.taxes, currency))</td>
-      <td class="num neg">\(F.currency(c.fees, currency))</td>
-      <td class="num neg">\(F.currency(F.decimalSum([c.taxes, c.fees]), currency))</td>
-    </tr>
-"""
-        }.joined()
-        return M.page(
-            title: "Tax by Asset Class",
-            subtitle: "Taxes and fees across \(classes.count) asset class\(classes.count == 1 ? "" : "es")",
-            content: """
-
-      <div class="chart-wrap">\(chart)</div>
-      <table class="data-table">
-        <thead><tr>
-          <th>Asset Class</th>
-          <th class="num">Taxes</th>
-          <th class="num">Fees</th>
-          <th class="num">Total</th>
-        </tr></thead>
-        <tbody>\(rows)</tbody>
-      </table>
-""")
+        return NativeReportChapter(
+            id: id, title: .words(.reportTaxClassesTitle),
+            subtitle: F.counted(.reportTaxClassesSubtitleOne, .reportTaxClassesSubtitleOther, Double(classes.count)),
+            blocks: taxesAndFees(.reportColumnAssetClass, classes, context.currency))
     }
 
-    /// `renderTaxMonthlyTrend(data, { currency })`.
-    static func monthlyTrend(_ data: WireValue?, _ context: ReportContext) -> String {
-        let currency = context.currency
+    static func monthlyTrend(_ data: WireValue?, _ context: ReportContext) -> NativeReportChapter {
+        let id = "taxMonthlyTrend"
         let byMonth = data["byMonth"].items
         if byMonth.isEmpty {
-            return M.emptySection(
-                title: "Monthly Tax Trend", subtitle: "Taxes and fees over time",
-                message: "No tax transactions found for the selected period.", heading: "No monthly data")
+            return B.missing(
+                id, .reportTaxMonthsTitle, .words(.reportTaxMonthsSubtitleEmpty), heading: .reportTaxMonthsEmptyTitle,
+                message: .words(.reportEmptyTaxTransactions))
         }
         let sorted = F.sorted(byMonth) { a, b in
             a["year"].n != b["year"].n ? a["year"].n - b["year"].n : a["month"].n - b["month"].n
         }
-        func taxes(_ m: WireValue) -> Double { F.decimalSum([m["tob"].n, m["wht"].n, m["sell"].n, m["other"].n]) }
-        let chart = M.groupedBars(
-            sorted.map { (F.monthLabel($0["year"], $0["month"]), ["taxes": taxes($0), "fees": $0["fees"].n]) }, taxAndFeeSeries)
-        let rows = sorted.map { m in
-            """
-<tr>
-      <td>\(F.monthLabel(m["year"], m["month"]))</td>
-      <td class="num neg">\(F.currency(taxes(m), currency))</td>
-      <td class="num neg">\(F.currency(m["fees"].n, currency))</td>
-      <td class="num neg">\(F.currency(F.decimalSum([taxes(m), m["fees"].n]), currency))</td>
-    </tr>
-"""
-        }.joined()
-        return M.page(
-            title: "Monthly Tax Trend", subtitle: "Taxes and fees across \(sorted.count) month\(sorted.count == 1 ? "" : "s")",
-            content: """
-
-      <div class="chart-wrap">\(chart)</div>
-      <table class="data-table">
-        <thead><tr>
-          <th>Month</th>
-          <th class="num">Taxes</th>
-          <th class="num">Fees</th>
-          <th class="num">Total</th>
-        </tr></thead>
-        <tbody>\(rows)</tbody>
-      </table>
-""")
+        let rows = sorted.map { month in
+            (
+                label: F.month(month), taxes: F.decimalSum([month["tob"].n, month["wht"].n, month["sell"].n, month["other"].n]),
+                fees: month["fees"].n
+            )
+        }
+        return NativeReportChapter(
+            id: id, title: .words(.reportTaxMonthsTitle),
+            subtitle: F.counted(.reportTaxMonthsSubtitleMonth, .reportTaxMonthsSubtitleMonths, Double(rows.count)),
+            blocks: taxesAndFees(.reportColumnMonth, rows, context.currency))
     }
 
-    /// `renderTopInvestmentsByCost(data, { currency })`.
-    static func topInvestmentsByCost(_ data: WireValue?, _ context: ReportContext) -> String {
+    static func topInvestmentsByCost(_ data: WireValue?, _ context: ReportContext) -> NativeReportChapter {
+        let id = "topInvestmentsByCost"
         let currency = context.currency
         let byInvestment = data["byInvestment"].items
         if byInvestment.isEmpty {
-            return M.emptySection(
-                title: "Top Investments by Tax Cost", subtitle: "Investments with the highest tax and fee burden",
-                message: "No per-investment tax data found for the selected period.", heading: "No data")
+            return B.missing(
+                id, .reportTaxCostsTitle, .words(.reportTaxCostsSubtitleEmpty), heading: .reportEmptyData,
+                message: .words(.reportTaxCostsEmpty))
         }
         let sorted = F.sorted(byInvestment) { a, b in F.descending(a["total"].n, b["total"].n) }.prefix(15)
-        let rows = sorted.enumerated().map { index, row in
-            """
-<tr>
-      <td style="color:hsl(var(--muted));font-size:10px;">\(index + 1)</td>
-      <td>\(escape(row["name"].s))</td>
-      <td>\(escape(symbol(row)))</td>
-      <td class="num neg">\(F.currency(row["tob"].n, currency))</td>
-      <td class="num neg">\(F.currency(row["wht"].n, currency))</td>
-      <td class="num neg">\(F.currency(row["sell"].n, currency))</td>
-      <td class="num neg">\(F.currency(row["other"].n, currency))</td>
-      <td class="num neg">\(F.currency(row["fees"].n, currency))</td>
-      <td class="num neg" style="font-weight:600;">\(F.currency(row["total"].n, currency))</td>
-    </tr>
-"""
-        }.joined()
-        return M.page(
-            title: "Top Investments by Tax Cost",
-            subtitle: "Highest tax and fee burden (top \(sorted.count) of \(byInvestment.count))",
-            content: """
-
-      <table class="data-table">
-        <thead><tr>
-          <th>#</th>
-          <th>Investment</th>
-          <th>Symbol</th>
-          <th class="num">TOB</th>
-          <th class="num">Div. WHT</th>
-          <th class="num">Sell Tax</th>
-          <th class="num">Other</th>
-          <th class="num">Fees</th>
-          <th class="num">Total Cost</th>
-        </tr></thead>
-        <tbody>\(rows)</tbody>
-      </table>
-""")
+        return NativeReportChapter(
+            id: id, title: .words(.reportTaxCostsTitle),
+            subtitle: .words(
+                .reportTaxCostsSubtitle, ["shown": .count(Double(sorted.count)), "count": .count(Double(byInvestment.count))]),
+            blocks: [
+                .table(
+                    NativeReportTable(
+                        columns: [
+                            B.rank, B.text(.reportColumnInvestment), B.text(.reportColumnSymbol),
+                            B.Column(.verbatim("TOB"), isNumber: true), B.number(.reportTaxCostsDividendTax),
+                            B.number(.reportTaxCostsSellTax), B.number(.reportTaxCostsOther), B.number(.reportColumnFees),
+                            B.number(.reportTaxTotalCost),
+                        ],
+                        rows: sorted.enumerated().map { index, row in
+                            [B.rank(index), Cell(.verbatim(row["name"].s)), Cell(F.symbol(row))]
+                                + ["tob", "wht", "sell", "other", "fees"].map { B.money(row[$0].n, currency, .negative) }
+                                + [Cell(.money(row["total"].n, currency), tone: .negative, look: .strong)]
+                        }))
+            ])
     }
 
-    /// `renderFeeBreakdown(data, { currency })`.
-    static func feeBreakdown(_ data: WireValue?, _ context: ReportContext) -> String {
+    static func feeBreakdown(_ data: WireValue?, _ context: ReportContext) -> NativeReportChapter {
+        let id = "feeBreakdown"
         let currency = context.currency
-        let all = data["byAssetClass"].items.map { (label: F.assetClassLabel($0["assetClass"].s, plural: true), fees: $0["fees"].n) }
+        let all = data["byAssetClass"].items.map { (label: F.assetClass($0["assetClass"].s, isPlural: true), fees: $0["fees"].n) }
         let rows = F.sorted(all.filter { $0.fees > 0 }) { a, b in F.descending(a.fees, b.fees) }
         let totalFees = amount(data["feesTotal"])
         if rows.isEmpty && totalFees == 0 {
-            return M.emptySection(
-                title: "Fee Breakdown", subtitle: "Broker and management fees by asset class",
-                message: "No fees found for the selected period.", heading: "No fee data")
+            return B.missing(
+                id, .reportFeesTitle, .words(.reportFeesSubtitleEmpty), heading: .reportFeesEmptyTitle, message: .words(.reportFeesEmpty))
         }
-        let bars = rows.map { M.Bar(label: $0.label, value: $0.fees, formatted: F.currency($0.fees, currency)) }
-        // `toNumber(multiply(divide(fees, totalFees), 100))`, in decimal arithmetic.
         func share(_ fees: Double) -> Double {
             guard totalFees > 0, let part = try? PrecisionDecimal(fees), let whole = try? PrecisionDecimal(totalFees),
                 let ratio = try? part.dividedBy(whole)
             else { return 0 }
             return ratio.times(PrecisionDecimal(100)).toNumber
         }
-        let tableRows = rows.map { row in
-            """
-<tr>
-      <td>\(escape(row.label))</td>
-      <td class="num neg">\(F.currency(row.fees, currency))</td>
-      <td class="num">\(F.percent(share(row.fees), raw: true))</td>
-    </tr>
-"""
-        }.joined()
-        let chart = bars.isEmpty ? "" : "<div class=\"chart-wrap\">\(M.horizontalBars(bars, maxItems: 8))</div>"
-        let table =
-            tableRows.isEmpty
-            ? "<p style=\"color:hsl(var(--muted));font-size:12px;\">Fee detail by asset class unavailable — total: \(F.currency(totalFees, currency))</p>"
-            : """
-
-        <table class="data-table">
-          <thead><tr>
-            <th>Asset Class</th>
-            <th class="num">Fees Paid</th>
-            <th class="num">Share</th>
-          </tr></thead>
-          <tbody>\(tableRows)</tbody>
-        </table>
-"""
-        return M.page(
-            title: "Fee Breakdown", subtitle: "Total fees: \(F.currency(totalFees, currency))",
-            content: """
-
-      \(chart)
-      \(table)
-""")
+        let total = NativeReportText.money(totalFees, currency)
+        var blocks: [NativeReportBlock] = [
+            .paragraph(NativeReportParagraph(text: .words(.reportFeesNoDetail, ["amount": total]), tone: .muted))
+        ]
+        if !rows.isEmpty {
+            blocks = [
+                .bars(rows.prefix(8).map { B.bar($0.label, $0.fees, currency) }),
+                .table(
+                    NativeReportTable(
+                        columns: [B.text(.reportColumnAssetClass), B.number(.reportFeesPaid), B.number(.reportColumnShare)],
+                        rows: rows.map { [Cell($0.label), B.money($0.fees, currency, .negative), B.signed(share($0.fees))] })),
+            ]
+        }
+        return NativeReportChapter(
+            id: id, title: .words(.reportFeesTitle), subtitle: .words(.reportFeesSubtitle, ["amount": total]), blocks: blocks)
     }
 
-    private static let tobLabels = [
-        "bonds": "Bonds", "sharesAndOther": "Shares & Other", "accumulatingFunds": "Accumulating Funds",
-        "distributingFunds": "Distributing Funds",
+    // MARK: - Belgian rules
+
+    private static let tobLabels: [String: NativeTextKey] = [
+        "bonds": .reportRulesBonds, "sharesAndOther": .reportRulesShares, "accumulatingFunds": .reportRulesAccumulating,
+        "distributingFunds": .reportRulesDistributing,
     ]
 
-    /// `renderBelgianRulesSummary(data, { currency })`. The amounts are in EUR whatever the
-    /// report's currency.
-    static func belgianRules(_ data: WireValue?, _ context: ReportContext) -> String {
+    /// The amounts are in EUR whatever the report's currency.
+    static func belgianRules(_ data: WireValue?, _ context: ReportContext) -> NativeReportChapter {
+        let id = "belgianRulesSummary"
         let tables = data["taxTables"]
-        let pit = data["precomputedPIT"]
-        let taxYear = year(data)
-        if !tables.isTruthy && !pit.isTruthy {
-            return M.emptySection(
-                title: "Belgian Tax Rules", subtitle: "Tax year \(taxYear) bracket reference",
-                message: "Belgian tax bracket data unavailable for year \(taxYear).", heading: "No tax table data")
+        let incomeTax = data["precomputedPIT"]
+        let year = ["year": year(data)]
+        if !tables.isTruthy && !incomeTax.isTruthy {
+            return B.missing(
+                id, .reportRulesTitle, .words(.reportRulesSubtitleEmpty, year), heading: .reportRulesEmptyTitle,
+                message: .words(.reportRulesEmpty, year))
         }
         let tobRows = (tables["tob"]?.objectValue?.entries ?? []).map { key, bracket in
-            """
-<tr>
-      <td>\(escape(tobLabels[key] ?? key))</td>
-      <td class="num">\(F.percent(bracket["rate"].n, digits: 2))</td>
-      <td class="num">\(F.currency(bracket["cap"].n, "EUR"))</td>
-    </tr>
-"""
-        }.joined()
-        let pitBlock =
-            pit.isTruthy
-            ? incomeTaxBlock(pit, profile: data["taxProfile"])
-            : "<p>Annual personal income tax is not included. It requires a full calendar year with its own configured profile or saved snapshot.</p>"
-        let exemption = tables["dividendExemption"].isNullish ? "—" : F.currency(tables["dividendExemption"].n, "EUR")
-        let rate = tables["dividendWHTRate"].isNullish ? "—" : F.percent(tables["dividendWHTRate"].n)
+            [
+                Cell(tobLabels[key].map { .words($0) } ?? .verbatim(key)),
+                Cell(.percent(bracket["rate"].n * 100, digits: 2, isSigned: true)), euro(bracket["cap"]),
+            ]
+        }
+        let exemption = tables["dividendExemption"].isNullish ? Cell(.none) : euro(tables["dividendExemption"])
+        let rate = tables["dividendWHTRate"].isNullish ? Cell(.none) : B.signed(tables["dividendWHTRate"].n * 100)
+        var blocks: [NativeReportBlock] = [
+            .sideBySide([
+                [
+                    .caption(.words(.reportRulesDividendTax)),
+                    .table(
+                        NativeReportTable(
+                            columns: [B.text(.reportRulesDividendTax), B.number(.reportColumnRate)], showsHead: false,
+                            rows: [
+                                [Cell(.words(.reportRulesExemption)), exemption], [Cell(.words(.reportRulesDividendRate)), rate],
+                            ])),
+                ],
+                [
+                    .caption(.words(.reportRulesTob)),
+                    .table(
+                        NativeReportTable(
+                            columns: [B.text(.reportRulesInstrument), B.number(.reportColumnRate), B.number(.reportRulesCap)],
+                            rows: tobRows)),
+                ],
+            ])
+        ]
+        if incomeTax.isTruthy {
+            blocks += incomeTaxBlocks(incomeTax, profile: data["taxProfile"])
+        } else {
+            blocks.append(.paragraph(NativeReportParagraph(text: .words(.reportRulesNoIncomeTax))))
+        }
+        blocks += householdBlocks(data["precomputedHousehold"], household: data["household"])
         // A year without its own table borrows the latest one; say so instead of presenting it
         // as that year's rules (Astra report 9 #23).
-        let subtitle =
+        let subtitle: NativeReportText =
             tables["approximated"].isTruthy
-            ? "Reference bracket data for tax year \(NumberText.text(tables["approximatedFrom"].n)), shown as an approximation for \(taxYear)"
-            : "Reference bracket data for tax year \(taxYear)"
-        return M.page(
-            title: "Belgian Tax Rules — \(taxYear)", subtitle: subtitle,
-            content: """
-
-      <div style="display:grid;grid-template-columns:1fr 1fr;gap:16px;margin-bottom:16px;">
-        <div>
-          <div style="\(captionStyle)">Dividend Tax</div>
-          <table class="data-table">
-            <tbody>
-              <tr><td>Exemption (first-year allowance)</td><td class="num">\(exemption)</td></tr>
-              <tr><td>Withholding Tax Rate</td><td class="num">\(rate)</td></tr>
-            </tbody>
-          </table>
-        </div>
-        <div>
-          <div style="\(captionStyle)">TOB (Beurstaks)</div>
-          <table class="data-table">
-            <thead><tr><th>Instrument</th><th class="num">Rate</th><th class="num">Cap</th></tr></thead>
-            <tbody>\(tobRows)</tbody>
-          </table>
-        </div>
-      </div>
-      \(pitBlock)\(householdBlock(data["precomputedHousehold"], household: data["household"]))
-""")
+            ? .words(.reportRulesSubtitleBorrowed, year.merging(["from": F.year(tables["approximatedFrom"].n)]) { given, _ in given })
+            : .words(.reportRulesSubtitle, year)
+        return NativeReportChapter(id: id, title: .words(.reportRulesTitleYear, year), subtitle: subtitle, blocks: blocks)
     }
 
-    private static func partnerName(_ id: WireValue?, _ household: WireValue?) -> String {
-        let label = id == .some(.string("A")) ? "You" : id == .some(.string("B")) ? "Partner" : "undefined"
-        let partner = household["partners"].items.first { $0["id"] == id }
-        guard case .string(let name)? = partner?["displayName"] else { return label }
+    private static func euro(_ value: WireValue?, _ tone: NativeReportTone = .plain) -> Cell {
+        value.isNullish ? Cell(.none) : B.money(value.n, "EUR", tone)
+    }
+
+    private static func partnerName(_ id: WireValue?, _ household: WireValue?) -> NativeReportText {
+        let isPartner = id == .some(.string("B"))
+        let label = NativeReportText.words(isPartner ? .reportHouseholdPartner : .reportHouseholdYou)
+        guard case .string(let name)? = household["partners"].items.first(where: { $0["id"] == id })?["displayName"] else { return label }
         let trimmed = TextWhitespace.trim(name)
-        return trimmed.isEmpty ? label : "\(label) (\(trimmed))"
+        return trimmed.isEmpty ? label : .list([label, .verbatim("(\(trimmed))")], separator: " ")
     }
 
-    /// `renderHouseholdBlock(result, household, 'EUR')`.
-    static func householdBlock(_ result: WireValue?, household: WireValue?) -> String {
+    private static let modes: [String: NativeTextKey] = [
+        "single": .reportHouseholdSingle, "separate": .reportHouseholdSeparate, "joint": .reportHouseholdJoint,
+    ]
+
+    static func householdBlocks(_ result: WireValue?, household: WireValue?) -> [NativeReportBlock] {
         let partners = result["partners"].items
-        guard result.isTruthy, partners.count >= 2 else { return "" }
-        func total(_ key: String) -> Double { F.decimalSum(partners.map { $0[key].n }) }
-        let rows = partners.map { p in
-            """
-<tr>
-      <td>\(escape(partnerName(p["partnerId"], household)))</td>
-      <td class="num">\(F.currency(p["grossIncome"].n))</td>
-      <td class="num">\(F.currency(p["taxableIncome"].n))</td>
-      <td class="num neg">\(F.currency(p["totalPIT"].n))</td>
-    </tr>
-"""
-        }.joined()
-        let basis = result["legalBasis"].isTruthy ? " (\(escape(result["legalBasis"].s)))" : ""
-        let quotient = result["quotient"]
-        let quotientStyle = "color:hsl(var(--muted));font-size:11px;margin:4px 0 0;"
-        let quotientLine: String
-        if result["assessmentMode"] != .some(.string("joint")) {
-            quotientLine = ""
-        } else if quotient["applied"].isTruthy && quotient["fromPartnerId"].isTruthy && quotient["toPartnerId"].isTruthy {
-            quotientLine =
-                "<p style=\"\(quotientStyle)\">Marital quotient: \(F.currency(quotient["transfer"].n)) from \(escape(partnerName(quotient["fromPartnerId"], household))) to \(escape(partnerName(quotient["toPartnerId"], household))) · saving \(F.currency(quotient["benefit"].n))</p>"
-        } else {
-            quotientLine = "<p style=\"\(quotientStyle)\">Marital quotient: not applied</p>"
+        guard result.isTruthy, partners.count >= 2 else { return [] }
+        func total(_ key: String) -> NativeReportText { .money(F.decimalSum(partners.map { $0[key].n }), "EUR") }
+        let mode: NativeReportText = modes[result["assessmentMode"].s].map { .words($0) } ?? .none
+        let assessment: NativeReportText =
+            result["legalBasis"].isTruthy
+            ? .words(.reportHouseholdAssessmentBasis, ["mode": mode, "basis": .verbatim(result["legalBasis"].s)])
+            : .words(.reportHouseholdAssessment, ["mode": mode])
+        var blocks: [NativeReportBlock] = [
+            .caption(.words(.reportHouseholdTitle)), .paragraph(NativeReportParagraph(text: assessment, tone: .muted)),
+            .table(
+                NativeReportTable(
+                    columns: [
+                        B.text(.reportHouseholdPartner), B.number(.reportHouseholdGrossIncome), B.number(.reportIncomeTaxTaxable),
+                        B.number(.reportIncomeTaxTax),
+                    ],
+                    rows: partners.map {
+                        [
+                            Cell(partnerName($0["partnerId"], household)), euro($0["grossIncome"]), euro($0["taxableIncome"]),
+                            euro($0["totalPIT"], .negative),
+                        ]
+                    },
+                    total: [
+                        Cell(.words(.reportHouseholdTotal)), Cell(total("grossIncome")), Cell(total("taxableIncome")),
+                        Cell(total("totalPIT"), tone: .negative),
+                    ])),
+        ]
+        if result["assessmentMode"] == .some(.string("joint")) {
+            let quotient = result["quotient"]
+            var text = NativeReportText.words(.reportHouseholdNoQuotient)
+            if quotient["applied"].isTruthy && quotient["fromPartnerId"].isTruthy && quotient["toPartnerId"].isTruthy {
+                text = .words(
+                    .reportHouseholdQuotient,
+                    [
+                        "amount": .money(quotient["transfer"].n, "EUR"), "from": partnerName(quotient["fromPartnerId"], household),
+                        "to": partnerName(quotient["toPartnerId"], household), "benefit": .money(quotient["benefit"].n, "EUR"),
+                    ])
+            }
+            blocks.append(.paragraph(NativeReportParagraph(text: text, tone: .muted)))
         }
-        let modes = ["single": "Single", "separate": "Separate", "joint": "Joint"]
-        let mode = result["assessmentMode"]?.stringValue.flatMap { modes[$0] } ?? "undefined"
-        return """
-
-    <div style="margin-top:16px;">
-      <div style="\(captionStyle)">Per Partner</div>
-      <p style="color:hsl(var(--muted));font-size:11px;margin:0 0 8px;">Assessment: \(mode)\(basis)</p>
-      <table class="data-table">
-        <thead><tr><th>Partner</th><th class="num">Gross income</th><th class="num">Taxable</th><th class="num">Tax</th></tr></thead>
-        <tbody>\(rows)</tbody>
-        <tfoot><tr style="font-weight:600;"><td>Household</td><td class="num">\(F.currency(total("grossIncome")))</td><td class="num">\(F.currency(total("taxableIncome")))</td><td class="num neg">\(F.currency(total("totalPIT")))</td></tr></tfoot>
-      </table>
-      \(quotientLine)
-    </div>
-"""
+        return blocks
     }
 
-    /// `renderPITBlock(pit, profile, 'EUR')`.
-    private static func incomeTaxBlock(_ pit: WireValue?, profile: WireValue?) -> String {
-        let rows = pit["brackets"].items.map { b in
-            """
-<tr>
-    <td>\(b["label"].isNullish ? "—" : escape(b["label"].s))</td>
-    <td class="num">\(b["rate"].isNullish ? "—" : F.percent(b["rate"].n, raw: true))</td>
-    <td class="num">\(b["taxableIncome"].isNullish ? "—" : F.currency(b["taxableIncome"].n))</td>
-    <td class="num neg">\(b["taxAmount"].isNullish ? "—" : F.currency(b["taxAmount"].n))</td>
-  </tr>
-"""
-        }.joined()
-        let profileLine =
-            profile.isTruthy
-            ? "<p style=\"color:hsl(var(--muted));font-size:11px;margin:0 0 8px;\">Filing status: \(escape(profile["filingStatus"].isNullish ? "—" : profile["filingStatus"].s)) · Taxable income: \(pit["taxableIncome"].isNullish ? "—" : F.currency(pit["taxableIncome"].n))</p>"
-            : ""
-        let total =
-            pit["totalTax"].isNullish
-            ? ""
-            : "<tfoot><tr style=\"font-weight:600;\"><td colspan=\"3\">Estimated Total PIT</td><td class=\"num neg\">\(F.currency(pit["totalTax"].n))</td></tr></tfoot>"
-        let table =
-            rows.isEmpty
-            ? "<p style=\"color:hsl(var(--muted));font-size:12px;\">Bracket detail not provided.</p>"
-            : """
-<table class="data-table">
-        <thead><tr><th>Bracket</th><th class="num">Rate</th><th class="num">Taxable</th><th class="num">Tax</th></tr></thead>
-        <tbody>\(rows)</tbody>
-        \(total)
-      </table>
-"""
-        return """
-
-    <div style="margin-top:16px;">
-      <div style="\(captionStyle)">Personal Income Tax Estimate</div>
-      \(profileLine)
-      \(table)
-    </div>
-"""
+    private static func incomeTaxBlocks(_ incomeTax: WireValue?, profile: WireValue?) -> [NativeReportBlock] {
+        var blocks: [NativeReportBlock] = [.caption(.words(.reportIncomeTaxTitle))]
+        if profile.isTruthy {
+            let text = NativeReportText.words(
+                .reportIncomeTaxProfile, ["status": status(profile["filingStatus"]), "amount": euro(incomeTax["taxableIncome"]).text])
+            blocks.append(.paragraph(NativeReportParagraph(text: text, tone: .muted)))
+        }
+        let rows = incomeTax["brackets"].items.map { bracket in
+            [
+                bracket["label"].isNullish ? Cell(.none) : Cell(.verbatim(bracket["label"].s)),
+                bracket["rate"].isNullish ? Cell(.none) : B.signed(bracket["rate"].n), euro(bracket["taxableIncome"]),
+                euro(bracket["taxAmount"], .negative),
+            ]
+        }
+        if rows.isEmpty {
+            blocks.append(.paragraph(NativeReportParagraph(text: .words(.reportIncomeTaxNoDetail), tone: .muted)))
+        } else {
+            let total = [Cell(.words(.reportIncomeTaxTotal)), Cell(.empty), Cell(.empty), euro(incomeTax["totalTax"], .negative)]
+            blocks.append(
+                .table(
+                    NativeReportTable(
+                        columns: [
+                            B.text(.reportIncomeTaxBracket), B.number(.reportColumnRate), B.number(.reportIncomeTaxTaxable),
+                            B.number(.reportIncomeTaxTax),
+                        ], rows: rows, total: incomeTax["totalTax"].isNullish ? nil : total)))
+        }
+        return blocks
     }
 }

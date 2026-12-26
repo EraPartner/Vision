@@ -206,7 +206,7 @@ struct InsightsExclusionToggle: View {
         .visionFocusRing(cornerRadius: VisionControlMetrics.radius)
         .onHover { hovering = $0 }
         .animation(VisionControlMetrics.fastTransition(reduceMotion: reduceMotion), value: hovering)
-        .visionTooltip(strings.t(isOn ? "exclusion.tooltipActive" : "exclusion.tooltipInactive"))
+        .help(strings.t(isOn ? "exclusion.tooltipActive" : "exclusion.tooltipInactive"))
         .accessibilityLabel(title)
         .accessibilityAddTraits(traits)
     }

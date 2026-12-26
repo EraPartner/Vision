@@ -704,7 +704,7 @@ public struct StatisticsView: View {
                         .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain).monospacedDigit()
-                .visionTooltip(money(value))
+                .help(money(value))
                 // The period is part of the name (each month's button read the same), and the
                 // amount is the value, not only the tooltip's hint.
                 .accessibilityLabel(
@@ -747,7 +747,7 @@ public struct StatisticsView: View {
                 rows: visible,
                 totalCount: data.topMerchants.count,
                 query: Binding(get: { model.recipientQuery }, set: { model.recipientQuery = $0 }),
-                filterValues: model.recipientFilterValues, strings: strings,
+                filterValues: model.recipientFilterValues, strings: strings, savesWidthsAs: "insightsPayees",
                 serverTotal: model.recipientRows.count,
                 hasMore: model.recipientVisibleCount < model.recipientRows.count
             ) {
@@ -768,6 +768,7 @@ public struct StatisticsView: View {
             .rowDoubleClicked { row in
                 shell.navigate(to: InsightsRoutes.drill(recipientId: row.recipientId, label: row.name))
             }
+            .selectableRows { row, key in row.rawValue(key) }
         }
     }
     /// The "#" column: the row's position in the list, not sortable or filterable.

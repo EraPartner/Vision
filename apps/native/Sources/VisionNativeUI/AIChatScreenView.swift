@@ -5,13 +5,12 @@ struct AIChatScreenView: View {
     let screens: AIChatScreens
     let shell: NativeShellModel
     @Environment(\.scenePhase) private var scenePhase
-    @State private var connectivity = PortfolioConnectivity()
     @State private var visible = false
     private let path = "/ai-chat"
 
     private var visitKey: String {
-        DestinationURL.encode(shell.destination) + "|" + String(shell.settingsRevision) + "|" + String(screens.isOnline)
-            + "|" + shell.strings.language.rawValue
+        DestinationURL.encode(shell.destination) + "|" + String(shell.settingsRevision) + "|"
+            + shell.strings.language.rawValue
     }
     private var currentSettings: NativeAppSettings {
         var settings = shell.settings
@@ -21,11 +20,11 @@ struct AIChatScreenView: View {
         return settings
     }
     private var pollKey: String {
-        String(visible) + "|" + String(describing: scenePhase) + "|" + String(screens.isOnline)
-            + "|" + String(screens.chat.statusPollInterval ?? -1)
+        String(visible) + "|" + String(describing: scenePhase) + "|"
+            + String(screens.chat.statusPollInterval ?? -1)
     }
     private var canPoll: Bool {
-        visible && scenePhase == .active && screens.isOnline && isShown && !UserPresence.shared.isAway
+        visible && scenePhase == .active && isShown && !UserPresence.shared.isAway
     }
 
     /// The shell shows the chat page.
@@ -51,23 +50,9 @@ struct AIChatScreenView: View {
             }
             // `document.visibilityState` of useModelResidency's re-warm tick.
             .onChange(of: scenePhase, initial: true) { _, phase in screens.chat.isForeground = phase == .active }
-            .onAppear {
-                visible = true
-                connectivity.start { online in
-                    guard visible else { return }
-                    let reconnecting = !screens.isOnline && online
-                    screens.isOnline = online
-                    if reconnecting {
-                        Task {
-                            guard visible, isShown else { return }
-                            await screens.refresh(shell.destination)
-                        }
-                    }
-                }
-            }
+            .onAppear { visible = true }
             .onDisappear {
                 visible = false
-                connectivity.stop()
                 if !shell.isTemporarilyCovered(path) { screens.didDisappear() }
             }
     }

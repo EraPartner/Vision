@@ -1,4 +1,4 @@
-import Foundation
+public import Foundation
 
 public enum NativeSettingsDefaults {
     /// About Reset replaces these envelopes, including dropping unknown fields, just like the source store.
@@ -15,16 +15,33 @@ public enum NativeSettingsDefaults {
         "updateCheck": .string(UpdateCheck.daily.rawValue), "aiLocalOnly": .bool(false),
         // Settings › Privacy (ADR-285).
         "hideBalances": .bool(false), "appLock": .string(AppLockMode.off.rawValue),
+        // Spotlight, payment reminders and the menu bar icon (ADR-294).
+        "spotlightIndex": .bool(false), "paymentReminders": .string(PaymentReminderChoice.dayBefore.rawValue),
+        "menuBarItem": .bool(false),
     ])
     /// The Privacy pane's fields. Reset Preferences keeps them: resetting the look of the app
     /// must not switch offline mode off or turn data sources back on.
     public static let privacyKeys = [
         "offlineMode", "networkExchangeRates", "networkInflation", "networkMarketData", "priceRefresh",
-        "updateCheck", "aiLocalOnly", "hideBalances", "appLock",
+        "updateCheck", "aiLocalOnly", "hideBalances", "appLock", "spotlightIndex",
     ]
-    /// `app` with the privacy fields of `current` carried over.
-    public static func resetApp(keepingPrivacyOf current: TaxValue?) -> TaxValue {
-        var reset = app
+    /// `app` as this Mac writes money, numbers and dates (System Settings › General › Language &
+    /// Region), for a first start and a reset.
+    public static func app(for locale: Locale, preferredLanguages: [String]) -> TaxValue {
+        var region = app
+        if let currency = locale.currency?.identifier, NativeAppSettings.isCurrencyCode(currency) {
+            region["defaultCurrency"] = .string(currency.uppercased())
+        }
+        region["numberFormat"] = .string(NumberFormat(closestTo: locale).rawValue)
+        region["dateFormat"] = .string(AppDateFormat(closestTo: locale).rawValue)
+        region["startOfWeek"] = .string((locale.firstDayOfWeek == .sunday ? StartOfWeek.sunday : .monday).rawValue)
+        region["language"] = .string(
+            ShellStrings.resolveLanguage(requested: nil, preferredLanguages: preferredLanguages).rawValue)
+        return region
+    }
+    /// `defaults` with the privacy fields of `current` carried over.
+    public static func resetApp(to defaults: TaxValue = app, keepingPrivacyOf current: TaxValue?) -> TaxValue {
+        var reset = defaults
         for key in privacyKeys {
             if let value = current?[key] { reset[key] = value }
         }
@@ -80,6 +97,7 @@ public enum NativeSettingsDefaults {
             "priceRefresh": PriceRefresh.allCases.map(\.rawValue),
             "updateCheck": UpdateCheck.allCases.map(\.rawValue),
             "appLock": AppLockMode.allCases.map(\.rawValue),
+            "paymentReminders": PaymentReminderChoice.allCases.map(\.rawValue),
         ]
         if let allowed = choices[key] { return value.stringValue.map(allowed.contains) == true ? value : app[key] }
         switch key {
@@ -91,7 +109,7 @@ public enum NativeSettingsDefaults {
             return FullEffectsChoice(stored: value).map { .string($0.rawValue) } ?? app[key]
         case "adminMode", "autoAdaptDisplay", "autoClearPlannedOnMatch", "colorblindGainLoss", "assetLogos",
             "offlineMode", "networkExchangeRates", "networkInflation", "networkMarketData", "aiLocalOnly",
-            "hideBalances":
+            "hideBalances", "spotlightIndex", "menuBarItem":
             return value.boolValue != nil ? value : app[key]
         case "analysisBenchmark":
             guard let raw = value.stringValue, let symbol = ResearchCompareSymbols.normalize(raw),
@@ -101,5 +119,30 @@ public enum NativeSettingsDefaults {
         case "aiDefaultModel": return value.stringValue != nil ? value : nil
         default: return value
         }
+    }
+}
+
+extension NumberFormat {
+    /// The format with the separators of `locale`; a space between thousands counts as a point.
+    init(closestTo locale: Locale) {
+        if locale.region == .india {
+            self = .in
+        } else if locale.decimalSeparator == "," {
+            self = .eu
+        } else {
+            self = locale.region == .switzerland || locale.region == .liechtenstein ? .ch : .us
+        }
+    }
+}
+
+extension AppDateFormat {
+    /// The format with the order and the marks of `locale`'s short date.
+    init(closestTo locale: Locale) {
+        let pattern = DateFormatter.dateFormat(fromTemplate: "yyyyMMdd", options: 0, locale: locale) ?? ""
+        let leading: [Character: AppDateFormat] = ["y": .isoDate, "M": .monthDayYearSlash]
+        let marks: [Character: AppDateFormat] = [".": .dayMonthYearDot, "-": .dayMonthYearDash]
+        self =
+            pattern.first(where: \.isLetter).flatMap { leading[$0] }
+            ?? pattern.lazy.compactMap { marks[$0] }.first ?? .dayMonthYearSlash
     }
 }

@@ -5,15 +5,11 @@ public import Foundation
     public let fx: ShellFXStatusModel
     public let upcoming: ShellUpcomingPaymentsModel
     private var active = true
-    public var isOnline = true {
-        didSet {
-            fx.isOnline = isOnline
-            upcoming.isOnline = isOnline
-        }
-    }
+    /// A refresh of the exchange rates waits for the internet; everything else is on this Mac.
+    public var isOnline = true { didSet { fx.isOnline = isOnline } }
     public convenience init(
         client: APIClient, storage: NativeShellNotificationStorage = .unavailable,
-        timeZone: TimeZone = .current, now: @escaping @Sendable () -> Date = { Date() }
+        timeZone: TimeZone = .autoupdatingCurrent, now: @escaping @Sendable () -> Date = { Date() }
     ) {
         self.init(service: client, storage: storage, timeZone: timeZone, now: now)
     }
@@ -22,7 +18,7 @@ public import Foundation
     /// wires to the in-process areas.
     public init(
         service: any ShellNotificationsService, storage: NativeShellNotificationStorage = .unavailable,
-        timeZone: TimeZone = .current, now: @escaping @Sendable () -> Date = { Date() }
+        timeZone: TimeZone = .autoupdatingCurrent, now: @escaping @Sendable () -> Date = { Date() }
     ) {
         fx = ShellFXStatusModel(service: service, storage: storage, now: now)
         upcoming = ShellUpcomingPaymentsModel(service: service, storage: storage, timeZone: timeZone, now: now)

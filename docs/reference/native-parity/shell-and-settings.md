@@ -2,8 +2,8 @@
 title: "Native parity inventory: App shell, navigation, settings and onboarding"
 type: reference
 status: active
-date: 2026-12-21
-updated: 2026-12-21
+date: 2026-12-23
+updated: 2026-12-23
 tags:
   [
     reference,
@@ -19,6 +19,11 @@ aliases: [native parity shell and settings]
 ---
 
 # Native parity inventory: App shell, navigation, settings and onboarding
+
+> [!note] Since ADR-287
+> These rows compare the Swift app with the React app as the parity phase left it. Since
+> [[docs/adr/294-mac-app-behaviour|ADR-294]] the Swift app uses the system's menus, pop-up menus, help
+> tags, alerts and window toolbar, and Settings is a window of its own.
 
 > [!abstract] Scope
 > Routes: every route (the shell wraps all of them), `?settings=<section>`, `*` (NotFound). Source: `apps/frontend/src/App.tsx`, `apps/frontend/src/components/layout/`, `apps/frontend/src/components/shared/` (shell parts), `apps/frontend/src/components/notifications/`, `apps/frontend/src/components/auth/`, `apps/frontend/src/lib/navigation.ts`, `apps/frontend/src/lib/routePreload.ts`, `apps/frontend/src/features/settings/`, `apps/frontend/src/features/onboarding/`, `apps/frontend/src/pages/NotFound.tsx`, `packaging/electron/main.ts`, `packaging/electron/preload.ts`, `packaging/electron/electron-api.d.ts`, `packaging/electron/runtime/ipc-schemas.ts`. Part of [[docs/reference/native-parity/index|the native parity inventory]] for [[docs/adr/204-vision-native-swift-app-target|ADR-204]].

@@ -22,6 +22,13 @@ struct NativeOverlayMetricsTests {
         // `side="left" w-72 p-0`
         #expect(VisionDialogMetrics.sideSheet(maxWidth: 288, edge: .leading).sideEdge == .leading)
     }
+    /// The toolbar takes the clicks over the page, so no panel puts its Close button there.
+    @Test func panelsStayBelowTheWindowToolbar() {
+        let top = VisionBelowToolbarLayout.top
+        #expect(top(800, 400, 52) == 200)
+        #expect(top(800, 720, 52) == 60)
+        #expect(top(800, 720, 0) == 40)
+    }
     @Test func commandPaletteFitsItsContentInTheDefaultDialogWidth() {
         let palette = NativeShellOverlayHost.metrics(for: .palette)
         #expect(palette.maxWidth == CGFloat(DesignTokens.Overlay.dialogMaxWidth))
@@ -58,9 +65,5 @@ struct NativeOverlayMetricsTests {
         let tall = panelSize(Color.clear.visionDialogFrame(width: 760, height: 1200))
         #expect(abs(tall.width - 760) <= 1)
         #expect(abs(tall.height - allowance) <= 1)
-    }
-
-    @Test func settingsRailRowsAre42PointsTall() {
-        #expect(NativeSettingsWindow.Layout.railRowHeight == 42)
     }
 }

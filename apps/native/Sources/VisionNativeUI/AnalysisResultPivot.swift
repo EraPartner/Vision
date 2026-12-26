@@ -304,7 +304,7 @@ struct AnalysisResultPivot: View {
                                     let values = Dictionary(
                                         uniqueKeysWithValues: source.groups.map { ($0, cell[$0] ?? .null) })
                                     Task { await model.drill(row: values, groups: source.groups) }
-                                }.buttonStyle(.plain).disabled(cell == nil).visionTooltip(strings.t(.analysisExtPivotDrill))
+                                }.buttonStyle(.plain).disabled(cell == nil).help(strings.t(.analysisExtPivotDrill))
                             }
                         }
                         if !config.columns.isEmpty {

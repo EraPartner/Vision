@@ -3,7 +3,7 @@
 # Vision pre-commit -- fast, staged-only checks. Run broader checks explicitly
 # before publication; CI enforces the required checks after a push.
 #
-# Wiring:   git config core.hooksPath .githooks   (done by scripts/setup-git-hooks.ts)
+# Wiring:   git config core.hooksPath .githooks   (once per clone)
 # Bypass:   git commit --no-verify        or       SKIP_HOOKS=1 git commit ...
 #
 # Checks (in order):
@@ -11,10 +11,8 @@
 #   2. leftover merge-conflict markers in staged content
 #   3. oversized files newly added (>1 MB; added-only, so edits to an already
 #      tracked large file such as TODO.md pass; override ALLOW_BIG_FILES=1)
-#   4. ESLint on staged JS/TS -- fully-staged files are auto-fixed and re-staged,
-#      partially-staged files are checked only (we never touch unstaged hunks)
-#   5. validate-locales -- only when locale sources are touched
-#   6. native Swift lint (ban-list + ratchet) -- only when apps/native Swift sources are touched
+#   4. repository structure -- no JavaScript, SHA-pinned workflows, agent instructions
+#   5. native Swift lint (ban-list + ratchet) -- only when apps/native Swift sources are touched
 #
 # Output is ASCII-only on purpose: this runs under dash/busybox sh too, where a
 # multibyte char next to a $var expansion breaks name parsing under `set -u`.
@@ -38,15 +36,7 @@ STAGED=$(git diff --cached --name-only --diff-filter=ACMR)
 # long-tracked large text file (TODO.md is >1 MB by design) on every edit.
 STAGED_ADDED=$(git diff --cached --name-only --diff-filter=A)
 
-# Files with unstaged working-tree changes -- used to tell fully-staged files
-# (safe to auto-fix and re-add) from partially-staged ones (check only).
-GITDIR=$(git rev-parse --git-dir)
-UNSTAGED_FILE="$GITDIR/.vision-precommit-unstaged.$$"
-git diff --name-only >"$UNSTAGED_FILE" 2>/dev/null || : >"$UNSTAGED_FILE"
-trap 'rm -f "$UNSTAGED_FILE"' EXIT INT TERM
-
 fail=0
-CODE_RE='\.(ts|tsx|js|jsx|mjs|cjs)$'
 
 # --- 1. Secret scan (gitleaks) -----------------------------------------------
 if command -v gitleaks >/dev/null 2>&1; then
@@ -95,56 +85,10 @@ if [ "${ALLOW_BIG_FILES:-}" != "1" ] && [ -n "$STAGED_ADDED" ]; then
   fi
 fi
 
-# --- 4. ESLint on staged JS/TS (per workspace; flat config resolves from cwd) -
-run_eslint() { # <workspace-dir> <fix|check> <newline-list of repo-relative paths>
-  _ws="$1"
-  _mode="$2"
-  _list="$3"
-  [ -n "$_list" ] || return 0
-  _bin="$REPO_ROOT/$_ws/node_modules/.bin/eslint"
-  if [ ! -x "$_bin" ]; then
-    echo "[pre-commit] ! eslint not installed for ${_ws} (run 'bun install') -- skipping its lint."
-    return 0
-  fi
-  _rel=$(printf '%s\n' "$_list" | sed "s#^${_ws}/##")
-  # NUL-delimit (newline -> NUL, then xargs -0) so paths containing spaces are
-  # passed as single args. `-0` (not `-d`) for BSD/macOS xargs compatibility.
-  if [ "$_mode" = fix ]; then
-    printf '%s' "$_rel" | tr '\n' '\0' | (cd "$REPO_ROOT/$_ws" && xargs -0 "$_bin" --fix --no-error-on-unmatched-pattern)
-  else
-    printf '%s' "$_rel" | tr '\n' '\0' | (cd "$REPO_ROOT/$_ws" && xargs -0 "$_bin" --no-error-on-unmatched-pattern)
-  fi
-}
+# --- 4. Repository structure ----------------------------------------------------
+scripts/check-repository.sh || fail=1
 
-lint_workspace() { # <workspace-dir> <path-filter-regex>
-  _ws="$1"
-  _filter="$2"
-  _staged=$(printf '%s\n' "$STAGED" | grep -E "$_filter" | grep -E "$CODE_RE" || true)
-  [ -n "$_staged" ] || return 0
-  _fix=$(printf '%s\n' "$_staged" | grep -vxF -f "$UNSTAGED_FILE" || true)  # fully staged
-  _check=$(printf '%s\n' "$_staged" | grep -xF -f "$UNSTAGED_FILE" || true) # partially staged
-  echo "[pre-commit] eslint: ${_ws} ($(printf '%s\n' "$_staged" | grep -c .) file(s))"
-  if [ -n "$_fix" ]; then
-    run_eslint "$_ws" fix "$_fix" || fail=1
-    # re-stage anything --fix changed (NUL-delimited for space-safe paths)
-    printf '%s' "$_fix" | tr '\n' '\0' | xargs -0 git add --
-  fi
-  if [ -n "$_check" ]; then
-    echo "[pre-commit]   (partially-staged files checked only, not auto-fixed)"
-    run_eslint "$_ws" check "$_check" || fail=1
-  fi
-}
-
-lint_workspace apps/frontend '^apps/frontend/'
-lint_workspace apps/node-backend '^apps/node-backend/src/'
-
-# --- 5. Locale validation (only when locale sources change) ------------------
-if printf '%s\n' "$STAGED" | grep -qE '^(i18n/source/|apps/frontend/src/locales/|packaging/electron/i18n/)'; then
-  echo "[pre-commit] locale files changed -- running validate-locales..."
-  bun scripts/validate-locales.ts || fail=1
-fi
-
-# --- 6. Native Swift lint (only when Swift sources change) -----------------
+# --- 5. Native Swift lint (only when Swift sources change) -----------------
 if printf '%s\n' "$STAGED" | grep -qE '^apps/native/.*\.swift$'; then
   echo "[pre-commit] Swift sources changed -- running native-lint..."
   swift run --quiet --package-path apps/native/Tools vision-native-lint || fail=1

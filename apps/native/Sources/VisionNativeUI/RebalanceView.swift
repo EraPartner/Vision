@@ -44,11 +44,11 @@ public struct RebalanceView: View {
                 notice: model.notice, strings: strings, actionTitle: nil, duration: .seconds(4), action: {},
                 clear: model.clearNotice)
         }
+        // The buttons decide: `deletePlan()` reads `deletingPlan`, so closing must not clear it first.
         .visionConfirmationDialog(
             title: strings.t(.rebalancePlanDeleteTitle),
             message: strings.t(.rebalancePlanDeleteConfirm, ["name": model.deletingPlan?.name ?? model.draft.name]),
-            isPresented: Binding(
-                get: { model.deletingPlan != nil }, set: { if !$0 { model.deletingPlan = nil } })
+            isPresented: Binding(get: { model.deletingPlan != nil }, set: { _ in })
         ) {
             VisionDialogAction(strings.t(.commonCancel), role: .cancel) { model.deletingPlan = nil }
             VisionDialogAction(strings.t(.rebalancePlanDelete), role: .destructive) {

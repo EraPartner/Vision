@@ -263,7 +263,7 @@ struct TransactionInspectorView: View {
                     .foregroundStyle(theme.secondaryLabel)
                     .accessibilityAddTraits(.isHeader)
                 Spacer()
-                VisionMenu {
+                Menu {
                     ForEach(TransactionDetailField.allCases, id: \.self) { field in
                         Button(strings.t(field.labelKey)) {
                             inspector.startEdit(field, row: row, format: settings.numberFormat)
@@ -272,7 +272,10 @@ struct TransactionInspectorView: View {
                 } label: {
                     Label(strings.t(.commonEdit), systemImage: "pencil")
                 }
+                .menuStyle(.button)
                 .buttonStyle(.vision(.ghost, size: .sm))
+                .menuIndicator(.hidden)
+                .fixedSize()
                 .disabled(inspector.editingField != nil || inspector.isSaving)
             }
             VStack(alignment: .leading, spacing: 0) {
@@ -341,7 +344,7 @@ struct TransactionInspectorView: View {
                     .buttonStyle(.vision(.ghost, size: .iconSm))
                     .foregroundStyle(theme.primary)
                     .disabled(inspector.isSaving)
-                    .visionTooltip(strings.t(.commonSave))
+                    .help(strings.t(.commonSave))
                     .accessibilityLabel(strings.t(.commonSave))
                     Button {
                         inspector.cancelEdit()
@@ -350,7 +353,7 @@ struct TransactionInspectorView: View {
                     }
                     .buttonStyle(.vision(.ghost, size: .iconSm))
                     .foregroundStyle(theme.secondaryLabel)
-                    .visionTooltip(strings.t(.commonCancel))
+                    .help(strings.t(.commonCancel))
                     .accessibilityLabel(strings.t(.ariaCancel))
                 }
                 if field == .amount && inspector.amountError {
@@ -386,7 +389,7 @@ struct TransactionInspectorView: View {
                         .fill(theme.foreground.opacity(0.05))
                 }
             }
-            .visionTooltip(strings.t(.commonEditField, ["field": label]))
+            .help(strings.t(.commonEditField, ["field": label]))
             .accessibilityHint(strings.t(.commonEditField, ["field": label]))
         }
     }
@@ -504,12 +507,15 @@ struct TransactionInspectorView: View {
     }
 }
 
-/// `AttachmentPanel`: the transaction's files with Upload, Quick Look, Download and Delete.
+/// `AttachmentPanel`: the transaction's files. Pictures and PDFs come in from the Open panel, a
+/// drop, Paste or an iPhone; each file can be previewed, dragged out, shared, saved and deleted.
 struct TransactionAttachmentsPanel: View {
     let model: TransactionsModel
     let attachments: TransactionAttachmentsModel
     let strings: any Localizing
     @State private var isPickerPresented = false
+    @State private var isDropTarget = false
+    @State private var share = SharePicker()
     @Environment(\.visionTheme) private var theme
 
     var body: some View {
@@ -543,19 +549,46 @@ struct TransactionAttachmentsPanel: View {
             }
             list
         }
-        .fileImporter(isPresented: $isPickerPresented, allowedContentTypes: [.image, .pdf]) { result in
-            guard case .success(let url) = result else { return }
+        .contentShape(Rectangle())
+        .overlay {
+            if isDropTarget {
+                RoundedRectangle(cornerRadius: DesignTokens.Radius.control)
+                    .stroke(theme.primary, style: StrokeStyle(lineWidth: 2, dash: [6, 4]))
+                    .padding(-6)
+                    .allowsHitTesting(false)
+            }
+        }
+        .shareAnchor(share)
+        .dropDestination(for: AttachmentDrop.self) { drops, _ in
+            let files = drops.compactMap(\.file)
+            if files.isEmpty { attachments.refuseFiles() }
+            // A file dragged a little and let go of again is already here.
+            add(files.filter { !attachments.holds($0) })
+            return !files.isEmpty
+        } isTargeted: { targeted in
+            isDropTarget = targeted
+        }
+        .attachmentTarget(add)
+        .fileImporter(
+            isPresented: $isPickerPresented, allowedContentTypes: AttachmentIntake.acceptedTypes,
+            allowsMultipleSelection: true
+        ) { result in
+            guard case .success(let urls) = result else { return }
             Task {
-                guard let file = Self.read(url) else { return }
-                await attachments.upload(file)
+                let files = await AttachmentIntake.readAll(urls)
+                await attachments.upload(files)
+                if files.count < urls.count { attachments.refuseFiles() }
             }
         }
         .quickLookPreview(
-            Binding(
-                get: { attachments.previewURL },
-                set: { url in
-                    if url == nil { attachments.closePreview() }
-                }))
+            Binding(get: { attachments.previewURL }, set: { attachments.showPreview($0) }),
+            in: attachments.previewURLs)
+    }
+
+    private func add(_ files: [AttachmentUpload]) {
+        guard !files.isEmpty else { return }
+        // lint:allow fire-and-forget-task an upload that started runs to its end
+        Task { await attachments.upload(files) }
     }
 
     @ViewBuilder
@@ -581,10 +614,65 @@ struct TransactionAttachmentsPanel: View {
                 }
             }
         } else {
-            Text(strings.t(.txPageNoAttachments))
-                .font(.visionFootnote)
-                .foregroundStyle(theme.tertiaryLabel)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(strings.t(.txPageNoAttachments))
+                Text(strings.t(.txPageAttachmentsHint))
+            }
+            .font(.visionFootnote)
+            .foregroundStyle(theme.tertiaryLabel)
         }
+    }
+
+    /// The menu of a right click on a file.
+    @ViewBuilder private func fileActions(_ item: OpenAPI.Attachment) -> some View {
+        Button(strings.t(.contextMenuQuickLook), systemImage: "eye") {
+            // lint:allow fire-and-forget-task ends with one read of the file
+            Task { await attachments.preview(item) }
+        }
+        Button(strings.t(.commonShare), systemImage: "square.and.arrow.up") {
+            // lint:allow fire-and-forget-task ends with one read of the file
+            Task {
+                guard let file = try? await attachments.localCopy(item) else { return }
+                share.present([file])
+            }
+        }
+        Button(strings.t(.txPageSaveAttachment), systemImage: "square.and.arrow.down") { download(item) }
+            .disabled(attachments.downloadingId != nil)
+        Divider()
+        Button(strings.t(.commonDelete), systemImage: "trash", role: .destructive) {
+            attachments.requestDelete(item)
+        }
+        .disabled(attachments.deletingId != nil)
+    }
+
+    private func download(_ item: OpenAPI.Attachment) {
+        Task {
+            await attachments.download(item)
+            model.reportAttachmentDownloadFailure()
+        }
+    }
+
+    /// The file as Finder, Mail and other apps take it. Its bytes are read when it is dropped.
+    private func dragItem(_ item: OpenAPI.Attachment) -> NSItemProvider {
+        let provider = NSItemProvider()
+        // The type adds the extension.
+        provider.suggestedName = (item.filename as NSString).deletingPathExtension
+        let attachments = attachments
+        provider.registerFileRepresentation(
+            for: UTType(mimeType: item.mimeType) ?? .data, visibility: .all, openInPlace: false
+        ) { completion in
+            nonisolated(unsafe) let completion = completion  // lint:allow nonisolated-unsafe called once, from the task below; AppKit takes the answer on any thread
+            // lint:allow fire-and-forget-task the drop must get an answer, so it runs to its end
+            Task { @MainActor in
+                do {
+                    completion(try await attachments.localCopy(item), false, nil)
+                } catch {
+                    completion(nil, false, error)
+                }
+            }
+            return nil
+        }
+        return provider
     }
 
     private func attachmentRow(_ item: OpenAPI.Attachment) -> some View {
@@ -615,10 +703,7 @@ struct TransactionAttachmentsPanel: View {
             }
             Spacer(minLength: 0)
             Button {
-                Task {
-                    await attachments.download(item)
-                    model.reportAttachmentDownloadFailure()
-                }
+                download(item)
             } label: {
                 if attachments.downloadingId == item.id {
                     ProgressView().controlSize(.small)
@@ -628,7 +713,7 @@ struct TransactionAttachmentsPanel: View {
             }
             .buttonStyle(.vision(.ghost, size: .iconSm))
             .disabled(attachments.downloadingId != nil)
-            .visionTooltip(strings.t(.ariaDownloadAttachment, ["name": item.filename]))
+            .help(strings.t(.ariaDownloadAttachment, ["name": item.filename]))
             .accessibilityLabel(strings.t(.ariaDownloadAttachment, ["name": item.filename]))
             Button {
                 attachments.requestDelete(item)
@@ -642,9 +727,12 @@ struct TransactionAttachmentsPanel: View {
             .buttonStyle(.vision(.ghost, size: .iconSm))
             .foregroundStyle(theme.destructive)
             .disabled(attachments.deletingId != nil)
-            .visionTooltip(strings.t(.ariaDeleteAttachment, ["name": item.filename]))
+            .help(strings.t(.ariaDeleteAttachment, ["name": item.filename]))
             .accessibilityLabel(strings.t(.ariaDeleteAttachment, ["name": item.filename]))
         }
+        .contentShape(Rectangle())
+        .contextMenu { fileActions(item) }
+        .onDrag { dragItem(item) }
     }
 
     @ViewBuilder
@@ -668,24 +756,9 @@ struct TransactionAttachmentsPanel: View {
     /// 32 pt filled on Retina, with room for a side twice as long as the other.
     private static let thumbnailPixels = 128
 
-    /// One byte over the upload limit is enough for the backend to refuse the file, so a huge
-    /// one is not read whole first.
-    private static let readLimit = 10 * 1024 * 1024 + 1
-
     private var thumbnailPlaceholder: some View {
         RoundedRectangle(cornerRadius: 4)
             .fill(theme.muted)
             .frame(width: 32, height: 32)
-    }
-
-    /// The chosen file's bytes and type, read under its security scope.
-    static func read(_ url: URL) -> AttachmentUpload? {
-        let accessing = url.startAccessingSecurityScopedResource()
-        defer { if accessing { url.stopAccessingSecurityScopedResource() } }
-        guard let handle = try? FileHandle(forReadingFrom: url) else { return nil }
-        defer { try? handle.close() }
-        guard let data = try? handle.read(upToCount: readLimit) ?? Data() else { return nil }
-        let type = UTType(filenameExtension: url.pathExtension)?.preferredMIMEType ?? "application/octet-stream"
-        return AttachmentUpload(name: url.lastPathComponent, contentType: type, data: data)
     }
 }

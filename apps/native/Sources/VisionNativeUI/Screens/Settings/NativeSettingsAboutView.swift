@@ -180,18 +180,14 @@ struct NativeSettingsAboutView: View {
                 }
             }
         }
-        // The web `useConfirmDialog` AlertDialog rather than a system alert.
-        .sheet(isPresented: $confirmingReset) {
-            NativeSettingsConfirmSheet(
-                title: strings.t(.settingsAppResetAllConfirmTitle),
-                message: strings.t(.settingsAppResetAllConfirmDesc),
-                confirmLabel: strings.t(.settingsAppResetAllConfirmAction),
-                cancelLabel: strings.t(.commonCancel),
-                onConfirm: {
-                    confirmingReset = false
-                    Task { await resetPreferences() }
-                },
-                onCancel: { confirmingReset = false })
+        .visionConfirmationDialog(
+            title: strings.t(.settingsAppResetAllConfirmTitle), message: strings.t(.settingsAppResetAllConfirmDesc),
+            isPresented: $confirmingReset
+        ) {
+            VisionDialogAction(strings.t(.commonCancel), role: .cancel)
+            VisionDialogAction(strings.t(.settingsAppResetAllConfirmAction), role: .destructive) {
+                Task { await resetPreferences() }
+            }
         }
         .overlay(alignment: .bottom) {
             if !model.usesExternalNotices {

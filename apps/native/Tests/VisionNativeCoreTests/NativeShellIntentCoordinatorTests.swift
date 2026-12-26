@@ -83,17 +83,18 @@ struct NativeShellIntentCoordinatorTests {
         var history = first.history
         let target = try #require(DestinationURL.decode("/transactions?q=a+b&flag&raw=%2f"))
         _ = history.request(.push(target), adminMode: false, hasUnsavedChanges: false)
-        _ = history.openSettings(section: "backup", adminMode: false)
         session.checkpoint(history, for: first.lease)
+        session.checkpoint(settingsSection: "backup", for: first.lease)
         session.enqueue(.openCSV(file("expired.csv")))
         session.drain(for: first.lease, readiness: ready) { _ in }
         clock.addTimeInterval(31)
+        // A graph that is gone no longer moves the window.
+        let retired = session.attach(initialHistory: .init())
+        session.checkpoint(settingsSection: nil, for: first.lease)
+        #expect(retired.settingsSection == "backup")
         let second = session.attach(initialHistory: .init())
-        #expect(second.history.link == "/transactions?q=a+b&flag=&raw=%2F&settings=backup")
-        #expect(second.history.count == 3 && second.history.index == 2)
-        var resumed = second.history
-        _ = resumed.closeSettings(adminMode: false)
-        #expect(resumed.link == target && resumed.index == 1 && resumed.canGoForward)
+        #expect(second.history.link == target && second.history.count == 2 && second.history.index == 1)
+        #expect(second.settingsSection == "backup")
         session.checkpoint(.init(), for: first.lease)
         #expect(!session.isCurrent(first.lease) && session.isCurrent(second.lease))
         #expect(session.consumeCSV(for: first.lease, consumerReady: true) == nil)

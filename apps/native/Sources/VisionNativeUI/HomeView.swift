@@ -35,7 +35,7 @@ public struct HomeView: View {
                     ShellUpcomingPaymentsBanner(model: notifications.upcoming, shell: shell)
                 }
                 VisionPageHeader(title: greeting, subtitle: todayLong, symbol: "square.grid.2x2") {
-                    VisionMenu {
+                    Menu {
                         Button(strings.t(.homeCustomize), systemImage: "square.grid.2x2") { customize = true }
                     } label: {
                         Image(systemName: "ellipsis")
@@ -160,14 +160,14 @@ public struct HomeView: View {
                 .buttonStyle(.plain)
                 .accessibilityLabel(title)
                 .accessibilityValue(money(type == .expense ? pace.current_month.total_spending : pace.income))
-                .visionTooltip(strings.t(.navTransactions))
+                .help(strings.t(.navTransactions))
         } else {
             label()
         }
     }
 
     private func heroReadout(_ pace: HomeSpendingPace) -> some View {
-        let monthName = paceMonthName(pace)
+        let monthName = pace.monthName(strings)
         return VStack(alignment: .leading, spacing: 12) {
             Text(strings.t(.homeSpentSoFar, ["month": monthName]))
                 .font(.visionCallout.weight(.medium))
@@ -177,7 +177,7 @@ public struct HomeView: View {
                     amount: pace.current_month.total_spending, currency: currency, settings: settings,
                     signed: false, display: .largeTitle, isExpenseMagnitude: true)
             }
-            Text(paceDescription(pace)).font(.visionCallout).foregroundStyle(theme.secondaryLabel)
+            Text(pace.outlook(strings) { money($0) }).font(.visionCallout).foregroundStyle(theme.secondaryLabel)
             if pace.unconvertedCount > 0 {
                 Text(strings.tc("common.fxUnavailableTransactions", pace.unconvertedCount))
                     .font(.visionFootnote).foregroundStyle(theme.warning)
@@ -291,31 +291,6 @@ public struct HomeView: View {
         return parts.joined(separator: ", ")
     }
 
-    private func paceMonthName(_ pace: HomeSpendingPace) -> String {
-        let locale = LanguageLocale.locale(strings.language)
-        let format = FormatterCache.shared("home.monthName|\(locale.identifier)") { () -> DateFormatter in
-            let made = DateFormatter()
-            made.locale = locale
-            made.dateFormat = "LLLL"
-            return made
-        }
-        let anchor = pace.current_month.daily_data.compactMap { CalendarDay($0.date) }.max()
-        return format.string(from: anchor?.date(in: Calendar(identifier: .gregorian)) ?? Date())
-    }
-    private func paceDescription(_ pace: HomeSpendingPace) -> String {
-        if pace.current_month.total_spending <= 0 { return strings.t(.homePaceNothingYet) }
-        let projected = pace.comparison.projected_monthly_total
-        let typical = pace.comparison.avg_monthly_spending
-        let variables = ["projected": money(projected), "diff": money(abs(projected - typical))]
-        if pace.past_6_months.months_counted == 0 || typical <= 0 {
-            return strings.t(.homePaceNoHistory, variables)
-        }
-        let difference = projected - typical
-        let key =
-            abs(difference) < max(typical * Decimal.literal("0.03"), 1)
-            ? "even" : difference > 0 ? "over" : "under"
-        return strings.t("home.pace.\(key)", variables)
-    }
     private func heroSeries(_ pace: HomeSpendingPace) -> [InsightChartSeries] {
         let points = pace.cumulativeSpending
         let elapsed = max(1, pace.current_month.days_elapsed)
@@ -604,7 +579,7 @@ public struct HomeView: View {
                     MoneyText(amount: net, currency: currency, settings: settings, rolling: rollsFigures, display: .largeTitle)
                 }
                 .buttonStyle(.plain)
-                .visionTooltip(strings.t(.navTransactions))
+                .help(strings.t(.navTransactions))
                 if selected.total_income > 0 {
                     LabeledContent(
                         strings.t(.dashboardStatSavingsRate),
@@ -674,7 +649,7 @@ public struct HomeView: View {
                         account, today: VisionFormat.appDate(Date(), format: .isoDate), settings: settings,
                         strings: strings)
                     {
-                        Text(drift.label).font(.visionCaption).visionTooltip(strings.t(drift.tooltipKey))
+                        Text(drift.label).font(.visionCaption).help(strings.t(drift.tooltipKey))
                     }
                 }
                 let series: [InsightChartSeries] = balances.history.keys.sorted().filter { key in

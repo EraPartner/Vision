@@ -21,9 +21,18 @@ import Observation
         guard let id = latestUndo, let entry = entries.first(where: { $0.id == id }) else { return false }
         return isLive(entry) && actions[id] != nil
     }
-    /// True while the pointer or keyboard focus is on the notices: no deadline runs, so an Undo
-    /// or Retry cannot expire while the user is reaching it (sonner pauses on hover too).
+    /// Why no deadline runs.
+    public enum Hold: Hashable, Sendable {
+        /// The pointer or keyboard focus is on the notices: an Undo or Retry cannot expire while
+        /// the user is reaching it.
+        case reached
+        /// Another app is in front: a notice waits until the user is back to read it.
+        case away
+    }
+
+    /// True while anything holds the notices.
     public private(set) var isHeld = false
+    @ObservationIgnored private var holds: Set<Hold> = []
     @ObservationIgnored private var heldRemaining: [UUID: TimeInterval] = [:]
     /// The least time a notice keeps after a hold ends.
     nonisolated public static let minimumRemainingAfterHold: TimeInterval = 1
@@ -34,6 +43,11 @@ import Observation
     @ObservationIgnored private var timers: [UUID: Task<Void, Never>] = [:]
     @ObservationIgnored private var identities: [String: UUID] = [:]
     @ObservationIgnored private var latestUndo: UUID?
+    /// The window's undo history. An Undo notice is in it for as long as the notice is, or for
+    /// good when the change can also be redone.
+    @ObservationIgnored public weak var undoRecorder: (any NativeUndoRecorder)?
+    /// Notices whose step stays in the history after they expire.
+    @ObservationIgnored private var lastingUndos: Set<UUID> = []
 
     public init(now: @escaping @Sendable () -> Date = { Date() }, automaticExpiry: Bool = true) {
         self.now = now
@@ -42,11 +56,16 @@ import Observation
 
     /// `source` separates per-model notice counters. Offering an action immediately
     /// after a plain publication updates that entry rather than showing a second notice.
+    ///
+    /// - Parameters:
+    ///   - undoName: names an Undo in the Edit menu.
+    ///   - redo: applies an undone change again. Such a change stays in the Edit menu after the
+    ///     notice has gone; one without a redo leaves it with the notice.
     @discardableResult public func publish(
         _ notice: ScreenNotice, source: UUID, lifetime: TimeInterval = 4,
         replacementKey: NoticeKey? = nil,
-        actionTitleKey: LocalizedKey? = nil, isUndo: Bool = false,
-        action: (@MainActor () async -> Void)? = nil, clear: @escaping @MainActor () -> Void = {}
+        actionTitleKey: LocalizedKey? = nil, isUndo: Bool = false, undoName: NativeTextKey? = nil,
+        redo: (@MainActor () async -> Bool)? = nil, action: (@MainActor () async -> Void)? = nil, clear: @escaping @MainActor () -> Void = {}
     ) -> UUID {
         let identity = replacementKey.map { "replacement:\($0.rawValue)" } ?? "\(source.uuidString):\(notice.id)"
         let id = identities[identity] ?? UUID()
@@ -63,6 +82,12 @@ import Observation
         actions[id] = action
         clears[id] = clear
         if isUndo, action != nil { latestUndo = id } else if latestUndo == id { latestUndo = nil }
+        lastingUndos.remove(id)
+        if isUndo, let action {
+            recordUndo(id, name: undoName, action: action, redo: redo)
+        } else {
+            undoRecorder?.discard(id)
+        }
         timers[id]?.cancel()
         if isHeld {
             timers[id] = nil
@@ -71,6 +96,25 @@ import Observation
             startTimer(id, after: lifetime)
         }
         return id
+    }
+
+    private func recordUndo(
+        _ id: UUID, name: NativeTextKey?, action: @escaping @MainActor () async -> Void,
+        redo: (@MainActor () async -> Bool)?
+    ) {
+        guard let redo else {
+            undoRecorder?.record(
+                NativeUndoStep(id: id, name: name) { [weak self] in await self?.performAction(id) ?? false })
+            return
+        }
+        lastingUndos.insert(id)
+        undoRecorder?.record(
+            NativeUndoStep(id: id, name: name) { [weak self] in
+                // The notice offers the same Undo: it goes, and its step now waits as a Redo.
+                self?.dismiss(id)
+                await action()
+                return true
+            } redo: { await redo() })
     }
 
     private func startTimer(_ id: UUID, after lifetime: TimeInterval) {
@@ -89,7 +133,9 @@ import Observation
 
     /// Holds or releases every deadline. A release gives each notice the time it had left when
     /// the hold began (at least `minimumRemainingAfterHold`).
-    public func setHeld(_ held: Bool) {
+    public func setHeld(_ hold: Hold, _ isOn: Bool) {
+        if isOn { holds.insert(hold) } else { holds.remove(hold) }
+        let held = !holds.isEmpty
         guard held != isHeld else { return }
         let current = now()
         if held {
@@ -124,6 +170,7 @@ import Observation
         heldRemaining[id] = nil
         identities = identities.filter { $0.value != id }
         if latestUndo == id { latestUndo = nil }
+        if lastingUndos.remove(id) == nil { undoRecorder?.discard(id) }
         clear?()
     }
 
@@ -143,6 +190,8 @@ import Observation
             return false
         }
         if entry.isUndo { latestUndo = nil }
+        // The button ran the change back, so the menu must not offer it again.
+        lastingUndos.remove(id)
         dismiss(id)
         await action()
         return true

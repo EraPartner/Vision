@@ -113,6 +113,14 @@ public final class AddTransactionModel {
     public internal(set) var isPending = false
     /// The field a blocked submit moves focus to; the view clears it once moved.
     public private(set) var focusRequest: AddTransactionField?
+    /// The pictures and PDFs that go on the transaction once it is added.
+    public internal(set) var files: [ReceiptFile] = []
+    /// The files whose text is still being read.
+    public internal(set) var filesBeingRead = 0
+    /// A file was too large or not a picture or PDF, until the next one.
+    public internal(set) var filesRefused = false
+    /// What the files filled in; `nil` before one was read.
+    public internal(set) var receipt: ReceiptOutcome?
 
     @ObservationIgnored public let defaultCurrency: CurrencyCode
     @ObservationIgnored private let pickers: PickerDataModel
@@ -286,7 +294,8 @@ public final class AddTransactionModel {
 
     /// The form differs from a fresh one of the same kind (`useUnsavedChanges`).
     public var isDirty: Bool {
-        draft != AddTransactionDraft(defaultCurrency: defaultCurrency, kind: draft.kind, today: today())
+        !files.isEmpty
+            || draft != AddTransactionDraft(defaultCurrency: defaultCurrency, kind: draft.kind, today: today())
     }
 
     /// The parsed magnitude, when the amount reads as a non-zero number.
@@ -392,7 +401,7 @@ public final class AddTransactionModel {
         duplicateDetected = true
     }
 
-    static func trimmedOrNil(_ text: String) -> String? {
+    nonisolated static func trimmedOrNil(_ text: String) -> String? {
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
         return trimmed.isEmpty ? nil : trimmed
     }

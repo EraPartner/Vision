@@ -6,6 +6,7 @@ public struct ResearchChartBuilderView: View {
     let shell: NativeShellModel
     @State private var showsOptions = false
     @Environment(\.visionTheme) private var theme
+    @Environment(\.accessibilityDifferentiateWithoutColor) private var withoutColor
     public init(model: ResearchChartBuilderModel, shell: NativeShellModel) {
         self.model = model
         self.shell = shell
@@ -224,7 +225,7 @@ public struct ResearchChartBuilderView: View {
                 id: series.id,
                 label: series.label + (series.field == .volume ? " " + strings.t(.researchBuilderVolume) : ""),
                 kind: series.type == .candlestick && series.field != .price ? .line : series.type, axis: series.axis,
-                color: ResearchCompareStyle.color(index, palette: theme.palette),
+                color: ResearchCompareStyle.color(index, palette: theme.palette), pattern: pattern(index),
                 opacity: series.field == .volume ? 0.4 : series.type == .bar ? 0.5 : 0.18,
                 primary: series.id == primaryId)
         }
@@ -233,7 +234,10 @@ public struct ResearchChartBuilderView: View {
             let label =
                 indicator.type.label + "(" + String(indicator.period)
                 + ")"
-            marks.append(.init(id: indicator.id, label: label, kind: .line, axis: .left, color: color))
+            marks.append(
+                .init(
+                    id: indicator.id, label: label, kind: .line, axis: .left, color: color,
+                    pattern: pattern(model.state.series.count + index)))
             if indicator.type == .bollinger {
                 marks.append(
                     .init(
@@ -247,6 +251,8 @@ public struct ResearchChartBuilderView: View {
         }
         return marks
     }
+    /// The dashes of a line, by its place among the series and the indicators.
+    private func pattern(_ index: Int) -> ChartPattern? { withoutColor ? .line(index) : nil }
     private var oscillatorMarks: [ResearchChartBuilderMark] {
         model.state.oscillator == .rsi
             ? [.init(id: "rsi", label: "RSI(14)", kind: .line, axis: .left, color: theme.primary)]

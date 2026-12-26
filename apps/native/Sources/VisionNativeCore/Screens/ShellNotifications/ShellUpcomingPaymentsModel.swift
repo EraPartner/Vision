@@ -8,7 +8,6 @@ import Observation
     public private(set) var isFetching = false
     public private(set) var readError: String?
     public var expanded = false
-    public var isOnline = true
     public var visibleUpcoming: [OpenAPI.PlannedTransaction] {
         (upcoming ?? []).filter { !dismissalKeys.contains(Self.dismissKey($0)) }
     }
@@ -36,7 +35,7 @@ import Observation
 
     public init(
         service: any ShellNotificationsService, storage: NativeShellNotificationStorage = .unavailable,
-        timeZone: TimeZone = .current, now: @escaping @Sendable () -> Date = { Date() }
+        timeZone: TimeZone = .autoupdatingCurrent, now: @escaping @Sendable () -> Date = { Date() }
     ) {
         self.service = service
         self.storage = storage
@@ -101,7 +100,7 @@ import Observation
         return keys
     }
     private func loadUpcoming(force: Bool) async {
-        guard active, isOnline else { return }
+        guard active else { return }
         let window = ShellNotificationDate.window(now(), timeZone: timeZone)
         if queryDay != window.start {
             readRevision = UUID()

@@ -26,8 +26,7 @@ public enum RuntimeVerificationMode: String, Sendable, Equatable {
 /// `verifyRuntimeManifestOnLaunch` and `discover` in `packaging/electron/runtime/native.ts`
 /// and `runtime-manifest.ts`.
 ///
-/// The payload (`packaging/electron/scripts/prepare-native-runtime.ts` with
-/// `VISION_NATIVE_PAYLOAD_KIND=swift`) holds `vision-apple-ai` on macOS and `db/` (the SQL
+/// The payload (`install-native.sh`) holds `vision-apple-ai` on macOS and `db/` (the SQL
 /// migrations the in-process backend applies at start, ADR-263). Since ADR-272 it ships no
 /// Bun, no compiled `vision-backend`, no `tools/` and no `dist/`: the Swift backend, its
 /// migration runner, the database-file operations and the analysis sandbox run in the app

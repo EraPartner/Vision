@@ -239,7 +239,7 @@ struct TransactionSplitSheet: View {
                 }
                 .buttonStyle(.vision(.ghost, size: .iconSm))
                 .foregroundStyle(theme.secondaryLabel)
-                .visionTooltip(strings.t(.ariaRemoveEntry))
+                .help(strings.t(.ariaRemoveEntry))
                 .accessibilityLabel("\(strings.t(.ariaRemoveEntry)) \(number)")
             } else {
                 Image(systemName: "trash")

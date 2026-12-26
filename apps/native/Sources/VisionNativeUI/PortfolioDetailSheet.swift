@@ -106,7 +106,7 @@ struct PortfolioDetailSheet: View {
                 if !holding.isActive { VisionBadge(text: strings.t(.portfolioArchived), tone: .outline, small: true) }
                 if holding.oversold {
                     VisionBadge(text: strings.t(.portfolioOversoldLabel), tone: .warning, small: true)
-                        .visionTooltip(strings.t(.portfolioOversoldDescription))
+                        .help(strings.t(.portfolioOversoldDescription))
                 }
                 Spacer(minLength: 0)
                 FinancialInspector(shell: shell, source: .holding(holding, model))
@@ -130,7 +130,7 @@ struct PortfolioDetailSheet: View {
                     .menuStyle(.button)
                     .menuIndicator(.hidden)
                     .fixedSize()
-                    .visionTooltip(strings.t(.portfolioMenu))
+                    .help(strings.t(.portfolioMenu))
                     .accessibilityLabel(strings.t(.portfolioMenu) + ": " + holding.name)
                     .disabled(!model.historyComplete || model.historyLoading)
                 }

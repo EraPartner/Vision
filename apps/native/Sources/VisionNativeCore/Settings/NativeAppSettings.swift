@@ -69,6 +69,12 @@ public struct NativeAppSettings: Equatable, Sendable {
     public var hideBalances = false
     /// `appLock` (ADR-285): when the window asks for Touch ID or the Mac password.
     public var appLock = AppLockMode.off
+    /// `spotlightIndex` (ADR-294): Spotlight finds accounts, payees and categories by name.
+    public var spotlightIndex = false
+    /// `paymentReminders` (ADR-294): when macOS reminds of a planned payment.
+    public var paymentReminders = PaymentReminderChoice.dayBefore
+    /// `menuBarItem` (ADR-294): Vision's icon in the menu bar.
+    public var menuBarItem = false
 
     /// Logos are fetched only when the user turned them on and offline mode is off.
     public var showsAssetLogos: Bool { assetLogos && !network.offlineMode }
@@ -137,6 +143,11 @@ public struct NativeAppSettings: Equatable, Sendable {
         }
         if let value = fields["hideBalances"]?.boolValue { settings.hideBalances = value }
         if let value = knownCase(fields["appLock"]?.stringValue, as: AppLockMode.self) { settings.appLock = value }
+        if let value = fields["spotlightIndex"]?.boolValue { settings.spotlightIndex = value }
+        if let value = fields["menuBarItem"]?.boolValue { settings.menuBarItem = value }
+        if let value = knownCase(fields["paymentReminders"]?.stringValue, as: PaymentReminderChoice.self) {
+            settings.paymentReminders = value
+        }
         if let value = fields["defaultPageSize"]?.intValue, value > 0 { settings.defaultPageSize = value }
         if let value = fields["analysisBenchmark"]?.stringValue {
             let normalized = value.trimmingCharacters(in: .whitespacesAndNewlines).uppercased()

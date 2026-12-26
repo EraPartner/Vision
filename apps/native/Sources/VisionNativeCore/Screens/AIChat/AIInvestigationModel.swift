@@ -16,6 +16,8 @@ import Observation
     public private(set) var documents: [AIResearchDocument] = []
     public private(set) var busy = false
     public private(set) var error: String?
+    /// The investigation that ran is done, or waits for an answer.
+    @ObservationIgnored public var didEnd: (@MainActor () -> Void)?
     public var pickDocument: (@MainActor () async throws -> AIResearchDocumentFile?)?
     @ObservationIgnored private let service: any AIInvestigationService
     @ObservationIgnored private let pollDelay: Duration
@@ -240,12 +242,12 @@ import Observation
         job = value
         startPolling()
     }
+    /// The states in which nothing changes until the user acts.
+    private static let settled: [AIInvestigationState] = [.completed, .failed, .cancelled, .partial, .waiting]
     private func startPolling() {
         pollTask?.cancel()
         pollTask = nil
-        guard active, let job,
-            ![.completed, .failed, .cancelled, .partial, .waiting].contains(job.state)
-        else { return }
+        guard active, let job, !Self.settled.contains(job.state) else { return }
         let scope = visit
         let revision = jobRevision
         let id = job.id
@@ -266,6 +268,7 @@ import Observation
             // React's job dependency restarts its interval on each published snapshot.
             // Prior interval reads lose authority; a slow read does not postpone the next tick.
             setJob(value)
+            if Self.settled.contains(value.state) { didEnd?() }
         } catch {
             // Source polling failures are silent; independent interval ticks continue.
         }

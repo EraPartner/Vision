@@ -415,11 +415,10 @@ actor ReportTestTransport: APITransport {
         #expect(await service.requests.isEmpty)
         #expect(recorder.closes == 0 && recorder.notices.isEmpty)
     }
-    @Test func serviceDecodesTheReportDocumentPrintsItAndKeepsOneAttempt() async throws {
-        let body = #"""
-            {"ok":true,"data":{"filename":"vision-tax-2026-09-22.pdf","html":"<!DOCTYPE html><p>tax</p>","footerTemplate":"<span class=\"pageNumber\"></span>"}}
-            """#
-        let transport = ReportTestTransport(APIResponse(status: 200, body: Data(body.utf8)))
+    @Test func serviceDecodesTheReportDocumentDrawsItAndKeepsOneAttempt() async throws {
+        let sent = NativeReportLayoutTests.document([.paragraph(.init(text: .money(12, "EUR"), tone: .muted))])
+        let body = try JSONEncoder().encode(["data": sent])
+        let transport = ReportTestTransport(APIResponse(status: 200, body: Data(#"{"ok":true,"#.utf8) + body.dropFirst()))
         let client = APIClient(baseURL: { URL(string: "http://127.0.0.1:54331") }, transport: transport)
         let printed = ReportPrintedDocuments()
         let service = NativeReportsAPIService(
@@ -429,9 +428,8 @@ actor ReportTestTransport: APITransport {
                 return Data("%PDF-printed".utf8)
             })
         let result = try await service.generate(.init(type: .tax, body: .object(["currency": .string("EUR")])))
-        #expect(result == NativeReportFile(filename: "vision-tax-2026-09-22.pdf", pdf: Data("%PDF-printed".utf8)))
-        let document = try #require(await printed.documents.first)
-        #expect(document.html == "<!DOCTYPE html><p>tax</p>" && document.footerTemplate.contains("pageNumber"))
+        #expect(result == NativeReportFile(filename: "vision-test-2026-12-24.pdf", pdf: Data("%PDF-printed".utf8)))
+        #expect(await printed.documents == [sent])
         let request = try #require(await transport.requests.first)
         #expect(request.method == .post && request.url.path == "/api/reports/tax")
         #expect(request.headers["Content-Type"] == "application/json")
@@ -439,9 +437,9 @@ actor ReportTestTransport: APITransport {
             try JSONDecoder().decode(TaxValue.self, from: #require(request.body))
                 == .object(["currency": .string("EUR")]))
     }
-    @Test func aPrintFailureReachesTheCaller() async {
-        let body = #"{"ok":true,"data":{"filename":"vision-financial-2026-09-22.pdf","html":"<!DOCTYPE html>","footerTemplate":""}}"#
-        let transport = ReportTestTransport(APIResponse(status: 200, body: Data(body.utf8)))
+    @Test func aDrawingFailureReachesTheCaller() async throws {
+        let body = try JSONEncoder().encode(["data": NativeReportLayoutTests.document([])])
+        let transport = ReportTestTransport(APIResponse(status: 200, body: Data(#"{"ok":true,"#.utf8) + body.dropFirst()))
         let client = APIClient(baseURL: { URL(string: "http://127.0.0.1:54331") }, transport: transport)
         let service = NativeReportsAPIService(client: client, render: { _ in throw APIError.network("Synthetic print failure") })
         do {

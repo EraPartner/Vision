@@ -1,9 +1,7 @@
 import Foundation
 import VisionNativeCore
 
-/// How the report renderers read their data. The TypeScript renderers take the fetched data
-/// as plain objects and lean on JavaScript's conversions; the Swift renderers read the same
-/// JSON with the same conversions.
+/// How the report sections read their data: the fetched JSON, with its missing and null fields.
 extension Optional where Wrapped == WireValue {
     /// `value?.[key]`: `nil` is `undefined`.
     subscript(key: String) -> WireValue? { self?.objectValue?[key] }
@@ -38,26 +36,9 @@ extension WireValue {
     var isTruthy: Bool { Optional(self).isTruthy }
 }
 
-/// The formatting helpers of `services/reports/sectionHelpers.ts`.
+/// What the sections share: their order and sums, and the texts of dates and amounts.
 enum ReportFormat {
-    /// `escapeHtml(String(value))`.
-    static func escape(_ text: String) -> String {
-        var out = ""
-        out.reserveCapacity(text.utf8.count)
-        for character in text.unicodeScalars {
-            switch character {
-            case "&": out += "&amp;"
-            case "<": out += "&lt;"
-            case ">": out += "&gt;"
-            case "\"": out += "&quot;"
-            case "'": out += "&#039;"
-            default: out.unicodeScalars.append(character)
-            }
-        }
-        return out
-    }
-
-    /// `Array.prototype.sort(compare)`: stable, by the sign of `compare(a, b)`.
+    /// A stable sort by the sign of `compare(a, b)`.
     static func sorted<T>(_ items: [T], _ compare: (T, T) -> Double) -> [T] {
         items.enumerated().sorted { a, b in
             let order = compare(a.element, b.element)
@@ -67,107 +48,10 @@ enum ReportFormat {
         }.map(\.element)
     }
 
-    /// `Math.max(...values)`: NaN when any value is NaN.
-    static func maximum(_ values: [Double]) -> Double {
-        values.contains(where: \.isNaN) ? .nan : values.max() ?? -.infinity
-    }
+    /// For a sort from high to low.
+    static func descending(_ a: Double, _ b: Double) -> Double { b > a ? 1 : b < a ? -1 : 0 }
 
-    /// `Intl.NumberFormat('en-US', { minimumFractionDigits, maximumFractionDigits })`: the
-    /// shortest decimal text of the number, rounded half away from zero, grouped by thousands.
-    static func number(_ value: Double, minimumFraction: Int, maximumFraction: Int) -> String {
-        if value.isNaN { return "NaN" }
-        if value.isInfinite { return value < 0 ? "-∞" : "∞" }
-        guard let decimal = try? PrecisionDecimal(value) else { return "NaN" }
-        let rounded = decimal.toDecimalPlaces(maximumFraction, .halfUp)
-        var text = rounded.abs.toFixed(maximumFraction, .halfUp)
-        var fraction = ""
-        if let point = text.firstIndex(of: ".") {
-            fraction = String(text[text.index(after: point)...])
-            text = String(text[..<point])
-        }
-        while fraction.count > minimumFraction, fraction.hasSuffix("0") { fraction.removeLast() }
-        var grouped = ""
-        for (offset, digit) in text.reversed().enumerated() {
-            if offset > 0, offset % 3 == 0 { grouped.append(",") }
-            grouped.append(digit)
-        }
-        let whole = String(grouped.reversed())
-        let negative = value < 0 && !rounded.isZero
-        return (negative ? "-" : "") + whole + (fraction.isEmpty ? "" : "." + fraction)
-    }
-
-    /// `number.toLocaleString()` in the `en-US` locale the reports are written in. (The
-    /// TypeScript uses the machine's locale here.)
-    static func count(_ value: Double) -> String { number(value, minimumFraction: 0, maximumFraction: 3) }
-
-    /// `fmtCurrency(amount, currency)`: `EUR 1,234.56`, with a narrow space after a minus.
-    static func currency(_ amount: Double, _ currency: String = "EUR") -> String {
-        let sign = amount < 0 ? "-\u{202F}" : ""
-        return "\(sign)\(currency)\u{00A0}\(number(Swift.abs(amount), minimumFraction: 2, maximumFraction: 2))"
-    }
-
-    /// `fmtPct(value, isRaw, digits)`.
-    static func percent(_ value: Double, raw: Bool = false, digits: Int = 1) -> String {
-        let percent = raw ? value : value * 100
-        return "\(percent < 0 ? "-" : "+")\(NumberText.toFixed(Swift.abs(percent), digits))%"
-    }
-
-    static let months = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]
-    private static let longMonths = [
-        "January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November",
-        "December",
-    ]
-    private static let weekdays = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"]
-
-    /// The civil date of an instant at an offset from UTC.
-    private static func civil(_ epochMs: Double, offsetSeconds: Int = 0) -> (year: Int, month: Int, day: Int, weekday: Int) {
-        let days = Int(((epochMs / 1000 + Double(offsetSeconds)) / 86_400).rounded(.down))
-        let date = XLSXWorkbook.civil(fromDays: days)
-        // Day 0 (1 January 1970) was a Thursday.
-        return (date.year, date.month, date.day, ((days % 7) + 11) % 7)
-    }
-
-    /// `fmtDate(text)`: `12 Jan 2025`, or a dash for no date. A `YYYY-MM-DD` text is that
-    /// calendar day; any other ISO 8601 text is the day in `zone` (the machine's zone in the
-    /// TypeScript). Text the language standard does not define is no date here.
-    static func date(_ value: WireValue?, zone: TimeZone = .current) -> String {
-        guard case .string(let text)? = value, !text.isEmpty, let time = XLSXWorkbook.isoTime(text), time.isFinite else { return "—" }
-        let units = Array(text.utf8)
-        let calendarDate =
-            units.count == 10 && units[4] == 0x2D && units[7] == 0x2D
-            && units.enumerated().allSatisfy { $0.offset == 4 || $0.offset == 7 || ($0.element >= 0x30 && $0.element <= 0x39) }
-        let offset = calendarDate ? 0 : zone.secondsFromGMT(for: Date(timeIntervalSince1970: time / 1000))
-        let day = civil(time, offsetSeconds: offset)
-        // The en-GB month names of current ICU data: September is "Sept".
-        return "\(day.day) \(day.month == 9 ? "Sept" : months[day.month - 1]) \(day.year)"
-    }
-
-    /// `toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric', timeZone: 'UTC' })`.
-    static func shortDateUTC(_ text: String) -> String {
-        guard let time = XLSXWorkbook.isoTime(text), time.isFinite else { return "Invalid Date" }
-        let day = civil(time)
-        return "\(months[day.month - 1]) \(day.day), \(day.year)"
-    }
-
-    /// `toLocaleDateString('en-US', { [weekday: 'long',] day: 'numeric', month: 'long', year: 'numeric', timeZone })`.
-    static func longDate(_ epochMs: Double, zone: AppTimeZone, weekday: Bool) -> String {
-        let offset = zone.zone.secondsFromGMT(for: Date(timeIntervalSince1970: epochMs / 1000))
-        let day = civil(epochMs, offsetSeconds: offset)
-        return "\(weekday ? weekdays[day.weekday] + ", " : "")\(longMonths[day.month - 1]) \(day.day), \(day.year)"
-    }
-
-    /// `fmtMonthLabel(year, month)`: `Jan'25`.
-    static func monthLabel(_ year: WireValue?, _ month: WireValue?) -> String {
-        let index = (month.n - 1).truncatingRemainder(dividingBy: 12)
-        // An index that is not 0...11 reads `undefined` from the table.
-        let name = index >= 0 && index < 12 && index == index.rounded() ? months[Int(index)] : "undefined"
-        return "\(name)'\(String(decoding: Array(year.s.utf16.dropFirst(2)), as: UTF16.self))"
-    }
-
-    /// `signClass(amount)`.
-    static func sign(_ amount: Double) -> String { amount > 0 ? "pos" : amount < 0 ? "neg" : "neutral" }
-
-    /// `toNumber(addAll(values))`: the decimal sum of the numbers' shortest texts.
+    /// The decimal sum of the numbers' shortest texts.
     static func decimalSum(_ values: [Double]) -> Double {
         var total = PrecisionDecimal.zero
         for value in values {
@@ -177,18 +61,136 @@ enum ReportFormat {
         return total.toNumber
     }
 
-    /// `toDecimal(b).comparedTo(a)` for a descending sort.
-    static func descending(_ a: Double, _ b: Double) -> Double { b > a ? 1 : b < a ? -1 : 0 }
+    static func tone(_ amount: Double) -> NativeReportTone { amount > 0 ? .positive : amount < 0 ? .negative : .plain }
 
-    private static let assetClasses: [String: (singular: String, plural: String)] = [
-        "stock": ("Stock", "Stocks"), "etf": ("ETF", "ETFs"), "crypto": ("Crypto", "Crypto"), "metals": ("Metals", "Metals"),
-        "savings": ("Savings", "Savings"), "bond": ("Bond", "Bonds"), "real_estate": ("Real Estate", "Real Estate"),
-        "other": ("Other", "Other"),
+    // MARK: - Texts
+
+    /// One of two texts by `count`, with its `{count}` filled in.
+    static func counted(
+        _ one: NativeTextKey, _ other: NativeTextKey, _ count: Double, _ values: [String: NativeReportText] = [:]
+    ) -> NativeReportText {
+        .words(count == 1 ? one : other, values.merging(["count": .count(count)]) { given, _ in given })
+    }
+
+    static func year(_ year: Double) -> NativeReportText { .verbatim(NumberText.text(year)) }
+
+    /// The civil date of an instant at an offset from UTC.
+    static func day(_ epochMs: Double, offsetSeconds: Int = 0) -> NativeReportDay {
+        let days = Int(((epochMs / 1000 + Double(offsetSeconds)) / 86_400).rounded(.down))
+        let date = XLSXWorkbook.civil(fromDays: days)
+        // Day 0 (1 January 1970) was a Thursday.
+        return NativeReportDay(year: date.year, month: date.month, day: date.day, weekday: ((days % 7) + 11) % 7)
+    }
+
+    static func day(_ epochMs: Double, zone: TimeZone) -> NativeReportDay {
+        day(epochMs, offsetSeconds: zone.secondsFromGMT(for: Date(timeIntervalSince1970: epochMs / 1000)))
+    }
+
+    /// A stored date, or a dash for none. A `YYYY-MM-DD` text is that calendar day; any other
+    /// ISO 8601 text is the day in `zone`.
+    static func date(_ value: WireValue?, zone: TimeZone, style: NativeReportDayStyle = .table) -> NativeReportText {
+        guard case .string(let text)? = value, !text.isEmpty, let time = XLSXWorkbook.isoTime(text), time.isFinite else { return .none }
+        let units = Array(text.utf8)
+        let isCalendarDay =
+            units.count == 10 && units[4] == 0x2D && units[7] == 0x2D
+            && units.enumerated().allSatisfy { $0.offset == 4 || $0.offset == 7 || ($0.element >= 0x30 && $0.element <= 0x39) }
+        return .day(isCalendarDay ? day(time) : day(time, zone: zone), style)
+    }
+
+    static func month(_ row: WireValue) -> NativeReportText {
+        guard let year = Int(exactly: row["year"].n), let month = Int(exactly: row["month"].n) else { return .none }
+        return .month(year: year, month: month)
+    }
+
+    private static let assetClasses: [String: (one: NativeTextKey, many: NativeTextKey)] = [
+        "stock": (.portfolioAssetClassStock, .performanceStock), "etf": (.portfolioAssetClassEtf, .performanceEtf),
+        "crypto": (.performanceCrypto, .performanceCrypto), "metals": (.performanceMetals, .performanceMetals),
+        "savings": (.performanceSavings, .performanceSavings), "bond": (.portfolioAssetClassBond, .performanceBond),
+        "real_estate": (.performanceRealEstate, .performanceRealEstate),
+        "other": (.reportAssetClassOther, .reportAssetClassOther),
     ]
 
-    /// `assetClassLabel(assetClass, { plural })`.
-    static func assetClassLabel(_ assetClass: String, plural: Bool = false) -> String {
-        guard let labels = assetClasses[assetClass] else { return assetClass }
-        return plural ? labels.plural : labels.singular
+    static func assetClass(_ assetClass: String, isPlural: Bool = false) -> NativeReportText {
+        guard let keys = assetClasses[assetClass] else { return .verbatim(assetClass) }
+        return .words(isPlural ? keys.many : keys.one)
+    }
+
+    static func symbol(_ row: WireValue) -> NativeReportText { row["symbol"].isNullish ? .none : .verbatim(row["symbol"].s) }
+
+    /// The currencies a total leaves out for want of a rate.
+    static func currencies(_ rows: [WireValue]) -> NativeReportText {
+        .list(rows.map { .verbatim($0 == .null ? "" : $0.s) }, separator: ", ")
+    }
+}
+
+/// Short forms of the blocks the sections are written in.
+enum ReportBlocks {
+    typealias Cell = NativeReportCell
+    typealias Column = NativeReportTable.Column
+
+    /// A section with nothing to show.
+    static func missing(
+        _ id: String, _ title: NativeTextKey, _ subtitle: NativeReportText, heading: NativeTextKey? = nil, message: NativeReportText
+    ) -> NativeReportChapter {
+        NativeReportChapter(
+            id: id, title: .words(title), subtitle: subtitle,
+            blocks: [.missing(heading: heading.map { .words($0) }, message: message)])
+    }
+
+    static func text(_ key: NativeTextKey) -> Column { Column(.words(key)) }
+    static func number(_ key: NativeTextKey) -> Column { Column(.words(key), isNumber: true) }
+    static let rank = Column(.verbatim("#"))
+
+    /// The place of a row in a ranking.
+    static func rank(_ index: Int) -> Cell { Cell(.verbatim(String(index + 1)), look: .small) }
+    static func money(_ amount: Double, _ code: String, _ tone: NativeReportTone = .plain) -> Cell { Cell(.money(amount, code), tone: tone) }
+    static func signed(_ percent: Double, _ tone: NativeReportTone = .plain) -> Cell {
+        Cell(.percent(percent, digits: 1, isSigned: true), tone: tone)
+    }
+
+    static func card(
+        _ label: NativeTextKey, _ value: NativeReportText, _ tone: NativeReportTone = .plain, detail: Cell? = nil
+    ) -> NativeReportCard {
+        NativeReportCard(label: .words(label), value: Cell(value, tone: tone), detail: detail)
+    }
+
+    static func bar(_ label: NativeReportText, _ value: Double, _ code: String) -> NativeReportBar {
+        NativeReportBar(label: label, value: value, amount: .money(value, code))
+    }
+
+    /// One allocation bucket: a label with its current value and invested amount.
+    struct Bucket {
+        let label: NativeReportText
+        var value: Double
+        var invested: Double
+    }
+
+    /// What the portfolio holds per asset class: from its last snapshot, or from the holdings
+    /// when there is none.
+    static func assetClassBuckets(latest: WireValue?, breakdown: [WireValue]) -> [Bucket] {
+        if latest.isTruthy {
+            func amount(_ key: String) -> Double { latest[key].isNullish ? 0 : latest[key].n }
+            let cash = amount("cash_value")
+            return [
+                Bucket(
+                    label: .words(.reportAssetClassStocksAndEtfs), value: amount("stocks_etfs_value"),
+                    invested: amount("stocks_etfs_invested")),
+                Bucket(label: .words(.performanceCrypto), value: amount("crypto_value"), invested: amount("crypto_invested")),
+                Bucket(label: .words(.performanceMetals), value: amount("metals_value"), invested: amount("metals_invested")),
+                Bucket(label: .words(.reportAssetClassCash), value: cash, invested: cash),
+            ].filter { $0.value > 0 || $0.invested > 0 }
+        }
+        var order: [String] = []
+        var grouped: [String: Bucket] = [:]
+        for investment in breakdown {
+            let assetClass = investment["assetClass"].s
+            if grouped[assetClass] == nil {
+                order.append(assetClass)
+                grouped[assetClass] = Bucket(label: ReportFormat.assetClass(assetClass, isPlural: true), value: 0, invested: 0)
+            }
+            grouped[assetClass]?.value += investment["currentValue"].n
+            grouped[assetClass]?.invested += investment["totalInvested"].n
+        }
+        return order.compactMap { grouped[$0] }
     }
 }

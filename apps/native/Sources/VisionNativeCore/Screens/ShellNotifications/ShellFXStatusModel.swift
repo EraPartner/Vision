@@ -115,7 +115,7 @@ import Observation
     }
 
     private func loadRates(force: Bool) async {
-        guard active, isOnline else { return }
+        guard active else { return }
         if force { invalidate() }
         let lifetime = revision
         if let readTask {

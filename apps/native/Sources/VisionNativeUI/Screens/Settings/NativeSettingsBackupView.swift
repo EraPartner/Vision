@@ -28,22 +28,18 @@ struct NativeSettingsBackupView: View {
                 restoreGroup
             }
         }
-        // The web `useConfirmDialog` AlertDialog: description plus the file name in mono.
-        .sheet(isPresented: $confirmingRestore) {
-            NativeSettingsConfirmSheet(
-                title: strings.t(.settingsRestoreConfirmTitle),
-                message: strings.t(.settingsRestoreConfirmDesc),
-                detail: model.pendingConfirmationFile.map { URL(fileURLWithPath: $0).lastPathComponent },
-                confirmLabel: strings.t(.settingsRestoreConfirmButton),
-                cancelLabel: strings.t(.settingsRestoreCancelButton),
-                onConfirm: {
-                    confirmingRestore = false
-                    Task { await model.confirmRestore() }
-                },
-                onCancel: {
-                    confirmingRestore = false
-                    model.cancelRestoreConfirmation()
-                })
+        .visionConfirmationDialog(
+            title: strings.t(.settingsRestoreConfirmTitle),
+            message: VisionAlertContent.message(
+                strings.t(.settingsRestoreConfirmDesc), file: model.pendingConfirmationFile),
+            isPresented: $confirmingRestore
+        ) {
+            VisionDialogAction(strings.t(.settingsRestoreCancelButton), role: .cancel) {
+                model.cancelRestoreConfirmation()
+            }
+            VisionDialogAction(strings.t(.settingsRestoreConfirmButton), role: .destructive) {
+                Task { await model.confirmRestore() }
+            }
         }
         .sheet(
             isPresented: Binding(
@@ -96,6 +92,17 @@ struct NativeSettingsBackupView: View {
                 Toggle(
                     strings.t(.settingsBackupBackupOnQuit),
                     isOn: Binding(get: { model.backupOnQuit }, set: { value in model.setBackupOnQuit(value) })
+                )
+                .labelsHidden().toggleStyle(.visionSwitchLabelless).disabled(model.backupDir.isEmpty)
+            }
+            Divider()
+            NativeSettingsRow(
+                title: strings.t(.settingsBackupBackupDaily),
+                description: strings.t(.settingsBackupBackupDailyHint)
+            ) {
+                Toggle(
+                    strings.t(.settingsBackupBackupDaily),
+                    isOn: Binding(get: { model.backupDaily }, set: { value in model.setBackupDaily(value) })
                 )
                 .labelsHidden().toggleStyle(.visionSwitchLabelless).disabled(model.backupDir.isEmpty)
             }

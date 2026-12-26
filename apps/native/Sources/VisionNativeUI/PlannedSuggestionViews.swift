@@ -188,7 +188,7 @@ struct PlannedRecurringPanel: View {
                 .buttonStyle(.vision(.ghost, size: .iconSm))
                 .foregroundStyle(theme.secondaryLabel)
                 .accessibilityLabel(strings.t(.ariaDismiss))
-                .visionTooltip(strings.t(.ariaDismiss))
+                .help(strings.t(.ariaDismiss))
             }
         }
     }
@@ -236,7 +236,7 @@ struct PlannedRecurringPanel: View {
                         .truncationMode(.tail)
                     let confidence = VisionFormat.percent(pattern.confidence, digits: 1, locale: settings.numberFormat.locale)
                     VisionBadge(text: confidence, tone: confidenceTone(pattern.confidenceLevel), small: true)
-                        .visionTooltip(strings.t(pattern.confidenceLevel.labelKey))
+                        .help(strings.t(pattern.confidenceLevel.labelKey))
                         .accessibilityLabel(strings.t(pattern.confidenceLevel.labelKey) + " " + confidence)
                 }
                 HStack(spacing: 8) {

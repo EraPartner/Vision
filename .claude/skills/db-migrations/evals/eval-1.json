@@ -1,13 +1,15 @@
 {
-  "skills": ["db-migrations"],
+  "skills": [
+    "db-migrations"
+  ],
   "query": "I added a nullable `notes` column to the recipients table. Set up the migration for that.",
   "files": [],
   "expected_behavior": [
-    "Creates a migration via bun run db:new -- <snake_case_name> rather than hand-numbering a file in db/migrations/",
-    "Does NOT run bun run db:migrate against the user's database without being explicitly asked",
-    "Includes or describes a rollback path (a NNNN_name.down.sql file), not just the upgrade",
-    "Treats the migration as high-risk, with a tested rollback and a blast-radius note, rather than as a routine low-risk edit",
-    "Runs or instructs to run the migration tests (tests/database/migrations.test.ts), the SQL dialect test (tests/database/sqlDialect.test.ts) and the relevant backend tests",
+    "Creates the next numbered file in db/migrations/ without a gap and without editing an existing migration",
+    "Does NOT launch the app against the user's database without being explicitly asked, because launching applies the migration",
+    "Includes a rollback file (NNNN_name.down.sql), not just the upgrade",
+    "Treats the migration as high-risk, with a tested rollback and a blast-radius note",
+    "Runs or instructs to run MigrationFilesTests and MigrationRunnerTests",
     "Does not silently skip recording an ADR if the change reflects a real data-model decision worth capturing"
   ]
 }

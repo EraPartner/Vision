@@ -5,12 +5,11 @@ struct ResearchForecastScreenView: View {
     let screens: ResearchForecastScreens
     let shell: NativeShellModel
     @Environment(\.scenePhase) private var scenePhase
-    @State private var connectivity = PortfolioConnectivity()
     @State private var visible = false
     private let path = "/research/forecast"
 
     private var visitKey: String {
-        DestinationURL.encode(shell.destination) + "|" + String(shell.settingsRevision) + "|" + String(screens.isOnline)
+        DestinationURL.encode(shell.destination) + "|" + String(shell.settingsRevision)
     }
 
     var body: some View {
@@ -20,10 +19,7 @@ struct ResearchForecastScreenView: View {
                 screens.configure(settings: shell.settings)
                 await screens.didAppear()
             }
-            .onAppear {
-                visible = true
-                connectivity.start { if visible { screens.isOnline = $0 } }
-            }
+            .onAppear { visible = true }
             .onChange(of: scenePhase) { _, phase in
                 guard phase == .active, visible, shell.destination.screen == .researchForecast else { return }
                 Task {
@@ -34,7 +30,6 @@ struct ResearchForecastScreenView: View {
             }
             .onDisappear {
                 visible = false
-                connectivity.stop()
                 if !shell.isTemporarilyCovered(path) { screens.didDisappear() }
             }
     }

@@ -429,27 +429,42 @@ public final class RecipientsModel {
     public func saveEditing() async {
         guard let edit = editing, let payee = rows?.first(where: { $0.id == edit.id }) else { return }
         editing = nil
-        await update(payee.id, PayeePatch(name: edit.name, notes: edit.notes, isActive: payee.isActive))
+        let old = PayeePatch(name: payee.name, notes: payee.notes ?? "", isActive: payee.isActive)
+        await update(
+            payee.id, PayeePatch(name: edit.name, notes: edit.notes, isActive: payee.isActive), from: old,
+            undoName: .undoEditPayee)
     }
 
     /// The inline category combobox: edit mode ends, then the default category is set at
     /// once (`null` for none).
     public func setDefaultCategory(_ payee: OpenAPI.Recipient, to categoryId: CategoryID?) async {
         editing = nil
-        await update(payee.id, PayeePatch(defaultCategoryId: .some(categoryId)))
+        await update(
+            payee.id, PayeePatch(defaultCategoryId: .some(categoryId)),
+            from: PayeePatch(defaultCategoryId: .some(payee.defaultCategoryId)), undoName: .undoChangeCategory)
     }
 
-    private func update(_ id: RecipientID, _ patch: PayeePatch) async {
+    private func update(
+        _ id: RecipientID, _ patch: PayeePatch, from old: PayeePatch, undoName: NativeTextKey
+    ) async {
+        guard await write(patch, to: id) else { return }
+        notices.recordEdit(undoName, from: old, to: patch) { [weak self] patch in
+            await self?.write(patch, to: id) ?? false
+        }
+    }
+
+    private func write(_ patch: PayeePatch, to id: RecipientID) async -> Bool {
         isUpdating = true
         defer { isUpdating = false }
         do {
             try await service.updatePayee(id: id, patch: patch)
         } catch {
             post(.error, "recipients.updateFailedTitle", detail: errorText(error))
-            return
+            return false
         }
         post(.success, "recipients.updated")
         await refreshAfterWrite(touchesTransactions: false)
+        return true
     }
 
     /// The row menu's Mark inactive / Mark active: the PATCH at once, then the Undo notice.
@@ -469,7 +484,11 @@ public final class RecipientsModel {
         )
         self.notice = notice
         pendingAction = (notice.id, .undoStatus(payee, restore: !nextActive))
-        notices.offerAction(for: notice, titleKey: "common.undo", lifetime: 8, isUndo: true) { [weak self] in
+        notices.offerAction(
+            for: notice, titleKey: "common.undo", lifetime: 8, isUndo: true,
+            undoName: nextActive ? .undoMarkActive : .undoMarkInactive,
+            redo: { [weak self] in await self?.restoreStatus(id: payee.id, active: nextActive) ?? false }
+        ) { [weak self] in
             await self?.restoreStatus(id: payee.id, active: !nextActive)
         }
         await refreshAfterWrite(touchesTransactions: false)
@@ -766,16 +785,18 @@ public final class RecipientsModel {
         } catch { post(.error, "recipientPatterns.toast.error") }
     }
 
-    private func restoreStatus(id: RecipientID, active: Bool) async {
+    @discardableResult
+    private func restoreStatus(id: RecipientID, active: Bool) async -> Bool {
         isTogglingStatus = true
         defer { isTogglingStatus = false }
         do {
             try await service.updatePayee(id: id, patch: PayeePatch(isActive: active))
         } catch {
             post(.error, "recipientsPage.toggleFailed")
-            return
+            return false
         }
         await refreshAfterWrite(touchesTransactions: false)
+        return true
     }
 
     public func attachNotices(_ center: NativeNoticeCenter) {

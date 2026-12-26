@@ -22,8 +22,7 @@ enum ReportPeriod: Equatable, Sendable {
     }
 }
 
-/// What every section renderer receives beside its data (`SectionContext`), and the clock
-/// and zones the TypeScript reads from the process.
+/// What every section receives beside its data.
 struct ReportContext {
     var currency: String
     var period: ReportPeriod
@@ -38,8 +37,8 @@ struct ReportContext {
 /// `fetchFinancialData` returns.
 enum ReportFinancialSections {
     private typealias F = ReportFormat
-    private typealias M = ReportMarkup
-    private static func escape(_ text: String) -> String { ReportFormat.escape(text) }
+    private typealias B = ReportBlocks
+    private typealias Cell = NativeReportCell
 
     /// The report's generated-at epoch milliseconds (a JSON wire value) as the typed instant
     /// the zone math reads (ADR-276).
@@ -86,15 +85,29 @@ enum ReportFinancialSections {
     }
 
     private static func sum(_ rows: [WireValue], _ key: String) -> Double { rows.reduce(0) { $0 + $1[key].n } }
-    private static func plural(_ count: Int) -> String { count != 1 ? "s" : "" }
 
-    /// `renderExecutiveSummary(data, { currency, period })`.
-    static func executiveSummary(_ data: WireValue?, _ context: ReportContext) -> String {
+    /// A month's income, expenses, net and number of transactions.
+    private static func monthRow(_ month: WireValue, _ code: String) -> [Cell] {
+        let net = month["net_amount"].n
+        return [
+            Cell(F.month(month)), B.money(month["total_income"].n, code, .positive),
+            B.money(abs(month["total_spending"].n), code, .negative), B.money(net, code, F.tone(net)),
+            Cell(.count(month["transaction_count"].n)),
+        ]
+    }
+
+    private static let monthColumns = [
+        B.text(.reportColumnMonth), B.number(.reportColumnIncome), B.number(.reportColumnExpenses), B.number(.reportColumnNet),
+        B.number(.reportColumnTransactions),
+    ]
+
+    static func executiveSummary(_ data: WireValue?, _ context: ReportContext) -> NativeReportChapter {
+        let id = "executiveSummary"
         let currency = context.currency
         guard data["monthly"].isTruthy else {
-            return M.emptySection(
-                title: "Executive Summary", subtitle: "Period overview — income, expenses & net position",
-                message: "Monthly totals could not be loaded. Retry the report.", heading: "Data unavailable")
+            return B.missing(
+                id, .reportSummaryTitle, .words(.reportSummarySubtitle), heading: .reportEmptyUnavailable,
+                message: .words(.reportEmptyMonthly))
         }
         let months = months(data["monthly"]["months"], in: context)
         let totalIncome = sum(months, "total_income")
@@ -109,526 +122,393 @@ enum ReportFinancialSections {
         let count = Double(max(observed.count, 1))
         let averageSpending = abs(sum(observed, "total_spending")) / count
         let averageIncome = sum(observed, "total_income") / count
+        let averageNet = averageIncome - averageSpending
+        let averageCount = NumberText.round(sum(observed, "transaction_count") / count)
 
-        let kpi = M.grid([
-            M.Card(label: "Total Income", value: F.currency(totalIncome, currency), cls: "pos", sub: "\(months.count) month\(plural(months.count))"),
-            M.Card(label: "Total Expenses", value: F.currency(abs(totalSpending), currency), cls: "neg"),
-            M.Card(label: "Net Position", value: F.currency(netAmount, currency), cls: F.sign(netAmount)),
-            M.Card(
-                label: "Transactions", value: F.count(txCount),
-                sub: "avg \(NumberText.text(NumberText.round(sum(observed, "transaction_count") / count)))/mo"),
-        ])
-        let averages = M.grid(
-            [
-                M.Card(label: "Avg Monthly Income", value: F.currency(averageIncome, currency), cls: "pos"),
-                M.Card(label: "Avg Monthly Expenses", value: F.currency(averageSpending, currency), cls: "neg"),
-                M.Card(
-                    label: "Avg Monthly Net", value: F.currency(averageIncome - averageSpending, currency),
-                    cls: F.sign(averageIncome - averageSpending)),
-            ], columns: 3, style: "margin-top:0")
-
-        let rows = months.reversed().prefix(24).map { m in
-            """
-
-      <tr>
-        <td>\(escape(F.monthLabel(m["year"], m["month"])))</td>
-        <td class="num pos">\(escape(F.currency(m["total_income"].n, currency)))</td>
-        <td class="num neg">\(escape(F.currency(abs(m["total_spending"].n), currency)))</td>
-        <td class="num \(F.sign(m["net_amount"].n))">\(escape(F.currency(m["net_amount"].n, currency)))</td>
-        <td class="num">\(m["transaction_count"].s)</td>
-      </tr>
-"""
-        }.joined()
-        let table =
-            months.isEmpty
-            ? M.emptyNotice("No transactions in selected period.")
-            : """
-
-    <table class="data-table" style="margin-top:24px">
-      <thead>
-        <tr>
-          <th>Month</th>
-          <th class="num">Income</th>
-          <th class="num">Expenses</th>
-          <th class="num">Net</th>
-          <th class="num">Txns</th>
-        </tr>
-      </thead>
-      <tbody>\(rows)</tbody>
-    </table>
-"""
-
-        var impact = ""
+        var blocks: [NativeReportBlock] = [
+            .cards(
+                [
+                    B.card(
+                        .reportSummaryTotalIncome, .money(totalIncome, currency), .positive,
+                        detail: Cell(F.counted(.reportCountMonth, .reportCountMonths, Double(months.count)))),
+                    B.card(.reportSummaryTotalExpenses, .money(abs(totalSpending), currency), .negative),
+                    B.card(.reportSummaryNetPosition, .money(netAmount, currency), F.tone(netAmount)),
+                    B.card(
+                        .reportSummaryTransactions, .count(txCount),
+                        detail: Cell(.words(.reportSummaryPerMonth, ["count": .count(averageCount)]))),
+                ], columns: 4),
+            .cards(
+                [
+                    B.card(.reportSummaryAverageIncome, .money(averageIncome, currency), .positive),
+                    B.card(.reportSummaryAverageExpenses, .money(averageSpending, currency), .negative),
+                    B.card(.reportSummaryAverageNet, .money(averageNet, currency), F.tone(averageNet)),
+                ], columns: 3),
+        ]
+        if months.isEmpty {
+            blocks.append(.missing(heading: nil, message: .words(.reportSummaryEmpty)))
+        } else {
+            blocks.append(
+                .table(NativeReportTable(columns: monthColumns, rows: months.reversed().prefix(24).map { monthRow($0, currency) })))
+        }
         if data["filteredMonthly"].isTruthy {
             let filtered = Self.months(data["filteredMonthly"]["months"], in: context)
-            let fIncome = sum(filtered, "total_income")
-            let fSpending = sum(filtered, "total_spending")
-            let fNet = sum(filtered, "net_amount")
-            let fCount = sum(filtered, "transaction_count")
-            func difference(_ value: Double, isCount: Bool = false) -> String {
-                if value == 0 { return "<span class=\"badge badge-neutral\">—</span>" }
-                let sign = value > 0 ? "+" : ""
-                let formatted = isCount ? "\(sign)\(NumberText.text(value))" : "\(sign)\(F.currency(value, currency))"
-                let percent = isCount && txCount != 0 ? " (\(F.percent(value / txCount * 100, raw: true)))" : ""
-                return "<span class=\"badge \(value > 0 ? "badge-pos" : "badge-neg")\">\(escape(formatted + percent))</span>"
+            func row(_ label: NativeTextKey, _ filtered: Double, _ all: Double) -> [Cell] {
+                [
+                    Cell(.words(label)), B.money(filtered, currency), B.money(all, currency),
+                    difference(filtered - all, .money(filtered - all, currency)),
+                ]
             }
-            let lines: [(label: String, filtered: String, all: String, difference: String)] = [
-                ("Total Income", F.currency(fIncome, currency), F.currency(totalIncome, currency), difference(fIncome - totalIncome)),
-                (
-                    "Total Expenses", F.currency(abs(fSpending), currency), F.currency(abs(totalSpending), currency),
-                    difference(abs(fSpending) - abs(totalSpending))
-                ),
-                ("Net Position", F.currency(fNet, currency), F.currency(netAmount, currency), difference(fNet - netAmount)),
-                ("Transactions", F.count(fCount), F.count(txCount), difference(fCount - txCount, isCount: true)),
-            ]
-            let impactRows = lines.map { line in
-                """
-
-      <tr>
-        <td>\(escape(line.label))</td>
-        <td class="num">\(escape(line.filtered))</td>
-        <td class="num">\(escape(line.all))</td>
-        <td class="num">\(line.difference)</td>
-      </tr>
-"""
-            }.joined()
-            impact = """
-
-      <div class="filter-impact">
-        <div class="filter-impact-title">Filter Impact</div>
-        <div class="filter-impact-subtitle">Comparison of filtered view vs. all data for selected period</div>
-        <table class="filter-impact-table">
-          <thead>
-            <tr>
-              <th>Metric</th>
-              <th class="num">With Filters</th>
-              <th class="num">All Data</th>
-              <th class="num">Difference</th>
-            </tr>
-          </thead>
-          <tbody>\(impactRows)</tbody>
-        </table>
-      </div>
-"""
+            let filteredCount = sum(filtered, "transaction_count")
+            var countChange = NativeReportText.count(filteredCount - txCount)
+            if txCount != 0 {
+                let share = NativeReportText.percent((filteredCount - txCount) / txCount * 100, digits: 1, isSigned: true)
+                countChange = .list([countChange, .list([.verbatim("("), share, .verbatim(")")], separator: "")], separator: " ")
+            }
+            blocks.append(.heading(.words(.reportSummaryFilterImpact), detail: .words(.reportSummaryFilterImpactDetail)))
+            blocks.append(
+                .table(
+                    NativeReportTable(
+                        columns: [
+                            B.text(.reportSummaryMetric), B.number(.reportSummaryWithFilters), B.number(.reportSummaryAllData),
+                            B.number(.reportSummaryDifference),
+                        ],
+                        rows: [
+                            row(.reportSummaryTotalIncome, sum(filtered, "total_income"), totalIncome),
+                            row(.reportSummaryTotalExpenses, abs(sum(filtered, "total_spending")), abs(totalSpending)),
+                            row(.reportSummaryNetPosition, sum(filtered, "net_amount"), netAmount),
+                            [
+                                Cell(.words(.reportSummaryTransactions)), Cell(.count(filteredCount)), Cell(.count(txCount)),
+                                difference(filteredCount - txCount, countChange),
+                            ],
+                        ])))
         }
-
-        return M.page(
-            title: "Executive Summary", subtitle: "Period overview — income, expenses & net position",
-            content: """
-
-      \(kpi)
-      \(averages)
-      \(table)
-      \(impact)
-""")
+        return NativeReportChapter(id: id, title: .words(.reportSummaryTitle), subtitle: .words(.reportSummarySubtitle), blocks: blocks)
     }
 
-    /// `renderCashflowTrend(data, { currency, period })`.
-    static func cashflowTrend(_ data: WireValue?, _ context: ReportContext) -> String {
-        let currency = context.currency
+    /// The change a filter makes, as a pill; a dash for none.
+    private static func difference(_ value: Double, _ text: NativeReportText) -> Cell {
+        if value == 0 { return Cell(.none, look: .badge) }
+        return Cell(value > 0 ? .list([.verbatim("+"), text], separator: "") : text, tone: F.tone(value), look: .badge)
+    }
+
+    static func cashflowTrend(_ data: WireValue?, _ context: ReportContext) -> NativeReportChapter {
+        let id = "cashflowTrend"
         guard data["monthly"].isTruthy else {
-            return M.emptySection(
-                title: "Cashflow Trend", subtitle: "Monthly income vs. expenses",
-                message: "Monthly totals could not be loaded. Retry the report.", heading: "Data unavailable", pageBreak: true)
+            return B.missing(
+                id, .reportCashflowTitle, .words(.reportCashflowSubtitle), heading: .reportEmptyUnavailable,
+                message: .words(.reportEmptyMonthly))
         }
         let months = months(data["monthly"]["months"], in: context)
         if months.isEmpty {
-            return M.emptySection(
-                title: "Cashflow Trend", subtitle: "Monthly income vs. expenses", message: "No data for selected period.",
-                pageBreak: true)
+            return B.missing(id, .reportCashflowTitle, .words(.reportCashflowSubtitle), message: .words(.reportEmptyPeriod))
         }
-        let chart = M.incomeSpendingBars(
-            months.map { (F.monthLabel($0["year"], $0["month"]), $0["total_income"].n, $0["total_spending"].n) })
-        let rows = months.reversed().map { m in
-            let net = m["net_amount"].n
-            return """
-
-      <tr>
-        <td>\(escape(F.monthLabel(m["year"], m["month"])))</td>
-        <td class="num pos">\(escape(F.currency(m["total_income"].n, currency)))</td>
-        <td class="num neg">\(escape(F.currency(abs(m["total_spending"].n), currency)))</td>
-        <td class="num \(F.sign(net))">\(escape(F.currency(net, currency)))</td>
-        <td class="num">\(m["transaction_count"].s)</td>
-      </tr>
-"""
-        }.joined()
-        return M.page(
-            title: "Cashflow Trend", subtitle: "Monthly income vs. expenses — \(months.count) month\(plural(months.count))",
-            content: """
-
-      <div class="chart-wrap">\(chart)</div>
-      <table class="data-table">
-        <thead>
-          <tr>
-            <th>Month</th>
-            <th class="num">Income</th>
-            <th class="num">Expenses</th>
-            <th class="num">Net</th>
-            <th class="num">Txns</th>
-          </tr>
-        </thead>
-        <tbody>\(rows)</tbody>
-      </table>
-""", pageBreak: true)
+        return NativeReportChapter(
+            id: id, title: .words(.reportCashflowTitle),
+            subtitle: F.counted(.reportCashflowSubtitleMonth, .reportCashflowSubtitleMonths, Double(months.count)),
+            blocks: [
+                .chart(
+                    NativeReportChart(
+                        kind: .columns, labels: months.map(F.month),
+                        series: [
+                            .init(label: .words(.reportColumnIncome), ink: .success, values: months.map { $0["total_income"].n }),
+                            .init(label: .words(.reportColumnExpenses), ink: .expense, values: months.map { $0["total_spending"].n }),
+                        ])),
+                .table(NativeReportTable(columns: monthColumns, rows: months.reversed().map { monthRow($0, context.currency) })),
+            ])
     }
 
     private static func byAbsoluteTotal(_ rows: [WireValue]) -> [WireValue] {
         F.sorted(rows) { a, b in abs(b["total"].n) - abs(a["total"].n) }
     }
 
-    /// `renderCategoryBreakdown(data, { currency })`.
-    static func categoryBreakdown(_ data: WireValue?, _ context: ReportContext) -> String {
+    static func categoryBreakdown(_ data: WireValue?, _ context: ReportContext) -> NativeReportChapter {
+        let id = "categoryBreakdown"
         let currency = context.currency
         let categories = data["categories"]["categories"].items
         let excluded = data["exclusions"]["categoryIds"].items
         let hasExclusions = !excluded.isEmpty || !data["exclusions"]["recipientIds"].items.isEmpty
         if categories.isEmpty {
-            return M.emptySection(
-                title: "Category Breakdown", subtitle: "Spending by category", message: "No category data available.",
-                pageBreak: true)
+            return B.missing(id, .reportCategoriesTitle, .words(.reportCategoriesSubtitleEmpty), message: .words(.reportCategoriesEmpty))
         }
         let sorted = byAbsoluteTotal(categories)
         let filtered = hasExclusions ? byAbsoluteTotal(data["filteredCategories"]["categories"].items) : nil
-        func bars(_ rows: [WireValue]) -> [M.Bar] {
-            rows.prefix(10).map { M.Bar(label: $0["name"].s, value: abs($0["total"].n), formatted: F.currency(abs($0["total"].n), currency)) }
+        func bars(_ rows: [WireValue]) -> [NativeReportBar] {
+            rows.prefix(10).map { B.bar(.verbatim($0["name"].s), abs($0["total"].n), currency) }
         }
-        func noun(_ count: Int) -> String { count == 1 ? "y" : "ies" }
-        let chart: String
+        var blocks: [NativeReportBlock] = [.bars(bars(sorted))]
         if let filtered {
-            chart = M.chartPair(
-                filteredLabel: "With active filters (\(filtered.count) categor\(noun(filtered.count)))",
-                filteredChart: M.horizontalBars(bars(filtered)),
-                allLabel: "All data (\(sorted.count) categor\(noun(sorted.count)))", allChart: M.horizontalBars(bars(sorted)))
-        } else {
-            chart = "<div class=\"chart-wrap\">\(M.horizontalBars(bars(sorted)))</div>"
+            blocks = [
+                .comparison([
+                    NativeReportComparison(
+                        label: F.counted(.reportCategoriesFilteredOne, .reportCategoriesFilteredOther, Double(filtered.count)),
+                        bars: bars(filtered)),
+                    NativeReportComparison(
+                        label: F.counted(.reportCategoriesAllOne, .reportCategoriesAllOther, Double(sorted.count)), bars: bars(sorted)),
+                ])
+            ]
         }
         let source = filtered ?? sorted
-        let rows = source.prefix(20).enumerated().map { index, c in
-            let total = abs(c["total"].n)
-            let average = c["count"].n > 0 ? total / c["count"].n : 0
-            return """
-
-      <tr>
-        <td style="color:hsl(var(--muted));font-size:10px">\(index + 1)</td>
-        <td>\(escape(c["name"].s))</td>
-        <td class="num neg">\(escape(F.currency(total, currency)))</td>
-        <td class="num">\(c["count"].s)</td>
-        <td class="num">\(escape(F.currency(average, currency)))</td>
-      </tr>
-"""
-        }.joined()
-        let note =
-            source.count > 20
-            ? "<p style=\"font-size:10px;color:hsl(var(--muted));margin-top:8px\">Showing top 20 of \(source.count) categories by spend.</p>"
-            : ""
-        let notice =
-            hasExclusions
-            ? M.filterNotice(filteredCount: filtered?.count ?? 0, excludedCount: excluded.count, singular: "category", plural: "categories")
-            : ""
-        return """
-\(M.page(title: "Category Breakdown", subtitle: "Top spending categories for the selected period", content: chart, pageBreak: true))
-    <div class="page-continuation">
-      \(notice)
-      <table class="data-table">
-        <thead>
-          <tr>
-            <th>#</th>
-            <th>Category</th>
-            <th class="num">Total Spent</th>
-            <th class="num">Txns</th>
-            <th class="num">Avg/Txn</th>
-          </tr>
-        </thead>
-        <tbody>\(rows)</tbody>
-      </table>
-      \(note)
-    </div>
-"""
+        blocks.append(.newPage)
+        if hasExclusions {
+            blocks.append(
+                remark(
+                    F.counted(.reportFilterCategoryShown, .reportFilterCategoriesShown, Double(source.count)),
+                    F.counted(.reportFilterCategoryExcluded, .reportFilterCategoriesExcluded, Double(excluded.count))))
+        }
+        blocks.append(
+            .table(
+                NativeReportTable(
+                    columns: [
+                        B.rank, B.text(.reportColumnCategory), B.number(.reportColumnTotalSpent), B.number(.reportColumnTransactions),
+                        B.number(.reportColumnAverageTransaction),
+                    ],
+                    rows: source.prefix(20).enumerated().map { index, row in
+                        let total = abs(row["total"].n)
+                        let count = row["count"].n
+                        return [
+                            B.rank(index), Cell(.verbatim(row["name"].s)), B.money(total, currency, .negative), Cell(.count(count)),
+                            B.money(count > 0 ? total / count : 0, currency),
+                        ]
+                    })))
+        if source.count > 20 { blocks.append(note(.reportCategoriesTopOf, source.count)) }
+        return NativeReportChapter(id: id, title: .words(.reportCategoriesTitle), subtitle: .words(.reportCategoriesSubtitle), blocks: blocks)
     }
 
-    /// `renderTopRecipients(data, { currency })`.
-    static func topRecipients(_ data: WireValue?, _ context: ReportContext) -> String {
+    private static func remark(_ shown: NativeReportText, _ excluded: NativeReportText) -> NativeReportBlock {
+        .remark(.list([shown, excluded], separator: " "))
+    }
+
+    private static func note(_ key: NativeTextKey, _ count: Int) -> NativeReportBlock {
+        .paragraph(NativeReportParagraph(text: .words(key, ["count": .count(Double(count))]), tone: .muted))
+    }
+
+    static func topRecipients(_ data: WireValue?, _ context: ReportContext) -> NativeReportChapter {
+        let id = "topRecipients"
         let currency = context.currency
         let merchants = data["recipients"]["topMerchants"].items
         let excluded = data["exclusions"]["recipientIds"].items
         let hasExclusions = !excluded.isEmpty || !data["exclusions"]["categoryIds"].items.isEmpty
-        let monthOverMonth = (hasExclusions ? data["filteredRecipients"] : data["recipients"])["monthOverMonth"].items
+        let changes = (hasExclusions ? data["filteredRecipients"] : data["recipients"])["monthOverMonth"].items
         if merchants.isEmpty {
-            return M.emptySection(
-                title: "Top Recipients", subtitle: "Merchants by total spend", message: "No recipient data available.",
-                pageBreak: true)
+            return B.missing(id, .reportPayeesTitle, .words(.reportPayeesSubtitleEmpty), message: .words(.reportPayeesEmpty))
         }
         let filtered = hasExclusions ? data["filteredRecipients"]["topMerchants"].items : nil
-        func bars(_ rows: [WireValue]) -> [M.Bar] {
-            rows.prefix(10).map { M.Bar(label: $0["name"].s, value: $0["totalSpend"].n, formatted: F.currency($0["totalSpend"].n, currency)) }
+        func bars(_ rows: [WireValue]) -> [NativeReportBar] {
+            rows.prefix(10).map { B.bar(.verbatim($0["name"].s), $0["totalSpend"].n, currency) }
         }
-        func noun(_ count: Int) -> String { count == 1 ? "" : "s" }
-        let chart: String
+        var blocks: [NativeReportBlock] = [.bars(bars(merchants))]
         if let filtered {
-            chart = M.chartPair(
-                filteredLabel: "With active filters (\(filtered.count) recipient\(noun(filtered.count)))",
-                filteredChart: M.horizontalBars(bars(filtered)),
-                allLabel: "All data (\(merchants.count) recipient\(noun(merchants.count)))", allChart: M.horizontalBars(bars(merchants)))
-        } else {
-            chart = "<div class=\"chart-wrap\">\(M.horizontalBars(bars(merchants)))</div>"
+            blocks = [
+                .comparison([
+                    NativeReportComparison(
+                        label: F.counted(.reportPayeesFilteredOne, .reportPayeesFilteredOther, Double(filtered.count)), bars: bars(filtered)),
+                    NativeReportComparison(
+                        label: F.counted(.reportPayeesAllOne, .reportPayeesAllOther, Double(merchants.count)), bars: bars(merchants)),
+                ])
+            ]
         }
         let source = filtered ?? merchants
-        let rows = source.prefix(15).enumerated().map { index, m in
-            """
-
-      <tr>
-        <td style="color:hsl(var(--muted));font-size:10px">\(index + 1)</td>
-        <td>\(escape(m["name"].s))</td>
-        <td class="num neg">\(escape(F.currency(m["totalSpend"].n, currency)))</td>
-        <td class="num">\(m["transactionCount"].s)</td>
-        <td class="num">\(escape(F.currency(m["avgAmount"].n, currency)))</td>
-        <td style="font-size:10px;color:hsl(var(--muted))">\(escape(F.date(m["lastSeen"], zone: context.localZone)))</td>
-      </tr>
-"""
-        }.joined()
-        let note =
-            source.count > 15
-            ? "<p style=\"font-size:10px;color:hsl(var(--muted));margin-top:8px\">Showing top 15 of \(source.count) recipients.</p>" : ""
-        let notice =
-            hasExclusions
-            ? M.filterNotice(filteredCount: filtered?.count ?? 0, excludedCount: excluded.count, singular: "recipient", plural: "recipients")
-            : ""
-        var change = ""
-        if !monthOverMonth.isEmpty {
-            let changeRows = monthOverMonth.prefix(8).map { m in
-                let delta = m["changePercent"].n
-                let badge = delta > 10 ? "badge-neg" : delta < -10 ? "badge-pos" : "badge-neutral"
-                let arrow = delta > 0 ? "↑" : delta < 0 ? "↓" : "—"
-                return """
-
-        <tr>
-          <td>\(escape(m["name"].s))</td>
-          <td class="num neg">\(escape(F.currency(m["currentSpend"].n, currency)))</td>
-          <td class="num">\(escape(F.currency(m["previousSpend"].n, currency)))</td>
-          <td class="num"><span class="badge \(badge)">\(arrow) \(escape(F.percent(delta, raw: true)))</span></td>
-        </tr>
-"""
-            }.joined()
-            change = """
-
-      <div style="margin-top:24px">
-        <div class="section-title" style="font-size:14px">Month-over-Month</div>
-        <div class="section-subtitle" style="margin-bottom:12px">Current vs. previous month spend</div>
-        <table class="data-table">
-          <thead>
-            <tr>
-              <th>Recipient</th>
-              <th class="num">This Month</th>
-              <th class="num">Last Month</th>
-              <th class="num">Change</th>
-            </tr>
-          </thead>
-          <tbody>\(changeRows)</tbody>
-        </table>
-      </div>
-"""
+        blocks.append(.newPage)
+        if hasExclusions {
+            blocks.append(
+                remark(
+                    F.counted(.reportFilterPayeeShown, .reportFilterPayeesShown, Double(source.count)),
+                    F.counted(.reportFilterPayeeExcluded, .reportFilterPayeesExcluded, Double(excluded.count))))
         }
-        return """
-\(M.page(title: "Top Recipients", subtitle: "Merchants ranked by total spend (selected period)", content: chart, pageBreak: true))
-    <div class="page-continuation">
-      \(notice)
-      <table class="data-table">
-        <thead>
-          <tr>
-            <th>#</th>
-            <th>Recipient</th>
-            <th class="num">Total Spent</th>
-            <th class="num">Txns</th>
-            <th class="num">Avg/Txn</th>
-            <th>Last Seen</th>
-          </tr>
-        </thead>
-        <tbody>\(rows)</tbody>
-      </table>
-      \(note)
-      \(change)
-    </div>
-"""
+        blocks.append(
+            .table(
+                NativeReportTable(
+                    columns: [
+                        B.rank, B.text(.reportColumnPayee), B.number(.reportColumnTotalSpent), B.number(.reportColumnTransactions),
+                        B.number(.reportColumnAverageTransaction), B.text(.reportColumnLastSeen),
+                    ],
+                    rows: source.prefix(15).enumerated().map { index, row in
+                        [
+                            B.rank(index), Cell(.verbatim(row["name"].s)), B.money(row["totalSpend"].n, currency, .negative),
+                            Cell(.count(row["transactionCount"].n)), B.money(row["avgAmount"].n, currency),
+                            Cell(F.date(row["lastSeen"], zone: context.localZone), look: .small),
+                        ]
+                    })))
+        if source.count > 15 { blocks.append(note(.reportPayeesTopOf, source.count)) }
+        if !changes.isEmpty {
+            blocks.append(.heading(.words(.reportPayeesChange), detail: .words(.reportPayeesChangeDetail)))
+            blocks.append(
+                .table(
+                    NativeReportTable(
+                        columns: [
+                            B.text(.reportColumnPayee), B.number(.reportPayeesThisMonth), B.number(.reportPayeesLastMonth),
+                            B.number(.reportPayeesChangeColumn),
+                        ],
+                        rows: changes.prefix(8).map { row in
+                            let change = row["changePercent"].n
+                            return [
+                                Cell(.verbatim(row["name"].s)), B.money(row["currentSpend"].n, currency, .negative),
+                                B.money(row["previousSpend"].n, currency),
+                                Cell(
+                                    .list(
+                                        [
+                                            .verbatim(change > 0 ? "↑" : change < 0 ? "↓" : "—"),
+                                            .percent(change, digits: 1, isSigned: true),
+                                        ], separator: " "),
+                                    tone: change > 10 ? .negative : change < -10 ? .positive : .muted, look: .badge),
+                            ]
+                        })))
+        }
+        return NativeReportChapter(id: id, title: .words(.reportPayeesTitle), subtitle: .words(.reportPayeesSubtitle), blocks: blocks)
     }
 
-    /// `renderBankBalances(data, { currency })`.
-    static func bankBalances(_ data: WireValue?, _ context: ReportContext) -> String {
+    static func bankBalances(_ data: WireValue?, _ context: ReportContext) -> NativeReportChapter {
+        let id = "bankBalances"
         let currency = context.currency
         let accounts = data["banks"]["accounts"].items
         let position = data["banks"]["total_net_position"].isNullish ? 0 : data["banks"]["total_net_position"].n
         if accounts.isEmpty {
-            return M.emptySection(
-                title: "Bank Balances", subtitle: "Current balance per account", message: "No bank balance data available.",
-                pageBreak: true)
+            return B.missing(id, .reportBalancesTitle, .words(.reportBalancesSubtitle), message: .words(.reportBalancesEmpty))
         }
         let cards = F.sorted(accounts) { a, b in abs(b["balance"].n) - abs(a["balance"].n) }.map { account in
-            let last = account["last_transaction"].isTruthy ? F.date(account["last_transaction"], zone: context.localZone) : "—"
-            return """
-
-      <div class="account-card">
-        <div class="account-name">\(escape(account["bank_account"].s))</div>
-        <div class="account-balance \(F.sign(account["balance"].n))">\(escape(F.currency(account["balance"].n, currency)))</div>
-        <div class="account-meta">\(F.count(account["transaction_count"].n)) txns · last \(escape(last))</div>
-      </div>
-"""
-        }.joined()
-        return M.page(
-            title: "Bank Balances", subtitle: "Current balance per account",
-            content: """
-
-      <div class="account-grid">\(cards)</div>
-      <div class="stat-row" style="border-top:1px solid hsl(var(--border));padding-top:12px;margin-top:4px">
-        <span class="stat-label" style="font-weight:700;color:hsl(var(--text))">Total Net Position</span>
-        <span class="stat-value \(F.sign(position))" style="font-size:18px">\(escape(F.currency(position, currency)))</span>
-      </div>
-""", pageBreak: true)
+            NativeReportCard(
+                label: .verbatim(account["bank_account"].s),
+                value: B.money(account["balance"].n, currency, F.tone(account["balance"].n)),
+                detail: Cell(
+                    .words(
+                        .reportBalancesAccount,
+                        [
+                            "count": .count(account["transaction_count"].n),
+                            "date": F.date(account["last_transaction"], zone: context.localZone),
+                        ])))
+        }
+        return NativeReportChapter(
+            id: id, title: .words(.reportBalancesTitle), subtitle: .words(.reportBalancesSubtitle),
+            blocks: [
+                .accounts(cards),
+                .figures([
+                    NativeReportFigure(
+                        label: .words(.reportBalancesTotal), value: B.money(position, currency, F.tone(position)),
+                        isTotal: true)
+                ]),
+            ])
     }
 
-    /// `renderRollingAverages(data, { currency })`.
-    static func rollingAverages(_ data: WireValue?, _ context: ReportContext) -> String {
+    static func rollingAverages(_ data: WireValue?, _ context: ReportContext) -> NativeReportChapter {
+        let id = "rollingAverages"
         let currency = context.currency
         let averages = data["averages"]
         guard averages.isTruthy else {
-            return M.emptySection(
-                title: "Rolling Averages", subtitle: "Current month vs. 6-month average",
-                message: "No rolling average data available.", pageBreak: true)
+            return B.missing(id, .reportRollingTitle, .words(.reportRollingSubtitleEmpty), message: .words(.reportRollingEmpty))
         }
         let past = averages["past_6_months"]
         let current = averages["current_month"]
         let comparison = averages["comparison"]
         func or(_ value: WireValue?, _ fallback: Double) -> Double { value.isNullish ? fallback : value.n }
-        func text(_ value: WireValue?, _ fallback: String) -> String { value.isNullish ? fallback : value.s }
         let pace: Double? = comparison["pace"].isNullish ? nil : comparison["pace"].n
         let variance = or(comparison["variance"], 0)
         let projected = or(comparison["projected_monthly_total"], 0)
         let monthly = or(comparison["avg_monthly_spending"], or(past["avg_monthly_spending"], 0))
-        var badge = "badge-neutral"
-        var paceLabel = "On track"
-        if let pace {
-            if pace > 1.15 {
-                badge = "badge-neg"
-                paceLabel = "Over pace"
-            } else if pace < 0.85 {
-                badge = "badge-pos"
-                paceLabel = "Under pace"
-            }
+        let elapsed = NativeReportText.count(or(current["days_elapsed"], 0))
+        let days = NativeReportText.count(or(current["days_in_month"], 30))
+        let months = or(past["months_counted"], 0)
+        let paceBadge: Cell
+        switch pace {
+        case let pace? where pace > 1.15: paceBadge = Cell(.words(.reportRollingOver), tone: .negative, look: .badge)
+        case let pace? where pace < 0.85: paceBadge = Cell(.words(.reportRollingUnder), tone: .positive, look: .badge)
+        default: paceBadge = Cell(.words(.reportRollingOnTrack), look: .badge)
         }
-        let projectedClass = projected > monthly ? "neg" : projected < monthly ? "pos" : ""
-        let kpi = M.grid(
-            [
-                M.Card(
-                    label: "Avg Daily Spend (6mo)", value: F.currency(or(past["avg_daily_spending"], 0), currency),
-                    sub: "\(text(past["months_counted"], "0")) months"),
-                M.Card(label: "Avg Monthly Spend (6mo)", value: F.currency(monthly, currency)),
-                M.Card(
-                    label: "This Month So Far", value: F.currency(or(current["total_spending"], 0), currency),
-                    sub: "\(text(current["days_elapsed"], "0")) of \(text(current["days_in_month"], "30")) days"),
-                M.Card(
-                    label: "Projected This Month", value: F.currency(projected, currency), cls: projectedClass,
-                    subHTML: "<span class=\"badge \(badge)\">\(escape(paceLabel))</span>"),
-            ], style: "margin-bottom:28px")
-        let stats = """
-
-    <div style="max-width:400px">
-      <div class="stat-row">
-        <span class="stat-label">Projected vs. average</span>
-        <span class="stat-value \(F.sign(-variance))">\(escape(F.currency(variance, currency))) \(variance > 0 ? "over" : variance < 0 ? "under" : "")</span>
-      </div>
-      <div class="stat-row">
-        <span class="stat-label">Pace ratio</span>
-        <span class="stat-value">\(pace.map { "\(NumberText.toFixed($0 * 100, 0))%" } ?? "—")</span>
-      </div>
-      <div class="stat-row">
-        <span class="stat-label">Days elapsed</span>
-        <span class="stat-value">\(text(current["days_elapsed"], "0")) / \(text(current["days_in_month"], "30"))</span>
-      </div>
-      <div class="stat-row">
-        <span class="stat-label">Months in sample</span>
-        <span class="stat-value">\(text(past["months_counted"], "0"))</span>
-      </div>
-    </div>
-"""
-        return M.page(
-            title: "Rolling Averages", subtitle: "Current month spending pace vs. 6-month rolling average",
-            content: """
-
-      \(kpi)
-      \(stats)
-""", pageBreak: true)
+        let varianceText = NativeReportText.money(variance, currency)
+        return NativeReportChapter(
+            id: id, title: .words(.reportRollingTitle), subtitle: .words(.reportRollingSubtitle),
+            blocks: [
+                .cards(
+                    [
+                        B.card(
+                            .reportRollingDaily, .money(or(past["avg_daily_spending"], 0), currency),
+                            detail: Cell(F.counted(.reportCountMonth, .reportCountMonths, months))),
+                        B.card(.reportRollingMonthly, .money(monthly, currency)),
+                        B.card(
+                            .reportRollingSoFar, .money(or(current["total_spending"], 0), currency),
+                            detail: Cell(.words(.reportRollingOfDays, ["elapsed": elapsed, "total": days]))),
+                        B.card(
+                            .reportRollingProjected, .money(projected, currency),
+                            projected > monthly ? .negative : projected < monthly ? .positive : .plain, detail: paceBadge),
+                    ], columns: 4),
+                .figures([
+                    NativeReportFigure(
+                        label: .words(.reportRollingVariance),
+                        value: Cell(
+                            variance > 0
+                                ? .words(.reportRollingVarianceOver, ["amount": varianceText])
+                                : variance < 0 ? .words(.reportRollingVarianceUnder, ["amount": varianceText]) : varianceText,
+                            tone: F.tone(-variance))),
+                    NativeReportFigure(
+                        label: .words(.reportRollingPace),
+                        value: Cell(pace.map { .percent($0 * 100, digits: 0, isSigned: false) } ?? .none)),
+                    NativeReportFigure(
+                        label: .words(.reportRollingElapsed), value: Cell(.list([elapsed, days], separator: " / "))),
+                    NativeReportFigure(label: .words(.reportRollingSample), value: Cell(.count(months))),
+                ]),
+            ])
     }
 
-    /// `renderPlannedOutlook(data, { currency })`.
-    static func plannedOutlook(_ data: WireValue?, _ context: ReportContext) -> String {
+    static func plannedOutlook(_ data: WireValue?, _ context: ReportContext) -> NativeReportChapter {
+        let id = "plannedOutlook"
         let currency = context.currency
         let planned = data["planned"]
         guard planned.isTruthy else {
-            return M.emptySection(
-                title: "Planned Outlook", subtitle: "Next month's expected transactions",
-                message: "No planned transaction data available.", pageBreak: true)
+            return B.missing(id, .reportPlannedTitle, .words(.reportPlannedSubtitleEmpty), message: .words(.reportPlannedUnavailable))
         }
         let summary = planned["summary"]
-        let label =
-            planned["period_start"].isTruthy && planned["period_end"].isTruthy
-            ? "\(F.date(planned["period_start"], zone: context.localZone)) – \(F.date(planned["period_end"], zone: context.localZone))"
-            : "Next month"
-        let kpi = M.grid(
-            [
-                M.Card(label: "Expected Income", value: F.currency(summary["total_income"].n, currency), cls: "pos"),
-                M.Card(label: "Expected Expenses", value: F.currency(abs(summary["total_expenses"].n), currency), cls: "neg"),
-                M.Card(
-                    label: "Net", value: F.currency(summary["net_amount"].n, currency), cls: F.sign(summary["net_amount"].n),
-                    sub: "\(summary["transaction_count"].s) planned txns"),
-            ], columns: 3, style: "margin-bottom:24px")
+        let net = summary["net_amount"].n
+        var blocks: [NativeReportBlock] = [
+            .cards(
+                [
+                    B.card(.reportPlannedIncome, .money(summary["total_income"].n, currency), .positive),
+                    B.card(.reportPlannedExpenses, .money(abs(summary["total_expenses"].n), currency), .negative),
+                    B.card(
+                        .reportColumnNet, .money(net, currency), F.tone(net),
+                        detail: Cell(.words(.reportPlannedCount, ["count": .count(summary["transaction_count"].n)]))),
+                ], columns: 3)
+        ]
         // Payments left out for a missing exchange rate (Astra report 9 #27).
-        let unconvertedCount = planned["unconverted_count"].isNullish ? 0 : planned["unconverted_count"].n
-        let unconvertedCurrencies = planned["unconverted_currencies"].items.map { $0 == .null ? "" : $0.s }
-            .joined(separator: ", ")
-        let fxWarning =
-            unconvertedCount > 0
-            ? "<p style=\"color:hsl(var(--warning, 38 92% 50%));font-size:11px;margin:0 0 12px;\"><strong>Incomplete:</strong> no exchange rate was available for \(escape(unconvertedCurrencies)); \(unconvertedCount == 1 ? "1 planned transaction was" : "\(NumberText.text(unconvertedCount)) planned transactions were") left out of these totals.</p>"
-            : ""
+        let unconverted = planned["unconverted_count"].isNullish ? 0 : planned["unconverted_count"].n
+        if unconverted > 0 {
+            blocks.append(
+                .paragraph(
+                    NativeReportParagraph(
+                        lead: .words(.reportWarningIncomplete),
+                        text: F.counted(
+                            .reportPlannedMissingRateOne, .reportPlannedMissingRateOther, unconverted,
+                            ["currencies": F.currencies(planned["unconverted_currencies"].items)]),
+                        tone: .warning)))
+        }
         let days = planned["daily_data"].items.prefix(31)
         if days.isEmpty {
-            return M.page(
-                title: "Planned Outlook", subtitle: label,
-                content: """
-
-        \(kpi)\(fxWarning)
-        \(unconvertedCount > 0 ? "" : M.emptyNotice("No planned transactions found."))
-""", pageBreak: true)
+            if unconverted <= 0 { blocks.append(.missing(heading: nil, message: .words(.reportPlannedEmpty))) }
+        } else {
+            blocks.append(
+                .days(
+                    days.map { day in
+                        NativeReportDayGroup(
+                            day: F.date(day["date"], zone: context.localZone),
+                            entries: day["transactions"].items.map { plannedEntry($0, currency) })
+                    }))
         }
-        let groups = days.map { day in
-            let rows = day["transactions"].items.map { tx in
-                var category = ""
-                if tx["category_name"].isTruthy {
-                    category = tx["category_name"].s
-                    if let colon = category.range(of: ":") { category.replaceSubrange(colon, with: " › ") }
-                }
-                let recurring = tx["is_recurring"].isTruthy ? "<span class=\"badge badge-neutral\" style=\"margin-left:4px\">recurring</span>" : ""
-                let name = tx["recipient_name"].isNullish ? "Unknown" : tx["recipient_name"].s
-                return """
+        let hasPeriod = planned["period_start"].isTruthy && planned["period_end"].isTruthy
+        return NativeReportChapter(
+            id: id, title: .words(.reportPlannedTitle),
+            subtitle: hasPeriod
+                ? .list(
+                    [F.date(planned["period_start"], zone: context.localZone), F.date(planned["period_end"], zone: context.localZone)],
+                    separator: " – ")
+                : .words(.reportPlannedNextMonth),
+            blocks: blocks)
+    }
 
-        <div class="planned-row">
-          <span class="planned-row-name">\(escape(name))\(recurring)</span>
-          <span class="planned-row-cat">\(escape(category))</span>
-          <span class="planned-row-amt \(F.sign(tx["amount"].n))">\(escape(F.currency(tx["amount"].n, currency)))</span>
-        </div>
-"""
-            }.joined()
-            return """
-
-      <div class="planned-day">
-        <div class="planned-day-header">\(escape(F.date(day["date"], zone: context.localZone)))</div>
-        \(rows)
-      </div>
-"""
-        }.joined()
-        return M.page(
-            title: "Planned Outlook", subtitle: label,
-            content: """
-
-      \(kpi)\(fxWarning)
-      \(groups)
-""", pageBreak: true)
+    private static func plannedEntry(_ transaction: WireValue, _ code: String) -> NativeReportDayGroup.Entry {
+        var category = transaction["category_name"].isTruthy ? transaction["category_name"].s : ""
+        if let colon = category.range(of: ":") { category.replaceSubrange(colon, with: " › ") }
+        let amount = transaction["amount"].n
+        return NativeReportDayGroup.Entry(
+            name: transaction["recipient_name"].isNullish ? .words(.reportPlannedUnknown) : .verbatim(transaction["recipient_name"].s),
+            isRecurring: transaction["is_recurring"].isTruthy, category: category,
+            amount: B.money(amount, code, F.tone(amount)))
     }
 }

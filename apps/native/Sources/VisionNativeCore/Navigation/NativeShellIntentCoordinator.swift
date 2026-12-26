@@ -7,7 +7,9 @@ public import Foundation
 public final class NativeShellIntentCoordinator {
     public enum Intent: Equatable, Sendable {
         case openCSV(ImportFile)
+        case openStatement(PortfolioImportFile)
         case newTransaction
+        case newTransactionFrom([AttachmentUpload])
         case navigate(DestinationURL.Link, replace: Bool)
         case openSettings(section: String)
         case closeSettings
@@ -42,6 +44,8 @@ public final class NativeShellIntentCoordinator {
     public struct Attachment: Sendable {
         public let lease: Lease
         public let history: NativeNavigationHistory
+        /// The section the Settings window showed when the previous graph went away.
+        public let settingsSection: String?
     }
 
     private struct Handoff {
@@ -52,9 +56,13 @@ public final class NativeShellIntentCoordinator {
     private let now: @MainActor () -> Date
     private var lease: Lease?
     private var history: NativeNavigationHistory?
+    private var settingsSection: String?
     private var queued: [Intent] = []
     private var handoff: Handoff?
+    /// Statements wait together: several workbooks opened at once all reach the import.
+    private var statements: [(file: PortfolioImportFile, expiresAt: Date)] = []
     private var addOnArrival = false
+    private var receipts: [(file: AttachmentUpload, expiresAt: Date)] = []
     private var blockedColdNavigation: Intent?
     private var blockedColdSource: NativeNavigationHistory.Intent?
     private var isDraining = false
@@ -76,7 +84,7 @@ public final class NativeShellIntentCoordinator {
         history = next
         let nextLease = Lease(id: UUID())
         lease = nextLease
-        return Attachment(lease: nextLease, history: next)
+        return Attachment(lease: nextLease, history: next, settingsSection: settingsSection)
     }
 
     public func isCurrent(_ candidate: Lease) -> Bool { lease == candidate }
@@ -88,6 +96,12 @@ public final class NativeShellIntentCoordinator {
             blockedColdNavigation = nil
             blockedColdSource = nil
         }
+    }
+
+    /// The Settings window stays open over a graph rebuild, on the same section.
+    func checkpoint(settingsSection: String?, for candidate: Lease) {
+        guard isCurrent(candidate) else { return }
+        self.settingsSection = settingsSection
     }
 
     /// Keep a blocked cold action's destination for reconstruction, without registering
@@ -116,7 +130,7 @@ public final class NativeShellIntentCoordinator {
 
     /// Native commands execute synchronously, in source event order. File registration
     /// starts its 30-second lifetime here, just as the source bridge registers a file only
-    /// after receiving its queued event. Registered files are one-slot, latest wins.
+    /// after receiving its queued event. A registered CSV is one-slot, latest wins.
     public func drain(for candidate: Lease, readiness: Readiness, perform: (Intent) -> Void) {
         guard isCurrent(candidate), readiness.isReady, !isDraining else { return }
         isDraining = true
@@ -125,8 +139,14 @@ public final class NativeShellIntentCoordinator {
             let intent = queued.removeFirst()
             switch intent {
             case .openCSV(let file):
-                handoff = Handoff(file: file, expiresAt: now().addingTimeInterval(30))
+                handoff = Handoff(file: file, expiresAt: now().addingTimeInterval(Self.handoffLifetime))
+            case .openStatement(let file):
+                statements.append((file, now().addingTimeInterval(Self.handoffLifetime)))
             case .newTransaction: addOnArrival = true
+            case .newTransactionFrom(let files):
+                addOnArrival = true
+                let expiresAt = now().addingTimeInterval(Self.handoffLifetime)
+                receipts += files.map { ($0, expiresAt) }
             default: break
             }
             perform(intent)
@@ -141,10 +161,28 @@ public final class NativeShellIntentCoordinator {
         return now() <= pending.expiresAt ? pending.file : nil
     }
 
+    /// The statements opened from outside, once the portfolio import is on screen.
+    public func consumeStatements(for candidate: Lease, consumerReady: Bool) -> [PortfolioImportFile] {
+        guard isCurrent(candidate), consumerReady, !statements.isEmpty else { return [] }
+        let waiting = statements
+        statements = []
+        return waiting.filter { now() <= $0.expiresAt }.map(\.file)
+    }
+
+    private static let handoffLifetime: TimeInterval = 30
+
     public func consumeNewTransaction(for candidate: Lease, consumerReady: Bool) -> Bool {
         guard isCurrent(candidate), consumerReady, addOnArrival else { return false }
         addOnArrival = false
         return true
+    }
+
+    /// The receipts of the new transaction, once its form is open.
+    func consumeReceipts(for candidate: Lease) -> [AttachmentUpload] {
+        guard isCurrent(candidate) else { return [] }
+        let waiting = receipts
+        receipts = []
+        return waiting.filter { now() <= $0.expiresAt }.map(\.file)
     }
 
     /// A committed departure or Stay cancels the sheet that belonged to that navigation.
@@ -152,5 +190,6 @@ public final class NativeShellIntentCoordinator {
     public func cancelNewTransaction(for candidate: Lease) {
         guard isCurrent(candidate) else { return }
         addOnArrival = false
+        receipts = []
     }
 }

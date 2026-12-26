@@ -3,7 +3,6 @@ import Observation
 
 @MainActor @Observable public final class ResearchForecastScreens {
     public let model: ResearchForecastModel
-    public var isOnline = true { didSet { model.isOnline = isOnline } }
     @ObservationIgnored private var isActive = false
     public init(service: any ForecastService, cache: ResearchReadCache? = nil) {
         model = .init(service: service, cache: cache)

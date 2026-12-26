@@ -490,6 +490,10 @@ actor StaticTransactionsService: TransactionsService, TransactionAttachmentsServ
 
     func uncategorisedCount(recipientId: RecipientID?) async throws -> Int { 2 }
 
+    func transactions(withIds ids: [TransactionID]) async throws -> [OpenAPI.Transaction] {
+        rows.filter { ids.contains($0.id) }
+    }
+
     func updateTransaction(id: TransactionID, patch: TransactionPatch) async throws -> OpenAPI.Transaction {
         guard let row = rows.first(where: { candidate in candidate.id == id }) else { throw APIError.network("missing") }
         return row

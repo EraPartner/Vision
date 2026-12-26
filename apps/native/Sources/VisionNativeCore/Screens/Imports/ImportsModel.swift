@@ -104,6 +104,8 @@ public final class ImportsModel {
 
     /// An import or a rollback changed data that other screens show.
     @ObservationIgnored public var didMutateData: (@MainActor () async -> Void)?
+    /// An import is done, waits for a review, or failed; not when the user cancelled it.
+    @ObservationIgnored public var didEndImport: (@MainActor () -> Void)?
 
     @ObservationIgnored private let service: any ImportService
     @ObservationIgnored private let now: @Sendable () -> Date
@@ -604,11 +606,15 @@ public final class ImportsModel {
         do {
             let outcome: ImportOutcome
             if custom {
-                outcome = try await service.importCustom(file: file, bankName: bank, config: setup)
+                outcome = try await keepingAwake("Import") {
+                    try await service.importCustom(file: file, bankName: bank, config: setup)
+                }
             } else {
                 let task = Task {
-                    try await service.importStream(file: file, bankName: bank) { progress in
-                        await self.receive(progress, generation: generation)
+                    try await keepingAwake("Import") {
+                        try await service.importStream(file: file, bankName: bank) { progress in
+                            await self.receive(progress, generation: generation)
+                        }
                     }
                 }
                 streamTask = task
@@ -618,6 +624,7 @@ public final class ImportsModel {
             streamTask = nil
             isImporting = false
             isCancelling = false
+            didEndImport?()
             switch outcome {
             case .reviewRequired(let batchId):
                 requestReview(batchId)
@@ -648,6 +655,7 @@ public final class ImportsModel {
             streamTask = nil
             isImporting = false
             isCancelling = false
+            didEndImport?()
             post(.error, "importPage.toast.serverError", detail: ImportErrorText.text(error, strings: strings))
             if progress != nil { progress?.phase = .error }
             importDidEnd()

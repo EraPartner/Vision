@@ -63,6 +63,8 @@ struct AIInvestigationTests {
         let service = InvestigationFixtureService()
         let model = AIInvestigationModel(service: service, pollDelay: .milliseconds(10))
         defer { model.didDisappear() }
+        var ended = 0
+        model.didEnd = { ended += 1 }
         await model.load()
         model.question = "q"
         await service.pause("get")
@@ -72,6 +74,7 @@ struct AIInvestigationTests {
         #expect(model.job?.state == .running)
         await service.release()
         try await waitForPublishedState(model, .waiting)
+        #expect(ended == 1)
         #expect(await service.getReads >= 1)
         model.clarification = " clarify "
         await model.resume()

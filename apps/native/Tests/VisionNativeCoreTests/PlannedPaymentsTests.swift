@@ -944,12 +944,27 @@ enum PlannedFixture {
         #expect(DestinationURL.encode(.plannedPayments(showAll: false)) == "/planned")
     }
 
-    func makeShell(settings: NativeAppSettings) -> NativeShellModel {
+    /// ADR-295: "Tomorrow" becomes "Today" at midnight, also in a window nobody touched.
+    @Test func aNewDayReadsThePaymentsAgain() async throws {
+        let service = FakePlannedService(rows: [PlannedFixture.row(id: 1)])
+        let shell = makeShell(settings: NativeAppSettings(), planned: PlannedFixture.model(service))
+        shell.show("/planned")
+        await shell.settingsSettled()
+        await shell.planned.appear(showAll: false, defaultCurrency: "EUR")
+        await shell.planned.appear(showAll: false, defaultCurrency: "EUR")
+        #expect(await service.loads == [false])
+        await shell.dayDidChange()
+        #expect(await service.loads == [false, false])
+    }
+
+    func makeShell(
+        settings: NativeAppSettings, planned: PlannedPaymentsModel = PlannedFixture.idleModel()
+    ) -> NativeShellModel {
         NativeShellModel(
             strings: DictionaryStrings(language: .en, table: [:]), theme: ThemeSelection(appearance: .light),
             notices: NativeNoticeCenter(now: { PlannedFixture.today }, automaticExpiry: false),
             exchangeRates: ExchangeRatesModel(service: FakeExchangeRatesService()), admin: AdminFixture.screens(),
-            planned: PlannedFixture.idleModel(), imports: ImportFixture.idleModel(),
+            planned: planned, imports: ImportFixture.idleModel(),
             transactions: TransactionsFixture.idleModel(), accounts: AccountsFixture.idleModel(),
             categories: CategoriesFixture.idleModel(), recipients: RecipientsFixture.idleModel(),
             loadSettings: { settings })

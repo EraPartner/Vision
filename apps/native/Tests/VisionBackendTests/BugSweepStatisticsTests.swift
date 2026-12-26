@@ -290,13 +290,14 @@ import VisionNativeCore
                 endDate: "2026-12-31", allTime: false).data
         }
         let now = try #require(Instant("2026-06-15T11:00:00.000Z")).date
-        let html = ReportFinancialSections.executiveSummary(
+        let chapter = ReportFinancialSections.executiveSummary(
             .object(WireObject([("monthly", .object(monthly))])),
             ReportContext(
                 currency: "EUR", period: .year(2026), nowMs: epochMilliseconds(now),
                 zone: try AppTimeZone()))
-        let card = try #require(html.components(separatedBy: "Avg Monthly Expenses").last?.prefix(200))
-        #expect(card.contains("2,000.00") || card.contains("2.000,00"), "\(card)")
+        let cards = chapter.blocks.flatMap { (block: NativeReportBlock) -> [NativeReportCard] in if case .cards(let cards, _) = block { cards } else { [] } }
+        let average = try #require(cards.first { $0.label == .words(.reportSummaryAverageExpenses) })
+        #expect(average.value.text == .money(2000, "EUR"))
     }
 
     // MARK: - A10-12 and A10-13

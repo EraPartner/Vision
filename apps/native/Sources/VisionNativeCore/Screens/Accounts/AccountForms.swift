@@ -78,6 +78,8 @@ public struct AccountFormDraft: Equatable, Sendable {
 
     public let mode: Mode
     public let numberFormat: NumberFormat
+    /// Edit mode: the patch that writes the account as it was when the form opened.
+    public private(set) var savedPatch: AccountPatch?
     public private(set) var name = ""
     public private(set) var displayName = ""
     public private(set) var institution = ""
@@ -131,6 +133,7 @@ public struct AccountFormDraft: Equatable, Sendable {
         displayNameEdited = true
         openingDate = nil
         showAdvanced = true
+        savedPatch = patch
     }
 
     public var isCreate: Bool { mode == .create }

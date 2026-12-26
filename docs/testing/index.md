@@ -2,7 +2,7 @@
 title: Testing Documentation Index
 type: testing-index
 status: active
-date: 2026-11-03
+date: 2026-12-23
 updated: 2026-11-03
 last-updated: 2026-11-03
 modified: 2026-11-03
@@ -40,6 +40,12 @@ aliases:
 ---
 
 # Testing Documentation
+
+> [!warning] Archived code
+> This page describes the Electron and TypeScript app, which is archived in Git history
+> ([[docs/adr/287-archive-the-javascript-code|ADR-287]]). Its paths and commands do not exist in
+> the current tree. The app in this repository is the Swift app:
+> [[docs/architecture/native-app|Vision Native App Architecture]].
 
 > [!abstract] Overview
 > Testing documentation for Vision. Covers frameworks, patterns, and best practices for both backend and frontend.

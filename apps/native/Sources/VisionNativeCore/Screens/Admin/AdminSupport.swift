@@ -260,11 +260,27 @@ public struct AdminErrorState: Equatable, Sendable {
 
     func offerAction(
         for notice: ScreenNotice, titleKey: String, lifetime: TimeInterval, isUndo: Bool,
+        undoName: NativeTextKey? = nil, redo: (@MainActor () async -> Bool)? = nil,
         action: @escaping @MainActor () async -> Void
     ) {
         let clear = clear
         center?.publish(
             notice, source: source, lifetime: lifetime, actionTitleKey: LocalizedKey(titleKey),
-            isUndo: isUndo, action: action, clear: { clear(notice.id) })
+            isUndo: isUndo, undoName: undoName, redo: redo, action: action, clear: { clear(notice.id) })
+    }
+
+    /// Puts a change in Edit › Undo without a notice of its own.
+    func recordUndo(_ step: NativeUndoStep) {
+        center?.undoRecorder?.record(step)
+    }
+
+    /// Puts a saved form in Edit › Undo: the same write with the values from before it, and again
+    /// with the new ones for Redo. A save that changed nothing is not a step.
+    func recordEdit<Values: Equatable & Sendable>(
+        _ name: NativeTextKey, from old: Values?, to new: Values,
+        write: @escaping @MainActor (Values) async -> Bool
+    ) {
+        guard let old, old != new else { return }
+        recordUndo(NativeUndoStep(name: name) { await write(old) } redo: { await write(new) })
     }
 }

@@ -1,7 +1,7 @@
 import Foundation
 public import VisionNativeCore
 
-/// The native reports service of ADR-275: the print pipeline's report document comes from the
+/// The native reports service of ADR-275: the report document comes from the
 /// in-process `ReportsArea` behind its concurrency slots — Swift values in and out,
 /// `DomainError` failures, no envelope, no path, no status.
 public struct BackendReportsService: Sendable, NativeReportService {
@@ -24,8 +24,7 @@ public struct BackendReportsService: Sendable, NativeReportService {
                     throw DomainError.notFound("No report of type \(request.type.rawValue)")
                 }
                 let body = try ReportsArea.parseBody(WireValue(request.body))
-                let document = try ReportsArea.generate(session, kind: kind, body: body)
-                return try document.envelopeValue.decode(NativeReportDocument.self)
+                return try ReportsArea.generate(session, kind: kind, body: body)
             }
             return NativeReportFile(filename: document.filename, pdf: try await render(document))
         }

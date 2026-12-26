@@ -464,7 +464,7 @@ struct TransactionsToolbar: View {
 
     private func dateMenu(_ filters: TransactionFilters) -> some View {
         let preset = filters.datePreset(today: model.today, calendar: model.calendar)
-        return VisionMenu {
+        return Menu {
             ForEach(TransactionDatePreset.allCases, id: \.self) { option in
                 Toggle(
                     strings.t(option.labelKey),
@@ -477,15 +477,16 @@ struct TransactionsToolbar: View {
         } label: {
             chipLabel(model.dateChipLabel(), symbol: "calendar", active: preset != TransactionDatePreset.any)
         }
-        .environment(\.visionMenuRadio, true)
+        .menuStyle(.button)
         .buttonStyle(.plain)
+        .menuIndicator(.hidden)
         .fixedSize()
         .accessibilityLabel(strings.t(.txPageFilterDateAria))
         .accessibilityValue(model.dateChipLabel())
     }
 
     private func typeMenu(_ filters: TransactionFilters) -> some View {
-        VisionMenu {
+        Menu {
             Toggle(
                 strings.t(.txPageFilterTypeAll),
                 isOn: Binding(get: { filters.transactionType == nil }, set: { _ in model.setType(nil) }))
@@ -497,8 +498,9 @@ struct TransactionsToolbar: View {
         } label: {
             chipLabel(model.typeChipLabel(), symbol: "arrow.up.arrow.down", active: filters.transactionType != nil)
         }
-        .environment(\.visionMenuRadio, true)
+        .menuStyle(.button)
         .buttonStyle(.plain)
+        .menuIndicator(.hidden)
         .fixedSize()
         .accessibilityLabel(strings.t(.txPageFilterTypeAria))
         .accessibilityValue(model.typeChipLabel())
@@ -521,25 +523,27 @@ struct TransactionsToolbar: View {
 
     /// `txPage.view.menu`: Show excluded, the optional columns and Reset columns.
     private var viewMenu: some View {
-        VisionMenu {
+        Menu {
             Toggle(
                 strings.t(.txPageViewShowExcluded),
                 isOn: Binding(get: { model.showAll }, set: { value in Task { await model.setShowAll(value) } }))
-            Divider()
-            VisionMenuLabel(text: strings.t(.txPageViewColumns))
-            ForEach(OptionalTransactionColumn.allCases, id: \.self) { column in
-                Toggle(
-                    strings.t(column.labelKey),
-                    isOn: Binding(
-                        get: { model.columnVisibility.isVisible(column) },
-                        set: { model.setColumn(column, visible: $0) }))
+            Section(strings.t(.txPageViewColumns)) {
+                ForEach(OptionalTransactionColumn.allCases, id: \.self) { column in
+                    Toggle(
+                        strings.t(column.labelKey),
+                        isOn: Binding(
+                            get: { model.columnVisibility.isVisible(column) },
+                            set: { model.setColumn(column, visible: $0) }))
+                }
             }
             Divider()
             Button(strings.t(.txPageViewResetColumns)) { model.resetColumns() }
         } label: {
             chipLabel(strings.t(.txPageViewMenu), symbol: "slider.horizontal.3", active: model.showAll)
         }
+        .menuStyle(.button)
         .buttonStyle(.plain)
+        .menuIndicator(.hidden)
         .fixedSize()
         .accessibilityLabel(strings.t(.txPageViewMenu))
     }
@@ -581,7 +585,7 @@ struct TransactionFilterBanner: View {
                                 .imageScale(.small)
                         }
                         .buttonStyle(.vision(.ghost, size: .iconXs))
-                        .visionTooltip(strings.t(.filterTagsClearAll))
+                        .help(strings.t(.filterTagsClearAll))
                         .accessibilityLabel(strings.t(.filterTagsClearAll))
                     }
                 }
@@ -597,7 +601,7 @@ struct TransactionFilterBanner: View {
                 }
                 .buttonStyle(.vision(.ghost, size: .iconSm))
                 .foregroundStyle(theme.secondaryLabel)
-                .visionTooltip(strings.t(.ariaClearFilter))
+                .help(strings.t(.ariaClearFilter))
                 .accessibilityLabel(strings.t(.ariaClearFilter))
             }
         }

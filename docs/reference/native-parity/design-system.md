@@ -2,8 +2,8 @@
 title: "Native parity: design system"
 type: reference
 status: active
-date: 2026-12-08
-updated: 2026-10-25
+date: 2026-12-24
+updated: 2026-12-23
 tags:
   [
     reference,
@@ -27,6 +27,11 @@ aliases: [native design system parity, swift design system checklist]
 > [[docs/adr/250-swift-design-system-parity|ADR-250]]. Screens and their action rows are on the area
 > pages listed in [[docs/reference/native-parity/index|the parity index]]. `Foundation` is the
 > component or token set in `apps/native/`; `Screens` is whether every screen uses it.
+
+> [!note] Since ADR-287
+> These rows compare the Swift app with the React app as the parity phase left it. Since
+> [[docs/adr/294-mac-app-behaviour|ADR-294]] the Swift app uses the system's menus, pop-up menus, help
+> tags, alerts and window toolbar, and Settings is a window of its own.
 
 `Status` reads "foundation done, screen sweep pending (phase 2b)" when the primitive exists and
 call sites still use the older system presentation or macOS-sized controls. Each row flips when the
@@ -61,7 +66,7 @@ phase 2b sweep reaches its last screen.
 | 13  | Buttons, all variants and sizes | `button.tsx`                                    | `VisionButtonStyles`, `VisionControlMetrics`                              | foundation done, screen sweep pending (phase 2b) |
 | 14  | Text field, text editor         | `input.tsx`, `textarea.tsx`                     | shared input chrome, `VisionTextEditorStyle`                              | foundation done, screen sweep pending (phase 2b) |
 | 15  | Select                          | `select.tsx`                                    | `VisionSelect` (no popover arrow)                                         | foundation done, screen sweep pending (phase 2b) |
-| 16  | Switch, checkbox, radio         | `switch.tsx`, `checkbox.tsx`, `radio-group.tsx` | `VisionToggleStyles`                                                      | foundation done, screen sweep pending (phase 2b) |
+| 16  | Switch, checkbox                | `switch.tsx`, `checkbox.tsx`                    | the system's controls in the theme colour (`VisionToggleStyles`, ADR-295) | done                                             |
 | 17  | Segmented control               | `segmented-control.tsx`                         | `VisionSegmentedControl`                                                  | foundation done, screen sweep pending (phase 2b) |
 | 18  | Tooltip, badge, link button     | `tooltip.tsx`, `badge.tsx`                      | `VisionTooltip` (child `NSPanel`), `VisionBadge`, `VisionLinkButtonStyle` | foundation done, screen sweep pending (phase 2b) |
 

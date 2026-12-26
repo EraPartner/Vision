@@ -244,7 +244,7 @@ public final class PlannedPaymentsModel {
     public init(
         service: any PlannedPaymentsService, editing: any PlannedEditingService, pickers: any PickerDataService,
         rates: ExchangeRatesModel? = nil, dismissals: PlannedDismissalStore = .userDefaults,
-        calendar: Calendar = PlannedDates.local, now: @escaping @Sendable () -> Date = { Date() },
+        calendar: Calendar = PlannedDates.autoupdating, now: @escaping @Sendable () -> Date = { Date() },
         retryDelay: Duration = .seconds(1)
     ) {
         self.service = service
@@ -425,6 +425,13 @@ public final class PlannedPaymentsModel {
         recurring.invalidate()
     }
 
+    /// Days until a payment and the totals count from today.
+    func dayDidChange() {
+        for key in Array(lists.keys) { lists[key]?.fetchedAt = nil }
+        totalsFetchedAt = nil
+        recurring.invalidate()
+    }
+
     /// Track invalidated every planned list: both views go stale and the shown one refetches.
     private func invalidateLists() async {
         for key in Array(lists.keys) { lists[key]?.fetchedAt = nil }
@@ -547,10 +554,12 @@ public final class PlannedPaymentsModel {
                 let updated = try await editing.updatePlannedPayment(id: initial.id, patch: submission.patch)
                 replace(updated, in: key)
                 post(.success, "plannedPage.toast.updated", ["name": submission.name])
+                recordEdit(of: initial, from: form.savedPatch, to: submission.patch)
             } else {
                 let created = try await editing.createPlannedPayment(submission.create)
                 append(created, in: key)
                 post(.success, "plannedPage.toast.created", ["name": submission.name])
+                recordCreation(of: created, from: submission.create)
             }
             if editor === form { dismissEditor() }
         } catch {
@@ -558,6 +567,65 @@ public final class PlannedPaymentsModel {
                 .error, "plannedPage.saveFailed",
                 ["msg": APIErrorMessage.text(APIError.wrapping(error), strings: strings)])
         }
+    }
+
+    /// Edit › Undo Edit Planned Payment. New loan terms rebuild the installments on the server, so a
+    /// save that touched them is not a step.
+    private func recordEdit(
+        of payment: PlannedPayment, from old: PlannedPaymentPatch?, to new: PlannedPaymentPatch
+    ) {
+        guard new.isLoan == (payment.isLoan ? nil : false) else { return }
+        let id = payment.id
+        notices.recordEdit(.undoEditPlannedPayment, from: old, to: new) { [weak self] patch in
+            guard let self else { return false }
+            let key = showAll
+            do {
+                replace(try await editing.updatePlannedPayment(id: id, patch: patch), in: key)
+                post(.success, "plannedPage.toast.updated", ["name": patch.memo ?? payment.name])
+                return true
+            } catch {
+                post(.error, "undo.failed")
+                return false
+            }
+        }
+    }
+
+    /// Edit › Undo Add Planned Payment deletes the new payment, unless it changed since or was paid.
+    private func recordCreation(of created: OpenAPI.PlannedTransaction, from body: OpenAPI.PlannedTransactionCreate) {
+        let creation = NativeCreation(PlannedPayment(created, defaultCurrency: defaultCurrency))
+        notices.recordUndo(
+            NativeUndoStep(name: .undoAddPlannedPayment) { [weak self] in
+                guard let self else { return false }
+                let key = showAll
+                let current = creation.made
+                let shown = payments.first { $0.id == current.id }
+                guard shown == nil || shown == current else {
+                    post(.error, "undo.failed")
+                    return false
+                }
+                do {
+                    try await service.deletePlannedPayment(id: current.id)
+                    remove(id: current.id, in: key)
+                    post(.success, "plannedPage.toast.deleted", ["name": current.name])
+                    return true
+                } catch {
+                    post(.error, "undo.failed")
+                    return false
+                }
+            } redo: { [weak self] in
+                guard let self else { return false }
+                let key = showAll
+                do {
+                    let created = try await editing.createPlannedPayment(body)
+                    append(created, in: key)
+                    creation.made = PlannedPayment(created, defaultCurrency: defaultCurrency)
+                    post(.success, "plannedPage.toast.created", ["name": creation.made.name])
+                    return true
+                } catch {
+                    post(.error, "undo.failed")
+                    return false
+                }
+            })
     }
 
     /// `useUnsavedChanges(open && dirty)`: while the sheet holds edits, the shell asks before
@@ -662,6 +730,9 @@ public final class PlannedPaymentsModel {
         !actionLoading && payment.isActive
     }
 
+    /// No app took the calendar file of a payment.
+    public func calendarDidFail() { post(.error, "plannedPage.addToCalendarFailed") }
+
     /// Pause or Resume: flips `is_active` of the cached row at once, then offers Undo for
     /// eight seconds. The notice names the action the row showed when it was chosen.
     public func toggleActive(_ payment: PlannedPayment) async {
@@ -677,7 +748,11 @@ public final class PlannedPaymentsModel {
             undo = PlannedUndo(noticeID: notice.id, paymentID: payment.id, restoreActive: cached.isActive)
             let id = payment.id
             let restore = cached.isActive
-            notices.offerAction(for: notice, titleKey: "common.undo", lifetime: 8, isUndo: true) { [weak self] in
+            notices.offerAction(
+                for: notice, titleKey: "common.undo", lifetime: 8, isUndo: true,
+                undoName: restore ? .undoPause : .undoResume,
+                redo: { [weak self] in await self?.restoreStatus(id: id, active: !restore) ?? false }
+            ) { [weak self] in
                 await self?.restoreStatus(id: id, active: restore)
             }
         } catch {
@@ -693,13 +768,16 @@ public final class PlannedPaymentsModel {
         await restoreStatus(id: undo.paymentID, active: undo.restoreActive)
     }
 
-    private func restoreStatus(id: PlannedTransactionID, active: Bool) async {
+    @discardableResult
+    private func restoreStatus(id: PlannedTransactionID, active: Bool) async -> Bool {
         let key = showAll
         do {
             let updated = try await service.setPlannedPaymentActive(id: id, isActive: active)
             replace(updated, in: key)
+            return true
         } catch {
             post(.error, "plannedPage.toggleFailed")
+            return false
         }
     }
 

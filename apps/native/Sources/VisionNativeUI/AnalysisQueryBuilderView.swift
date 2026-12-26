@@ -199,6 +199,7 @@ struct AnalysisSQLEditorView: View {
     let model: AnalysisWorkspaceModel
     let shell: NativeShellModel
     @State private var historyOpen = false
+    @State private var editorFocused = false
     @Environment(\.visionTheme) private var theme
     private var strings: any Localizing { shell.strings }
     init(model: AnalysisWorkspaceModel, shell: NativeShellModel) {
@@ -208,9 +209,13 @@ struct AnalysisSQLEditorView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
             Text(strings.t(.analysisSqlEditor)).font(.visionCallout.weight(.medium))
-            TextEditor(text: Binding(get: { model.sql }, set: { model.sql = $0 }))
-                .font(.visionBody.monospaced()).visionTextEditor(minHeight: 220)
-                .accessibilityLabel(strings.t(.analysisSqlEditor))
+            CodeTextEditor(
+                text: Binding(get: { model.sql }, set: { model.sql = $0 }), label: strings.t(.analysisSqlEditor),
+                isFocused: $editorFocused
+            ) { typed in
+                AnalysisSQLWords.completions(of: typed, datasets: model.datasets, chosen: model.sqlDatasets)
+            }
+            .frame(height: 220).visionTextEditor(isFocused: editorFocused, minHeight: 220)
             VStack(alignment: .leading, spacing: 10) {
                 Text(strings.t(.analysisApprovedDatasets)).font(.visionCallout.weight(.medium))
                 LazyVGrid(columns: [GridItem(.adaptive(minimum: 180), alignment: .leading)], alignment: .leading) {
@@ -256,7 +261,7 @@ struct AnalysisSQLEditorView: View {
                             } label: {
                                 Text(query).font(.visionCaption.monospaced()).lineLimit(2).frame(
                                     maxWidth: .infinity, alignment: .leading)
-                            }.buttonStyle(.visionGhost).padding(.vertical, 4).visionTooltip(query)
+                            }.buttonStyle(.visionGhost).padding(.vertical, 4).help(query)
                         }
                     }.padding(.top, 8)
                 }

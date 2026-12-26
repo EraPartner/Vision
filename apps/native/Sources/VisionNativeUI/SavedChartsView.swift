@@ -87,6 +87,13 @@ struct SavedChartsView: View {
             ForEach(model.charts, id: \.id) { chart in chartCard(chart) }
         }
     }
+    /// The row's actions, in its ••• menu and on a right click.
+    @ViewBuilder
+    private func chartActions(_ chart: OpenAPI.SavedChart) -> some View {
+        Button(strings.t(.commonEdit)) { model.begin(chart: chart) }
+        Button(strings.t(.commonDelete), role: .destructive) { model.pendingDelete = chart }
+    }
+
     private func chartCard(_ chart: OpenAPI.SavedChart) -> some View {
         AdminCard(padding: VisionPageLayout.padding) {
             VStack(alignment: .leading, spacing: 14) {
@@ -94,8 +101,7 @@ struct SavedChartsView: View {
                     Text(chart.name).font(Font.visionTitle3).lineLimit(1)
                     Spacer()
                     Menu {
-                        Button(strings.t(.commonEdit)) { model.begin(chart: chart) }
-                        Button(strings.t(.commonDelete), role: .destructive) { model.pendingDelete = chart }
+                        chartActions(chart)
                     } label: {
                         Image(systemName: "ellipsis")
                     }
@@ -119,6 +125,7 @@ struct SavedChartsView: View {
                 }
             }
         }
+        .contextMenu { chartActions(chart) }
     }
 }
 

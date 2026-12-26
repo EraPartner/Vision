@@ -70,11 +70,13 @@ enum VisionNativeMain {
 
 @MainActor
 final class AppDelegate: NSObject, NSApplicationDelegate {
-    private let shell = ShellController()
+    let shell = ShellController()
     private var quit = QuitSequence()
 
     func applicationDidFinishLaunching(_ notification: Notification) {
+        HandedOutFiles.clear()
         shell.start()
+        shell.readFocusFilter()
         // Off unless the VisionPerfRun default is set: one UserDefaults read.
         PerfRun.startIfRequested(shell: shell)
         // The app delegate lives as long as the app, so nothing removes this observer.
@@ -83,6 +85,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         ) { _ in
             Task { await AppRuntime.supervisor.systemTimeZoneDidChange() }
         }
+    }
+
+    func applicationDidBecomeActive(_ notification: Notification) {
+        shell.activationDidChange(isActive: true)
+    }
+
+    /// Names added or changed while Vision was in front reach Spotlight when it goes to the back.
+    func applicationDidResignActive(_ notification: Notification) {
+        shell.activationDidChange(isActive: false)
+        shell.updateSpotlight()
     }
 
     /// Electron's `activate`: a dock click shows the hidden window again.
@@ -108,6 +120,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
     }
 
+    /// A Spotlight result, or the page another app linked to.
+    func application(
+        _ application: NSApplication, continue userActivity: NSUserActivity,
+        restorationHandler: @escaping ([any NSUserActivityRestoring]) -> Void
+    ) -> Bool {
+        shell.open(userActivity)
+    }
+
     func applicationSupportsSecureRestorableState(_ app: NSApplication) -> Bool {
         true
     }
@@ -127,7 +147,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             // backup needs the running services, so both finish before the shutdown.
             await shell.prepareForQuit()
             await AppRuntime.supervisor.shutdown()
-            await shell.announceStopped()
             self.finishShutdown(sender)
         }
         Task {

@@ -3,7 +3,7 @@ title: "Native parity inventory: Analysis workspace and monitors"
 type: reference
 status: active
 date: 2026-12-19
-updated: 2026-12-19
+updated: 2026-12-24
 tags:
   [
     reference,
@@ -148,7 +148,7 @@ The page runs top to bottom as: header, workflow nav, optional financial-paramet
 
 #### Panel: Result table (`ResultTable`)
 
-**Native implementation:** `apps/native/Sources/VisionNativeUI/AnalysisResultTable.swift` preserves the Exact/Formatted/Raw modes, loaded-row paging, original-value help and visual-query sort/drill callbacks. `AnalysisPresentation.swift` groups and rounds decimal strings directly, including strings longer than Foundation Decimal can represent; IDs, nulls, numeric-looking text and server values retain their original semantics. Explicit aliases are translated only when qualified against catalog field labels. This table is also used for contributing records.
+**Native implementation:** `apps/native/Sources/VisionNativeUI/AnalysisResultTable.swift` preserves the Exact/Formatted/Raw modes, original-value help and visual-query sort/drill callbacks in a macOS table ([[docs/adr/295-mac-app-second-pass|ADR-295]]): it scrolls through every loaded row instead of paging, its columns are resized, moved and hidden, and the selected rows are copied as a table. `AnalysisPresentation.swift` groups and rounds decimal strings directly, including strings longer than Foundation Decimal can represent; IDs, nulls, numeric-looking text and server values retain their original semantics. Explicit aliases are translated only when qualified against catalog field labels. This table is also used for contributing records.
 
 Rendered by rows 40 and 48. Source: `apps/frontend/src/pages/AnalysisWorkspacePage.tsx:306`.
 Shows a header row of localized column labels (numeric columns right-aligned), body rows paged locally by the app setting `defaultPageSize`, cells truncated with the original value as a tooltip (`title`), and `—` for null.

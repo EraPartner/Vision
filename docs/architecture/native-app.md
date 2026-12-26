@@ -34,6 +34,8 @@ aliases: [vision native, native app, swift app]
 
 # Vision Native App Architecture
 
+> [!note] Since [[docs/adr/287-archive-the-javascript-code|ADR-287]] (2026-12-23) this is the only app in the repository. The TypeScript, React and Electron code that passages below refer to is archived in Git history, and the backend is Swift code in the app's process ([[docs/adr/272-swift-app-drops-bun|ADR-272]]).
+
 > [!note] Since [[docs/adr/280-swift-app-free-of-javascript|ADR-280]] (2026-12-09) building, running, testing and maintaining the Swift app needs no Bun, Node, JavaScript or TypeScript. The Demo seed is generated in-process, the former code generators and parity recorders are deleted (their outputs are hand-maintained sources and frozen fixtures), and the lint and data tools are Swift executables in `apps/native/Tools`. Older passages below that mention a generator, a recorder or a bundled seed describe the history.
 
 > [!warning] Restarted on 2026-11-05 by [[docs/adr/269-restart-swift-port|ADR-269]] from `7334283`. The runtime, backup and restore sections describe the SQLite runtime ([[docs/adr/263-sqlite-replaces-postgresql|ADR-263]], catch-up phase 1). The screen sections still describe the TypeScript app of 2026-10-26 and are updated as the later catch-up phases land.
@@ -47,9 +49,10 @@ aliases: [vision native, native app, swift app]
 > ([[docs/adr/204-vision-native-swift-app-target|ADR-204]], revived by
 > [[docs/adr/249-revive-swift-app|ADR-249]]). It runs the same TypeScript backend over its own
 > SQLite database file on synthetic Demo data; every route is a native screen, and the React
-> frontend is not loaded. The only WebKit use is `NativeReportHTMLPrinter`, which prints the server's
-> report HTML off screen (see [[docs/architecture/native-app#Shell overlays and reports (phase 3p)|reports]]).
-> Electron stays the product until a switch-over ADR. The phase 1 hand-over is recorded in
+> frontend is not loaded. Nothing uses WebKit: reports are drawn by the app
+> (see [[docs/architecture/native-app#Shell overlays and reports (phase 3p)|reports]]).
+> The Electron app it was ported from is archived
+> ([[docs/adr/287-archive-the-javascript-code|ADR-287]]). The phase 1 hand-over is recorded in
 > [[docs/adr/205-vision-native-hand-over|ADR-205]], and
 > [[docs/reference/native-parity/phase-1-exit|the phase 1 exit checklist]] maps shell and settings
 > actions to their Swift code. The TypeScript backend keeps the financial calculations,
@@ -83,8 +86,8 @@ aliases: [vision native, native app, swift app]
 
 The generated `apps/native/VisionNative.xcodeproj`, its `Info.plist`, `apps/native/build/` and
 the SwiftPM state are gitignored. The app target uses Swift 6 with complete strict concurrency,
-automatic signing, no hardened runtime and no App Sandbox, because the app supervises the bundled
-backend and database tool as child processes. App Transport Security allows only local networking
+automatic signing, the hardened runtime and no App Sandbox, because the app reads the backup folder and
+runs Ollama and the Apple AI helper outside a container. App Transport Security allows only local networking
 (`NSAllowsLocalNetworking`).
 
 XcodeGen stays the project-file tool: ADR-204 decision 3 made it the default and the owner has not
@@ -304,18 +307,39 @@ apply them.
 | ----------------------- | -------------------------------------------------------------------------------------------- |
 | `VisionNativeApp.swift` | `@main` AppKit entry point and `AppDelegate`: reopen, dock menu, CSV open, quit              |
 | `ShellController.swift` | Window, frame persistence, launch flow, menus, dock badge, vibrancy, backup and restore glue |
+| `ShellController+System.swift` | Reminders, Spotlight, Services, the page as a user activity, the menu bar icon        |
+| `ShellController+Pasteboard.swift` | Pasted and scanned files for the open transaction                                 |
 | `LaunchStateView.swift` | SwiftUI launch state (splash and error page) and `ShellResolver`                             |
 | `MenuBuilder.swift`     | Turns the `ApplicationMenu` model into `NSMenu`s; role items use AppKit's actions            |
-| `SystemNotifier.swift`  | System notifications through `UNUserNotificationCenter`                                      |
+| `WindowToolbarController.swift` | The window toolbar over `WindowToolbarItem`                                          |
+| `SettingsWindowController.swift` | The Settings window and its buttonless toolbar, which lets the sections run to the top edge |
+| `SystemNotifier.swift`  | Payment reminders and the quit-time backup notice through `UNUserNotificationCenter`         |
+| `SpotlightIndexer.swift` | Account, payee and category names in Spotlight, while the setting is on                     |
+| `VisionIntents.swift`   | Shortcuts and Siri actions (App Intents)                                                     |
+| `MenuBarItemController.swift` | The optional icon in the menu bar (`MenuBarMenu`)                                      |
+| `PageSwipeView.swift`   | The window's content view: swipes and mouse side buttons turn the page                        |
+| `DayWatch.swift`        | Tells the shell when "today" is another day                                                  |
+| `DailyBackupScheduler.swift` | A quiet moment for the daily backup                                                     |
+| `MacSystemSettings.swift` | The login item and the notification permission, for Settings                              |
 
 ### Window and launch state
 
 The app uses no SwiftUI `App` scene, so SwiftUI does not replace the menu bar. One window opens at
-1280 x 800 with a minimum of 800 x 600, titled with the app name ("Vision Native" or "Vision
-Native Demo"). It matches Electron's `titleBarStyle: "hiddenInset"`: full-size content view,
-transparent title bar and a hidden title. `ShellRootView` hosts the SwiftUI shell, and the native
-topbar (`NativeTopbar`) is drawn in the title bar strip under the traffic lights, which keep
-AppKit's default position (Electron moves them to `{ x: 20, y: 20 }`).
+1280 x 800 with a minimum of 640 x 600, titled with the app name ("Vision Native" or "Vision
+Native Demo"). Below 800 the sidebar folds to its icons (`NarrowWindowSidebar`), so the window can be
+tiled to half of a MacBook's screen; opening the sidebar there widens the window. It has a full-size content view, a transparent title bar, a hidden title and a unified
+`NSToolbar` ([[docs/adr/294-mac-app-behaviour|ADR-294]]). The toolbar holds Back and Forward beside
+the sidebar; holding one lists the pages on its side of the history (`historyItems`). View ›
+Customize Toolbar… adds New transaction, Search, Hide Balances, Import, Report, Back Up Now, Refresh
+and Print. Each button runs a menu command and is dimmed when that is. The toolbar takes every click in its strip, so dialogs and side panels keep their buttons below it
+(`visionToolbarHeight`). `ShellRootView` hosts the SwiftUI shell and draws the scrolled page title
+and the bar veil under the toolbar (`NativeTopbar`).
+
+The content view is `PageSwipeView` ([[docs/adr/295-mac-app-second-pass|ADR-295]]): a sideways
+two-finger scroll that no scroll view has room for, a three-finger swipe and a mouse's side buttons go
+back and forward while the menu's Back and Forward are enabled. The close button shows the
+unsaved-work dot while the page's `NativeLeaveGuard` reports changes. `DayWatch` hears midnight, the
+first wake after it and a changed clock or time zone, and calls `NativeShellModel.dayDidChange()`.
 
 The frame is saved 500 ms after a move or resize to `windowBounds` in `settings.json`, the key and
 top-left screen coordinates Electron uses, and restored clamped to the most overlapping screen's
@@ -368,15 +392,19 @@ byte.
 
 ### Menus and dock
 
-`ApplicationMenu` builds Electron's macOS menu: the app menu (About, Settings… `⌘,`, Services, Hide,
-Hide Others, Show All, Quit; no update check), File (New transaction `⌘N`, Import CSV… `⇧⌘I`,
-Print… `⌘P`, Close Window), Edit, View (Toggle Sidebar `⌃⌘S`, Appearance with the four theme
-modes, Reload `⌘R`, Actual Size, Zoom In `⌘+` with a hidden `⌘=` alternate, Zoom Out, Toggle Full
-Screen `⌃⌘F`), Go (`⌘1` to `⌘9` from `GO_MENU_ROUTES`), Window and Help (Keyboard Shortcuts,
-Source Code, Documentation). There is no Developer Tools item, because there is no web view.
-Labels that Electron passes to `t()` use the same keys from `i18n/source/en.json` and `nl.json`,
-which a build phase copies to `Contents/Resources/i18n/`; role items keep Electron's English
-labels. Changing the language persists `nativeLanguage` and rebuilds the menus.
+`ApplicationMenu` builds the menu bar as a value that tests read
+([[docs/adr/294-mac-app-behaviour|ADR-294]]): the app menu (About, Check for Updates…, Settings… `⌘,`,
+Services, Hide, Quit), File (New transaction `⌘N`, Open… `⌘O`, Open Recent, Import CSV… `⇧⌘I`,
+Import from iPhone or iPad, Create Report…, Back Up Now, Page Setup…, Print… `⌘P`), Edit (Undo and Redo
+from the window's `UndoManager`, Paste and Match Style, Find `⌘F`, and macOS's own spelling,
+substitution, transformation and speech submenus), View (Hide Sidebar `⌃⌘S`,
+Hide Balances `⇧⌘H`, Customize Toolbar…, Appearance with the four theme modes, Refresh `⌘R`, zoom,
+full screen), Go (Back `⌘[`, Forward `⌘]`, every page of the sidebar, `⌘1` to `⌘9` from `goRoutes`),
+Transaction (the actions of the selection), Window and Help. `ApplicationMenu.state(of:in:)` dims,
+ticks and renames the items each time a menu opens. All titles come from the String Catalog, with
+Apple's own Dutch terms. Changing the language persists `nativeLanguage`, rebuilds the menus and the
+toolbar, and moves the language to the front of the app's `AppleLanguages`, which macOS uses for the
+file panels at the next start.
 
 Menu actions go to `NativeShellModel` through `NativeShellIntentCoordinator`, which holds a cold
 CSV or New transaction request until the document, settings and onboarding are ready. Reload
@@ -384,35 +412,44 @@ rebuilds the native graph (after the Leave this page? confirmation), Print print
 page, and the zoom items scale the native screens and persist the factor in `settings.json`
 (`PageZoom`).
 
-The dock menu has New transaction and Home. The dock badge shows the planned-payment count (0
-clears it), like `app.dock.setBadge`. Electron shows no dock progress, so neither does Vision
-Native.
+The dock menu has New transaction, Import CSV…, Home, Transactions and Net worth. The dock badge
+shows the planned-payment count (0 clears it). With `menuBarItem` on, an icon in the menu bar lists
+what is due this week and offers New transaction, Hide Balances and Settings (`MenuBarMenu`); while
+Vision is locked it only opens the app.
 
 ### System notifications
 
-`SystemNotifier.swift` posts Electron's `notify` notices through `UNUserNotificationCenter`, titled
-with the app name: `app.running` when the shell is first revealed, the quit notices
-(`backup.done` or `backup.failed`, then `app.stopped`). Permission is asked on the first launch
-notice. Quit-time notices post only when permission was already granted, so quitting never waits
-on the prompt. The Swift app has no `app.backendLost` notice: its backend runs in the app
-process (ADR-272).
+`SystemNotifier.swift` hands `UNUserNotificationCenter` the reminders `PaymentReminders` plans for the
+next 45 days, so they appear while Vision is closed. A reminder offers Show and Remind Me Tomorrow.
+Permission is asked when there is a first reminder to show; Settings › Behavior says so when macOS
+blocks notifications. The quit-time backup posts `backup.done` or `backup.failed` only when permission
+was already granted, so quitting never waits on the prompt.
+
+### Files, sharing and other apps
+
+`OpenedFileKind` routes a file from Finder, the Dock, File › Open…, Open Recent or a drop on the
+window: a CSV to the import page, a workbook to the portfolio import, a backup to Settings › Backup, a
+picture or PDF to a new transaction. Nothing is imported, restored or added before the user confirms it
+there. Attachments (`AttachmentIntake`) are dropped, pasted, dragged out, shared, or taken with an iPhone.
+With no transaction open they start a new one: `ReceiptTextReader` reads the text on this Mac and
+`ReceiptReading` fills in the amount, date and payee ([[docs/adr/295-mac-app-second-pass|ADR-295]]).
+Services › Search in Vision searches the transactions for text selected in any app, and Services › New
+Transaction in Vision takes the pictures and PDFs selected in Finder. The shortcuts in
+`VisionIntents.swift` run in the app and refuse while it is locked; adding a transaction asks first and
+warns about a likely duplicate (`ShortcutAnswers`).
 
 ### Runtime checks on a Mac
 
 The CI swift job builds and unit-tests the shell but cannot show it. Check these by hand on
 the first Mac run:
 
-- Clicks under the transparent title bar reach the topbar controls, and the topbar still moves the
-  window.
-- Report printing: `NativeReportHTMLPrinter` prints through WebKit's print path, which does not
-  support Chromium's `footerTemplate`, so the per-page "page N of M" band is blank.
+- The toolbar strip still moves the window.
 - The CSV, XLSX and PDF save panels and the backup pickers.
 
 ### Left for later phases
 
 Not ported: the renderer-ready watchdog (there is no renderer), the production security headers
-of `registerSecurityHeaders` (the Swift app serves no page), the text context menu with spelling
-suggestions, Electron's traffic-light position and JavaScript `alert`/`confirm` panels.
+of `registerSecurityHeaders` (the Swift app serves no page) and JavaScript `alert`/`confirm` panels.
 
 ## Backup and restore
 
@@ -469,7 +506,9 @@ persisted once as `backupDeviceId` in `settings.json`. Without a configured dire
 is `~/Library/Mobile Documents/com~apple~CloudDocs/Vision Native/Backups` (Demo: `Vision Native
 Demo/Backups`) when iCloud Drive exists, and the quit-time backup is then on. The folder is
 deliberately `Vision Native`, not Electron's `Vision`, so the two apps' backups and retention never
-mix. Retention keeps the newest seven backups of this device and
+mix. With `backupDaily` on, `DailyBackupScheduler` asks macOS for a quiet moment every few hours and
+`BackupService.runDailyBackup` backs up when the newest backup in the folder is 20 hours old or more. A
+setting without the key follows `backupOnQuit`. Retention keeps the newest seven backups of this device and
 removes older ones, and `.partial` leftovers, only when they are more than 10 minutes old.
 
 ### Restore
@@ -580,9 +619,8 @@ or CI build is the standard variant.
 
 The Demo reset follows `native-demo.ts`: a regular `demo-reset-request.json` (`version: 1`) in
 `Vision Native Demo/` makes the next launch generate a fresh seed. `vision-native-data demo-reset
---execute` (the Swift tool in `apps/native/Tools`, ADR-280) writes that file; `bun run
-demo:reset-native` targets Electron's Vision Demo only, and Vision Native has no reset action in
-the app.
+--execute` (the Swift tool in `apps/native/Tools`, ADR-280) writes that file. Vision
+Native has no reset action in the app.
 
 ## Native navigation and screens (phase 2)
 
@@ -715,10 +753,10 @@ Swift app's; a change to a tax table, string or design token is made in Swift.
 The directory names `Generated/` and the `.generated.swift` suffix are historical. A Swift test
 decodes, re-encodes and compares each decode fixture. `CatalogStringsTests` checks the catalog
 itself: the same keys in every language, and every key the registries use present. `openapi.yaml`
-(read by `RoutingTests`) and `i18n/source/*.json` (copied for the shell's menu labels) stay shared
-data files. Models use `Decimal` for numbers, keep dates as strings and use `JSONValue` for an
-untyped schema; an operation whose response is a bare envelope decodes its `data` as `JSONValue`,
-so typing a response in `openapi.yaml` is only a hint for hand-written models now.
+(read by `RoutingTests`) stays a shared data file. Models use `Decimal` for numbers, keep dates as
+strings and use `JSONValue` for an untyped schema; an operation whose response is a bare envelope
+decodes its `data` as `JSONValue`, so typing a response in `openapi.yaml` is only a hint for
+hand-written models now.
 
 ### API client
 
@@ -2133,21 +2171,13 @@ by the collation of printable ASCII, where the TypeScript uses the machine's col
 text; and of two down files without a migration, the first by name is reported, where the
 TypeScript reports the first the directory lists.
 
-`VisionBackend/Reports` renders the print-ready report documents of `services/reports` from data
-already fetched: `ReportFormat` and `ReportMarkup` are the formatting helpers and SVG charts of
-`sectionHelpers.ts`, `ReportFinancialSections`, `ReportPortfolioSections` and `ReportTaxSections`
-are the twenty section renderers, `ReportStyles.base` is a copy of the print CSS, and
-`ReportDocument` selects and joins the sections (`body`) and builds the theme CSS, cover, footer
-template and filename (`assemble`). The TypeScript exports the same two steps
-(`renderReportSections`, `assembleReportDocument`) so both can be given the same data. The data
-fetchers are not ported, so the renderers read the fetched data as JSON and nothing calls them
-yet. The printed text is fixed to what the TypeScript prints today: `en-US` number grouping
-(where the TypeScript's `toLocaleString()` uses the machine's locale), and `en-GB` dates with
-September as "Sept". Known differences from the TypeScript: a date that is not ISO 8601 text
-prints as a dash, where the TypeScript asks the engine's date parser; a chart label cut at 24
-UTF-16 units inside a surrogate pair ends in a replacement character; a theme token key that is
-a canonical array index keeps its place; and a TOB bracket named like a built-in member of a
-JavaScript object (`constructor`) is labelled by its own name.
+`VisionBackend/Reports` makes the reports from data already fetched: `ReportFormat` has the helpers,
+`ReportFinancialSections`, `ReportPortfolioSections` and `ReportTaxSections` the twenty sections, and
+`ReportDocument` selects them and adds the cover, palette and filename. Texts are `NativeReportText`: a key of
+the string tables with its amounts and dates, or a name of the user's. `ReportParityTests` compares what
+the reports say, in English, with the HTML the TypeScript renderer recorded (`ReportWords`): every word,
+the tone of an amount and the shape of the charts. Known differences: a date that is not ISO 8601 text
+prints as a dash, and a chart without data is left out.
 
 `apps/native/parity/plans/*.jsonl` holds frozen recordings (the recorder `native-plan-parity.ts` is deleted, ADR-280): reconciliation plan
 inputs captured from the TypeScript unit and database tests, formula requests captured from the
@@ -2190,9 +2220,11 @@ the app's appearance; native menus follow the system.
 ([[docs/adr/250-swift-design-system-parity|ADR-250]]): `Ease`, `Spring`, `Elevation`, `Glass`,
 `Atmosphere`, `FocusRing`, `Overlay`, `Hover`, `Press`, `Selection`, `Halo`, `Typography`,
 `Control` and the extended `Radius` scale. `GlassMaterialSpec` describes the web glass recipes and
-`VisionGlassSurface` draws them with system materials. Vision's dialogs, alerts, confirmation
-dialogs and side sheets are centred glass panels inside the window (`.visionDialog`,
-`.visionAlert`, `.visionConfirmationDialog`, `.visionSideSheet`), not system sheets; the scrim is
+`VisionGlassSurface` draws them with system materials. Vision's dialogs and side sheets are glass
+panels inside the window (`.visionDialog`, `.visionSideSheet`), not system sheets. Alerts and
+confirmations (`.visionAlert`, `.visionConfirmationDialog`) are `NSAlert` sheets, menus are `Menu`,
+pop-up buttons open an `NSMenu` over Vision's field (`VisionSelect`), and help tags are the
+system's ([[docs/adr/294-mac-app-behaviour|ADR-294]]). The scrim is
 frosted, and the content under it blurred, only under Full effects or the Enhanced tier. Inside
 them `\.dismiss` does nothing, so callers pass `onClose` or read `visionDismissDialog`. A page's
 panel is placed in the page's own width, never across the leading safe-area inset under the
@@ -2228,7 +2260,7 @@ edge, and the active row gets the emerald `--primary` pill (0.12, dark 0.16) and
 instead of the system selection highlight. The sidebar stays a `List(selection:)`, so the arrow
 keys move through it; the clear selection tint hides the system highlight and selecting a row goes
 through `navigate`, like a click. `SidebarWidthGuard` keeps the sidebar at its minimum width when
-SwiftUI resets it. Native screens sit on a behind-window material tinted with `--background`,
+SwiftUI resets it; `SidebarHostingView` runs it for the shell and for the Settings window. Native screens sit on a behind-window material tinted with `--background`,
 with opaque cards on top, in every theme variant. Every material takes the app theme's light or
 dark appearance, not the macOS one.
 
@@ -2250,7 +2282,7 @@ last route and the
 startup section are kept in the raw-state store (`NativeNavigationStartup` picks the route at
 launch).
 
-`app_settings` is read again when the route changes and when the settings overlay closes, plus
+`app_settings` is read again when the route changes and when the Settings window closes, plus
 once more 600 ms after that close, because settings are saved 500 ms after a change. Admin mode,
 the default currency and number and date formats follow the settings that way. Every native screen
 waits for the first `app_settings` answer and shows the loading state until then; a failed first
@@ -2461,10 +2493,9 @@ Net worth. The Belgian tax figures follow the server overview.
 
 Linux cannot build macOS apps. The `swift` job ("Swift app (macOS)") in `.github/workflows/ci.yml`
 compiles the app on the GitHub-hosted `macos-26` runner ([[docs/adr/269-restart-swift-port|ADR-269]]).
-`scripts/ci-classify.ts` sets its `swift` output when the diff touches `apps/native/`; other diffs skip the job and pay nothing
-for it. A diff only under `apps/native/` skips the TypeScript tiers like `docs/` does. When the job
-runs, `CI Complete` requires it to pass. It runs in parallel with the other jobs and times out after
-40 minutes.
+`scripts/ci-classify.sh` lists the paths that cannot affect the app; every other diff runs the job,
+and `CI Complete` then requires it to pass. It times out after 40 minutes. See
+[[docs/guides/cicd-pipelines|CI/CD Pipelines]] for the other jobs.
 
 The job prints `xcodebuild -version`, installs XcodeGen 2.46.0 from its release zip after checking a
 pinned SHA-256, generates the project and builds the Debug app with `CODE_SIGNING_ALLOWED=NO`
@@ -2476,7 +2507,7 @@ separate Core and UI test processes: the Core invocation skips
 `VisionNativeUITests`, and the UI invocation uses `--skip-build --no-parallel --filter
 VisionNativeUITests`, because serial execution keeps process-global AppKit activation, key-window
 ownership and display transactions from racing. Both run before the step fails, and the log shows
-only errors and failed tests. Last, with no Bun set up, it runs the tools' tests (`swift test --package-path apps/native/Tools`)
+only errors and failed tests. Last, it runs the tools' tests (`swift test --package-path apps/native/Tools`)
 and the lint (`swift run --package-path apps/native/Tools vision-native-lint`); it also fails when two `.swift` files in one Sources or Tests target
 share a basename.
 
@@ -2528,7 +2559,10 @@ axis to the data (range plus 8 %, niced with d3's rules, never zero-based) while
 baseline; the value axis shows about five ticks over a dashed 35 % grid, compact (`6,5k €`, from
 `VisionFormat.currencyAxisCompact`) unless the web uses the full currency format; x labels are `MMM yy`
 months, the app-format month (`05/2026`) on Home, or day numbers for a month forecast. Unstacked areas
-fade from 22 % of the series colour, stacked areas fill at 55 %.
+fade from 22 % of the series colour, stacked areas fill at 55 %. While macOS asks to
+differentiate without colour,
+[[apps/native/Sources/VisionNativeUI/Components/ChartPattern.swift|ChartPattern]] gives the lines of a
+chart their own dashes and its bars and stacked areas their own hatching.
 
 Forecast mode and rolling-day controls preserve the URL and call the existing forecast services;
 Swift does not calculate forecasts. Scheduled ledger transactions and planned payments are already
@@ -2789,8 +2823,7 @@ Portable Core/API/route and golden estimator checks cover these paths. The full 
 and the owner's synthetic Vision Demo visual/keyboard checks remain pending. Implemented action
 mappings are recorded in [[docs/reference/native-parity/portfolio-wealth-tools|Wealth tools parity]];
 [[docs/features/portfolio-import|Portfolio Import]] and [[docs/features/portfolio-tax|Portfolio Tax]]
-retain the shared processing contracts. [[docs/flow-visualizer.html|The flow visualizer]] includes
-native probe/staging, reviewed reconciliation/commit, and Portfolio Tax read/settings journeys.
+retain the shared processing contracts.
 
 ### Analysis workspace and Monitors (phase 3k)
 
@@ -2852,9 +2885,7 @@ evaluate conditions or invoke providers. See [[docs/features/analysis-monitors|A
 Portable Core/presentation, backend route and browser/Node golden checks cover these paths. The full
 macOS package build and synthetic Vision Demo visual/keyboard review remain pending, including
 EN/NL layout, focus, query cancellation, chart/pivot interaction, version/proposal dialogs and monitor
-errors. [[docs/reference/native-parity/analysis|Analysis parity]] records implemented controls;
-[[docs/flow-visualizer.html|the flow visualizer]] includes native execution/refinement, saved-version,
-interchange and monitor journeys.
+errors. [[docs/reference/native-parity/analysis|Analysis parity]] records implemented controls.
 
 ### Research Home, Markets, Lookup, Watchlist and Compare (phase 3l)
 
@@ -2920,8 +2951,7 @@ No migration, fiscal semantics or provider-selection change accompanies these po
 model/transport tests and frontend/backend source goldens cover the paths, including an independent
 comparison against the pre-extraction source. The full macOS package build and synthetic Vision Demo
 visual/keyboard checks remain pending. [[docs/reference/native-parity/research-and-ai-chat|Research
-parity]] records action coverage; [[docs/features/research|Research]] and
-[[docs/flow-visualizer.html|the flow visualizer]] retain the shared processing boundaries.
+parity]] records action coverage; [[docs/features/research|Research]] retains the shared processing boundaries.
 
 ### Research Chart Builder and Forecast (phase 3m)
 
@@ -3001,9 +3031,8 @@ text. Native rendering retains capability/reference/preflight metadata, facts, c
 interpretations, evidence locators and the existing saved-analysis link.
 
 Status alone follows the source 60-second TanStack freshness and mount/reconnect policy, with
-no automatic retry loop. The global QueryClient disables ordinary window-focus refetch; focus
-continues a previously paused read. Online initial mounts and newly invalidated active reads can
-start when backgrounded, while continuation of an offline-paused read waits for focus. Successful
+no automatic retry loop. Reads do not wait for an internet connection: the answers come from this Mac
+([[docs/adr/295-mac-app-second-pass|ADR-295]]). Successful
 status receipts are shared with Settings without another provider request. Documents remain a
 mount-only manual read.
 
@@ -3016,7 +3045,7 @@ Foundation model ([[docs/adr/246-apple-foundation-models-helper|ADR-246]]), a mi
 unreachable Ollama. The model picker offers the Apple Foundation model, which has no residency or
 memory fit; for other models Settings shows the memory fit line from `getAiModelFit`.
 The current job uses the source manual 1.2-second polling policy while the page remains mounted,
-including hidden mode and offline/background intervals; failed polls are silent. A slow GET does
+including hidden mode and background intervals; failed polls are silent. A slow GET does
 not postpone later interval ticks; published snapshots restart the interval and retire older read
 authority. Polling stops at
 completed, failed, cancelled, partial or waiting. Resume uses the current scope and the source
@@ -3050,11 +3079,14 @@ TypeScript on the server.
 
 See also [[docs/diagrams/system-architecture.puml|System architecture]].
 
-The native Settings window has seven panes: General, Appearance, Insights, Behavior, AI & research,
-Backup, and About & maintenance. `NativeSettingsWindow.swift` and the `NativeSettings*.swift` views
-under `apps/native/Sources/VisionNativeUI/Screens/Settings/` use shared section/group/row primitives,
-a section rail with keyboard navigation, and the existing source controls. Native history owns
-section query parameters and Back/close navigation. Settings, action notices, onboarding and the
+Settings is a window of its own (`SettingsWindowController`, `SettingsWindowRoot`) with eight panes:
+General, Appearance, Insights, Behavior, AI & research, Privacy, Backup, and About & maintenance.
+`NativeSettingsWindow.swift` is a `NavigationSplitView` with a source list and a search field that
+finds a setting by name. The `NativeSettings*.swift` views under
+`apps/native/Sources/VisionNativeUI/Screens/Settings/` use shared section/group/row primitives.
+`NativeShellModel.settingsSection` holds the open section. Settings is not part of the page history:
+a link with `?settings=<section>` opens the window and leaves the page where it is
+([[docs/adr/294-mac-app-behaviour|ADR-294]]). Settings, action notices, onboarding and the
 shared report sheet all render natively.
 
 `NativeSettingsModel.swift`, `NativeSettingsDefaults.swift`, and `NativeSettingsService.swift` under
@@ -3083,10 +3115,8 @@ the research provider keys. Cloud AI, OpenAI, Codex and AgentCloak controls are 
 clear on submission, including failures; Clear appears only for settings-backed keys. Provider
 writes invalidate masked key status only. Successful status/model
 receipts are shared with Chat and Investigation; only pending typed reads for the same backend
-scope coalesce. Ordinary focus refetch is disabled globally, paused reads resume with focus,
-and Ollama keeps healthy/down polling intervals. An offline-paused mutation waits for online and
-foreground continuation even after its pane unmounts. `ShellRootView.swift` supplies app-lifetime
-connectivity and scene state to that model.
+scope coalesce. Ollama keeps healthy/down polling intervals while the app is in the foreground;
+`ShellRootView.swift` supplies the scene state to that model.
 
 Appearance keeps the five canonical palettes and source light/dark/system/schedule behavior. A
 system accent changes exactly `primary`, `primaryForeground`, `ring`, `sidebarPrimary`,
@@ -3143,7 +3173,7 @@ stale pending set must not replay that already-completed read. Controlled receip
 single-read contract without relying on foreground scheduling speed.
 
 `Shell/NativeNoticeCenter.swift`, `Components/NativeNoticeHost.swift`, and `ActionNotice.swift`
-provide app-lifetime notices and consume captured actions before awaiting them. Shell construction accepts an optional notice center so tests can control expiry and clock time; normal app construction retains automatic expiry. `AdminScreens.make` and `PortfolioScreens`
+provide app-lifetime notices and consume captured actions before awaiting them. Shell construction accepts an optional notice center so tests can control expiry and clock time; normal app construction retains automatic expiry. No deadline runs while the pointer or the keyboard is on the notices, or while another app is in front (`Hold`). `AdminScreens.make` and `PortfolioScreens`
 also accept an optional shared cache clock; their app defaults remain wall-clock time. Transactions,
 Planned payments, Categories, Recipients, and Chart Builder retain eight-second
 Undo actions and the source one-slot shortcut registry. Editor typing keeps its own Undo; route
@@ -3186,15 +3216,12 @@ failed resolution fails the report instead of sending a partial set. Closing and
 retains the draft; leaving the page resets it. Canceling the native save panel keeps the dialog and
 produces no success notice. Closing removes only the current route's `export` parameter.
 
-Reports follow [[docs/adr/234-electron-report-pdf-printing|ADR-234]]: the `/api/reports/{type}`
-routes answer a `ReportDocument` (`filename`, print-ready `html`, `footerTemplate`) in the success
-envelope and render no PDF. `NativeReportsAPIService` posts the form once through a dedicated
-900-second client sharing `NativeDataSession` (no retry), decodes the document and hands it to
-`NativeReportHTMLPrinter` (`VisionNativeUI`), the only WebKit use in the app. The printer loads the
-HTML into an off-screen `WKWebView` with JavaScript disabled and prints it to a PDF file through the
-system print path, honouring the document's own `@page` A4 portrait CSS. WebKit's print path does
-not support Chromium's `footerTemplate`, so the per-page "page N of M" band stays blank (the
-document reserves its 28 px bottom margin). `NativeTaxReportContextService` reads the original selected-year overview and projects the
+A report is a `NativeReportDocument` of blocks (cards, tables, charts), made in-process by the reports
+area and drawn by the app ([[docs/adr/295-mac-app-second-pass|ADR-295]]). `NativeReportLayout` (Core, tested
+on its own) writes its texts in the app's language and puts the blocks on A4 pages: a heading stays with
+what follows it, a table repeats its head, and every page has its number. `NativeReportPDF`
+(`VisionNativeUI`) draws the pages with Core Graphics and the system font, off the main thread, with an
+outline of the chapters and tags for VoiceOver. `NativeTaxReportContextService` reads the original selected-year overview and projects the
 report's three profile fields natively with `NativeTaxReportProfile` (partner A's primary activity sets
 the employment type; region and tax year are the household's), so no shared TypeScript projection runs
 ([[docs/adr/211-vision-native-without-web-content|ADR-211]]). Frozen PIT/household precedence and legacy
@@ -3298,11 +3325,10 @@ The sidebar header shows the Vision logo button (`NativeSidebar.brandButton` in
 
 ### Native topbar and delta chips (phase 4)
 
-`NativeTopbar` (`VisionNativeUI/Components/NativeTopbar.swift`) is AppLayout's topbar drawn by
-`ShellRootView` in the transparent titlebar strip over native detail screens: the sidebar trigger and
-search button while the sidebar is hidden, and the page title once the page scrolls past 96 pt
-(`PageScrollObserver`, reset on route change). It takes no clicks outside its buttons, so the strip
-still drags the window. The page canvas (`DetailGlassBackground`) is not clipped to the page: it
+`NativeTopbar` (`VisionNativeUI/Components/NativeTopbar.swift`) is drawn by `ShellRootView` under the
+window's transparent toolbar over native detail screens: the page title once the page scrolls past
+96 pt, and the bar veil past 8 pt (`PageScrollObserver`, reset on route change). The buttons over it
+belong to the toolbar. The page canvas (`DetailGlassBackground`) is not clipped to the page: it
 runs under the floating sidebar, so no empty strip shows while the sidebar slides in or out.
 `DeltaPill` (`Components/DeltaPill.swift`) is the shared change chip (tinted
 capsule with a direction arrow, `invert` for spending); the Portfolio holdings, Research and
@@ -3369,8 +3395,6 @@ move or per composited frame.
   body, its cells or its layout. `LocalDataTable` rows use `RowHoverBand` the same way. On Home,
   `ChartSelectionScope` owns the hovered point of the summary sparkline and the monthly trends
   chart, so a chart hover re-renders its card and not the dashboard.
-- **Tooltip anchors.** `VisionTooltipModifier` creates its AppKit anchor view only while the pointer
-  is over the control; `VisionTooltipPresenter` reads it when the tooltip opens.
 - **Cached presentations.** The Statistics pivot keeps its groups and column totals per metric,
   year and exclusion until the data changes. The Analysis pivot indexes each level's cells once
   per result, configuration and expansion. A new Statistics scope (metric, year, exclusion) or a
@@ -3445,8 +3469,8 @@ present, shows the primary dot on the sidebar's Settings button when a newer rel
 shows the status, release date, release-notes summary and link, Check for updates and Install
 update in Settings > About. The current version is the runtime payload's `appVersion` (the Vision
 version), which the About section and backups also report; the Demo variant is always up to date
-and does not call GitHub. No release carries a Swift app archive, so the app runs in Electron's
-`source` mode: Install update makes the pre-update backup into `<userData>/pre-update-backups`,
+and does not call GitHub. The app does not install updates
+itself: Install update makes the pre-update backup into `<userData>/pre-update-backups`,
 then opens the release page and shows `update.manualDownload`.
 
 ## Related

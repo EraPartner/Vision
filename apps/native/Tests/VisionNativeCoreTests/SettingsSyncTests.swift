@@ -208,6 +208,11 @@ actor BackupMirrorRecorder {
             BackupSettings.resolved(
                 .object(["backupDir": .string("/Volumes/B"), "backupOnQuit": .bool(false)]), defaultDirectory: iCloud)
                 == BackupSettingsValue(backupDir: "/Volumes/B", backupOnQuit: false))
+        // The daily backup follows the one at quit until it is set by itself.
+        #expect(
+            BackupSettings.resolved(
+                .object(["backupDir": .string("/Volumes/B"), "backupOnQuit": .bool(true), "backupDaily": .bool(false)]))
+                == BackupSettingsValue(backupDir: "/Volumes/B", backupOnQuit: true, backupDaily: false))
         #expect(
             BackupSettings.resolved(nil, defaultDirectory: "")
                 == BackupSettingsValue(backupDir: "", backupOnQuit: false))

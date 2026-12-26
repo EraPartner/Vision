@@ -209,10 +209,25 @@ struct ResearchForecastChart: View {
                     ChartAccessibility.series(
                         strings, kind: .line, categoryCount: points.count, seriesLabels: series.map(label))
                 }
+                .chartAudioGraph {
+                    ChartAudioGraph(
+                        title: shell.strings.t(.researchForecastChartTitle),
+                        categories: points.map { fullDate($0.date) },
+                        series: series.map { line in
+                            ChartAudioGraph.Series(
+                                name: label(line),
+                                points: points.enumerated().map { position, point in
+                                    let value = point[keyPath: line.value]
+                                    return ChartAudioGraph.Point(
+                                        position: position, value: coordinate(value), text: money(value))
+                                })
+                        })
+                }
             }
         }
         .onChange(of: points) { _, _ in selected = nil }
         .onChange(of: scrubTimeline, initial: true) { _, timeline in scrub.sync(timeline: timeline) }
+        .chartImageActions(title: shell.strings.t(.researchForecastChartTitle), isEnabled: !points.isEmpty)
     }
     private func label(_ line: Series) -> String { shell.strings.t("research.forecast." + line.id) }
     private func coordinate(_ value: Decimal) -> Double { NSDecimalNumber(decimal: value).doubleValue }

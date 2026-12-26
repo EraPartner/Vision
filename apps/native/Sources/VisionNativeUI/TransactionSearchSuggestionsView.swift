@@ -108,7 +108,7 @@ struct TransactionSearchSuggestionsView: View {
                 Image(systemName: "chevron.left")
             }
             .buttonStyle(.vision(.ghost, size: .iconSm))
-            .visionTooltip(strings.t(.commonBack))
+            .help(strings.t(.commonBack))
             .accessibilityLabel(strings.t(.commonBack))
             Text(title)
                 .font(.visionCallout.weight(.medium))

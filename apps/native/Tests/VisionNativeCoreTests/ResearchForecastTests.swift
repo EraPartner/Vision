@@ -87,8 +87,6 @@ struct ResearchForecastTests {
         model.returnSource = .blended
         model.didDisappear()
         #expect(model.contributionText.isEmpty && model.returnSource == .historical && model.blendPct == 50)
-        model.isOnline = false
-        model.isOnline = true
         for _ in 0..<20 { await Task.yield() }
         #expect(await transport.forecasts.count == 2)
     }

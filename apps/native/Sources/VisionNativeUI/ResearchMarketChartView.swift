@@ -134,6 +134,19 @@ struct ResearchMarketChartView: View {
                     strings, kind: .area, categoryCount: plot.times.count,
                     seriesLabels: [strings.t(.marketPriceChart)])
             }
+            .chartAudioGraph {
+                ChartAudioGraph(
+                    title: shell.strings.t(.marketPriceChart), categories: data.points.indices.map(pointTitle),
+                    series: [
+                        ChartAudioGraph.Series(
+                            name: shell.strings.t(.marketPriceChart),
+                            points: plot.marks.map {
+                                ChartAudioGraph.Point(
+                                    position: $0.offset, value: $0.close,
+                                    text: data.points[$0.offset].close.map(money) ?? "")
+                            })
+                    ])
+            }
             if showsVolume {
                 // Its bars do not depend on the selection, so a hover leaves them alone.
                 MarketVolumeBars(
@@ -187,6 +200,7 @@ struct ResearchMarketChartView: View {
                 .onChange(of: volumeFocused) { _, focused in if !focused { selected = nil } }
             }
         }
+        .chartImageActions(title: shell.strings.t(.marketPriceChart))
     }
     private func tick(_ date: Date) -> String {
         let locale = LanguageLocale.locale(shell.strings.language)

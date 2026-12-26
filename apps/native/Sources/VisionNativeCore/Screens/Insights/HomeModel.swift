@@ -79,7 +79,7 @@ public final class HomeModel {
     @ObservationIgnored private var localWriteTask: Task<Void, Never>?
 
     public init(
-        service: any HomeService, calendar: Calendar = .current,
+        service: any HomeService, calendar: Calendar = .autoupdatingCurrent,
         now: @escaping @Sendable () -> Date = { Date() },
         readLocal: @escaping @MainActor (NativeShellState.TextField) async -> JSONValue? = { _ in nil },
         writeLocal: @escaping @MainActor (NativeShellState.TextField, JSONValue) async -> Void = { _, _ in }

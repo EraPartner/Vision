@@ -6,6 +6,7 @@ public import VisionNativeCore
 /// a detail column that shows the native screen of the current route.
 public struct ShellRootView: View {
     private let model: NativeShellModel
+    @Environment(\.colorSchemeContrast) private var contrast
     @State private var columnVisibility: NavigationSplitViewVisibility = .all
     @State private var connectivity = PortfolioConnectivity()
     @State private var overlayFocusReturn = NativeOverlayFocusReturnCoordinator()
@@ -19,8 +20,8 @@ public struct ShellRootView: View {
     @State private var pageScrolled = false
     @State private var pageVeiled = false
     @State private var pageTitle: String?
-    /// The titlebar safe area the detail column really receives (zero when the window has no
-    /// toolbar), so the topbar clearance only adds what the system does not already reserve.
+    /// The toolbar's height, as the detail column's safe area reports it, so the topbar clearance
+    /// only adds what the system does not already reserve.
     @State private var titlebarSafeInset: CGFloat = 0
     /// The shell banners' height on a native page, the rest of its top inset.
     @State private var bannersHeight: CGFloat = 0
@@ -130,7 +131,10 @@ public struct ShellRootView: View {
                                 }
                                 .overlay(alignment: .topLeading) { contentLanding }
                                 .background { PageScrollObserver { pageScrollDidChange($0) } }
-                                .onPreferenceChange(VisionPageTitleKey.self) { title in pageTitle = title }
+                                .onPreferenceChange(VisionPageTitleKey.self) { title in
+                                    pageTitle = title
+                                    model.pageTitleDidChange(title)
+                                }
                                 .environment(\.colorScheme, theme.colorScheme)
                                 // The mounted destination receives cold CSV/new-transaction intents.
                                 .task(id: screen) { model.nativeIntentConsumerDidBecomeReady(for: screen) }
@@ -160,9 +164,7 @@ public struct ShellRootView: View {
         .overlay(alignment: .top) {
             if isNativeDetail {
                 NativeTopbar(
-                    // AppLayout's `h-14` topbar: its centre line carries the traffic lights
-                    // (`trafficLightPosition` y 20) and the sidebar trigger.
-                    model: model, height: NativeTopbar.barHeight, veiled: pageVeiled, scrolled: pageScrolled,
+                    model: model, toolbarHeight: titlebarSafeInset, height: NativeTopbar.barHeight, veiled: pageVeiled, scrolled: pageScrolled,
                     pageTitle: pageTitle)
                     .ignoresSafeArea(.container, edges: .top)
                     // A page's dialog or sheet runs up to the window's top edge, as the web overlay
@@ -213,7 +215,7 @@ public struct ShellRootView: View {
     }
 
     public var body: some View {
-        let theme = VisionTheme(selection: model.theme)
+        let theme = VisionTheme(selection: model.theme, isHighContrast: contrast == .increased)
         NavigationSplitView(columnVisibility: $columnVisibility) {
             NativeSidebar(model: model, skipToContent: isNativeDetail ? { contentFocused = true } : nil)
                 // View Zoom (audit 9), capped so the column keeps a usable logical width.
@@ -232,14 +234,15 @@ public struct ShellRootView: View {
                     let zoom = SidebarZoom.factor(zoom: model.pageZoom, columnWidth: width)
                     if zoom != sidebarZoom { sidebarZoom = zoom }
                 }
-                // The window has no toolbar (the screen draws its topbar under the traffic
-                // lights); NativeTopbar, View › Toggle Sidebar and ⌃⌘S toggle the sidebar instead.
+                // The window toolbar is the app's own; the sidebar has its collapse button, and View ›
+                // Hide Sidebar and ⌃⌘S.
                 .toolbar(removing: .sidebarToggle)
         } detail: {
             detailColumn(theme)
         }
         .environment(\.visionTheme, theme)
         .environment(\.visionStrings, model.strings)
+        .environment(\.visionToolbarHeight, titlebarSafeInset)
         // No system scroll-edge band under the transparent titlebar: the screen canvas runs up
         // to the window's top edge as the web canvas does; the topbar veil appears on scroll.
         .scrollEdgeEffectHidden(true, for: .top)
@@ -253,6 +256,7 @@ public struct ShellRootView: View {
         .environment(\.visionStaticAtmosphere, model.nativeSettings?.isLargeDisplay ?? false)
         .environment(\.locale, Locale(identifier: model.strings.language.rawValue))
         .environment(\.nativeNoticeCenter, model.notices)
+        .environment(\.nativeCommandTargets, model.commands)
         .overlay(alignment: .bottomTrailing) {
             // Hidden under a page dialog or sheet: the pill would sit over its footer buttons.
             if model.settings.adminMode, !pageModalOpen, let calls = model.serviceCalls {
@@ -260,7 +264,7 @@ public struct ShellRootView: View {
             }
         }
         .overlay(alignment: .bottom) {
-            if !model.isPresentingNativeOverlay {
+            if !model.isPresentingNativeOverlay, !model.isSettingsFrontmost {
                 NativeNoticeHost(center: model.notices, strings: model.strings)
                 .environment(\.visionTheme, theme)
             }
@@ -287,7 +291,7 @@ public struct ShellRootView: View {
             }
         ) {
             NativeShellOverlayHost(shell: model)
-                // View Zoom (audit 9): Settings, the Command Palette, shortcut help and the
+                // View Zoom (audit 9): the Command Palette, shortcut help and the
                 // other shell dialogs zoom with the page.
                 .shellZoom(model.pageZoom)
                 .environment(\.visionTheme, theme)
@@ -331,19 +335,7 @@ public struct ShellRootView: View {
         .onAppear {
             model.settingsAI?.isForeground = scenePhase == .active
             connectivity.start { online in
-                let reconnecting = online && model.shellNotifications?.isOnline == false
-                model.nativeSettings?.isOnline = online
-                model.settingsAI?.isOnline = online
-                model.onboarding?.isOnline = online
                 model.shellNotifications?.isOnline = online
-                if reconnecting, model.nativeDocumentState == .ready, !model.isReloadingGraph,
-                    model.nativeSettings?.isSuspendedForRestore != true
-                {
-                    Task {
-                        await model.shellNotifications?.refreshIfStale()
-                        if model.onboarding?.isPresented == true { await model.onboarding?.loadAdapters() }
-                    }
-                }
             }
         }
         .task(id: startupIdentity) {
@@ -453,8 +445,7 @@ struct NativeSidebar: View {
         }
         .overlay(alignment: .top) { skipLink }
         .overlay(alignment: .top) {
-            // The titlebar strip over the sidebar drags the window; the traffic lights sit
-            // above it in the window's own titlebar view.
+            // Drags the window where the toolbar does not take the press itself.
             WindowDragArea().frame(height: 28).ignoresSafeArea(.container, edges: .top)
         }
         .background(SidebarGlassBackground())
@@ -888,15 +879,13 @@ struct NativeScreenContainer: View {
             .focused($focused)
             .modifier(NativeShellKeyHandler(model: model))
             .onAppear { focused = true }
-            // `ElectronBridge`'s window-level drop: a CSV dropped anywhere on a native screen
-            // (outside the import dropzones, which take their own drops) goes to the import
-            // page, pre-filled. Other files are ignored.
+            // A file dropped anywhere on a native screen (outside the dropzones, which take their
+            // own drops) opens as from Finder: a CSV on the import page, a workbook on the
+            // portfolio import, a backup in Settings › Backup. Other files are refused.
             .dropDestination(for: URL.self) { urls, _ in
-                guard let url = urls.first, url.isFileURL, url.pathExtension.lowercased() == "csv" else { return false }
-                Task {
-                    guard let file = await ImportFile.read(url) else { return }
-                    _ = model.openImportFile(file)
-                }
+                let files = urls.filter { $0.isFileURL && OpenedFileKind(path: $0.path) != nil }
+                guard !files.isEmpty else { return false }
+                model.openFiles(files)
                 return true
             }
     }

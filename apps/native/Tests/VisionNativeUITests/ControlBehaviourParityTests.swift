@@ -8,31 +8,6 @@ import Testing
 @MainActor
 @Suite("Control behaviour parity")
 struct ControlBehaviourParityTests {
-    /// Finding 30: quick letters build a prefix; a pause or a repeated letter cycles single letters.
-    @Test func selectTypeaheadBuildsAPrefixAndCyclesRepeatedLetters() {
-        let items = [(index: 0, title: "Belgium"), (index: 1, title: "Brazil"), (index: 2, title: "Bulgaria")]
-        var buffer = SelectTypeahead()
-        let start = Date(timeIntervalSince1970: 0)
-        #expect(SelectTypeahead.match(buffer.append("b", at: start), in: items, current: nil) == 0)
-        #expect(SelectTypeahead.match(buffer.append("r", at: start + 0.2), in: items, current: 0) == 1)
-        var repeated = SelectTypeahead()
-        _ = repeated.append("b", at: start)
-        #expect(SelectTypeahead.match(repeated.append("b", at: start + 0.2), in: items, current: 0) == 1)
-        var paused = SelectTypeahead()
-        _ = paused.append("b", at: start)
-        #expect(paused.append("u", at: start + 2) == "u")
-    }
-
-    /// Finding 31: the menu's arrow keys walk enabled items without wrapping.
-    @Test func menuArrowKeysStepWithoutWrapping() {
-        let ids = [UUID(), UUID(), UUID()]
-        #expect(VisionMenuNavigator.step(nil, by: 1, in: ids) == ids[0])
-        #expect(VisionMenuNavigator.step(nil, by: -1, in: ids) == ids[2])
-        #expect(VisionMenuNavigator.step(ids[2], by: 1, in: ids) == ids[2])
-        #expect(VisionMenuNavigator.step(ids[0], by: 1, in: ids) == ids[1])
-        #expect(VisionMenuNavigator.step(nil, by: 1, in: []) == nil)
-    }
-
     /// Finding 24: a pointer-opened dialog shrinks toward the press.
     @Test func genieAnchorIsThePressInsideThePanel() {
         let frame = CGRect(x: 100, y: 100, width: 400, height: 200)

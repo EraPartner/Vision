@@ -2,14 +2,20 @@
 title: Performance Documentation Index
 type: performance-index
 status: active
-date: 2026-11-05
-last_modified: 2026-11-05
+date: 2026-12-23
+last_modified: 2026-12-23
 tags: [performance, index, optimization, startup, offline-resilience]
 description: Performance optimization strategies including caching, summary tables (the former materialized views), chart downsampling, and offline-aware startup optimization.
 aliases: [performance, optimization, speed]
 ---
 
 # Performance Documentation
+
+> [!note] Behaviour is current, TypeScript paths are archived
+> These pages were written for the Electron and TypeScript app. The Swift app keeps the behaviour,
+> but paths under `apps/frontend/`, `apps/node-backend/`, `packages/` and `packaging/electron/` are
+> in the archive ([[docs/adr/287-archive-the-javascript-code|ADR-287]]). Swift counterparts are in
+> `apps/native/Sources/`.
 
 > [!abstract] Overview
 > Performance optimization strategies for Vision. Covers caching layers, database optimizations, and frontend rendering improvements.

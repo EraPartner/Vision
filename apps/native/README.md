@@ -1,15 +1,14 @@
 # Vision Native
 
-Vision Native is the Swift macOS app that replaces the Electron shell in phases
-([ADR-204](../../docs/adr/204-vision-native-swift-app-target.md)). Phase 1 hosts the existing
-React frontend in a `WKWebView` (since removed: the app is native-only, see Shell) and runs its own backend over one
-SQLite database file (ADR-263) on synthetic Demo data in `~/Library/Application Support/Vision Native Demo/` (or `Vision Native/` for the
-standard variant). It never reads or changes the Vision or Vision Demo data directories. The
-phase 1 hand-over is recorded in
-[ADR-205](../../docs/adr/205-vision-native-hand-over.md) (accepted), and
-[the phase 1 exit checklist](../../docs/reference/native-parity/phase-1-exit.md) maps every shell
-and settings action to its Swift code. Phase 2 puts a native sidebar around the web view and draws
-the first screen, Exchange rates, in SwiftUI.
+Vision Native is the macOS app in this repository: SwiftUI screens and an in-process backend over
+one SQLite database file. It replaced the Electron app, whose code is archived in Git history
+([ADR-287](../../docs/adr/287-archive-the-javascript-code.md)). It keeps its data in
+`~/Library/Application Support/Vision Native/` (`Vision Native Demo/` for the Demo variant) and
+never reads or changes the Electron app's folders; only the `vision-native-data` tool copies from
+them, when you run it.
+
+Below, "TypeScript", "Electron" and "the web app" describe the archived app that a screen was
+ported from. The phase notes record the port and its open Mac checks.
 
 Requirements: an Apple-silicon Mac, Xcode 26 (macOS 26 deployment target) and XcodeGen. XcodeGen
 stays the project-file tool (ADR-204 decision 3). The deployment target and the CI runner label
@@ -22,7 +21,8 @@ stays the project-file tool (ADR-204 decision 3). The deployment target and the 
 | `project.yml`                          | XcodeGen spec for the "Vision Native" app target                               |
 | `Config/Signing.xcconfig`              | Signing team from `VISION_NATIVE_TEAM_ID`                                      |
 | `VisionNative/`                        | AppKit app, window, menus and the native shell host                            |
-| `Package.swift`                        | SwiftPM package: `VisionNativeCore`, `VisionNativeUI`                          |
+| `Package.swift`                        | SwiftPM package: `VisionBackend`, `VisionNativeCore`, `VisionNativeUI`         |
+| `AppleAI/`                             | Apple Foundation Models helper, shipped in the payload                         |
 | `Sources/VisionNativeCore/`            | Non-UI logic: runtime supervision, health, override                            |
 | `Sources/VisionNativeCore/Shell/`      | Shell state store, menus, appearance, CSV handoff                              |
 | `Sources/VisionNativeCore/Backup/`     | Backup bundles, encryption and restore (phase 1d)                              |
@@ -83,7 +83,6 @@ bundle id, the Keychain service names and the iCloud backup folder follow the va
 
 `swift run --package-path apps/native/Tools vision-native-data demo-reset --execute` asks Vision
 Native Demo to generate a fresh synthetic seed at its next launch (quit it first, then reopen it).
-Electron's Vision Demo is reset separately, with `demo:reset-native` in the root package.
 
 Set `VISION_NATIVE_TEAM_ID` to your free personal team id, or put `VISION_NATIVE_TEAM_ID = <id>` in
 `apps/native/Config/Local.xcconfig`, for a signature that stays stable between builds. Without
@@ -144,9 +143,10 @@ storage. The window hosts SwiftUI screens, and the backend is reached over HTTP.
   `raw-state.json` in the runtime directory (`NativeRawStateStore`). A missing file is an empty
   store and the app starts on defaults; nothing is imported from browser storage. A file that
   cannot be read shows the unavailable state and is never overwritten.
-- The menu bar, dock menu, dock badge, window frame (`windowBounds` in `settings.json`), hide on
-  close, full screen and vibrancy follow `packaging/electron/main.ts`. Menu labels come from
-  `i18n/source/{en,nl}.json`, copied to `Contents/Resources/i18n/` by a build phase.
+- The window frame (`windowBounds` in `settings.json`), hide on close and vibrancy follow
+  the archived Electron shell. The menu bar, toolbar, Settings window, Undo, notifications,
+  Shortcuts, Spotlight and Services follow
+  [ADR-294](../../docs/adr/294-mac-app-behaviour.md). Their texts come from the String Catalog.
 - The launch screen uses the splash palette and shows the runtime status, or the error with Open
   logs.
 

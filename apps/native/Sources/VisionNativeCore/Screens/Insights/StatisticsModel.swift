@@ -80,7 +80,7 @@ public final class StatisticsModel {
     @ObservationIgnored private var buildsPivotOnMain = false
 
     public init(
-        service: any StatisticsService, calendar: Calendar = .current,
+        service: any StatisticsService, calendar: Calendar = .autoupdatingCurrent,
         now: @escaping @Sendable () -> Date = { Date() }
     ) {
         self.service = service

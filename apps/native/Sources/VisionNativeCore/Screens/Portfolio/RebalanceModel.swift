@@ -275,7 +275,9 @@ public final class RebalanceModel {
         deletingPlan = plan
     }
     public func deletePlan() async {
-        guard !isSaving, let plan = deletingPlan, let setting else { return }
+        guard let plan = deletingPlan else { return }
+        deletingPlan = nil
+        guard !isSaving, let setting else { return }
         isSaving = true
         actionError = nil
         errorKey = nil
@@ -287,7 +289,6 @@ public final class RebalanceModel {
             self.setting = saved
             plans = try decodePlans(saved.value)
             plansTime = now()
-            deletingPlan = nil
             selectSource("model:sixty_forty")
             noticeKey = "rebalance.plan.deleted"
         } catch {
