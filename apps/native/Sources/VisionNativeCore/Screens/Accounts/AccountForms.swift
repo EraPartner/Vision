@@ -624,9 +624,6 @@ public struct CloseDraft: Equatable, Sendable {
             ? [AccountResidual(currency: account.currency, balance: computed)] : []
     }
 
-    /// The lot card shows: assigned lots exist.
-    public var showsLotChoice: Bool { (lotPreview?.value?.eligibleCount ?? 0) > 0 }
-
     /// `shouldRetag`.
     public var shouldRetag: Bool {
         isPortfolio && lotChoice != .keep && (lotPreview?.value?.eligibleCount ?? 0) > 0

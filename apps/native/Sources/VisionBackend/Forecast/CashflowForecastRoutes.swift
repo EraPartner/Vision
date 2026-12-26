@@ -88,7 +88,7 @@ extension CashflowForecast {
         try session.rows(sql, args).map { row in
             DayRow(
                 amount: (try? PrecisionDecimal.from(try row.text("amount")).toNumber) ?? 0,
-                currency: AccountsArea.storedCurrencyCode(try row.text("currency")),
+                currency: AccountsArea.storedCurrencyCode(try row.optionalText("currency")),
                 date: String(try row.text("date").prefix(10)),
                 count: Int(Double((try? row.int64("cnt")) ?? 0)))
         }
@@ -275,7 +275,7 @@ extension CashflowForecast {
 
     /// `runForecastEngine` with the caller's options: the planned overlay folds into each
     /// method's cumulative series, and the MC methods run with the caller's paths, bands and seed.
-    private static func runEngineOptions(
+    private static func runEngine(
         history: [DailyNet], currentActual: [DailyNet], scheduledActual: [DailyNet],
         plannedCurrent: [DailyNet], all: [String], future: [String], todayIndex: Int,
         includePlanned: Bool, mcPaths: Int, mcPercentiles: [Double], seed: Double,
@@ -327,22 +327,9 @@ extension CashflowForecast {
         outputs.append(("ensemble_imse", "Ensemble", ensembleSeries, nil, nil, nil))
         let ensembleWeights = ForecastEnsemble.effectiveWeights(weights, eligible: eligible.map(\.id))
 
-        let seasonality = SharedSeasonality()
-        let mcMethods: [(id: String, label: String, forecast: ([DailyNet], [String]) throws -> SimulationSummary)] = [
-            ("monte_carlo_parametric", "Monte Carlo (parametric)", { history, dates in
-                try MonteCarloForecast.parametric(
-                    history: history, dates: dates, paths: mcPaths, percentiles: mcPercentiles, seed: .number(seed),
-                    seasonality: seasonality)
-            }),
-            ("monte_carlo_block_bootstrap", "Monte Carlo (block bootstrap)", { history, dates in
-                try MonteCarloForecast.blockBootstrap(
-                    history: history, dates: dates, paths: mcPaths, percentiles: mcPercentiles, seed: .number(seed),
-                    seasonality: seasonality)
-            }),
-        ]
         // The Monte Carlo lines: the median of each method's summed paths, per method.
         var pathMedians: [String: [ForecastPoint]] = [:]
-        for method in mcMethods {
+        for method in mcMethodForecasts(seed, paths: mcPaths, percentiles: mcPercentiles) {
             do {
                 let summary = try method.forecast(trainHistory, future)
                 outputs.append((method.id, method.label, summary.series, summary.bands, summary.cumulativeBands, nil))
@@ -490,7 +477,7 @@ extension CashflowForecast {
         let memoKey = "\(parametersKey)|\(monteCarloKey)|\(options.includeBacktest)"
             + "|\(seriesKey)|\(unconvertedKey)|\(accuracyKey)"
         let simulate = { () throws -> WireObject in
-        let engine = try runEngineOptions(
+        let engine = try runEngine(
             history: inputs.history, currentActual: inputs.currentActual,
             scheduledActual: inputs.scheduledActual, plannedCurrent: inputs.plannedCurrent,
             all: all, future: effectiveFuture, todayIndex: effectiveTodayDay,
@@ -640,8 +627,8 @@ extension CashflowForecast {
         let seed = Double(ForecastRandom.hash(
             "\(options.userId)|\(todayIso)|\(options.daysBack)|\(options.daysForward)|\(hash)"))
 
-        let runEngine = {
-            try runEngineOptions(
+        let simulate = {
+            try runEngine(
                 history: inputs.history, currentActual: inputs.currentActual,
                 scheduledActual: inputs.scheduledActual, plannedCurrent: inputs.plannedCurrent,
                 all: all, future: future, todayIndex: todayIndex,
@@ -656,7 +643,7 @@ extension CashflowForecast {
                     inputs.key, accuracyText(accuracy), options.userId, hash, todayIso,
                     "\(options.daysBack)|\(options.daysForward)|\(options.includePlanned)|\(options.mcPaths)|\(options.mcPercentiles)",
                 ].joined(separator: "|"),
-                ttlMs: nil, nowMs: session.currentInstant().ms, stamp: nil, runEngine) ?? runEngine()
+                ttlMs: nil, nowMs: session.currentInstant().ms, stamp: nil, simulate) ?? simulate()
 
         var diagnostics: WireObject? = nil
         if options.includeBacktest {
@@ -755,7 +742,7 @@ extension CashflowForecast {
                     detail: (try? row.optionalText("detail")) ?? "Uncategorized",
                     pathName: (try? row.optionalText("path_name")) ?? "Uncategorized",
                     amount: (try? PrecisionDecimal.from(try row.text("amount")).toNumber) ?? 0,
-                    currency: AccountsArea.storedCurrencyCode(try row.text("currency")),
+                    currency: AccountsArea.storedCurrencyCode(try row.optionalText("currency")),
                     net: 0)
             }
         }

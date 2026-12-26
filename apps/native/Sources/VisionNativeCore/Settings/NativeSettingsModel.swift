@@ -138,12 +138,6 @@ public final class NativeSettingsModel {
     public var excludedRecipientIds: [RecipientID] {
         ids(dashboardRaw?["excludedRecipientIds"]).map(RecipientID.init(rawValue:))
     }
-    public var cashCategoryIds: [String: CategoryID] {
-        Dictionary(
-            uniqueKeysWithValues: ["dividend", "interest", "fee", "tax"].compactMap { key in
-                cashCategoryId(key).map { (key, $0) }
-            })
-    }
     public func cashCategoryId(_ key: String) -> CategoryID? {
         NativeSettingsDefaults.integer(cashRaw?[key]).map(CategoryID.init(rawValue:))
     }

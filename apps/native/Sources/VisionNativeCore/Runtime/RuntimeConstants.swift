@@ -24,8 +24,8 @@ public enum RuntimeConstants {
     public static let databaseFileName = "vision.sqlite3"
     /// `PREVIOUS_DATABASE_GENERATIONS_KEPT`: previous generations kept after a committed restore.
     public static let previousDatabaseGenerationsKept = 3
-    /// `NATIVE_APPLICATION_ENV_KEYS`: the market-data keys `importApplicationEnv` copies
-    /// into `runtime.env`.
+    /// `NATIVE_APPLICATION_ENV_KEYS`: the market-data keys Electron's `importApplicationEnv`
+    /// copies into `runtime.env` and the backend reads from there.
     public static let applicationEnvironmentKeys = [
         "TWELVE_DATA_API_KEY", "FINNHUB_API_KEY", "FMP_API_KEY", "ALPHA_VANTAGE_API_KEY", "FRED_API_KEY",
     ]

@@ -1,4 +1,5 @@
 import Foundation
+import VisionNativeCore
 
 /// What `now()` reads (`ConnectionClock` of functions.ts): the transaction start inside a
 /// transaction, else the statement start, else the current time.
@@ -128,12 +129,7 @@ extension SQLiteConnection {
             let month = Int64(try A.integer(args[1], "make_date"))
             let day = Int64(try A.integer(args[2], "make_date"))
             guard T.validCivil(year, month, day) else {
-                // String(n).padStart(2, "0")
-                func pad(_ n: Int64) -> String {
-                    let digits = String(n)
-                    return digits.count < 2 ? "0" + digits : digits
-                }
-                let text = "\(year)-\(pad(month))-\(pad(day))"
+                let text = "\(year)-\(zeroPadded(month, 2))-\(zeroPadded(day, 2))"
                 throw SQLStateError("date field value out of range: \(text)", code: "22008")
             }
             return .text(T.formatDate(T.CivilDate(year: year, month: month, day: day)))

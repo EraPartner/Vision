@@ -305,22 +305,6 @@ public final class TaxProfileModel {
         guard let stored = records.first(where: { $0.key == key }), stored.value != .null else { return fallback }
         let raw = try TaxValue(encoding: stored.value)
         guard raw.objectValue != nil else { throw APIError.invalidRequest("\(key): expected object") }
-        return Self.merge(raw, canonical: fallback)
-    }
-    private static func merge(_ raw: TaxValue, canonical: TaxValue) -> TaxValue {
-        if var fields = raw.objectValue, let normalized = canonical.objectValue {
-            for (key, value) in normalized { fields[key] = merge(fields[key] ?? value, canonical: value) }
-            return .object(fields)
-        }
-        if let rows = canonical.arrayValue, let originals = raw.arrayValue {
-            return .array(
-                rows.enumerated().map { index, value in
-                    let stored =
-                        value["id"]?.stringValue.flatMap { id in originals.first { $0["id"]?.stringValue == id } }
-                        ?? (originals.indices.contains(index) ? originals[index] : value)
-                    return merge(stored, canonical: value)
-                })
-        }
-        return canonical
+        return TaxValue.merge(raw, canonical: fallback)
     }
 }

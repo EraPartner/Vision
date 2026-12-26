@@ -155,32 +155,6 @@ struct AiChatService {
         self.research = research
     }
 
-    // MARK: - The thin wrappers of the route
-
-    /// `listConversations`.
-    func listConversations(_ page: PageParams) async throws -> (items: [SQLRow], total: Int) {
-        try await database.run { session in
-            try AiChatRepository.listConversations(session, page: page)
-        }
-    }
-
-    /// `renameConversation`.
-    func renameConversation(id: String, title: String) async throws -> SQLRow? {
-        try await database.run { session in
-            try AiChatRepository.renameConversation(
-                session, id: id, title: AiChatArea.truncateTitle(title))
-        }
-    }
-
-    /// `deleteConversation`.
-    func deleteConversation(id: String) async throws -> Bool {
-        let deleted = try await database.run { session in
-            try AiChatRepository.deleteConversation(session, id: id)
-        }
-        if deleted { AppleHelperPool.shared.forget(chat: id) }
-        return deleted
-    }
-
     // MARK: - runChatTurn
 
     /// `runChatTurn`: one chat turn — the conversation, the persisted user row, the tool

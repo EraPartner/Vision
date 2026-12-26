@@ -279,10 +279,10 @@ struct HomeModelTests {
     @Test func theHeroPlannedFiguresComeFromTheServerTotals() async {
         let service = HomeFixtureService()
         let home = HomeModel(service: service)
-        #expect(home.plannedIncoming == 0 && home.plannedOutgoing == 0)
+        #expect(home.plannedTotals == nil)
         await home.appear(settings: .defaults, forecast: .init())
-        #expect(home.plannedIncoming == 120)
-        #expect(home.plannedOutgoing == -45)
+        #expect(home.plannedTotals?.restOfMonth.incoming == 120)
+        #expect(home.plannedTotals?.restOfMonth.outgoing == -45)
         #expect(await service.plannedTotalCurrencies == [LedgerCurrency.display(.defaults)])
     }
 

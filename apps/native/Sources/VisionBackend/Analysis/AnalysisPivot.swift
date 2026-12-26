@@ -149,7 +149,7 @@ enum AnalysisPivot {
                     }
                     levelRows.append(projected)
                 }
-                levels.append((level.rowDepth, level.columnDepth, level.groups, toWireValue(.array(level.compiled.columns)), levelRows))
+                levels.append((level.rowDepth, level.columnDepth, level.groups, WireValue(.array(level.compiled.columns)), levelRows))
             }
         }
         guard let totalsLevel = levels.first else {
@@ -208,22 +208,6 @@ enum AnalysisPivot {
                 ("snapshot", .string(financial ? "one canonical source snapshot" : "one SQLite statement")),
             ]))
         return data
-    }
-
-    /// A compiled spec's JSONValue as the result the route answers carries.
-    private static func toWireValue(_ value: JSONValue) -> WireValue {
-        switch value {
-        case .null: return .null
-        case .bool(let flag): return .bool(flag)
-        case .int(let number): return .number(Double(number))
-        case .double(let number): return .number(number)
-        case .string(let text): return .string(text)
-        case .array(let items): return .array(items.map(toWireValue))
-        case .object(let object):
-            var out = WireObject()
-            for (key, item) in object { out[key] = toWireValue(item) }
-            return .object(out)
-        }
     }
 
     /// `new Decimal(value)`: a result cell, numeric string or number.

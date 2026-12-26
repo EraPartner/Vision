@@ -38,16 +38,6 @@ enum VisualCompiler {
         return value
     }
 
-    /// JavaScript truthiness of a filter value.
-    private static func truthy(_ value: WireValue?) -> Bool {
-        switch value {
-        case .bool(let flag)?: return flag
-        case .number(let double)?: return double != 0 && !double.isNaN
-        case .string(let text)?: return !text.isEmpty
-        default: return value != nil && value != .null
-        }
-    }
-
     // MARK: - The compiled answer
 
     struct Compiled: Sendable {
@@ -439,13 +429,13 @@ enum VisualCompiler {
     /// row's currency, the units of the fixed investment or the row's.
     private static func fieldUnit(_ id: String, fixedCurrency: WireValue?, investment: WireValue?) -> JSONValue? {
         if ["amount", "signed_amount", "spending_amount", "positive_flow_amount"].contains(id) {
-            if let fixed = fixedCurrency, truthy(fixedCurrency) {
+            if let fixed = fixedCurrency, fixedCurrency.isTruthy {
                 return .object(["kind": .string("money"), "currency": fixed.envelopeValue])
             }
             return .object(["kind": .string("money"), "currencyColumn": .string("currency")])
         }
         if id == "units" {  // lint:allow string-literal-compare the TypeScript catalog's own dataset, field, operator and value-type spellings
-            if let one = investment, truthy(investment) {
+            if let one = investment, investment.isTruthy {
                 return .object(["kind": .string("quantity"), "instrumentId": .string(valueText(one))])
             }
             return .object(["kind": .string("quantity"), "instrumentColumn": .string("investment_id")])
@@ -458,14 +448,14 @@ enum VisualCompiler {
         _ id: String, currency: Bool, currencyFilter: WireValue?, measureInstrument: WireValue?
     ) -> JSONValue? {
         if currency {
-            if let fixed = currencyFilter, truthy(currencyFilter) {
+            if let fixed = currencyFilter, currencyFilter.isTruthy {
                 return .object(["kind": .string("money"), "currency": fixed.envelopeValue])
             }
             return .object(["kind": .string("money"), "currencyColumn": .string("currency")])
         }
         if id == "count" { return .object(["kind": .string("count")]) }  // lint:allow string-literal-compare the TypeScript catalog's own dataset, field, operator and value-type spellings
         if id == "sum_units" {  // lint:allow string-literal-compare the TypeScript catalog's own dataset, field, operator and value-type spellings
-            if let one = measureInstrument, truthy(measureInstrument) {
+            if let one = measureInstrument, measureInstrument.isTruthy {
                 return .object(["kind": .string("quantity"), "instrumentId": .string(valueText(one))])
             }
             return .object(["kind": .string("quantity"), "instrumentColumn": .string("investment_id")])

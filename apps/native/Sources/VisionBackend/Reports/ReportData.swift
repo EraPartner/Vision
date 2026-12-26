@@ -26,27 +26,10 @@ enum ReportData {
         }
     }
 
-    /// The envelope value as the renderers read it.
-    static func toWireValue(_ value: JSONValue) -> WireValue {
-        switch value {
-        case .null: return .null
-        case .bool(let flag): return .bool(flag)
-        // lint:allow double-money a JSON number the renderers read, not Money
-        case .int(let number): return .number(Double(number))
-        case .double(let number): return .number(number)
-        case .string(let text): return .string(text)
-        case .array(let items): return .array(items.map(toWireValue))
-        case .object(let object):
-            var out = WireObject()
-            for (key, item) in object { out[key] = toWireValue(item) }
-            return .object(out)
-        }
-    }
-
     /// The `data` of an aggregation route's `{ data, meta }` envelope.
     static func envelopeData(_ result: HandlerResult) -> WireValue {
         guard case .object(let object) = result.data, let data = object["data"] else { return .null }
-        return toWireValue(data)
+        return WireValue(data)
     }
 
     /// A NUMERIC column's text (`dbNumeric`), whatever storage class SQLite kept it in.
@@ -424,7 +407,7 @@ enum ReportData {
         var breakdown: [WireObject]?
         if needs("portfolioExecutiveSummary", "portfolioAllocation", "topHoldings", "assetClassDetail") {
             let live = try PortfolioSummaryResponse.build(session, target: currency, figuresOnly: true)
-            breakdown = InfoFiguresArea.breakdownSummary(live).compactMap { toWireValue($0).objectValue }.map(normalizedBreakdown)
+            breakdown = InfoFiguresArea.breakdownSummary(live).compactMap { WireValue($0).objectValue }.map(normalizedBreakdown)
         }
         var dividends: WireObject?
         if needs("portfolioExecutiveSummary", "dividendIncome") {

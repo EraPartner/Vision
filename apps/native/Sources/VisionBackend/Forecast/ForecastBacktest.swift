@@ -1,4 +1,5 @@
 import Foundation
+import VisionNativeCore
 
 /// `backtest.ts`: each method forecasts past months from the history before them, and the
 /// forecasts are scored against what happened.
@@ -61,8 +62,6 @@ enum ForecastBacktest {
     static let defaultWindowMonths = 12
     static let minimumPercentageActual = 0.01
 
-    private static func pad(_ value: Int) -> String { value < 10 ? "0\(value)" : "\(value)" }
-
     /// `YYYY-MM` moved by `delta` months.
     static func addMonths(_ month: String, _ delta: Int) throws -> String {
         let first = try CalendarDays.firstOfMonth(month.prefix(7) + "-01", monthOffset: delta)
@@ -112,18 +111,18 @@ enum ForecastBacktest {
         let lastTarget = try addMonths(asOfMonth, -1)
         let dense = try TrainingHistory(history.filter { precedes(String($0.date.prefix(7)), lastTarget) }) {
             let previous = try addMonths(lastTarget, -1)
-            return "\(previous)-\(pad(try daysInMonth(previous)))"
+            return "\(previous)-\(zeroPadded(try daysInMonth(previous), 2))"
         }
         var byDate: [String: Double] = [:]
         for row in history { byDate[row.date, default: 0] += row.net }
         for k in stride(from: windowMonths, through: 1, by: -1) {
             let target = try addMonths(asOfMonth, -k)
             let previous = try addMonths(target, -1)
-            let trainEnd = "\(previous)-\(pad(try daysInMonth(previous)))"
+            let trainEnd = "\(previous)-\(zeroPadded(try daysInMonth(previous), 2))"
             let training = try dense.through(trainEnd)
             if training.isEmpty { continue }
             let actual = (1...(try daysInMonth(target))).map { day -> DailyNet in
-                let date = "\(target)-\(pad(day))"
+                let date = "\(target)-\(zeroPadded(day, 2))"
                 return DailyNet(date: date, net: byDate[date] ?? 0)
             }
             let dates = actual.map(\.date)

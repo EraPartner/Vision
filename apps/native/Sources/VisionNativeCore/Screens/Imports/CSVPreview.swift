@@ -31,7 +31,7 @@ public struct CSVPreview: Equatable, Sendable {
     /// `useAutoSeparator`: the separator of the first non-empty line, read as UTF-8.
     public static func detectSeparator(_ data: Data) -> String {
         let text = String(decoding: data.prefix(peekBytes), as: UTF8.self)
-        let line = lines(text).first { !$0.trimmingCharacters(in: .whitespaces).isEmpty } ?? ""
+        let line = BankImportDetector.lines(text).first { !$0.trimmingCharacters(in: .whitespaces).isEmpty } ?? ""
         return CSVSeparator.detect(line)
     }
 
@@ -112,27 +112,6 @@ public struct CSVPreview: Equatable, Sendable {
         var rest = String.UnicodeScalarView()
         rest.append(contentsOf: scalars[index...])
         return String(rest)
-    }
-
-    static func lines(_ text: String) -> [String] {
-        var result: [String] = []
-        var current = String.UnicodeScalarView()
-        var previousWasReturn = false
-        for scalar in text.unicodeScalars {
-            if scalar == "\n" && previousWasReturn {
-                previousWasReturn = false
-                continue
-            }
-            previousWasReturn = scalar == "\r"
-            if scalar == "\r" || scalar == "\n" {
-                result.append(String(current))
-                current = String.UnicodeScalarView()
-            } else {
-                current.append(scalar)
-            }
-        }
-        result.append(String(current))
-        return result
     }
 
     /// The records of the text: fields split on the delimiter outside quotes, every field

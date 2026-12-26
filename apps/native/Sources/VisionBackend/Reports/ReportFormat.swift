@@ -18,16 +18,6 @@ extension Optional where Wrapped == WireValue {
     }
     /// `value == null`.
     var isNullish: Bool { self == nil || self == .some(.null) }
-    /// `Boolean(value)`.
-    var isTruthy: Bool {
-        switch self {
-        case nil, .null?: return false
-        case .bool(let flag)?: return flag
-        case .number(let number)?: return !(number == 0 || number.isNaN)
-        case .string(let text)?: return !text.isEmpty
-        case .array?, .object?: return true
-        }
-    }
 }
 
 extension WireValue {
@@ -35,7 +25,6 @@ extension WireValue {
     var n: Double { wireNumber }
     var s: String { wireString }
     var items: [WireValue] { Optional(self).items }
-    var isTruthy: Bool { Optional(self).isTruthy }
 }
 
 /// The formatting helpers of `services/reports/sectionHelpers.ts`.
@@ -122,7 +111,7 @@ enum ReportFormat {
     /// The civil date of an instant at an offset from UTC.
     private static func civil(_ epochMs: Double, offsetSeconds: Int = 0) -> (year: Int, month: Int, day: Int, weekday: Int) {
         let days = Int(((epochMs / 1000 + Double(offsetSeconds)) / 86_400).rounded(.down))
-        let date = XLSXWorkbook.civil(fromDays: days)
+        let date = CivilCalendar.date(ofDay: days)
         // Day 0 (1 January 1970) was a Thursday.
         return (date.year, date.month, date.day, ((days % 7) + 11) % 7)
     }

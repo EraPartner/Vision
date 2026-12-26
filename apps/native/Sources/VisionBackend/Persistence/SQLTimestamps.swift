@@ -1,4 +1,5 @@
 public import Foundation
+import VisionNativeCore
 
 /// Dates and timestamps with PostgreSQL semantics: a port of
 /// `apps/node-backend/src/database/sqlite/timestamps.ts` (ADR-263, ADR-270).
@@ -160,11 +161,6 @@ public struct SQLTimestamps: Sendable {
 
     // MARK: Text
 
-    private static func pad(_ value: Int64, _ width: Int) -> String {
-        let text = String(value)
-        return text.count >= width ? text : String(repeating: "0", count: width - text.count) + text
-    }
-
     /// Writes fixed-width ASCII fields into one buffer, without a string per field. The caller
     /// passes values that fit their widths.
     private struct FieldWriter {
@@ -196,7 +192,7 @@ public struct SQLTimestamps: Sendable {
 
     public static func formatDate(_ date: CivilDate) -> String {
         guard (0...9999).contains(date.year), (0...99).contains(date.month), (0...99).contains(date.day) else {
-            return "\(pad(date.year, 4))-\(pad(date.month, 2))-\(pad(date.day, 2))"
+            return "\(zeroPadded(date.year, 4))-\(zeroPadded(date.month, 2))-\(zeroPadded(date.day, 2))"
         }
         var out = FieldWriter(capacity: 10)
         out.date(date)
@@ -330,7 +326,7 @@ public struct SQLTimestamps: Sendable {
         let second = msOfDay / 1000 % 60
         let millis = msOfDay % 1000
         guard (0...999).contains(instant.us) else {
-            return "\(formatDate(civil))T\(pad(hour, 2)):\(pad(minute, 2)):\(pad(second, 2)).\(pad(millis, 3))\(pad(instant.us, 3))Z"
+            return "\(formatDate(civil))T\(zeroPadded(hour, 2)):\(zeroPadded(minute, 2)):\(zeroPadded(second, 2)).\(zeroPadded(millis, 3))\(zeroPadded(instant.us, 3))Z"
         }
         var out = FieldWriter(capacity: 27)
         out.date(civil)
@@ -834,9 +830,9 @@ public struct SQLTimestamps: Sendable {
         switch format {
         case "YYYY-MM-DD": return Self.formatDate(civil)
         case "YYYY-MM": return String(Self.formatDate(civil).dropLast(3))
-        case "YYYY": return Self.pad(civil.year, 4)
-        case "MM": return Self.pad(civil.month, 2)
-        case "DD": return Self.pad(civil.day, 2)
+        case "YYYY": return zeroPadded(civil.year, 4)
+        case "MM": return zeroPadded(civil.month, 2)
+        case "DD": return zeroPadded(civil.day, 2)
         default: throw Self.timeError("to_char format \"\(format)\" is not supported", "22023")
         }
     }

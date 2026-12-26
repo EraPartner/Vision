@@ -150,7 +150,7 @@ public struct Instant: Hashable, Comparable, Sendable, Codable, CustomStringConv
         default:
             return nil
         }
-        let wholeSeconds = daysFromCivil(year: year, month: month, day: day) * 86_400
+        let wholeSeconds = CivilCalendar.dayNumber(year: year, month: month, day: day) * 86_400
             + hour * 3600 + minute * 60 + second - offsetSeconds
         return (
             Date(timeIntervalSince1970: TimeInterval(wholeSeconds) + fraction),
@@ -178,40 +178,11 @@ public struct Instant: Hashable, Comparable, Sendable, Codable, CustomStringConv
             rest += 86_400
             days -= 1
         }
-        let civil = civilFromDays(days)
-        let text = pad(civil.year, 4) + "-" + pad(civil.month, 2) + "-" + pad(civil.day, 2)
-            + "T" + pad(rest / 3600, 2) + ":" + pad((rest % 3600) / 60, 2) + ":" + pad(rest % 60, 2)
-            + "." + pad(millis, 3) + "Z"
+        let civil = CivilCalendar.date(ofDay: days)
+        let text = zeroPadded(civil.year, 4) + "-" + zeroPadded(civil.month, 2) + "-" + zeroPadded(civil.day, 2)
+            + "T" + zeroPadded(rest / 3600, 2) + ":" + zeroPadded((rest % 3600) / 60, 2) + ":" + zeroPadded(rest % 60, 2)
+            + "." + zeroPadded(millis, 3) + "Z"
         return (text, CalendarDay(validYear: civil.year, month: civil.month, day: civil.day))
-    }
-
-    /// Days from 1970-01-01 to a proleptic Gregorian date (Howard Hinnant's `days_from_civil`).
-    private static func daysFromCivil(year: Int, month: Int, day: Int) -> Int {
-        let shiftedYear = month <= 2 ? year - 1 : year
-        let era = (shiftedYear >= 0 ? shiftedYear : shiftedYear - 399) / 400
-        let yearOfEra = shiftedYear - era * 400
-        let dayOfYear = (153 * (month + (month > 2 ? -3 : 9)) + 2) / 5 + day - 1
-        let dayOfEra = yearOfEra * 365 + yearOfEra / 4 - yearOfEra / 100 + dayOfYear
-        return era * 146_097 + dayOfEra - 719_468
-    }
-
-    /// The inverse of `daysFromCivil` (`civil_from_days`).
-    private static func civilFromDays(_ days: Int) -> (year: Int, month: Int, day: Int) {
-        let shifted = days + 719_468
-        let era = (shifted >= 0 ? shifted : shifted - 146_096) / 146_097
-        let dayOfEra = shifted - era * 146_097
-        let yearOfEra = (dayOfEra - dayOfEra / 1460 + dayOfEra / 36_524 - dayOfEra / 146_096) / 365
-        let dayOfYear = dayOfEra - (365 * yearOfEra + yearOfEra / 4 - yearOfEra / 100)
-        let monthIndex = (5 * dayOfYear + 2) / 153
-        let day = dayOfYear - (153 * monthIndex + 2) / 5 + 1
-        let month = monthIndex < 10 ? monthIndex + 3 : monthIndex - 9
-        let year = yearOfEra + era * 400 + (month <= 2 ? 1 : 0)
-        return (year, month, day)
-    }
-
-    private static func pad(_ value: Int, _ width: Int) -> String {
-        let text = String(value)
-        return text.count >= width ? text : String(repeating: "0", count: width - text.count) + text
     }
 }
 

@@ -10,7 +10,6 @@ import Observation
     public private(set) var restartingOnboarding = false
     public private(set) var notices: [ScreenNotice] = []
     public var onRestartOnboarding: (@MainActor () async throws -> Void)?
-    public var onOpenExternal: (@MainActor (URL) -> Void)?
     public var didNotice: (@MainActor (ScreenNotice) -> Void)?
     public var usesExternalNotices: Bool { didNotice != nil }
     @ObservationIgnored private let service: any NativeSettingsDesktopService
@@ -25,8 +24,6 @@ import Observation
         self.appName = appName
         self.reloadDelay = reloadDelay
     }
-    public func openSource() { onOpenExternal?(Self.repositoryURL) }
-    public func openDocumentation() { onOpenExternal?(Self.documentationURL) }
     public func restartOnboarding() async {
         guard !restartingOnboarding else { return }
         restartingOnboarding = true

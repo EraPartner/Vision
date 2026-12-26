@@ -1,7 +1,7 @@
 import Foundation
 
 /// A one-tap chart builder arrangement. A preset this client does not know changes nothing.
-public enum ResearchChartBuilderPreset: Codable, Hashable, Sendable, CaseIterable, RawRepresentable {
+public enum ResearchChartBuilderPreset: OpenStringEnum, Sendable {
     case priceVolume
     case sma
     case bollinger
@@ -10,10 +10,7 @@ public enum ResearchChartBuilderPreset: Codable, Hashable, Sendable, CaseIterabl
     case rebased
     case unknown(String)
 
-    public static var allCases: [ResearchChartBuilderPreset] { [.priceVolume, .sma, .bollinger, .rsi, .macd, .rebased] }
-
-    private static let known: [String: Self] = ["priceVolume": .priceVolume, "sma": .sma, "bollinger": .bollinger, "rsi": .rsi, "macd": .macd, "rebased": .rebased]
-    public init(rawValue: String) { self = Self.known[rawValue] ?? .unknown(rawValue) }
+    public static let allKnownCases: [Self] = [.priceVolume, .sma, .bollinger, .rsi, .macd, .rebased]
 
     public var rawValue: String {
         switch self {
@@ -25,14 +22,5 @@ public enum ResearchChartBuilderPreset: Codable, Hashable, Sendable, CaseIterabl
         case .rebased: return "rebased"
         case .unknown(let value): return value
         }
-    }
-
-    public init(from decoder: any Decoder) throws {
-        self.init(rawValue: try decoder.singleValueContainer().decode(String.self))
-    }
-
-    public func encode(to encoder: any Encoder) throws {
-        var container = encoder.singleValueContainer()
-        try container.encode(rawValue)
     }
 }

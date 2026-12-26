@@ -234,23 +234,8 @@ enum SavedAnalysisRuns {
     /// A compiled spec's columns as the route's JSON carries them.
     private static func compiledColumns(_ columns: [JSONValue]) -> [WireObject] {
         columns.map { column in
-            guard let object = toWireValue(column).objectValue else { return WireObject() }
+            guard let object = WireValue(column).objectValue else { return WireObject() }
             return object
-        }
-    }
-
-    private static func toWireValue(_ value: JSONValue) -> WireValue {
-        switch value {
-        case .null: return .null
-        case .bool(let flag): return .bool(flag)
-        case .int(let number): return .number(Double(number))
-        case .double(let number): return .number(number)
-        case .string(let text): return .string(text)
-        case .array(let items): return .array(items.map(toWireValue))
-        case .object(let object):
-            var out = WireObject()
-            for (key, item) in object { out[key] = toWireValue(item) }
-            return .object(out)
         }
     }
 

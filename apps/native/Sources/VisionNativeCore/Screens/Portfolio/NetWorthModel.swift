@@ -68,8 +68,6 @@ public final class NetWorthModel {
     }
     @ObservationIgnored private let allRowsMemo = LocalTableMemo<[OpenAPI.NetWorthSnapshot], Int, NetWorthTableRow>()
     @ObservationIgnored private let visibleRowsMemo = LocalTableMemo<[OpenAPI.NetWorthSnapshot], Int, NetWorthTableRow>()
-    /// How often the visible table rows were rebuilt, for tests.
-    public var visibleRowBuilds: Int { visibleRowsMemo.builds }
     public func tableFilterValues(_ key: String) -> [String] {
         LocalTableQuery.uniqueValues(allTableRows, key: key) { $0.rawValue($1) }
     }

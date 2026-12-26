@@ -249,8 +249,6 @@ private struct Translator {
         Failure(message: "Invalid regular expression: \(reason)")
     }
 
-    private var atEnd: Bool { index >= units.count }
-
     private func peek(_ offset: Int = 0) -> UInt32? {
         index + offset < units.count ? units[index + offset] : nil
     }

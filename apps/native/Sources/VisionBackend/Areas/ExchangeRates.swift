@@ -249,15 +249,6 @@ enum RateHistoryError: Error {
 }
 
 extension ExchangeRatesArea {
-    /// A `[date, rate]` point of the historical index, `HistoricalRatePoint`.
-    struct HistoricalRatePoint: Sendable {
-        let date: String
-        let rate: Double
-    }
-
-    /// A per-currency, date-ascending index, `HistoricalRateIndex`.
-    typealias HistoricalRateIndex = [(currency: String, entries: [HistoricalRatePoint])]
-
     private static let historicalBlockPattern: NSRegularExpression? = try? NSRegularExpression(
         pattern: "<Cube\(space)+time=['\"][0-9]{4}-[0-9]{2}-[0-9]{2}['\"][\\s\\S]*?</Cube>")
     private static let historicalTimePattern: NSRegularExpression? = try? NSRegularExpression(
@@ -316,50 +307,6 @@ extension ExchangeRatesArea {
         return nil
     }
 
-    /// `buildHistoricalRateIndex`: stored `exchange_rates` rows grouped per currency,
-    /// date-ascending, the currencies in first-seen order. An unparseable rate throws, as
-    /// `toDecimal` does; an absent or nullish rate reads as zero.
-    static func buildHistoricalRateIndex(_ rows: [WireObject]) throws -> HistoricalRateIndex {
-        var order: [String] = []
-        var byCurrency: [String: [HistoricalRatePoint]] = [:]
-        for row in rows {
-            let currency = TextWhitespace.trim(row["currency_code"]?.stringValue ?? "").uppercased()
-            let date = row["rate_date"].flatMap(normalizeDateInput)
-            let rate: Double
-            switch row["rate_to_eur"] {
-            case .number(let value)?: rate = value
-            case .string(let text)?: rate = text.isEmpty ? 0 : try PrecisionDecimal(text).toNumber
-            case .null?, nil: rate = 0
-            case .some(let other): rate = try PrecisionDecimal(other.wireString).toNumber
-            }
-            guard !currency.isEmpty, let date, rate.isFinite else { continue }
-            if byCurrency[currency] == nil { order.append(currency) }
-            byCurrency[currency, default: []].append(HistoricalRatePoint(date: date, rate: rate))
-        }
-        return order.map { currency in
-            (currency: currency, entries: (byCurrency[currency] ?? []).sorted {
-                $0.date.utf8.lexicographicallyPrecedes($1.date.utf8)
-            })
-        }
-    }
-
-    /// `findRateOnOrBeforeInIndex`: the binary search of the date-sorted entries, exact hit
-    /// first, else the nearest entry on or before the day.
-    static func findRateOnOrBefore(_ index: HistoricalRateIndex, currency: String, date: String) -> Double? {
-        if currency == "EUR" { return 1 }  // lint:allow string-literal-compare the currency code of `searchRateIndex`'s shortcut
-        guard let match = index.first(where: { $0.currency == currency }), !match.entries.isEmpty else { return nil }
-        let entries = match.entries
-        var low = 0
-        var high = entries.count - 1
-        while low <= high {
-            let middle = (low + high) >> 1
-            let entry = entries[middle]
-            if entry.date == date { return entry.rate }
-            if entry.date < date { low = middle + 1 } else { high = middle - 1 }
-        }
-        return high >= 0 ? entries[high].rate : nil
-    }
-
     /// `Date.UTC(year, monthIndex, day)`: the parts truncate, months carry into the year,
     /// and a year 0–99 adds 1900.
     private static func utcFromParts(year: Double, monthIndex: Double, day: Double) -> Double {
@@ -371,37 +318,13 @@ extension ExchangeRatesArea {
         let totalMonths = civilYear * 12 + month
         let carryYear = totalMonths >= 0 ? totalMonths / 12 : (totalMonths - 11) / 12
         let carryMonth = totalMonths - carryYear * 12
-        let days = daysFromCivil(year: carryYear, month: carryMonth + 1, day: 1) + dayOfMonth - 1
+        let days = CivilCalendar.dayNumber(year: carryYear, month: carryMonth + 1, day: 1) + dayOfMonth - 1
         return Double(days) * 86_400_000
     }
 
     /// `epochMsToUtcYmd`: 'YYYY-MM-DD' of the instant's UTC day.
     private static func utcYmd(ms: Double) -> String {
-        let (year, month, day) = civilFromDays(Int(floor(ms / 86_400_000)))
+        let (year, month, day) = CivilCalendar.date(ofDay: Int(floor(ms / 86_400_000)))
         return String(format: "%04d-%02d-%02d", year, month, day)
-    }
-
-    /// A day count since 1970-01-01 from a civil date (Howard Hinnant's algorithm).
-    private static func daysFromCivil(year: Int, month: Int, day: Int) -> Int {
-        let y = month <= 2 ? year - 1 : year
-        let era = (y >= 0 ? y : y - 399) / 400
-        let yoe = y - era * 400
-        let doy = (153 * (month + (month > 2 ? -3 : 9)) + 2) / 5 + day - 1
-        let doe = yoe * 365 + yoe / 4 - yoe / 100 + doy
-        return era * 146_097 + doe - 719_468
-    }
-
-    /// The civil date of a day count since 1970-01-01.
-    private static func civilFromDays(_ day: Int) -> (year: Int, month: Int, day: Int) {
-        let z = day + 719_468
-        let era = (z >= 0 ? z : z - 146_096) / 146_097
-        let doe = z - era * 146_097
-        let yoe = (doe - doe / 1460 + doe / 36_524 - doe / 146_096) / 365
-        let year = yoe + era * 400
-        let doy = doe - (365 * yoe + yoe / 4 - yoe / 100)
-        let mp = (5 * doy + 2) / 153
-        let dayOfMonth = doy - (153 * mp + 2) / 5 + 1
-        let month = mp < 10 ? mp + 3 : mp - 9
-        return (month <= 2 ? year + 1 : year, month, dayOfMonth)
     }
 }

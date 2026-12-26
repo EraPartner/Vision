@@ -64,10 +64,10 @@ extension WireObject {
     }
 
     /// `Boolean(object[key])`.
-    func flag(_ key: String) -> Bool { FormulaSemantics.truthy(self[key]) }
+    func flag(_ key: String) -> Bool { self[key].isTruthy }
 
     /// The key's truthiness, `nil` when the key is absent (`undefined`).
-    func optionalFlag(_ key: String) -> Bool? { self[key].map { FormulaSemantics.truthy($0) } }
+    func optionalFlag(_ key: String) -> Bool? { self[key].map(\.isTruthy) }
 }
 
 /// A partner of the household (`PartnerId`): A is always present, B is the spouse or partner.

@@ -345,13 +345,6 @@ public final class DatabaseScreens {
         maintenance = DatabaseMaintenanceModel(service: service, now: now, onStatsChanged: onStatsChanged)
     }
 
-    /// The route moved. A table route opens its editor (a new one for another table, as the
-    /// page remounts with fresh state); any other route drops an editor without pending
-    /// changes, so coming back starts fresh.
-    public func routeDidChange(path: String) {
-        routeDidChange(table: TableEditorRoute.table(forPath: path))
-    }
-
     /// A native router match already owns decoding; do not decode its parameter again.
     public func routeDidChange(table: String?) {
         if let table {

@@ -2,10 +2,8 @@
 // that generator is gone and this file is now the source of truth: edit it directly.
 
 extension BelgianTaxTable {
-    static let supportedYears: [Double] = [2024, 2025, 2026]
     static let earliestYear: Double = 2024
     static let latestYear: Double = 2026
-    static let defaultCommunalSurchargeByRegion: ByRegion<Double> = .init(flanders: 7, wallonia: 7.5, brussels: 7)
     static let byYear: [BelgianTaxTable] = [table2024, table2025, table2026]
 
     static let table2024: BelgianTaxTable = {

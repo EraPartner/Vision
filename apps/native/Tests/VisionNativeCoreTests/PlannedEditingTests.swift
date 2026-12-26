@@ -973,13 +973,6 @@ enum EditingFixture {
         recurring.dismiss(2)
         await recurring.settle()
         #expect(await editing.savedValues.count == 2)
-        // The reset clears both copies.
-        recurring.resetDismissals()
-        #expect(recurring.dismissed.isEmpty)
-        #expect(store.read() == "[]")
-        await recurring.settle()
-        #expect(await editing.savedValues.last == .array([]))
-        #expect(recurring.visiblePatterns.map { $0.recipientId } == [1, 3])
     }
 
     @Test func aMissingSettingIsCreatedAndAnUnreadableOneIsNotWritten() async {

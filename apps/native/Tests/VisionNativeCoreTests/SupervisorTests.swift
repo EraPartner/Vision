@@ -127,8 +127,6 @@ private func makeSupervisor(
         #expect(!harness.fileSystem.exists("\(testUserData)/\(NativeDemo.seedStagingName)"))
         #expect(harness.toolCommands.contains(["migrate", harness.layout.database]))
         #expect(!log.lines.contains { $0.contains("abcdef") })
-        // ADR-272: nothing is asked over HTTP.
-        #expect(harness.http.requests.isEmpty)
 
         let again = try await supervisor.launch()
         #expect(again == url)
@@ -154,7 +152,6 @@ private func makeSupervisor(
         _ = try await supervisor.launch()
         await supervisor.shutdown()
         #expect(await supervisor.phase == .stopped)
-        #expect(harness.http.requests.isEmpty)
         #expect(harness.fileSystem.json(harness.layout.settings)?["keepServicesOnQuit"] == .bool(true))
     }
 

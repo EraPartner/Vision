@@ -74,13 +74,6 @@ public enum AnalysisInterchange {
         return AnalysisExportFile(filename: name + ".xlsx", data: Data(bytes), contentType: xlsxContentType)
     }
 
-    static func isoTimestamp(_ date: Date) -> String {
-        let formatter = ISO8601DateFormatter()
-        formatter.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
-        formatter.timeZone = TimeZone(identifier: "UTC")
-        return formatter.string(from: date)
-    }
-
     // MARK: Scenario CSV
 
     /// Inference and bounds of `parseScenarioCsvText`. `text` is the decoded file (byte order mark

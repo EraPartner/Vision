@@ -3,7 +3,7 @@ title: Vision Native App Architecture
 type: architecture-doc
 status: active
 date: 2026-12-24
-updated: 2026-12-24
+updated: 2026-12-26
 tags:
   [
     architecture,
@@ -140,8 +140,8 @@ Vision Native/
     attachments/, cache/
 ```
 
-`runtime.env` holds only its header and the market-data keys that `importApplicationEnvironment`
-copies in. Older files lose the retired settings (the database server's URLs and administrator,
+`runtime.env` holds only its header and any market-data keys that the Electron app copied in from
+its environment; the Swift app reads them and never adds one. Older files lose the retired settings (the database server's URLs and administrator,
 cloud AI keys) on the next layout check, and those keys never reach a child process.
 
 ### Payload discovery
@@ -1080,7 +1080,7 @@ outflows across 2025/2026 and the inactive/income/out-of-year skips) and the pla
 precedence overlaps, the tokenizer's punctuation and diacritics) hold the replay.
 
 The insights digest stack (`getInsightsDigest`, `getInsightsCount`, `dismissInsight`, P21)
-runs in-process (`Areas/Insights.swift` plus `Forecast/CashflowForecast.swift`): the digest
+runs in-process (`Areas/Insights.swift` plus `Forecast/CashflowForecastRoutes.swift`): the digest
 answers the subscription-creep findings (the recurring-pattern detector reused through
 `InfoArea.detectRecurringPatterns`, filtered by the dismissal records and capped to five
 per list by confidence), the category outliers (the day-1..N like-for-like window over six
@@ -2029,7 +2029,7 @@ The backend's `Areas/LoanSchedule.swift` validates the request and writes the an
 calculator; the planned-payment form calls it directly to preview an unsaved schedule.
 `VisionBackend/Numeric/` and `VisionBackend/Time/` hold the remaining helpers those ports and later
 ones build on: the money helpers (`DecimalMoney`, `MoneyAmount`), number text
-(`NumberText.toFixed`, `toPrecision`, `round`), request-text whitespace and whole numbers
+(`NumberText.toFixed`, `round`), request-text whitespace and whole numbers
 (`TextWhitespace`, `IntegralDouble`), Unicode case mapping (`UnicodeCase`), `lib/math.ts`
 (`RobustStatistics`) and `lib/timezone.ts` (`AppTimeZone`, `CalendarDays`). Under ADR-276 the
 time layer is typed over `Date`: `AppTimeZone` takes and returns instants as `Date`, and epoch

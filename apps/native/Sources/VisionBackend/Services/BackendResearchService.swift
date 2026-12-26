@@ -298,7 +298,7 @@ public struct BackendResearchService: Sendable, ResearchService, ForecastService
                 // `const { name, asset_class } = body` over an undefined body.
                 throw UnhandledJSError("Cannot destructure property 'name' of 'body' as it is undefined.")
             }
-            guard InvestmentWrites.isTruthy(fields["name"]), InvestmentWrites.isTruthy(fields["asset_class"]) else {
+            guard fields["name"].isTruthy, fields["asset_class"].isTruthy else {
                 throw BackendHTTPError.validation("name and asset_class are required")
             }
             try InvestmentWrites.validateProviderUrls(fields)
