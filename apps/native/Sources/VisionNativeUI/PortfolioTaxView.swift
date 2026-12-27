@@ -41,7 +41,7 @@ public struct PortfolioTaxView: View, Sendable {
 
     public var body: some View {
         ScrollView {
-            LazyVStack(alignment: .leading, spacing: 20) {
+            VisionPageStack(spacing: 20) {
                 header
                 if let error = tax.routeLoadError ?? tax.overview.error ?? model.error ?? tax.dashboard.error {
                     Text(strings.t(.taxPageLoadError, ["msg": error])).foregroundStyle(theme.destructive)

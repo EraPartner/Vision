@@ -22,9 +22,8 @@ struct TransactionsTableCard: View {
     @State private var openFilter: String?
     @State private var tableWidth: CGFloat = 1000
     @State private var suggestionsOpen = false
-    /// The row at the top of the list; restored from the model when the page is shown again
-    /// while its rows are kept, so returning from another screen keeps the place (#64).
-    @State private var topRowId: TransactionID?
+    /// The row the list is asked to scroll to.
+    @State private var scrollRequest: TransactionScrollRequest?
     @State private var suggestions = TransactionSearchSuggestions(thisYear: 2026)
     @FocusState private var searchFocused: Bool
     @FocusState private var focusedRow: TransactionID?
@@ -103,32 +102,20 @@ struct TransactionsTableCard: View {
                 // The web table keeps its columns' widths and scrolls sideways inside the card when
                 // the window is narrower; the rows scroll vertically under the fixed header.
                 ScrollView(.horizontal) {
+                    // Scopes of their own: a page of rows arriving draws the rows and the box in
+                    // the header, not the card.
                     VStack(alignment: .leading, spacing: 0) {
-                        headerRow
+                        ObservationScope { headerRow }
                         Divider()
-                        rowsList
+                        ObservationScope { rowsList }
                     }
                     .containerRelativeFrame(.horizontal, alignment: .leading) { length, _ in
                         max(length, minimumTableWidth)
                     }
                 }
                 .scrollBounceBehavior(.basedOnSize, axes: .horizontal)
-                if model.isFetchingMore {
-                    HStack(spacing: 8) {
-                        ProgressView().controlSize(.small)
-                        Text(strings.t(.tableLoadingMore))
-                            .font(.visionFootnote)
-                            .foregroundStyle(theme.secondaryLabel)
-                    }
-                    .frame(maxWidth: .infinity)
-                    .padding(.vertical, 10)
-                }
                 Divider()
-                Text(model.footer())
-                    .font(.visionFootnote)
-                    .foregroundStyle(theme.secondaryLabel)
-                    .padding(.horizontal, 16)
-                    .padding(.vertical, 10)
+                ObservationScope { footer }
             }
         }
         .background(alignment: .topLeading) {
@@ -152,6 +139,16 @@ struct TransactionsTableCard: View {
         }
     }
 
+    /// The count of rows. While more load it says so in the same line: a line of its own moved the
+    /// card's lower edge twice for every page the scroll reached.
+    private var footer: some View {
+        Text(model.isFetchingMore ? strings.t(.tableLoadingMore) : model.footer())
+            .font(.visionFootnote)
+            .foregroundStyle(theme.secondaryLabel)
+            .padding(.horizontal, 16)
+            .padding(.vertical, 10)
+    }
+
     /// Focus on a row that may not be drawn yet (Home, End, Page Up and Page Down): the list has to
     /// scroll to it first, because a lazy stack has no view to focus until then.
     private func moveFocus(to id: TransactionID) {
@@ -160,10 +157,14 @@ struct TransactionsTableCard: View {
         Task { @MainActor in
             await Task.yield()
             guard focusedRow != id else { return }
-            topRowId = id
+            scrollTo(id)
             try? await Task.sleep(for: .milliseconds(60))
             focusedRow = id
         }
+    }
+
+    private func scrollTo(_ id: TransactionID) {
+        scrollRequest = TransactionScrollRequest(id: id, count: (scrollRequest?.count ?? 0) + 1)
     }
 
     // MARK: Search
@@ -533,7 +534,7 @@ struct TransactionsTableCard: View {
             let selection = model.selection
             // `VirtualDataTable maxHeight={720}`: the header and search row stay put and the rows
             // scroll inside the card, drawn lazily; drawn rows near the end load the next page.
-            ScrollView(.vertical) {
+            TransactionScroll(request: scrollRequest, topRowChanged: { model.scrollAnchor = $0 }) {
                 LazyVStack(alignment: .leading, spacing: 0) {
                     ForEach(rows) { row in
                         // The row and its divider are one lazy child, not two.
@@ -553,7 +554,6 @@ struct TransactionsTableCard: View {
                 }
                 .scrollTargetLayout()
             }
-            .scrollPosition(id: $topRowId, anchor: .top)
             .task {
                 // Set after the first layout pass: a lazy stack ignores a position set in
                 // `onAppear`, before its rows exist (#64).
@@ -561,9 +561,8 @@ struct TransactionsTableCard: View {
                 guard let saved, rows.contains(where: { $0.id == saved }) else { return }
                 try? await Task.sleep(for: .milliseconds(60))
                 guard !Task.isCancelled else { return }
-                topRowId = saved
+                scrollTo(saved)
             }
-            .onChange(of: topRowId) { _, id in model.scrollAnchor = id }
             .frame(maxHeight: Self.bodyMaxHeight)
             .modifier(TransactionListCommands(model: model))
         }
@@ -596,6 +595,41 @@ struct TransactionsTableCard: View {
                 .buttonStyle(.visionOutline)
             }
         }
+    }
+}
+
+struct TransactionScrollRequest: Equatable {
+    let id: TransactionID
+    /// Tells a second request for the same row from the first.
+    let count: Int
+}
+
+/// The scroll view of the ledger's rows. It alone knows the row at the top: kept in the card, that
+/// row changed with every row scrolled past, and each time the card, its header and the list of all
+/// loaded rows were worked out again.
+private struct TransactionScroll<Rows: View>: View {
+    let request: TransactionScrollRequest?
+    let topRowChanged: (TransactionID?) -> Void
+    /// Made once by the card, so a new top row leaves the rows as they are.
+    let rows: Rows
+    @State private var top: TransactionID?
+
+    init(
+        request: TransactionScrollRequest?, topRowChanged: @escaping (TransactionID?) -> Void,
+        @ViewBuilder rows: () -> Rows
+    ) {
+        self.request = request
+        self.topRowChanged = topRowChanged
+        self.rows = rows()
+    }
+
+    var body: some View {
+        ScrollView(.vertical) { rows }
+            .scrollPosition(id: $top, anchor: .top)
+            .onChange(of: request) { _, request in
+                if let request { top = request.id }
+            }
+            .onChange(of: top) { _, id in topRowChanged(id) }
     }
 }
 

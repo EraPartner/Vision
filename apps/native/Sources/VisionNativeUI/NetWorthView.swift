@@ -25,7 +25,7 @@ public struct NetWorthView: View, Sendable {
 
     public var body: some View {
         ScrollView {
-            LazyVStack(alignment: .leading, spacing: 20) {
+            VisionPageStack(spacing: 20) {
                 VisionPageHeader(
                     title: strings.t(.networthTitle), subtitle: "",
                     symbol: VisionPageSymbol.of("/portfolio/net-worth", fallback: "wallet.pass"))

@@ -36,6 +36,23 @@ struct PerfRunModelTests {
         #expect(run?.sustainedSeconds == 60)
     }
 
+    @Test("a tour names its pages, or all of them")
+    func tour() throws {
+        let some = try #require(settings(["VisionPerfRun": "/tmp/out", "VisionPerfTour": "/transactions, /nowhere,/"]))
+        #expect(some.tour == [.transactions, .home])
+        let all = try #require(settings(["VisionPerfRun": "/tmp/out", "VisionPerfTour": "all"]))
+        #expect(all.tour == NavigationRegistry.Page.allCases)
+        #expect(try #require(settings(["VisionPerfRun": "/tmp/out"])).tour.isEmpty)
+    }
+
+    @Test("the work per frame counts the frames a 120 Hz and a 60 Hz display miss")
+    func busyStats() throws {
+        let busy = try #require(PerfBusyStats(busyMs: [2, 4, 9, 20]))
+        #expect(busy.over8 == 2 && busy.over16 == 1)
+        #expect(busy.maxMs == 20 && busy.totalMs == 35)
+        #expect(PerfBusyStats(busyMs: []) == nil)
+    }
+
     @Test("the scroll plan goes down and back at a steady speed")
     func scrollPlan() throws {
         let plan = try #require(PerfScrollPlan(maxOffset: 100_000, legLimit: PerfScrollPlan.ledgerLeg))

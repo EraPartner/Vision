@@ -34,7 +34,7 @@ public struct PortfolioOverviewView: View, Sendable {
 
     public var body: some View {
         ScrollView {
-            LazyVStack(alignment: .leading, spacing: VisionPageLayout.spacing) {
+            VisionPageStack(spacing: VisionPageLayout.spacing) {
                 VisionPageHeader(title: strings.t(.navPortfolio), subtitle: subtitle, symbol: "chart.pie") {
                     if !model.isLoading && model.error == nil {
                         Button {
