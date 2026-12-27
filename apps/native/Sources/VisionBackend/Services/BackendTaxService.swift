@@ -25,7 +25,7 @@ extension BackendHomeService: TaxComputationService, TaxDashboardService, TaxDed
             let body = try BelgianTaxArea.computeBody(
                 try RequestBody.parseWire(
                     try APIBody.encode(OpenAPIOperations.ComputeBelgianTax.Body(household: household))))
-            return try BelgianTaxArea.compute(body).decode(OpenAPI.BelgianTaxComputation.self)
+            return try BelgianTaxArea.compute(body).value
         }
     }
 
@@ -49,8 +49,7 @@ extension BackendHomeService: TaxComputationService, TaxDashboardService, TaxDed
     public func deductionCandidates(year: Int) async throws -> TaxDeductionCandidates {
         try await perform {
             let result: TaxDeductionCandidates = try await run { session in
-                return try DeductionCandidates.deductionCandidates(session, year: year).data
-                    .decode(TaxDeductionCandidates.self)
+                return try DeductionCandidates.deductionCandidates(session, year: year).value
             }
             guard result.year == year else {
                 throw DomainError.internal("the deduction candidates lost their year or currency")

@@ -136,7 +136,7 @@ import VisionNativeCore
         let pivot = try await database.run { session in
             try AggregationsArea.categoryPivotData(
                 session, target: "EUR", excludedCategoryIds: [], excludedRecipientIds: [], startDate: "2026-07-01",
-                endDate: "2026-07-31")
+                endDate: "2026-07-31").json
         }
         let shown = pivot["categoryPivot"]?.objectValue?["2026-07"]?.arrayValue?.first?.objectValue?["expense"]
         #expect(shown?.wireNumber == -176.5)

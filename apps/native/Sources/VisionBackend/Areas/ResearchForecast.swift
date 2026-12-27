@@ -117,25 +117,17 @@ enum ResearchForecastArea {
 
         let summary = try await stack.database.run { session -> PortfolioProjection.Summary in
             let built = try PortfolioSummaryResponse.build(session, target: currency, figuresOnly: true)
-            func total(_ key: String) -> Double {
-                guard let value = built.totals[key] else { return .nan }
-                switch value {
-                case .int(let number): return Double(number)
-                case .double(let number): return number
-                default: return .nan
-                }
-            }
             let holdings = built.summaries.map { summary -> PortfolioProjection.Holding in
                 PortfolioProjection.Holding(
-                    id: summary.json["id"].map { Self.projectionNumber($0) } ?? .number(Double(summary.id)),
-                    symbol: summary.json["symbol"]?.stringValue,
+                    id: .number(Double(summary.id)),
+                    symbol: summary.identity.symbol,
                     assetClass: summary.assetClass,
                     currentValue: summary.currentValue,
-                    ticker: Self.yahooTicker(summary.json))
+                    ticker: Self.yahooTicker(summary.identity))
             }
             return PortfolioProjection.Summary(
-                totalPortfolioValue: total("totalPortfolioValue"),
-                totalInvested: total("totalInvested"), holdings: holdings)
+                totalPortfolioValue: built.totals.totalPortfolioValue,
+                totalInvested: built.totals.totalInvested, holdings: holdings)
         }
         let snapshots = try await stack.database.run { session -> [PortfolioProjection.Snapshot] in
             try session.rows(
@@ -198,21 +190,11 @@ enum ResearchForecastArea {
 
     /// The ticker of a holding priced by Yahoo, as the price refresh asks for it: LVMH can be `MC` at
     /// the broker and `MC.PA` at Yahoo, where `MC` is another company.
-    private static func yahooTicker(_ holding: [String: JSONValue]) -> String? {
-        let isYahoo = holding["price_provider"]?.stringValue == "yahoo"  // lint:allow string-literal-compare the recorded provider name, from the investment column
+    private static func yahooTicker(_ holding: PortfolioSummaryResponse.Identity) -> String? {
+        let isYahoo = holding.priceProvider == "yahoo"  // lint:allow string-literal-compare the recorded provider name, from the investment column
         guard isYahoo else { return nil }
         let ticker = PriceProviders.yahooSymbol(
-            .init(symbol: holding["symbol"]?.stringValue, providerID: holding["price_provider_id"]?.stringValue))
+            .init(symbol: holding.symbol, providerID: holding.priceProviderId))
         return ticker.isEmpty ? nil : ticker
-    }
-
-    /// The summary's `id` as the projection keys holdings by.
-    static func projectionNumber(_ value: JSONValue) -> WireValue {
-        switch value {
-        case .int(let number): return .number(Double(number))
-        case .double(let number): return .number(number)
-        case .string(let text): return .string(text)
-        default: return .null
-        }
     }
 }

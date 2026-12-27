@@ -27,8 +27,8 @@ enum ReportData {
     }
 
     /// The `data` of an aggregation route's `{ data, meta }` envelope.
-    static func envelopeData(_ result: HandlerResult) -> WireValue {
-        guard case .object(let object) = result.data, let data = object["data"] else { return .null }
+    static func envelopeData(_ result: some BackendAnswer) throws -> WireValue {
+        guard case .object(let object) = try result.data, let data = object["data"] else { return .null }
         return WireValue(data)
     }
 
@@ -115,7 +115,7 @@ enum ReportData {
         func recipients(categoryIds: [Int], recipientIds: [Int]) throws -> WireValue {
             var insights = try AggregationsArea.recipientInsightsData(
                 session, target: currency, excludedCategoryIds: categoryIds, excludedRecipientIds: recipientIds,
-                startDate: startDate, endDate: endDate)
+                startDate: startDate, endDate: endDate).json
             if !hasBothMonths { insights["monthOverMonth"] = .array([]) }
             return .object(insights)
         }
@@ -127,7 +127,7 @@ enum ReportData {
                 try AggregationsArea.monthlySummaryData(
                     session, target: currency, excludedCategoryIds: [], excludedRecipientIds: [],
                     startDate: startDate, endDate: endDate, allTime: false
-                ).data) : .null
+                ).json) : .null
         data["filteredMonthly"] =
             hasExclusions && want("filteredMonthly")
             ? .object(
@@ -135,7 +135,7 @@ enum ReportData {
                     session, target: currency, excludedCategoryIds: excludedCategoryIds,
                     excludedRecipientIds: excludedRecipientIds, startDate: startDate, endDate: endDate,
                     allTime: false
-                ).data) : .null
+                ).json) : .null
         data["categories"] =
             want("categories")
             ? .object(
@@ -155,11 +155,11 @@ enum ReportData {
             ? try recipients(categoryIds: excludedCategoryIds, recipientIds: excludedRecipientIds) : .null
         data["banks"] =
             want("banks")
-            ? envelopeData(try AggregationsArea.bankBalances(
+            ? try envelopeData(AggregationsArea.bankBalances(
                     session, request: request("getBankBalances"), includeHistory: false)) : .null
         data["averages"] =
             want("averages")
-            ? envelopeData(try AggregationsArea.averageVsCurrent(session, request: request("getAverageVsCurrent")))
+            ? try envelopeData(AggregationsArea.averageVsCurrent(session, request: request("getAverageVsCurrent")))
             : .null
         data["planned"] = want("planned") ? .object(try plannedNextMonth(session, target: currency)) : .null
         data["exclusions"] = .object(
@@ -414,8 +414,12 @@ enum ReportData {
         var breakdown: [WireObject]?
         if needs("portfolioExecutiveSummary", "portfolioAllocation", "topHoldings", "assetClassDetail") {
             let live = try PortfolioSummaryResponse.build(session, target: currency, figuresOnly: true)
-            breakdown = InfoFiguresArea.breakdownSummary(live, markingUnvalued: true)
-                .compactMap { WireValue($0).objectValue }.map(normalizedBreakdown)
+            // Every holding, the ones without a value marked, so the sections can name them.
+            breakdown = try zip(live.summaries, InfoFiguresArea.breakdown(live.summaries)).compactMap { summary, row in
+                guard var object = WireValue(try JSONValue.wire(row)).objectValue else { return nil }
+                if summary.valuationUnavailable { object["valuationUnavailable"] = .bool(true) }
+                return normalizedBreakdown(object)
+            }
         }
         var dividends: WireObject?
         if needs("portfolioExecutiveSummary", "dividendIncome") {

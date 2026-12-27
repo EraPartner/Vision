@@ -21,8 +21,7 @@ public struct BackendShellService: Sendable, ShellNotificationsService, NativeSi
 
     public func notificationExchangeRates() async throws -> OpenAPI.ExchangeRates {
         try await call { session in
-            let listed = try ExchangeRatesArea.list(session)
-            return try listed.body.envelopeValue.decode(OpenAPI.ExchangeRates.self)
+            try ExchangeRatesArea.list(session).screenValue()
         }
     }
 
@@ -38,7 +37,7 @@ public struct BackendShellService: Sendable, ShellNotificationsService, NativeSi
             filters.endDate = TransactionsArea.ymd(end, "end_date", &issues)
             if let issue = issues.first { throw BackendHTTPError.validation(issue) }
             let page = try PlannedArea.getAll(session, filters, limit: 100, offset: 0)
-            return try JSONValue.array(page.0.map(\.json)).decode([OpenAPI.PlannedTransaction].self)
+            return try page.0.map { try $0.screenValue() }
         }
     }
 
@@ -70,7 +69,7 @@ public struct BackendShellService: Sendable, ShellNotificationsService, NativeSi
         try await perform {
             let result = try await run { session in try InsightsArea.count(session) }
             InsightsCountRefresh.ensure(result, database: database, caches: caches)
-            return try result.data.decode(OpenAPI.InsightsCountData.self)
+            return result.value
         }
     }
 

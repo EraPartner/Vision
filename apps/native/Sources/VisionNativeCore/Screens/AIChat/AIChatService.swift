@@ -87,9 +87,15 @@ extension AIChatService {
     public func chatWarm(model: String) async throws {}
     public func chatRelease(model: String) async throws {}
 }
-private struct AIChatModelsResponse: Codable, Sendable {
-    let items: [AIChatOllamaModel]
-    let total: Int
+/// The installed models, as the backend answers them.
+public struct AIChatModelsResponse: Codable, Equatable, Sendable {
+    public let items: [AIChatOllamaModel]
+    public let total: Int
+
+    public init(items: [AIChatOllamaModel], total: Int) {
+        self.items = items
+        self.total = total
+    }
 }
 /// The generated client's chat reads and writes; `AIChatClientService` composes them with a
 /// native turn source.

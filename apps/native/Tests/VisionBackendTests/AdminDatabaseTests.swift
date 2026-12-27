@@ -55,28 +55,22 @@ import VisionNativeCore
         let answer = try await database.run { session in
             try AdminDatabaseArea.stats(session, path: file.path, state: state)
         }
-        guard let data = answer.data.objectValue,
-            case .array(let tables)? = data["tables"],
-            case .string(let dbSize)? = data["db_size"]
-        else {
-            Issue.record("the stats answer has no tables or db_size")
-            return
-        }
-        #expect(!dbSize.isEmpty)
+        let tables = answer.value.tables
+        #expect(answer.value.dbSize?.isEmpty == false)
         #expect(tables.count > 20)
-        let names = tables.compactMap { $0.objectValue?["table_name"]?.stringValue }
+        let names = tables.map(\.tableName)
         #expect(names.contains("tags"))
         #expect(names.contains("mv_monthly_summary"))
         #expect(!names.contains("vision_sequences"))
         #expect(names.allSatisfy { !$0.hasPrefix("sqlite_") })
         // Largest first, by the recorded `size_bytes` order.
-        let bytes = tables.compactMap { Int($0.objectValue?["size_bytes"]?.stringValue ?? "0") }
+        let bytes = tables.compactMap { Int($0.sizeBytes) }
         #expect(bytes == bytes.sorted(by: >))
         // The seeded rows are counted, and the bookkeeping is null before the first vacuum.
-        let tags = tables.first { $0.objectValue?["table_name"]?.stringValue == "tags" }?.objectValue
-        #expect(tags?["live_rows"]?.stringValue == "2")
-        #expect(tags?["last_vacuum"]?.stringValue == nil)
-        #expect(tags?["last_analyze"]?.stringValue == nil)
+        let tags = tables.first { $0.tableName == "tags" }
+        #expect(tags?.liveRows == "2")
+        #expect(tags?.lastVacuum == nil)
+        #expect(tags?.lastAnalyze == nil)
     }
 
     /// The vacuum route's bookkeeping: a run stamps the whole file and the requested
@@ -90,26 +84,19 @@ import VisionNativeCore
         let all = try await database.run { session in
             try AdminDatabaseArea.vacuum(session, table: nil, state: state)
         }
-        guard let data = all.data.objectValue, data["vacuumed"]?.stringValue == "all"
-        else {
-            Issue.record("the vacuum answer is not {vacuumed: all}")
-            return
-        }
+        #expect(all.value.vacuumed == "all")
         let stamped = try await database.run { session in
             try AdminDatabaseArea.stats(session, path: file.path, state: state)
         }
-        guard let tables = stamped.data.objectValue?["tables"]?.arrayValue else {
-            Issue.record("the second stats answer has no tables")
-            return
-        }
-        for table in tables {
-            #expect(table.objectValue?["last_vacuum"]?.stringValue != nil)
-            #expect(table.objectValue?["last_analyze"]?.stringValue != nil)
+        #expect(!stamped.value.tables.isEmpty)
+        for table in stamped.value.tables {
+            #expect(table.lastVacuum != nil)
+            #expect(table.lastAnalyze != nil)
         }
         let tags = try await database.run { session in
             try AdminDatabaseArea.vacuum(session, table: "tags", state: state)
         }
-        #expect(tags.data.objectValue?["vacuumed"]?.stringValue == "tags")
+        #expect(tags.value.vacuumed == "tags")
         do {
             _ = try await database.run { session in
                 try AdminDatabaseArea.vacuum(session, table: "nope", state: state)

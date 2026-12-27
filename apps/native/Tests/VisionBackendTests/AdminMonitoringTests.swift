@@ -62,20 +62,20 @@ import VisionNativeCore
         metrics.record(routeKey: "GET /api/transactions", status: 500, startedMs: 0, finishedMs: 100)
         let rows = metrics.metrics()
         #expect(rows.count == 2)
-        #expect(rows[0]["route"] == .string("GET /api/tags"))
-        #expect(rows[0]["count"] == .int(4))
-        #expect(rows[0]["errors"] == .int(1))
-        #expect(rows[0]["error_rate"] == .double(25.0))
-        #expect(rows[0]["p50_ms"] == .int(10))
-        #expect(rows[0]["p95_ms"] == .int(20))
-        #expect(rows[0]["window_minutes"] == .int(15))
-        #expect(rows[1]["route"] == .string("GET /api/transactions"))
-        #expect(rows[1]["count"] == .int(1))
-        #expect(rows[1]["errors"] == .int(1))
-        #expect(rows[1]["error_rate"] == .double(100.0))
-        #expect(rows[1]["p50_ms"] == .int(100))
-        #expect(rows[1]["method"] == .string("GET"))
-        #expect(rows[1]["path"] == .string("/api/transactions"))
+        #expect(rows[0].route == "GET /api/tags")
+        #expect(rows[0].count == 4)
+        #expect(rows[0].errors == 1)
+        #expect(rows[0].errorRate == 25)
+        #expect(rows[0].p50Ms == 10)
+        #expect(rows[0].p95Ms == 20)
+        #expect(rows[0].windowMinutes == 15)
+        #expect(rows[1].route == "GET /api/transactions")
+        #expect(rows[1].count == 1)
+        #expect(rows[1].errors == 1)
+        #expect(rows[1].errorRate == 100)
+        #expect(rows[1].p50Ms == 100)
+        #expect(rows[1].method == "GET")
+        #expect(rows[1].path == "/api/transactions")
     }
 
     /// `percentile` of `requestMetrics.ts`: the ceil index, clamped at the first sample.
@@ -119,16 +119,16 @@ import VisionNativeCore
             stubs: ["https://api.binance.com/api/v3/ticker/price?symbol=BTCUSDT": .init(status: 200, body: "{}")]
         )
 
-        func answer(_ provider: String) async throws -> JSONValue {
-            let result = try await AdminMonitoringArea.probe(
-                provider, database: database, network: ProviderNetwork(fetcher, database: database), keys: keys)
-            return result.data
+        func answer(_ provider: String) async throws -> OpenAPI.ProbeResult {
+            try await AdminMonitoringArea.probe(
+                provider, database: database, network: ProviderNetwork(fetcher, database: database), keys: keys
+            ).value
         }
 
         // A successful probe stamps the success and resets the counter.
         let success = try await answer("binance")
-        #expect(success.objectValue?["ok"] == .bool(true))
-        #expect(success.objectValue?["provider"]?.objectValue?["consecutive_failures"] == .int(0))
+        #expect(success.ok)
+        #expect(success.provider.consecutiveFailures == 0)
 
         // An HTTP error status is the probe's own message, and the failure counter climbs.
         fetcher.replace([
@@ -136,22 +136,22 @@ import VisionNativeCore
                 ParityTests.Stub(status: 500, body: "{}")
         ])
         let httpError = try await answer("binance")
-        #expect(httpError.objectValue?["ok"] == .bool(false))
-        #expect(httpError.objectValue?["error"] == .string("HTTP 500"))
-        #expect(httpError.objectValue?["provider"]?.objectValue?["consecutive_failures"] == .int(1))
+        #expect(!httpError.ok)
+        #expect(httpError.error == "HTTP 500")
+        #expect(httpError.provider.consecutiveFailures == 1)
 
         // An unreachable host surfaces as the fetch's own failure text.
         fetcher.replace([:])
         let unreachable = try await answer("statbel")
-        #expect(unreachable.objectValue?["ok"] == .bool(false))
-        let unreachableError = unreachable.objectValue?["error"]?.stringValue ?? ""
+        #expect(!unreachable.ok)
+        let unreachableError = unreachable.error ?? ""
         #expect(unreachableError.hasPrefix("fetch failed: https://bestat.statbel.fgov.be"))
 
         // A keyed research provider without a key self-throws its env var's message.
         let keyed = try await answer("twelve_data")
-        #expect(keyed.objectValue?["error"] == .string("TWELVE_DATA_API_KEY not configured"))
+        #expect(keyed.error == "TWELVE_DATA_API_KEY not configured")
         let fmp = try await answer("fmp")
-        #expect(fmp.objectValue?["error"] == .string("FMP_API_KEY not configured"))
+        #expect(fmp.error == "FMP_API_KEY not configured")
 
         // An unknown provider answers the forwarded generic 404.
         do {
@@ -167,17 +167,12 @@ import VisionNativeCore
         let health = try await database.run { session in
             try AdminMonitoringArea.listHealth(session)
         }
-        guard let data = health.data.objectValue,
-            case .array(let items)? = data["items"]
-        else {
-            Issue.record("the health answer has no items")
-            return
-        }
+        let items = health.value.items
         #expect(items.count == 11)
-        #expect(items[0].objectValue?["provider"] == .string("binance"))
-        #expect(items[0].objectValue?["consecutive_failures"] == .int(1))
-        #expect(items[0].objectValue?["last_error"] == .string("HTTP 500"))
-        #expect(items[2].objectValue?["provider"] == .string("kinesis"))
-        #expect(items[2].objectValue?["last_success_at"] == .null)
+        #expect(items[0].provider == "binance")
+        #expect(items[0].consecutiveFailures == 1)
+        #expect(items[0].lastError == "HTTP 500")
+        #expect(items[2].provider == "kinesis")
+        #expect(items[2].lastSuccessAt == nil)
     }
 }

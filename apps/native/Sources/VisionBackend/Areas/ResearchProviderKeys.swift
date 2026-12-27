@@ -31,24 +31,14 @@ enum ResearchProviderKeysArea {
     ) {
         backend.serve(OpenAPIOperations.ResearchListProviderKeys.self) { _ in
             await service.hydrateIfNeeded()
-            let items = service.listKeyStatuses()
-            return HandlerResult(
-                data: .object([
-                    "items": .array(items.map { .object($0) }),
-                    "total": .int(items.count),
-                ]))
+            return statuses(service)
         }
         backend.serve(OpenAPIOperations.ResearchSetProviderKey.self) { request in
             await service.hydrateIfNeeded()
             let provider = try Self.provider(request)
             let apiKey = try Self.apiKey(RequestBody.parseWire(request.body))
             try await service.setKey(provider, apiKey: apiKey)
-            let items = service.listKeyStatuses()
-            return HandlerResult(
-                data: .object([
-                    "items": .array(items.map { .object($0) }),
-                    "total": .int(items.count),
-                ]))
+            return statuses(service)
         }
         backend.serve(OpenAPIOperations.ResearchClearProviderKey.self) { request in
             await service.hydrateIfNeeded()
@@ -56,6 +46,12 @@ enum ResearchProviderKeysArea {
             _ = try await service.clearKey(provider)
             return HandlerResult(status: 204, data: .null)
         }
+    }
+
+    /// The keyed providers and where each one's key comes from.
+    static func statuses(_ service: ResearchProviderKeyService) -> Answer<NativeSettingsAIProviderStatuses> {
+        let items = service.listKeyStatuses()
+        return Answer(NativeSettingsAIProviderStatuses(items: items, total: items.count), omitting: ["masked"])
     }
 
     /// `providerParamSchema` over one path segment: the refine's own message.
@@ -145,31 +141,23 @@ final class ResearchProviderKeyService: Sendable {
     }
 
     /// `keySource`.
-    func keySource(_ provider: String) -> String {
-        if saved.withLock({ $0.keys[provider] != nil }) { return "settings" }
+    func keySource(_ provider: String) -> OpenAPI.ResearchProviderKeyStatus.Source {
+        if saved.withLock({ $0.keys[provider] != nil }) { return .settings }
         if let envVar = ResearchProviderKeysArea.providers.first(where: { $0.provider == provider })?
             .envVar, Self.envKey(envVar) != nil
         {
-            return "env"
+            return .env
         }
-        return "none"
+        return .none
     }
 
     /// `listKeyStatuses`: the fixed roster in its declared order, never a full key.
-    func listKeyStatuses() -> [[String: JSONValue]] {
+    func listKeyStatuses() -> [NativeSettingsAIProviderStatus] {
         ResearchProviderKeysArea.providers.map { entry in
             let source = keySource(entry.provider)
-            var status: [String: JSONValue] = [
-                "provider": .string(entry.provider),
-                "label": .string(entry.label),
-                "envVar": .string(entry.envVar),
-                "configured": .bool(source != "none"),
-                "source": .string(source),
-            ]
-            if let masked = ResearchProviderKeysArea.mask(providerKey(entry.provider)) {
-                status["masked"] = .string(masked)
-            }
-            return status
+            return NativeSettingsAIProviderStatus(
+                provider: entry.provider, label: entry.label, envVar: entry.envVar, configured: source != .none,
+                source: source, masked: ResearchProviderKeysArea.mask(providerKey(entry.provider)))
         }
     }
 

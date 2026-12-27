@@ -169,6 +169,11 @@ public struct AnalysisMonitorPage<Item: Codable & Equatable & Sendable>: Codable
 public struct AnalysisMonitorDossier: Codable, Equatable, Sendable, Identifiable {
     public let id: ResearchDossierID
     public let title: String
+
+    public init(id: ResearchDossierID, title: String) {
+        self.id = id
+        self.title = title
+    }
 }
 
 public enum AnalysisMonitorPresentation {

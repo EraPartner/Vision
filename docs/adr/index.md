@@ -297,6 +297,10 @@ See [[docs/adr/template\|the ADR template]] for the format to use when creating 
 
 ## Recent Decisions
 
+### 2026-12-24 · Areas answer the screens' own values
+
+[[docs/adr/292-areas-answer-screen-values|ADR-292]] lets a Swift backend area answer the type the screen holds and builds the JSON form only when something reads it, completing ADR-283.
+
 ### 2026-12-24 · The Mac app follows the day, the trackpad and the Mac's own state
 
 [[docs/adr/295-mac-app-second-pass|ADR-295]] lets Shortcuts add a transaction, turns pages with a swipe, keeps an open app on today's date with a daily backup, and stops local pages from waiting for the internet.

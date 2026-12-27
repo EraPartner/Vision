@@ -74,7 +74,6 @@ public struct AIChatConversationPage: Codable, Equatable, Sendable {
     }
 }
 public struct AIChatOllamaStatus: Codable, Equatable, Sendable {
-    public let raw: TaxValue
     public let ok: Bool
     public let enabled: Bool
     public let baseUrl: String
@@ -84,9 +83,23 @@ public struct AIChatOllamaStatus: Codable, Equatable, Sendable {
     public let error: String?
     public let code: String?
     public let hint: String?
+
+    public init(
+        ok: Bool, enabled: Bool, baseUrl: String, displayUrl: String? = nil, defaultModel: String,
+        modelCount: Int? = nil, error: String? = nil, code: String? = nil, hint: String? = nil
+    ) {
+        self.ok = ok
+        self.enabled = enabled
+        self.baseUrl = baseUrl
+        self.displayUrl = displayUrl
+        self.defaultModel = defaultModel
+        self.modelCount = modelCount
+        self.error = error
+        self.code = code
+        self.hint = hint
+    }
     public init(raw: TaxValue) throws {
         try ResearchDecode.requireObject(raw)
-        self.raw = raw
         ok = try ResearchDecode.required(raw["ok"], Bool.self)
         enabled = try ResearchDecode.required(raw["enabled"], Bool.self)
         baseUrl = try ResearchDecode.string(raw["baseUrl"])
@@ -98,20 +111,29 @@ public struct AIChatOllamaStatus: Codable, Equatable, Sendable {
         hint = try ResearchDecode.optionalString(raw["hint"])
     }
     public init(from decoder: any Decoder) throws { try self.init(raw: TaxValue(from: decoder)) }
-    public func encode(to encoder: any Encoder) throws { try raw.encode(to: encoder) }
 }
 public struct AIChatOllamaModel: Codable, Equatable, Sendable, Identifiable {
-    public let raw: TaxValue
     public let name: String
     public let size: Decimal?
     public let family: String?
     public let parameterSize: String?
     public let quantization: String?
     public let modifiedAt: String?
+
+    public init(
+        name: String, size: Decimal? = nil, family: String? = nil, parameterSize: String? = nil,
+        quantization: String? = nil, modifiedAt: String? = nil
+    ) {
+        self.name = name
+        self.size = size
+        self.family = family
+        self.parameterSize = parameterSize
+        self.quantization = quantization
+        self.modifiedAt = modifiedAt
+    }
     public var id: String { name }
     public init(raw: TaxValue) throws {
         try ResearchDecode.requireObject(raw)
-        self.raw = raw
         name = try ResearchDecode.string(raw["name"])
         size = try ResearchDecode.optionalDecimal(raw["size"])
         family = try ResearchDecode.optionalString(raw["family"])
@@ -120,7 +142,6 @@ public struct AIChatOllamaModel: Codable, Equatable, Sendable, Identifiable {
         modifiedAt = try ResearchDecode.optionalString(raw["modifiedAt"])
     }
     public init(from decoder: any Decoder) throws { try self.init(raw: TaxValue(from: decoder)) }
-    public func encode(to encoder: any Encoder) throws { try raw.encode(to: encoder) }
 }
 public struct AIChatSendRequest: Equatable, Sendable {
     public let conversationID: AiConversationID

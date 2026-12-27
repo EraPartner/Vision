@@ -48,11 +48,24 @@ struct WatchlistRow: Sendable {
         ]
     }
 
+    /// The entry as the research screens hold it.
+    func screenValue() throws -> ResearchWatchlistItem {
+        guard let price = try ScreenValue.decimal(ifPresent: Self.double(targetPrice)) else {
+            throw ScreenValue.refused(targetPrice)
+        }
+        return ResearchWatchlistItem(
+            id: WatchlistItemID(rawValue: id), name: name, symbol: symbol, assetClass: assetClass, targetPrice: price,
+            addedPrice: try ScreenValue.decimal(ifPresent: addedPrice.flatMap(Self.double)),
+            currency: try ScreenValue.currency(currency), notes: notes, priceProviderId: priceProviderId,
+            createdAt: createdAt.text, updatedAt: updatedAt.text)
+    }
+
     /// `numericColumn` of `@vision/shared-utils/money`.
     static func number(_ text: String) -> JSONValue {
-        guard let decimal = try? PrecisionDecimal.from(text) else { return .null }
-        return WireValue.number(decimal.toNumber).envelopeValue
+        double(text).map { WireValue.number($0).envelopeValue } ?? .null
     }
+
+    private static func double(_ text: String) -> Double? { (try? PrecisionDecimal.from(text))?.toNumber }
 }
 
 /// `routes/watchlist.ts` and `repositories/watchlistRepository.ts`: the CRUD over the
@@ -265,7 +278,7 @@ enum WatchlistArea {
     /// `getAllWithCount`: the asset-class filter, newest first, with the window's full count.
     static func list(
         _ session: BackendSession, assetClass: String?, page: PageParams
-    ) throws -> HandlerResult {
+    ) throws -> Answer<ResearchWatchlistPage> {
         var clause = ""
         var arguments: [SQLValue] = []
         if let assetClass, !assetClass.isEmpty {
@@ -286,7 +299,10 @@ enum WatchlistArea {
             arguments)
         let items = try rows.map(WatchlistRow.init)
         let total = (try? rows.first?.text("total_count")).flatMap { Int($0) } ?? 0
-        return HandlerResult(
+        return Answer(
+            value: ResearchWatchlistPage(
+                items: try items.map { try $0.screenValue() }, total: total, limit: try page.limit.screenValue(),
+                offset: try page.offset.screenValue()),
             data: .object([
                 "items": .array(items.map { .object($0.json) }),
                 "total": .int(total),
@@ -299,7 +315,7 @@ enum WatchlistArea {
 
     /// `create`: the repository's `|| null` coalescing on the loose fields and the NUMERIC
     /// writes through the driver's canonical decimal text.
-    static func create(_ session: BackendSession, _ input: Input) throws -> HandlerResult {
+    static func create(_ session: BackendSession, _ input: Input) throws -> Answer<ResearchWatchlistItem> {
         guard let name = input.name, let assetClass = input.assetClass,
             let targetPrice = input.targetPrice, targetPrice != .null
         else {
@@ -328,7 +344,7 @@ enum WatchlistArea {
         guard let item = row else {
             throw SQLRowDecodingError(column: "watchlist", problem: "the insert returned no row")
         }
-        return HandlerResult(status: 201, data: .object(item.json))
+        return Answer(status: 201, value: try item.screenValue(), data: .object(item.json))
     }
 
     /// A JS value bound as `toSqlParam` binds it. Every column bound this way has TEXT
@@ -348,7 +364,7 @@ enum WatchlistArea {
 
     /// `update`: the allow-list, `target_price` through `vision_numeric`, `updated_at` in
     /// the statement; an empty patch re-reads the row.
-    static func update(_ session: BackendSession, id: Int, input: Input) throws -> HandlerResult {
+    static func update(_ session: BackendSession, id: Int, input: Input) throws -> Answer<ResearchWatchlistItem> {
         // The repository's allow-list, in the route's destructuring order; the decimal
         // flag marks the NUMERIC column's vision_numeric write.
         let allowed: [(key: String, value: WireValue?, decimal: Bool)] = [
@@ -388,7 +404,7 @@ enum WatchlistArea {
                 arguments).map(WatchlistRow.init)
         }
         guard let item = row else { throw BackendHTTPError.notFound("Watchlist item not found") }
-        return HandlerResult(data: .object(item.json))
+        return Answer(value: try item.screenValue(), data: .object(item.json))
     }
 
     // MARK: - DELETE /api/watchlist/:id

@@ -239,35 +239,10 @@ public struct BackendAnalysisService: Sendable, AnalysisService, AnalysisMonitor
     public func monitorDossiers(offset: Int) async throws -> AnalysisMonitorPage<AnalysisMonitorDossier> {
         try await perform {
             let value = try await run { session in
-                let page = (limit: 500, offset: offset)
-                let rows = try session.rows(
-                    """
-                    SELECT id, version, workspace, title,
-                      content_json ->> 'question' AS question,
-                      content_json ->> 'reviewDate' AS review_date,
-                      created_at, updated_at
-                    FROM research_dossiers ORDER BY updated_at DESC, id DESC LIMIT ? OFFSET ?
-                    """,
-                    [.integer(Int64(page.limit)), .integer(Int64(page.offset))])
-                let items: [JSONValue] = try rows.map { row in
-                    .object([
-                        "id": .string(try row.text("id")),
-                        "version": .int(try row.integerId("version")),
-                        "workspace": .string(try row.text("workspace")),
-                        "title": .string(try row.text("title")),
-                        "question": (try? row.optionalText("question")).map(JSONValue.string) ?? .null,
-                        "reviewDate": (try? row.optionalText("review_date")).map(JSONValue.string) ?? .null,
-                        "createdAt": .string(try row.instant("created_at").text),
-                        "updatedAt": .string(try row.instant("updated_at").text),
-                    ])
-                }
-                let total = try TagsArea.countValue(
-                    try session.row("SELECT CAST(count(*) AS TEXT) AS count FROM research_dossiers"), "dossier count")
-                return try HandlerResult(
-                    data: .object([
-                        "items": .array(items), "total": .int(total),
-                        "limit": .int(page.limit), "offset": .int(page.offset),
-                    ])).data.decode(AnalysisMonitorPage<AnalysisMonitorDossier>.self)
+                let page = try ResearchDossiersArea.list(session, limit: 500, offset: offset).value
+                return AnalysisMonitorPage(
+                    items: page.items.map { AnalysisMonitorDossier(id: $0.id, title: $0.title) }, total: page.total,
+                    limit: page.limit, offset: page.offset)
             }
             try value.validate(offset: offset, limit: 500)
             try Self.monitorUnique(value.items.map(\.id))

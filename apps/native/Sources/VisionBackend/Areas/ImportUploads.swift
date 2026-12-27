@@ -235,7 +235,7 @@ enum ImportUploadsArea {
     /// built-in bank, answered as the route answers it (201 committed, 202 parked for review).
     static func importCsv(
         _ session: BackendSession, file: UploadedFile, bankName: String, views: MaterializedViewRefresher?
-    ) throws -> HandlerResult {
+    ) throws -> Answer<NativeOnboardingImportReceipt> {
         guard !bankName.isEmpty else { throw BackendHTTPError.validation(onboardingBankNameMessage) }
         return try pipelineAnswer {
             let result = try runPipeline(
@@ -252,7 +252,7 @@ enum ImportUploadsArea {
     static func custom(
         _ session: BackendSession, file: ImportFile, bankName: String, config: CSVParserConfig,
         views: MaterializedViewRefresher
-    ) throws -> HandlerResult {
+    ) throws -> Answer<NativeOnboardingImportReceipt> {
         let upload = try uploadedFile(file)
         var fields = WireObject()
         fields["bank_name"] = .string(bankName)
@@ -278,7 +278,9 @@ enum ImportUploadsArea {
     struct PipelineFailure: Error { let text: String }
 
     /// The two CSV routes' catch of "No configuration found" around the pipeline.
-    static func pipelineAnswer(_ body: () throws -> HandlerResult) throws -> HandlerResult {
+    static func pipelineAnswer(
+        _ body: () throws -> Answer<NativeOnboardingImportReceipt>
+    ) throws -> Answer<NativeOnboardingImportReceipt> {
         do {
             return try body()
         } catch let error as PipelineFailure {
@@ -290,14 +292,20 @@ enum ImportUploadsArea {
     }
 
     /// `buildImportResult`'s tail, for the completion answer.
-    static func pipelineResult(_ result: PipelineResult) throws -> HandlerResult {
+    static func pipelineResult(_ result: PipelineResult) throws -> Answer<NativeOnboardingImportReceipt> {
         if result.requiresReview {
             let answer: [String: JSONValue] = [
                 "batch_id": .int(result.batchId),
                 "requires_review": .bool(true),
                 "match_source_counts": matchSourceCountsJSON(result.matchSourceCounts),
             ]
-            return HandlerResult(status: 202, data: .object(answer))
+            let counts = result.matchSourceCounts
+            return Answer(
+                status: 202,
+                value: NativeOnboardingImportReceipt(
+                    outcome: .reviewRequired(batchId: ImportBatchNumericID(rawValue: result.batchId)),
+                    reviewRows: counts.pattern + counts.exact + counts.fuzzy + counts.new),
+                data: .object(answer))
         }
         let answer: [String: JSONValue] = [
             "total": .int(result.total),
@@ -310,7 +318,14 @@ enum ImportUploadsArea {
             "error_message": .null,
             "links": .array([]),
         ]
-        return HandlerResult(status: 201, data: .object(answer))
+        return Answer(
+            status: 201,
+            value: NativeOnboardingImportReceipt(
+                outcome: .completed(
+                    ImportCompletion(
+                        total: result.total, imported: result.imported ?? 0, duplicates: result.duplicates ?? 0,
+                        errors: result.errors ?? 0, batchId: ImportBatchNumericID(rawValue: result.batchId)))),
+            data: .object(answer))
     }
 
     /// `matchSourceCounts` for the envelope.
@@ -342,11 +357,17 @@ enum ImportUploadsArea {
         var skipped = 0
         var errors = 0
         var bankAccountErrors = 0
+
+        var screenValue: SimpleImportResult {
+            SimpleImportResult(
+                totalProcessed: totalProcessed, imported: imported, skipped: skipped, errors: errors,
+                bankAccountErrors: bankAccountErrors)
+        }
     }
 
     /// `POST /recipients`: the file, the options, then `importRecipientsCSV`; the route
     /// answers `{...result, status}` with 201.
-    static func recipients(_ session: BackendSession, request: InProcessRequest) throws -> HandlerResult {
+    static func recipients(_ session: BackendSession, request: InProcessRequest) throws -> Answer<SimpleImportResult> {
         let form = try ImportUploadsArea.form(request)
         let file = try requireFile(try csvUpload(form.file), stream: false)
         let options = try csvImportOptions(form.fields)
@@ -358,7 +379,7 @@ enum ImportUploadsArea {
     /// parse over the seam's values — no multipart encode, no request value.
     static func recipients(
         _ session: BackendSession, file: UploadedFile, separator: String, encoding: String
-    ) throws -> HandlerResult {
+    ) throws -> Answer<SimpleImportResult> {
         let options = try csvImportOptions(WireObject([("separator", .string(separator)), ("encoding", .string(encoding))]))
         let result = try importRecipientsCSV(
             session, bytes: file.bytes, separator: options.separator, encoding: options.encoding)
@@ -370,11 +391,11 @@ enum ImportUploadsArea {
             "bank_account_errors": .int(result.bankAccountErrors),
             "status": .string(result.errors > 0 ? "completed_with_errors" : "completed"),
         ]
-        return HandlerResult(status: 201, data: .object(answer))
+        return Answer(status: 201, value: result.screenValue, data: .object(answer))
     }
 
     /// `POST /categories`: the same shape without the bank-account counter.
-    static func categories(_ session: BackendSession, request: InProcessRequest) throws -> HandlerResult {
+    static func categories(_ session: BackendSession, request: InProcessRequest) throws -> Answer<SimpleImportResult> {
         let form = try ImportUploadsArea.form(request)
         let file = try requireFile(try csvUpload(form.file), stream: false)
         let options = try csvImportOptions(form.fields)
@@ -386,7 +407,7 @@ enum ImportUploadsArea {
     /// parse over the seam's values — no multipart encode, no request value.
     static func categories(
         _ session: BackendSession, file: UploadedFile, separator: String, encoding: String
-    ) throws -> HandlerResult {
+    ) throws -> Answer<SimpleImportResult> {
         let options = try csvImportOptions(WireObject([("separator", .string(separator)), ("encoding", .string(encoding))]))
         let result = try importCategoriesCSV(
             session, bytes: file.bytes, separator: options.separator, encoding: options.encoding)
@@ -397,7 +418,7 @@ enum ImportUploadsArea {
             "errors": .int(result.errors),
             "status": .string(result.errors > 0 ? "completed_with_errors" : "completed"),
         ]
-        return HandlerResult(status: 201, data: .object(answer))
+        return Answer(status: 201, value: result.screenValue, data: .object(answer))
     }
 
     // MARK: - `POST /csv/stream`

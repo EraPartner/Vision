@@ -2013,6 +2013,16 @@ extension PortfolioImportCommitArea {
         var duplicates: Int { batches.reduce(0) { $0 + $1.duplicates } }
         var adopted: Int { batches.reduce(0) { $0 + $1.adopted } }
 
+        var screenValue: PortfolioImportReconciliationResult {
+            PortfolioImportReconciliationResult(
+                batches: batches.map {
+                    .init(
+                        batchId: PortfolioImportBatchNumericID($0.batchId), imported: $0.imported,
+                        duplicates: $0.duplicates, adopted: $0.adopted, errors: $0.errors)
+                },
+                imported: imported, duplicates: duplicates, adopted: adopted, errors: 0)
+        }
+
         var json: JSONValue {
             .object([
                 "batches": .array(batches.map { $0.json }),
@@ -2305,6 +2315,20 @@ extension PortfolioImportCommitArea {
         }
     }
 
+    /// Commits one batch, with what became of its rows.
+    static func commit(
+        _ session: BackendSession, _ batchId: Int, accountId: Int?,  // lint:allow raw-id the ids the route binds
+        followUps: LedgerFollowUps?
+    ) throws -> Answer<PortfolioImportCommitResult> {
+        let result = try commitReviewedPortfolioImport(session, batchId, accountId)
+        afterCommit(session, followUps, written: result.imported + result.duplicates)
+        return Answer(
+            PortfolioImportCommitResult(
+                batchId: PortfolioImportBatchNumericID(batchId),
+                total: result.imported + result.duplicates + result.errors, imported: result.imported,
+                duplicates: result.duplicates, errors: result.errors))
+    }
+
     /// The two commit routes.
     static func register(
         _ backend: inout InProcessBackend, database: BackendDatabase, followUps: LedgerFollowUps? = nil
@@ -2316,15 +2340,7 @@ extension PortfolioImportCommitArea {
             let accountId = try commitBody(parsed)
             defer { snapshots.schedule() }
             return try await database.run { session in
-                let result = try commitReviewedPortfolioImport(session, batchId, accountId)
-                afterCommit(session, followUps, written: result.imported + result.duplicates)
-                return HandlerResult(status: 200, data: .object([
-                    "batch_id": .int(batchId),
-                    "total": .int(result.imported + result.duplicates + result.errors),
-                    "imported": .int(result.imported),
-                    "duplicates": .int(result.duplicates),
-                    "errors": .int(result.errors),
-                ]))
+                try commit(session, batchId, accountId: accountId, followUps: followUps)
             }
         }
         backend.serve(OpenAPIOperations.CommitReviewedPortfolioImports.self) { request in
@@ -2335,7 +2351,7 @@ extension PortfolioImportCommitArea {
                 return result
             }
             snapshots.schedule()
-            return HandlerResult(status: 200, data: result.json)
+            return Answer(value: result.screenValue, data: result.json)
         }
     }
 

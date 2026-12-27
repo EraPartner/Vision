@@ -45,6 +45,14 @@ public struct InsightForecast: Decodable, Equatable, Sendable {
         public let rmse: Decimal
         public let mape: Decimal?
         public let sample_days: Int
+
+        public init(month: String, mae: Decimal, rmse: Decimal, mape: Decimal? = nil, sample_days: Int) {
+            self.month = month
+            self.mae = mae
+            self.rmse = rmse
+            self.mape = mape
+            self.sample_days = sample_days
+        }
         public var id: String { month }
     }
     public let actual: [Actual]
@@ -163,7 +171,16 @@ public struct InsightForecastAccuracy: Decodable, Equatable, Sendable {
     public struct Method: Decodable, Equatable, Sendable, Identifiable {
         public let method_id: String
         public let history: [InsightForecast.BacktestMonth]
+
+        public init(method_id: String, history: [InsightForecast.BacktestMonth]) {
+            self.method_id = method_id
+            self.history = history
+        }
         public var id: String { method_id }
     }
     public let methods: [Method]
+
+    public init(methods: [Method]) {
+        self.methods = methods
+    }
 }

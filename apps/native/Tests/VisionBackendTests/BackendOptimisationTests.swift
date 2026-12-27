@@ -27,8 +27,7 @@ import VisionNativeCore
             dependencies: .init(database: database)
         ).databaseSummary()
         let stats = try await database.run { session in
-            try AdminDatabaseArea.stats(session, path: path, state: AdminDatabaseArea.State()).data
-                .decode(OpenAPI.DbStats.self)
+            try AdminDatabaseArea.stats(session, path: path, state: AdminDatabaseArea.State()).value
         }
         #expect(summary == AdminDatabaseSummary(size: stats.dbSize, tableCount: stats.tables.count))
         #expect(summary.tableCount > 10)
@@ -299,10 +298,10 @@ import VisionNativeCore
         metrics.record(routeKey: "GET /b", status: 200, startedMs: 0, finishedMs: 5)
         let listed = metrics.metrics()
         #expect(listed.count == 2)
-        #expect(listed.first?["count"] == .int(5))
-        #expect(listed.first?["p50_ms"] == .int(50))
-        #expect(listed.first?["p95_ms"] == .int(90))
-        #expect(listed.first?["error_rate"] == .double(20))
+        #expect(listed.first?.count == 5)
+        #expect(listed.first?.p50Ms == 50)
+        #expect(listed.first?.p95Ms == 90)
+        #expect(listed.first?.errorRate == 20)
     }
 
     // MARK: - Net worth, pivots and the monthly summary
@@ -395,11 +394,9 @@ import VisionNativeCore
         let data = try await database.run { session in
             try AggregationsArea.monthlySummaryData(
                 session, target: "EUR", excludedCategoryIds: [], excludedRecipientIds: [], startDate: nil, endDate: nil,
-                allTime: false, accountIds: [1]).data
+                allTime: false, accountIds: [1])
         }
-        let months = (data["months"]?.arrayValue ?? []).compactMap(\.objectValue)
-        #expect(months.count == 6)
-        #expect(months.map { $0["transaction_count"]?.wireNumber ?? $0["transactionCount"]?.wireNumber } == [1, 0, 0, 0, 1, 1])
+        #expect(data.months.map(\.transactionCount) == [1, 0, 0, 0, 1, 1])
     }
 
     /// Consolidated-95 #53: the month comparison reads the same days as before: this month so far
@@ -415,11 +412,10 @@ import VisionNativeCore
             today: today)
         let data = try await database.run { session in
             try AggregationsArea.recipientInsightsData(
-                session, target: "EUR", excludedCategoryIds: [], excludedRecipientIds: [], startDate: nil, endDate: nil)
+                session, target: "EUR", excludedCategoryIds: [], excludedRecipientIds: [], startDate: nil, endDate: nil).value
         }
-        let comparison = (data["monthOverMonth"]?.arrayValue ?? []).first?.objectValue
-        #expect(comparison?["currentSpend"]?.wireNumber == current)
-        #expect(comparison?["previousSpend"]?.wireNumber == previous)
+        #expect(data.monthOverMonth.first?.currentSpend == Decimal(current))
+        #expect(data.monthOverMonth.first?.previousSpend == Decimal(previous))
     }
 
     // MARK: - Research documents

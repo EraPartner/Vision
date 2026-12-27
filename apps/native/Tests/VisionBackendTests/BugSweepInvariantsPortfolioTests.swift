@@ -373,7 +373,7 @@ import VisionNativeCore
         _ database: BackendDatabase, _ caches: BackendResponseCaches, currency: String, _ label: String
     ) async throws {
         try await database.run { session in
-            func compare(_ name: String, _ read: (BackendResponseCaches?) throws -> HandlerResult) throws {
+            func compare(_ name: String, _ read: (BackendResponseCaches?) throws -> any BackendAnswer) throws {
                 let cached = try read(caches).data
                 #expect(try cached == read(nil).data, "\(label) \(name)")
             }

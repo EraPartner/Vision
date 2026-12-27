@@ -49,22 +49,19 @@ enum AttachmentsArea {
 
     /// One attachment row as `formatRow` answers it: the row id serialises as a string and
     /// `created_at` as the timestamp's text form.
-    static func row(_ row: SQLRow) throws -> JSONValue {
-        .object([
-            "id": .string(String(try row.integerId("id"))),
-            "transaction_id": .int(try row.integerId("transaction_id")),
-            "filename": .string(try row.text("filename")),
-            "stored_path": .string(try row.text("stored_path")),
-            "mime_type": .string(try row.text("mime_type")),
-            "size_bytes": .int(Int(try row.int64("size_bytes"))),
-            "created_at": .string(try row.instant("created_at").text),
-        ])
+    static func attachment(_ row: SQLRow) throws -> OpenAPI.Attachment {
+        OpenAPI.Attachment(
+            id: AttachmentID(rawValue: String(try row.integerId("id"))),
+            transactionId: TransactionID(rawValue: try row.integerId("transaction_id")),
+            filename: try row.text("filename"), storedPath: try row.text("stored_path"),
+            mimeType: try row.text("mime_type"), sizeBytes: Int(try row.int64("size_bytes")),
+            createdAt: try row.instant("created_at"))
     }
 
     // MARK: - The routes
 
     /// `GET /transaction/:id`: newest first, unbounded without limit/offset.
-    static func list(_ session: BackendSession, request: InProcessRequest) throws -> HandlerResult {
+    static func list(_ session: BackendSession, request: InProcessRequest) throws -> Answer<OpenAPIOperations.GetTransactionAttachments.Response> {
         try list(
             session,
             transactionId: try pathId(request),
@@ -74,7 +71,7 @@ enum AttachmentsArea {
 
     /// The attachment list over its typed transaction and page (ADR-276): the native
     /// service passes the values directly; the parity envelope keeps the path parse above.
-    static func list(_ session: BackendSession, transactionId: Int, page: PageParams?) throws -> HandlerResult {  // lint:allow raw-id the route's transaction path id, as the wire parse validated it
+    static func list(_ session: BackendSession, transactionId: Int, page: PageParams?) throws -> Answer<OpenAPIOperations.GetTransactionAttachments.Response> {  // lint:allow raw-id the route's transaction path id, as the wire parse validated it
         let id = transactionId
         var sql = "SELECT * FROM attachments WHERE transaction_id = ? ORDER BY created_at DESC"
         var arguments: [SQLValue] = [.integer(Int64(id))]
@@ -82,7 +79,7 @@ enum AttachmentsArea {
             sql += " LIMIT ? OFFSET ?"
             arguments += [page.limit.sqlValue, page.offset.sqlValue]
         }
-        let items = try session.rows(sql, arguments).map { try AttachmentsArea.row($0) }
+        let items = try session.rows(sql, arguments).map(attachment)
         let total: Int
         if page != nil {
             let countRows = try session.rows(
@@ -92,7 +89,11 @@ enum AttachmentsArea {
         } else {
             total = items.count
         }
-        return HandlerResult(data: .object(listBody(items, total: total, page: page)))
+        return Answer(
+            value: .init(
+                total: total, limit: try page?.limit.screenValue(), offset: try page?.offset.screenValue(),
+                items: items),
+            data: .object(listBody(try items.map { try JSONValue(encoding: $0) }, total: total, page: page)))
     }
 
     // MARK: - Upload
@@ -111,7 +112,7 @@ enum AttachmentsArea {
     /// the transaction's existence, the stored file and its row.
     static func upload(
         _ session: BackendSession, request: InProcessRequest, root: String?
-    ) throws -> HandlerResult {
+    ) throws -> Answer<OpenAPI.Attachment> {
         let id = try pathId(request)
         let parts = MultipartParts.parse(headers: request.headers, body: request.body) ?? []
         for part in parts where part.filename != nil {
@@ -144,7 +145,7 @@ enum AttachmentsArea {
     /// the parity envelope keeps the form parse above.
     static func upload(
         _ session: BackendSession, transactionId: TransactionID, file: AttachmentUpload, root: String?
-    ) throws -> HandlerResult {
+    ) throws -> Answer<OpenAPI.Attachment> {
         // The middleware's fileFilter: only images and PDFs.
         guard file.contentType.hasPrefix("image/") || file.contentType == "application/pdf" else {  // lint:allow string-literal-compare the allowed MIME kinds, as the middleware filter reads them
             throw BackendHTTPError.validation(
@@ -173,7 +174,8 @@ enum AttachmentsArea {
                     .integer(Int64(file.data.count)),
                 ])
             guard let row else { throw StorageRootMissing() }
-            return HandlerResult(status: 201, data: try AttachmentsArea.row(row))
+            let stored = try attachment(row)
+            return Answer(status: 201, value: stored, data: try JSONValue(encoding: stored))
         } catch {
             // The insert failed (the route's own race with a concurrent hard delete): the
             // stored file must not sit on disk with no row pointing at it.

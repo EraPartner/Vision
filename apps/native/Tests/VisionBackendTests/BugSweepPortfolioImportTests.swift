@@ -174,9 +174,8 @@ import VisionNativeCore
         try await database.run { session throws in
             #expect(try Self.isReady(session, 1))
             #expect(try PortfolioImportCommitArea.commitReviewedPortfolioImports(session, Self.scope(1)).imported == 2)
-            let accounts = try PortfolioSummaryResponse.build(session).json["accountTotals"]?.arrayValue ?? []
-            let vault = accounts.first { $0.objectValue?["account_id"] == .int(2) }?.objectValue
-            #expect(vault?["currentValue"].flatMap(PortfolioSummaryResponse.numberOf) == 100)
+            let accounts = try PortfolioSummaryResponse.build(session).presentation?.accountTotals
+            #expect(accounts?.first { $0.accountId == 2 }?.currentValue == 100)
         }
     }
 
@@ -238,9 +237,8 @@ import VisionNativeCore
                 + " VALUES (3, 1, 3, 'matched', '2025-10-04', 'fee', 'Fee', vision_numeric('45', 18, 4), 'EUR', 'cash',"
                 + " '\(Self.identity(3))', '\(Self.identity(3))', 1, 1)",
         ])
-        @Sendable func fees(_ session: BackendSession) throws -> Double? {
-            let total = try PortfolioSummaryResponse.build(session).json["brokerageCashFees"]?.objectValue?["total"]
-            return total.flatMap(PortfolioSummaryResponse.numberOf)
+        @Sendable func fees(_ session: BackendSession) throws -> Decimal? {
+            try PortfolioSummaryResponse.build(session).presentation?.brokerageCashFees.total
         }
         try await database.run { session throws in
             _ = try PortfolioImportCommitArea.commitReviewedPortfolioImport(session, 1, nil)

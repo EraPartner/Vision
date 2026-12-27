@@ -140,8 +140,7 @@ public struct BackendResearchService: Sendable, ResearchService, ForecastService
 
     public func researchRatesToEur() async throws -> [CurrencyCode: Decimal] {
         try await perform {
-            let listed = try await run { session in try ExchangeRatesArea.list(session) }
-            let rates = try listed.body.envelopeValue.decode(OpenAPI.ExchangeRates.self)
+            let rates = try await run { session in try ExchangeRatesArea.list(session).screenValue() }
             var result: [CurrencyCode: Decimal] = [.eur: 1]
             for rate in rates.rates where rate.rateToEur > 0 { result[rate.currency] = rate.rateToEur }
             return result
@@ -152,27 +151,24 @@ public struct BackendResearchService: Sendable, ResearchService, ForecastService
         // The screen has no paging, so it gets every entry: a 51st item no longer hides the
         // oldest one (Astra report 11 #13).
         try await call { session in
-            var items: [JSONValue] = []
+            var items: [ResearchWatchlistItem] = []
             var total = 0
             repeat {
                 let page = PageParams(
                     limit: IntegralDouble(value: 5000), offset: IntegralDouble(value: Double(items.count)))
-                let data = try WatchlistArea.list(session, assetClass: nil, page: page).data
-                let batch = data["items"]?.arrayValue ?? []
-                total = data["total"]?.intValue ?? 0
-                items += batch
-                if batch.isEmpty { break }
+                let batch = try WatchlistArea.list(session, assetClass: nil, page: page).value
+                total = batch.total
+                items += batch.items
+                if batch.items.isEmpty { break }
             } while items.count < total
-            return try JSONValue.object([
-                "items": .array(items), "total": .int(items.count), "limit": .int(items.count), "offset": .int(0),
-            ]).decode(ResearchWatchlistPage.self)
+            return ResearchWatchlistPage(items: items, total: items.count, limit: items.count, offset: 0)
         }
     }
 
     public func researchCreateWatchlist(_ input: TaxValue) async throws -> ResearchWatchlistItem {
         try await call { session in
             return try WatchlistArea.create(session, try WatchlistArea.parseCreate(WireValue(input)))
-                .data.decode(ResearchWatchlistItem.self)
+                .value
         }
     }
 
@@ -180,7 +176,7 @@ public struct BackendResearchService: Sendable, ResearchService, ForecastService
         try await call { session in
             return try WatchlistArea.update(
                 session, id: id.rawValue, input: try WatchlistArea.parseUpdate(WireValue(input))
-            ).data.decode(ResearchWatchlistItem.self)
+            ).value
         }
     }
 
@@ -196,15 +192,13 @@ public struct BackendResearchService: Sendable, ResearchService, ForecastService
                 limit: IntegralDouble.clamped("500", min: 1, max: 1000, fallback: 200),
                 offset: IntegralDouble.clamped(nil, min: 0, fallback: 0),
                 assetClass: nil, active: false)
-            return try InvestmentsArea.list(session, options, caches: caches).data
-                .decode(ItemsCollection<PortfolioInvestment>.self).items
+            return try InvestmentsArea.list(session, options, caches: caches).value.items
         }
     }
 
     public func researchPortfolioSummary(currency: CurrencyCode) async throws -> PortfolioSummaryData {
         try await call { session in
-            try InfoFiguresArea.portfolioSummary(session, target: currency.rawValue, all: false, caches: caches)
-                .data.decode(PortfolioSummaryData.self)
+            try InfoFiguresArea.portfolioSummary(session, target: currency.rawValue, all: false, caches: caches).value
         }
     }
 
@@ -215,7 +209,7 @@ public struct BackendResearchService: Sendable, ResearchService, ForecastService
             let result = try await PricesArea.history(
                 id: id, from: NSDecimalNumber(decimal: fromMs).doubleValue, to: nil, dbOnly: dbOnly,
                 database: database, service: prices)
-            return try result.data.decode(ResearchPriceHistoryData.self)
+            return try result.screenValue()
         }
     }
 
@@ -225,11 +219,7 @@ public struct BackendResearchService: Sendable, ResearchService, ForecastService
         try await perform {
             let rows = try await mappings.list(
                 instrumentKey, try ResearchMappingsArea.keyType(keyType))
-            let result = HandlerResult(data: .object([
-                "items": .array(rows.map { .object($0.json) }),
-                "total": .double(Double(rows.count)),
-            ]))
-            return try Self.snapshot(result, ResearchMappingsData.self)
+            return .init(data: .init(items: rows.map(\.screenValue), total: rows.count), meta: Self.unattributed)
         }
     }
 
@@ -262,11 +252,7 @@ public struct BackendResearchService: Sendable, ResearchService, ForecastService
             let saved = try await mappings.save(
                 instrumentKey: instrumentKey, keyType: keyType,
                 mappings: try ResearchMappingsArea.mappings(fields?["mappings"]))
-            let answer = HandlerResult(data: .object([
-                "items": .array(saved.map { .object($0.json) }),
-                "total": .double(Double(saved.count)),
-            ]))
-            return try Self.snapshot(answer, ResearchMappingsData.self)
+            return .init(data: .init(items: saved.map(\.screenValue), total: saved.count), meta: Self.unattributed)
         }
     }
 
@@ -302,7 +288,7 @@ public struct BackendResearchService: Sendable, ResearchService, ForecastService
                 throw BackendHTTPError.validation("name and asset_class are required")
             }
             try InvestmentWrites.validateProviderUrls(fields)
-            return try InvestmentWrites.create(session, fields).data.decode(PortfolioInvestment.self)
+            return try InvestmentWrites.create(session, fields).value
         }
     }
 
@@ -312,7 +298,7 @@ public struct BackendResearchService: Sendable, ResearchService, ForecastService
         let result: PortfolioTransaction = try await call { session in
             return try PortfolioTransactionsArea.create(
                 session, investmentId.rawValue, WireValue(input)
-            ).data.decode(PortfolioTransaction.self)
+            ).inserted()
         }
         quotes.schedule(investment: Int(investmentId.rawValue))
         return result
@@ -390,35 +376,7 @@ public struct BackendResearchService: Sendable, ResearchService, ForecastService
 
     public func listDossiers(offset: Int) async throws -> ResearchDossierListPage {
         try await call { session in
-            let page = (limit: 500, offset: offset)
-            let rows = try session.rows(
-                """
-                SELECT id, version, workspace, title,
-                  content_json ->> 'question' AS question,
-                  content_json ->> 'reviewDate' AS review_date,
-                  created_at, updated_at
-                FROM research_dossiers ORDER BY updated_at DESC, id DESC LIMIT ? OFFSET ?
-                """,
-                [.integer(Int64(page.limit)), .integer(Int64(page.offset))])
-            let items: [JSONValue] = try rows.map { row in
-                .object([
-                    "id": .string(try row.text("id")),
-                    "version": .int(try row.integerId("version")),
-                    "workspace": .string(try row.text("workspace")),
-                    "title": .string(try row.text("title")),
-                    "question": (try? row.optionalText("question")).map(JSONValue.string) ?? .null,
-                    "reviewDate": (try? row.optionalText("review_date")).map(JSONValue.string) ?? .null,
-                    "createdAt": .string(try row.instant("created_at").text),
-                    "updatedAt": .string(try row.instant("updated_at").text),
-                ])
-            }
-            let total = try TagsArea.countValue(
-                try session.row("SELECT CAST(count(*) AS TEXT) AS count FROM research_dossiers"), "dossier count")
-            return try HandlerResult(
-                data: .object([
-                    "items": .array(items), "total": .int(total),
-                    "limit": .int(page.limit), "offset": .int(page.offset),
-                ])).data.decode(ResearchDossierListPage.self)
+            try ResearchDossiersArea.list(session, limit: 500, offset: offset).value
         }
     }
 
@@ -580,28 +538,20 @@ public struct BackendResearchService: Sendable, ResearchService, ForecastService
 
     public func dossierCategories() async throws -> [ResearchDossierPickerItem<CategoryID>] {
         try await perform {
-            let raw = try await run { session in
-                try CategoriesArea.tree(session).data.decode(TaxValue.self)
-            }
-            return try Self.pickerRows(raw).map { row in
-                .init(
-                    id: CategoryID(try ResearchDecode.count(row["id"])),
-                    label: try ResearchDecode.required(row["path"], [String].self).joined(separator: " / "))
+            try await run { session in
+                try CategoriesArea.tree(session).value.items.map { .init(id: $0.id, label: $0.path.joined(separator: " / ")) }
             }
         }
     }
 
     public func dossierInvestments() async throws -> [ResearchDossierPickerItem<InvestmentID>] {
         try await perform {
-            let raw = try await run { session in
+            try await run { session in
                 let options = InvestmentsArea.ListOptions(
                     limit: IntegralDouble.clamped("1000", min: 1, max: 1000, fallback: 200),
                     offset: IntegralDouble.clamped(nil, min: 0, fallback: 0),
                     assetClass: nil, active: true)
-                return try InvestmentsArea.list(session, options).data.decode(TaxValue.self)
-            }
-            return try Self.pickerRows(raw).map {
-                .init(id: InvestmentID(try ResearchDecode.count($0["id"])), label: try ResearchDecode.string($0["name"]))
+                return try InvestmentsArea.list(session, options).value.items.map { .init(id: $0.id, label: $0.name) }
             }
         }
     }
@@ -620,11 +570,7 @@ public struct BackendResearchService: Sendable, ResearchService, ForecastService
     public func dossierDocuments() async throws -> [ResearchDossierDocument] {
         try await call { session in
             let rows = try AiResearchDocumentRepository.listDocuments(session)
-            return try HandlerResult(
-                data: .object([
-                    "items": .array(try rows.map { try AiResearchDocumentRepository.documentJSON($0) }),
-                    "total": .int(rows.count),
-                ])).data.decode(DossierDocumentsCollection.self).items
+            return try rows.map(AiResearchDocumentRepository.dossierDocument)
         }
     }
 
@@ -652,6 +598,9 @@ public struct BackendResearchService: Sendable, ResearchService, ForecastService
             ])
     }
 
+    /// The provenance of what the app itself stores: no provider and no source.
+    private static let unattributed = ResearchMeta(raw: snapshotMeta([:]))
+
     private static func snapshotMeta(_ meta: [String: JSONValue]) -> JSONValue {
         JSONValue.object(meta)
     }
@@ -676,8 +625,4 @@ private struct ItemsCollection<Value: Decodable & Sendable>: Decodable, Sendable
 
 private struct DossierVersionsCollection: Decodable, Sendable {
     let items: [ResearchDossierVersion]
-}
-
-private struct DossierDocumentsCollection: Decodable, Sendable {
-    let items: [ResearchDossierDocument]
 }

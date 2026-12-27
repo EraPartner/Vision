@@ -196,7 +196,7 @@ import VisionNativeCore
         #expect(with == (3250, 3250, 3250, 320))
 
         let holdings = try await Seed.database(seed).run { session in
-            try PortfolioSummaryResponse.build(session).summaries.map(\.json)
+            try PortfolioSummaryResponse.build(session).summaries.map { try $0.json }
         }
         #expect(holdings.map { $0["rateUnavailable"] } == [nil, .bool(true), .bool(true)])
         #expect(holdings.map { $0["valuationUnavailable"] } == [nil, .bool(true), .bool(true)])
@@ -346,7 +346,7 @@ import VisionNativeCore
             return try ExposureArea.aggregate(
                 try PortfolioSummaryService.summary(session), try ExposureArea.sources(session))
         }
-        let text = String(decoding: try JSONEncoder().encode(JSONValue.object(exposure)), as: UTF8.self)
+        let text = String(decoding: try JSONEncoder().encode(exposure.data), as: UTF8.self)
         #expect(text.contains(#""classifiedValue":80"#), "\(text)")
     }
 }

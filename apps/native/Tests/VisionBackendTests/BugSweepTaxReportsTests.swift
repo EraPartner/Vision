@@ -288,7 +288,7 @@ import VisionNativeCore
         let (data, performance, invested) = try await database.run { session in
             (
                 try ReportData.portfolio(session, currency: "EUR", period: nil, sections: Self.portfolioSections),
-                InfoFiguresArea.breakdownSummary(try PortfolioSummaryResponse.build(session)),
+                try InfoFiguresArea.breakdownSummary(try PortfolioSummaryResponse.build(session)),
                 try CrossWorkspaceArea.assembleRebalanceInputs(session, currency: "EUR", rates: nil).actualValues
             )
         }
@@ -300,7 +300,7 @@ import VisionNativeCore
         }
         let top = try Self.text(.portfolio, ["topHoldings"], data)
         #expect(top.contains("Unavailable") && top.contains("EUR\u{00A0}100.00"))
-        #expect(performance.map { $0["id"] } == [.int(1)])
+        #expect(performance.map(\.id) == [1])
         #expect(invested.reduce(0) { $0 + $1.1 } == 100)
     }
 

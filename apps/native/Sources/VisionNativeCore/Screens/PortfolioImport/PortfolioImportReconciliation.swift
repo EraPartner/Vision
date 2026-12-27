@@ -104,6 +104,32 @@ public struct PortfolioImportReconciliationAction: Decodable, Equatable, Sendabl
     public let cash: Bool?
     /// For `duplicate_source`, the selected staged row that records the same event.
     public let duplicateOfRowId: PortfolioImportRowID?
+
+    public init(
+        batchId: PortfolioImportBatchNumericID, rowId: PortfolioImportRowID, rowOrdinal: Int, action: String,
+        investmentId: InvestmentID? = nil, policy: String? = nil,
+        existingTransactionId: PortfolioTransactionID? = nil, source: TaxValue? = nil, existing: TaxValue? = nil,
+        corrections: [String]? = nil, adjustment: TaxValue? = nil, transfer: TaxValue? = nil,
+        economicsProven: Bool? = nil, crossFormat: Bool? = nil, cash: Bool? = nil,
+        duplicateOfRowId: PortfolioImportRowID? = nil
+    ) {
+        self.batchId = batchId
+        self.rowId = rowId
+        self.rowOrdinal = rowOrdinal
+        self.action = action
+        self.investmentId = investmentId
+        self.policy = policy
+        self.existingTransactionId = existingTransactionId
+        self.source = source
+        self.existing = existing
+        self.corrections = corrections
+        self.adjustment = adjustment
+        self.transfer = transfer
+        self.economicsProven = economicsProven
+        self.crossFormat = crossFormat
+        self.cash = cash
+        self.duplicateOfRowId = duplicateOfRowId
+    }
     public var id: String { "\(batchId):\(rowId)" }
     public init(from decoder: any Decoder) throws {
         let raw = try TaxValue(from: decoder)
@@ -140,6 +166,17 @@ public struct PortfolioImportReconciliationBlocker: Decodable, Equatable, Sendab
     public let rowOrdinal: Int?
     public let reason: String
     public let candidateTransactionIds: [Decimal]
+
+    public init(
+        batchId: PortfolioImportBatchNumericID, rowId: PortfolioImportRowID? = nil, rowOrdinal: Int? = nil,
+        reason: String, candidateTransactionIds: [Decimal]
+    ) {
+        self.batchId = batchId
+        self.rowId = rowId
+        self.rowOrdinal = rowOrdinal
+        self.reason = reason
+        self.candidateTransactionIds = candidateTransactionIds
+    }
     public init(from decoder: any Decoder) throws {
         let raw = try TaxValue(from: decoder)
         try ImportProof.object(raw)
@@ -163,6 +200,22 @@ public struct PortfolioImportReconciliationPlan: Decodable, Equatable, Sendable 
     public let actions: [PortfolioImportReconciliationAction]
     public let blockers: [PortfolioImportReconciliationBlocker]
     public let summary: [String: Int]
+
+    public init(
+        batchIds: [PortfolioImportBatchNumericID], adoptPolicy: PortfolioImportReconciliationPolicy? = nil,
+        batchPolicies: [PortfolioImportReconciliationBatchPolicy], rowChoices: [PortfolioImportRowChoice],
+        ready: Bool, actions: [PortfolioImportReconciliationAction],
+        blockers: [PortfolioImportReconciliationBlocker], summary: [String: Int]
+    ) {
+        self.batchIds = batchIds
+        self.adoptPolicy = adoptPolicy
+        self.batchPolicies = batchPolicies
+        self.rowChoices = rowChoices
+        self.ready = ready
+        self.actions = actions
+        self.blockers = blockers
+        self.summary = summary
+    }
     public init(from decoder: any Decoder) throws {
         let raw = try TaxValue(from: decoder)
         try ImportProof.object(raw)
@@ -209,6 +262,16 @@ public struct PortfolioImportReconciliationResult: Decodable, Equatable, Sendabl
         public let duplicates: Int
         public let adopted: Int
         public let errors: Int
+
+        public init(
+            batchId: PortfolioImportBatchNumericID, imported: Int, duplicates: Int, adopted: Int, errors: Int
+        ) {
+            self.batchId = batchId
+            self.imported = imported
+            self.duplicates = duplicates
+            self.adopted = adopted
+            self.errors = errors
+        }
         public init(from decoder: any Decoder) throws {
             let raw = try TaxValue(from: decoder)
             try ImportProof.object(raw)
@@ -224,6 +287,14 @@ public struct PortfolioImportReconciliationResult: Decodable, Equatable, Sendabl
     public let duplicates: Int
     public let adopted: Int
     public let errors: Int
+
+    public init(batches: [Batch], imported: Int, duplicates: Int, adopted: Int, errors: Int) {
+        self.batches = batches
+        self.imported = imported
+        self.duplicates = duplicates
+        self.adopted = adopted
+        self.errors = errors
+    }
     public init(from decoder: any Decoder) throws {
         let raw = try TaxValue(from: decoder)
         try ImportProof.object(raw)

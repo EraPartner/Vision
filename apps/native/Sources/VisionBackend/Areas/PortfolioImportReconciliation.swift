@@ -906,7 +906,9 @@ enum PortfolioImportReconciliationArea {
 
     /// `previewPortfolioImportReconciliation`: the whole `loadPlan` plus the
     /// projected-history guard, inside the read transaction the service wraps it in.
-    static func preview(_ session: BackendSession, _ scope: Scope) throws -> HandlerResult {
+    static func preview(
+        _ session: BackendSession, _ scope: Scope
+    ) throws -> Answer<PortfolioImportReconciliationPlan> {
         let loaded = try loadPlan(session, scope)
         var plan = loaded.result.plan
         if plan.ready {
@@ -929,7 +931,8 @@ enum PortfolioImportReconciliationArea {
                 plan.ready = false
             }
         }
-        return HandlerResult(data: plan.jsonValue.envelopeValue)
+        let reviewed = plan
+        return Answer(value: reviewed.screenValue, data: reviewed.jsonValue.envelopeValue)
     }
 
     /// A row of the projected history: the fields `assertProjectedHistory` and the partition
