@@ -354,7 +354,10 @@ struct AIChatTests {
             ]))
         screens.didDisappear()
         await screens.refresh(route: DestinationURL.Link(path: "/ai-chat"))
-        #expect(await transport.recorded.count == requests.count)
+        // Reads only: on a slow runner the page stays open long enough to warm the model, and leaving
+        // it then sends the release (a POST).
+        func reads(_ requests: [APIRequest]) -> Int { requests.count { $0.method == .get } }
+        #expect(await reads(transport.recorded) == reads(requests))
     }
     @Test func cancelledCoordinatorEntryDoesNotStartLatePageReadsOrReactivateChildren() async throws {
         let transport = ChatWireTransport()
