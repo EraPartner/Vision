@@ -20,8 +20,7 @@ enum AiToolsPortfolio {
         context.maxRows
     }
 
-    /// One investment's canonical summary as the tools read it, from the response's
-    /// per-investment json (the fields the identity and the metrics live in).
+    /// One investment's canonical summary as the tools read it.
     struct Investment: Sendable {
         var id: Int
         var name: String
@@ -42,35 +41,26 @@ enum AiToolsPortfolio {
         /// total holds it (A13-24).
         var isUnvalued: Bool
 
-        init(_ json: [String: JSONValue]) {
-            func number(_ key: String) -> Double {
-                switch json[key] {
-                case .int(let value)?: return Double(value)
-                case .double(let value)?: return value
-                default: return 0
-                }
-            }
-            func text(_ key: String) -> String {
-                if case .string(let value)? = json[key] { return value }
-                return ""
-            }
-            id = Int(number("id"))
-            name = text("name")
-            symbol = text("symbol").isEmpty ? nil : text("symbol")
-            assetClass = text("asset_class")
-            originalCurrency = text("originalCurrency")
-            totalUnits = number("totalUnits")
-            currentPrice = number("currentPrice")
-            currentValue = number("currentValue")
-            totalIncome = number("totalIncome")
-            totalFees = number("totalFees")
-            totalTaxes = number("totalTaxes")
-            totalDividends = number("totalDividends")
-            totalSellProceeds = number("totalSellProceeds")
-            realizedGain = number("realizedGain")
-            unrealizedGain = number("unrealizedGain")
-            isUnvalued = json["valuationUnavailable"] == .bool(true)
-                && (totalUnits > 0 || number("nativeCurrentValue") != 0)
+        init(_ summary: PortfolioSummaryResponse.Summary) {
+            // A holding without a quote reads as 0, as the summary shows it.
+            let quoted = !summary.valuationUnavailable
+            id = summary.id
+            name = summary.identity.name
+            symbol = summary.identity.symbol.flatMap { $0.isEmpty ? nil : $0 }
+            assetClass = summary.assetClass
+            originalCurrency = summary.originalCurrency
+            totalUnits = summary.totalUnits
+            currentPrice = summary.currentPrice
+            currentValue = quoted ? summary.currentValue : 0
+            totalIncome = summary.totalIncome
+            totalFees = summary.totalFees
+            totalTaxes = summary.totalTaxes
+            totalDividends = summary.totalDividends
+            totalSellProceeds = summary.totalSellProceeds
+            realizedGain = summary.realizedGain
+            unrealizedGain = quoted ? summary.unrealizedGain : 0
+            isUnvalued = summary.valuationUnavailable
+                && (summary.totalUnits > 0 || (summary.nativeCurrentValue ?? 0) != 0)
         }
     }
 
@@ -81,7 +71,7 @@ enum AiToolsPortfolio {
         throughDate: String? = nil, activeInvestmentsOnly: Bool = true
     ) throws -> (
         currency: String, summaries: [Investment], totalPortfolioValue: Double,
-        totals: [String: JSONValue]
+        totals: PortfolioSummaryResponse.Totals
     ) {
         let currency = try AiToolSupport.displayCurrency(cache, session)
         let key =
@@ -97,7 +87,7 @@ enum AiToolsPortfolio {
         } else {
             result = try build(session)
         }
-        let investments = result.summaries.map { Investment($0.json) }
+        let investments = result.summaries.map(Investment.init)
         return (result.currency, investments, result.totalPortfolioValue, result.totals)
     }
 

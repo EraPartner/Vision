@@ -362,7 +362,7 @@ unused-allow	apps/native/Sources/VisionBackend/Analysis/AnalysisFinancialDataset
 unused-allow	apps/native/Sources/VisionBackend/Analysis/ScenarioModel.swift	5
 unused-allow	apps/native/Sources/VisionBackend/Areas/Accounts.swift	2
 unused-allow	apps/native/Sources/VisionBackend/Areas/AdminDatabase.swift	2
-unused-allow	apps/native/Sources/VisionBackend/Areas/AggregationMonthly.swift	5
+unused-allow	apps/native/Sources/VisionBackend/Areas/AggregationMonthly.swift	4
 unused-allow	apps/native/Sources/VisionBackend/Areas/Aggregations.swift	3
 unused-allow	apps/native/Sources/VisionBackend/Areas/AnalysisExecutionArea.swift	1
 unused-allow	apps/native/Sources/VisionBackend/Areas/BelgianTax.swift	5
@@ -432,8 +432,7 @@ switch-default	apps/native/Sources/VisionBackend/AI/AiChatRepository.swift	1
 switch-default	apps/native/Sources/VisionBackend/AI/Chat/AiChatPrompts.swift	2
 switch-default	apps/native/Sources/VisionBackend/AI/Chat/AiChatTools.swift	2
 switch-default	apps/native/Sources/VisionBackend/AI/Chat/AiToolsInsights.swift	1
-switch-default	apps/native/Sources/VisionBackend/AI/Chat/AiToolsPlanned.swift	2
-switch-default	apps/native/Sources/VisionBackend/AI/Chat/AiToolsPortfolio.swift	1
+switch-default	apps/native/Sources/VisionBackend/AI/Chat/AiToolsPlanned.swift	1
 switch-default	apps/native/Sources/VisionBackend/AI/ContextTuner.swift	1
 switch-default	apps/native/Sources/VisionBackend/AI/OllamaClient.swift	1
 switch-default	apps/native/Sources/VisionBackend/Analysis/AnalysisExtensions.swift	8
@@ -446,7 +445,6 @@ switch-default	apps/native/Sources/VisionBackend/Analysis/AnalysisSandbox.swift	
 switch-default	apps/native/Sources/VisionBackend/Analysis/AnalysisSQLRules.swift	2
 switch-default	apps/native/Sources/VisionBackend/Analysis/DefinitionContract.swift	1
 switch-default	apps/native/Sources/VisionBackend/Analysis/VisualCompiler.swift	1
-switch-default	apps/native/Sources/VisionBackend/Areas/Accounts.swift	1
 switch-default	apps/native/Sources/VisionBackend/Areas/AdminDatabase.swift	10
 switch-default	apps/native/Sources/VisionBackend/Areas/Aggregations.swift	1
 switch-default	apps/native/Sources/VisionBackend/Areas/AiChat.swift	3
@@ -470,7 +468,6 @@ switch-default	apps/native/Sources/VisionBackend/Areas/PortfolioImportRollback.s
 switch-default	apps/native/Sources/VisionBackend/Areas/PortfolioTransactions.swift	4
 switch-default	apps/native/Sources/VisionBackend/Areas/Prices.swift	1
 switch-default	apps/native/Sources/VisionBackend/Areas/RecipientText.swift	2
-switch-default	apps/native/Sources/VisionBackend/Areas/ResearchForecast.swift	2
 switch-default	apps/native/Sources/VisionBackend/Areas/ResearchMappings.swift	2
 switch-default	apps/native/Sources/VisionBackend/Areas/SavedCharts.swift	1
 switch-default	apps/native/Sources/VisionBackend/Areas/SettingsSchemas.swift	1
@@ -481,6 +478,7 @@ switch-default	apps/native/Sources/VisionBackend/Areas/Watchlist.swift	1
 switch-default	apps/native/Sources/VisionBackend/HTTP/BackendEnvelope.swift	1
 switch-default	apps/native/Sources/VisionBackend/HTTP/RequestInput.swift	4
 switch-default	apps/native/Sources/VisionBackend/HTTP/ValidationSchema.swift	3
+switch-default	apps/native/Sources/VisionBackend/HTTP/WireEncoder.swift	1
 switch-default	apps/native/Sources/VisionBackend/HTTP/WireValue.swift	8
 switch-default	apps/native/Sources/VisionBackend/Persistence/DatabaseError.swift	1
 switch-default	apps/native/Sources/VisionBackend/Persistence/ExactDecimal.swift	2
@@ -495,7 +493,6 @@ switch-default	apps/native/Sources/VisionBackend/Persistence/SQLTimestamps.swift
 switch-default	apps/native/Sources/VisionBackend/Persistence/TextSQLFunctions.swift	7
 switch-default	apps/native/Sources/VisionBackend/Portfolio/PortfolioCore.swift	4
 switch-default	apps/native/Sources/VisionBackend/Portfolio/PortfolioCustody.swift	4
-switch-default	apps/native/Sources/VisionBackend/Portfolio/PortfolioSummaryResponse.swift	1
 switch-default	apps/native/Sources/VisionBackend/PortfolioImport/IbkrFundingHistory.swift	1
 switch-default	apps/native/Sources/VisionBackend/PortfolioImport/ImportAdapterEvidence.swift	1
 switch-default	apps/native/Sources/VisionBackend/Prices/PriceProviders.swift	4

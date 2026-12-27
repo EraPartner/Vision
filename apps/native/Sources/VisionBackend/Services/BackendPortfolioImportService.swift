@@ -29,7 +29,7 @@ public struct BackendPortfolioImportService: PortfolioImportService {
             let upload = try PortfolioImportUploadsArea.uploadedFile(file)
             let options = try PortfolioImportProbeArea.parseOptions(PortfolioImportUploadsArea.fields(config.probeFields))
             return try PortfolioImportProbeArea.probe(upload.bytes, filename: upload.originalName, options: options)
-                .decode(PortfolioImportProbe.self)
+                .value
         }
     }
 
@@ -112,8 +112,7 @@ public struct BackendPortfolioImportService: PortfolioImportService {
 
     public func importAccounts() async throws -> [OpenAPI.Account] {
         try await call { session in
-            let page = try AccountsArea.list(session, active: true, page: nil, caches: caches)
-            return try page.items().decode([OpenAPI.Account].self)
+            try AccountsArea.list(session, active: true, page: nil, caches: caches).value.items
         }
     }
 
@@ -125,8 +124,7 @@ public struct BackendPortfolioImportService: PortfolioImportService {
                 let options = InvestmentsArea.ListOptions(
                     limit: IntegralDouble(value: Double(Self.investmentsPerRead)),
                     offset: IntegralDouble(value: Double(rows.count)), assetClass: nil, active: true)
-                let page = try InvestmentsArea.list(session, options, caches: caches).data
-                    .decode(PortfolioPage<PortfolioInvestment>.self)
+                let page = try InvestmentsArea.list(session, options, caches: caches).value
                 rows += page.items
                 if page.items.isEmpty || rows.count >= page.total { return rows }
             }
@@ -139,13 +137,13 @@ public struct BackendPortfolioImportService: PortfolioImportService {
         try await call { session in
             try PortfolioImportBatchesArea.list(
                 session, limit: IntegralDouble(value: Double(limit)), offset: IntegralDouble(value: Double(offset))
-            ).data.decode(PortfolioImportBatchPage.self)
+            ).value
         }
     }
 
     public func importPreview(batchId: PortfolioImportBatchNumericID) async throws -> PortfolioImportPreview {
         try await call {
-            try PortfolioImportBatchesArea.preview($0, batchId.rawValue).data.decode(PortfolioImportPreview.self)
+            try PortfolioImportBatchesArea.preview($0, batchId.rawValue).value
         }
     }
 
@@ -171,7 +169,7 @@ public struct BackendPortfolioImportService: PortfolioImportService {
         let result = try await call { session in
             try PortfolioImportCommitArea.commit(
                 session, batchId.rawValue, accountId: accountId?.rawValue, followUps: followUps
-            ).decode(PortfolioImportCommitResult.self)
+            ).value
         }
         snapshots.schedule()
         return result
@@ -192,7 +190,7 @@ public struct BackendPortfolioImportService: PortfolioImportService {
         try await call { session in
             let scope = try PortfolioImportReconciliationArea.scope(scope)
             return try session.transaction { try PortfolioImportReconciliationArea.preview(session, scope) }
-                .data.decode(PortfolioImportReconciliationPlan.self)
+                .value
         }
     }
 
@@ -203,7 +201,7 @@ public struct BackendPortfolioImportService: PortfolioImportService {
             let result = try PortfolioImportCommitArea.commitReviewedPortfolioImports(
                 session, PortfolioImportReconciliationArea.scope(scope))
             PortfolioImportCommitArea.afterCommit(session, followUps, written: result.imported + result.adopted)
-            return try result.json.decode(PortfolioImportReconciliationResult.self)
+            return result.screenValue
         }
         snapshots.schedule()
         return result

@@ -1,17 +1,27 @@
 public import Foundation
 
 public struct NativeSettingsAIProviderStatus: Codable, Equatable, Sendable, Identifiable {
-    public let raw: TaxValue
     public let provider: String
     public let label: String
     public let envVar: String
     public let configured: Bool
     public let source: OpenAPI.ResearchProviderKeyStatus.Source
     public let masked: String?
+
+    public init(
+        provider: String, label: String, envVar: String, configured: Bool,
+        source: OpenAPI.ResearchProviderKeyStatus.Source, masked: String? = nil
+    ) {
+        self.provider = provider
+        self.label = label
+        self.envVar = envVar
+        self.configured = configured
+        self.source = source
+        self.masked = masked
+    }
     public var id: String { provider }
     public init(raw: TaxValue) throws {
         try ResearchDecode.requireObject(raw)
-        self.raw = raw
         provider = try ResearchDecode.string(raw["provider"])
         label = try ResearchDecode.string(raw["label"])
         envVar = try ResearchDecode.string(raw["envVar"])
@@ -23,20 +33,21 @@ public struct NativeSettingsAIProviderStatus: Codable, Equatable, Sendable, Iden
         masked = try ResearchDecode.optionalString(raw["masked"])
     }
     public init(from decoder: any Decoder) throws { try self.init(raw: TaxValue(from: decoder)) }
-    public func encode(to encoder: any Encoder) throws { try raw.encode(to: encoder) }
 }
 public struct NativeSettingsAIProviderStatuses: Codable, Equatable, Sendable {
-    public let raw: TaxValue
     public let items: [NativeSettingsAIProviderStatus]
     public let total: Int
+
+    public init(items: [NativeSettingsAIProviderStatus], total: Int) {
+        self.items = items
+        self.total = total
+    }
     public init(raw: TaxValue) throws {
         try ResearchDecode.requireObject(raw)
-        self.raw = raw
         items = try AIInvestigationDecode.array(raw["items"]).map { try .init(raw: $0) }
         total = try ResearchDecode.count(raw["total"])
     }
     public init(from decoder: any Decoder) throws { try self.init(raw: TaxValue(from: decoder)) }
-    public func encode(to encoder: any Encoder) throws { try raw.encode(to: encoder) }
 }
 public enum NativeSettingsAIText {
     /// ECMAScript trim, including BOM but excluding NEL.

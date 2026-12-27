@@ -23,17 +23,17 @@ public struct BackendAIChatService: AIChatService, NativeSettingsAIService {
     // MARK: - The models
 
     public func chatStatus() async throws -> AIChatOllamaStatus {
-        try await shared("ollama-status") { try await AiModelsArea.status(stack).decode(AIChatOllamaStatus.self) }
+        try await shared("ollama-status") { await AiModelsArea.status(stack).value }
     }
 
     public func chatModels() async throws -> [AIChatOllamaModel] {
         try await shared("ollama-models") {
-            try await AiModelsArea.models(stack).map { try $0.decode(AIChatOllamaModel.self) }
+            try await AiModelsArea.models(stack).screenValue().items
         }
     }
 
     public func chatModelFit(model: String) async throws -> OpenAPI.AiModelFit {
-        try await perform { try await AiModelsArea.fit(stack, model: model).decode(OpenAPI.AiModelFit.self) }
+        try await perform { try await AiModelsArea.fit(stack, model: model).value }
     }
 
     public func chatWarm(model: String) async throws {
@@ -175,7 +175,7 @@ public struct BackendAIChatService: AIChatService, NativeSettingsAIService {
     public func settingsAIProviderKeys() async throws -> NativeSettingsAIProviderStatuses {
         try await perform {
             await keys.hydrateIfNeeded()
-            return try providerStatuses()
+            return ResearchProviderKeysArea.statuses(keys).value
         }
     }
 
@@ -185,7 +185,7 @@ public struct BackendAIChatService: AIChatService, NativeSettingsAIService {
         try await perform {
             await keys.hydrateIfNeeded()
             try await keys.setKey(provider, apiKey: ResearchProviderKeysArea.apiKey(text: input))
-            return try providerStatuses()
+            return ResearchProviderKeysArea.statuses(keys).value
         }
     }
 
@@ -194,9 +194,5 @@ public struct BackendAIChatService: AIChatService, NativeSettingsAIService {
             await keys.hydrateIfNeeded()
             _ = try await keys.clearKey(provider)
         }
-    }
-
-    private func providerStatuses() throws -> NativeSettingsAIProviderStatuses {
-        try ResearchProviderKeysArea.statuses(keys).decode(NativeSettingsAIProviderStatuses.self)
     }
 }

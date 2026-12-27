@@ -24,15 +24,14 @@ public struct BackendRecipientsService: RecipientsService, Sendable {
             name: nil, search: query.search, sortBy: query.sortBy, sortDir: query.sortDir,
             defaultCategoryId: nil, active: query.active, uncategorized: query.uncategorized ?? false)
         return try await call { session in
-            let page = try RecipientsArea.list(session, filters).data
-                .decode(OpenAPIOperations.GetRecipients.Response.self)
+            let page = try RecipientsArea.list(session, filters).value
             return PayeePage(items: page.items, total: page.total)
         }
     }
 
     /// One payee, hidden or not.
     func payee(id: RecipientID) async throws -> OpenAPI.Recipient {
-        try await call { try RecipientsArea.detail($0, id).decode(OpenAPI.Recipient.self) }
+        try await call { try RecipientsArea.detail($0, id).value }
     }
 
     public func createPayee(name: String, notes: String?) async throws -> Bool {
@@ -40,8 +39,7 @@ public struct BackendRecipientsService: RecipientsService, Sendable {
         let input = RecipientsArea.CreateInput(name: name, notes: notes.map { .some($0) })
         return try await call { session in
             try RecipientsArea.assertNamed(name)
-            return try RecipientsArea.create(session, input).data
-                .decode(OpenAPIOperations.CreateRecipient.Response.self).created
+            return try RecipientsArea.create(session, input).value.created
         }
     }
 
@@ -64,7 +62,7 @@ public struct BackendRecipientsService: RecipientsService, Sendable {
             throw DomainError.validation("Missing required field: alias_ids (array of recipient IDs)")
         }
         let result = try await call { session in
-            try RecipientsArea.merge(session, primaryId, aliasIds).data.decode(PayeeMergeResult.self)
+            try RecipientsArea.merge(session, primaryId, aliasIds).value
         }
         return result
     }
@@ -77,8 +75,7 @@ public struct BackendRecipientsService: RecipientsService, Sendable {
 
     public func matchRules(recipientId: RecipientID) async throws -> [OpenAPI.RecipientPattern] {
         try await call { session in
-            try RecipientPatterns.list(session, recipientId).data
-                .decode(OpenAPIOperations.GetRecipientPatterns.Response.self).items
+            try RecipientPatterns.list(session, recipientId).value.items
         }
     }
 
@@ -112,11 +109,9 @@ public struct BackendRecipientsService: RecipientsService, Sendable {
         recipientId: RecipientID, pattern: String, kind: MatchRuleKind, caseSensitive: Bool
     ) async throws -> Int {
         try await call { session in
-            let preview = try RecipientPatterns.preview(
-                session, pattern: pattern, kind: kind.rawValue, caseSensitive: caseSensitive)
-            return try preview.json.decode(OpenAPIOperations.PreviewRecipientPattern.Response.self).matchCount
+            try RecipientPatterns.preview(
+                session, pattern: pattern, kind: kind.rawValue, caseSensitive: caseSensitive
+            ).matchCount
         }
     }
-
-    // MARK: - The seam's helpers
 }

@@ -326,6 +326,6 @@ enum AiToolSupport {
         try AggregationsArea.monthlySummaryData(
             session, target: currency, excludedCategoryIds: [], excludedRecipientIds: [],
             startDate: from, endDate: to, allTime: false, accountIds: accountIds
-        ).data
+        ).json
     }
 }

@@ -27,7 +27,7 @@ enum ExchangeRatesArea {
                 // `warmCache()` in the background; its failures are only logged.
                 Task.detached { await ExchangeRatesArea.refresh(database: database, fetcher: fetcher) }
             }
-            return HandlerResult(data: listed.body.envelopeValue)
+            return try HandlerResult(listed)
         }
         backend.serve(OpenAPIOperations.RefreshExchangeRates.self) { _ in
             try await ExchangeRatesArea.userRefresh(database: database, fetcher: fetcher)
@@ -37,48 +37,63 @@ enum ExchangeRatesArea {
 
     // MARK: - GET /api/info/exchange-rates
 
-    /// The list body and whether any currency's latest rate predates today.
-    struct Listed: Sendable {
-        let body: WireValue
+    /// The latest stored rate of each currency, by code, stale when any of them predates today.
+    struct Listing: WireOnlyAnswerable {
+        struct Rate: Sendable {
+            let code: String
+            let rateToEur: Double
+            let date: String
+            let fetchedAt: Instant
+        }
+
+        let rates: [Rate]
         let isStale: Bool
+        let lastFetchedAt: Instant?
+
+        func screenValue() throws -> OpenAPI.ExchangeRates {
+            .init(
+                totalRates: rates.count,
+                rates: try rates.map { rate in
+                    .init(
+                        currency: try ScreenValue.currency(rate.code), rateToEur: try ScreenValue.decimal(rate.rateToEur),
+                        rateDate: try ScreenValue.day(rate.date), fetchedAt: rate.fetchedAt)
+                }, source: rates.isEmpty ? .fallback : .database, isStale: isStale, lastFetchedAt: lastFetchedAt)
+        }
+
+        func wireForm() -> JSONValue {
+            .object([
+                "total_rates": .int(rates.count),
+                "rates": .array(
+                    rates.map { rate in
+                        .object([
+                            "currency": .string(rate.code), "rate_to_eur": WireValue.number(rate.rateToEur).envelopeValue,
+                            "rate_date": .string(rate.date), "fetched_at": .string(rate.fetchedAt.description),
+                        ])
+                    }),
+                "source": .string(rates.isEmpty ? "fallback" : "database"), "is_stale": .bool(isStale),
+                "last_fetched_at": lastFetchedAt.map { .string($0.description) } ?? .null,
+            ])
+        }
     }
 
-    /// The latest stored rate of each currency, by code, stale when any of them predates today.
-    static func list(_ session: BackendSession) throws -> Listed {
+    static func list(_ session: BackendSession) throws -> Listing {
         let rows = try session.rows(
             """
             SELECT currency_code, rate_to_eur, rate_date, fetched_at FROM exchange_rates \
             WHERE is_latest = 1 ORDER BY currency_code ASC
             """)
-        var rates: [WireValue] = []
-        var oldestDate: String?
-        var lastFetched: Instant?
-        for row in rows {
-            let date = try row.text("rate_date")
-            let fetched = try row.instant("fetched_at")
-            if oldestDate.map({ date < $0 }) ?? true { oldestDate = date }
-            if fetched.date.timeIntervalSince1970 > 0, lastFetched.map({ fetched > $0 }) ?? true { lastFetched = fetched }
-            rates.append(
-                .object(
-                    WireObject([
-                        ("currency", .string(try row.text("currency_code"))),
-                        ("rate_to_eur", .number(NumberText.fromString(try row.text("rate_to_eur")))),
-                        ("rate_date", .string(date)),
-                        ("fetched_at", .string(fetched.text)),
-                    ])))
+        let rates = try rows.map { row in
+            Listing.Rate(
+                code: try row.text("currency_code"), rateToEur: NumberText.fromString(try row.text("rate_to_eur")),
+                date: try row.text("rate_date"), fetchedAt: try row.instant("fetched_at"))
         }
         // One fresh currency may not hide stale ones: a provider that refreshes only some
         // currencies leaves mixed dates (Astra report 4, finding 13). Swift only: the
         // TypeScript checks the first currency alphabetically.
-        let isStale = oldestDate.map { $0 < session.today() } ?? true
-        let body = WireObject([
-            ("total_rates", .int(rates.count)),
-            ("rates", .array(rates)),
-            ("source", .string(rates.isEmpty ? "fallback" : "database")),
-            ("is_stale", .bool(isStale)),
-            ("last_fetched_at", lastFetched.map { .string($0.text) } ?? .null),
-        ])
-        return Listed(body: .object(body), isStale: isStale)
+        let isStale = rates.map(\.date).min().map { $0 < session.today() } ?? true
+        return Listing(
+            rates: rates, isStale: isStale,
+            lastFetchedAt: rates.map(\.fetchedAt).filter { $0.date.timeIntervalSince1970 > 0 }.max())
     }
 
     // MARK: - Refresh (`warmCache`)

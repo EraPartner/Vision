@@ -7,11 +7,12 @@ import VisionNativeCore
 /// reached, so the chat page never sees an error for a hint.
 enum AiModelsArea {
     static func register(_ backend: inout InProcessBackend, stack: AiChatStack) {
-        backend.serve(OpenAPIOperations.GetAiStatus.self) { _ in HandlerResult(data: await status(stack)) }
+        backend.serve(OpenAPIOperations.GetAiStatus.self) { _ in
+            await status(stack)
+        }
         backend.serve(OpenAPIOperations.GetAiModels.self) { _ in
             do {
-                let items = try await models(stack)
-                return HandlerResult(data: .object(["items": .array(items), "total": .int(items.count)]))
+                return try HandlerResult(try await models(stack))
             } catch let error as OllamaError {
                 // The Node route's "Ollama not reachable: …" 502 is masked by the production
                 // error handler; the Ollama detail survives only in `details.ollamaCode`.
@@ -22,7 +23,7 @@ enum AiModelsArea {
             }
         }
         backend.serve(OpenAPIOperations.GetAiModelFit.self) { request in
-            HandlerResult(data: await fit(stack, model: try modelQuery(request) ?? AiSettings.defaultModel))
+            try await fit(stack, model: try modelQuery(request) ?? AiSettings.defaultModel)
         }
         backend.serve(OpenAPIOperations.WarmAiModel.self) { request in
             // The body parse is the route's own 400; only the Ollama calls are best-effort.
@@ -36,36 +37,50 @@ enum AiModelsArea {
     }
 
     /// Whether Ollama answers, and with which default model.
-    static func status(_ stack: AiChatStack) async -> JSONValue {
+    static func status(_ stack: AiChatStack) async -> Answer<AIChatOllamaStatus> {
         let health = await stack.client.healthCheck()
-        return .object([
-            "ok": .bool(health.reachable),
-            "baseUrl": .string(health.baseUrl),
-            "displayUrl": .string(health.baseUrl),
-            "modelCount": .int(health.modelCount ?? 0),
-            "error": health.error.map(JSONValue.string) ?? .null,
-            "code": health.code.map(JSONValue.string) ?? .null,
-            "hint": .null,
-            "defaultModel": .string(AiSettings.defaultModel),
-            "enabled": .bool(AiSettings.aiChatEnabled),
-        ])
+        return Answer(
+            AIChatOllamaStatus(
+                ok: health.reachable, enabled: AiSettings.aiChatEnabled, baseUrl: health.baseUrl,
+                displayUrl: health.baseUrl, defaultModel: AiSettings.defaultModel,
+                modelCount: health.modelCount ?? 0, error: health.error, code: health.code, hint: nil))
     }
 
     /// The installed models.
-    static func models(_ stack: AiChatStack) async throws -> [JSONValue] {
-        try await stack.client.listModels().map(modelJSON)
+    static func models(_ stack: AiChatStack) async throws -> InstalledModels {
+        InstalledModels(items: try await stack.client.listModels())
+    }
+
+    /// The installed models as `listModels` maps them. Ollama may leave a model's name out, which
+    /// no screen type holds.
+    struct InstalledModels: WireOnlyAnswerable {
+        let items: [OllamaClient.ModelSummary]
+
+        func screenValue() throws -> AIChatModelsResponse {
+            let models = try items.map { model in
+                guard let name = model.name else { throw ScreenValue.refused("a model without a name") }
+                return AIChatOllamaModel(
+                    name: name, size: try ScreenValue.decimal(ifPresent: model.size), family: model.family,
+                    parameterSize: model.parameterSize, quantization: model.quantization,
+                    modifiedAt: model.modifiedAt)
+            }
+            return AIChatModelsResponse(items: models, total: models.count)
+        }
+
+        func wireForm() -> JSONValue {
+            .object(["items": .array(items.map(modelJSON)), "total": .int(items.count)])
+        }
     }
 
     /// The memory facts of one model.
-    static func fit(_ stack: AiChatStack, model: String) async -> JSONValue {
+    static func fit(_ stack: AiChatStack, model: String) async throws -> Answer<OpenAPI.AiModelFit> {
         let summary = await stack.tuner.profileSummary(model)
-        return .object([
-            "model": .string(summary.model),
-            "totalMemoryBytes": WireValue.number(summary.totalMemoryBytes).envelopeValue,
-            "weightBytes": summary.weightBytes.map { WireValue.number($0).envelopeValue } ?? .null,
-            "kvBytesPerToken": summary.kvBytesPerToken.map { WireValue.number($0).envelopeValue } ?? .null,
-            "maxNumCtx": summary.maxNumCtx.map { .int($0) } ?? .null,
-        ])
+        return Answer(
+            OpenAPI.AiModelFit(
+                model: summary.model, totalMemoryBytes: try ScreenValue.integer(summary.totalMemoryBytes),
+                weightBytes: try summary.weightBytes.map(ScreenValue.integer),
+                kvBytesPerToken: try summary.kvBytesPerToken.map(ScreenValue.integer),
+                maxNumCtx: summary.maxNumCtx))
     }
 
     /// One installed model as `listModels` maps it.

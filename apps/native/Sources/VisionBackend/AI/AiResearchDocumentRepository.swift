@@ -30,6 +30,17 @@ enum AiResearchDocumentRepository {
         return .object(fields)
     }
 
+    /// The document as the dossier screen lists it.
+    static func dossierDocument(_ row: SQLRow) throws -> ResearchDossierDocument {
+        let version = Int(try row.int64("version"))
+        guard version > 0, let status = AIDocumentExtractionStatus(rawValue: try row.text("extractionStatus")) else {
+            throw ResearchDecode.failure("Invalid dossier research document")
+        }
+        return ResearchDossierDocument(
+            id: ResearchDocumentID(try row.text("id")), title: try row.text("title"), version: version,
+            extractionStatus: status)
+    }
+
     /// `listDocuments`, newest first.
     static func listDocuments(_ session: BackendSession) throws -> [SQLRow] {
         try session.rows("SELECT \(columns) FROM ai_research_documents ORDER BY updated_at DESC")

@@ -45,6 +45,18 @@ enum SettingsArea {
         }
     }
 
+    /// A `{ key, value, expected }` record as the screens hold it. The value is a stored JSON
+    /// document of the setting's own shape, so it stays a JSON value (ADR-292).
+    static func screenRecord(_ record: WireValue) throws -> OpenAPI.Setting {
+        guard let fields = record.objectValue, let key = fields["key"]?.stringValue, let value = fields["value"],
+            let baseline = Expectation(fields["expected"])
+        else { throw DomainError.internal("the setting record lost its shape") }
+        return OpenAPI.Setting(
+            key: key, value: value.envelopeValue,
+            expected: baseline.value.map { .existsTrue(.init(exists: true, value: $0.envelopeValue)) }
+                ?? .existsFalse(.init(exists: false)))
+    }
+
     /// The baseline a conditional write expects: `{ exists: false }` or `{ exists: true, value }`.
     struct Expectation: Sendable {
         let value: WireValue?
@@ -255,7 +267,7 @@ enum SettingsArea {
 
     /// One setting as the native services answer it: its value and concurrency baseline.
     static func record(_ session: BackendSession, key: String) throws -> OpenAPI.Setting {
-        try get(session, key: key).envelopeValue.decode(OpenAPI.Setting.self)
+        try screenRecord(try get(session, key: key))
     }
 
     /// The native services' save of one setting. It writes once: a second `replace` with the same
@@ -269,8 +281,7 @@ enum SettingsArea {
             throw DomainError.validation("Missing or invalid expected setting baseline")
         }
         let validated = try validate(key: key, value: WireValue(value))
-        return try replace(session, key: key, value: validated, expected: baseline)
-            .envelopeValue.decode(OpenAPI.Setting.self)
+        return try screenRecord(try replace(session, key: key, value: validated, expected: baseline))
     }
 
     /// `replaceMany`: every key in sorted order in one transaction, all or nothing.

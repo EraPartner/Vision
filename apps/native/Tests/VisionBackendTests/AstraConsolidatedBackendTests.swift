@@ -76,22 +76,11 @@ import VisionNativeCore
             return PortfolioImportBatchesArea.groups(staged)
         }
         #expect(groups.count == 2)
-        guard case .object(let holding)? = groups.first, case .object(let cash)? = groups.last else {
-            Issue.record("groups answered \(groups)")
-            return
-        }
-        #expect(holding["investment_id"] == .int(7))
-        #expect(holding["row_count"] == .int(rows - rows / 1000))
-        #expect(cash["is_cash"] == .bool(true))
-        #expect(cash["row_count"] == .int(rows / 1000))
-        guard case .array(let holdingRows)? = holding["rows"] else {
-            Issue.record("holding rows missing")
-            return
-        }
-        let ids = holdingRows.compactMap { row -> Int? in
-            if case .object(let fields) = row, case .int(let index)? = fields["row_index"] { return index }
-            return nil
-        }
+        #expect(groups.first?.investmentId == InvestmentID(7))
+        #expect(groups.first?.rowCount == rows - rows / 1000)
+        #expect(groups.last?.isCash == true)
+        #expect(groups.last?.rowCount == rows / 1000)
+        let ids = groups.first?.rows.map(\.rowIndex)
         #expect(ids == (1...rows).filter { $0 % 1000 != 0 })
     }
 

@@ -97,32 +97,64 @@ public struct CustomChartDraft: Equatable, Sendable, Encodable {
     }
 }
 
-public struct CustomRecipientPivot: Decodable, Equatable, Sendable {
-    public struct Item: Decodable, Equatable, Sendable {
+public struct CustomRecipientPivot: Codable, Equatable, Sendable {
+    public struct Item: Codable, Equatable, Sendable {
         public let recipientId: RecipientID
         public let name: String
         public let total: Decimal
+
+        public init(recipientId: RecipientID, name: String, total: Decimal) {
+            self.recipientId = recipientId
+            self.name = name
+            self.total = total
+        }
     }
     /// The conversion contract of a period pivot (recipient and tag pivots alike).
-    public struct Conversion: Decodable, Equatable, Sendable {
+    public struct Conversion: Codable, Equatable, Sendable {
         public let usedHistoricalFallback: Bool
         public let affectedCurrencies: [CurrencyCode]?
         /// Transactions left out because no stored rate converts them (ADR-216).
         public let unconvertedCount: Int?
         public let unconvertedCurrencies: [CurrencyCode]?
+
+        public init(
+            usedHistoricalFallback: Bool, affectedCurrencies: [CurrencyCode]? = nil,
+            unconvertedCount: Int? = nil, unconvertedCurrencies: [CurrencyCode]? = nil
+        ) {
+            self.usedHistoricalFallback = usedHistoricalFallback
+            self.affectedCurrencies = affectedCurrencies
+            self.unconvertedCount = unconvertedCount
+            self.unconvertedCurrencies = unconvertedCurrencies
+        }
     }
     public let recipientPivot: [String: [Item]]
     public let conversion: Conversion?
+
+    public init(recipientPivot: [String: [Item]], conversion: Conversion? = nil) {
+        self.recipientPivot = recipientPivot
+        self.conversion = conversion
+    }
 }
 
-public struct CustomTagPivot: Decodable, Equatable, Sendable {
-    public struct Item: Decodable, Equatable, Sendable {
+public struct CustomTagPivot: Codable, Equatable, Sendable {
+    public struct Item: Codable, Equatable, Sendable {
         public let tagId: TagID
         public let slug: String
         public let total: Decimal
+
+        public init(tagId: TagID, slug: String, total: Decimal) {
+            self.tagId = tagId
+            self.slug = slug
+            self.total = total
+        }
     }
     public let tagPivot: [String: [Item]]
     public let conversion: CustomRecipientPivot.Conversion?
+
+    public init(tagPivot: [String: [Item]], conversion: CustomRecipientPivot.Conversion? = nil) {
+        self.tagPivot = tagPivot
+        self.conversion = conversion
+    }
 }
 
 public struct CustomChartEntity: Equatable, Sendable, Identifiable {

@@ -20,7 +20,7 @@ public struct BackendAdminService: AdminService, DatabaseAdminService {
     public func databaseStats() async throws -> OpenAPI.DbStats {
         let path = await database.filePath
         return try await call { session in
-            try AdminDatabaseArea.stats(session, path: path, state: maintenance).data.decode(OpenAPI.DbStats.self)
+            try AdminDatabaseArea.stats(session, path: path, state: maintenance).value
         }
     }
 
@@ -37,15 +37,14 @@ public struct BackendAdminService: AdminService, DatabaseAdminService {
 
     public func vacuum(table: String?) async throws -> OpenAPI.DbVacuumResult {
         try await call { session in
-            try AdminDatabaseArea.vacuum(session, table: table, state: maintenance).data
-                .decode(OpenAPI.DbVacuumResult.self)
+            try AdminDatabaseArea.vacuum(session, table: table, state: maintenance).value
         }
     }
 
     // MARK: - The table editor
 
     public func tableSchema(_ table: String) async throws -> OpenAPI.DbEditorTableSchema {
-        try await call { try AdminDatabaseArea.tableInfo($0, table).json.decode(OpenAPI.DbEditorTableSchema.self) }
+        try await call { try AdminDatabaseArea.tableInfo($0, table).screenValue }
     }
 
     public func tableRows(_ table: String, _ query: TableRowsQuery) async throws -> OpenAPI.DbEditorRows {
@@ -54,7 +53,7 @@ public struct BackendAdminService: AdminService, DatabaseAdminService {
             descending: query.sort?.direction == .desc,
             filters: query.filters.map { .init(column: $0.column, op: $0.op, value: .string($0.value)) })
         return try await call {
-            try AdminDatabaseArea.readRows($0, table: table, rows).data.decode(OpenAPI.DbEditorRows.self)
+            try AdminDatabaseArea.readRows($0, table: table, rows).value
         }
     }
 
@@ -63,21 +62,19 @@ public struct BackendAdminService: AdminService, DatabaseAdminService {
     {
         let changes = changes.map(AdminChange.init)
         return try await call {
-            try AdminDatabaseArea.applyMutations($0, table: table, changes: changes, dryRun: dryRun).data
-                .decode(OpenAPI.DbEditorMutationResult.self)
+            try AdminDatabaseArea.applyMutations($0, table: table, changes: changes, dryRun: dryRun).value
         }
     }
 
     // MARK: - The data sources
 
     public func providerHealth() async throws -> [OpenAPI.ProviderHealth] {
-        try await call { try AdminMonitoringArea.listHealth($0).data.decode(OpenAPI.ProviderHealthList.self).items }
+        try await call { try AdminMonitoringArea.listHealth($0).value.items }
     }
 
     public func probeProvider(_ provider: String) async throws -> OpenAPI.ProbeResult {
         try await perform {
-            try await AdminMonitoringArea.probe(provider, database: database, network: network, keys: keys).data
-                .decode(OpenAPI.ProbeResult.self)
+            try await AdminMonitoringArea.probe(provider, database: database, network: network, keys: keys).value
         }
     }
 

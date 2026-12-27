@@ -62,7 +62,7 @@ public typealias ImportStagingRowID = StringIdentifier<ImportStagingRowIDTag>
 
 /// One staged row of the preview (`ImportStagingRowSchema`): the BIGSERIAL id and the
 /// NUMERIC amount arrive as text.
-public struct ImportStagingRow: Decodable, Equatable, Sendable, Identifiable {
+public struct ImportStagingRow: Codable, Equatable, Sendable, Identifiable {
     public let id: ImportStagingRowID
     public let rowIndex: Int
     public let recipientRaw: String?
@@ -138,7 +138,7 @@ public struct ImportStagingRow: Decodable, Equatable, Sendable, Identifiable {
 }
 
 /// One payee group of the preview.
-public struct ImportPreviewGroup: Decodable, Equatable, Sendable {
+public struct ImportPreviewGroup: Codable, Equatable, Sendable {
     public let recipientId: RecipientID?
     public let recipientName: String?
     public let recipientDefaultCategoryId: CategoryID?
@@ -208,7 +208,7 @@ public struct ImportPreviewGroup: Decodable, Equatable, Sendable {
 }
 
 /// `GET /api/import/batches/:id/preview` (`ImportPreviewSchema`).
-public struct ImportPreview: Decodable, Equatable, Sendable {
+public struct ImportPreview: Codable, Equatable, Sendable {
     /// The batch as the preview answers it (a number).
     public let batchId: ImportBatchNumericID
     public let groups: [ImportPreviewGroup]

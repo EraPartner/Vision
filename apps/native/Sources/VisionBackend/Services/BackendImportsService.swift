@@ -24,8 +24,7 @@ public struct BackendImportsService: Sendable, ImportService, ImportExportServic
 
     public func supportedAdapters() async throws -> [ImportAdapter] {
         try await call { session in
-            try InfoArea.supportedAdapters(session).data
-                .decode(OpenAPIOperations.GetSupportedAdapters.Response.self).items
+            try InfoArea.supportedAdapters(session).value.items
         }
     }
 
@@ -87,23 +86,22 @@ public struct BackendImportsService: Sendable, ImportService, ImportExportServic
     {
         try await call { session in
             try ImportUploadsArea.custom(
-                session, file: file, bankName: bankName, config: config, followUps: followUps)
-                .data.decode(ImportCsvResponse.self).outcome
+                session, file: file, bankName: bankName, config: config, followUps: followUps
+            ).value.outcome
         }
     }
 
     public func importBatches(limit: Int, offset: Int) async throws -> ImportBatchPage {
         try await call { session in
-            try ImportBatchesArea.list(session, limit: Double(limit), offset: Double(offset)).data
-                .decode(ImportBatchPage.self)
+            try ImportBatchesArea.list(session, limit: Double(limit), offset: Double(offset)).value
         }
     }
 
     public func rollbackImportBatch(id: ImportBatchID) async throws -> Int {
         let root = await database.attachmentsDirectory
         return try await call { session in
-            try ImportBatchesArea.rollback(session, id: try ImportBatchesArea.batchInt(id.rawValue), root: root).data
-                .decode(OpenAPIOperations.DeleteImportBatch.Response.self).deleted
+            try ImportBatchesArea.rollback(session, id: try ImportBatchesArea.batchInt(id.rawValue), root: root)
+                .value.deleted
         }
     }
 
@@ -123,8 +121,7 @@ public struct BackendImportsService: Sendable, ImportService, ImportExportServic
 
     public func bankAccountLabels() async throws -> [String] {
         try await call { session in
-            try InfoArea.banks(session).data
-                .decode(OpenAPIOperations.GetInfoBanks.Response.self).items
+            try InfoArea.banks(session).value.items
         }
     }
 
@@ -135,7 +132,7 @@ public struct BackendImportsService: Sendable, ImportService, ImportExportServic
             let upload = try ImportUploadsArea.uploadedFile(file)
             return try ImportUploadsArea.recipients(
                 session, file: upload, separator: separator, encoding: encoding)
-                .data.decode(SimpleImportResult.self)
+                .value
         }
     }
 
@@ -146,7 +143,7 @@ public struct BackendImportsService: Sendable, ImportService, ImportExportServic
             let upload = try ImportUploadsArea.uploadedFile(file)
             return try ImportUploadsArea.categories(
                 session, file: upload, separator: separator, encoding: encoding)
-                .data.decode(SimpleImportResult.self)
+                .value
         }
     }
 
@@ -157,7 +154,7 @@ public struct BackendImportsService: Sendable, ImportService, ImportExportServic
             let batch = try ImportBatchesArea.batchInt(batchId.rawValue)
             guard (try session.row("SELECT id FROM import_batches WHERE id = ?", [.integer(Int64(batch))])) != nil
             else { throw BackendHTTPError.notFound("Import batch \(batch) not found") }
-            return try ImportReviewArea.preview(session, batch: batch).data.decode(ImportPreview.self)
+            return try ImportReviewArea.preview(session, batch: batch).value
         }
     }
 
@@ -201,8 +198,7 @@ public struct BackendImportsService: Sendable, ImportService, ImportExportServic
     public func commitImportBatch(batchId: ImportBatchID) async throws -> ImportCommitResult {
         try await call { session in
             let batch = try ImportBatchesArea.batchInt(batchId.rawValue)
-            return try ImportCommitArea.commit(session, batch: batch, followUps: followUps).data
-                .decode(ImportCommitResult.self)
+            return try ImportCommitArea.commit(session, batch: batch, followUps: followUps).value
         }
     }
 
@@ -216,8 +212,7 @@ public struct BackendImportsService: Sendable, ImportService, ImportExportServic
 
     public func allAccounts() async throws -> [OpenAPI.Account] {
         try await call { session in
-            let page = try AccountsArea.list(session, active: QueryInput.activeOrAll("all"), page: nil)
-            return try page.items().decode([OpenAPI.Account].self)
+            try AccountsArea.list(session, active: QueryInput.activeOrAll("all"), page: nil).value.items
         }
     }
 

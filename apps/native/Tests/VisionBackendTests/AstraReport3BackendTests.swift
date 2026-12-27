@@ -46,8 +46,8 @@ import VisionNativeCore
             try PortfolioTransactionsArea.create(session, 1, body)
         }
         #expect(result.status == 201)
-        guard case .object(let fields) = result.data, case .int(let id)? = fields["id"] else {
-            Issue.record("create answered \(result.data)")
+        guard case .object(let fields) = try result.data, case .int(let id)? = fields["id"] else {
+            Issue.record("create answered \(result.value.debugDescription)")
             return
         }
         #expect(fields["amount"] == .int(1000) || fields["amount"] == .double(1000))
@@ -126,7 +126,7 @@ import VisionNativeCore
                 + " vision_numeric('1000', 18, 4), 'EUR', 1, 'monthly', \(Self.stamp), \(Self.stamp))",
         ])
         _ = try await database.run { session in
-            try PortfolioTransactionsArea.update(session, 1, try Self.json(#"{"is_recurring":false}"#))
+            try PortfolioTransactionsArea.updatedRow(session, 1, try Self.json(#"{"is_recurring":false}"#))
         }
         let stored = try await database.run { session in try PortfolioTransactionsArea.byId(session, 1) }
         #expect(stored?.isRecurring == false)

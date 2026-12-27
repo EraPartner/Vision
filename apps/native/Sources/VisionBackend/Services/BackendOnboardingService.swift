@@ -17,8 +17,7 @@ public struct BackendOnboardingService: NativeOnboardingService {
 
     public func onboardingAdapters() async throws -> [ImportAdapter] {
         try await call { session in
-            try InfoArea.supportedAdapters(session).data
-                .decode(OpenAPIOperations.GetSupportedAdapters.Response.self).items
+            try InfoArea.supportedAdapters(session).value.items
         }
     }
 
@@ -38,7 +37,7 @@ public struct BackendOnboardingService: NativeOnboardingService {
         try await call { session in
             try ImportUploadsArea.importCsv(
                 session, file: try ImportUploadsArea.uploadedFile(file), bankName: bank
-            ).data.decode(NativeOnboardingImportReceipt.self)
+            ).value
         }
     }
 }

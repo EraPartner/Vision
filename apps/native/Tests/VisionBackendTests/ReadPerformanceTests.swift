@@ -177,7 +177,7 @@ import VisionNativeCore
             let fees = try PortfolioSummaryResponse.brokerageCashFees(
                 session, target: "EUR", throughDate: "2026-01-15", investmentGain: 0)
             // 1 + 3: the second fee is the first trade's own.
-            #expect(fees["total"].flatMap(PortfolioSummaryResponse.numberOf) == 4)
+            #expect(fees.total == 4)
         }
     }
 

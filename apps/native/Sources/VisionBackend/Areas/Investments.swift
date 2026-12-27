@@ -51,32 +51,30 @@ struct PortfolioTxRow: Equatable, Sendable {
         incomeRecognitionRole = try row.text("income_recognition_role")
     }
 
-    /// The row as `res.json` writes it, the checked row schema's column order.
-    var json: [String: JSONValue] {
-        [
-            "id": .int(id),
-            "investment_id": .int(investmentId.rawValue),
-            "type": .string(type),
-            "date": .string(date),
-            "amount": InvestmentsArea.coercedNumber(amount),
-            "units": units.map(InvestmentsArea.coercedNumber) ?? .null,
-            "price_per_unit": pricePerUnit.map(InvestmentsArea.coercedNumber) ?? .null,
-            "fees": fees.map(InvestmentsArea.coercedNumber) ?? .null,
-            "taxes": taxes.map(InvestmentsArea.coercedNumber) ?? .null,
-            "currency": .string(currency),
-            "fx_rate_to_eur": fxRateToEur.map(InvestmentsArea.coercedNumber) ?? .null,
-            "note": note.map(JSONValue.string) ?? .null,
-            "is_recurring": .bool(isRecurring),
-            "recurrence_interval": recurrenceInterval.map(JSONValue.string) ?? .null,
-            "recurrence_end_date": recurrenceEndDate.map(JSONValue.string) ?? .null,
-            "created_at": .string(createdAt.text),
-            "updated_at": .string(updatedAt.text),
-            "account_id": accountId.map { JSONValue.int($0.rawValue) } ?? .null,
-            // BIGINT as the decimal string `dbBigint` parses, which the client requires.
-            "import_batch_id": importBatchId.map { JSONValue.string(String($0)) } ?? .null,
-            "dividend_amount_convention": .string(dividendAmountConvention),
-            "income_recognition_role": .string(incomeRecognitionRole),
-        ]
+    /// The row as the screens hold it.
+    var screenValue: PortfolioTransaction {
+        get throws {
+            let kind = OpenAPI.PortfolioTxnType(rawValue: type)
+            let role = OpenAPI.PortfolioTransaction.IncomeRecognitionRole(rawValue: incomeRecognitionRole)
+            // Only a dividend's units may include its income (`PortfolioTransaction.init(from:)`).
+            guard role == .standard || (role == .includedInUnits && kind == .dividend) else {
+                throw ScreenValue.refused(incomeRecognitionRole)
+            }
+            return PortfolioTransaction(
+                id: PortfolioTransactionID(id), investmentId: investmentId, type: kind, date: date,
+                amount: try ScreenValue.decimal(amount), units: try ScreenValue.decimal(ifPresent: units),
+                pricePerUnit: try ScreenValue.decimal(ifPresent: pricePerUnit),
+                fees: try ScreenValue.decimal(ifPresent: fees), taxes: try ScreenValue.decimal(ifPresent: taxes),
+                currency: try ScreenValue.currency(currency),
+                fxRateToEur: try ScreenValue.decimal(ifPresent: fxRateToEur), note: note, accountId: accountId,
+                isRecurring: isRecurring,
+                recurrenceInterval: recurrenceInterval.map(OpenAPI.RecurrenceInterval.init(rawValue:)),
+                recurrenceEndDate: recurrenceEndDate,
+                // BIGINT as the decimal string `dbBigint` parses, which the client requires.
+                importBatchId: importBatchId.map { PortfolioImportBatchID(String($0)) },
+                createdAt: createdAt.text, updatedAt: updatedAt.text, incomeRecognitionRole: role,
+                dividendAmountConvention: .init(rawValue: dividendAmountConvention))
+        }
     }
 }
 
@@ -119,14 +117,7 @@ enum InvestmentsArea {
         }
         InvestmentWrites.register(&backend, database: database)
         backend.serve(OpenAPIOperations.ListInvestmentProviders.self) { _ in
-            HandlerResult(data: .object([
-                "providers": .array(providers.map { provider in
-                    .object([
-                        "key": .string(provider.key), "name": .string(provider.name),
-                        "description": .string(provider.description),
-                    ])
-                })
-            ]))
+            HandlerResult(data: .object(["providers": try JSONValue.wire(InvestmentsArea.priceProviders)]))
         }
     }
 
@@ -263,22 +254,24 @@ enum InvestmentsArea {
     /// limit of at least 500, every asset class, inactive included, the first page.
     static func list(
         _ session: BackendSession, _ options: ListOptions, caches: BackendResponseCaches? = nil
-    ) throws -> HandlerResult {
+    ) throws -> Answer<PortfolioPage<PortfolioInvestment>> {
         if let caches, options.limit.intValue >= 500, options.assetClass == nil, !options.active,
             options.offset.intValue == 0
         {
             // Keyed by the limit: a 500-row page and a 1,000-row page are different answers
             // (Astra report 9 #11).
-            return try caches.investmentsList.resolve(
+            return Answer(try caches.investmentsList.resolve(
                 key: "list:\(options.limit.intValue)", ttlMs: 60_000,
                 nowMs: session.currentInstant().ms, stamp: session.changeStamp()) {
                 try listUncached(session, options)
-            }
+            }, links: true)
         }
-        return try listUncached(session, options)
+        return Answer(try listUncached(session, options), links: true)
     }
 
-    private static func listUncached(_ session: BackendSession, _ options: ListOptions) throws -> HandlerResult {
+    private static func listUncached(_ session: BackendSession, _ options: ListOptions) throws
+        -> PortfolioPage<PortfolioInvestment>
+    {
         var filters = ""
         var arguments: [SQLValue] = []
         if options.active {
@@ -298,13 +291,9 @@ enum InvestmentsArea {
             """,
             arguments + [options.limit.sqlValue, options.offset.sqlValue])
         let total = try rows.first.map { Int(try $0.text("total_count")) ?? 0 } ?? 0
-        return HandlerResult(data: .object([
-            "items": .array(try rows.map { .object(try investmentJson($0)) }),
-            "total": .int(total),
-            "limit": options.limit.json,
-            "offset": options.offset.json,
-            "links": .array([]),
-        ]))
+        return PortfolioPage(
+            items: try rows.map { try investment($0) }, total: total, limit: try options.limit.screenValue(),
+            offset: try options.offset.screenValue())
     }
 
     /// `portfolioTransactionRepository.getSummary`: exact NUMERIC `dec_sum` totals per
@@ -341,7 +330,7 @@ enum InvestmentsArea {
     /// pt.id DESC` ordering, with the route's pagination defaults.
     static func transactions(
         _ session: BackendSession, _ options: TransactionsOptions
-    ) throws -> HandlerResult {
+    ) throws -> Answer<PortfolioPage<PortfolioTransaction>> {
         var filters = " WHERE pt.investment_id = ?"
         var arguments: [SQLValue] = [.integer(Int64(options.investmentId.rawValue))]
         if let type = options.type {
@@ -355,13 +344,11 @@ enum InvestmentsArea {
             """,
             arguments + [options.limit.sqlValue, options.offset.sqlValue])
         let total = try rows.first.map { Int(try $0.text("total_count")) ?? 0 } ?? 0
-        return HandlerResult(data: .object([
-            "items": .array(try rows.map { .object(try PortfolioTxRow($0).json) }),
-            "total": .int(total),
-            "limit": options.limit.json,
-            "offset": options.offset.json,
-            "links": .array([]),
-        ]))
+        return Answer(
+            PortfolioPage(
+                items: try rows.map { try PortfolioTxRow($0).screenValue }, total: total,
+                limit: try options.limit.screenValue(), offset: try options.offset.screenValue()),
+            links: true)
     }
 
     /// `getBulkTransactions`: the per-investment `ROW_NUMBER()` window over `json_each`-bound
@@ -371,20 +358,22 @@ enum InvestmentsArea {
     /// The Bun response cache over one composed bulk key (`bulkTxnCache`, 60 s).
     static func bulk(
         _ session: BackendSession, _ options: BulkOptions, caches: BackendResponseCaches? = nil
-    ) throws -> HandlerResult {
+    ) throws -> Answer<PortfolioPage<PortfolioTransaction>> {
         if let caches {
             let key = "\(options.investmentIds.map { String($0.rawValue) }.joined(separator: ",")):\(options.type ?? "")"
                 + ":\(options.perInvestmentLimit):\(options.limit.map(String.init) ?? ""):\(options.offset)"
-            return try caches.bulkTransactions.resolve(
+            return Answer(try caches.bulkTransactions.resolve(
                 key: key, ttlMs: 60_000,
                 nowMs: session.currentInstant().ms, stamp: session.changeStamp()) {
                 try bulkUncached(session, options)
-            }
+            }, links: true)
         }
-        return try bulkUncached(session, options)
+        return Answer(try bulkUncached(session, options), links: true)
     }
 
-    private static func bulkUncached(_ session: BackendSession, _ options: BulkOptions) throws -> HandlerResult {
+    private static func bulkUncached(_ session: BackendSession, _ options: BulkOptions) throws
+        -> PortfolioPage<PortfolioTransaction>
+    {
         let idsJSON = "[" + options.investmentIds.map { String($0.rawValue) }.joined(separator: ",") + "]"
         var typeClause = ""
         var typeArguments: [SQLValue] = []
@@ -410,14 +399,9 @@ enum InvestmentsArea {
             "SELECT CAST(count(*) AS TEXT) AS count FROM portfolio_transactions WHERE\(countFilters)",
             options.type.map { type in [.text(idsJSON), .text(type)] } ?? [.text(idsJSON)])
         let total = try TagsArea.countValue(count, "portfolio transaction count")
-        let items = try rows.map { try PortfolioTxRow($0).json }
-        return HandlerResult(data: .object([
-            "items": .array(items.map { .object($0) }),
-            "total": .int(total),
-            "limit": options.limit.map(JSONValue.int) ?? .int(items.count),
-            "offset": .int(options.offset),
-            "links": .array([]),
-        ]))
+        let items = try rows.map { try PortfolioTxRow($0).screenValue }
+        return PortfolioPage(
+            items: items, total: total, limit: options.limit ?? items.count, offset: options.offset)
     }
 
     // MARK: - Number emission
@@ -435,48 +419,61 @@ enum InvestmentsArea {
     /// NULL), both timestamps as the canonical text, `show_in_ticker` from the join, in the
     /// checked row schema's column order.
     /// `includeTicker` false is the bare `RETURNING *` row the writes map without the join.
-    static func investmentJson(_ row: SQLRow, includeTicker: Bool = true) throws -> [String: JSONValue] {
-        var json: [String: JSONValue] = [
-            "id": .int(try row.integerId("id")),
-            "name": .string(try row.text("name")),
-            "symbol": try row.optionalText("symbol").map(JSONValue.string) ?? .null,
-            "asset_class": .string(try row.text("asset_class")),
-            "currency": .string(try row.text("currency")),
-            "current_price": try row.optionalDoubleText("current_price").map(coercedNumber) ?? .null,
-            "interest_rate": try row.optionalDoubleText("interest_rate").map(coercedNumber) ?? .null,
-            "maturity_date": try row.optionalText("maturity_date").map(JSONValue.string) ?? .null,
-            "location": try row.optionalText("location").map(JSONValue.string) ?? .null,
-            "municipality": try row.optionalText("municipality").map(JSONValue.string) ?? .null,
-            "cadastral_income": try row.optionalDoubleText("cadastral_income").map(coercedNumber) ?? .null,
-            "municipality_tax_rate": try row.optionalDoubleText("municipality_tax_rate").map(coercedNumber) ?? .null,
-            "notes": try row.optionalText("notes").map(JSONValue.string) ?? .null,
-            "is_active": .bool(try row.bool("is_active")),
-            "price_provider": .string(try row.text("price_provider")),
-            "price_provider_id": try row.optionalText("price_provider_id").map(JSONValue.string) ?? .null,
-            "price_provider_url": try row.optionalText("price_provider_url").map(JSONValue.string) ?? .null,
-            "price_provider_latest_url": try row.optionalText("price_provider_latest_url").map(JSONValue.string) ?? .null,
-            "price_provider_latest_path": try row.optionalText("price_provider_latest_path").map(JSONValue.string) ?? .null,
-            "price_provider_history_url": try row.optionalText("price_provider_history_url").map(JSONValue.string) ?? .null,
-            "price_provider_history_path": try row.optionalText("price_provider_history_path").map(JSONValue.string) ?? .null,
-            "price_provider_history_ts_path": try row.optionalText("price_provider_history_ts_path").map(JSONValue.string) ?? .null,
-            "price_provider_history_price_path": try row.optionalText("price_provider_history_price_path").map(JSONValue.string) ?? .null,
-            "price_updated_at": try row.instantOrNil("price_updated_at").map { .string($0.text) } ?? .null,
-            "created_at": .string(try row.instant("created_at").text),
-            "updated_at": .string(try row.instant("updated_at").text),
-        ]
-        if includeTicker { json["show_in_ticker"] = .bool(try row.bool("show_in_ticker")) }
-        return json
+    static func investment(_ row: SQLRow, includeTicker: Bool = true) throws -> PortfolioInvestment {
+        PortfolioInvestment(
+            id: InvestmentID(try row.integerId("id")), name: try row.text("name"),
+            symbol: try row.optionalText("symbol"),
+            assetClass: OpenAPI.AssetClass(rawValue: try row.text("asset_class")),
+            currency: try ScreenValue.currency(try row.text("currency")),
+            currentPrice: try ScreenValue.decimal(ifPresent: try row.optionalDoubleText("current_price")),
+            interestRate: try ScreenValue.decimal(ifPresent: try row.optionalDoubleText("interest_rate")),
+            maturityDate: try row.optionalText("maturity_date"), location: try row.optionalText("location"),
+            municipality: try row.optionalText("municipality"),
+            cadastralIncome: try ScreenValue.decimal(ifPresent: try row.optionalDoubleText("cadastral_income")),
+            municipalityTaxRate: try ScreenValue.decimal(
+                ifPresent: try row.optionalDoubleText("municipality_tax_rate")),
+            notes: try row.optionalText("notes"), isActive: try row.bool("is_active"),
+            priceProvider: OpenAPI.PriceProvider(rawValue: try row.text("price_provider")),
+            priceProviderId: try row.optionalText("price_provider_id"),
+            priceProviderUrl: try row.optionalText("price_provider_url"),
+            priceProviderLatestUrl: try row.optionalText("price_provider_latest_url"),
+            priceProviderLatestPath: try row.optionalText("price_provider_latest_path"),
+            priceProviderHistoryUrl: try row.optionalText("price_provider_history_url"),
+            priceProviderHistoryPath: try row.optionalText("price_provider_history_path"),
+            priceProviderHistoryTsPath: try row.optionalText("price_provider_history_ts_path"),
+            priceProviderHistoryPricePath: try row.optionalText("price_provider_history_price_path"),
+            priceUpdatedAt: try row.instantOrNil("price_updated_at")?.text,
+            showInTicker: includeTicker ? try row.bool("show_in_ticker") : nil,
+            createdAt: try row.instant("created_at").text, updatedAt: try row.instant("updated_at").text)
+    }
+
+    /// The answer with one investment. A row read without its ticker preference leaves the
+    /// field out.
+    static func answer(status: Int = 200, _ investment: PortfolioInvestment) -> Answer<PortfolioInvestment> {
+        Answer(status: status, investment, omitting: ["show_in_ticker"])
     }
 }
 
-/// `listProviders`: `SUPPORTED_PROVIDERS` of `priceProviderService.ts`, its order.
-private let providers: [(key: String, name: String, description: String)] = [
-    ("manual", "Manual", "Set price manually"),
-    ("binance", "Binance", "Free crypto prices (use symbol, e.g. \"BTCUSDT\", \"ETHUSDT\", \"BNBEUR\")"),
-    ("yahoo", "Yahoo Finance", "Stocks, ETFs & metals (use ticker, e.g. \"AAPL\", \"VWCE.DE\", \"GC=F\")"),
-    ("custom", "Custom JSON", "Any JSON endpoint with a configurable price path"),
-    ("kinesis", "Kinesis", "Precious metals & commodities (use symbol, e.g. \"KAU_USD\", \"XAU_USD\", \"XAG_USD\")"),
-]
+extension InvestmentsArea {
+    /// `listProviders`: `SUPPORTED_PROVIDERS` of `priceProviderService.ts`, its order.
+    static let priceProviders: [PortfolioPriceProvider] = [
+        .init(
+            key: .manual, name: "Manual",
+            description: "Set price manually"),
+        .init(
+            key: .binance, name: "Binance",
+            description: "Free crypto prices (use symbol, e.g. \"BTCUSDT\", \"ETHUSDT\", \"BNBEUR\")"),
+        .init(
+            key: .yahoo, name: "Yahoo Finance",
+            description: "Stocks, ETFs & metals (use ticker, e.g. \"AAPL\", \"VWCE.DE\", \"GC=F\")"),
+        .init(
+            key: .custom, name: "Custom JSON",
+            description: "Any JSON endpoint with a configurable price path"),
+        .init(
+            key: .kinesis, name: "Kinesis",
+            description: "Precious metals & commodities (use symbol, e.g. \"KAU_USD\", \"XAU_USD\", \"XAG_USD\")"),
+    ]
+}
 
 extension SQLRow {
     /// A NUMERIC text column the emitted row converts with `Number()`: NULL stays NULL.
