@@ -12,6 +12,89 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+> [!IMPORTANT]
+> **Vision becomes a new app.** "Vision Native", written in Swift, replaces the Electron app
+> ([ADR-269], [ADR-272]). It needs **macOS 26** and Apple silicon; Vision 2.1.0 ran on macOS 13 and
+> later. It installs beside the old app, uses its own data folder and starts empty. To move your
+> data, make a backup in Vision 2.1 and restore it in **Settings → Backup**; the old app and its
+> data stay as they are. Restoring updates the copied data to a newer format, which Vision 2.1
+> cannot open. The Electron app gets no more updates, security fixes included ([ADR-287]).
+
+The entries below compare the Swift app with Vision 2.1.0. Bugs that existed only while the Swift
+app was in development are not listed.
+
+### Added
+
+- **Privacy settings** ([ADR-271]): offline mode, separate switches for market data, exchange rates
+  and inflation, how often prices refresh, a daily or manual update check, and AI on this Mac only.
+- **Hide balances and lock Vision** ([ADR-285]): replace money amounts with dots (⇧⌘H), and lock the
+  window with Touch ID or the Mac password at launch or after idle time.
+- **Undo in the Edit menu** (⌘Z) for transactions, transfers, categories, payees, accounts and planned payments
+  ([ADR-294]).
+- **Shortcuts and Siri** ([ADR-294], [ADR-295]): add or search transactions, ask for an account
+  balance, upcoming payments or this month's spending, hide balances and back up. A Focus can hide
+  balances too.
+- **Receipts fill in a transaction** ([ADR-295]): choose, drop, paste or scan a picture or PDF. It is
+  read on the Mac, and nothing is added until you confirm.
+- **Payment reminders**, planned payments sent to Calendar, and optional Spotlight search, menu bar
+  icon and opening at login ([ADR-294], [ADR-295]).
+- **Daily backup** while the app stays open, next to the backup on quit ([ADR-295]).
+- **Holdings can be classified by hand** by sector, country and issuer, one at a time or in bulk
+  ([ADR-267], #403).
+- **Statement balance history** per account and currency ([ADR-281], #575).
+- **"No category" is a choice**: a payee's default category no longer overrides it ([ADR-301]).
+- HEIC and TIFF attachments (#594).
+
+### Changed
+
+- **One process.** The backend runs inside the app and nothing listens on a port ([ADR-270],
+  [ADR-272]). Bun, Chromium and the local HTTP API are gone.
+- **Mac controls.** Menus, alerts, tables, switches and the Settings window are the system's
+  ([ADR-294], [ADR-295]).
+- **PDF reports** are drawn by the app, in its own language, with page numbers and an outline
+  ([ADR-295]).
+- **Portfolio returns** ([ADR-300]): the yearly return is money-weighted, the monthly return is
+  time-weighted, and the return after inflation counts every payment in today's money. These figures
+  differ from 2.1.0 for anyone who invests in steps.
+- **Holdings without a known value or rate** (#570, #584, #594): a holding without a price shows "No
+  price" instead of a full loss, and one without an exchange rate is left out instead of counted 1:1.
+- **Insights** opens on All time ([ADR-266], #402).
+- **Bank imports detect the format** of the file ([ADR-268], #405) and refuse one without the
+  columns they need instead of guessing (#584).
+- **First start** takes currency, formats, first day of the week and language from the Mac
+  ([ADR-295]).
+- **The update check** runs at launch and once a day instead of every five minutes ([ADR-271]).
+- **Apple Foundation Models** keep one session per chat and read only the new messages ([ADR-291]).
+- **Database migrations 0002 to 0008** run at the first start after a restore, after a verified copy
+  of the database ([ADR-263], #401).
+
+### Fixed
+
+- **Monthly plans on the 29th, 30th or 31st** return to that day after a shorter month ([ADR-284]).
+  A plan that already moved to the 28th stays there until you set its date once.
+- **Prices below 1** keep up to 12 decimals instead of 6 ([ADR-301]).
+- **Merged and renamed accounts** are recognised by later imports, and a closed account keeps its
+  past in the net worth history ([ADR-288]).
+- **Belgian tax**: the life insurance limit follows each partner's net professional income (#582),
+  and the tax pages open on the current year (#404).
+- **Bank files**: KBC and Belfius statements are told apart, Wise conversions book both sides, and
+  Wise fees are part of the amount paid (#577, #584).
+- **Sales and returned capital** above the money put into a holding count as a realised gain
+  (#584, #595).
+- **Running balances** count every transaction of the account, also when the list is filtered (#584).
+- **Search** finds accented capitals: "é" matches "É" (#584).
+
+### Removed
+
+These parts of the Electron app are not in the Swift app ([ADR-287]):
+
+- Installing an update inside the app. Vision reports a new version, makes a backup and opens the
+  release page.
+- Public web search in AI investigations.
+- Keeping services running after quit.
+- The JavaScript and TypeScript code and its tools, which stay in Git history at
+  [`1c8feee`](https://github.com/EraPartner/Vision/tree/1c8feeedaf7fa05308010ee89fee98e5af8e3dda).
+
 ## [2.1.0] — 2026-11-03
 
 > [!IMPORTANT]
@@ -272,3 +355,20 @@ planned/recurring transactions, en/nl i18n, and an Electron desktop build.
 [ADR-263]: docs/adr/263-sqlite-replaces-postgresql.md
 [ADR-264]: docs/adr/264-desktop-calendar-days-in-system-zone.md
 [ADR-265]: docs/adr/265-retire-vision-2-compatibility.md
+[ADR-266]: docs/adr/266-insights-default-all-time.md
+[ADR-267]: docs/adr/267-manual-holding-classifications.md
+[ADR-268]: docs/adr/268-budget-import-format-detection.md
+[ADR-269]: docs/adr/269-restart-swift-port.md
+[ADR-270]: docs/adr/270-swift-backend-in-process.md
+[ADR-271]: docs/adr/271-privacy-settings-network-policy.md
+[ADR-272]: docs/adr/272-swift-app-drops-bun.md
+[ADR-281]: docs/adr/281-account-statement-history.md
+[ADR-284]: docs/adr/284-planned-recurrence-day.md
+[ADR-285]: docs/adr/285-hidden-balances-and-app-lock.md
+[ADR-287]: docs/adr/287-archive-the-javascript-code.md
+[ADR-288]: docs/adr/288-merged-and-closed-accounts-keep-their-past.md
+[ADR-291]: docs/adr/291-one-apple-model-session-per-chat.md
+[ADR-294]: docs/adr/294-mac-app-behaviour.md
+[ADR-295]: docs/adr/295-mac-app-second-pass.md
+[ADR-300]: docs/adr/300-returns-that-follow-the-money.md
+[ADR-301]: docs/adr/301-exact-prices-and-stored-choices.md

@@ -1,7 +1,12 @@
 # TODO
 
-Vision's live implementation queue. Completed findings and earlier planning remain in Git history
-and the relevant project docs.
+Open work on Vision is planned in the owner's vault notes, under `projects/vision`. On
+2026-12-27 the list is `projects/vision/queries/2026-12-26-open-follow-ups.md`; a newer note may
+replace it. The vault is private and not part of this repository.
+
+This file queues only findings recorded in the repository itself, so an empty list below does not
+mean that nothing is open. Completed findings and earlier planning remain in Git history and the
+relevant project docs.
 
 ## Queue contract
 
@@ -18,6 +23,8 @@ and the relevant project docs.
 - `🔎 needs-GitHub-check YYYY-MM-DD` means the current platform state must be read from GitHub.
 
 ## Findings
+
+No finding is queued here now. See the vault notes for open work.
 
 The October codebase audit, walkthrough remediation and selective test cleanup implementation
 are delivered under the user's explicit waiver of further optional verification. Implementation
