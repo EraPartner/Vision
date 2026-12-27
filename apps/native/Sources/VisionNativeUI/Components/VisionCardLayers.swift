@@ -61,13 +61,12 @@ struct VisionCardLayerStyle: Equatable {
     /// The pre-rendered chrome (`VisionCardChrome`): the outer shadows with the card cut out,
     /// the hover lift, and the inset edge, each one stretchable image shared by every card of
     /// the same style. They replace `shadowHost` (with its cut-out mask) and `edgeLayer` (with
-    /// its stroke mask), each on any card big enough for its own slice: no masked offscreen pass per
-    /// card per frame, and two image layers instead of one layer per shadow.
+    /// its stroke mask) on any card big enough for the slices: no masked offscreen pass per card
+    /// per frame, and two image layers instead of one layer per shadow.
     private let shadowImageLayer = CALayer()
     private let liftImageLayer = CALayer()
     private let edgeImageLayer = CALayer()
-    /// Which of the three images stand in for their layers now.
-    private var chromeFits = [false, false, false]
+    private var usesChrome = false
     /// The images last set on the three chrome layers, so an unchanged style sets nothing.
     private var chromeImages: [CGImage?] = [nil, nil, nil]
     private var style: VisionCardLayerStyle?
@@ -233,31 +232,30 @@ struct VisionCardLayerStyle: Equatable {
         CATransaction.commit()
     }
 
-    /// Puts the pre-rendered chrome in place of the masked layers, each part when the card is big
-    /// enough for its slices, and back otherwise: a low card has room for the edge but not for
-    /// its shadow, a hovered one for the shadow but not for the lift. Runs inside the caller's
-    /// transaction, so a hover change cross-fades the images over the card's transition.
+    /// Puts the pre-rendered chrome in place of the masked layers when the card is big enough
+    /// for its slices, and back otherwise. Runs inside the caller's transaction, so a hover
+    /// change cross-fades the images over the card's transition.
     private func updateChrome() {
         guard let style else { return }
         let scale = window?.backingScaleFactor ?? 2
         let slices = VisionCardChrome.slices(for: style, scale: scale)
-        let parts = [
-            (shadowImageLayer, slices.shadows), (liftImageLayer, slices.lift), (edgeImageLayer, slices.edge),
-        ]
-        let fits = parts.map { bounds.width >= $0.1.minimumSide && bounds.height >= $0.1.minimumSide }
-        let actions = CATransaction.disableActions()
-        CATransaction.setDisableActions(true)
-        if fits != chromeFits {
-            chromeFits = fits
-            for (part, fits) in zip(parts, fits) { part.0.isHidden = !fits }
-            shadowHost.isHidden = fits[0] && fits[1]
-            liftLayer.isHidden = fits[1]
-            edgeLayer.isHidden = fits[2]
+        let fits = bounds.width >= slices.minimumSide && bounds.height >= slices.minimumSide
+        if fits != usesChrome {
+            usesChrome = fits
+            let actions = CATransaction.disableActions()
+            CATransaction.setDisableActions(true)
+            shadowHost.isHidden = fits
+            edgeLayer.isHidden = fits
+            shadowImageLayer.isHidden = !fits
+            liftImageLayer.isHidden = !fits
+            edgeImageLayer.isHidden = !fits
+            CATransaction.setDisableActions(actions)
         }
-        // Not only on a change: a new style can bring new shadow layers.
-        for layer in shadowLayers where layer.isHidden != fits[0] { layer.isHidden = fits[0] }
-        CATransaction.setDisableActions(actions)
-        for (index, (layer, slice)) in parts.enumerated() where fits[index] {
+        guard fits else { return }
+        for (index, (layer, slice)) in [
+            (shadowImageLayer, slices.shadows), (liftImageLayer, slices.lift), (edgeImageLayer, slices.edge),
+        ].enumerated() {
+            let actions = CATransaction.disableActions()
             CATransaction.setDisableActions(true)
             layer.frame = bounds.insetBy(dx: -slice.margin, dy: -slice.margin)
             layer.contentsScale = scale
@@ -354,9 +352,6 @@ struct VisionCardChromeSlice {
     let margin: CGFloat
     let core: CGFloat
 
-    /// The smallest card side the image can stretch to; a smaller card keeps the masked layers.
-    var minimumSide: CGFloat { 2 * core + 1 }
-
     /// The one-point centre, in unit coordinates of the image.
     var center: CGRect {
         let total = 2 * (margin + core) + 1
@@ -368,6 +363,8 @@ struct VisionCardChromeSlices {
     let shadows: VisionCardChromeSlice
     let lift: VisionCardChromeSlice
     let edge: VisionCardChromeSlice
+    /// The smallest card side the slices fit; smaller cards keep the masked layers.
+    let minimumSide: CGFloat
 }
 
 /// Renders and caches card chrome slices per style and scale (a handful of styles in the app).
@@ -385,7 +382,9 @@ struct VisionCardChromeSlices {
         let shadows = slice(shadows: style.shadows, radius: radius, scale: scale)
         let lift = slice(shadows: style.lift.map { [$0] } ?? [], radius: radius, scale: scale)
         let edge = edgeSlice(style, scale: scale)
-        let made = VisionCardChromeSlices(shadows: shadows, lift: lift, edge: edge)
+        let made = VisionCardChromeSlices(
+            shadows: shadows, lift: lift, edge: edge,
+            minimumSide: 2 * max(shadows.core, lift.core, edge.core) + 1)
         if cache.count >= capacity { cache.removeAll() }
         cache[key] = made
         return made

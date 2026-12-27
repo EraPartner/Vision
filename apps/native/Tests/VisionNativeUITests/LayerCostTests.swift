@@ -60,56 +60,6 @@ struct LayerCostTests {
         #expect(difference(picture, faded) <= 1)
     }
 
-    /// A row of 80 pt is too low for the shadow's image, but not for the edge's.
-    @Test func aLowCardMasksNoEdge() throws {
-        let size = CGSize(width: 400, height: 80)
-        let low = try card(size)
-        #expect(LayerCensus(of: low.layer).entries.filter { $0.layer.contains("CAGradientLayer") && $0.cost == .mask }.isEmpty)
-        #expect(LayerCensus(of: try card(CGSize(width: 400, height: 300)).layer).count(.mask) == 0)
-
-        // The straight lines are the masked layer's. In the corners the two smooth a curve differently,
-        // no more on a low card than on a tall one, which has long drawn its edge from the image.
-        let lowEdge = try edgeDifference(size)
-        let tallEdge = try edgeDifference(CGSize(width: 400, height: 300))
-        #expect(lowEdge.straight <= 4 && tallEdge.straight <= 4)
-        #expect(lowEdge.corners <= tallEdge.corners + 2)
-    }
-
-    /// The largest difference between a card's edge from the image and from the masked layer.
-    private func edgeDifference(_ size: CGSize) throws -> (straight: Int, corners: Int) {
-        let layer = try card(size).layer
-        let renderer = try LayerRenderer(size: size)
-        let picture = try renderer.pixels(of: layer)
-        let masked = try #require(layer.sublayers?.first { $0 is CAGradientLayer && $0.mask != nil })
-        let above = try #require(layer.sublayers?.firstIndex(of: masked)) + 1
-        let image = try #require(layer.sublayers?[above])
-        #expect(masked.isHidden && image.contents != nil && !image.isHidden)
-        image.isHidden = true
-        let bare = try renderer.pixels(of: layer)
-        masked.isHidden = false
-        // The view sets the scale of its layers when it enters a window, which this one never does.
-        for layer in [masked, masked.mask].compactMap(\.self) { layer.contentsScale = 2 }
-        let before = try renderer.pixels(of: layer)
-        #expect(difference(bare, before) > 8)
-
-        let width = Int(size.width * 2)
-        let height = Int(size.height * 2)
-        // A continuous corner of 16 pt curves for about 26 pt.
-        let corner = 56
-        var straight = 0
-        var corners = 0
-        for index in picture.indices {
-            let (y, x) = (index / 4).quotientAndRemainder(dividingBy: width)
-            let change = abs(Int(picture[index]) - Int(before[index]))
-            if min(x, width - 1 - x) < corner, min(y, height - 1 - y) < corner {
-                corners = max(corners, change)
-            } else {
-                straight = max(straight, change)
-            }
-        }
-        return (straight, corners)
-    }
-
     /// Only the reader's own bubble has a shadow; an answer's text was drawn through an unseen one.
     @Test func anAnswerCastsNoShadow() throws {
         let shell = NativeScreenStructureTests().makeShell(language: .en, appearance: .light)
@@ -135,22 +85,6 @@ struct LayerCostTests {
     }
 
     // MARK: Helpers
-
-    private func card(_ size: CGSize) throws -> (view: VisionCardLayerView, layer: CALayer) {
-        let view = VisionCardLayerView()
-        view.frame = CGRect(origin: .zero, size: size)
-        let surface = CGColor(srgbRed: 0.1, green: 0.13, blue: 0.15, alpha: 0.78)
-        view.apply(
-            VisionCardLayerStyle(
-                cornerRadius: 16, fillColors: [surface, surface], fillLocations: [0, 1], fillAngle: 135,
-                edgeTop: CGColor(srgbRed: 1, green: 1, blue: 1, alpha: 0.6),
-                edgeBottom: CGColor(srgbRed: 0, green: 0, blue: 0, alpha: 0.6),
-                frame: CGColor(srgbRed: 1, green: 1, blue: 1, alpha: 0.08),
-                shadows: [VisionCardShadow(color: CGColor(srgbRed: 0, green: 0, blue: 0, alpha: 0.2), radius: 8, x: 0, y: 5)],
-                lift: nil, transitionDuration: nil, transitionCurve: DesignTokens.Ease.glide))
-        view.layoutSubtreeIfNeeded()
-        return (view, try #require(view.layer))
-    }
 
     private func difference(_ first: [UInt8], _ second: [UInt8]) -> Int {
         zip(first, second).map { abs(Int($0) - Int($1)) }.max() ?? 255
