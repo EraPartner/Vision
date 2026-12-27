@@ -2,9 +2,9 @@
 title: Feature - Portfolio & Investments
 type: feature
 status: active
-date: 2026-12-25
-last_modified: 2026-12-24
-updated: 2026-12-24
+date: 2026-12-26
+last_modified: 2026-12-26
+updated: 2026-12-26
 tags: [feature, portfolio, investments, stocks, crypto, metals, phase-1, phase-3.5, phase-3.6, phase-9, phase-8, phase-14, pdf-export, offline-resilience, stale-prices, online-status-detection, graceful-degradation, portfolio-summary, realtime-totals, decimal-precision, monetary-math, snapshot-valuation-parity, fixed-income-accrual, real-estate-appreciation, net-worth-reconciliation, historical-fx, snapshot-fx, loading-states, error-states, page-error, skeleton, portfolio-unit-math, shared-utils, splits-event, return-of-capital, banker-rounding, fx-attribution, asset-gain, fx-gain, purchase-date-rates, value-fx-neutral, adr-074, adr-091, adr-100, per-account, move-holding, close-account, brokerage-fanout, rebalancing, saved-plans, cash-aware, cross-workspace, adr-098, portfolio-ticker, marquee, live-quotes, ticker-manager, show-in-ticker, migration-0061, fx-aware-pnl, unified-detail-dialog, useFxAwarePnl]
 aliases: [portfolio-feature, investments-feature, holdings, net-worth, stocks, crypto, real-estate, savings, bonds, metals, performance, watchlist]
 description: "Track stocks, ETFs, crypto, metals, real estate, savings, and bonds; includes Phase 8 PDF report export with 6 portfolio sections. 2026-05-29 adds historical FX in snapshots and loading/error states on all asset pages. June 2026 adds snapshotBuilder split/return_of_capital events, APP_TIMEZONE day-boundary fix, shared portfolioUnitMath.ts, and FX attribution UI (ADR-074): asset gain / FX effect decomposition on overview, performance, asset pages, and investment detail."
@@ -85,9 +85,17 @@ Layout, top to bottom:
   `totalReturnPct`; for a bounded period it is
   `(value_end − value_start) − (invested_end − invested_start)` over the first snapshot value plus
   net contributions.
-- **Return figures**: Investment return (all-time), Per year (annualized since the first transaction
-  date), After inflation (`—` plus "Inflation data missing" when no inflation data) and Realized
+- **Return figures**: Investment return (all-time), Per year (in the Swift app the
+  money-weighted return, [[docs/adr/300-returns-that-follow-the-money|ADR-300]]), After inflation (`—` plus "Inflation data missing" when no inflation data) and Realized
   (`—` plus "No sales yet" when nothing was sold). Each has an ⓘ disclosure.
+- **Unknown figures** (Swift app): a trade in a currency without any stored rate leaves the cost and
+  the gain of its holding "Unavailable"; its value still counts. A share without a quote is in
+  neither the total nor any day of the chart. Savings, a bond or a property with a value and no
+  transactions counts that value as put in.
+- **Sales and splits by hand** (Swift app): a sale of savings, a bond or property can be marked as the
+  end of the holding, so what it brought less is a realised loss. A split is entered with the units
+  held after it. Capital that is paid back in a foreign currency brings its exchange result as a
+  realised gain or loss.
 - **Holdings**: list rows with an asset-class glyph, name, "class · symbol", trailing value and
   return. A Value | Return segmented sort and the broker filter sit in the header. Activating a row
   opens the investment detail dialog; the row menu offers Details, Add transaction, Archive and
@@ -586,6 +594,7 @@ Code links: [[apps/node-backend/src/repositories/infoRepository.ts]], [[apps/nod
 - Performance top summary cards are now pinned to **overall portfolio** metrics (independent of selected chart period), matching portfolio-level totals.
 - Performance invested-capital summary now aligns with dashboard semantics by using total buy cost aggregation in target currency.
 - Performance total return uses aggregated `totalGain` semantics, while annualized return is computed as CAGR from current value vs invested capital over tracked duration.
+- In the Swift app the return per year is money-weighted, the monthly heatmap time-weighted, and the return after inflation counts every payment in today's money ([[docs/adr/300-returns-that-follow-the-money|ADR-300]]). The formulas below for these three describe the deprecated TypeScript backend.
 - Performance value-over-time now uses day-level snapshot points (daily timeline) for absolute and relative charts, improving fluctuation fidelity versus month-only series.
 - Performance value-over-time class series (stocks+ETFs/crypto/metals) now align to the same day-level timeline used by portfolio totals.
 - Performance chart x-axis now keys by day (`YYYY-MM-DD`) internally and formats ticks as locale-aware month-year labels for readability.

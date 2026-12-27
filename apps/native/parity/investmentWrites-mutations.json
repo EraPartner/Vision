@@ -1438,7 +1438,7 @@
           "symbol": null,
           "asset_class": "crypto",
           "currency": "EUR",
-          "current_price": 0,
+          "current_price": 4e-07,
           "interest_rate": -1.0001,
           "maturity_date": null,
           "location": null,
@@ -1460,7 +1460,8 @@
           "created_at": "2026-12-04T12:27:24.715Z",
           "updated_at": "2026-12-04T12:27:24.715Z"
         }
-      }
+      },
+      "swift_divergence": "2026-12 bug sweep, question 11, ADR-301: a price below 1 keeps up to 12 decimals; the old answer rounded it to 6."
     },
     {
       "operationId": "createInvestment",
@@ -1535,7 +1536,7 @@
           "symbol": null,
           "asset_class": "crypto",
           "currency": "EUR",
-          "current_price": 0,
+          "current_price": 4e-07,
           "interest_rate": -0.0001,
           "maturity_date": null,
           "location": null,
@@ -1557,7 +1558,8 @@
           "created_at": "2026-12-04T12:27:24.727Z",
           "updated_at": "2026-12-04T12:27:24.727Z"
         }
-      }
+      },
+      "swift_divergence": "2026-12 bug sweep, question 11, ADR-301: a price below 1 keeps up to 12 decimals; the old answer rounded it to 6."
     },
     {
       "operationId": "createInvestment",
@@ -2710,7 +2712,7 @@
               "symbol": null,
               "asset_class": "crypto",
               "currency": "EUR",
-              "current_price": 0,
+              "current_price": 4e-07,
               "interest_rate": -1.0001,
               "maturity_date": null,
               "location": null,
@@ -2768,7 +2770,7 @@
               "symbol": null,
               "asset_class": "crypto",
               "currency": "EUR",
-              "current_price": 0,
+              "current_price": 4e-07,
               "interest_rate": -0.0001,
               "maturity_date": null,
               "location": null,
@@ -2913,7 +2915,8 @@
           "offset": 0,
           "links": []
         }
-      }
+      },
+      "swift_divergence": "2026-12 bug sweep, question 11, ADR-301: a price below 1 keeps up to 12 decimals; the old answer rounded it to 6."
     },
     {
       "operationId": "createInvestment",
@@ -3402,7 +3405,7 @@
               "symbol": null,
               "asset_class": "crypto",
               "currency": "EUR",
-              "current_price": 0,
+              "current_price": 4e-07,
               "interest_rate": -1.0001,
               "maturity_date": null,
               "location": null,
@@ -3460,7 +3463,7 @@
               "symbol": null,
               "asset_class": "crypto",
               "currency": "EUR",
-              "current_price": 0,
+              "current_price": 4e-07,
               "interest_rate": -0.0001,
               "maturity_date": null,
               "location": null,
@@ -3605,7 +3608,8 @@
           "offset": 0,
           "links": []
         }
-      }
+      },
+      "swift_divergence": "2026-12 bug sweep, question 11, ADR-301: a price below 1 keeps up to 12 decimals; the old answer rounded it to 6."
     },
     {
       "operationId": "createInvestment",
@@ -4279,7 +4283,7 @@
               "symbol": null,
               "asset_class": "crypto",
               "currency": "EUR",
-              "current_price": 0,
+              "current_price": 4e-07,
               "interest_rate": -1.0001,
               "maturity_date": null,
               "location": null,
@@ -4337,7 +4341,7 @@
               "symbol": null,
               "asset_class": "crypto",
               "currency": "EUR",
-              "current_price": 0,
+              "current_price": 4e-07,
               "interest_rate": -0.0001,
               "maturity_date": null,
               "location": null,
@@ -4482,7 +4486,8 @@
           "offset": 0,
           "links": []
         }
-      }
+      },
+      "swift_divergence": "2026-12 bug sweep, question 11, ADR-301: a price below 1 keeps up to 12 decimals; the old answer rounded it to 6."
     },
     {
       "operationId": "createInvestment",
@@ -5056,7 +5061,7 @@
               "symbol": null,
               "asset_class": "crypto",
               "currency": "EUR",
-              "current_price": 0,
+              "current_price": 4e-07,
               "interest_rate": -1.0001,
               "maturity_date": null,
               "location": null,
@@ -5114,7 +5119,7 @@
               "symbol": null,
               "asset_class": "crypto",
               "currency": "EUR",
-              "current_price": 0,
+              "current_price": 4e-07,
               "interest_rate": -0.0001,
               "maturity_date": null,
               "location": null,
@@ -5259,7 +5264,8 @@
           "offset": 0,
           "links": []
         }
-      }
+      },
+      "swift_divergence": "2026-12 bug sweep, question 11, ADR-301: a price below 1 keeps up to 12 decimals; the old answer rounded it to 6."
     },
     {
       "operationId": "createInvestment",
@@ -5707,7 +5713,7 @@
               "symbol": null,
               "asset_class": "crypto",
               "currency": "EUR",
-              "current_price": 0,
+              "current_price": 4e-07,
               "interest_rate": -1.0001,
               "maturity_date": null,
               "location": null,
@@ -5765,7 +5771,7 @@
               "symbol": null,
               "asset_class": "crypto",
               "currency": "EUR",
-              "current_price": 0,
+              "current_price": 4e-07,
               "interest_rate": -0.0001,
               "maturity_date": null,
               "location": null,
@@ -5910,7 +5916,8 @@
           "offset": 0,
           "links": []
         }
-      }
+      },
+      "swift_divergence": "2026-12 bug sweep, question 11, ADR-301: a price below 1 keeps up to 12 decimals; the old answer rounded it to 6."
     },
     {
       "operationId": "createInvestment",
@@ -6499,7 +6506,7 @@
               "symbol": null,
               "asset_class": "crypto",
               "currency": "EUR",
-              "current_price": 0,
+              "current_price": 4e-07,
               "interest_rate": -1.0001,
               "maturity_date": null,
               "location": null,
@@ -6557,7 +6564,7 @@
               "symbol": null,
               "asset_class": "crypto",
               "currency": "EUR",
-              "current_price": 0,
+              "current_price": 4e-07,
               "interest_rate": -0.0001,
               "maturity_date": null,
               "location": null,
@@ -6702,7 +6709,8 @@
           "offset": 0,
           "links": []
         }
-      }
+      },
+      "swift_divergence": "2026-12 bug sweep, question 11, ADR-301: a price below 1 keeps up to 12 decimals; the old answer rounded it to 6."
     },
     {
       "operationId": "createInvestment",
@@ -7153,7 +7161,7 @@
               "symbol": null,
               "asset_class": "crypto",
               "currency": "EUR",
-              "current_price": 0,
+              "current_price": 4e-07,
               "interest_rate": -1.0001,
               "maturity_date": null,
               "location": null,
@@ -7211,7 +7219,7 @@
               "symbol": null,
               "asset_class": "crypto",
               "currency": "EUR",
-              "current_price": 0,
+              "current_price": 4e-07,
               "interest_rate": -0.0001,
               "maturity_date": null,
               "location": null,
@@ -7356,7 +7364,8 @@
           "offset": 0,
           "links": []
         }
-      }
+      },
+      "swift_divergence": "2026-12 bug sweep, question 11, ADR-301: a price below 1 keeps up to 12 decimals; the old answer rounded it to 6."
     },
     {
       "operationId": "createInvestment",
@@ -7905,7 +7914,7 @@
               "symbol": null,
               "asset_class": "crypto",
               "currency": "EUR",
-              "current_price": 0,
+              "current_price": 4e-07,
               "interest_rate": -1.0001,
               "maturity_date": null,
               "location": null,
@@ -7963,7 +7972,7 @@
               "symbol": null,
               "asset_class": "crypto",
               "currency": "EUR",
-              "current_price": 0,
+              "current_price": 4e-07,
               "interest_rate": -0.0001,
               "maturity_date": null,
               "location": null,
@@ -8108,7 +8117,8 @@
           "offset": 0,
           "links": []
         }
-      }
+      },
+      "swift_divergence": "2026-12 bug sweep, question 11, ADR-301: a price below 1 keeps up to 12 decimals; the old answer rounded it to 6."
     },
     {
       "operationId": "createInvestment",
@@ -8668,7 +8678,7 @@
               "symbol": null,
               "asset_class": "crypto",
               "currency": "EUR",
-              "current_price": 0,
+              "current_price": 4e-07,
               "interest_rate": -1.0001,
               "maturity_date": null,
               "location": null,
@@ -8726,7 +8736,7 @@
               "symbol": null,
               "asset_class": "crypto",
               "currency": "EUR",
-              "current_price": 0,
+              "current_price": 4e-07,
               "interest_rate": -0.0001,
               "maturity_date": null,
               "location": null,
@@ -8871,7 +8881,8 @@
           "offset": 0,
           "links": []
         }
-      }
+      },
+      "swift_divergence": "2026-12 bug sweep, question 11, ADR-301: a price below 1 keeps up to 12 decimals; the old answer rounded it to 6."
     },
     {
       "operationId": "createInvestment",
@@ -9627,7 +9638,7 @@
               "symbol": null,
               "asset_class": "crypto",
               "currency": "EUR",
-              "current_price": 0,
+              "current_price": 4e-07,
               "interest_rate": -1.0001,
               "maturity_date": null,
               "location": null,
@@ -9685,7 +9696,7 @@
               "symbol": null,
               "asset_class": "crypto",
               "currency": "EUR",
-              "current_price": 0,
+              "current_price": 4e-07,
               "interest_rate": -0.0001,
               "maturity_date": null,
               "location": null,
@@ -9830,7 +9841,8 @@
           "offset": 0,
           "links": []
         }
-      }
+      },
+      "swift_divergence": "2026-12 bug sweep, question 11, ADR-301: a price below 1 keeps up to 12 decimals; the old answer rounded it to 6."
     },
     {
       "operationId": "createInvestment",
@@ -10329,7 +10341,7 @@
               "symbol": null,
               "asset_class": "crypto",
               "currency": "EUR",
-              "current_price": 0,
+              "current_price": 4e-07,
               "interest_rate": -1.0001,
               "maturity_date": null,
               "location": null,
@@ -10387,7 +10399,7 @@
               "symbol": null,
               "asset_class": "crypto",
               "currency": "EUR",
-              "current_price": 0,
+              "current_price": 4e-07,
               "interest_rate": -0.0001,
               "maturity_date": null,
               "location": null,
@@ -10561,7 +10573,8 @@
           "offset": 0,
           "links": []
         }
-      }
+      },
+      "swift_divergence": "2026-12 bug sweep, question 11, ADR-301: a price below 1 keeps up to 12 decimals; the old answer rounded it to 6."
     },
     {
       "operationId": "createInvestment",
@@ -11042,7 +11055,7 @@
               "symbol": null,
               "asset_class": "crypto",
               "currency": "EUR",
-              "current_price": 0,
+              "current_price": 4e-07,
               "interest_rate": -1.0001,
               "maturity_date": null,
               "location": null,
@@ -11100,7 +11113,7 @@
               "symbol": null,
               "asset_class": "crypto",
               "currency": "EUR",
-              "current_price": 0,
+              "current_price": 4e-07,
               "interest_rate": -0.0001,
               "maturity_date": null,
               "location": null,
@@ -11274,7 +11287,8 @@
           "offset": 0,
           "links": []
         }
-      }
+      },
+      "swift_divergence": "2026-12 bug sweep, question 11, ADR-301: a price below 1 keeps up to 12 decimals; the old answer rounded it to 6."
     },
     {
       "operationId": "createInvestment",
@@ -12151,7 +12165,7 @@
               "symbol": null,
               "asset_class": "crypto",
               "currency": "EUR",
-              "current_price": 0,
+              "current_price": 4e-07,
               "interest_rate": -1.0001,
               "maturity_date": null,
               "location": null,
@@ -12209,7 +12223,7 @@
               "symbol": null,
               "asset_class": "crypto",
               "currency": "EUR",
-              "current_price": 0,
+              "current_price": 4e-07,
               "interest_rate": -0.0001,
               "maturity_date": null,
               "location": null,
@@ -12412,7 +12426,8 @@
           "offset": 0,
           "links": []
         }
-      }
+      },
+      "swift_divergence": "2026-12 bug sweep, question 11, ADR-301: a price below 1 keeps up to 12 decimals; the old answer rounded it to 6."
     },
     {
       "operationId": "createInvestment",
@@ -12809,7 +12824,7 @@
               "symbol": null,
               "asset_class": "crypto",
               "currency": "EUR",
-              "current_price": 0,
+              "current_price": 4e-07,
               "interest_rate": -1.0001,
               "maturity_date": null,
               "location": null,
@@ -12867,7 +12882,7 @@
               "symbol": null,
               "asset_class": "crypto",
               "currency": "EUR",
-              "current_price": 0,
+              "current_price": 4e-07,
               "interest_rate": -0.0001,
               "maturity_date": null,
               "location": null,
@@ -13070,7 +13085,8 @@
           "offset": 0,
           "links": []
         }
-      }
+      },
+      "swift_divergence": "2026-12 bug sweep, question 11, ADR-301: a price below 1 keeps up to 12 decimals; the old answer rounded it to 6."
     },
     {
       "operationId": "createInvestment",
@@ -14102,7 +14118,7 @@
               "symbol": null,
               "asset_class": "crypto",
               "currency": "EUR",
-              "current_price": 0,
+              "current_price": 4e-07,
               "interest_rate": -1.0001,
               "maturity_date": null,
               "location": null,
@@ -14160,7 +14176,7 @@
               "symbol": null,
               "asset_class": "crypto",
               "currency": "EUR",
-              "current_price": 0,
+              "current_price": 4e-07,
               "interest_rate": -0.0001,
               "maturity_date": null,
               "location": null,
@@ -14363,7 +14379,8 @@
           "offset": 0,
           "links": []
         }
-      }
+      },
+      "swift_divergence": "2026-12 bug sweep, question 11, ADR-301: a price below 1 keeps up to 12 decimals; the old answer rounded it to 6."
     },
     {
       "operationId": "updateInvestment",
@@ -15016,7 +15033,7 @@
               "symbol": null,
               "asset_class": "crypto",
               "currency": "EUR",
-              "current_price": 0,
+              "current_price": 4e-07,
               "interest_rate": -1.0001,
               "maturity_date": null,
               "location": null,
@@ -15074,7 +15091,7 @@
               "symbol": null,
               "asset_class": "crypto",
               "currency": "EUR",
-              "current_price": 0,
+              "current_price": 4e-07,
               "interest_rate": -0.0001,
               "maturity_date": null,
               "location": null,
@@ -15277,7 +15294,8 @@
           "offset": 0,
           "links": []
         }
-      }
+      },
+      "swift_divergence": "2026-12 bug sweep, question 11, ADR-301: a price below 1 keeps up to 12 decimals; the old answer rounded it to 6."
     },
     {
       "operationId": "updateInvestment",
@@ -15772,7 +15790,7 @@
               "symbol": null,
               "asset_class": "crypto",
               "currency": "EUR",
-              "current_price": 0,
+              "current_price": 4e-07,
               "interest_rate": -1.0001,
               "maturity_date": null,
               "location": null,
@@ -15830,7 +15848,7 @@
               "symbol": null,
               "asset_class": "crypto",
               "currency": "EUR",
-              "current_price": 0,
+              "current_price": 4e-07,
               "interest_rate": -0.0001,
               "maturity_date": null,
               "location": null,
@@ -16033,7 +16051,8 @@
           "offset": 0,
           "links": []
         }
-      }
+      },
+      "swift_divergence": "2026-12 bug sweep, question 11, ADR-301: a price below 1 keeps up to 12 decimals; the old answer rounded it to 6."
     },
     {
       "operationId": "updateInvestment",
@@ -17789,7 +17808,7 @@
               "symbol": null,
               "asset_class": "crypto",
               "currency": "EUR",
-              "current_price": 0,
+              "current_price": 4e-07,
               "interest_rate": -1.0001,
               "maturity_date": null,
               "location": null,
@@ -17847,7 +17866,7 @@
               "symbol": null,
               "asset_class": "crypto",
               "currency": "EUR",
-              "current_price": 0,
+              "current_price": 4e-07,
               "interest_rate": -0.0001,
               "maturity_date": null,
               "location": null,
@@ -18050,7 +18069,8 @@
           "offset": 0,
           "links": []
         }
-      }
+      },
+      "swift_divergence": "2026-12 bug sweep, question 11, ADR-301: a price below 1 keeps up to 12 decimals; the old answer rounded it to 6."
     },
     {
       "operationId": "updateInvestment",
@@ -18865,7 +18885,7 @@
               "symbol": null,
               "asset_class": "crypto",
               "currency": "EUR",
-              "current_price": 0,
+              "current_price": 4e-07,
               "interest_rate": -1.0001,
               "maturity_date": null,
               "location": null,
@@ -18923,7 +18943,7 @@
               "symbol": null,
               "asset_class": "crypto",
               "currency": "EUR",
-              "current_price": 0,
+              "current_price": 4e-07,
               "interest_rate": -0.0001,
               "maturity_date": null,
               "location": null,
@@ -19126,7 +19146,8 @@
           "offset": 0,
           "links": []
         }
-      }
+      },
+      "swift_divergence": "2026-12 bug sweep, question 11, ADR-301: a price below 1 keeps up to 12 decimals; the old answer rounded it to 6."
     },
     {
       "operationId": "updateInvestment",
@@ -19673,7 +19694,7 @@
               "symbol": null,
               "asset_class": "crypto",
               "currency": "EUR",
-              "current_price": 0,
+              "current_price": 4e-07,
               "interest_rate": -1.0001,
               "maturity_date": null,
               "location": null,
@@ -19731,7 +19752,7 @@
               "symbol": null,
               "asset_class": "crypto",
               "currency": "EUR",
-              "current_price": 0,
+              "current_price": 4e-07,
               "interest_rate": -0.0001,
               "maturity_date": null,
               "location": null,
@@ -19934,7 +19955,8 @@
           "offset": 0,
           "links": []
         }
-      }
+      },
+      "swift_divergence": "2026-12 bug sweep, question 11, ADR-301: a price below 1 keeps up to 12 decimals; the old answer rounded it to 6."
     },
     {
       "operationId": "updateInvestment",
@@ -20531,7 +20553,7 @@
               "symbol": null,
               "asset_class": "crypto",
               "currency": "EUR",
-              "current_price": 0,
+              "current_price": 4e-07,
               "interest_rate": -1.0001,
               "maturity_date": null,
               "location": null,
@@ -20589,7 +20611,7 @@
               "symbol": null,
               "asset_class": "crypto",
               "currency": "EUR",
-              "current_price": 0,
+              "current_price": 4e-07,
               "interest_rate": -0.0001,
               "maturity_date": null,
               "location": null,
@@ -20792,7 +20814,8 @@
           "offset": 0,
           "links": []
         }
-      }
+      },
+      "swift_divergence": "2026-12 bug sweep, question 11, ADR-301: a price below 1 keeps up to 12 decimals; the old answer rounded it to 6."
     },
     {
       "operationId": "updateInvestment",
@@ -21318,7 +21341,7 @@
               "symbol": null,
               "asset_class": "crypto",
               "currency": "EUR",
-              "current_price": 0,
+              "current_price": 4e-07,
               "interest_rate": -1.0001,
               "maturity_date": null,
               "location": null,
@@ -21376,7 +21399,7 @@
               "symbol": null,
               "asset_class": "crypto",
               "currency": "EUR",
-              "current_price": 0,
+              "current_price": 4e-07,
               "interest_rate": -0.0001,
               "maturity_date": null,
               "location": null,
@@ -21579,7 +21602,8 @@
           "offset": 0,
           "links": []
         }
-      }
+      },
+      "swift_divergence": "2026-12 bug sweep, question 11, ADR-301: a price below 1 keeps up to 12 decimals; the old answer rounded it to 6."
     },
     {
       "operationId": "updateInvestment",
@@ -22376,7 +22400,7 @@
               "symbol": null,
               "asset_class": "crypto",
               "currency": "EUR",
-              "current_price": 0,
+              "current_price": 4e-07,
               "interest_rate": -1.0001,
               "maturity_date": null,
               "location": null,
@@ -22434,7 +22458,7 @@
               "symbol": null,
               "asset_class": "crypto",
               "currency": "EUR",
-              "current_price": 0,
+              "current_price": 4e-07,
               "interest_rate": -0.0001,
               "maturity_date": null,
               "location": null,
@@ -22637,7 +22661,8 @@
           "offset": 0,
           "links": []
         }
-      }
+      },
+      "swift_divergence": "2026-12 bug sweep, question 11, ADR-301: a price below 1 keeps up to 12 decimals; the old answer rounded it to 6."
     },
     {
       "operationId": "updateInvestment",
@@ -23154,7 +23179,7 @@
               "symbol": null,
               "asset_class": "crypto",
               "currency": "EUR",
-              "current_price": 0,
+              "current_price": 4e-07,
               "interest_rate": -1.0001,
               "maturity_date": null,
               "location": null,
@@ -23212,7 +23237,7 @@
               "symbol": null,
               "asset_class": "crypto",
               "currency": "EUR",
-              "current_price": 0,
+              "current_price": 4e-07,
               "interest_rate": -0.0001,
               "maturity_date": null,
               "location": null,
@@ -23415,7 +23440,8 @@
           "offset": 0,
           "links": []
         }
-      }
+      },
+      "swift_divergence": "2026-12 bug sweep, question 11, ADR-301: a price below 1 keeps up to 12 decimals; the old answer rounded it to 6."
     },
     {
       "operationId": "updateInvestment",
@@ -23959,7 +23985,7 @@
               "symbol": null,
               "asset_class": "crypto",
               "currency": "EUR",
-              "current_price": 0,
+              "current_price": 4e-07,
               "interest_rate": -1.0001,
               "maturity_date": null,
               "location": null,
@@ -24017,7 +24043,7 @@
               "symbol": null,
               "asset_class": "crypto",
               "currency": "EUR",
-              "current_price": 0,
+              "current_price": 4e-07,
               "interest_rate": -0.0001,
               "maturity_date": null,
               "location": null,
@@ -24220,7 +24246,8 @@
           "offset": 0,
           "links": []
         }
-      }
+      },
+      "swift_divergence": "2026-12 bug sweep, question 11, ADR-301: a price below 1 keeps up to 12 decimals; the old answer rounded it to 6."
     },
     {
       "operationId": "updateInvestment",
@@ -24890,7 +24917,7 @@
               "symbol": null,
               "asset_class": "crypto",
               "currency": "EUR",
-              "current_price": 0,
+              "current_price": 4e-07,
               "interest_rate": -1.0001,
               "maturity_date": null,
               "location": null,
@@ -24948,7 +24975,7 @@
               "symbol": null,
               "asset_class": "crypto",
               "currency": "EUR",
-              "current_price": 0,
+              "current_price": 4e-07,
               "interest_rate": -0.0001,
               "maturity_date": null,
               "location": null,
@@ -25151,7 +25178,8 @@
           "offset": 0,
           "links": []
         }
-      }
+      },
+      "swift_divergence": "2026-12 bug sweep, question 11, ADR-301: a price below 1 keeps up to 12 decimals; the old answer rounded it to 6."
     },
     {
       "operationId": "updateInvestment",
@@ -26144,7 +26172,7 @@
               "symbol": null,
               "asset_class": "crypto",
               "currency": "EUR",
-              "current_price": 0,
+              "current_price": 4e-07,
               "interest_rate": -1.0001,
               "maturity_date": null,
               "location": null,
@@ -26202,7 +26230,7 @@
               "symbol": null,
               "asset_class": "crypto",
               "currency": "EUR",
-              "current_price": 0,
+              "current_price": 4e-07,
               "interest_rate": -0.0001,
               "maturity_date": null,
               "location": null,
@@ -26405,7 +26433,8 @@
           "offset": 0,
           "links": []
         }
-      }
+      },
+      "swift_divergence": "2026-12 bug sweep, question 11, ADR-301: a price below 1 keeps up to 12 decimals; the old answer rounded it to 6."
     },
     {
       "operationId": "updateInvestment",
@@ -27131,7 +27160,7 @@
               "symbol": null,
               "asset_class": "crypto",
               "currency": "EUR",
-              "current_price": 0,
+              "current_price": 4e-07,
               "interest_rate": -1.0001,
               "maturity_date": null,
               "location": null,
@@ -27189,7 +27218,7 @@
               "symbol": null,
               "asset_class": "crypto",
               "currency": "EUR",
-              "current_price": 0,
+              "current_price": 4e-07,
               "interest_rate": -0.0001,
               "maturity_date": null,
               "location": null,
@@ -27392,7 +27421,8 @@
           "offset": 2,
           "links": []
         }
-      }
+      },
+      "swift_divergence": "2026-12 bug sweep, question 11, ADR-301: a price below 1 keeps up to 12 decimals; the old answer rounded it to 6."
     },
     {
       "operationId": "updateInvestment",
@@ -28263,7 +28293,7 @@
               "symbol": null,
               "asset_class": "crypto",
               "currency": "EUR",
-              "current_price": 0,
+              "current_price": 4e-07,
               "interest_rate": -1.0001,
               "maturity_date": null,
               "location": null,
@@ -28321,7 +28351,7 @@
               "symbol": null,
               "asset_class": "crypto",
               "currency": "EUR",
-              "current_price": 0,
+              "current_price": 4e-07,
               "interest_rate": -0.0001,
               "maturity_date": null,
               "location": null,
@@ -28495,7 +28525,8 @@
           "offset": 0,
           "links": []
         }
-      }
+      },
+      "swift_divergence": "2026-12 bug sweep, question 11, ADR-301: a price below 1 keeps up to 12 decimals; the old answer rounded it to 6."
     },
     {
       "operationId": "updateInvestment",
@@ -28889,7 +28920,7 @@
               "symbol": null,
               "asset_class": "crypto",
               "currency": "EUR",
-              "current_price": 0,
+              "current_price": 4e-07,
               "interest_rate": -1.0001,
               "maturity_date": null,
               "location": null,
@@ -28947,7 +28978,7 @@
               "symbol": null,
               "asset_class": "crypto",
               "currency": "EUR",
-              "current_price": 0,
+              "current_price": 4e-07,
               "interest_rate": -0.0001,
               "maturity_date": null,
               "location": null,
@@ -29121,7 +29152,8 @@
           "offset": 0,
           "links": []
         }
-      }
+      },
+      "swift_divergence": "2026-12 bug sweep, question 11, ADR-301: a price below 1 keeps up to 12 decimals; the old answer rounded it to 6."
     },
     {
       "operationId": "updateInvestment",
@@ -29591,7 +29623,7 @@
               "symbol": null,
               "asset_class": "crypto",
               "currency": "EUR",
-              "current_price": 0,
+              "current_price": 4e-07,
               "interest_rate": -1.0001,
               "maturity_date": null,
               "location": null,
@@ -29649,7 +29681,7 @@
               "symbol": null,
               "asset_class": "crypto",
               "currency": "EUR",
-              "current_price": 0,
+              "current_price": 4e-07,
               "interest_rate": -0.0001,
               "maturity_date": null,
               "location": null,
@@ -29823,7 +29855,8 @@
           "offset": 0,
           "links": []
         }
-      }
+      },
+      "swift_divergence": "2026-12 bug sweep, question 11, ADR-301: a price below 1 keeps up to 12 decimals; the old answer rounded it to 6."
     }
   ]
 }

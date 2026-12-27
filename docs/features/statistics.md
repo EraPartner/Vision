@@ -2,7 +2,7 @@
 title: Statistics Feature
 type: feature
 status: active
-date: 2026-12-25
+date: 2026-12-26
 updated: 2026-12-23
 last_modified: 2026-12-23
 tags:
@@ -67,7 +67,7 @@ months (the latest 24 calendar months, including the current partial month) is e
 `?window=24m`; the default omits the parameter, and a legacy `?window=all` link still opens All
 time.
 
-In the Swift app All time ends with the current month in every table: a transaction dated in a later
+In the Swift app both choices end with the last day of the current month in every table: a transaction dated in a later
 month is in neither the monthly totals nor the category and payee tables.
 
 Next to it, a ••• menu ("More actions") holds **Export PDF…** (the `ExportDialog`, rendered with

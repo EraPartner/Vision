@@ -217,7 +217,9 @@ void test("the generator's decimal scales match the migrated schema", async () =
   const declared = declaredDecimalScales();
   assert.ok(declared.size > 0, "no decimal columns found in db/migrations");
   for (const [columnName, scale] of Object.entries(DEMO_DECIMAL_COLUMNS)) {
-    assert.equal(declared.get(columnName), scale, columnName);
+    // A price column holds up to 12 decimals, and 6 for every price that fits (ADR-301).
+    const stored = declared.get(columnName) === 12 ? 6 : declared.get(columnName);
+    assert.equal(stored, scale, columnName);
   }
 });
 

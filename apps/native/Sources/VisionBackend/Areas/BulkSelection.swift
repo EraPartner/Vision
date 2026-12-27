@@ -15,14 +15,14 @@ enum BulkSelection {
         LEFT JOIN recipients r ON t.recipient_id = r.id
         LEFT JOIN recipients pr ON r.primary_recipient_id = pr.id
         LEFT JOIN categories c ON t.category_id = c.id
-        LEFT JOIN categories rc ON r.default_category_id = rc.id
-        LEFT JOIN categories pc ON pr.default_category_id = pc.id
+        LEFT JOIN categories rc ON r.default_category_id = rc.id AND t.category_is_none = 0
+        LEFT JOIN categories pc ON pr.default_category_id = pc.id AND t.category_is_none = 0
         LEFT JOIN accounts acct ON t.account_id = acct.id
         """
 
     /// The uncategorised queue predicate (`getUncategorisedWithCount`).
     static let uncategorisedClause =
-        "COALESCE(t.category_id, r.default_category_id, pr.default_category_id) IS NULL"
+        "\(TransactionsArea.effectiveCategoryId) IS NULL"
 
     /// `isUnset`: absent, JSON `null` (a frontend `NaN` id) and `""` all mean "no filter".
     static func isUnset(_ value: WireValue?) -> Bool {

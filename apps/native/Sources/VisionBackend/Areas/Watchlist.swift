@@ -332,7 +332,7 @@ enum WatchlistArea {
             """
             INSERT INTO watchlist (name, symbol, asset_class, target_price, currency, notes,
               price_provider_id, added_price)
-            VALUES (?, ?, ?, vision_numeric(?, 18, 6), ?, ?, ?, vision_numeric(?, 18, 6))
+            VALUES (?, ?, ?, vision_price(?), ?, ?, ?, vision_price(?))
             RETURNING id, name, symbol, asset_class, target_price, currency, notes,
               price_provider_id, added_price, created_at, updated_at
             """,
@@ -386,7 +386,7 @@ enum WatchlistArea {
             for change in changes {
                 guard let value = change.value else { continue }
                 if change.decimal {
-                    sets.append("\(change.key) = vision_numeric(?, 18, 6)")
+                    sets.append("\(change.key) = vision_price(?)")
                     arguments.append(try decimalParam(value))
                 } else {
                     sets.append("\(change.key) = ?")

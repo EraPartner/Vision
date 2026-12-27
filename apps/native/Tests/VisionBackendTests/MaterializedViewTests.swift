@@ -26,8 +26,14 @@ import VisionNativeCore
         let source = try String(contentsOf: Self.service, encoding: .utf8)
         let fills = Dictionary(uniqueKeysWithValues: MaterializedViewRefresher.fills.map { ($0.table, $0.sql) })
         #expect(fills.count == 2)
-        #expect(Self.typeScriptFill("MONTHLY_SUMMARY_FILL", in: source) == fills["mv_monthly_summary"].map(Self.collapsed))
-        #expect(Self.typeScriptFill("CATEGORY_TOTALS_FILL", in: source) == fills["mv_category_totals"].map(Self.collapsed))
+        // ADR-301: only the Swift app knows a payment for which the user chose no category.
+        let old = "COALESCE(t.category_id, r.default_category_id, pr.default_category_id)"
+        let new = Self.collapsed(TransactionsArea.effectiveCategoryId)
+        for (table, name) in [("mv_monthly_summary", "MONTHLY_SUMMARY_FILL"), ("mv_category_totals", "CATEGORY_TOTALS_FILL")] {
+            let typeScript = try #require(Self.typeScriptFill(name, in: source))
+            #expect(typeScript.contains(old))
+            #expect(typeScript.replacingOccurrences(of: old, with: new) == fills[table].map(Self.collapsed))
+        }
     }
 
     /// ADR-282: a refresh rewrites derived rows only, so it leaves the response caches' write

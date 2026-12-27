@@ -66,7 +66,7 @@ enum SankeyArea {
             FROM transactions t
             LEFT JOIN recipients r ON t.recipient_id = r.id
             LEFT JOIN recipients pr ON r.primary_recipient_id = pr.id
-            LEFT JOIN categories c ON COALESCE(t.category_id, r.default_category_id, pr.default_category_id) = c.id
+            LEFT JOIN categories c ON \(TransactionsArea.effectiveCategoryId) = c.id
             WHERE t.is_active = true
               \(includeTransfers ? "" : "AND t.is_transfer = false")
               AND t.date BETWEEN ts_date(?) AND ts_date(?)

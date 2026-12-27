@@ -7553,6 +7553,9 @@ extension OpenAPI {
         public let url: String?
         public let isRecurring: Bool
         public let recurrencePattern: String?
+        /// The day of the month a monthly series belongs on while a shorter month has moved its date
+        /// (29 to 31); absent otherwise.
+        public let recurrenceDay: Int?
         /// Recurrence bound — the series completes once the next occurrence would fall past this date.
         public let recurrenceEndDate: CalendarDay?
         /// Recurrence bound — the series completes at this execution count.
@@ -7579,7 +7582,7 @@ extension OpenAPI {
         public let updatedAt: Instant?
         public let links: [OpenAPI.Link]
 
-        public init(id: PlannedTransactionID, plannedDate: CalendarDay, bankAccount: String? = nil, accountId: AccountID? = nil, recipientId: RecipientID? = nil, recipientName: String? = nil, memo: String? = nil, amount: Decimal, currency: CurrencyCode? = nil, categoryId: CategoryID? = nil, categoryName: String? = nil, comment: String? = nil, url: String? = nil, isRecurring: Bool, recurrencePattern: String? = nil, recurrenceEndDate: CalendarDay? = nil, maxOccurrences: Int? = nil, isLoan: Bool? = nil, loanType: OpenAPI.PlannedLoanType? = nil, loanPrincipal: Decimal? = nil, loanAnnualInterestRate: Decimal? = nil, loanTermMonths: Int? = nil, loanStartDate: CalendarDay? = nil, loanPaymentDay: Int? = nil, loanRegularPaymentAmount: Decimal? = nil, loanFirstPaymentDate: CalendarDay? = nil, loanSchedule: [OpenAPI.PlannedLoanScheduleEntry]? = nil, isExecuted: Bool, lastExecutedDate: CalendarDay? = nil, executedTransactionId: TransactionID? = nil, executionCount: Int, executions: [OpenAPI.PlannedTransactionExecution]? = nil, tags: [OpenAPI.TransactionTagRef]? = nil, isActive: Bool, createdAt: Instant? = nil, updatedAt: Instant? = nil, links: [OpenAPI.Link]) {
+        public init(id: PlannedTransactionID, plannedDate: CalendarDay, bankAccount: String? = nil, accountId: AccountID? = nil, recipientId: RecipientID? = nil, recipientName: String? = nil, memo: String? = nil, amount: Decimal, currency: CurrencyCode? = nil, categoryId: CategoryID? = nil, categoryName: String? = nil, comment: String? = nil, url: String? = nil, isRecurring: Bool, recurrencePattern: String? = nil, recurrenceDay: Int? = nil, recurrenceEndDate: CalendarDay? = nil, maxOccurrences: Int? = nil, isLoan: Bool? = nil, loanType: OpenAPI.PlannedLoanType? = nil, loanPrincipal: Decimal? = nil, loanAnnualInterestRate: Decimal? = nil, loanTermMonths: Int? = nil, loanStartDate: CalendarDay? = nil, loanPaymentDay: Int? = nil, loanRegularPaymentAmount: Decimal? = nil, loanFirstPaymentDate: CalendarDay? = nil, loanSchedule: [OpenAPI.PlannedLoanScheduleEntry]? = nil, isExecuted: Bool, lastExecutedDate: CalendarDay? = nil, executedTransactionId: TransactionID? = nil, executionCount: Int, executions: [OpenAPI.PlannedTransactionExecution]? = nil, tags: [OpenAPI.TransactionTagRef]? = nil, isActive: Bool, createdAt: Instant? = nil, updatedAt: Instant? = nil, links: [OpenAPI.Link]) {
             self.id = id
             self.plannedDate = plannedDate
             self.bankAccount = bankAccount
@@ -7595,6 +7598,7 @@ extension OpenAPI {
             self.url = url
             self.isRecurring = isRecurring
             self.recurrencePattern = recurrencePattern
+            self.recurrenceDay = recurrenceDay
             self.recurrenceEndDate = recurrenceEndDate
             self.maxOccurrences = maxOccurrences
             self.isLoan = isLoan
@@ -7635,6 +7639,7 @@ extension OpenAPI {
             case url = "url"
             case isRecurring = "is_recurring"
             case recurrencePattern = "recurrence_pattern"
+            case recurrenceDay = "recurrence_day"
             case recurrenceEndDate = "recurrence_end_date"
             case maxOccurrences = "max_occurrences"
             case isLoan = "is_loan"
@@ -9537,6 +9542,9 @@ extension OpenAPI {
         public let pricePerUnit: Decimal?
         public let fees: Decimal?
         public let taxes: Decimal?
+        /// Only for a sale of savings, a bond or property. The sale ended the holding, so what it
+        /// brought less than the money put in is a realised loss. Absent means false.
+        public let closesPosition: Bool?
         /// Whether a dividend transaction's amount is before or after withholding tax. Unknown for
         /// legacy or unclassified rows and ignored for non-dividend transactions.
         public let dividendAmountConvention: DividendAmountConvention
@@ -9560,7 +9568,7 @@ extension OpenAPI {
         public let createdAt: Instant
         public let updatedAt: Instant
 
-        public init(id: PortfolioTransactionID, investmentId: InvestmentID, type: OpenAPI.PortfolioTxnType, date: CalendarDay, amount: Decimal, units: Decimal? = nil, pricePerUnit: Decimal? = nil, fees: Decimal? = nil, taxes: Decimal? = nil, dividendAmountConvention: DividendAmountConvention, incomeRecognitionRole: IncomeRecognitionRole? = nil, currency: CurrencyCode, fxRateToEur: Decimal? = nil, accountId: AccountID? = nil, importBatchId: PortfolioImportBatchID? = nil, note: String? = nil, isRecurring: Bool, recurrenceInterval: OpenAPI.RecurrenceInterval? = nil, recurrenceEndDate: CalendarDay? = nil, createdAt: Instant, updatedAt: Instant) {
+        public init(id: PortfolioTransactionID, investmentId: InvestmentID, type: OpenAPI.PortfolioTxnType, date: CalendarDay, amount: Decimal, units: Decimal? = nil, pricePerUnit: Decimal? = nil, fees: Decimal? = nil, taxes: Decimal? = nil, closesPosition: Bool? = nil, dividendAmountConvention: DividendAmountConvention, incomeRecognitionRole: IncomeRecognitionRole? = nil, currency: CurrencyCode, fxRateToEur: Decimal? = nil, accountId: AccountID? = nil, importBatchId: PortfolioImportBatchID? = nil, note: String? = nil, isRecurring: Bool, recurrenceInterval: OpenAPI.RecurrenceInterval? = nil, recurrenceEndDate: CalendarDay? = nil, createdAt: Instant, updatedAt: Instant) {
             self.id = id
             self.investmentId = investmentId
             self.type = type
@@ -9570,6 +9578,7 @@ extension OpenAPI {
             self.pricePerUnit = pricePerUnit
             self.fees = fees
             self.taxes = taxes
+            self.closesPosition = closesPosition
             self.dividendAmountConvention = dividendAmountConvention
             self.incomeRecognitionRole = incomeRecognitionRole
             self.currency = currency
@@ -9594,6 +9603,7 @@ extension OpenAPI {
             case pricePerUnit = "price_per_unit"
             case fees = "fees"
             case taxes = "taxes"
+            case closesPosition = "closes_position"
             case dividendAmountConvention = "dividend_amount_convention"
             case incomeRecognitionRole = "income_recognition_role"
             case currency = "currency"

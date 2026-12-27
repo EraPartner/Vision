@@ -278,6 +278,12 @@ extension SQLiteConnection {
                     precision: A.integer(precision, "vision_numeric"), scale: A.integer(scale, "vision_numeric")
                 ).description)
         }
+        // A stored price: NUMERIC(18,6), and 12 decimals below 1 where 6 would lose a part of it
+        // (ADR-301). A coin at 0.0000035 is worth that times a hundred million units.
+        try defineFunction("vision_price", argumentCount: 1) { args in
+            guard let decimal = try A.decimal(args[0], "vision_price") else { return .null }
+            return .text(try decimal.storedPrice().description)
+        }
         // CHECK helper: 1 when the stored text is exactly NUMERIC(p, s) output form.
         try defineFunction("vision_numeric_ok", argumentCount: -1) { args in
             let value = args.first ?? .null

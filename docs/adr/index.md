@@ -297,6 +297,14 @@ See [[docs/adr/template\|the ADR template]] for the format to use when creating 
 
 ## Recent Decisions
 
+### 2026-12-26 · Returns that follow the money
+
+[[docs/adr/300-returns-that-follow-the-money|ADR-300]] shows the yearly return money-weighted, the monthly return time-weighted and the return after inflation in today's money. It supersedes the formulas of ADR-008.
+
+### 2026-12-26 · Exact prices and stored choices
+
+[[docs/adr/301-exact-prices-and-stored-choices|ADR-301]] lets prices have 12 decimals and stores "no category", skipped loan installments, a closing sale, income in the snapshots and the import that made a holding (migration 0008).
+
 ### 2026-12-24 · Areas answer the screens' own values
 
 [[docs/adr/292-areas-answer-screen-values|ADR-292]] lets a Swift backend area answer the type the screen holds and builds the JSON form only when something reads it, completing ADR-283.

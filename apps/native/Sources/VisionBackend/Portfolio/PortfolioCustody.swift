@@ -519,7 +519,8 @@ extension PortfolioCore {
             let singleKey = accountKeys.first.flatMap { $0 }
             return PartitionedCore(
                 core: core,
-                partitions: !txns.isEmpty
+                // An entered value without a transaction belongs to no account.
+                partitions: !txns.isEmpty || core.currentValue.gt(.zero)
                     ? [Partition(
                         accountId: !txns.isEmpty && fullyAssigned ? singleKey : nil,
                         contributionKind: contributionKindOf(txns), core: core)]

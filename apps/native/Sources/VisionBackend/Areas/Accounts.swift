@@ -1289,6 +1289,7 @@ enum AccountsArea {
         let union = [target.rawValue, source.rawValue]
         let partitions = try projectedBalanceParts(session, target: target, union: union)
         let rates = try latestRatesToEur(session)
+        let stamps = try stampRanges(session, ids: union)
         var total = PrecisionDecimal.zero
         var unconverted: [String] = []
         for part in partitions {
@@ -1315,7 +1316,7 @@ enum AccountsArea {
             },
             projectedBalanceIncomplete: !unconverted.isEmpty,
             unconvertedCurrencies: try unconverted.map { try ScreenValue.currency($0) },
-            stampsInterleaved: try stampRangesOverlap(stampRanges(session, ids: union)),
+            stampsInterleaved: stampRangesOverlap(stamps), balancesOnBoth: stamps.count > 1,
             openingAnchorCollision: try !collidingAnchorCurrencies(session, ids: union).isEmpty,
             custodyHistory: try mergeCustodyHistory(session, source: source))
         return Answer(preview, links: true)

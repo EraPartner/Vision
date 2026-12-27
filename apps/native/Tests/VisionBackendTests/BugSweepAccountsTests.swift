@@ -508,6 +508,9 @@ import VisionNativeCore
             databaseFile: file, migrationsDirectory: migrations,
             options: MigrationRunnerTests.options(at: MigrationRunnerTests.recordedAtMs))
         #expect(try flags() == ["1", "0", "1"])
+        while try MigrationRunner.ledger(try MigrationRunner.open(file, role: .reader)).count > 7 {
+            _ = try MigrationRunner.revertLatest(databaseFile: file, migrationsDirectory: migrations)
+        }
         _ = try MigrationRunner.revertLatest(databaseFile: file, migrationsDirectory: migrations)
         #expect(try flags() == ["1", "0", "0"])
     }

@@ -31,7 +31,7 @@ extension SnapshotBuilder {
         let unitRows = try session.rows(
             """
             SELECT i.id, COALESCE(i.currency, 'EUR') AS currency, \
-            COALESCE(i.current_price, '0') AS current_price, i.asset_class \
+            COALESCE(i.current_price, '0') AS current_price, i.current_price IS NULL AS has_no_quote, i.asset_class \
             FROM investments AS i \
             WHERE i.is_active = 1 AND i.asset_class IN ('stock', 'etf', 'crypto', 'metals')
             """)
@@ -90,7 +90,7 @@ extension SnapshotBuilder {
     /// decimals, as float drift compounds across a multi-year walk and is persisted into
     /// `portfolio_performance_snapshots`.
     static func computeDailySnapshots(
-        _ targetCurrency: String, _ source: Source  // lint:allow raw-currency the target currency the walk converts to, from the service's parameter
+        _ targetCurrency: String, _ source: Source, leavingOut: Set<Double> = []  // lint:allow raw-currency the target currency the walk converts to, from the service's parameter
     ) throws -> [Row] {
         let (firstDateYmd, todayYmd) = (source.firstDateYmd, source.todayYmd)
 
@@ -111,13 +111,15 @@ extension SnapshotBuilder {
 
         var unitInvestments: [UnitInvestment] = []
         var investmentsById: [Double: UnitInvestment] = [:]
+        var withoutQuote: Set<Double> = []
         for row in source.unitRows {
             let investment = UnitInvestment(
                 id: Double(try row.optionalInt64("id") ?? 0),
                 currency: try row.text("currency"),
                 currentPrice: nanToZero(number(text: try row.optionalText("current_price"))),
                 assetClass: try row.text("asset_class"))
-            guard hasRate(investment.currency) else { continue }
+            guard hasRate(investment.currency), !leavingOut.contains(investment.id) else { continue }
+            if try row.bool("has_no_quote") { withoutQuote.insert(investment.id) }
             unitInvestments.append(investment)
             investmentsById[investment.id] = investment
         }
@@ -136,6 +138,19 @@ extension SnapshotBuilder {
             nonUnitInvestments.append(investment)
             nonUnitInvestmentsById[investment.id] = investment
         }
+        /// Money in a currency without a stored rate, and none noted on the trade itself.
+        func isUnrated(_ row: UnionRow) -> Bool {
+            let currency = investmentsById[row.investmentId]?.currency ?? nonUnitInvestmentsById[row.investmentId]?.currency
+            return !hasRate(row.currency) && row.currency.uppercased() != (currency ?? "EUR").uppercased()
+                && !((row.fxRateToEur ?? 0) > 0)
+                && [row.amount, row.fees, row.taxes].contains { !decimalFrom($0).isZero }
+        }
+        // Such a trade leaves the cost of the holding unknown. A share still has the value of its
+        // quote, which then counts as put in, so it shows no gain; savings, bonds and property are
+        // worth what was put in, so nothing is known of them, as in the live summary.
+        let unrated = Set(source.allTxRows.filter(isUnrated).map(\.investmentId))
+        nonUnitInvestments.removeAll { unrated.contains($0.id) }
+        for id in unrated { nonUnitInvestmentsById[id] = nil }
         let allTxRows = source.allTxRows.filter {
             investmentsById[$0.investmentId] != nil || nonUnitInvestmentsById[$0.investmentId] != nil
         }
@@ -197,8 +212,12 @@ extension SnapshotBuilder {
                     sourceAccountId: row.sourceAccountId,
                     destinationAccountId: row.destinationAccountId,
                     feeUnits: decimalFrom(row.feeUnits),
+                    fees: decimalFrom(row.fees),
+                    taxes: decimalFrom(row.taxes),
+                    incomeRecognitionRole: row.incomeRecognitionRole,
                     currency: row.currency,
-                    fxRateToEur: row.fxRateToEur))
+                    fxRateToEur: row.fxRateToEur,
+                    closesPosition: row.closesPosition))
         }
         for (day, dayTxs) in txByDay {
             // A split counts units before and after it, so a day with one keeps the entry order
@@ -391,6 +410,7 @@ extension SnapshotBuilder {
         }
 
         var cumulativeInvested = PrecisionDecimal.zero
+        var netIncome = PrecisionDecimal.zero
         var investedBySleeve: [String: PrecisionDecimal] = sleeveAccumulator()
         var cumulativeInflation = PrecisionDecimal.one
         var lastInflationMonth = ""
@@ -409,7 +429,21 @@ extension SnapshotBuilder {
 
         for day in allDays {
             for tx in txByDay[day] ?? [] {
-                let converted = convertAmount(tx.amount, tx.currency, tx.fxRateToEur, day)
+                // An unknown cost adds nothing; the value counts as put in below.
+                let hasCost = !unrated.contains(tx.investmentId)
+                let converted = hasCost ? convertAmount(tx.amount, tx.currency, tx.fxRateToEur, day) : .zero
+                if hasCost {
+                    let costs = convertAmount(tx.fees.plus(tx.taxes), tx.currency, tx.fxRateToEur, day)
+                    netIncome = netIncome.minus(costs)
+                    if tx.type == "fee" || tx.type == "tax" {  // lint:allow string-literal-compare the walk's income types
+                        netIncome = netIncome.minus(converted)
+                    } else if ["interest", "rent_income"].contains(tx.type)
+                        || (tx.type == "dividend"  // lint:allow string-literal-compare the walk's income types
+                            && tx.incomeRecognitionRole != PortfolioCore.includedInUnitsRole)
+                    {
+                        netIncome = netIncome.plus(converted)
+                    }
+                }
                 let inv = investmentsById[tx.investmentId]
                 let nonUnitInv = nonUnitInvestmentsById[tx.investmentId]
                 nonUnitState[tx.investmentId]?.closePrincipalSegment(day)
@@ -426,11 +460,11 @@ extension SnapshotBuilder {
                     partitions[key] = (partitions[key] ?? .zero).plus(tx.units)
                     unitsByInvestmentPartition[tx.investmentId] = partitions
                     refreshTotalUnits(tx.investmentId)
-                    if tx.units.gt(.zero), tx.amount.gt(.zero) {
+                    if hasCost, tx.units.gt(.zero), tx.amount.gt(.zero) {
                         lastKnownPrice[tx.investmentId] = txFallbackPrice(tx, inv?.currency, day)
                     }
 
-                    if inv != nil, tx.amount.gt(.zero) {
+                    if inv != nil, hasCost, tx.amount.gt(.zero) {
                         var states = neutralPartitions(tx.investmentId)
                         var fxs = states[key] ?? FxNeutral(weight: .zero, weightedRate: .zero)
                         fxs.weight = fxs.weight.plus(tx.amount)
@@ -546,7 +580,7 @@ extension SnapshotBuilder {
                     partitions[key] = heldUnits.minus(consumedUnits)
                     unitsByInvestmentPartition[tx.investmentId] = partitions
                     refreshTotalUnits(tx.investmentId)
-                    if tx.units.gt(.zero), tx.amount.gt(.zero) {
+                    if hasCost, tx.units.gt(.zero), tx.amount.gt(.zero) {
                         lastKnownPrice[tx.investmentId] = txFallbackPrice(tx, inv?.currency, day)
                     }
 
@@ -563,7 +597,7 @@ extension SnapshotBuilder {
                         fxNeutralState[tx.investmentId] = states
                     }
 
-                    nonUnitState[tx.investmentId]?.withdraw(native, converted: converted, on: day)
+                    nonUnitState[tx.investmentId]?.withdraw(native, converted: converted, closes: tx.closesPosition, on: day)
                 } else if tx.type == "split" {  // lint:allow string-literal-compare the walk's unit-event types
                     // units = new total post-split; invested/cost basis is unchanged. Only
                     // applies once units are held.
@@ -612,6 +646,9 @@ extension SnapshotBuilder {
             var totalValue = PrecisionDecimal.zero
             var totalValueFxNeutral = PrecisionDecimal.zero
             var valueBySleeve = sleeveAccumulator()
+            // What is held without a known cost counts as put in, so it shows no gain.
+            var valueWithoutCost = PrecisionDecimal.zero
+            var investedToday = investedBySleeve
 
             let isLatestDay = day == todayYmd
 
@@ -638,6 +675,10 @@ extension SnapshotBuilder {
                 let invValue = convertAmount(invValueNative, inv.currency, nil, day)
                 totalValue = totalValue.plus(invValue)
                 addToSleeve(&valueBySleeve, inv.assetClass, invValue)
+                if unrated.contains(inv.id) {
+                    valueWithoutCost = valueWithoutCost.plus(invValue)
+                    addToSleeve(&investedToday, inv.assetClass, invValue)
+                }
 
                 // FX-neutral: value the position at its cost-weighted purchase-date rate.
                 // Positions with no recorded buy amounts have no purchase rate to lock —
@@ -664,9 +705,13 @@ extension SnapshotBuilder {
             // Non-unit assets — value mirrors live summary formulas exactly.
             var fixedIncomeValue = PrecisionDecimal.zero
             var fixedIncomeFxNeutral = PrecisionDecimal.zero
+            var interestTakenOut = PrecisionDecimal.zero
             for inv in nonUnitInvestments {
                 guard let state = nonUnitState[inv.id] else {
                     throw SnapshotError("nonUnitState is seeded for every non-unit investment")
+                }
+                if inv.assetClass == PortfolioCore.savingsClass {
+                    interestTakenOut = interestTakenOut.plus(state.interestTakenOut)
                 }
                 let isFixedIncome = fixedIncomeClasses.contains(inv.assetClass)
                 let isRealEstate = inv.assetClass == realEstateClass
@@ -696,15 +741,14 @@ extension SnapshotBuilder {
 
                 // Fallback: an investment that never had money put in or taken out shows its
                 // current_price from active_from (ADR-061). A closed one stays at nothing.
-                if invValue.lte(.zero), !investmentsWithPrincipal.contains(inv.id),
-                    day >= inv.activeFrom, inv.currentPrice > 0
-                {
-                    invValue = decimal(inv.currentPrice)
-                }
+                let isEntered = invValue.lte(.zero) && !investmentsWithPrincipal.contains(inv.id)
+                    && day >= inv.activeFrom && inv.currentPrice > 0
+                if isEntered { invValue = decimal(inv.currentPrice) }
 
                 if invValue.gt(.zero) {
                     let converted = convertAmount(invValue, inv.currency, nil, day)
                     fixedIncomeValue = fixedIncomeValue.plus(converted)
+                    if isEntered { valueWithoutCost = valueWithoutCost.plus(converted) }
                     let rate = state.purchaseRate
                     fixedIncomeFxNeutral = fixedIncomeFxNeutral.plus(
                         rate.weight.gt(.zero) && inv.currency.uppercased() != targetCurrency.uppercased()
@@ -726,7 +770,7 @@ extension SnapshotBuilder {
             snapshots.append(
                 Row(
                     snapshotDate: day,
-                    invested: round(cumulativeInvested),
+                    invested: round(cumulativeInvested.plus(valueWithoutCost)),
                     value: round(totalValue),
                     valueFxNeutral: round(totalValueFxNeutral),
                     stocksEtfsValue: round(valueBySleeve["stocks_etfs"] ?? .zero),
@@ -734,9 +778,9 @@ extension SnapshotBuilder {
                     metalsValue: round(valueBySleeve["metals"] ?? .zero),
                     cashValue: round(fixedIncomeValue),
                     cashValueFxNeutral: round(fixedIncomeFxNeutral),
-                    stocksEtfsInvested: round(investedBySleeve["stocks_etfs"] ?? .zero),
-                    cryptoInvested: round(investedBySleeve["crypto"] ?? .zero),
-                    metalsInvested: round(investedBySleeve["metals"] ?? .zero),
+                    stocksEtfsInvested: round(investedToday["stocks_etfs"] ?? .zero),
+                    cryptoInvested: round(investedToday["crypto"] ?? .zero),
+                    metalsInvested: round(investedToday["metals"] ?? .zero),
                     cumulativeInflation: round(
                         cumulativeInflation.minus(PrecisionDecimal.one).times(decimal(100)), places: 2),
                     inflationAdjustedValue:
@@ -744,7 +788,15 @@ extension SnapshotBuilder {
                         ? round((try? totalValue.dividedBy(cumulativeInflation)) ?? .zero)
                         : round(totalValue),
                     gainLoss: 0,
-                    returnPct: 0))
+                    returnPct: 0,
+                    netIncome: round(netIncome.minus(interestTakenOut))))
+        }
+
+        // A share that is held without a quote has no value today, so the history does not value it
+        // at its last trade either: a chart that ends lower than the day before would show a loss.
+        let unquoted = withoutQuote.filter { (unitsByInvestment[$0] ?? .zero).gt(.zero) }
+        if !unquoted.isEmpty {
+            return try computeDailySnapshots(targetCurrency, source, leavingOut: leavingOut.union(unquoted))
         }
 
         // Sanitize spike noise from raw price feeds, then compute gain/loss fields after

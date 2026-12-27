@@ -116,6 +116,8 @@ enum PortfolioCore {
         var eligibleSourceRecordHashes: [String?] = []
         var sourceRecordHash: String?
         var currency: String?
+        /// A sale without units that ends the holding: what it did not bring is a loss (ADR-301).
+        var closesPosition = false
         var transferredBasis: PrecisionDecimal?
         var transferredBasisConv: PrecisionDecimal?
         var transferredLots: [CustodyLot] = []
@@ -134,7 +136,7 @@ enum PortfolioCore {
             accountId: Double? = nil, sourceAccountId: Double? = nil, destinationAccountId: Double? = nil,
             feeUnits: Numeric = .null, adjustmentKind: String? = nil, basisPolicy: String? = nil,
             eligibleSourceRecordHashes: [String?] = [], sourceRecordHash: String? = nil,
-            currency: String? = nil
+            currency: String? = nil, closesPosition: Bool = false
         ) {
             self.id = id
             self.type = type
@@ -156,6 +158,7 @@ enum PortfolioCore {
             self.eligibleSourceRecordHashes = eligibleSourceRecordHashes
             self.sourceRecordHash = sourceRecordHash
             self.currency = currency
+            self.closesPosition = closesPosition
         }
 
         /// The dispatch kind of `type`; an unrecognized wire type replays as a no-op.
@@ -427,15 +430,15 @@ enum PortfolioCore {
                 if totalUnits.gt(ZERO) {
                     let returned = amount.times(nativeFx)
                     // What comes back above the remaining cost is a gain.
-                    let excess = PrecisionDecimal.max(ZERO, returned.minus(totalCost))
-                    if excess.gt(ZERO) {
-                        realizedGain = realizedGain.plus(excess)
-                        realizedGainConv = realizedGainConv.plus(div(amount.times(fx).times(excess), returned))
-                    }
+                    realizedGain = realizedGain.plus(PrecisionDecimal.max(ZERO, returned.minus(totalCost)))
                     let reducedPlus = PrecisionDecimal.max(ZERO, totalCost.minus(returned))
-                    let factor = totalCost.gt(ZERO) ? div(reducedPlus, totalCost) : ZERO
+                    let reducedConv = reducedBasis(reducedPlus, of: totalCost, converted: totalCostConv)
+                    // The money came back at the rate of its own day; what it was worth at the rate
+                    // of the purchase is the cost it gives back. The difference is realised too.
+                    realizedGainConv = realizedGainConv.plus(
+                        amount.times(fx).minus(totalCostConv.minus(reducedConv)))
                     totalCost = reducedPlus
-                    totalCostConv = totalCostConv.times(factor)
+                    totalCostConv = reducedConv
                 }
             default:
                 break
@@ -565,12 +568,15 @@ enum PortfolioCore {
                 let applied = applyEventToLots(
                     activeLots, txn.kind, units, amount.times(nativeFx), totalUnits)
                 totalUnits = applied.totalUnits
-                lots = applied.lots
-                if applied.excess.gt(ZERO) {
+                if txn.kind == .returnOfCapital, totalUnits.gt(ZERO) {
                     realizedGain = realizedGain.plus(applied.excess)
-                    realizedGainConv = realizedGainConv.plus(
-                        div(amount.times(fx).times(applied.excess), amount.times(nativeFx)))
+                    // As in the average method: the money at the rate of its day, less the cost it
+                    // gives back at the rate of the purchases.
+                    let released = activeLots.reduce(ZERO) { $0.plus($1.costBasisConv) }
+                        .minus(applied.lots.reduce(ZERO) { $0.plus($1.costBasisConv) })
+                    realizedGainConv = realizedGainConv.plus(amount.times(fx).minus(released))
                 }
+                lots = applied.lots
                 head = 0
             default:
                 break
@@ -610,6 +616,15 @@ enum PortfolioCore {
         }
     }
 
+    /// The converted cost that is left when `cost` shrinks to `rest`: the same share of it.
+    private static func reducedBasis(
+        _ rest: PrecisionDecimal, of cost: PrecisionDecimal, converted: PrecisionDecimal
+    ) -> PrecisionDecimal {
+        guard cost.gt(.zero) else { return .zero }
+        // In one currency the share is exact without the division.
+        return cost.eq(converted) ? rest : converted.times(div(rest, cost))
+    }
+
     /// `applyEventToLots`: corporate actions over a lot array, and what a return of capital brings
     /// above the cost of the lots, which is a gain.
     private static func applyEventToLots(
@@ -632,10 +647,9 @@ enum PortfolioCore {
             }
             return (totalUnits, lots.map { lot in
                 let reducedPlus = PrecisionDecimal.max(ZERO, lot.costBasis.minus(reductionPerUnit.times(lot.units)))
-                let factor = lot.costBasis.gt(ZERO) ? div(reducedPlus, lot.costBasis) : ZERO
                 var reduced = lot
                 reduced.costBasis = reducedPlus
-                reduced.costBasisConv = lot.costBasisConv.times(factor)
+                reduced.costBasisConv = reducedBasis(reducedPlus, of: lot.costBasis, converted: lot.costBasisConv)
                 return reduced
             }, excess)
         }
@@ -734,12 +748,15 @@ enum PortfolioCore {
         }
 
         /// A sale, redemption, withdrawal or return of capital, and whether it paid out more than
-        /// the money put in. It takes the principal first. What it brings above that is a realised
+        /// the money put in or ended the holding, so that no interest accrues from before it. It takes the principal first. What it brings above that is a realised
         /// gain, taken out of the recorded value increases as far as they go. A sale below the
-        /// carried value leaves the rest: nothing says whether it was a part or a sale at a loss.
-        mutating func withdraw(_ amount: PrecisionDecimal, converted: PrecisionDecimal) -> Bool {
+        /// carried value leaves the rest, unless the sale `closes` the holding: then nothing is
+        /// left, and what it brought less than the principal is a realised loss.
+        mutating func withdraw(
+            _ amount: PrecisionDecimal, converted: PrecisionDecimal, closes: Bool = false
+        ) -> Bool {
             let excess = amount.minus(principal)
-            if amount.lte(.zero) || (excess.lt(.zero) && amount.lt(principal.plus(appreciation))) {
+            if !closes, amount.lte(.zero) || (excess.lt(.zero) && amount.lt(principal.plus(appreciation))) {
                 principal = principal.minus(amount)
                 principalConv = principalConv.minus(converted)
                 return false
@@ -749,7 +766,7 @@ enum PortfolioCore {
             principal = .zero
             principalConv = .zero
             let left = appreciation.minus(excess)
-            appreciation = PrecisionDecimal.max(.zero, left)
+            appreciation = closes ? .zero : PrecisionDecimal.max(.zero, left)
             var unexplained = PrecisionDecimal.max(.zero, left.negated)
             // Credited interest that leaves with the balance is income already, not a gain too.
             let interest = PortfolioCore.min(unexplained, creditedInterest)
@@ -762,7 +779,7 @@ enum PortfolioCore {
                 unexplained = unexplained.minus(interest)
             }
             unexplainedGain = unexplainedGain.plus(unexplained)
-            return excess.gt(.zero)
+            return closes || excess.gt(.zero)
         }
 
         /// Recorded interest. Interest that is entered after it left with the balance explains the
@@ -814,7 +831,7 @@ enum PortfolioCore {
             // A gift is money put in for savings and bonds only.
             case .gift where fixedIncomeClasses.contains(assetClass): position.add(amount, converted: converted)
             case .sell, .returnOfCapital:
-                if position.withdraw(amount, converted: converted) { paidOutOn = txn.date }
+                if position.withdraw(amount, converted: converted, closes: txn.closesPosition) { paidOutOn = txn.date }
             case .interest: position.credit(interest: amount, converted: converted)
             case .appreciation: position.appreciate(amount)
             case .gift, .fee, .tax, .dividend, .rentIncome, .split, .merger, .spinoff, .transferIn, .transferOut,
@@ -1063,6 +1080,21 @@ enum PortfolioCore {
             totalBuyCostC = totalBuyAmountC
             totalSellProceedsC = totalSellAmountC
             currentValue = totalInvested
+        }
+
+        // A savings account, bond or property that only has a value is worth that value, as in the
+        // history (ADR-061). Nothing says what it cost, so it counts as put in, not as a gain.
+        let hasPrincipal = txns.contains { txn in
+            txn.kind == .buy || txn.kind == .sell || (isFixedIncome && txn.kind == .gift)
+        }
+        let enteredValue = inv.currentPrice.decimal
+        if isFixedIncome || isRealEstate, !hasPrincipal, currentValue.lte(ZERO), enteredValue.gt(ZERO) {
+            currentValue = enteredValue
+            totalInvested = enteredValue
+            totalBuyCost = enteredValue
+            unrealizedGain = ZERO
+            totalInvestedC = enteredValue.times(mNow)
+            totalBuyCostC = totalInvestedC
         }
 
         let totalIncome = totalDividends.plus(totalInterestPaid).plus(totalRent)

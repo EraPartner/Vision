@@ -13,6 +13,9 @@ public protocol PlannedEditingService: Sendable {
     /// `executePlannedTransaction(id, { executed_transaction_id, execution_date })`.
     func executePlannedPayment(id: PlannedTransactionID, transactionId: TransactionID, executionDate: String?) async throws
         -> OpenAPI.PlannedTransaction
+    /// Takes back the link that marked the payment as paid (A05-8).
+    func unlinkPlannedPayment(id: PlannedTransactionID, transactionId: TransactionID) async throws
+        -> OpenAPI.PlannedTransaction
     /// `getPlannedMatchSuggestions()`: the rows of the `{ items, total }` body.
     func matchSuggestions() async throws -> [PlannedMatchSuggestion]
     /// `getRecurringPatterns()`: fail-soft, so only a contract mismatch throws.
@@ -52,6 +55,12 @@ extension APIClient: PlannedEditingService {
                 body: OpenAPIOperations.ExecutePlannedTransaction.Body(
                     executedTransactionId: transactionId,
                     executionDate: executionDate.map { try CalendarDay(validating: $0) })))
+    }
+
+    public func unlinkPlannedPayment(id: PlannedTransactionID, transactionId: TransactionID) async throws
+        -> OpenAPI.PlannedTransaction
+    {
+        try await send(OpenAPIOperations.UnlinkPlannedExecution(id: id, transactionId: transactionId))
     }
 
     public func matchSuggestions() async throws -> [PlannedMatchSuggestion] {

@@ -464,7 +464,7 @@ extension AggregationsArea {
                 excludedCategoryIds: excludedCategoryIds, excludedRecipientIds: excludedRecipientIds)
 
             let categories = try pivotCategories(session)
-            let effectiveCategory = "COALESCE(t.category_id, r.default_category_id, pr.default_category_id)"
+            let effectiveCategory = "\(TransactionsArea.effectiveCategoryId)"
             let groups = try dailyCategoryGroups(
                 session,
                 filter: """
@@ -574,7 +574,7 @@ extension AggregationsArea {
         var groups: [CategoryDay] = []
         try session.scan(
             """
-            SELECT COALESCE(t.category_id, r.default_category_id, pr.default_category_id) AS category_id,
+            SELECT \(TransactionsArea.effectiveCategoryId) AS category_id,
               t.date, t.currency, t.amount, acct.owner
             FROM transactions t
             LEFT JOIN accounts acct ON acct.id = t.account_id

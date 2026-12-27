@@ -226,7 +226,7 @@ enum DeductionCandidates {
         let rows = try session.rows(
             """
             select "t"."amount", "t"."currency", to_char("t"."date", 'YYYY-MM-DD') as "day", "t"."account_id",
-                   coalesce("t"."category_id", "r"."default_category_id", "pr"."default_category_id") as "effective_category_id",
+                   \(TransactionsArea.effectiveCategoryId) as "effective_category_id",
                    CASE WHEN "c"."id" IS NOT NULL THEN "c"."path_name"
                         WHEN "rc"."id" IS NOT NULL THEN "rc"."path_name"
                         WHEN "pc"."id" IS NOT NULL THEN "pc"."path_name"
@@ -235,8 +235,8 @@ enum DeductionCandidates {
             left join "recipients" as "r" on "t"."recipient_id" = "r"."id"
             left join "recipients" as "pr" on "r"."primary_recipient_id" = "pr"."id"
             left join "categories" as "c" on "t"."category_id" = "c"."id"
-            left join "categories" as "rc" on "r"."default_category_id" = "rc"."id"
-            left join "categories" as "pc" on "pr"."default_category_id" = "pc"."id"
+            left join "categories" as "rc" on "r"."default_category_id" = "rc"."id" and "t"."category_is_none" = 0
+            left join "categories" as "pc" on "pr"."default_category_id" = "pc"."id" and "t"."category_is_none" = 0
             where "t"."is_active" = 1 and "t"."date" >= ? and "t"."date" <= ?
             order by "t"."date" desc, "t"."id" desc
             limit 100000 offset 0

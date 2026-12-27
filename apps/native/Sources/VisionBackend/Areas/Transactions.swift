@@ -363,14 +363,17 @@ enum TransactionsArea {
           LEFT JOIN recipients r ON t.recipient_id = r.id
           LEFT JOIN recipients pr ON r.primary_recipient_id = pr.id
           LEFT JOIN categories c ON t.category_id = c.id
-          LEFT JOIN categories rc ON r.default_category_id = rc.id
-          LEFT JOIN categories pc ON pr.default_category_id = pc.id
+          LEFT JOIN categories rc ON r.default_category_id = rc.id AND t.category_is_none = 0
+          LEFT JOIN categories pc ON pr.default_category_id = pc.id AND t.category_is_none = 0
           LEFT JOIN accounts acct ON t.account_id = acct.id
         """
 
     static let countJoins = "LEFT JOIN recipients r ON t.recipient_id = r.id"
 
-    static let effectiveCategoryId = "COALESCE(t.category_id, r.default_category_id, pr.default_category_id)"
+    static let effectiveCategoryId = """
+        COALESCE(t.category_id, \
+        CASE WHEN t.category_is_none = 0 THEN COALESCE(r.default_category_id, pr.default_category_id) END)
+        """
 
     static let categoryName = """
         CASE
@@ -1237,16 +1240,22 @@ enum TransactionsArea {
                 let reading = try bankReading(session, id)
                 // The amount goes through vision_numeric(…, 18, 4), as the TypeScript update
                 // assigns it, so a longer fraction rounds to the ledger's four places.
-                let assignments = changes.map {
+                var assignments = changes.map {
                     $0.0 == "amount" ? "amount = vision_numeric(?, 18, 4)" : "\($0.0) = ?"  // lint:allow string-literal-compare the column key is a TypeScript literal
                 }.joined(separator: ", ")
+                var values = changes.map(\.1)
+                if let category = changes.first(where: { $0.0 == "category_id" }) {  // lint:allow string-literal-compare the column key is a TypeScript literal
+                    let recipient = changes.first { $0.0 == "recipient_id" }?.1  // lint:allow string-literal-compare the column key is a TypeScript literal
+                    assignments += ", " + noCategoryAssignment(chosen: category.1 == .null, newRecipient: recipient != nil)
+                    if category.1 == .null, let recipient { values.append(recipient) }
+                }
                 let updated: [SQLRow]
                 do {
                     updated = try session.rows(
                         """
                         UPDATE transactions SET \(assignments), updated_at = now() \
                         WHERE id = ? RETURNING id
-                        """, changes.map(\.1) + [id.sqlValue])
+                        """, values + [id.sqlValue])
                 } catch let error as DatabaseError where error.code == "23514" {  // lint:allow string-literal-compare SQLSTATE of trg_enforce_split_within_amount
                     // An amount below the split total is the caller's input, not a server
                     // fault (Astra audit-102 #9). Swift only.
@@ -1267,6 +1276,19 @@ enum TransactionsArea {
         guard found else { throw BackendHTTPError.notFound("Transaction with ID \(id.rawValue) not found") }
         let row = try getById(session, id)
         return Answer(value: try written(row), data: row?.json ?? .null)
+    }
+
+    /// What an edit of the category writes to `category_is_none`. "No category" is a choice of its
+    /// own only for a payee with a default category; without one the row follows a default the payee
+    /// gets later, as before (ADR-301). `newRecipient` reads the payee from one more argument.
+    static func noCategoryAssignment(chosen: Bool, newRecipient: Bool) -> String {
+        guard chosen else { return "category_is_none = 0" }
+        return """
+            category_is_none = EXISTS (SELECT 1 FROM recipients r \
+            LEFT JOIN recipients pr ON r.primary_recipient_id = pr.id \
+            WHERE r.id = \(newRecipient ? "?" : "transactions.recipient_id") \
+            AND COALESCE(r.default_category_id, pr.default_category_id) IS NOT NULL)
+            """
     }
 
     /// An opening balance keeps its figure in `balance`, so nothing would read a new amount, and

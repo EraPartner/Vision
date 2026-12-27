@@ -81,6 +81,31 @@ struct PortfolioEditingDraftTests {
             _ = try edit.payload(format: .us, defaultBroker: nil)
         }
     }
+    /// A split entered by hand states the units held after it and no amount (A06-24).
+    @Test func aSplitIsEnteredWithUnitsOnly() throws {
+        var split = PortfolioTradeDraft(investment: try editingInvestment(), bookingCurrency: "EUR", today: "2026-01-10")
+        split.type = .split
+        split.units = "20"
+        let fields = try split.payload(format: .us, defaultBroker: nil).fields
+        #expect(fields["type"] == .string("split") && fields["units"] == .number(20))
+        #expect(fields["amount"] == .number(0) && fields["closes_position"] == nil)
+    }
+    /// Only a sale of savings, a bond or property can say that it ended the holding (A06-4).
+    @Test func aSaleWithoutUnitsCanEndTheHolding() throws {
+        let savings = try JSONDecoder().decode(
+            PortfolioInvestment.self,
+            from: Data(
+                #"{"id":71,"name":"Synthetic savings","symbol":null,"asset_class":"savings","currency":"EUR","current_price":null,"price_provider":"manual","is_active":true,"show_in_ticker":true,"created_at":"2025-01-01","updated_at":"2025-01-01"}"#
+                    .utf8))
+        var sale = PortfolioTradeDraft(investment: savings, bookingCurrency: "EUR", today: "2026-01-10")
+        sale.amount = "900"
+        #expect(!sale.showClosesPosition)
+        #expect(try sale.payload(format: .us, defaultBroker: nil).fields["closes_position"] == nil)
+        sale.type = .sell
+        sale.closesPosition = true
+        #expect(sale.showClosesPosition)
+        #expect(try sale.payload(format: .us, defaultBroker: nil).fields["closes_position"] == .bool(true))
+    }
     /// The rate, date and note of a savings account are filled in for an edit, and sent; an
     /// emptied one is sent as `null`. The details of a property stay out of it.
     @Test func theDetailsOfASavingsAccountCanBeCorrected() throws {
@@ -585,6 +610,29 @@ struct PortfolioEditingModelTests {
         #expect(await model.importExposure(data: Data("{}".utf8)) == false)
         #expect(model.notice == nil)
         #expect(model.error == "apiError.network")
+    }
+    /// The figures reload after a save, which waits for quotes and news. The next trade opens meanwhile (A20-4).
+    @Test func theNextTradeOpensWhileTheFiguresReload() async throws {
+        let model = PortfolioEditingModel(service: EditingFixtureService())
+        model.configure(settings: .init(numberFormat: .us))
+        let investment = try editingInvestment()
+        let reload = CallGate()
+        let started = CallGate()
+        model.bindChanged {
+            started.open()
+            await reload.wait()
+        }
+        model.beginAddTransaction(investment: investment, bookingCurrency: "EUR")
+        model.tradeDraft?.amount = "100"
+        model.tradeDraft?.units = "2"
+        let saving = Task { await model.saveEditor(strings: strings) }
+        await started.wait()
+        #expect(!model.isSaving && model.presentation == nil)
+        model.beginAddTransaction(investment: investment, bookingCurrency: "EUR")
+        #expect(model.presentation != nil)
+        reload.open()
+        #expect(await saving.value)
+        #expect(model.presentation != nil)
     }
     @Test func formSaveFailuresToastTheFailedStepAndKeepTheInlineError() async throws {
         let service = EditingFixtureService()

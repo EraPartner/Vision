@@ -457,8 +457,34 @@ enum PortfolioImportBatchesArea {
             try session.rows(
                 "UPDATE portfolio_import_batches SET status = 'aborted' WHERE id = ?",
                 [.integer(Int64(id))])
+            try removeCreatedInvestments(session, id)
             return RollbackOutcome(deleted: deleted, deletedCash: deletedCash, cashScope: cashScope)
         }
+    }
+
+    /// Removes the holdings that the review of this import made and that nothing uses any more: no
+    /// trade, transfer, adjustment, research or fund document, no other import, and nothing the
+    /// user filled in on it. A holding from before ADR-301 has no import noted and stays. Swift only.
+    static func removeCreatedInvestments(_ session: BackendSession, _ id: Int) throws {
+        try session.write(
+            """
+            DELETE FROM investments
+             WHERE created_by_import_batch_id = ?1
+               AND notes IS NULL AND interest_rate IS NULL AND maturity_date IS NULL
+               AND location IS NULL AND municipality IS NULL AND cadastral_income IS NULL
+               AND NOT EXISTS (SELECT 1 FROM portfolio_transactions x WHERE x.investment_id = investments.id)
+               AND NOT EXISTS (SELECT 1 FROM portfolio_asset_transfers x WHERE x.investment_id = investments.id)
+               AND NOT EXISTS (SELECT 1 FROM portfolio_asset_adjustments x WHERE x.investment_id = investments.id)
+               AND NOT EXISTS (SELECT 1 FROM portfolio_exposure_classifications x WHERE x.investment_id = investments.id)
+               AND NOT EXISTS (SELECT 1 FROM portfolio_fund_holdings_documents x WHERE x.investment_id = investments.id)
+               AND NOT EXISTS (SELECT 1 FROM research_dossier_links x WHERE x.investment_id = investments.id)
+               AND NOT EXISTS (
+                   SELECT 1 FROM portfolio_import_staging_rows x
+                     JOIN portfolio_import_batches b ON b.id = x.batch_id
+                    WHERE x.batch_id <> ?1 AND b.status <> 'aborted'
+                      AND investments.id IN (x.resolved_investment_id, x.user_override_investment_id))
+            """,
+            [.integer(Int64(id))])
     }
 
     /// `validateImportBatchRemoval`: per investment, the unit history without the batch's stamped

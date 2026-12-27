@@ -140,6 +140,11 @@ enum ReportPortfolioSections {
                                 return identity
                                     + [invested > 0 ? B.money(invested, currency) : unknown, unknown, Cell(.none), Cell(.none), Cell(.none)]
                             }
+                            if row["gainUnavailable"].isTruthy {
+                                let unknown = Cell(.words(.reportPortfolioUnavailable))
+                                return identity
+                                    + [unknown, B.money(value, currency), unknown, Cell(.none), share(value, of: totalValue)]
+                            }
                             return identity + [
                                 B.money(invested, currency),
                                 B.money(value, currency), B.money(gain, currency, F.tone(gain)),

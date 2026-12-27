@@ -2,7 +2,7 @@
 title: Feature - Portfolio Import
 type: feature
 status: active
-date: 2026-12-24
+date: 2026-12-26
 updated: 2026-12-24
 last_modified: 2026-12-24
 tags:
@@ -734,6 +734,9 @@ identity.
 Commit first checks the exact fingerprint. Historical rows without migration 0103 metadata use the
 previous occurrence-count field match. The canonical partial unique fingerprint index is the race
 guard for concurrent imports.
+
+Undoing an import in the Swift app also removes a holding that its review made, when nothing else uses
+it and the user filled in nothing on it ([[docs/adr/301-exact-prices-and-stored-choices|ADR-301]]).
 
 Source identity and reviewed reconciliation have separate jobs. Fingerprints make known source
 reimports a no-op. The planner can adopt a unique legacy trade with a full before/after receipt;

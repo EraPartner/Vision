@@ -136,6 +136,15 @@ public struct BackendPlannedService: Sendable, PlannedPaymentsService, PlannedEd
         }
     }
 
+    public func unlinkPlannedPayment(
+        id: PlannedTransactionID, transactionId: TransactionID
+    ) async throws -> OpenAPI.PlannedTransaction {
+        try await call { session in
+            try PlannedArea.unlink(session, id: id, transactionId: transactionId)
+                .data.decode(OpenAPI.PlannedTransaction.self)
+        }
+    }
+
     public func matchSuggestions() async throws -> [PlannedMatchSuggestion] {
         try await call { session in
             try PlannedArea.matchSuggestions(session).value.items

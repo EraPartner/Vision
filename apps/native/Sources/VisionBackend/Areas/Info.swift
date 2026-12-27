@@ -376,13 +376,13 @@ enum InfoArea {
                        "acct"."name" as "bank_account",
                        coalesce("r"."primary_recipient_id", "t"."recipient_id") as "recipient_id",
                        coalesce("pr"."name", "r"."name") as "recipient_name",
-                       coalesce("t"."category_id", "r"."default_category_id", "pr"."default_category_id") as "effective_category_id",
+                       \(TransactionsArea.effectiveCategoryId) as "effective_category_id",
                        "c"."path_name" as "category_name"
                 from "transactions" as "t"
                 left join "accounts" as "acct" on "t"."account_id" = "acct"."id"
                 left join "recipients" as "r" on "t"."recipient_id" = "r"."id"
                 left join "recipients" as "pr" on "r"."primary_recipient_id" = "pr"."id"
-                left join "categories" as "c" on coalesce("t"."category_id", "r"."default_category_id", "pr"."default_category_id") = "c"."id"
+                left join "categories" as "c" on \(TransactionsArea.effectiveCategoryId) = "c"."id"
                 where "t"."is_active" = ? and "t"."recipient_id" is not null and "t"."date" >= sub_interval(today(), '3 years')
                   \(includeTransfers ? "" : #"and "t"."is_transfer" = 0"#)
                 order by coalesce("r"."primary_recipient_id", "t"."recipient_id"), "t"."date"

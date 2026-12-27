@@ -959,8 +959,14 @@ struct MergeAccountSheet: View {
                         .font(.visionFootnote)
                         .foregroundStyle(theme.warning)
                     }
-                    if data.stampsInterleaved {
-                        Label(strings.t(.accountsMergePreviewInterleaved), systemImage: "exclamationmark.triangle")
+                    if data.stampsInterleaved || data.balancesOnBoth {
+                        Label(
+                            strings.t(
+                                data.stampsInterleaved
+                                    ? .accountsMergePreviewInterleaved : .accountsMergePreviewNewestBalance),
+                            systemImage: "exclamationmark.triangle"
+                        )
+                            .fixedSize(horizontal: false, vertical: true)
                             .font(.visionFootnote)
                             .foregroundStyle(theme.warning)
                     }

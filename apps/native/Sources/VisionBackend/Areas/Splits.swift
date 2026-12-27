@@ -565,8 +565,8 @@ enum SplitsArea {
             LEFT JOIN recipients tr ON t.recipient_id = tr.id
             LEFT JOIN recipients pr ON tr.primary_recipient_id = pr.id
             LEFT JOIN categories c ON t.category_id = c.id
-            LEFT JOIN categories rc ON tr.default_category_id = rc.id
-            LEFT JOIN categories pc ON pr.default_category_id = pc.id
+            LEFT JOIN categories rc ON tr.default_category_id = rc.id AND t.category_is_none = 0
+            LEFT JOIN categories pc ON pr.default_category_id = pc.id AND t.category_is_none = 0
              WHERE ts.recipient_id IN (SELECT id FROM recipient_group)
                AND ts.is_settled = 0
                AND dec_sign(dec_sub(ts.amount, COALESCE(\(paid), '0'))) > 0

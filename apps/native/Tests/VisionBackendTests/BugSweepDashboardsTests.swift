@@ -50,7 +50,7 @@ import VisionNativeCore
 
         await model.appear(settings: .defaults, tab: .recipients, window: .rolling24)
         let payee = DestinationURL.Link(model.recipientDrill(1, label: "Payee"))
-        #expect(payee.value("start_date") == "2024-07-01" && payee.value("end_date") == Self.today)
+        #expect(payee.value("start_date") == "2024-07-01" && payee.value("end_date") == "2026-06-30")
     }
 
     // MARK: - A19-4

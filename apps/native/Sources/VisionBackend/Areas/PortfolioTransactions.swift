@@ -35,7 +35,7 @@ enum PortfolioTransactionsArea {
                 try Self.updatedRow(session, txnId, body)
             }
             quotes.schedule(investment: row.investmentId.rawValue)
-            return Answer(try row.screenValue)
+            return Answer(try row.screenValue, omitting: PortfolioTxRow.optionalFields)
         }
         backend.serve(OpenAPIOperations.DeletePortfolioTransaction.self) { request in
             let txnId = try Self.txnPathId(request)
@@ -215,6 +215,7 @@ enum PortfolioTransactionsArea {
         var fxRateToEur: WireValue?
         var note: String?
         var isRecurring: Bool?
+        var closesPosition: Bool?
         var recurrenceInterval: String?
         var recurrenceEndDate: String?
         var accountId: WireValue?
@@ -276,6 +277,13 @@ enum PortfolioTransactionsArea {
             } else {
                 issues.append(
                     "is_recurring: Invalid input: expected boolean, received \(received(recurring))")
+            }
+        }
+        if let closes = object["closes_position"] {
+            if case .bool(let flag) = closes {
+                out.closesPosition = flag
+            } else {
+                issues.append("closes_position: Invalid input: expected boolean, received \(received(closes))")
             }
         }
         out.recurrenceInterval = recurrenceField(object["recurrence_interval"], &issues)
@@ -356,11 +364,18 @@ extension PortfolioTransactionsArea {
         decimal(value).toDecimalPlaces(places, .halfEven).toNumber
     }
 
+    /// The price a trade stores beside its exact amount and units: 6 decimals, or none when they
+    /// would show another price. Every reader then divides the amount by the units (ADR-301).
+    static func tradePrice(_ price: Double) -> Double? {
+        let stored = roundMoney(price, 6)
+        return abs(stored - price) <= price * 0.0001 ? stored : nil
+    }
+
     /// `normalizeBuySellMath`: any two of amount, units and price give the third; the three
     /// must agree within `PortfolioCore.tradeTolerance`.
     static func buySellMath(
         _ amount: Double?, _ units: Double?, _ pricePerUnit: Double?
-    ) throws -> (amount: Double, units: Double, pricePerUnit: Double) {
+    ) throws -> (amount: Double, units: Double, pricePerUnit: Double?) {
         let hasAmount = amount != nil, hasUnits = units != nil, hasPrice = pricePerUnit != nil
         let provided = (hasAmount ? 1 : 0) + (hasUnits ? 1 : 0) + (hasPrice ? 1 : 0)
         if provided < 2 {
@@ -375,11 +390,13 @@ extension PortfolioTransactionsArea {
                 "For buy/sell transactions, amount, units, and price_per_unit must be positive")
         }
         var nextAmount = amount
-        // Units and price are checked and multiplied in the form their NUMERIC(18,8) and
-        // NUMERIC(18,6) columns store, so a stored trade still passes this check when it is
-        // edited later (Astra report 4, finding 3). Swift only.
+        // Units are multiplied in the form their NUMERIC(18,8) column stores, the price in the form
+        // of a stored quote: below 1 it can need more than the 6 decimals of a trade (ADR-301). The
+        // tolerance below covers what the stored price loses, so a stored trade still passes this
+        // check when it is edited later (Astra report 4, finding 3). Swift only.
+        func priceForm(_ value: Double) -> Double { roundMoney(value, value < 1 ? 12 : 6) }
         var nextUnits = units.map { roundMoney($0, 8) }
-        var nextPrice = pricePerUnit.map { roundMoney($0, 6) }
+        var nextPrice = pricePerUnit.map(priceForm)
         if let nextUnits, nextUnits <= 0 { throw positive() }
         if let nextPrice, nextPrice <= 0 { throw positive() }
         // `multiply` and `divide` are decimal operations: 0.35 units at 0.005 is exactly
@@ -393,7 +410,7 @@ extension PortfolioTransactionsArea {
         }
         if !hasAmount { nextAmount = product(nextUnits, nextPrice) }
         if !hasUnits { nextUnits = quotient(nextAmount, nextPrice, 8) }
-        if !hasPrice { nextPrice = quotient(nextAmount, nextUnits, 6) }
+        if !hasPrice { nextPrice = priceForm(quotient(nextAmount, nextUnits, 12)) }
         let expectedAmount = product(nextUnits, nextPrice)
         let comparableAmount = roundMoney(nextAmount ?? 0, 4)
         let difference = decimal(expectedAmount).minus(decimal(comparableAmount)).abs
@@ -402,11 +419,10 @@ extension PortfolioTransactionsArea {
                 "amount must equal units * price_per_unit for buy/sell transactions")
         }
         let storedUnits = roundMoney(nextUnits ?? 0, 8)
-        let storedPrice = roundMoney(nextPrice ?? 0, 6)
         // A derived value that rounds to zero would store a trade the edit check later refuses
         // (Astra audit-102 #5). Swift only.
-        guard comparableAmount > 0, storedUnits > 0, storedPrice > 0 else { throw positive() }
-        return (comparableAmount, storedUnits, storedPrice)
+        guard comparableAmount > 0, storedUnits > 0, let nextPrice, nextPrice > 0 else { throw positive() }
+        return (comparableAmount, storedUnits, tradePrice(nextPrice))
     }
 
     /// `normalizeTransactionPayload` for the write routes: the validated vocabulary plus the
@@ -488,7 +504,11 @@ extension PortfolioTransactionsArea {
                 pricePerUnit: priceNumber.map { roundMoney($0, 6) },
                 fees: 0, taxes: 0, fxRateToEur: fxNumber)
         }
-        guard let amountNumber else { throw BackendHTTPError.validation("amount is required") }
+        // A split has no amount: it states the units held after it (A06-24). Swift only.
+        let isUnpricedSplit = type == "split" && amountNumber == nil && (unitsNumber ?? 0) > 0  // lint:allow string-literal-compare the stored wire value the TypeScript service dispatches on
+        guard let amountNumber = isUnpricedSplit ? 0 : amountNumber else {
+            throw BackendHTTPError.validation("amount is required")
+        }
         return Normalized(
             dividendAmountConvention: convention, amount: amountNumber, units: unitsNumber,
             pricePerUnit: priceNumber, fees: feesNumber ?? 0, taxes: taxesNumber ?? 0,
@@ -916,16 +936,17 @@ extension PortfolioTransactionsArea {
         bind(fields.fxRateToEur.map { SQLArguments.wireText($0) })
         bindInteger(fields.accountId)
         bind(fields.dividendAmountConvention)
+        arguments.append(.integer(txn.closesPosition == true ? 1 : 0))
         let rows = try session.rows(
             """
             INSERT INTO portfolio_transactions (
                 amount, investment_id, type, date, units, price_per_unit, fees, taxes, currency,
                 note, is_recurring, recurrence_interval, recurrence_end_date, fx_rate_to_eur,
-                account_id, dividend_amount_convention
+                account_id, dividend_amount_convention, closes_position
             ) VALUES (
                 vision_numeric(?, 18, 4), ?, ?, ?, vision_numeric(?, 18, 8),
                 vision_numeric(?, 18, 6), vision_numeric(?, 18, 4), vision_numeric(?, 18, 4),
-                ?, ?, ?, ?, ?, vision_numeric(?, 20, 10), ?, ?
+                ?, ?, ?, ?, ?, vision_numeric(?, 20, 10), ?, ?, ?
             ) ON CONFLICT DO NOTHING RETURNING *
             """,
             arguments)
@@ -962,6 +983,7 @@ extension PortfolioTransactionsArea {
         guard let type = txn.type, let date = txn.date, !type.isEmpty, !date.isEmpty else {
             throw BackendHTTPError.validation("type and date are required")
         }
+        try checkClosing(txn, type: type, assetClass: assetClass)
         var fields = WriteFields()
         fields.investmentId = investmentId
         let investmentCurrency = try investmentCurrency(session, investmentId) ?? "EUR"
@@ -1005,7 +1027,16 @@ extension PortfolioTransactionsArea {
                 checkProjectedHistory: type == "split"))  // lint:allow string-literal-compare the stored wire value the TypeScript service dispatches on
             return try insert(session, fields, txn, normalized)
         }
-        return Answer(status: 201, try inserted?.screenValue)
+        return Answer(status: 201, try inserted?.screenValue, omitting: PortfolioTxRow.optionalFields)
+    }
+
+    /// Only a sale of something without units can close it: with units, the units say so (ADR-301).
+    static func checkClosing(_ txn: TxnBody, type: String, assetClass: String?) throws {
+        guard txn.closesPosition == true else { return }
+        guard type == "sell", assetClass.map(unitBasedAssetClasses.contains) != true else {  // lint:allow string-literal-compare the stored wire value the TypeScript service dispatches on
+            throw BackendHTTPError.validation(
+                "closes_position is only valid for a sale of savings, a bond or property")
+        }
     }
 
     /// The body's parsed `recurrence_end_date`, kept beside its presence in the TxnBody.
@@ -1111,6 +1142,7 @@ extension PortfolioTransactionsArea {
         }
         let assetClass = try assetClass(session, existing.investmentId.rawValue)
         let mergedType = txn.type ?? existing.type
+        try checkClosing(txn, type: mergedType, assetClass: assetClass)
 
         // `merged = { ...existing, ...fields }` over the unit math's three fields.
         let mergedAmount = txn.amount.map { WireValue.number($0.wireNumber) }
@@ -1178,6 +1210,9 @@ extension PortfolioTransactionsArea {
         if txn.present.contains("is_recurring") {
             clauses.append(
                 UpdateClause("is_recurring", .integer(txn.isRecurring == true ? 1 : 0)))
+        }
+        if let closes = txn.closesPosition {
+            clauses.append(UpdateClause("closes_position", .integer(closes ? 1 : 0)))
         }
         if txn.present.contains("recurrence_interval") {
             let interval = (txn.recurrenceInterval == nil || txn.recurrenceInterval == "")  // lint:allow string-literal-compare the stored wire value the TypeScript service dispatches on
