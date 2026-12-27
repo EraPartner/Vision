@@ -31,7 +31,11 @@ public enum StatisticsWindow: String, Sendable, CaseIterable {
         calendar.timeZone = zone.timeZone
         let startOfMonth = calendar.date(from: calendar.dateComponents([.year, .month], from: now)) ?? now
         let start = calendar.date(byAdding: .month, value: -23, to: startOfMonth) ?? startOfMonth
-        return (Self.day(start, calendar: calendar), Self.day(now, calendar: calendar))
+        // The last month is the whole current month, as in All time: a transaction known ahead for
+        // later this month is in both windows.
+        let nextMonth = calendar.date(byAdding: .month, value: 1, to: startOfMonth) ?? now
+        let end = calendar.date(byAdding: .day, value: -1, to: nextMonth) ?? now
+        return (Self.day(start, calendar: calendar), Self.day(end, calendar: calendar))
     }
     public static func day(_ date: Date, calendar: Calendar) -> String {
         let parts = calendar.dateComponents([.year, .month, .day], from: date)

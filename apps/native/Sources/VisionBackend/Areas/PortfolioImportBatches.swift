@@ -367,7 +367,7 @@ enum PortfolioImportBatchesArea {
             // owns is approved before any row is deleted. `portfolioRows` names
             // the trade ids the route deletes (cash rows only on a non-brokerage batch).
             let portfolioRows = try committed
-                .filter { !isBrokerage || ((try? $0.optionalText("route")) ?? "") != "cash" }  // lint:allow string-literal-compare the staging-row route values
+                .filter { !isBrokerage || ((try? $0.optionalText("route")) ?? "") != "cash" }
                 .map { row -> (id: Int, investmentID: Int?) in  // lint:allow raw-id business table ids of the TypeScript route and repository reads
                     (Int(try row.int64("id")),
                      (try row.optionalInt64("investment_id")).flatMap { Int(exactly: $0) })
@@ -462,8 +462,34 @@ enum PortfolioImportBatchesArea {
             try session.rows(
                 "UPDATE portfolio_import_batches SET status = 'aborted' WHERE id = ?",
                 [.integer(Int64(id))])
+            try removeCreatedInvestments(session, id)
             return RollbackOutcome(deleted: deleted, deletedCash: deletedCash, cashScope: cashScope)
         }
+    }
+
+    /// Removes the holdings that the review of this import made and that nothing uses any more: no
+    /// trade, transfer, adjustment, research or fund document, no other import, and nothing the
+    /// user filled in on it. A holding from before ADR-301 has no import noted and stays. Swift only.
+    static func removeCreatedInvestments(_ session: BackendSession, _ id: Int) throws {
+        try session.write(
+            """
+            DELETE FROM investments
+             WHERE created_by_import_batch_id = ?1
+               AND notes IS NULL AND interest_rate IS NULL AND maturity_date IS NULL
+               AND location IS NULL AND municipality IS NULL AND cadastral_income IS NULL
+               AND NOT EXISTS (SELECT 1 FROM portfolio_transactions x WHERE x.investment_id = investments.id)
+               AND NOT EXISTS (SELECT 1 FROM portfolio_asset_transfers x WHERE x.investment_id = investments.id)
+               AND NOT EXISTS (SELECT 1 FROM portfolio_asset_adjustments x WHERE x.investment_id = investments.id)
+               AND NOT EXISTS (SELECT 1 FROM portfolio_exposure_classifications x WHERE x.investment_id = investments.id)
+               AND NOT EXISTS (SELECT 1 FROM portfolio_fund_holdings_documents x WHERE x.investment_id = investments.id)
+               AND NOT EXISTS (SELECT 1 FROM research_dossier_links x WHERE x.investment_id = investments.id)
+               AND NOT EXISTS (
+                   SELECT 1 FROM portfolio_import_staging_rows x
+                     JOIN portfolio_import_batches b ON b.id = x.batch_id
+                    WHERE x.batch_id <> ?1 AND b.status <> 'aborted'
+                      AND investments.id IN (x.resolved_investment_id, x.user_override_investment_id))
+            """,
+            [.integer(Int64(id))])
     }
 
     /// `validateImportBatchRemoval`: per investment, the unit history without the batch's stamped
@@ -479,9 +505,9 @@ enum PortfolioImportBatchesArea {
              ORDER BY investment_id, id
             """,
             [.integer(Int64(id))])
-        var order: [Int] = []  // lint:allow raw-id business table ids of the TypeScript route and repository reads
-        var idsByInvestment: [Int: [Int]] = [:]  // lint:allow raw-id business table ids of the TypeScript route and repository reads
-        func add(_ investment: Int?, _ txn: Int) {  // lint:allow raw-id business table ids of the TypeScript route and repository reads
+        var order: [Int] = []
+        var idsByInvestment: [Int: [Int]] = [:]
+        func add(_ investment: Int?, _ txn: Int) {
             guard let investment else { return }
             if idsByInvestment[investment] == nil { order.append(investment) }
             idsByInvestment[investment, default: []].append(txn)

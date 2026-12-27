@@ -115,17 +115,26 @@ extension AggregationsArea {
         let whereClause: String
         let active: Bool
 
-        /// `alias` names the filtered table: the ledger's `t`, or `pt` for the planned payments.
+        /// The filtered table, named by its alias.
+        enum Table: String {
+            case ledger = "t"
+            case planned = "pt"
+        }
+
         static func build(
-            excludedCategoryIds: [Int], excludedRecipientIds: [Int], alias: String = "t"
+            excludedCategoryIds: [Int], excludedRecipientIds: [Int], table: Table = .ledger
         ) -> ExclusionClauses {
+            let alias = table.rawValue
             var clauses: [String] = []
             if !excludedCategoryIds.isEmpty {
                 let ids = excludedCategoryIds.map(String.init).joined(separator: ", ")
+                // Only a transaction can say that it has no category; a planned payment cannot.
+                let payees = "COALESCE(r.default_category_id, pr.default_category_id)"
+                let category = table == .ledger ? "CASE WHEN t.category_is_none = 0 THEN \(payees) END" : payees
                 clauses.append(
                     """
                     NOT EXISTS (SELECT 1 FROM category_ancestors excluded
-                        WHERE excluded.category_id = COALESCE(\(alias).category_id, r.default_category_id, pr.default_category_id)
+                        WHERE excluded.category_id = COALESCE(\(alias).category_id, \(category))
                           AND excluded.ancestor_id IN (\(ids)))
                     """)
             }

@@ -41,7 +41,7 @@ enum PriceProviders {
     struct Quote: Equatable, Sendable {
         enum Source: String, Sendable { case live, close }
         var price: Double
-        var currency: String?  // lint:allow raw-currency the provider's own text, passed through as the TypeScript does
+        var currency: String?
         var source: Source?
 
         var jsonValue: WireValue {
@@ -429,7 +429,7 @@ extension PriceProviders {
     ) throws -> (processed: Int, updated: Int, correctedPoints: Int, failed: Int) {
         let investments = try session
             .rows("SELECT id FROM investments WHERE price_provider = 'kinesis'", [])
-            .map { try $0.integerId("id") }  // lint:allow raw-id the investment ids the sweep reads
+            .map { try $0.integerId("id") }
         guard !investments.isEmpty else { return (0, 0, 0, 0) }
         var updated = 0
         var correctedPoints = 0

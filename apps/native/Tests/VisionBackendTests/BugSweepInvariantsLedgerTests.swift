@@ -401,10 +401,10 @@ import VisionNativeCore
         func flows(_ from: String, _ to: String) -> [(row: Model.Row, value: Decimal)] {
             model.flows(code, from: from, to: to, without: categories, payees: payees)
         }
-        func check(_ months: [InsightMonth], _ name: String, to last: String = "9999") {
+        func check(_ months: [InsightMonth], _ name: String) {
             #expect(!months.isEmpty)
             for month in months {
-                let flow = flows("\(month.id)-01", min("\(month.id)-31", last))
+                let flow = flows("\(month.id)-01", "\(month.id)-31")
                 #expect(Self.close(month.total_income, flow.filter { $0.value > 0 }.reduce(0) { $0 + $1.value }), "\(name) \(month.id)")
                 #expect(Self.close(month.total_spending, flow.filter { $0.value < 0 }.reduce(0) { $0 + $1.value }), "\(name) \(month.id)")
                 #expect(month.transaction_count == flow.count, "\(name) \(month.id)")
@@ -416,8 +416,7 @@ import VisionNativeCore
             let query = StatisticsQuery(
                 currency: currency, window: window, exclusions: exclusions, today: base.today, calendar: base.calendar)
             let monthly = try await app.home.statisticsMonthly(query)
-            // The last 24 months end today; every other view counts a row known ahead for this month.
-            check(monthly.months, "Statistics \(window)", to: window == .all ? "9999" : Self.today)
+            check(monthly.months, "Statistics \(window)")
             let pivot = try await app.home.statisticsCategories(query).categoryPivot
             for month in monthly.months {
                 let items = pivot[month.id] ?? []

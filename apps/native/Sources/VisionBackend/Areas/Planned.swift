@@ -249,6 +249,7 @@ struct PlannedRow: Sendable {
                 "remaining_principal": money(entry.remainingPrincipal),
             ])
         })
+        if let recurrenceDay { fields["recurrence_day"] = .int(recurrenceDay) }
         fields["executed_transaction_id"] = executedTransactionId.map { JSONValue.int($0.rawValue) } ?? .null
         fields["execution_count"] = .int(executionCount ?? 0)
         fields["executions"] = .array(executions.map { execution in
@@ -315,6 +316,16 @@ enum PlannedArea {
             let id = try PlannedArea.pathId(request)
             let body = try PlannedArea.executeBody(request)
             return try await database.run { session in try PlannedArea.execute(session, id: id, body: body) }
+        }
+        backend.serve(OpenAPIOperations.UnlinkPlannedExecution.self) { request in
+            let id = try PlannedArea.pathId(request)
+            guard let raw = request.pathParameters["transaction_id"], let transaction = RequestID.valid(.string(raw)) else {
+                throw BackendHTTPError.validation("transaction_id must be a positive integer")
+            }
+            let transactionId = TransactionID(rawValue: Int(transaction))
+            return try await database.run { session in
+                try PlannedArea.unlink(session, id: id, transactionId: transactionId)
+            }
         }
         backend.serve(OpenAPIOperations.DeletePlannedTransaction.self) { request in
             let id = try PlannedArea.pathId(request)
@@ -620,13 +631,16 @@ enum PlannedArea {
         let installments: [Installment]
         /// The installments with an execution: the payments made before the plan became a loan
         /// come before the table's first number and do not count.
+        let linked: Int
+        /// `linked`, and the installments the user moved the plan's date past (ADR-301).
         let paid: Int
 
         /// The column `init` reads beside `execution_count`, over the `pt` alias.
         static let column = """
             CASE WHEN pt.is_loan = 1 THEN (SELECT json_group_array(json_array(\
             ls.installment_number, ls.due_date, ls.payment_amount)) \
-            FROM planned_transaction_loan_schedule AS ls WHERE ls.planned_transaction_id = pt.id) END AS "loan_table"
+            FROM planned_transaction_loan_schedule AS ls WHERE ls.planned_transaction_id = pt.id) END AS "loan_table", \
+            pt.loan_installments_before AS "loan_paid_before"
             """
 
         /// Nil for a plan that is not a loan or has no stored table.
@@ -640,7 +654,8 @@ enum PlannedArea {
             numbered.sort { $0.number < $1.number }
             guard let first = numbered.first else { return nil }
             installments = numbered.map(\.installment)
-            paid = max(0, Int(try row.int64("execution_count")) - (first.number - 1))
+            linked = max(0, Int(try row.int64("execution_count")) - (first.number - 1))
+            paid = linked + Int(try row.int64("loan_paid_before"))
         }
 
         /// How many payments the plan still asks for; the current one always counts.
@@ -2079,6 +2094,9 @@ enum PlannedArea {
             // unless the edit also gave an amount of its own.
             var amount = plan.amount
             let index = try loan.current(on: plan.plannedDate)
+            // The installments the date was moved past are not due any more: without this, the plan
+            // came back to them after its last installment (A05-17).
+            try setPaidBefore(session, id, max(0, index - loan.linked))
             if !loanChanged, plan.amount == before.amount, index != (try loan.current(on: before.plannedDate)) {
                 amount = try loan.installments[index].amount()
             }
@@ -2119,6 +2137,76 @@ enum PlannedArea {
         {
             try stand(on: last, amount: plan.amount, finished: true, day: try shortened(last))
         }
+    }
+
+    private static func setPaidBefore(_ session: BackendSession, _ id: PlannedTransactionID, _ count: Int) throws {
+        try session.write(
+            "UPDATE planned_transactions SET loan_installments_before = ?1 WHERE id = ?2 AND loan_installments_before <> ?1",
+            [.integer(Int64(count)), idValue(id)])
+    }
+
+    /// Takes back the link between a plan and the transaction that paid it (A05-8). The newest
+    /// payment moved the plan on, so without it the plan stands on that date again, and a finished
+    /// plan is open again. An older payment leaves the plan where it is. The transaction stays, with
+    /// the tags it got from the plan. Swift only.
+    static func unlink(
+        _ session: BackendSession, id: PlannedTransactionID, transactionId: TransactionID
+    ) throws -> HandlerResult {
+        let plan = try session.transaction { () throws -> PlannedRow? in
+            let removed = try session.row(
+                """
+                DELETE FROM planned_transaction_executions \
+                WHERE planned_transaction_id = ? AND executed_transaction_id = ? RETURNING id
+                """, [idValue(id), .integer(Int64(transactionId.rawValue))])
+            guard let removed else { throw BackendHTTPError.notFound("This payment is not linked to the planned payment") }
+            guard
+                let state = try session.row(
+                    """
+                    SELECT pt.*, (SELECT COUNT(*) FROM planned_transaction_executions AS "e" \
+                                  WHERE "e"."planned_transaction_id" = "pt"."id") AS "execution_count", \
+                           (SELECT MAX("e"."id") FROM planned_transaction_executions AS "e" \
+                            WHERE "e"."planned_transaction_id" = "pt"."id") AS "newest_execution", \
+                           (SELECT MAX("e"."execution_date") FROM planned_transaction_executions AS "e" \
+                            WHERE "e"."planned_transaction_id" = "pt"."id") AS "newest_date", \
+                           \(LoanTable.column) \
+                    FROM planned_transactions pt WHERE pt.id = ?
+                    """, [idValue(id)])
+            else { return nil }
+            let plan = try Commitment(state)
+            let finished = try state.bool("is_executed")
+            let isNewest = try state.optionalInt64("newest_execution").map { $0 < (try removed.int64("id")) } ?? true
+            var fields: [(String, SQLValue)] = [
+                ("last_executed_date", try state.optionalText("newest_date").map(SQLValue.text) ?? .null)
+            ]
+            if !isNewest {
+                // The later payments took the installments after it, so the table stays in step.
+                if let loan = plan.loan { try setPaidBefore(session, id, loan.paid - loan.linked + 1) }
+            } else {
+                fields.append(("is_executed", .integer(0)))
+                if let loan = plan.loan {
+                    if loan.installments.indices.contains(loan.paid) {
+                        let open = loan.installments[loan.paid]
+                        fields.append(("planned_date", .text(open.due)))
+                        fields.append(("amount", .text(try open.amount())))
+                    }
+                } else if !finished, plan.isRecurring, let pattern = plan.recurrencePattern {
+                    // A finished plan already stands on the date of its last payment.
+                    let day = try Recurrence.anchorDay(plan.plannedDate, stored: plan.recurrenceDay)
+                    if let paid = try Recurrence.previousOccurrenceYmd(plan.plannedDate, pattern, anchorDay: day) {
+                        let kept = Recurrence.parseStep(.string(pattern))?.unit == .month
+                            ? try Recurrence.shortenedDay(paid, anchorDay: day) : nil
+                        fields.append(("planned_date", .text(paid)))
+                        fields.append(("recurrence_day", kept.map { .integer(Int64($0)) } ?? .null))
+                    }
+                }
+            }
+            let updates = fields.map { ["amount"].contains($0.0) ? "amount = vision_numeric(?, 18, 4)" : "\($0.0) = ?" }
+            try session.write(
+                "UPDATE planned_transactions SET \(updates.joined(separator: ", ")), updated_at = now() WHERE id = ?",
+                fields.map(\.1) + [idValue(id)])
+            return try getById(session, id: id)
+        }
+        return HandlerResult(data: plan?.json ?? .null)
     }
 
     /// `executeBodySchema`: the executed transaction id and the optional execution date.

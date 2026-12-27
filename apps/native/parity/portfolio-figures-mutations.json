@@ -2050,8 +2050,8 @@
             "totalInvested": 669.91,
             "totalGainLoss": 55,
             "totalReturnPct": 8.21,
-            "annualizedReturn": 120.64,
-            "realReturnPct": 11.36,
+            "annualizedReturn": 157.31,
+            "realReturnPct": 13.62,
             "cumulativeInflation": 2
           },
           "heatmap": {
@@ -2061,7 +2061,7 @@
             "data": {
               "2026": [
                 null,
-                -1.82,
+                1.41,
                 4.17,
                 null,
                 null,
@@ -2126,7 +2126,8 @@
             "usedFallbackRate": false
           }
         }
-      }
+      },
+      "swift_divergence": "2026-12 bug sweep, questions 9 and 10, ADR-300: the return per year is money-weighted, the monthly return time-weighted, and the return after inflation counts every payment in today's money."
     },
     {
       "operationId": "getPortfolioPerformance",
@@ -2194,8 +2195,8 @@
             "totalInvested": 669.91,
             "totalGainLoss": 55,
             "totalReturnPct": 8.21,
-            "annualizedReturn": 120.64,
-            "realReturnPct": 11.36,
+            "annualizedReturn": 157.31,
+            "realReturnPct": 13.62,
             "cumulativeInflation": 2
           },
           "heatmap": {
@@ -2205,7 +2206,7 @@
             "data": {
               "2026": [
                 null,
-                -1.82,
+                1.41,
                 4.17,
                 null,
                 null,
@@ -2270,7 +2271,8 @@
             "usedFallbackRate": false
           }
         }
-      }
+      },
+      "swift_divergence": "2026-12 bug sweep, questions 9 and 10, ADR-300: the return per year is money-weighted, the monthly return time-weighted, and the return after inflation counts every payment in today's money."
     },
     {
       "operationId": "getPortfolioPerformance",

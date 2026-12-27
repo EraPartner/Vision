@@ -401,7 +401,7 @@ public struct PortfolioHoldingsView: View {
                     key: HoldingColumn.avgCost.rawValue, title: strings.t(HoldingColumn.avgCost.titleKey), width: 155, minWidth: 110,
                     alignment: .trailing,
                     cell: { h in
-                        Text(money(h.avgCostBasis, currency: h.currency)).monospacedDigit()
+                        Text(h.costFigure(h.avgCostBasis).map { money($0, currency: h.currency) } ?? "—").monospacedDigit()
                     }))
         }
         result.append(
@@ -430,6 +430,9 @@ public struct PortfolioHoldingsView: View {
                 cell: { h in
                     if h.valuationUnavailable {
                         Text(strings.t(h.missingValueText)).foregroundStyle(theme.secondaryLabel)
+                    } else if h.gainUnavailable {
+                        Text(strings.t(.portfolioHoldingGainUnavailable)).foregroundStyle(theme.secondaryLabel)
+                            .help(strings.t(.portfolioHoldingGainUnavailableHint))
                     } else {
                         let amount = Text(money(h.unrealizedGain, signed: true))
                             .foregroundStyle(amountColor(h.unrealizedGain)).monospacedDigit()
@@ -456,7 +459,7 @@ public struct PortfolioHoldingsView: View {
                     cell: { h in
                         VStack(alignment: .trailing) {
                             Text(
-                                h.originalCurrency == h.currency
+                                h.originalCurrency == h.currency || h.gainUnavailable
                                     ? "—" : h.fxGain.map { money($0, signed: true) } ?? "—"
                             )
                             .monospacedDigit()
@@ -499,8 +502,12 @@ public struct PortfolioHoldingsView: View {
         LocalDataColumn(
             key: column.rawValue, title: strings.t(column.titleKey), width: 155, minWidth: 110, alignment: .trailing,
             cell: { h in
-                Text(money(pick(h), signed: signed)).monospacedDigit().foregroundStyle(
-                    signed ? amountColor(pick(h)) : theme.foreground)
+                if let amount = h.costFigure(pick(h)) {
+                    Text(money(amount, signed: signed)).monospacedDigit().foregroundStyle(
+                        signed ? amountColor(amount) : theme.foreground)
+                } else {
+                    Text("—").foregroundStyle(theme.secondaryLabel)
+                }
             })
     }
     private func rawValue(_ h: PortfolioHolding, _ key: String) -> TableRawValue {
@@ -508,12 +515,12 @@ public struct PortfolioHoldingsView: View {
         case .name: .text(h.name + " " + (h.symbol ?? ""))
         case .units: .number(h.totalUnits)
         case .price: .number(h.currentPrice)
-        case .avgCost: .number(h.avgCostBasis)
+        case .avgCost: h.costFigure(h.avgCostBasis).map(TableRawValue.number) ?? .none
         case .value: .number(h.currentValue)
-        case .unrealized: .number(h.unrealizedGain)
-        case .realized: .number(h.realizedGain)
+        case .unrealized: h.costFigure(h.unrealizedGain).map(TableRawValue.number) ?? .none
+        case .realized: h.costFigure(h.realizedGain).map(TableRawValue.number) ?? .none
         case .fx: h.fxGain.map(TableRawValue.number) ?? .none
-        case .dividends: .number(h.totalDividends)
+        case .dividends: h.costFigure(h.totalDividends).map(TableRawValue.number) ?? .none
         case .actions, nil: .none
         }
     }

@@ -29,7 +29,7 @@ public enum SQLValue: Sendable, Equatable, CustomStringConvertible {
 /// the connection and the analysis sandbox bind with; SQLITE_STATIC is never used.
 enum SQLiteTransient {
     static let destructor: sqlite3_destructor_type = unsafeBitCast(-1, to: sqlite3_destructor_type.self)  // lint:allow unsafe-bitcast SQLITE_TRANSIENT sentinel, SQLite copies the bytes before returning
-}  // lint:allow unsafe-bitcast SQLITE_TRANSIENT sentinel, SQLite copies the bytes before returning
+}
 
 /// One SQLite connection to a Vision database file, opened like `openDatabase` in
 /// `apps/node-backend/src/database/connection.ts`: the same pragmas and, once

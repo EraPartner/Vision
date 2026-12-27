@@ -44,7 +44,7 @@ enum InfoFiguresArea {
 
     /// `targetCurrencyQuerySchema`: `currency` or `target_currency`, upper-cased and trimmed,
     /// EUR when absent, empty or not a currency code.
-    static func targetCurrency(_ request: InProcessRequest) throws -> String {  // lint:allow raw-currency the normalized query currency
+    static func targetCurrency(_ request: InProcessRequest) throws -> String {
         let currency = try single(request, "currency")
         let alias = try single(request, "target_currency")
         guard let raw = currency ?? alias, !raw.isEmpty else { return "EUR" }
@@ -111,6 +111,9 @@ enum InfoFiguresArea {
         var cryptoInvested: String?
         var metalsInvested: String?
         var valueFxNeutral: String?
+        var cumulativeInflation: String?
+        /// Income received less costs paid since the start.
+        var netIncome: String?
         var gainLoss: Double = 0
         var returnPct: Double = 0
     }
@@ -130,7 +133,7 @@ enum InfoFiguresArea {
     /// The performance series over typed options (ADR-276): the native service passes the
     /// target currency and period directly; the parity envelope keeps the query parse above.
     static func performance(
-        _ session: BackendSession, target: String, period: String, caches: BackendResponseCaches? = nil  // lint:allow raw-currency the normalized target currency of the route
+        _ session: BackendSession, target: String, period: String, caches: BackendResponseCaches? = nil
     ) throws -> Answer<PortfolioPerformanceData> {
         let startDate = "2000-01-01"
         let build = { () throws -> Answer<PortfolioPerformanceData> in
@@ -154,7 +157,9 @@ enum InfoFiguresArea {
                     stocksEtfsInvested: try row.optionalText("stocks_etfs_invested"),
                     cryptoInvested: try row.optionalText("crypto_invested"),
                     metalsInvested: try row.optionalText("metals_invested"),
-                    valueFxNeutral: try row.optionalText("value_fx_neutral"))
+                    valueFxNeutral: try row.optionalText("value_fx_neutral"),
+                    cumulativeInflation: try row.optionalText("cumulative_inflation"),
+                    netIncome: try row.optionalText("net_income"))
                 let value = PortfolioSummaryResponse.decimal(snapshot.value)
                 let invested = PortfolioSummaryResponse.decimal(snapshot.invested)
                 let gainLoss = value.minus(invested)
@@ -182,7 +187,7 @@ enum InfoFiguresArea {
                 value: data,
                 data: try {
                     // The wire's totals carry the dividends and the count of unpriced holdings.
-                    guard case .object(var body) = try JSONValue.wire(data, omitting: ["value_fx_neutral"]) else {
+                    guard case .object(var body) = try JSONValue.wire(data, omitting: ["value_fx_neutral", "gainUnavailable"]) else {
                         return .null
                     }
                     body["totals"] = .object(live.totals.json)
@@ -213,7 +218,8 @@ enum InfoFiguresArea {
                 gainLossPercent: try ScreenValue.decimal(summary.gainLossPercent),
                 assetGain: try ScreenValue.decimal(summary.assetGain), fxGain: try ScreenValue.decimal(summary.fxGain),
                 nativeCurrentValue: try ScreenValue.decimal(summary.nativeCurrentValue ?? 0),
-                usedFallbackRate: summary.usedFallbackRate)
+                usedFallbackRate: summary.usedFallbackRate,
+                gainUnavailable: summary.gainUnavailable ? true : nil)
         }
     }
 
@@ -242,23 +248,25 @@ enum InfoFiguresArea {
         return CivilCalendar.dayNumber(year: parts[0], month: parts[1], day: parts[2])
     }
 
-    /// `computeMetrics` of `portfolioMath.ts`, in JavaScript numbers, with the live portfolio's
-    /// value, invested amount, gain and return in place of the last snapshot's.
+    /// A stored snapshot as the return formulas read it.
+    static func returnDay(_ snapshot: PerformanceSnapshot) -> PortfolioReturns.Day {
+        PortfolioReturns.Day(
+            number: dayNumber(snapshot.date), value: snapshotNumber(snapshot.value),
+            invested: snapshotNumber(snapshot.invested) - snapshotNumber(snapshot.netIncome),
+            priceLevel: 1 + snapshotNumber(snapshot.cumulativeInflation) / 100)
+    }
+
+    /// The headline figures: the live portfolio's value, invested amount, gain and return, and from
+    /// the snapshots the return per year and the one after inflation (ADR-300).
     static func metrics(
         _ snapshots: [PerformanceSnapshot], live: PortfolioSummaryResponse.Totals
     ) throws -> PortfolioPerformanceMetrics? {
-        guard let first = snapshots.first, let last = snapshots.last else { return nil }
-        let days = Double(max(1, dayNumber(last.date) - dayNumber(first.date)))
-        let totalInvested = snapshotNumber(last.invested)
+        guard let last = snapshots.last else { return nil }
         let currentValue = snapshotNumber(last.value)
         let inflationAdjusted = snapshotNumber(last.inflationAdjustedValue)
-        var cagr: Double = 0
-        if totalInvested > 0, days > 0, currentValue > 0 {
-            let years = days / 365.25
-            let result = (pow(currentValue / totalInvested, 1 / years) - 1) * 100
-            cagr = result.isFinite ? result : 0
-        }
-        let realReturnPct = totalInvested > 0 ? ((inflationAdjusted - totalInvested) / totalInvested) * 100 : 0
+        let days = snapshots.map(returnDay)
+        let perYear = PortfolioReturns.moneyWeighted(days)
+        let real = PortfolioReturns.afterInflation(days)
         let cumulativeInflation = currentValue > 0 && inflationAdjusted > 0
             ? (currentValue / inflationAdjusted - 1) * 100 : 0
         func round2(_ v: Double) -> Double { roundHalfUp(v * 100) / 100 }
@@ -267,19 +275,25 @@ enum InfoFiguresArea {
             totalInvested: try ScreenValue.decimal(live.totalInvested),
             totalGainLoss: try ScreenValue.decimal(live.totalGainLoss),
             totalReturnPct: try ScreenValue.decimal(live.totalReturnPct),
-            annualizedReturn: try ScreenValue.decimal(round2(cagr)),
-            realReturnPct: try ScreenValue.decimal(round2(realReturnPct)),
+            annualizedReturn: try ScreenValue.decimal(ifPresent: perYear.map(round2)),
+            realReturnPct: try ScreenValue.decimal(ifPresent: real.map(round2)),
             cumulativeInflation: try ScreenValue.decimal(roundHalfUp(cumulativeInflation * 10) / 10))
     }
 
-    /// `computeHeatmap`: contribution-adjusted returns between consecutive calendar months.
+    /// The return of each calendar month that follows another one, time-weighted over its days
+    /// (ADR-300).
     static func heatmap(_ snapshots: [PerformanceSnapshot]) throws -> PortfolioHeatmap {
         guard snapshots.count >= 2 else {
             return PortfolioHeatmap(years: [], data: [:], maxAbsPct: 0)
         }
         let sorted = PortfolioSummaryResponse.stableSorted(snapshots) { $0.date < $1.date }
         var byMonth: [String: PerformanceSnapshot] = [:]
-        for snapshot in sorted { byMonth[String(snapshot.date.prefix(7))] = snapshot }
+        var daysOfMonth: [String: [PortfolioReturns.Day]] = [:]
+        for snapshot in sorted {
+            let month = String(snapshot.date.prefix(7))
+            byMonth[month] = snapshot
+            daysOfMonth[month, default: []].append(returnDay(snapshot))
+        }
         let monthKeys = byMonth.keys.sorted()
         var years: [Int] = []
         for key in monthKeys {
@@ -298,17 +312,9 @@ enum InfoFiguresArea {
                 let pm = Int(prevKey.suffix(2)) ?? 0
                 let cy = Int(currKey.prefix(4)) ?? 0
                 let cm = Int(currKey.suffix(2)) ?? 0
-                guard cy * 12 + cm == py * 12 + pm + 1, let prev = byMonth[prevKey], let curr = byMonth[currKey]
-                else { continue }
-                let currValue = snapshotNumber(curr.value)
-                let currInvested = snapshotNumber(curr.invested)
-                let prevValue = snapshotNumber(prev.value)
-                let prevInvested = snapshotNumber(prev.invested)
-                var rounded: Double?
-                if prevInvested > 0, currInvested > 0, prevValue > 0 {
-                    let monthlyReturn = (currValue / currInvested / (prevValue / prevInvested) - 1) * 100
-                    rounded = roundHalfUp(monthlyReturn * 100) / 100
-                }
+                guard cy * 12 + cm == py * 12 + pm + 1, let prev = byMonth[prevKey] else { continue }
+                let rounded = PortfolioReturns.timeWeighted(daysOfMonth[currKey] ?? [], after: returnDay(prev))
+                    .map { roundHalfUp($0 * 100) / 100 }
                 data[cy, default: Array(repeating: nil, count: 12)][cm - 1] = rounded
                 if let rounded { monthly.append(abs(rounded)) }
             }
@@ -337,7 +343,7 @@ enum InfoFiguresArea {
     /// The net-worth series over a typed target currency and page (ADR-276): the native
     /// service passes the values directly; the parity envelope keeps the query parse above.
     static func netWorth(
-        _ session: BackendSession, target: String, page: PageParams?, caches: BackendResponseCaches? = nil  // lint:allow raw-currency the normalized display currency
+        _ session: BackendSession, target: String, page: PageParams?, caches: BackendResponseCaches? = nil
     ) throws -> Answer<OpenAPI.NetWorthResponse> {
         // `resolveLivePortfolioValue`: a failing summary leaves the stored value.
         let build = { () throws -> OpenAPI.NetWorthResponse in
@@ -376,16 +382,16 @@ enum InfoFiguresArea {
 
     /// The per-account net worth over a typed target currency (ADR-276): the native service
     /// passes the code directly; the parity envelope keeps the query parse above.
-    static func netWorthByAccount(_ session: BackendSession, target: String) throws  // lint:allow raw-currency the normalized target currency of the route
+    static func netWorthByAccount(_ session: BackendSession, target: String) throws
         -> Answer<OpenAPI.NetWorthByAccountResponse>
     {
         let accounts = try AccountsArea.list(session, active: nil, page: nil).value.items
         let summary = try PortfolioSummaryResponse.build(session, target: target, figuresOnly: true)
         let rates = try AccountsArea.latestRatesToEur(session)
 
-        var accountsById: [Int: OpenAPI.Account] = [:]  // lint:allow raw-id account ids of the response rows
-        var cashById: [Int: Double?] = [:]  // lint:allow raw-id account ids of the response rows
-        var ids: [Int?] = []  // lint:allow raw-id account ids of the response rows
+        var accountsById: [Int: OpenAPI.Account] = [:]
+        var cashById: [Int: Double?] = [:]
+        var ids: [Int?] = []
         for account in accounts {
             let id = account.id.rawValue
             accountsById[id] = account
@@ -400,7 +406,7 @@ enum InfoFiguresArea {
                 balance, from: account.currency.rawValue, to: target, rates: rates)) ?? nil
             cashById[id] = .some(converted.map { PortfolioSummaryResponse.round($0) })
         }
-        var holdingsById: [Int?: [Double]] = [:]  // lint:allow raw-id account ids of the response rows
+        var holdingsById: [Int?: [Double]] = [:]
         for partition in summary.byAccount {
             let id = partition.accountId?.rawValue
             holdingsById[id, default: []].append(NumberText.fromString(partition.currentValue.description))

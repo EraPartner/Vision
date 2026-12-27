@@ -80,14 +80,14 @@ enum AnalysisExecutor {
         if type.isEmpty { return nil }
         if type == "BOOLEAN" { return "boolean" }  // lint:allow string-literal-compare the PostgreSQL declared-type spellings of the analysis views
         if type == "BIGINT" { return "bigint" }  // lint:allow string-literal-compare the PostgreSQL declared-type spellings of the analysis views
-        if type.hasPrefix("DECIMAL_TEXT") { return "decimal" }  // lint:allow string-literal-compare the PostgreSQL declared-type spellings of the analysis views
+        if type.hasPrefix("DECIMAL_TEXT") { return "decimal" }
         if type == "DATE_TEXT" { return "date" }  // lint:allow string-literal-compare the PostgreSQL declared-type spellings of the analysis views
         if type == "TIMESTAMPTZ_TEXT" { return "datetime" }  // lint:allow string-literal-compare the PostgreSQL declared-type spellings of the analysis views
         if type == "JSON_TEXT" || type == "JSONB_TEXT" { return "json" }  // lint:allow string-literal-compare the PostgreSQL declared-type spellings of the analysis views
         if type == "TEXT_ARRAY" {  // lint:allow string-literal-compare the PostgreSQL declared-type spellings of the analysis views
             return AnalysisSQLRules.integerArrayColumns.contains(column) ? "integer[]" : "string[]"
         }
-        if type.contains("INT") { return "integer" }  // lint:allow string-literal-compare the PostgreSQL declared-type spellings of the analysis views
+        if type.contains("INT") { return "integer" }
         if type == "REAL" { return "decimal" }  // lint:allow string-literal-compare the PostgreSQL declared-type spellings of the analysis views
         return "string"
     }

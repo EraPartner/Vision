@@ -479,13 +479,8 @@ struct NativeSettingsModelTests {
         let clock = NativeSettingsFixtureClock(Date(timeIntervalSince1970: 1000))
         let model = NativeSettingsModel(
             service: settingsClient(transport), debounce: .milliseconds(10), now: { clock.value })
-        var servicesReads = 0
-        model.loadKeepServices = {
-            servicesReads += 1
-            return true
-        }
         await model.load()
-        #expect(await transport.requests.count == 1 && servicesReads == 0)
+        #expect(await transport.requests.count == 1)
         await model.loadCategories()
         #expect(await transport.requests.count == 2)
         #expect(!(await transport.requests).contains { $0.url.path == "/api/recipients" })
@@ -499,8 +494,6 @@ struct NativeSettingsModelTests {
         #expect(await transport.requests.count == 5)
         await model.loadCategories(force: true)
         #expect(await transport.requests.count == 6)
-        await model.loadServices()
-        #expect(servicesReads == 1 && model.keepServicesOnQuit)
     }
     @Test func globalNoticeCallbackPublishesAcknowledgedActionsAndErrors() async throws {
         let transport = NativeSettingsFixture()
@@ -680,18 +673,6 @@ struct NativeSettingsModelTests {
         await #expect(throws: CancellationError.self) {
             try await model.persistence.save(.includeTransfers, value: .bool(false))
         }
-    }
-    @Test func hostServicesFailureRollsBackWithoutWritingAppEnvelope() async throws {
-        let transport = NativeSettingsFixture()
-        let model = settingsModel(transport)
-        model.loadKeepServices = { true }
-        model.saveKeepServices = { _ in throw DomainError.unavailable("fixture") }
-        await model.load()
-        await model.loadServices()
-        #expect(model.supportsServices && model.keepServicesOnQuit)
-        await model.setKeepServicesOnQuit(false)
-        #expect(model.keepServicesOnQuit && model.notice?.key == "settings.saveFailed")
-        #expect(await transport.writes.isEmpty)
     }
 }
 

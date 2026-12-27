@@ -134,7 +134,7 @@ enum ExposureArea {
 
     struct ChangesInput: Sendable {
         var set: [(investmentId: Int, issuerName: String, sector: String?, country: String?)] = []  // lint:allow raw-id the request's investment targets
-        var clear: [Int] = []  // lint:allow raw-id the request's investment targets
+        var clear: [Int] = []
     }
 
     // MARK: Field checks (zod 4 issue vocabulary)
@@ -639,7 +639,7 @@ extension ExposureArea {
     }
 
     /// `listExposureTargets`: the id and asset class of wanted investments.
-    static func targets(_ session: BackendSession, _ ids: [Int]) throws -> [Int: String] {  // lint:allow raw-id as above
+    static func targets(_ session: BackendSession, _ ids: [Int]) throws -> [Int: String] {
         guard !ids.isEmpty else { return [:] }
         let idsJSON = "[\(ids.map(String.init).joined(separator: ","))]"
         var out: [Int: String] = [:]
@@ -655,7 +655,7 @@ extension ExposureArea {
     }
 
     /// `listManualClassificationIds`.
-    static func manualClassificationIds(_ session: BackendSession, _ ids: [Int]) throws -> [Int] {  // lint:allow raw-id as above
+    static func manualClassificationIds(_ session: BackendSession, _ ids: [Int]) throws -> [Int] {
         guard !ids.isEmpty else { return [] }
         let idsJSON = "[\(ids.map(String.init).joined(separator: ","))]"
         return try session.rows(
@@ -827,7 +827,7 @@ extension ExposureArea {
 
     private static func sourceObject(
         _ stored: (classifications: [ExposureClassification], documents: [ExposureDocument]),
-        keptManualInvestmentIds: [Int]  // lint:allow raw-id the ids imports must not touch
+        keptManualInvestmentIds: [Int]
     ) -> [String: JSONValue] {
         [
             "classifications": .array(stored.classifications.map { WireValue.object($0.json).envelopeValue }),
@@ -855,7 +855,7 @@ extension ExposureArea {
                 identifierTargets.insert(key)
             }
         }
-        var docTargets: Set<Int> = []  // lint:allow raw-id the bundle's fund-target ids
+        var docTargets: Set<Int> = []
         for item in bundle.fundDocuments {
             guard let investmentId = item.investmentId else { continue }
             if docTargets.contains(investmentId) { throw bundleInvalid() }
@@ -867,7 +867,7 @@ extension ExposureArea {
             let wanted = "\(shareClassIdentifier.type):\(shareClassIdentifier.exchange ?? ""):\(shareClassIdentifier.value)"
             guard fundIdentifiers.contains(where: { key($0) == wanted }) else { throw bundleInvalid() }
         }
-        var targetIds: [Int] = []  // lint:allow raw-id the bundle's investment targets
+        var targetIds: [Int] = []
         var seenTargets: Set<Int> = []  // as above
         for id in bundle.classifications.compactMap({ $0.investmentId }) + bundle.fundDocuments.compactMap({ $0.investmentId }) {
             if seenTargets.insert(id).inserted { targetIds.append(id) }
@@ -911,7 +911,7 @@ extension ExposureArea {
     static func classifications(_ session: BackendSession) throws -> OpenAPI.PortfolioExposureClassifications {
         let investments = try classifiableInvestments(session)
         let (storedClassifications, storedDocuments) = try sources(session)
-        var direct: [Int: ExposureClassification] = [:]  // lint:allow raw-id holding ids
+        var direct: [Int: ExposureClassification] = [:]
         for item in storedClassifications {
             if let investmentId = item.investmentId {
                 direct[investmentId] = item
@@ -950,7 +950,7 @@ extension ExposureArea {
     static func save(_ session: BackendSession, _ changes: ChangesInput) throws
         -> Answer<OpenAPI.PortfolioExposureClassifications>
     {
-        var known: [Int] = []  // lint:allow raw-id the request's investment targets
+        var known: [Int] = []
         var seen: Set<Int> = []  // as above
         for id in changes.set.map({ $0.investmentId }) + changes.clear {
             if seen.insert(id).inserted { known.append(id) }
@@ -1094,7 +1094,7 @@ extension ExposureArea {
         _ stored: (classifications: [ExposureClassification], documents: [ExposureDocument])
     ) throws -> Answer<PortfolioExposureData> {
         let evaluationDate = String(summary.computedAt.prefix(10))
-        var direct: [Int: ExposureClassification] = [:]  // lint:allow raw-id holding ids
+        var direct: [Int: ExposureClassification] = [:]
         var byIdentifier: [String: ExposureClassification] = [:]
         for item in stored.classifications {
             if let investmentId = item.investmentId {

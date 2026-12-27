@@ -2,7 +2,7 @@
 title: Data Model Reference
 type: reference
 status: active
-date: 2026-12-23
+date: 2026-12-26
 updated: 2026-12-23
 last_modified: 2026-12-23
 tags:
@@ -141,6 +141,7 @@ canonical value forms are in [[docs/reference/sqlite-sql-dialect|SQLite SQL dial
 | `dedup_fingerprint`         | CHAR(64)      | UNIQUE with version when non-null                                    | Provider-neutral occurrence fingerprint for new imports (migration 0103, ADR-134)                                                                                                                                                                                                                                                                                          |
 | `dedup_fingerprint_version` | SMALLINT      | NULLABLE, paired with fingerprint                                    | Fingerprint algorithm version; version 1 is defined by `importIdentity.ts`                                                                                                                                                                                                                                                                                                 |
 | `is_transfer`               | BOOLEAN       | NOT NULL, DEFAULT false                                              | Internal transfer between own accounts — excluded from cash-flow aggregates by default (ADR-083, migration 0044)                                                                                                                                                                                                                                                           |
+| `category_is_none`          | BOOLEAN       | NOT NULL, DEFAULT false                                              | The user chose no category, so the payee's default does not apply (migration 0008, [[docs/adr/301-exact-prices-and-stored-choices]]) |
 | `transfer_peer_id`          | INTEGER       | FK → transactions ON DELETE SET NULL, NULLABLE                       | The matched transfer leg (self-referential pairing)                                                                                                                                                                                                                                                                                                                        |
 | `transfer_source`           | TEXT          | NULLABLE, CHECK `auto` \| `manual` \| `opening` \| `adjustment` \| `brokerage`      | Provenance for reconciled pairs and system balance rows; ADR-090's retired `trade` value was removed by migration 0102                                                                                                                                                                                                                                                     |
 
@@ -358,6 +359,7 @@ What imports call an account besides its own name. The Swift app fills it on a m
 | `is_recurring`                | BOOLEAN       | DEFAULT false                                                        | Recurring flag                                               |
 | `recurrence_pattern`          | TEXT          | NULLABLE                                                             | Pattern (daily, weekly, monthly, etc.)                       |
 | `recurrence_day`              | INTEGER       | NULLABLE, CHECK 29 to 31                                             | Day a shorter month moved the plan from (migration 0006, [[docs/adr/284-planned-recurrence-day]]) |
+| `loan_installments_before`    | INTEGER       | NOT NULL, DEFAULT 0, CHECK >= 0                                      | Loan installments that count as paid without a linked payment (migration 0008, [[docs/adr/301-exact-prices-and-stored-choices]]) |
 | `reminder_days_before`        | INTEGER       | NULLABLE                                                             | Days before planned_date to show reminder (Phase 6)          |
 | `is_loan`                     | BOOLEAN       | DEFAULT false                                                        | Loan flag                                                    |
 | `loan_principal`              | NUMERIC(18,4) | NULLABLE                                                             | Original loan principal; widened by migration 0088           |
@@ -425,7 +427,8 @@ What imports call an account besides its own name. The Swift app fills it on a m
 | `symbol`                                                                   | VARCHAR(20)    | NULLABLE         | Ticker/symbol (stocks, ETFs, crypto, metals)                      |
 | `asset_class`                                                              | asset_class    | NOT NULL         | Enum: stock, etf, crypto, metals, real_estate, savings, bond      |
 | `currency`                                                                 | VARCHAR(10)    | DEFAULT 'EUR'    | Trading currency                                                  |
-| `current_price`                                                            | NUMERIC(18,6)  | NULLABLE         | Latest unit price (unit assets)                                   |
+| `current_price`                                                            | NUMERIC(24,12) | NULLABLE         | Latest unit price (unit assets)                                   |
+| `created_by_import_batch_id` | BIGINT | FK → portfolio_import_batches ON DELETE SET NULL, NULLABLE | The broker import whose review made the holding (migration 0008, [[docs/adr/301-exact-prices-and-stored-choices]]) |
 | `interest_rate`                                                            | NUMERIC(8,4)   | NULLABLE         | Rate (savings, bonds)                                             |
 | `maturity_date`                                                            | DATE           | NULLABLE         | Maturity (bonds)                                                  |
 | `location` / `municipality` / `cadastral_income` / `municipality_tax_rate` | —              | NULLABLE         | Real-estate fields                                                |
@@ -511,6 +514,7 @@ renormalized by the exposure service.
 | `is_recurring`               | BOOLEAN            | NOT NULL, DEFAULT false                                    | Whether the transaction repeats.                                                                                                                                                                                                                                                                |
 | `recurrence_interval`        | TEXT               | NULLABLE, CHECK canonical cadence                          | `daily`, `weekly`, `biweekly`, `monthly`, `quarterly`, or `yearly`. Migration 0099 rewrites legacy `bi-weekly`; see [[docs/adr/130-canonical-biweekly-recurrence]].                                                                                                                             |
 | `recurrence_end_date`        | DATE               | NULLABLE                                                   | Optional final date for recurrence.                                                                                                                                                                                                                                                             |
+| `closes_position`            | BOOLEAN            | NOT NULL, DEFAULT false                                    | A sale of savings, a bond or property that ended the holding, also at a loss (migration 0008, [[docs/adr/301-exact-prices-and-stored-choices]]) |
 
 
 Migration 0124 adds `income_recognition_role` (TEXT, non-null, default `standard`). The check allows
@@ -531,8 +535,8 @@ role retains literal income separately from ordinary income and gain; see
 | `name`         | VARCHAR(200)  | NOT NULL    | Display name                                                                                                                                                                                                                      |
 | `symbol`       | VARCHAR(20)   | NOT NULL    | Trading symbol                                                                                                                                                                                                                    |
 | `asset_class`  | asset_class   | NOT NULL    | Asset type                                                                                                                                                                                                                        |
-| `target_price` | NUMERIC(18,6) | NOT NULL    | Target price                                                                                                                                                                                                                      |
-| `added_price`  | NUMERIC(18,6) | NULLABLE    | ADR-097 (historical migration 0058, in the `0001` baseline). Live quote snapshotted at add time; used for the "Since added +X%" what-if backtest. `null` when no live quote was available at add time. |
+| `target_price` | NUMERIC(24,12)| NOT NULL    | Target price                                                                                                                                                                                                                      |
+| `added_price`  | NUMERIC(24,12)| NULLABLE    | ADR-097 (historical migration 0058, in the `0001` baseline). Live quote snapshotted at add time; used for the "Since added +X%" what-if backtest. `null` when no live quote was available at add time. |
 | `currency`     | VARCHAR(10)   | NULLABLE    | Currency                                                                                                                                                                                                                          |
 
 > [!info] Rows created before 0058
@@ -564,6 +568,7 @@ role retains literal income separately from ordinary income and gain; see
 | `return_pct`               | NUMERIC(8,4)           | Percentage gain/loss                                                                                                                                                                                                                                                                                                              |
 | `inflation_adjusted_value` | NUMERIC(18,2)          | Value adjusted for Belgian inflation                                                                                                                                                                                                                                                                                              |
 | `value_fx_neutral`         | NUMERIC(18,2) NULLABLE | **New (ADR-074, migration 0039).** Portfolio value at each investment's cost-weighted average purchase-date rate. `value − value_fx_neutral` = cumulative FX effect. Absent (NULL) until migration 0039 is applied and snapshots are recomputed. Writer detects column presence and degrades gracefully on un-migrated databases. |
+| `net_income`               | NUMERIC(18,6) NOT NULL | Dividends, interest and rent less fees and taxes since the first day (migration 0008, [[docs/adr/300-returns-that-follow-the-money]]) |
 | `computed_at`              | TIMESTAMPTZ            | When this row was last computed                                                                                                                                                                                                                                                                                                   |
 
 > [!info] Valuation parity (2026-05-18)
@@ -897,7 +902,7 @@ checked yet. The flag lives in its own table so that recording it does not fire 
 | `id`            | SERIAL        | PK                                                                  | Unique identifier                                                |
 | `investment_id` | INTEGER       | NOT NULL, FK → investments ON DELETE CASCADE (added migration 0026) | Parent investment                                                |
 | `price_date`    | DATE          | NOT NULL                                                            | Date the price applies                                           |
-| `close_price`   | NUMERIC(18,6) | NOT NULL                                                            | Closing price on that date                                       |
+| `close_price`   | NUMERIC(24,12)| NOT NULL                                                            | Closing price on that date                                       |
 | `source`        | VARCHAR(50)   | NOT NULL, DEFAULT 'provider'                                        | Source of the price data                                         |
 | `fetched_at`    | TIMESTAMPTZ   | NOT NULL, DEFAULT NOW()                                             | When the price was fetched                                       |
 | `updated_at`    | TIMESTAMPTZ   | NOT NULL, DEFAULT NOW()                                             | Last modification timestamp; enforced NOT NULL by migration 0022 |

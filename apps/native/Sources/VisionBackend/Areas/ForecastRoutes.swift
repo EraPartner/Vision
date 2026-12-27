@@ -174,7 +174,7 @@ enum ForecastRoutesArea {
                 ("limit_months", .number(Double(limitMonths))),
             ]))),
             ("meta", .object(WireObject([
-                ("source", .string("db")),  // lint:allow string-literal-compare the accuracy route's fixed source label
+                ("source", .string("db")),
                 ("userId", .string(userId)),
             ]))),
         ])).envelopeValue

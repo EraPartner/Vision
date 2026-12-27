@@ -339,7 +339,7 @@ enum AccountsArea {
     /// `assertCurrency` over `optionalQueryString(req.query, "currency")`: a repeated key is a
     /// 400, an absent or empty value is EUR, and anything that is not an upper-case 3-letter
     /// code after upper-casing and trimming is a 400 with the field's message.
-    static func totalsCurrency(_ request: InProcessRequest) throws -> String {  // lint:allow raw-currency the normalized query currency of the route
+    static func totalsCurrency(_ request: InProcessRequest) throws -> String {
         guard let raw = try totalsSingle(request, "currency"), !raw.isEmpty else { return "EUR" }
         let text = TextWhitespace.trim(raw.uppercased())
         guard isCurrencyCode(text) else {
@@ -381,7 +381,7 @@ enum AccountsArea {
     /// (`getPortfolioSummary(target)` through the shared Bun cache; here every request computes
     /// it), or nil when the summary cannot be computed — `holdings_unavailable`.
     static func totalsHoldings(
-        _ session: BackendSession, target: String, caches: BackendResponseCaches?  // lint:allow raw-currency the normalized display currency
+        _ session: BackendSession, target: String, caches: BackendResponseCaches?
     ) throws -> [Int: PrecisionDecimal]? {
         guard let summary = try? PortfolioSummaryResponse.active(session, target: target, caches: caches)
         else { return nil }
@@ -1283,6 +1283,7 @@ enum AccountsArea {
         let union = [target.rawValue, source.rawValue]
         let partitions = try projectedBalanceParts(session, target: target, union: union)
         let rates = try latestRatesToEur(session)
+        let stamps = try stampRanges(session, ids: union)
         var total = PrecisionDecimal.zero
         var unconverted: [String] = []
         for part in partitions {
@@ -1309,7 +1310,7 @@ enum AccountsArea {
             },
             projectedBalanceIncomplete: !unconverted.isEmpty,
             unconvertedCurrencies: try unconverted.map { try ScreenValue.currency($0) },
-            stampsInterleaved: try stampRangesOverlap(stampRanges(session, ids: union)),
+            stampsInterleaved: stampRangesOverlap(stamps), balancesOnBoth: stamps.count > 1,
             openingAnchorCollision: try !collidingAnchorCurrencies(session, ids: union).isEmpty,
             custodyHistory: try mergeCustodyHistory(session, source: source))
         return Answer(preview, links: true)

@@ -52,13 +52,14 @@ extension PortfolioSummaryResponse.Summary {
                 usedFallbackRate: usedFallbackRate, fullyAssigned: fullyAssigned, oversold: oversold,
                 byAccount: try PortfolioSummaryResponse.aggregateByAccount(contributions),
                 nativeCurrentPrice: try money(nativeCurrentPrice),
-                nativeAvgCostBasis: try money(nativeAvgCostBasis),
+                nativeAvgCostBasis: try ScreenValue.decimal(ifPresent: nativeAvgCostBasis),
                 unrealizedGainPercent: try ScreenValue.decimal(ifPresent: unrealizedGainPercent),
                 estimatedMonthlyRent: try ScreenValue.decimal(ifPresent: monthlyRent),
                 monthlyRent: try ScreenValue.decimal(ifPresent: monthlyRent),
                 feesAndTaxes: try money(feesAndTaxes), propertyReturn: try money(propertyReturn),
                 accountTotals: try PortfolioSummaryResponse.aggregateAccountTotals(contributions),
-                valuationUnavailable: valuationUnavailable, rateUnavailable: rateUnavailable)
+                valuationUnavailable: valuationUnavailable, rateUnavailable: rateUnavailable,
+                gainUnavailable: gainUnavailable)
         }
     }
 
@@ -89,7 +90,7 @@ extension PortfolioSummaryResponse.Summary {
             // Two literals, so the compiler checks each in reasonable time.
             let figures: [String: JSONValue] = [
                 "currency": .string(currency), "originalCurrency": .string(originalCurrency),
-                "nativeCurrentPrice": json(nativeCurrentPrice), "nativeAvgCostBasis": json(nativeAvgCostBasis),
+                "nativeCurrentPrice": json(nativeCurrentPrice), "nativeAvgCostBasis": nativeAvgCostBasis.map(json) ?? .null,
                 "unrealizedGainPercent": unrealizedGainPercent.map(json) ?? .null,
                 // In the summary currency, as `monthlyRent` is; nil when the rent cannot be
                 // converted (Astra audit-102 #35). Swift only.
@@ -118,6 +119,7 @@ extension PortfolioSummaryResponse.Summary {
             body.merge(figures) { _, figure in figure }
             if valuationUnavailable { body["valuationUnavailable"] = .bool(true) }
             if rateUnavailable { body["rateUnavailable"] = .bool(true) }
+            if gainUnavailable { body["gainUnavailable"] = .bool(true) }
             return body
         }
     }
@@ -152,6 +154,7 @@ extension PortfolioSummaryResponse.Totals {
             "usedFallbackRate": .bool(usedFallbackRate),
         ]
         if valuationUnavailableCount > 0 { totals["valuationUnavailableCount"] = .int(valuationUnavailableCount) }
+        if gainUnavailableCount > 0 { totals["gainUnavailableCount"] = .int(gainUnavailableCount) }
         return totals
     }
 }

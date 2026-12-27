@@ -57,6 +57,8 @@ public enum SnapshotBuilder {
         public var inflationAdjustedValue: Double
         public var gainLoss: Double
         public var returnPct: Double
+        /// Dividends, interest and rent received less fees and taxes paid, since the first day.
+        public var netIncome: Double
     }
 
     /// `ParsedUnitInvestment`: an `investmentsById` value.
@@ -95,22 +97,35 @@ public enum SnapshotBuilder {
         /// The cost-weighted purchase-date rate of the principal, for the FX-neutral value.
         var purchaseRate = FxNeutral(weight: .zero, weightedRate: .zero)
 
+        /// The money put in less the money taken out, each at the rate of its own day.
+        private var netDeposits = PrecisionDecimal.zero
+
         init(assetClass: String) { position = PortfolioCore.CarriedPosition(assetClass: assetClass) }
+
+        /// Recorded interest that has left with a withdrawal: the withdrawal is then its payment, so
+        /// it does not count as income a second time.
+        var interestTakenOut: PrecisionDecimal {
+            position.principalConv.minus(position.realizedGainConv).minus(netDeposits)
+        }
 
         var runningInvested: PrecisionDecimal { position.principal }
 
         /// Money put in: `converted` is the same amount in the target currency on its own date.
         mutating func add(_ amount: PrecisionDecimal, converted: PrecisionDecimal) {
             position.add(amount, converted: converted)
+            netDeposits = netDeposits.plus(converted)
             purchaseRate.weight = purchaseRate.weight.plus(amount)
             purchaseRate.weightedRate = purchaseRate.weightedRate.plus(converted)
         }
 
         /// Money taken out on `day`: the rest keeps its average purchase rate. More than the money
         /// put in takes the interest up to that day along, as an interest payment does.
-        mutating func withdraw(_ amount: PrecisionDecimal, converted: PrecisionDecimal, on day: String) {
+        mutating func withdraw(
+            _ amount: PrecisionDecimal, converted: PrecisionDecimal, closes: Bool = false, on day: String
+        ) {
             let before = runningInvested
-            let paidOutInterest = position.withdraw(amount, converted: converted)
+            netDeposits = netDeposits.minus(converted)
+            let paidOutInterest = position.withdraw(amount, converted: converted, closes: closes)
             let rest = runningInvested
             let factor = rest.gt(.zero) ? (try? rest.dividedBy(before)) ?? .zero : .zero
             purchaseRate.weight = purchaseRate.weight.times(factor)
@@ -152,8 +167,12 @@ public enum SnapshotBuilder {
         let sourceAccountId: Double?
         let destinationAccountId: Double?
         let feeUnits: PrecisionDecimal
+        let fees: PrecisionDecimal
+        let taxes: PrecisionDecimal
+        let incomeRecognitionRole: String?
         let currency: String
         let fxRateToEur: Double?
+        let closesPosition: Bool
     }
 
     /// One union row of `getRowsForPortfolioMath`, kept raw for the partition projection.
@@ -179,6 +198,7 @@ public enum SnapshotBuilder {
         let basisPolicy: String?
         let eligibleSourceRecordHashes: [String?]
         let incomeRecognitionRole: String?
+        let closesPosition: Bool
     }
 
     /// A map keyed by partition, in first-touch order (a TS `Map<account | null, V>`).

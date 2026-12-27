@@ -67,7 +67,7 @@ enum PortfolioImportCommitArea {
     /// `lockBatchForUpdate`: the lock row's fields. The caller's transaction holds the
     /// write lock; the read is the row's reviewed state.
     struct LockedBatch {
-        var id: Int  // lint:allow raw-id business table ids of the TypeScript route and repository reads
+        var id: Int
         var status: String
         var isBrokerage: Bool
         var adapterName: String?
@@ -165,7 +165,7 @@ enum PortfolioImportCommitArea {
     /// `getImportReadinessProblems`: the rows that are not settled or complete.
     static func readinessProblems(
         _ session: BackendSession, _ batchId: Int, _ accountId: Int?  // lint:allow raw-id the id the repository query binds
-    ) throws -> [Int] {  // lint:allow raw-id business table ordinals of the TypeScript repository read
+    ) throws -> [Int] {
         let rows = try session.rows(
             """
             SELECT s.row_index AS row_index
@@ -229,7 +229,7 @@ extension PortfolioImportCommitArea {
     }
 
     /// `readTransactionSnapshot`: the row's snapshot image, or nil.
-    static func readTransactionSnapshot(_ session: BackendSession, _ id: Int) throws -> HistoryImage? {  // lint:allow raw-id business table ids of the TypeScript route and repository reads
+    static func readTransactionSnapshot(_ session: BackendSession, _ id: Int) throws -> HistoryImage? {
         let row = try session.row(
             """
             SELECT \(try SchemaFunctions.snapshotSQL(alias: "pt")) AS snapshot
@@ -483,7 +483,7 @@ extension PortfolioImportCommitArea {
     }
 
     /// The `ibkrCashSnapshotSql` image of one `transactions` row, read inside the writer.
-    static func cashImage(_ session: BackendSession, _ id: Int) throws -> JSONValue {  // lint:allow raw-id business table ids of the TypeScript route and repository reads
+    static func cashImage(_ session: BackendSession, _ id: Int) throws -> JSONValue {
         guard let row = try session.row(
             """
             SELECT \(PortfolioImportRollbackArea.ibkrCashSnapshotSQL(alias: "t")) AS image
@@ -607,7 +607,7 @@ extension PortfolioImportCommitArea {
     /// The custody accounts a transfer names: both must exist, be active, and support custody.
     static func assertCustodyAccounts(
         _ session: BackendSession, _ accountIds: [Int]
-    ) throws {  // lint:allow raw-id business table ids of the TypeScript route and repository reads
+    ) throws {
         let placeholders = accountIds.map { _ in "?" }.joined(separator: ", ")
         let rows = try session.rows(
             """
@@ -995,7 +995,7 @@ extension PortfolioImportCommitArea {
     /// is the 'YYYY-MM-DD' text, `investment_id` the COALESCE of the override and the
     /// resolution, and the investment columns come from the LEFT JOIN.
     struct PipelineRow: Equatable, Sendable {
-        var id: Int  // lint:allow raw-id the staged row ids the pipeline drains
+        var id: Int
         var status: StagingStatus
         var route: StagingRoute?
         var kind: PortfolioEventKind?
@@ -1141,7 +1141,7 @@ extension PortfolioImportCommitArea {
     /// `countCashFieldMatches`: the ledger occurrences of one cash identity.
     static func countCashFieldMatches(
         _ session: BackendSession, _ accountId: Int, _ row: PipelineRow, _ legacyOnly: Bool  // lint:allow raw-id the sleeve account the probe counts
-    ) throws -> Int {  // lint:allow raw-id the sleeve account the probe reads
+    ) throws -> Int {
         let signed = SQLArguments.wireText(signedCashAmount(row))
         var arguments: [SQLValue] = [.integer(Int64(accountId)), .text(row.day ?? "")]
         let amountClause: String
@@ -1236,7 +1236,7 @@ extension PortfolioImportCommitArea {
 
     /// `markRow`: one staged row's terminal status, with its error message cleared.
     static func markPipelineRow(
-        _ session: BackendSession, _ id: Int, _ status: String, _ message: String?  // lint:allow raw-id the staged row ids the pipeline marks
+        _ session: BackendSession, _ id: Int, _ status: String, _ message: String?
     ) throws {
         _ = try session.rows(
             "UPDATE portfolio_import_staging_rows SET status = ?, error_message = ? WHERE id = ?",
@@ -1452,7 +1452,7 @@ extension PortfolioImportCommitArea {
         }
 
         // The configured brokerage cash categories, once per drain.
-        var cashCategoryIds: [String: Int] = [:]  // lint:allow raw-id the configured category ids
+        var cashCategoryIds: [String: Int] = [:]
         if isBrokerage, batchAccountId != nil {
             let stored = try session.row(
                 "SELECT value FROM user_settings WHERE key = 'brokerage_cash_category_ids'")
@@ -2154,7 +2154,7 @@ extension PortfolioImportCommitArea {
         let ids = batches.map { $0.id }
         let sourceRows = try PortfolioImportReconciliationArea.readSources(session, ids)
         let loaded = try PortfolioImportReconciliationArea.loadPlan(session, scope)
-        var accountIds: [Int] = []  // lint:allow raw-id the accounts the scope asserts and locks
+        var accountIds: [Int] = []
         func include(_ id: Int?) {
             guard let id, !accountIds.contains(id) else { return }
             accountIds.append(id)

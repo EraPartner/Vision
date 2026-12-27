@@ -68,9 +68,9 @@ enum ImportUploadsArea {
         let original = UnicodeCase.lowercased(name)
         let mime = UnicodeCase.lowercased(contentType)
         let hasCsvExtension = original.hasSuffix(".csv")
-        let hasLikelyCsvMimeType = mime.contains("csv")  // lint:allow string-literal-compare the fileFilter's MIME key, as csvUpload reads it
-            || mime.contains("text/plain")  // lint:allow string-literal-compare the fileFilter's MIME key, as csvUpload reads it
-            || mime.contains("application/vnd.ms-excel")  // lint:allow string-literal-compare the fileFilter's MIME key, as csvUpload reads it
+        let hasLikelyCsvMimeType = mime.contains("csv")
+            || mime.contains("text/plain")
+            || mime.contains("application/vnd.ms-excel")
             || mime == "application/octet-stream"  // lint:allow string-literal-compare the fileFilter's MIME key, as csvUpload reads it
             || mime.isEmpty
         return hasCsvExtension && hasLikelyCsvMimeType

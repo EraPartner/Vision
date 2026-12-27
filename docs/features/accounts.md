@@ -2,7 +2,7 @@
 title: Accounts
 type: feature
 status: active
-date: 2026-12-24
+date: 2026-12-26
 updated: 2026-12-23
 tags:
   [
@@ -189,7 +189,7 @@ All from the detail route's header menu (WP-B4):
 
 - **Edit** — the account form in edit mode (PATCH; emptied fields sent as explicit null to clear).
 - **Set opening balance** — seeds/updates the statement anchor so manual/cash accounts get meaningful balances and drift. In the Swift app the dialog opens with the stored anchor when there is one, and saving it again makes the balance of that day exactly the typed amount, also when the day has other entries. The entry also shows in Transactions: its amount, currency and account cannot be changed there, only through this dialog; its date, payee, category and note can.
-- **Merge into…** — repoints transactions/planned/holdings/funding onto a surviving account and deletes the source (irreversible; per-tree cache invalidation via `invalidateAccountRepoint`). The Swift app keeps the source's name and import identity, so its later bank and broker files land on the surviving account ([[docs/adr/288-merged-and-closed-accounts-keep-their-past|ADR-288]]). The merge is rejected before any write when the projected funding links would make the survivor self-funding or close a longer cycle. Create, edit, hard delete, and merge serialize funding-edge validation and mutation with one transaction-scoped graph lock, so a concurrent edit cannot invalidate that decision before the repoint commits. Hard delete participates because its `ON DELETE SET NULL` action removes dependent funding edges.
+- **Merge into…** — repoints transactions/planned/holdings/funding onto a surviving account and deletes the source (irreversible; per-tree cache invalidation via `invalidateAccountRepoint`). The Swift app's preview warns when both accounts have a bank balance, because only the newest one is kept. The Swift app keeps the source's name and import identity, so its later bank and broker files land on the surviving account ([[docs/adr/288-merged-and-closed-accounts-keep-their-past|ADR-288]]). The merge is rejected before any write when the projected funding links would make the survivor self-funding or close a longer cycle. Create, edit, hard delete, and merge serialize funding-edge validation and mutation with one transaction-scoped graph lock, so a concurrent edit cannot invalidate that decision before the repoint commits. Hard delete participates because its `ON DELETE SET NULL` action removes dependent funding edges.
 
 The account detail page shows active, unexecuted planned transactions in a separate **Upcoming planned transactions** forecast section above the posted ledger. These rows are filtered by the account's canonical `name`. They never enter the posted ledger, running balance, sparkline, load-more count, reconciliation drift, or `?since=` reconciliation view.
 

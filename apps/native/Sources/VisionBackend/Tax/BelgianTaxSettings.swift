@@ -248,7 +248,6 @@ enum HouseholdTaxSettings {
 
 /// `recordedIncomeAttribution.ts`: recorded income split between the partners by account owner.
 enum RecordedIncomeAttribution {
-    // lint:allow double-money the TypeScript helper rounds a JavaScript number to cents
     private static func cents(_ value: Double) -> Double { NumberText.round(value * 100) / 100 }
 
     /// `householdHasPartnerB(household)`.

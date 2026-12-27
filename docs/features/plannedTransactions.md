@@ -942,8 +942,18 @@ sets another amount.
 
 The app refuses an amount of zero and a custom interval above 3650 days, in the form and in the
 backend. The form's upcoming dates use the rule of [[docs/adr/284-planned-recurrence-day|ADR-284]],
-so January 31 is followed by February 28 and March 31. For a plan that already stands on a shortened
-date they still count from the 28th, because the row does not carry the remembered day.
+so January 31 is followed by February 28 and March 31. A plan that already stands on a shortened date
+sends its own day as `recurrence_day`, so its upcoming dates count from that day too.
+
+A payment that was linked by mistake can be taken back in the Swift app, with Undo in the confirmation
+or later with Unlink in the payment history
+(`DELETE /api/planned-transactions/{id}/executions/{transaction_id}`). The transaction stays. Without
+its newest payment the plan is due on that date again, and a finished plan is open again. An older
+payment leaves the date as it is.
+
+A loan whose date is moved past installments counts them as paid
+(`planned_transactions.loan_installments_before`, [[docs/adr/301-exact-prices-and-stored-choices|ADR-301]]),
+so it ends after its last installment.
 
 ## Matching performance evidence
 

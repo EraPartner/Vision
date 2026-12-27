@@ -22,6 +22,8 @@ extension SnapshotBuilder {
         ("crypto_invested", 18, 6, { $0.cryptoInvested }),
         ("metals_invested", 18, 6, { $0.metalsInvested }),
         ("value_fx_neutral", 18, 2, { $0.valueFxNeutral }),
+        ("cumulative_inflation", 10, 4, { $0.cumulativeInflation }),
+        ("net_income", 18, 6, { $0.netIncome }),
     ]
 
     /// `computeAndStoreSnapshots`: recompute all daily snapshots and persist them in one
@@ -260,7 +262,8 @@ extension SnapshotBuilder {
                    pt.account_id, NULL AS source_account_id,
                    NULL AS destination_account_id, '0' AS fee_units,
                    pt.source_record_hash, NULL AS adjustment_kind, NULL AS basis_policy,
-                   NULL AS "eligible_source_record_hashes::json", pt.income_recognition_role
+                   NULL AS "eligible_source_record_hashes::json", pt.income_recognition_role,
+                   pt.closes_position
             FROM portfolio_transactions pt
             JOIN investments i ON i.id = pt.investment_id
             WHERE i.is_active = 1 AND pt.date >= ? AND pt.date <= ?
@@ -270,14 +273,14 @@ extension SnapshotBuilder {
                     to_char(at.date,'YYYY-MM-DD') AS day, COALESCE(i.currency,'EUR') AS currency,
                     NULL AS fx_rate_to_eur, NULL AS account_id,
                     at.source_account_id, at.destination_account_id, at.fee_units,
-                    at.source_record_hash,NULL,NULL,NULL,'standard'
+                    at.source_record_hash,NULL,NULL,NULL,'standard',0
                FROM portfolio_asset_transfers at JOIN investments i ON i.id=at.investment_id
                WHERE i.is_active = 1 AND at.date >= ? AND at.date <= ?
             UNION ALL
             SELECT aa.id,aa.investment_id,'asset_adjustment','0',aa.units,'0','0',
                    to_char(aa.date,'YYYY-MM-DD'),to_char(aa.date,'YYYY-MM-DD'),COALESCE(i.currency,'EUR'),
                    NULL,aa.account_id,NULL,NULL,'0',aa.source_record_hash,
-                   aa.adjustment_kind,aa.basis_policy,aa.eligible_source_record_hashes,'standard'
+                   aa.adjustment_kind,aa.basis_policy,aa.eligible_source_record_hashes,'standard',0
               FROM portfolio_asset_adjustments aa JOIN investments i ON i.id=aa.investment_id
               WHERE i.is_active = 1 AND aa.date >= ? AND aa.date <= ?
             ) events ORDER BY events.date, CASE WHEN events.type = 'sell' THEN 1 ELSE 0 END, events."id::bigint"
@@ -309,7 +312,8 @@ extension SnapshotBuilder {
                     basisPolicy: try row.optionalText("basis_policy"),
                     eligibleSourceRecordHashes: eligibleHashes(
                         try row.optionalText("eligible_source_record_hashes::json")),
-                    incomeRecognitionRole: try row.optionalText("income_recognition_role"))
+                    incomeRecognitionRole: try row.optionalText("income_recognition_role"),
+                    closesPosition: try row.bool("closes_position"))
             }
     }
 

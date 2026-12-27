@@ -656,6 +656,12 @@ public final class PlannedPaymentsModel {
                 id: dialog.payment.id, transactionId: transactionId, executionDate: dialog.executionDate)
             replace(updated, in: key)
             post(.success, "plannedPage.toast.executed", ["name": dialog.payment.name])
+            if let notice {
+                let payment = dialog.payment
+                notices.offerAction(for: notice, titleKey: "common.undo", lifetime: 8, isUndo: true) { [weak self] in
+                    await self?.unlink(id: payment.id, name: payment.name, transactionId: transactionId)
+                }
+            }
             if link === dialog { dismissLinkDialog() }
             suggestionsRefresh = Task { [weak self] in  // lint:allow fire-and-forget-task one read, ends by itself
                 await self?.loadSuggestions(force: true)
@@ -664,6 +670,25 @@ public final class PlannedPaymentsModel {
             post(
                 .error, "plannedPage.link.executeFailed",
                 ["msg": error.localizedDescription])
+        }
+    }
+
+    /// Takes back a payment that was marked as paid with the wrong transaction: the notice's Undo
+    /// and the history's Unlink. The transaction stays, and the plan stands on that due date again.
+    public func unlink(id: PlannedTransactionID, name: String, transactionId: TransactionID) async {
+        guard !actionLoading else { return }
+        let key = showAll
+        actionLoading = true
+        defer { actionLoading = false }
+        do {
+            let updated = try await editing.unlinkPlannedPayment(id: id, transactionId: transactionId)
+            replace(updated, in: key)
+            post(.success, "plannedPage.toast.unlinked", ["name": name])
+            suggestionsRefresh = Task { [weak self] in  // lint:allow fire-and-forget-task one read, ends by itself
+                await self?.loadSuggestions(force: true)
+            }
+        } catch {
+            post(.error, "plannedPage.unlinkFailed", ["name": name])
         }
     }
 

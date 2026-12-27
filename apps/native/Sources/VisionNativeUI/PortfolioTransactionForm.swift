@@ -124,6 +124,14 @@ struct PortfolioTransactionForm: View {
                     theme.secondaryLabel)
             }
         }
+        if draft?.showClosesPosition == true {
+            VStack(alignment: .leading, spacing: 6) {
+                Toggle(strings.t(.addPortTxnClosesPosition), isOn: choice(\.closesPosition, fallback: false))
+                    .toggleStyle(.visionSwitch)
+                Text(strings.t(.addPortTxnClosesPositionHelp)).font(.visionFootnote).foregroundStyle(
+                    theme.secondaryLabel)
+            }
+        }
         if draft?.showFeesTaxes == true {
             field("addPortTxn.fees", \.fees, "fees", inCurrency: true)
             field("addPortTxn.taxes", \.taxes, "taxes", inCurrency: true)

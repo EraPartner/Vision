@@ -40,6 +40,8 @@ enum AiToolsPortfolio {
         /// Held, but without a price or an exchange rate: its value is unknown, not zero, and no
         /// total holds it (A13-24).
         var isUnvalued: Bool
+        /// Its value is known, but a trade was paid in a currency without a rate, so its gain is not.
+        var isGainUnknown: Bool
 
         init(_ summary: PortfolioSummaryResponse.Summary) {
             // A holding without a quote reads as 0, as the summary shows it.
@@ -59,6 +61,7 @@ enum AiToolsPortfolio {
             totalSellProceeds = summary.totalSellProceeds
             realizedGain = summary.realizedGain
             unrealizedGain = quoted ? summary.unrealizedGain : 0
+            isGainUnknown = summary.gainUnavailable
             isUnvalued = summary.valuationUnavailable
                 && (summary.totalUnits > 0 || (summary.nativeCurrentValue ?? 0) != 0)
         }
@@ -172,6 +175,7 @@ enum AiToolsPortfolio {
                     ("marketValue", item.isUnvalued ? .null : .number(item.currentValue)),
                 ])
                 if item.isUnvalued { holding["valuationUnavailable"] = .bool(true) }
+                if item.isGainUnknown { holding["gainUnavailable"] = .bool(true) }
                 shaped.append(.object(holding))
             }
             func value(_ holding: WireValue) -> Double {
@@ -429,10 +433,10 @@ enum AiToolsPortfolio {
                     ("currency", .string(summary.currency)),
                     ("originalCurrency", .string(item.originalCurrency)),
                     ("units", .number(item.totalUnits)),
-                    ("costBasis", .number(AiToolSupport.cents(costBasis))),
+                    ("costBasis", item.isGainUnknown ? .null : .number(AiToolSupport.cents(costBasis))),
                     ("marketValue", .number(item.currentValue)),
-                    ("unrealizedGain", .number(item.unrealizedGain)),
-                    ("gainPercent", gainPercent),
+                    ("unrealizedGain", item.isGainUnknown ? .null : .number(item.unrealizedGain)),
+                    ("gainPercent", item.isGainUnknown ? .null : gainPercent),
                 ])))
             }
             rows.sort {

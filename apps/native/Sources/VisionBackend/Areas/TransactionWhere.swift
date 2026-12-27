@@ -45,8 +45,8 @@ struct TransactionWhere: Sendable {
             sql: """
                 (
                       t.category_id IN \(descendants)
-                      OR (t.category_id IS NULL AND t.recipient_id IN (SELECT id FROM recipients WHERE default_category_id IN \(descendants)))
-                      OR (t.category_id IS NULL AND t.recipient_id IN (
+                      OR (t.category_id IS NULL AND t.category_is_none = 0 AND t.recipient_id IN (SELECT id FROM recipients WHERE default_category_id IN \(descendants)))
+                      OR (t.category_id IS NULL AND t.category_is_none = 0 AND t.recipient_id IN (
                         SELECT r2.id FROM recipients r2
                         JOIN recipients pr2 ON r2.primary_recipient_id = pr2.id
                         WHERE r2.default_category_id IS NULL AND pr2.default_category_id IN \(descendants)
@@ -180,7 +180,7 @@ struct TransactionWhere: Sendable {
                 """,
                 "SELECT st.id FROM transactions st WHERE st.category_id IN (\(matchingCategories))",
                 """
-                SELECT st.id FROM transactions st WHERE st.recipient_id IN (
+                SELECT st.id FROM transactions st WHERE st.category_is_none = 0 AND st.recipient_id IN (
                         SELECT sr.id FROM recipients sr WHERE sr.default_category_id IN (\(matchingCategories))
                         UNION
                         SELECT sr.id FROM recipients sr WHERE sr.primary_recipient_id IN (

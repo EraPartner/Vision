@@ -462,22 +462,22 @@ enum BelgianTaxArea {
         let through = try summary(through: "\(overviewYear)-12-31")
         let before = try summary(through: "\(overviewYear - 1)-12-31")
         // lint:allow double-money the summary's realized gain, a JavaScript number
-        var earlier: [Int: Double] = [:]  // lint:allow raw-id investment ids
+        var earlier: [Int: Double] = [:]
         for investment in before.summaries { earlier[investment.id] = investment.realizedGain }
         // lint:allow double-money the summary's realized gain, a JavaScript number
-        var realizedInYear: [Int: Double] = [:]  // lint:allow raw-id investment ids
+        var realizedInYear: [Int: Double] = [:]
         for investment in through.summaries {
             let delta = try PrecisionDecimal(investment.realizedGain)
                 .minus(PrecisionDecimal(earlier[investment.id] ?? 0))
                 .toDecimalPlaces(2, .halfEven).toNumber
             realizedInYear[investment.id] = delta
         }
-        var canonical: [Int: PortfolioSummaryResponse.Summary] = [:]  // lint:allow raw-id investment ids
+        var canonical: [Int: PortfolioSummaryResponse.Summary] = [:]
         for investment in holdings.summaries { canonical[investment.id] = investment }
 
         // `investmentRepository.getAllWithCount({ limit: 500, offset: 0, active: false })`:
         // `active` is falsy, so the first 500 rows carry no activity filter at all.
-        var metadata: [(id: Int, assetClass: String)] = []  // lint:allow raw-id investment ids
+        var metadata: [(id: Int, assetClass: String)] = []
         for row in try session.rows(
             "SELECT i.id, i.asset_class FROM investments AS i ORDER BY i.name ASC LIMIT 500 OFFSET 0")
         {
@@ -516,7 +516,7 @@ enum BelgianTaxArea {
             }
         }
         let restated = try restateAtTransactionDateRates(session, dated, target: target)
-        var transactionsByInvestment: [Int: [DatedTaxRow]] = [:]  // lint:allow raw-id investment ids
+        var transactionsByInvestment: [Int: [DatedTaxRow]] = [:]
         for row in restated { transactionsByInvestment[row.investmentId, default: []].append(row) }
 
         var summaries: [WireObject] = []

@@ -952,6 +952,18 @@ struct PlannedHistorySheet: View {
                 .buttonStyle(.vision(.ghost, size: .iconSm))
                 .help(strings.t(.plannedPageHistoryOpenTransaction))
                 .accessibilityLabel(strings.t(.plannedPageHistoryOpenTransaction))
+                Button {
+                    Task {  // lint:allow fire-and-forget-task a started unlink must finish; the model shows its error
+                        await model.unlink(
+                            id: entry.plannedPaymentId, name: entry.plannedPaymentName, transactionId: entry.transactionId)
+                    }
+                } label: {
+                    Image(systemName: "arrow.uturn.backward")
+                }
+                .buttonStyle(.vision(.ghost, size: .iconSm))
+                .disabled(model.actionLoading)
+                .help(strings.t(.plannedPageHistoryUnlink))
+                .accessibilityLabel(strings.t(.plannedPageHistoryUnlink))
             }
             .gridColumnAlignment(.trailing)
         }

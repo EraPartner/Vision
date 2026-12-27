@@ -743,7 +743,7 @@ struct PortfolioModel: Equatable, Sendable {
                 }
             case "return_of_capital":
                 holding.other -= costs
-                if total > 0 { holding.realised += giveBack(trade.amount * ownRate, total: total, &pools) * rate / ownRate }
+                if total > 0 { holding.realised += trade.amount * rate - giveBack(trade.amount * ownRate, total: total, &pools) }
             case "dividend": holding.other += trade.amount * rate - costs
             case "fee", "tax": holding.other -= trade.amount * rate + costs
             default: break
@@ -755,18 +755,18 @@ struct PortfolioModel: Equatable, Sendable {
     }
 
     /// Takes the returned capital, in the holding's currency, off the cost of the lots: the same share of the
-    /// cost in the reporting currency goes with it. The part above the cost is a gain.
+    /// cost in the reporting currency goes with it. Answers the cost that went: the rest of the money is a gain.
     private func giveBack(_ amount: Decimal, total: Decimal, _ pools: inout [Int: [Lot]]) -> Decimal {
-        var gain: Decimal = 0
+        var gone: Decimal = 0
         for key in pools.keys {
             pools[key] = pools[key]?.map { lot in
                 let part = amount * lot.units / total
-                gain += max(0, part - lot.own)
                 let kept = lot.own > 0 ? max(0, lot.own - part) / lot.own : 0
+                gone += lot.cost - lot.cost * kept
                 return Lot(units: lot.units, cost: lot.cost * kept, own: lot.own * kept)
             }
         }
-        return gain
+        return gone
     }
 
     func history(_ investment: Int) -> String {

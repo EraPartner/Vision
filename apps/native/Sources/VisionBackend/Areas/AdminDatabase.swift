@@ -1190,10 +1190,10 @@ extension AdminDatabaseArea {
         // so a jsonb number 1/0 (or any non-boolean) written for the includeTransfers key
         // would silently be interpreted as false. The API PUT layer already rejects this;
         // close the same gap on the admin editor path.
-        if settingsTables.contains(table) {  // lint:allow string-literal-compare the TS guard's own table name
+        if settingsTables.contains(table) {
             let key = change.operation == .insert ? change.values?["key"] : change.pk?["key"]
             let value = change.operation == .insert ? change.values?["value"] : change.set?["value"]
-            if key?.stringValue == transferSettingKey, value != nil {  // lint:allow string-literal-compare the TS guard's own setting key
+            if key?.stringValue == transferSettingKey, value != nil {
                 // The editor's text field sends the JSON as typed text.
                 let json = value?.stringValue.map { WireValue.parse($0) } ?? value
                 guard case .bool? = json else {

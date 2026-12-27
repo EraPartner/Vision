@@ -738,7 +738,7 @@ struct StatisticsDataTests {
             from: DateComponents(timeZone: calendar.timeZone, year: 2026, month: 3, day: 15, hour: 12)))
         let query = StatisticsWindow.rolling24.queryItems(now: date, calendar: calendar)
         #expect(query.first { $0.name == "start_date" }?.value == "2024-04-01")
-        #expect(query.first { $0.name == "end_date" }?.value == "2026-03-15")
+        #expect(query.first { $0.name == "end_date" }?.value == "2026-03-31")
     }
     @Test func mixedSignCategoriesKeepExplicitExpenseAndIncomeInsteadOfSignOfNet() throws {
         let snapshot = try statisticsSnapshotFixture()

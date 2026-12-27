@@ -128,7 +128,7 @@ enum QuoteBackfill {
     /// priceable, has no such legs, or holds nothing in any window. The projection has no
     /// `name` and no `current_price`, as the TypeScript's.
     static func investmentWithHoldingWindows(
-        _ session: BackendSession, _ investment: Int  // lint:allow raw-id the investments row id the TypeScript passes as a number
+        _ session: BackendSession, _ investment: Int
     ) throws -> (investment: PricesArea.Investment, windows: [HoldingWindow])? {
         let classes = WireValue.array(priceableAssetClasses.map { .string($0) }).jsonText
         let rows = try session.rows(
@@ -161,7 +161,7 @@ enum QuoteBackfill {
     /// `cleanupStaleQuotes` for one investment: delete its stored closes outside every
     /// holding window, an open window ending on UTC today. One statement.
     static func cleanupStaleQuotes(
-        _ session: BackendSession, _ investment: Int, _ windows: [HoldingWindow], todayUtc: String  // lint:allow raw-id as above
+        _ session: BackendSession, _ investment: Int, _ windows: [HoldingWindow], todayUtc: String
     ) throws {
         guard !windows.isEmpty else { return }
         let ids = WireValue.array([.int(investment)]).jsonText
@@ -234,7 +234,7 @@ enum QuoteBackfill {
             let clean = sanitizeIsolatedSpikes(raw)
             // The fetch stored the points it answered; without a spike to repair there is
             // nothing to save again. (Kinesis answers its own repaired points, stored or not.)
-            let unchanged = clean == raw && investment.provider != "kinesis"  // lint:allow string-literal-compare the recorded provider name, from the investment column
+            let unchanged = clean == raw && investment.provider != "kinesis"
             try await database.run { session in
                 guard try PricesArea.isUnchanged(session, investment) else { return }
                 if unchanged, let provider = investment.provider,
@@ -252,7 +252,7 @@ enum QuoteBackfill {
     /// outside them pruned. A failed backfill or cleanup is swallowed (the TypeScript logs it),
     /// so the cleanup still runs after a provider failure.
     static func refreshQuotes(
-        forInvestment investment: Int, database: BackendDatabase, service: PricesService  // lint:allow raw-id as above
+        forInvestment investment: Int, database: BackendDatabase, service: PricesService
     ) async throws {
         let data = try await database.run { session in
             try investmentWithHoldingWindows(session, investment)
@@ -295,7 +295,7 @@ final class QuoteRefresher: Sendable {
         self.snapshots = SnapshotRefresher(database: database)
     }
 
-    func schedule(investment: Int) {  // lint:allow raw-id as above
+    func schedule(investment: Int) {
         let database = database
         let service = service
         let epoch = database.epoch

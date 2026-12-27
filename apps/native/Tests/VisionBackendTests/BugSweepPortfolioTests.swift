@@ -160,7 +160,8 @@ import VisionNativeCore
         let shares = try PortfolioTransactionsArea.buySellMath(3333.33, 100_000, nil)
         #expect(shares.amount == 3333.33 && shares.pricePerUnit == 0.033333)
         let coins = try PortfolioTransactionsArea.buySellMath(617, 50_000_000, nil)
-        #expect(coins.amount == 617 && coins.pricePerUnit == 0.000012)
+        // Six decimals cannot hold 0.00001234, so the trade names no price (ADR-301).
+        #expect(coins.amount == 617 && coins.pricePerUnit == nil)
         #expect(try PortfolioTransactionsArea.buySellMath(617, 50_000_000, 0.000012).amount == 617)
         #expect(throws: BackendHTTPError.self) {
             _ = try PortfolioTransactionsArea.buySellMath(3334.33, 100_000, 0.033333)
@@ -207,7 +208,7 @@ import VisionNativeCore
     // MARK: - Return of capital above the cost (A06-17)
 
     /// 150 came back on a holding that cost 100: the 50 above the cost is a gain, whatever the cost
-    /// basis method, and in the reporting currency at the rate of its day.
+    /// basis method. In the reporting currency its exchange result counts too: 120 came back for 90.
     @Test(arguments: PortfolioCore.costBasisMethods)
     func aReturnOfCapitalAboveTheCostIsAGain(method: String) throws {
         func cost(_ returned: PortfolioCore.Numeric) throws -> PortfolioCore.CostBasisResult {
@@ -218,9 +219,11 @@ import VisionNativeCore
         }
         let above = try cost(.number(150))
         #expect(above.realizedGain == 50 && above.totalCost == 0)
-        #expect(above.realizedGainConv == 40 && above.totalCostConv == 0)
+        #expect(above.realizedGainConv == 30 && above.totalCostConv == 0)
         let below = try cost(.number(40))
         #expect(below.realizedGain == 0 && below.totalCost == 60 && below.totalCostConv == 54)
+        // The 40 cost 36 at the rate of the purchase and came back as 32.
+        #expect(below.realizedGainConv == -4)
     }
 
     // MARK: - Deleting a holding with transfers (A06-13)

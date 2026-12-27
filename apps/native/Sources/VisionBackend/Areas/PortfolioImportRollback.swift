@@ -574,7 +574,7 @@ extension PortfolioImportRollbackArea {
     /// financialRepairImage(before.legacy), after.legacy.updated_at)`: the raw journal images,
     /// without their timestamps, compared and written as the TypeScript passes them.
     static func compareAndSetRepairTransaction(
-        _ session: BackendSession, current: WireValue, target: WireValue, id: Int,  // lint:allow raw-id the legacy transaction id of the journal row
+        _ session: BackendSession, current: WireValue, target: WireValue, id: Int,
         expectedUpdatedAt: String?
     ) throws -> HistoryImage? {
         let afterImage = "json_remove(?1, '$.created_at', '$.updated_at')"

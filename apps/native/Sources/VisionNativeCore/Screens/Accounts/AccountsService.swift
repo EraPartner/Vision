@@ -93,6 +93,8 @@ public struct AccountMergePreview: Equatable, Sendable {
     public let projectedBalanceIncomplete: Bool
     public let unconvertedCurrencies: [CurrencyCode]
     public let stampsInterleaved: Bool
+    /// Both accounts have bank balances, overlapping or not.
+    public let balancesOnBoth: Bool
     /// Both accounts hold an opening balance in one currency, which makes the merge refuse.
     public let openingBalancesCollide: Bool
     /// The imported custody history that makes the merge refuse (Astra consolidated C3).
@@ -129,7 +131,7 @@ public struct AccountMergePreview: Equatable, Sendable {
         into: AccountID, source: AccountID, transactions: Int, planned: Int, projectedBalance: Decimal,
         projectedBalanceCurrency: CurrencyCode? = nil, balanceParts: [OpenAPI.Account.BalancePartsItem] = [],
         projectedBalanceIncomplete: Bool = false, unconvertedCurrencies: [CurrencyCode] = [], stampsInterleaved: Bool = false,
-        openingBalancesCollide: Bool = false, custody: Custody = Custody()
+        balancesOnBoth: Bool = false, openingBalancesCollide: Bool = false, custody: Custody = Custody()
     ) {
         self.into = into
         self.source = source
@@ -141,6 +143,7 @@ public struct AccountMergePreview: Equatable, Sendable {
         self.projectedBalanceIncomplete = projectedBalanceIncomplete
         self.unconvertedCurrencies = unconvertedCurrencies
         self.stampsInterleaved = stampsInterleaved
+        self.balancesOnBoth = balancesOnBoth
         self.openingBalancesCollide = openingBalancesCollide
         self.custody = custody
     }
@@ -310,6 +313,7 @@ extension APIClient: AccountsService {
             },
             projectedBalanceIncomplete: data.projectedBalanceIncomplete ?? false,
             unconvertedCurrencies: data.unconvertedCurrencies ?? [], stampsInterleaved: data.stampsInterleaved ?? false,
+            balancesOnBoth: data.balancesOnBoth ?? false,
             openingBalancesCollide: data.openingAnchorCollision ?? false, custody: .init(data.custodyHistory))
     }
 

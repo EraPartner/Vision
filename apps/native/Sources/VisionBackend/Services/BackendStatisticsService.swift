@@ -131,7 +131,7 @@ extension BackendHomeService: StatisticsService, SavedChartsService, StatisticsD
             return try AggregationsArea.recipientPivot(
                 session, target: currency.rawValue, excludedRecipientIds: [],
                 recipientIds: draft.allRecipients ? [] : draft.recipientIds.map(\.rawValue),
-                bucketName: draft.timeBucket == .yearly ? "yearly" : "monthly",  // lint:allow string-literal-compare the bucket query's two fixed spellings
+                bucketName: draft.timeBucket == .yearly ? "yearly" : "monthly",
                 startDate: draft.dateRangeStart, endDate: draft.dateRangeEnd, caches: caches).value.data
         }
     }
@@ -140,7 +140,7 @@ extension BackendHomeService: StatisticsService, SavedChartsService, StatisticsD
         try await call { session in
             return try AggregationsArea.tagPivot(
                 session, target: currency.rawValue, startDate: draft.dateRangeStart, endDate: draft.dateRangeEnd,
-                bucketName: draft.timeBucket == .yearly ? "yearly" : "monthly",  // lint:allow string-literal-compare the bucket query's two fixed spellings
+                bucketName: draft.timeBucket == .yearly ? "yearly" : "monthly",
                 tagIds: draft.allTags ? [] : draft.tagIds.map(\.rawValue), all: draft.allTags, caches: caches).value.data
         }
     }

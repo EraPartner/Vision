@@ -44,7 +44,7 @@ enum SankeyArea {
     /// directly; the parity envelope keeps the query parse above. A `yearFilter` at or below
     /// 2000 means the current year.
     static func sankey(
-        _ session: BackendSession, target: String, excludedCategoryIds: [Int], excludedRecipientIds: [Int],  // lint:allow raw-currency the normalized target currency of the route
+        _ session: BackendSession, target: String, excludedCategoryIds: [Int], excludedRecipientIds: [Int],
         yearFilter: Int?
     ) throws -> AggregationsArea.Tallied<StatisticsFlow> {
         let year = yearFilter ?? (Int(session.today().prefix(4)) ?? 1970)
@@ -66,7 +66,7 @@ enum SankeyArea {
             FROM transactions t
             LEFT JOIN recipients r ON t.recipient_id = r.id
             LEFT JOIN recipients pr ON r.primary_recipient_id = pr.id
-            LEFT JOIN categories c ON COALESCE(t.category_id, r.default_category_id, pr.default_category_id) = c.id
+            LEFT JOIN categories c ON \(TransactionsArea.effectiveCategoryId) = c.id
             WHERE t.is_active = true
               \(includeTransfers ? "" : "AND t.is_transfer = false")
               AND t.date BETWEEN ts_date(?) AND ts_date(?)

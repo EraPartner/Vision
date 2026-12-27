@@ -165,6 +165,12 @@ public struct PortfolioOverviewView: View {
                     .font(.visionFootnote).foregroundStyle(theme.warning)
                     .fixedSize(horizontal: false, vertical: true)
             }
+            let gainUnknown = summary.summaries.count { $0.gainUnavailable }
+            if gainUnknown > 0 {
+                Text(strings.tc("portfolio.hero.gainLeftOut", gainUnknown))
+                    .font(.visionFootnote).foregroundStyle(theme.warning)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
             if let gain = periodGain(summary) {
                 HStack(spacing: 6) {
                     Text(money(gain.amount, signed: true)).fontWeight(.medium).foregroundStyle(amountTone(gain.amount))
@@ -270,22 +276,22 @@ public struct PortfolioOverviewView: View {
                         hint: strings.t(.portfolioFigureTotalReturnHint),
                         tone: percentTone(summary.totals.totalReturnPct))
                     figure(
-                        "portfolio.figure.perYear", value: metrics.map { signedPercent($0.annualizedReturn) },
+                        "portfolio.figure.perYear", value: metrics?.annualizedReturn.map(signedPercent),
                         detail: annualHint.map { $0.hasSuffix(".") ? String($0.dropLast()) : $0 },
-                        hint: annualHint ?? strings.t(.performanceEmptyTitle), tone: metrics.map { percentTone($0.annualizedReturn) })
+                        hint: annualHint ?? strings.t(.performanceEmptyTitle), tone: metrics?.annualizedReturn.map(percentTone))
                 }
                 VisionResponsiveColumns(weights: [1, 1], minimumPageWidth: 364, spacing: 16) {
                     let inflation = performance?.hasInflationData == true ? metrics : nil
                     figure(
                         "performance.inflationAdjusted",
-                        value: inflation.map { signedPercent($0.realReturnPct) },
+                        value: inflation?.realReturnPct.map(signedPercent),
                         detail: inflation.map {
                             strings.t(.performanceCumulativeInflation, ["n": unsignedPercent($0.cumulativeInflation)])
                         }
                             ?? strings.t(.portfolioFigureInflationMissing),
                         hint: strings.t(
                             inflation != nil ? "portfolio.figure.afterInflationHint" : "portfolio.figure.inflationMissing"),
-                        tone: inflation.map { percentTone($0.realReturnPct) })
+                        tone: inflation?.realReturnPct.map(percentTone))
                     let sold = summary.hasSales || summary.totals.totalRealizedGain != 0
                     figure(
                         "portfolio.figure.realized",
@@ -455,11 +461,17 @@ public struct PortfolioOverviewView: View {
                                 amount: metrics.currentValue, currency: currency, settings: shell.settings,
                                 signed: false,
                                 colored: false)
-                            HStack(spacing: 5) {
-                                MoneyText(amount: metrics.gainLoss, currency: currency, settings: shell.settings)
-                                let percent = model.brokerFilter.isAll ? holding.gainLossPercent : metrics.returnPercent
-                                Text(signedPercent(percent)).monospacedDigit().foregroundStyle(percentTone(percent))
-                            }.font(.visionCaption)
+                            if holding.gainUnavailable {
+                                Text(strings.t(.portfolioHoldingGainUnavailable)).font(.visionCaption)
+                                    .foregroundStyle(theme.secondaryLabel)
+                            } else {
+                                HStack(spacing: 5) {
+                                    MoneyText(amount: metrics.gainLoss, currency: currency, settings: shell.settings)
+                                    let percent =
+                                        model.brokerFilter.isAll ? holding.gainLossPercent : metrics.returnPercent
+                                    Text(signedPercent(percent)).monospacedDigit().foregroundStyle(percentTone(percent))
+                                }.font(.visionCaption)
+                            }
                         }
                     }
                 }

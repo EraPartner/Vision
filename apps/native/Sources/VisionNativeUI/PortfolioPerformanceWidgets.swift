@@ -277,7 +277,7 @@ struct PortfolioBreakdownView: View {
     private func performers(top: Bool) -> some View {
         PortfolioCard(title: shell.strings.t(top ? "performance.topPerformers" : "performance.bottomPerformers")) {
             ForEach(
-                data.breakdownSummary.sorted {
+                data.breakdownSummary.filter { $0.gainUnavailable != true }.sorted {
                     top ? $0.gainLossPercent > $1.gainLossPercent : $0.gainLossPercent < $1.gainLossPercent
                 }.prefix(5)
             ) { row in

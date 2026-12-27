@@ -373,6 +373,13 @@ extension StaticPlannedService: PlannedEditingService {
         return row
     }
 
+    func unlinkPlannedPayment(id: PlannedTransactionID, transactionId: TransactionID) async throws
+        -> OpenAPI.PlannedTransaction
+    {
+        guard let row = rows.first(where: { candidate in candidate.id == id }) else { throw APIError.network("missing") }
+        return row
+    }
+
     func matchSuggestions() async throws -> [PlannedMatchSuggestion] {
         [PlannedMatchSuggestion(planned: .init(id: 2, recipientName: "Streaming"), candidates: [])]
     }

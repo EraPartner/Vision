@@ -329,6 +329,9 @@ enum TransactionBulkArea {
             sets.append("category_id = ?")
             arguments.append(value == .null
                 ? .null : .integer(Int64(TransactionsArea.validId(value) ?? 0)))
+            sets.append(
+                TransactionsArea.noCategoryAssignment(chosen: value == .null, newRecipient: fields.recipientId != nil))
+            if value == .null, let id = fields.recipientId { arguments.append(.integer(Int64(id))) }
         }
         if let id = fields.recipientId {
             sets.append("recipient_id = ?")

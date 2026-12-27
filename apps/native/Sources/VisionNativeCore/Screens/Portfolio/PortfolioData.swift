@@ -157,6 +157,8 @@ public struct PortfolioTransaction: Codable, Equatable, Sendable, Identifiable {
     public let updatedAt: String
     public let incomeRecognitionRole: OpenAPI.PortfolioTransaction.IncomeRecognitionRole
     public let dividendAmountConvention: OpenAPI.PortfolioTransaction.DividendAmountConvention
+    /// A sale that ended the holding; absent in the answer means it did not.
+    public let closesPosition: Bool?
 
     public init(
         id: PortfolioTransactionID, investmentId: InvestmentID, type: OpenAPI.PortfolioTxnType, date: String,
@@ -165,7 +167,7 @@ public struct PortfolioTransaction: Codable, Equatable, Sendable, Identifiable {
         accountId: AccountID? = nil, isRecurring: Bool, recurrenceInterval: OpenAPI.RecurrenceInterval? = nil,
         recurrenceEndDate: String? = nil, importBatchId: PortfolioImportBatchID? = nil, createdAt: String,
         updatedAt: String, incomeRecognitionRole: OpenAPI.PortfolioTransaction.IncomeRecognitionRole,
-        dividendAmountConvention: OpenAPI.PortfolioTransaction.DividendAmountConvention
+        dividendAmountConvention: OpenAPI.PortfolioTransaction.DividendAmountConvention, closesPosition: Bool? = nil
     ) {
         self.id = id
         self.investmentId = investmentId
@@ -188,6 +190,7 @@ public struct PortfolioTransaction: Codable, Equatable, Sendable, Identifiable {
         self.updatedAt = updatedAt
         self.incomeRecognitionRole = incomeRecognitionRole
         self.dividendAmountConvention = dividendAmountConvention
+        self.closesPosition = closesPosition
     }
     enum CodingKeys: String, CodingKey {
         case id = "id"
@@ -211,6 +214,7 @@ public struct PortfolioTransaction: Codable, Equatable, Sendable, Identifiable {
         case updatedAt = "updated_at"
         case incomeRecognitionRole = "income_recognition_role"
         case dividendAmountConvention = "dividend_amount_convention"
+        case closesPosition = "closes_position"
     }
     public init(from decoder: any Decoder) throws {
         let values = try decoder.container(keyedBy: CodingKeys.self)
@@ -239,6 +243,7 @@ public struct PortfolioTransaction: Codable, Equatable, Sendable, Identifiable {
             : .standard
         dividendAmountConvention = try values.decode(
             OpenAPI.PortfolioTransaction.DividendAmountConvention.self, forKey: .dividendAmountConvention)
+        closesPosition = try values.decodeIfPresent(Bool.self, forKey: .closesPosition)
         let verifiedRole: Bool
         switch incomeRecognitionRole {
         case .standard: verifiedRole = true
@@ -335,7 +340,8 @@ public struct PortfolioHolding: Decodable, Equatable, Sendable, Identifiable {
         summarySource: String? = nil, nativeCurrentPrice: Decimal? = nil, nativeAvgCostBasis: Decimal? = nil,
         unrealizedGainPercent: Decimal? = nil, estimatedMonthlyRent: Decimal? = nil, monthlyRent: Decimal? = nil,
         feesAndTaxes: Decimal? = nil, propertyReturn: Decimal? = nil,
-        accountTotals: [OpenAPI.PortfolioSummaryAccountTotals], valuationUnavailable: Bool, rateUnavailable: Bool = false
+        accountTotals: [OpenAPI.PortfolioSummaryAccountTotals], valuationUnavailable: Bool, rateUnavailable: Bool = false,
+        gainUnavailable: Bool = false
     ) {
         self.id = id
         self.name = name
@@ -395,12 +401,18 @@ public struct PortfolioHolding: Decodable, Equatable, Sendable, Identifiable {
         self.accountTotals = accountTotals
         self.valuationUnavailable = valuationUnavailable
         self.rateUnavailable = rateUnavailable
+        self.gainUnavailable = gainUnavailable
     }
     /// Units held but no stored quote, or no stored exchange rate: the server reports no value or
     /// return for it and leaves it out of the totals (Astra audit-102 #31).
     public var valuationUnavailable = false
     /// The missing part is the exchange rate of the holding's currency.
     public var rateUnavailable = false
+    /// The value is known, but a trade was paid in a currency without a stored rate: the cost and
+    /// every figure that rests on it are unknown, and the server sends 0 for them.
+    public var gainUnavailable = false
+    /// `amount`, a figure that rests on the cost, when the cost is known.
+    package func costFigure(_ amount: Decimal) -> Decimal? { gainUnavailable ? nil : amount }
     /// What stands in the place of the value of a holding that has none.
     public var missingValueText: NativeTextKey {
         rateUnavailable ? .portfolioHoldingRateUnavailable : .portfolioHoldingPriceUnavailable
@@ -408,7 +420,7 @@ public struct PortfolioHolding: Decodable, Equatable, Sendable, Identifiable {
     /// The server's overall return also includes realized gains, income and expenses.
     /// Only the open position's percentage belongs beside its unrealized amount.
     package var openPositionPercent: Decimal? {
-        guard !valuationUnavailable, totalUnits > 0, (nativeAvgCostBasis ?? avgCostBasis) > 0 else { return nil }
+        guard !valuationUnavailable, !gainUnavailable, totalUnits > 0, (nativeAvgCostBasis ?? avgCostBasis) > 0 else { return nil }
         return unrealizedGainPercent
     }
 
@@ -485,7 +497,7 @@ public struct PortfolioHolding: Decodable, Equatable, Sendable, Identifiable {
         case transactionCount = "transactionCount"
         case summarySource, nativeCurrentPrice, nativeAvgCostBasis, unrealizedGainPercent, estimatedMonthlyRent
         case monthlyRent, feesAndTaxes, propertyReturn, accountTotals, valuationUnavailable
-        case rateUnavailable
+        case rateUnavailable, gainUnavailable
     }
     public init(from decoder: any Decoder) throws {
         let values = try decoder.container(keyedBy: CodingKeys.self)
@@ -548,6 +560,7 @@ public struct PortfolioHolding: Decodable, Equatable, Sendable, Identifiable {
             try values.decodeIfPresent([OpenAPI.PortfolioSummaryAccountTotals].self, forKey: .accountTotals) ?? []
         valuationUnavailable = try values.decodeIfPresent(Bool.self, forKey: .valuationUnavailable) ?? false
         rateUnavailable = try values.decodeIfPresent(Bool.self, forKey: .rateUnavailable) ?? false
+        gainUnavailable = try values.decodeIfPresent(Bool.self, forKey: .gainUnavailable) ?? false
     }
 }
 
@@ -885,13 +898,15 @@ public struct PortfolioPerformanceMetrics: Codable, Equatable, Sendable {
     public let totalInvested: Decimal
     public let totalGainLoss: Decimal
     public let totalReturnPct: Decimal
-    public let annualizedReturn: Decimal
-    public let realReturnPct: Decimal
+    /// Money-weighted, per year; `nil` when no rate explains the payments (ADR-300).
+    public let annualizedReturn: Decimal?
+    /// With every payment in today's money; `nil` without inflation data (ADR-300).
+    public let realReturnPct: Decimal?
     public let cumulativeInflation: Decimal
 
     public init(
         currentValue: Decimal, totalInvested: Decimal, totalGainLoss: Decimal, totalReturnPct: Decimal,
-        annualizedReturn: Decimal, realReturnPct: Decimal, cumulativeInflation: Decimal
+        annualizedReturn: Decimal?, realReturnPct: Decimal?, cumulativeInflation: Decimal
     ) {
         self.currentValue = currentValue
         self.totalInvested = totalInvested
@@ -943,12 +958,14 @@ public struct PortfolioPerformanceBreakdown: Codable, Equatable, Sendable, Ident
     public let fxGain: Decimal?
     public let nativeCurrentValue: Decimal?
     public let usedFallbackRate: Bool?
+    /// The cost and gain are unknown (`PortfolioHolding.gainUnavailable`).
+    public let gainUnavailable: Bool?
 
     public init(
         id: InvestmentID, name: String, symbol: String? = nil, assetClass: OpenAPI.AssetClass,
         currency: CurrencyCode, currentValue: Decimal, totalInvested: Decimal, gainLoss: Decimal,
         gainLossPercent: Decimal, assetGain: Decimal? = nil, fxGain: Decimal? = nil,
-        nativeCurrentValue: Decimal? = nil, usedFallbackRate: Bool? = nil
+        nativeCurrentValue: Decimal? = nil, usedFallbackRate: Bool? = nil, gainUnavailable: Bool? = nil
     ) {
         self.id = id
         self.name = name
@@ -963,6 +980,7 @@ public struct PortfolioPerformanceBreakdown: Codable, Equatable, Sendable, Ident
         self.fxGain = fxGain
         self.nativeCurrentValue = nativeCurrentValue
         self.usedFallbackRate = usedFallbackRate
+        self.gainUnavailable = gainUnavailable
     }
     enum CodingKeys: String, CodingKey {
         case id = "id"
@@ -978,6 +996,7 @@ public struct PortfolioPerformanceBreakdown: Codable, Equatable, Sendable, Ident
         case fxGain = "fxGain"
         case nativeCurrentValue = "nativeCurrentValue"
         case usedFallbackRate = "usedFallbackRate"
+        case gainUnavailable = "gainUnavailable"
     }
 }
 

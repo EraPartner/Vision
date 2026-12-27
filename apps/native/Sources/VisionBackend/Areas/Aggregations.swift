@@ -59,7 +59,7 @@ enum AggregationsArea {
     /// `target_currency` alias, upper-cased and trimmed — EUR when absent, empty or malformed.
     /// The route reads the raw query value, so a repeated key (an array, comma-joined by
     /// `looseText`) falls back to EUR instead of answering a 400.
-    static func targetCurrency(_ request: InProcessRequest) -> String {  // lint:allow raw-currency the normalized target currency of the route
+    static func targetCurrency(_ request: InProcessRequest) -> String {
         let raw = request.query("currency") ?? request.query("target_currency")
         guard let raw, !raw.isEmpty else { return "EUR" }
         let text = TextWhitespace.trim(raw.uppercased())
@@ -100,7 +100,7 @@ enum AggregationsArea {
             ("data", .object(data)),
             ("meta", .object(WireObject([
                 ("computedAt", .string(computedAt)),
-                ("source", .string(source)),  // lint:allow string-literal-compare buildEnvelope's source labels
+                ("source", .string(source)),
             ]))),
         ])).envelopeValue
     }
@@ -276,7 +276,7 @@ enum AggregationsArea {
     /// the code directly; the parity envelope keeps the query parse above. The PDF report shows
     /// only the current balances, so it reads no history (consolidated-95 #52).
     static func bankBalances(
-        _ session: BackendSession, target: String, caches: BackendResponseCaches? = nil,  // lint:allow raw-currency the normalized target currency of the route
+        _ session: BackendSession, target: String, caches: BackendResponseCaches? = nil,
         includeHistory: Bool = true
     ) throws -> Enveloped<HomeBankBalances> {
         let build = { () throws -> Enveloped<HomeBankBalances> in

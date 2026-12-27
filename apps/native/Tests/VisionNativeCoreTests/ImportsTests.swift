@@ -1004,7 +1004,7 @@ enum ImportFixture {
             planned: PlannedFixture.idleModel(), imports: imports, transactions: TransactionsFixture.idleModel(),
             accounts: accounts,
             categories: CategoriesFixture.idleModel(), recipients: RecipientsFixture.idleModel(),
-            loadSettings: { NativeAppSettings(adminMode: adminMode) })
+            nativeIntents: .stopped(), loadSettings: { NativeAppSettings(adminMode: adminMode) })
     }
 
     /// A committed review, an import without one, a rollback and a recipient file each change

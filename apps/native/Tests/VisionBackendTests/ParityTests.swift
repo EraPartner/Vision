@@ -11,7 +11,6 @@ import VisionNativeCore
 /// out, and a timestamp the run created (one not written in the seed) is compared by form.
 @Suite struct ParityTests {
     struct Step: Decodable {
-        // lint:allow raw-id an OpenAPI operationId, not an entity identifier
         let operationId: String
         let method: String
         let path: String
@@ -784,7 +783,8 @@ import VisionNativeCore
         // GET /api/admin/database/stats reports the host's own database file bytes and
         // dbstat page accounting; neither can be pinned across hosts, so their Swift ports
         // are covered by AiModelTests and AdminDatabaseTests instead.
-        let corpusExemptIds: Set<String> = ["getAiModelFit", "adminDatabaseStats"]
+        // Taking back a payment's link never existed in TypeScript: BugSweepOpenQuestionsTests.
+        let corpusExemptIds: Set<String> = ["getAiModelFit", "adminDatabaseStats", "unlinkPlannedExecution"]
         #expect(PortedOperations.ids.subtracting(corpusExemptIds).isSubset(of: covered))
     }
 }

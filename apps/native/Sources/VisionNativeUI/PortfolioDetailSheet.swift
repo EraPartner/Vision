@@ -175,7 +175,7 @@ struct PortfolioDetailSheet: View {
                     }
                 }
                 Spacer()
-                if !holding.valuationUnavailable {
+                if !holding.valuationUnavailable, !holding.gainUnavailable {
                     VStack(alignment: .trailing, spacing: 6) {
                         Text(strings.t(.invDetailTotalGainLoss)).visionFigureLabel()
                         MoneyText(amount: holding.gainLoss, currency: holding.currency, settings: shell.settings)
@@ -190,7 +190,12 @@ struct PortfolioDetailSheet: View {
             AdminCard {
                 VStack(alignment: .leading, spacing: 10) {
                     Text(strings.t(.invDetailBreakdown)).font(.headline)
-                    row("invDetail.totalCost", holding.totalBuyCost, currency: holding.currency)
+                    if holding.gainUnavailable {
+                        Text(strings.t(.portfolioHoldingGainUnavailableHint))
+                            .font(.visionFootnote).foregroundStyle(theme.warning)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                    row("invDetail.totalCost", holding.costFigure(holding.totalBuyCost), currency: holding.currency)
                     if [.stock, .etf, .crypto, .metals].contains(holding.assetClass) {
                         HStack(alignment: .firstTextBaseline) {
                             Text(strings.t(.invDetailUnitsHeld))
@@ -198,7 +203,7 @@ struct PortfolioDetailSheet: View {
                             Text(holding.formattedUnits(holding.totalUnits, locale: shell.settings.numberFormat.locale))
                                 .monospacedDigit()
                         }.accessibilityElement(children: .combine)
-                        row("invDetail.avgCostPerUnit", holding.avgCostBasis, currency: holding.currency)
+                        row("invDetail.avgCostPerUnit", holding.costFigure(holding.avgCostBasis), currency: holding.currency)
                         PortfolioBasisHelp(settings: shell.settings, strings: strings)
                         if holding.currentPrice != 0 {
                             row("invDetail.currentPrice", holding.currentPrice, currency: holding.currency)
@@ -225,9 +230,13 @@ struct PortfolioDetailSheet: View {
                         }
                     }
                     Divider()
-                    row("invDetail.realizedGain", holding.realizedGain, currency: holding.currency, signed: true)
+                    row(
+                        "invDetail.realizedGain", holding.costFigure(holding.realizedGain), currency: holding.currency,
+                        signed: true)
                     if !holding.valuationUnavailable {
-                        row("invDetail.unrealizedGain", holding.unrealizedGain, currency: holding.currency, signed: true)
+                        row(
+                            "invDetail.unrealizedGain", holding.costFigure(holding.unrealizedGain),
+                            currency: holding.currency, signed: true)
                     }
                     if holding.totalIncome != 0 {
                         row("invDetail.totalIncome", holding.totalIncome, currency: holding.currency)
@@ -240,7 +249,7 @@ struct PortfolioDetailSheet: View {
                     }
                 }
             }
-            if holding.originalCurrency != holding.currency, holding.fxGain != nil {
+            if holding.originalCurrency != holding.currency, holding.fxGain != nil, !holding.gainUnavailable {
                 AdminCard {
                     VStack(alignment: .leading, spacing: 10) {
                         Text(strings.t(.invDetailFxAttribution)).font(.headline)

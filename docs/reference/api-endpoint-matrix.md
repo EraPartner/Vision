@@ -2,13 +2,13 @@
 title: API Endpoint Matrix
 type: reference
 status: active
-date: 2026-12-23
-updated: 2026-12-23
-last_modified: 2026-12-23
+date: 2026-12-26
+updated: 2026-12-26
+last_modified: 2026-12-26
 adr-reference: 026
 # Authoritative HTTP-operation count from openapi.yaml. The CI checker also
 # compares every method/path pair; update concrete resource rows when routes change.
-api_operation_count: 290
+api_operation_count: 291
 tags:
   [
     reference,
@@ -72,7 +72,7 @@ tags:
     auto-link,
     planned-match,
   ]
-description: Complete matrix of all 288 HTTP API operations (authoritative count from openapi.yaml), health endpoints, and Electron IPC channels. The shared Electron contract defines invoke and renderer event channels.
+description: Complete matrix of all 291 HTTP API operations (authoritative count from openapi.yaml), health endpoints, and Electron IPC channels. The shared Electron contract defines invoke and renderer event channels.
 aliases:
   [api matrix, endpoint matrix, all endpoints, api overview, endpoint list]
 ---
@@ -80,7 +80,7 @@ aliases:
 # API Endpoint Matrix
 
 > [!abstract] Overview
-> **288 HTTP API operations** (the count and concrete method/path pairs in `openapi.yaml` are checked by `scripts/check-endpoint-matrix.ts` in CI), unversioned `/health` endpoints, and Electron invoke channels. `openapi.yaml` owns HTTP operations; `packaging/electron/electron-api.d.ts` owns Electron invoke and event channels.
+> **291 HTTP API operations** (the count and concrete method/path pairs in `openapi.yaml` are checked by `scripts/check-endpoint-matrix.ts` in CI), unversioned `/health` endpoints, and Electron invoke channels. `openapi.yaml` owns HTTP operations; `packaging/electron/electron-api.d.ts` owns Electron invoke and event channels.
 >
 > **Note:** As of Phase 2.4, `openapi.yaml` is the authoritative API specification. This matrix provides a quick lookup; see the OpenAPI spec for formal schemas and examples.
 >
@@ -89,6 +89,8 @@ aliases:
 > **2026-10-11 — Belgian tax partner attribution (ADR-201, non-breaking, count 300 → 301):** `GET /api/info/deduction-candidates` was served but missing from `openapi.yaml` and this matrix; it is now declared, and each `byDeductionType` group gains an additive `byOwner` (`me` / `partner` / `joint`) split of its total. `GET /api/aggregations/category-pivot` cells gain an optional `incomeByOwner` (`partner` / `joint`). `POST /api/reports/tax` accepts optional `household` (validated like the household setting) and `precomputedHousehold` and renders per-partner rows for two partners. No field is removed or renamed.
 >
 > **2026-10-11 — import rejection and Unicode payee search:** Bank CSV uploads reject malformed data before staging with `400 VALIDATION_ERROR` (or an SSE `error` event). Intentional non-settled exclusions remain supported. This breaks prior partial acceptance of malformed files but changes no paths or response schemas. Recipient `name` and `search` use Unicode case-insensitive matching on PostgreSQL 18 without a schema change. See [[docs/api/imports]] and [[docs/api/recipients]].
+>
+> **2026-12-26 — unlink a planned payment (count 290 → 291, Swift backend only):** `DELETE /api/planned-transactions/{id}/executions/{transaction_id}` takes back the link between a plan and the transaction that paid it. Planned transactions gain an optional `recurrence_day`, portfolio transactions an optional `closes_position`, the account merge preview an optional `balancesOnBoth`. A split needs no `amount`. Non-breaking.
 >
 > **2026-10-24 — Ollama residency (count 285 → 288):** `GET /api/ai/model/fit`, `POST /api/ai/model/warm` and `POST /api/ai/model/release` added ([[docs/adr/248-ollama-request-tuning|ADR-248]]); non-breaking.
 >
@@ -405,6 +407,7 @@ opening anchors without changing request fields, response shape or operation cou
 | GET    | `/api/planned-transactions/:id`               | Get single                                                                                  | —          | [[docs/api/plannedTransactions\|Planned Transactions]] |
 | PATCH  | `/api/planned-transactions/:id`               | Update                                                                                      | 30 req/min | [[docs/api/plannedTransactions\|Planned Transactions]] |
 | POST   | `/api/planned-transactions/:id/execute`       | Link and advance under parent lock; completed bounded series return 409; replay returns 200 | —          | [[docs/api/plannedTransactions\|Planned Transactions]] |
+| DELETE | `/api/planned-transactions/:id/executions/:transaction_id` | Take back a payment's link; without its newest payment the plan is due on that date again (Swift backend only) | —          | [[docs/api/plannedTransactions\|Planned Transactions]] |
 | DELETE | `/api/planned-transactions/:id`               | Hard delete                                                                                 | —          | [[docs/api/plannedTransactions\|Planned Transactions]] |
 | GET    | `/api/planned-transactions/due-soon`          | Upcoming bills within N days (Phase 6)                                                      | —          | [[docs/api/plannedTransactions\|Planned Transactions]] |
 | GET    | `/api/planned-transactions/match-suggestions` | Ambiguous auto-link candidates for user confirmation (June 2026; registered before `/:id`)  | —          | [[docs/api/plannedTransactions\|Planned Transactions]] |

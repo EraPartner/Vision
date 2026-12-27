@@ -10,7 +10,7 @@ import VisionNativeCore
 enum PortfolioSummaryService {
     /// One holding as `aggregatePortfolioExposure` reads it: identity and converted value.
     struct Holding: Sendable {
-        let id: Int  // lint:allow raw-id `InvestmentRow.id`, a table id the summary groups by
+        let id: Int
         let name: String
         let assetClass: String
         /// `round2(cv.currentValue)`, the summary field the aggregate's `money()` reads back.
@@ -47,10 +47,18 @@ enum PortfolioSummaryService {
         var eligibleSourceRecordHashes: [String?] = []
         var sourceRecordHash: String?
         var incomeRecognitionRole: String?
+        var closesPosition = false
         var nativeCurrency: String?  // lint:allow raw-currency the row's unvalidated annotation column
         var nativeFxMultiplier: Double?
         var fxMultiplier: Double?
         var fellBack = false
+        /// Its currency has no stored rate at all, so its amounts mean nothing in another currency.
+        var rateMissing = false
+
+        /// It moved money that cannot be counted in the holding's own currency.
+        var movesUnratedMoney: Bool {
+            rateMissing && [amount, fees, taxes].contains { PortfolioCore.Numeric.text($0).decimal.isZero == false }
+        }
     }
 
     /// A number the driver returns: `BigInt` ids (INTEGER columns) and NUMERIC text as
@@ -99,6 +107,7 @@ enum PortfolioSummaryService {
         }
         out.sourceRecordHash = try? row.optionalText("source_record_hash")
         out.incomeRecognitionRole = try? row.optionalText("income_recognition_role")
+        out.closesPosition = (try? row.bool("closes_position")) ?? false
         return out
     }
 
@@ -125,7 +134,8 @@ enum PortfolioSummaryService {
                    pt.account_id, NULL AS source_account_id,
                    NULL AS destination_account_id, '0' AS fee_units,
                    pt.source_record_hash, NULL AS adjustment_kind, NULL AS basis_policy,
-                   NULL AS "eligible_source_record_hashes::json", pt.income_recognition_role
+                   NULL AS "eligible_source_record_hashes::json", pt.income_recognition_role,
+                   pt.closes_position
             FROM portfolio_transactions pt JOIN investments i ON i.id = pt.investment_id\(whereClause)
             UNION ALL
             SELECT at.id, at.investment_id, 'asset_transfer' AS type, '0' AS amount,
@@ -133,13 +143,13 @@ enum PortfolioSummaryService {
                    to_char(at.date, 'YYYY-MM-DD') AS day, COALESCE(i.currency, 'EUR') AS currency,
                    NULL AS fx_rate_to_eur, NULL AS account_id,
                    at.source_account_id, at.destination_account_id, at.fee_units,
-                   at.source_record_hash, NULL, NULL, NULL, 'standard'
+                   at.source_record_hash, NULL, NULL, NULL, 'standard', 0
             FROM portfolio_asset_transfers at JOIN investments i ON i.id = at.investment_id\(whereClause)
             UNION ALL
             SELECT aa.id, aa.investment_id, 'asset_adjustment', '0', aa.units, '0', '0',
                    to_char(aa.date, 'YYYY-MM-DD'), to_char(aa.date, 'YYYY-MM-DD'), COALESCE(i.currency, 'EUR'),
                    NULL, aa.account_id, NULL, NULL, '0', aa.source_record_hash,
-                   aa.adjustment_kind, aa.basis_policy, aa.eligible_source_record_hashes, 'standard'
+                   aa.adjustment_kind, aa.basis_policy, aa.eligible_source_record_hashes, 'standard', 0
             FROM portfolio_asset_adjustments aa JOIN investments i ON i.id = aa.investment_id\(whereClause)
             ) events ORDER BY events.date, events."id::bigint"
             """, parameters).map(mathRow)
@@ -171,8 +181,9 @@ enum PortfolioSummaryService {
     /// `annotateTransactionFxMultipliers`: transaction-date FX per row, the stamped
     /// `fx_rate_to_eur` preferred, with the latest stored rate as the flagged fallback.
     static func annotate(
-        _ rows: inout [MathRow], investmentCurrency: [Int: String],  // lint:allow raw-id investment ids
-        target: String, index: [String: [(day: String, rate: Double)]], multipliers: [String: Double]
+        _ rows: inout [MathRow], investmentCurrency: [Int: String],
+        target: String, index: [String: [(day: String, rate: Double)]], multipliers: [String: Double],
+        unavailable: Set<String> = []
     ) {
         for position in rows.indices {
             let txnCurrency = AccountsArea.storedCurrencyCode(rows[position].currency)
@@ -188,6 +199,8 @@ enum PortfolioSummaryService {
             } else {
                 rateFrom = PricesArea.findRate(index, txnCurrency, rows[position].date)
             }
+            rows[position].rateMissing =
+                rateFrom == nil && txnCurrency != nativeCurrency && unavailable.contains(txnCurrency)
             if txnCurrency == nativeCurrency {
                 rows[position].nativeFxMultiplier = 1
             } else {
@@ -230,7 +243,8 @@ enum PortfolioSummaryService {
             feeUnits: .text(row.feeUnits),
             adjustmentKind: row.adjustmentKind, basisPolicy: row.basisPolicy,
             eligibleSourceRecordHashes: row.eligibleSourceRecordHashes,
-            sourceRecordHash: row.sourceRecordHash, currency: row.currency)
+            sourceRecordHash: row.sourceRecordHash, currency: row.currency,
+            closesPosition: row.closesPosition)
     }
 
     /// `getPortfolioSummary` reduced to what a look-through read needs: every holding's
@@ -239,7 +253,7 @@ enum PortfolioSummaryService {
         let targetCurrency = target.uppercased()
         let investmentRows = try investments(session)
 
-        var investmentCurrency: [Int: String] = [:]  // lint:allow raw-id investment ids
+        var investmentCurrency: [Int: String] = [:]
         var currencies: [String] = []
         for row in investmentRows {
             let id = try row.integerId("id")
@@ -258,11 +272,13 @@ enum PortfolioSummaryService {
         // A currency without a stored rate keeps 1 for the replay, but its holdings have no value.
         let (multipliers, unavailable) = PortfolioSummaryResponse.latestMultipliers(currencies, targetCurrency, latest)
         let index = try PricesArea.historicalRateIndex(session, currencies: currencies + [targetCurrency])
-        annotate(&rows, investmentCurrency: investmentCurrency, target: targetCurrency, index: index, multipliers: multipliers)
+        annotate(&rows, investmentCurrency: investmentCurrency, target: targetCurrency, index: index, multipliers: multipliers,
+            unavailable: unavailable)
 
         let method = try costBasisMethod(session)
         let today = session.today()
-        var byId: [Int: [PortfolioCore.Txn]] = [:]  // lint:allow raw-id investment ids
+        let withoutRate = Set(rows.filter(\.movesUnratedMoney).map(\.investmentId))
+        var byId: [Int: [PortfolioCore.Txn]] = [:]
         for row in rows {
             byId[row.investmentId, default: []].append(txn(row))
         }
@@ -281,7 +297,9 @@ enum PortfolioSummaryService {
             let core = try PortfolioCore.buildInvestmentSummaryCorePartitioned(
                 investment, byId[id] ?? [], opts: options)
             // `round2`, the summary field's emission: Number(toString of 2dp half-even).
-            let value = unavailable.contains(currency) ? PrecisionDecimal.zero : core.core.converted.currentValue
+            let isUnvalued = unavailable.contains(currency)
+                || (withoutRate.contains(id) && !PortfolioCore.unitBasedClasses.contains(investment.assetClass))
+            let value = isUnvalued ? PrecisionDecimal.zero : core.core.converted.currentValue
             let roundedText = value.toDecimalPlaces(2, .halfEven).wireString
             let rounded = NumberText.fromString(roundedText)
             holdings.append(

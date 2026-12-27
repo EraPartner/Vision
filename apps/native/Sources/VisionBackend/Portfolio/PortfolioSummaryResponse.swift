@@ -66,7 +66,7 @@ enum PortfolioSummaryResponse {
 
     /// The emitted figures of one investment summary the totals and other routes read.
     struct Summary {
-        var id: Int  // lint:allow raw-id `investments.id`, the summary's identity field
+        var id: Int
         var isActive: Bool
         var assetClass: String
         var originalCurrency: String  // lint:allow raw-currency the stored investment code, emitted as is
@@ -85,6 +85,8 @@ enum PortfolioSummaryResponse {
         var valuationUnavailable = false
         /// The missing part is the exchange rate of the holding's currency.
         var rateUnavailable = false
+        /// It has a value, but a trade in a currency without a rate leaves its cost and gain unknown.
+        var gainUnavailable = false
         var totalIncome: Double
         var totalDividends: Double
         var totalInKindIncome: Double
@@ -106,7 +108,8 @@ enum PortfolioSummaryResponse {
         /// The summary's currency, which every figure but the native ones is in.
         let currency: String
         let nativeCurrentPrice: Double
-        let nativeAvgCostBasis: Double
+        /// Nil when the cost is unknown.
+        var nativeAvgCostBasis: Double?
         /// Nil without a quote.
         var unrealizedGainPercent: Double?
         let totalUnits: Double
@@ -132,6 +135,12 @@ enum PortfolioSummaryResponse {
                 \.gainLossPercent, \.assetGain, \.fxGain, \.accruedInterest, \.projectedAnnualInterest,
                 \.totalAppreciation, \.feesAndTaxes, \.propertyReturn,
             ]
+        }
+
+        /// The figures that rest on what the trades cost, which a holding with a trade in a currency
+        /// without a rate lacks: all converted ones but its price and value.
+        static var costFigures: [WritableKeyPath<Summary, Double>] {
+            convertedFigures.filter { $0 != \.currentPrice && $0 != \.currentValue }
         }
     }
 
@@ -181,6 +190,8 @@ enum PortfolioSummaryResponse {
         let usedFallbackRate: Bool
         /// The holdings without a quote, which the totals leave out.
         let valuationUnavailableCount: Int
+        /// The holdings with a value but an unknown gain.
+        let gainUnavailableCount: Int
     }
 
     /// The totals of some holdings and how many of them have no quote.
@@ -254,7 +265,7 @@ enum PortfolioSummaryResponse {
         var txnRows = try PortfolioSummaryService.mathRows(session, activeOnly: activeInvestmentsOnly)
         if let cutoff { txnRows = txnRows.filter { String($0.date.prefix(10)) <= cutoff } }
 
-        var investmentCurrency: [Int: String] = [:]  // lint:allow raw-id investment ids
+        var investmentCurrency: [Int: String] = [:]
         var currencies: [String] = []
         for row in investmentRows {
             let code = AccountsArea.storedCurrencyCode(try row.optionalText("currency"))
@@ -270,7 +281,7 @@ enum PortfolioSummaryResponse {
         let index = try PricesArea.historicalRateIndex(session, currencies: currencies + [target])
         PortfolioSummaryService.annotate(
             &txnRows, investmentCurrency: investmentCurrency, target: target, index: index,
-            multipliers: multipliers)
+            multipliers: multipliers, unavailable: unavailable)
         return Inputs(
             target: target, activeInvestmentsOnly: activeInvestmentsOnly, investmentRows: investmentRows,
             txnRows: txnRows, multipliers: multipliers, unavailable: unavailable, latestRates: latestRates)
@@ -280,7 +291,7 @@ enum PortfolioSummaryResponse {
     /// account-total reads of one screen share while nothing is written (consolidated-95 #2).
     /// Without caches, only the figures.
     static func active(
-        _ session: BackendSession, target: String, caches: BackendResponseCaches?  // lint:allow raw-currency the normalized query currency of the route
+        _ session: BackendSession, target: String, caches: BackendResponseCaches?
     ) throws -> Result {
         guard let caches else { return try build(session, target: target, figuresOnly: true) }
         return try caches.activePortfolio.resolve(
@@ -313,7 +324,7 @@ enum PortfolioSummaryResponse {
             ? inputs.txnRows : inputs.txnRows.filter { String($0.date.prefix(10)) <= cutoff }
         let (multipliers, unavailable, latestRates) = (inputs.multipliers, inputs.unavailable, inputs.latestRates)
 
-        var byInvestment: [Int: [PortfolioSummaryService.MathRow]] = [:]  // lint:allow raw-id investment ids
+        var byInvestment: [Int: [PortfolioSummaryService.MathRow]] = [:]
         for row in txnRows { byInvestment[row.investmentId, default: []].append(row) }
 
         var summaries: [Summary] = []
@@ -337,12 +348,12 @@ enum PortfolioSummaryResponse {
                 exactValue: exactValue, exactAccountValue: exactAccountValue)
         }
 
-        var activeIds = Set<Int>()  // lint:allow raw-id investment ids
+        var activeIds = Set<Int>()
         for summary in summaries where summary.isActive { activeIds.insert(summary.id) }
         let firstInvestmentDate = txnRows
             .filter {
-                activeIds.contains($0.investmentId) && $0.type != "asset_transfer"  // lint:allow string-literal-compare the event types of the TypeScript filter
-                    && $0.type != "asset_adjustment"  // lint:allow string-literal-compare the event types of the TypeScript filter
+                activeIds.contains($0.investmentId) && $0.type != "asset_transfer"
+                    && $0.type != "asset_adjustment"
             }
             .map { String($0.date.prefix(10)) }
             .min()
@@ -370,7 +381,7 @@ enum PortfolioSummaryResponse {
                 ? ArchivedReplay(
                     investments: investmentRows,
                     transactions: txnRows.filter {
-                        $0.type != "asset_transfer" && $0.type != "asset_adjustment"  // lint:allow string-literal-compare the event types of the TypeScript filter
+                        $0.type != "asset_transfer" && $0.type != "asset_adjustment"
                     },
                     multipliers: multipliers, unavailable: unavailable, method: method, todayYmd: todayYmd)
                 : nil)
@@ -561,10 +572,28 @@ enum PortfolioSummaryResponse {
         }
         // No exchange rate: counting the amounts 1:1 would be wrong by any factor (ADR-127), so
         // every converted figure is left out, and the holding says why. Swift only.
-        if unavailable.contains(invCurrency), !core.currentValue.isZero || txns.contains(where: \.fellBack) {
+        let isUnrated = txns.contains(where: \.movesUnratedMoney)
+        let isUnitBased = PortfolioCore.unitBasedClasses.contains(out.assetClass)
+        if (unavailable.contains(invCurrency) && (!core.currentValue.isZero || txns.contains(where: \.fellBack)))
+            // Without units the money put in is the value, which has no rate here.
+            || (isUnrated && !isUnitBased)
+        {
             leaveOut(Summary.convertedFigures)
             out.usedFallbackRate = false
             out.rateUnavailable = true
+        } else if isUnrated, !out.valuationUnavailable {
+            // The quote gives the value, but a trade was paid in a currency without a rate.
+            for figure in Summary.costFigures { out[keyPath: figure] = 0 }
+            out.nativeAvgCostBasis = nil
+            out.unrealizedGainPercent = nil
+            out.usedFallbackRate = false
+            out.gainUnavailable = true
+            out.contributions = contributions.map {
+                Contribution(
+                    accountId: $0.accountId, contributionKind: $0.contributionKind, oversold: $0.oversold,
+                    currentValue: $0.currentValue, totalInvested: .zero, realizedGain: .zero, unrealizedGain: .zero,
+                    gainLoss: .zero)
+            }
         }
         return out
     }
@@ -656,7 +685,8 @@ enum PortfolioSummaryResponse {
             totalFxGain: round(sum(\.fxGain)),
             totalReturnPct: round(returnPct),
             usedFallbackRate: summaries.contains { $0.usedFallbackRate },
-            valuationUnavailableCount: all.count - summaries.count)
+            valuationUnavailableCount: all.count - summaries.count,
+            gainUnavailableCount: summaries.count(where: \.gainUnavailable))
     }
 
     /// `ASSET_GROUPS` of `portfolioAssetClassTotals.ts`, in display order.
@@ -805,8 +835,8 @@ enum PortfolioSummaryResponse {
         let index = try PricesArea.historicalRateIndex(session, currencies: currencies + [target])
         PortfolioSummaryService.annotate(
             &mathRows, investmentCurrency: [:], target: target, index: index, multipliers: multipliers)
-        var order: [Int] = []  // lint:allow raw-id investment ids
-        var totals: [Int: PrecisionDecimal] = [:]  // lint:allow raw-id investment ids
+        var order: [Int] = []
+        var totals: [Int: PrecisionDecimal] = [:]
         for row in mathRows {
             if totals[row.investmentId] == nil { order.append(row.investmentId) }
             totals[row.investmentId] = (totals[row.investmentId] ?? .zero)
@@ -934,8 +964,8 @@ enum PortfolioSummaryResponse {
         let index = try PricesArea.historicalRateIndex(session, currencies: currencies + [target])
         let latest = try AccountsArea.latestRatesToEur(session)
         var usedFallbackRate = false
-        var order: [Int] = []  // lint:allow raw-id account ids of the fee rows
-        var accounts: [Int: PrecisionDecimal] = [:]  // lint:allow raw-id account ids of the fee rows
+        var order: [Int] = []
+        var accounts: [Int: PrecisionDecimal] = [:]
         for row in rows {
             let currency = try row.text("currency")
             let day = try row.text("date")

@@ -412,7 +412,7 @@
         "data": {
           "currency": "EUR",
           "computedAt": "2026-11-25T21:24:24.854Z",
-          "totalValue": 1505,
+          "totalValue": 251505,
           "uncoveredValue": 0,
           "uncoveredWeightPercent": 0,
           "coveredCashValue": 0,
@@ -422,21 +422,21 @@
             "rows": [],
             "classifiedValue": 0,
             "classifiedWeightPercent": 0,
-            "unclassifiedValue": 1505,
+            "unclassifiedValue": 251505,
             "unclassifiedWeightPercent": 100
           },
           "sector": {
             "rows": [],
             "classifiedValue": 0,
             "classifiedWeightPercent": 0,
-            "unclassifiedValue": 1505,
+            "unclassifiedValue": 251505,
             "unclassifiedWeightPercent": 100
           },
           "issuerCountry": {
             "rows": [],
             "classifiedValue": 0,
             "classifiedWeightPercent": 0,
-            "unclassifiedValue": 1505,
+            "unclassifiedValue": 251505,
             "unclassifiedWeightPercent": 100
           },
           "warnings": [],
@@ -445,7 +445,8 @@
             "No economic foreign-exchange exposure is inferred."
           ]
         }
-      }
+      },
+      "swift_divergence": "2026-12 bug sweep, question 4: a holding with a value and no transactions counts with that value; the old answer left it out."
     },
     {
       "operationId": "getPortfolioExposureClassifications",
