@@ -277,6 +277,10 @@ public let lintRules: [LintRule] = {
         rule(
             deadDeclarationRule, .ratchet, "a declaration whose name occurs nowhere else (remove it)", needles: []
         ) { _, _ in false },
+        // SQLite's own operators on exact decimals. Found in the SQL strings by `SQLDecimalRule`.
+        rule(sqlDecimalRule, .strict, "SQLite arithmetic, comparison or order on an exact decimal", needles: []) { _, _ in
+            false
+        },
         // An exception that excuses nothing: the code was fixed, or the rule's name is misspelled.
         // Reported by `NativeLint.scan`, which knows which comments suppressed a hit.
         rule(
@@ -338,4 +342,4 @@ public let lintRules: [LintRule] = {
 
 public let lintRuleIds: [String] = lintRules.map(\.id)
 /// The rules that need the whole tree; `NativeLint.scanSource` never reports them.
-public let treeRuleIds: Set<String> = [deadDeclarationRule, unusedAllowRule]
+public let treeRuleIds: Set<String> = [deadDeclarationRule, unusedAllowRule, sqlDecimalRule]

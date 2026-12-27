@@ -2,8 +2,8 @@
 title: SQLite SQL Dialect and Porting Rules
 type: reference
 status: active
-date: 2026-12-26
-updated: 2026-12-24
+date: 2026-12-27
+updated: 2026-12-27
 tags: [reference, database, sqlite, sql, decimal, migrations]
 description: How Vision stores PostgreSQL types in SQLite, which SQL functions every connection registers, and the rules for writing or porting SQL after ADR-263
 aliases: [sqlite-dialect, sqlite-porting-guide]
@@ -134,7 +134,8 @@ by zero 22012.
 
 **Never** apply `+ - * / %`, `sum`, `avg`, `min`, `max`, `abs`, `round`, `<`, `>`, `BETWEEN` or a
 bare `ORDER BY` to a decimal column. SQLite would convert the text to a float or compare it as
-text. The source check `tests/database/sqlDialect.test.ts` rejects these patterns.
+text. The `sql-decimal` rule of `vision-native-lint` rejects these patterns in the SQL of the Swift
+backend and in the migrations.
 
 `=` and `<>` between two canonical values of the same column type are correct as text, and so are
 `GROUP BY`, `DISTINCT` and unique indexes. Comparing a column with a literal or a value of another

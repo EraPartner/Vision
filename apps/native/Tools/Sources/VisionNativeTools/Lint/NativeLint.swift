@@ -93,7 +93,7 @@ public enum NativeLint {
         var names = DeadDeclarations.Names()
     }
 
-    static func scan(_ source: [UInt8], file: String) -> FileScan {
+    static func scan(_ source: [UInt8], file: String, sql: SQLDecimalRule? = nil) -> FileScan {
         let lexed = SwiftLexer.lex(source)
         let scope = RuleScope.of(file)
         var unusedAllows: [Int: String] = [:]
@@ -119,6 +119,18 @@ public enum NativeLint {
                 hits.append(Hit(
                     rule: rule.id, file: file, line: index + 1,
                     text: raw.trimmingCharacters(in: .whitespacesAndNewlines)))
+            }
+        }
+        if let sql, scope == .app {
+            for finding in sql.findings(in: lexed) {
+                // A comment cannot stand inside a literal, so one at its opening line counts too.
+                if let allowance = allowance(lexed, finding.line, sqlDecimalRule)
+                    ?? allowance(lexed, finding.opening, sqlDecimalRule)
+                {
+                    unusedAllows[allowance] = nil
+                } else {
+                    hits.append(Hit(rule: sqlDecimalRule, file: file, line: finding.line + 1, text: finding.message))
+                }
             }
         }
         return FileScan(
@@ -159,14 +171,16 @@ public enum NativeLint {
         try scanFiles(swiftFiles(below: root), relativeTo: relativeTo).flatMap(\.scan.hits)
     }
 
-    static func scanFiles(_ files: [String], relativeTo: String) throws -> [(file: String, scan: FileScan)] {
+    static func scanFiles(
+        _ files: [String], relativeTo: String, sql: SQLDecimalRule? = nil
+    ) throws -> [(file: String, scan: FileScan)] {
         // One result slot per file, filled in parallel and joined in file order.
         let results = Mutex<[Result<FileScan, ToolError>?]>(Array(repeating: nil, count: files.count))
         DispatchQueue.concurrentPerform(iterations: files.count) { index in
             let full = files[index]
             let result: Result<FileScan, ToolError>
             if let data = FileManager.default.contents(atPath: full) {
-                result = .success(scan([UInt8](data), file: relative(full, to: relativeTo)))
+                result = .success(scan([UInt8](data), file: relative(full, to: relativeTo), sql: sql))
             } else {
                 result = .failure(ToolError("cannot read \(full)"))
             }
@@ -328,7 +342,8 @@ public enum NativeLint {
     /// `--init-baseline` writes the current counts as the baseline (for a deliberate re-scope).
     public static func run(repo: String, arguments: [String]) throws -> Report {
         let files = scannedDirectories.flatMap { swiftFiles(below: path(repo, $0)) }
-        var scans = try scanFiles(files, relativeTo: repo)
+        var scans = try scanFiles(
+            files, relativeTo: repo, sql: SQLDecimalRule(migrations: path(repo, "db/migrations")))
         let dead = DeadDeclarations.resolve(&scans)
         let hits = scans.flatMap(\.scan.hits) + dead + unusedAllows(scans)
         let baselinePath = path(repo, baselineFile)
