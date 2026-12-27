@@ -33,7 +33,7 @@ struct NativeShellOverlayHost: View {
         case .some(.palette):
             // `CommandDialog`: the default `max-w-lg` panel with `p-0`, sized to its content.
             return VisionDialogMetrics(padding: 0, spacing: 0)
-        case nil, .shortcuts?, .report?, .onboarding?:
+        case nil, .shortcuts?, .report?, .onboarding?, .backupQuestion?:
             return VisionDialogMetrics(maxWidth: nil, padding: 0, spacing: 0)
         }
     }
@@ -42,6 +42,7 @@ struct NativeShellOverlayHost: View {
     static func accessibilityTitle(for kind: NativeShellOverlayKind?, strings: any Localizing) -> String? {
         switch kind {
         case .some(.shortcuts): return strings.t(.shortcutsTitle)
+        case .some(.backupQuestion): return strings.t(.backupQuestionTitle)
         case nil, .palette?, .report?, .onboarding?: return nil
         }
     }
@@ -81,6 +82,11 @@ struct NativeShellOverlayHost: View {
             {
                 retained(NativeOnboardingView(model: onboarding, shell: shell), as: .onboarding)
             }
+            if let question = shell.backupQuestion,
+                question.isPresented || (shell.nativeOverlayKind == nil && lastKind == .backupQuestion)
+            {
+                retained(BackupQuestionView(model: question, strings: shell.strings), as: .backupQuestion)
+            }
             if let reports = shell.reports,
                 reports.isPresented || (shell.nativeOverlayKind == nil && lastKind == .report)
             {
@@ -102,7 +108,7 @@ struct NativeShellOverlayHost: View {
     }
     private var needsNoticeHost: Bool {
         switch displayedKind {
-        case .some(.palette), .some(.shortcuts), .some(.report): return true
+        case .some(.palette), .some(.shortcuts), .some(.report), .some(.backupQuestion): return true
         case nil, .onboarding?: return false
         }
     }
@@ -111,6 +117,8 @@ struct NativeShellOverlayHost: View {
         switch shell.nativeOverlayKind {
         // Explicit Close/Escape writes completion first, retaining the wizard after a failed ACK.
         case .some(.onboarding): return true
+        // A choice, or Decide later; a click beside the dialog is neither.
+        case .some(.backupQuestion): return true
         case .some(.report): return shell.reports?.isSubmitting == true
         case nil, .palette?, .shortcuts?: return false
         }

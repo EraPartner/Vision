@@ -39,6 +39,8 @@ app was in development are not listed.
 - **Payment reminders**, planned payments sent to Calendar, and optional Spotlight search, menu bar
   icon and opening at login ([ADR-294], [ADR-295]).
 - **Daily backup** while the app stays open, next to the backup on quit ([ADR-295]).
+- **A question about unencrypted backups** ([ADR-306]): Vision asks once whether automatic backups get
+  a passphrase, stay unencrypted or stop.
 - **Holdings can be classified by hand** by sector, country and issuer, one at a time or in bulk
   ([ADR-267], #403).
 - **Statement balance history** per account and currency ([ADR-281], #575).
@@ -376,3 +378,4 @@ planned/recurring transactions, en/nl i18n, and an Electron desktop build.
 [ADR-300]: docs/adr/300-returns-that-follow-the-money.md
 [ADR-301]: docs/adr/301-exact-prices-and-stored-choices.md
 [ADR-305]: docs/adr/305-backend-messages-in-the-language-of-the-app.md
+[ADR-306]: docs/adr/306-ask-before-unencrypted-automatic-backups.md

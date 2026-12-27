@@ -80,6 +80,19 @@ final class ShellController: NSObject, NSWindowDelegate {
     let windowToolbar = WindowToolbarController()
     private let dayWatch = DayWatch()
     private let dailyBackup = DailyBackupScheduler()
+    /// Outlives the screens: "Decide later" holds through a reload.
+    private lazy var backupQuestion = BackupQuestionModel(
+        actions: BackupQuestionActions(
+            question: { [weak self] in
+                guard let self else { return nil }
+                return await self.backupService.plainBackupQuestion(stored: await self.storedBackupSettings())
+            },
+            setPassphrase: { [backupService] in await backupService.setPassphrase($0) },
+            saveSettings: { [weak self] value in
+                guard let self else { throw DomainError.notReady }
+                try await self.saveBackupSettings(value)
+            },
+            recordChoice: { [backupService] in try await backupService.recordPlainBackupChoice(made: true) }))
     /// When a daily backup last failed, so a missing folder is reported once a day.
     private var dailyBackupFailure: Date?
     var reminderUpdate: Task<Void, Never>?
@@ -522,6 +535,7 @@ final class ShellController: NSObject, NSWindowDelegate {
             commandPalette: commandPalette,
             shellNotifications: notifications,
             onboarding: onboarding,
+            backupQuestion: backupQuestion,
             reports: reports,
             // The typed section history owns navigation (ADR-278).
             initialLink: initialLink,
@@ -949,7 +963,8 @@ final class ShellController: NSObject, NSWindowDelegate {
                     ?? "unknown",
                 userDataDirectory: AppRuntime.variant.userDataDirectory(homeDirectory: home),
                 homeDirectory: home,
-                appName: ShellController.appName),
+                appName: ShellController.appName,
+                asksAboutPlainBackups: AppRuntime.variant != .demo),
             settings: AppRuntime.supervisor,
             runtimeProvider: { await AppRuntime.supervisor.backupRuntime() },
             passphraseStoreFactory: { [service = AppRuntime.variant.backupPassphraseService] account in
@@ -1302,6 +1317,7 @@ final class ShellController: NSObject, NSWindowDelegate {
         trackUnsavedChanges(model: model, local: local)
         updateShownPage()
         updateSystemIntegration()
+        await model.askAboutBackups()
     }
 
     // MARK: - Perf run hooks (PerfRun.swift)

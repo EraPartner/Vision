@@ -114,6 +114,12 @@ import Observation
         await task.value
         if visit == capturedVisit { loadTask = nil }
     }
+    /// Reads the settings again after they changed outside this screen.
+    public func reload() async {
+        guard loaded, !backupRunning, !restoreRunning else { return }
+        didDisappear()
+        await load()
+    }
     private func readSettings(visit captured: UUID, revision: UUID) async {
         guard isActive, captured == visit, !Task.isCancelled else { return }
         defer { if captured == visit { settingsLoading = false } }

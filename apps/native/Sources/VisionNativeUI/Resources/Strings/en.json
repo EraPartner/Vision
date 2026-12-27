@@ -5305,5 +5305,19 @@
  "importPage.toast.fileTooLarge": "This file is larger than {limit} MB. Export a shorter period and import it in parts.",
  "importPage.toast.fileUnreadable": "Vision could not read this file. Check that it still exists and is not a folder.",
  "settings.backup.passphrase.clearConfirmTitle": "Clear the saved passphrase?",
- "settings.backup.passphrase.clearConfirmDescription": "New backups will not be encrypted. Older encrypted backups still need this passphrase, and Vision cannot show it again."
+ "settings.backup.passphrase.clearConfirmDescription": "New backups will not be encrypted. Older encrypted backups still need this passphrase, and Vision cannot show it again.",
+ "backupQuestion.title": "Choose how automatic backups are saved",
+ "backupQuestion.description": "Automatic backups go to {folder}. Without a passphrase, anyone who can open these files can read your finances.",
+ "backupQuestion.waiting": "Until you choose, Vision makes no automatic backup.",
+ "backupQuestion.running": "Until you choose, new backups stay unencrypted.",
+ "backupQuestion.choice.passphrase.label": "Encrypt them with a passphrase",
+ "backupQuestion.choice.passphrase.hint": "Keep the passphrase in a password manager. Without it, these backups cannot be restored. Backups made earlier do not change.",
+ "backupQuestion.choice.plain.label": "Keep them unencrypted",
+ "backupQuestion.choice.plain.hint": "They need no passphrase to restore.",
+ "backupQuestion.choice.off.label": "Make no automatic backups",
+ "backupQuestion.choice.off.hint": "If this Mac fails, your data is lost unless you back up yourself.",
+ "backupQuestion.later": "Decide later",
+ "backupQuestion.confirm": "Save choice",
+ "backupQuestion.saveFailed": "Couldn't save your choice",
+ "backupQuestion.settingsHint": "You can change this in Settings → Backup."
 }

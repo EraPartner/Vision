@@ -501,7 +501,9 @@ rebuild, macOS can ask for the login password before the new build may read it.
 The device id is Electron's (the first 8 hex digits of SHA-1 over `darwin|arch|hostname|userData`),
 persisted once as `backupDeviceId` in `settings.json`. Without a configured directory the default
 is `~/Library/Mobile Documents/com~apple~CloudDocs/Vision Native/Backups` (Demo: `Vision Native
-Demo/Backups`) when iCloud Drive exists, and the quit-time backup is then on. The folder is
+Demo/Backups`) when iCloud Drive exists, and the quit-time backup is then on. Without a passphrase
+Vision asks once whether to encrypt, keep or stop automatic backups, and the first one to this default
+waits for the answer ([[docs/adr/306-ask-before-unencrypted-automatic-backups|ADR-306]]). The folder is
 deliberately `Vision Native`, not Electron's `Vision`, so the two apps' backups and retention never
 mix. With `backupDaily` on, `DailyBackupScheduler` asks macOS for a quiet moment every few hours and
 `BackupService.runDailyBackup` backs up when the newest backup in the folder is 20 hours old or more. A

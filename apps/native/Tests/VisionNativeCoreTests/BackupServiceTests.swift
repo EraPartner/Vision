@@ -582,6 +582,69 @@ struct BackupServiceFixture {
         #expect(try FileManager.default.contentsOfDirectory(atPath: fixture.backups).count == 2)
     }
 
+    /// iCloud Drive as `BackupDevice.defaultICloudBackupDirectory` looks for it.
+    private func makeICloudDrive(_ fixture: BackupServiceFixture) throws -> String {
+        let root = fixture.directory + "/Library/Mobile Documents/com~apple~CloudDocs"
+        try BackupFiles.createDirectory(root)
+        return root + "/Vision Native/Backups"
+    }
+
+    @Test func theICloudDefaultWritesNothingUnencryptedBeforeTheAnswer() async throws {
+        let fixture = try BackupServiceFixture()
+        defer { fixture.remove() }
+        let folder = try makeICloudDrive(fixture)
+        #expect(
+            await fixture.service.plainBackupQuestion(stored: nil) == PlainBackupQuestion(folder: folder, isWaiting: true))
+        #expect(await fixture.service.runQuitBackup(stored: nil) == nil)
+        #expect(
+            await fixture.service.runDailyBackup(
+                stored: BackupSettingsValue(backupDir: "", backupOnQuit: false, backupDaily: true)) == nil)
+        #expect(!BackupFiles.isDirectory(folder))
+
+        try await fixture.service.recordPlainBackupChoice(made: true)
+        #expect(await fixture.service.plainBackupQuestion(stored: nil) == nil)
+        #expect(await fixture.service.runQuitBackup(stored: nil) == .saved)
+    }
+
+    @Test func aFolderThatHoldsOrWasChosenForBackupsKeepsThemUntilTheAnswer() async throws {
+        let fixture = try BackupServiceFixture()
+        defer { fixture.remove() }
+        let folder = try makeICloudDrive(fixture)
+        _ = try await fixture.service.runBackup(destination: folder, localState: nil)
+        #expect(
+            await fixture.service.plainBackupQuestion(stored: nil) == PlainBackupQuestion(folder: folder, isWaiting: false))
+        #expect(await fixture.service.runQuitBackup(stored: nil) == .saved)
+
+        let chosen = BackupSettingsValue(backupDir: fixture.backups, backupOnQuit: true)
+        #expect(
+            await fixture.service.plainBackupQuestion(stored: chosen)
+                == PlainBackupQuestion(folder: fixture.backups, isWaiting: false))
+        #expect(await fixture.service.runQuitBackup(stored: chosen) == .saved)
+    }
+
+    @Test func nothingIsAskedWithoutAutomaticBackupsOrWithAPassphrase() async throws {
+        let fixture = try BackupServiceFixture()
+        defer { fixture.remove() }
+        let off = BackupSettingsValue(backupDir: fixture.backups, backupOnQuit: false)
+        let on = BackupSettingsValue(backupDir: fixture.backups, backupOnQuit: true)
+        // No iCloud Drive means no default folder either.
+        #expect(await fixture.service.plainBackupQuestion(stored: nil) == nil)
+        #expect(await fixture.service.plainBackupQuestion(stored: off) == nil)
+        #expect(await fixture.service.plainBackupQuestion(stored: on) != nil)
+
+        #expect(await fixture.service.setPassphrase("secret").success)
+        #expect(await fixture.service.plainBackupQuestion(stored: on) == nil)
+        // A passphrase the Keychain lost is asked about; one the user removed is not.
+        try fixture.store.delete()
+        #expect(await fixture.service.plainBackupQuestion(stored: on) != nil)
+        #expect(await fixture.service.setPassphrase("").success)
+        #expect(await fixture.service.plainBackupQuestion(stored: on) == nil)
+
+        let environment = try BackupServiceFixture(environment: [BackupPassphrase.environmentKey: "secret"])
+        defer { environment.remove() }
+        #expect(await environment.service.plainBackupQuestion(stored: on) == nil)
+    }
+
     @Test func thePassphraseChannelsUseTheStore() async throws {
         let fixture = try BackupServiceFixture()
         defer { fixture.remove() }

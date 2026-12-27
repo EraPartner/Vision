@@ -27,6 +27,8 @@ public enum NativeTextFamily: String, CaseIterable, Sendable {
     case analysisOperator = "analysis.operator.*"
     case analysisWorkflow = "analysis.workflow.*"
     case analysisWorkspace = "analysis.workspace.*"
+    case backupQuestionChoiceHint = "backupQuestion.choice.*.hint"
+    case backupQuestionChoiceLabel = "backupQuestion.choice.*.label"
     case dashboardWidgetDescriptions = "dashboard.widgetDescriptions.*"
     case dossiersOrigin = "dossiers.origin.*"
     case dossiersStance = "dossiers.stance.*"
