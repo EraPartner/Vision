@@ -95,7 +95,7 @@ public final class BackendResponseCaches: Sendable {
     /// `/api/aggregations/bank-balances` (`BANK_BALANCES_CACHE_TTL_MS`, 1 minute).
     let bankBalances = ResponseMemo<AggregationsArea.Enveloped<HomeBankBalances>>()
     /// The statistics pivots (`STATISTICS_CACHE_TTL_MS`, a 5 minute safety net).
-    let recipientYears = ResponseMemo<AggregationsArea.Enveloped<StatisticsRecipientYears>>()
+    let recipientStatistics = ResponseMemo<AggregationsArea.RecipientStatistics>()
     let recipientPivots = ResponseMemo<AggregationsArea.Enveloped<CustomRecipientPivot>>()
     let tagPivots = ResponseMemo<AggregationsArea.Enveloped<CustomTagPivot>>()
     /// The category pivot's data (`STATISTICS_CACHE_TTL_MS`), for the tax dashboard's call too.

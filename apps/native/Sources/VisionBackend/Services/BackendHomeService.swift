@@ -61,26 +61,28 @@ public struct BackendHomeService: Sendable, HomeService {
     public func homeForecast(
         currency: CurrencyCode, exclusions: InsightExclusions, options: InsightForecastOptions
     ) async throws -> InsightForecast {
-        try await read { session in
-            let includeBacktest = options.mode == .month || options.diagnostics
-            if options.mode == .month {
-                let month = Self.monthOptions(currency: currency, exclusions: exclusions, options: options)
-                return try ForecastRoutesArea.methods(session, options: month, caches: caches).data
-                    .decode(AggregationEnvelope<InsightForecast>.self).data
+        let month = Self.monthOptions(currency: currency, exclusions: exclusions, options: options)
+        let rolling = CashflowForecast.RollingOptions(
+            excludedCategoryIds: month.excludedCategoryIds,
+            excludedRecipientIds: month.excludedRecipientIds,
+            targetCurrency: month.targetCurrency,
+            includePlanned: options.includePlanned,
+            historyMonths: 36,
+            daysBack: options.rollingDays,
+            daysForward: options.rollingDays,
+            mcPaths: 500,
+            mcPercentiles: [25, 75],
+            includeBacktest: options.diagnostics)
+        return try await perform {
+            let answer = try await ForecastSimulations.run({ try await database.read($0) }) { session, simulations in
+                switch options.mode {
+                case .month:
+                    try ForecastRoutesArea.methods(session, options: month, caches: caches, simulations: simulations)
+                case .rolling:
+                    try ForecastRoutesArea.rolling(session, options: rolling, caches: caches, simulations: simulations)
+                }
             }
-            let rolling = CashflowForecast.RollingOptions(
-                excludedCategoryIds: exclusions.categoryIds.map(\.rawValue),
-                excludedRecipientIds: exclusions.recipientIds.map(\.rawValue),
-                targetCurrency: currency.rawValue,
-                includePlanned: options.includePlanned,
-                historyMonths: 36,
-                daysBack: options.rollingDays,
-                daysForward: options.rollingDays,
-                mcPaths: 500,
-                mcPercentiles: [25, 75],
-                includeBacktest: includeBacktest)
-            return try ForecastRoutesArea.rolling(session, options: rolling, caches: caches).data
-                .decode(AggregationEnvelope<InsightForecast>.self).data
+            return try answer.data.decode(AggregationEnvelope<InsightForecast>.self).data
         }
     }
 
