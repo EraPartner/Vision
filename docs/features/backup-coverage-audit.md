@@ -2,9 +2,9 @@
 title: Backup Coverage Audit
 type: feature
 status: active
-date: 2026-12-24
-updated: 2026-12-23
-last_modified: 2026-12-23
+date: 2026-12-27
+updated: 2026-12-27
+last_modified: 2026-12-27
 tags: [feature, backup, restore, database, filesystem, localStorage, bundle, encryption, schema-migration, phase-1, phase-2, phase-7, passphrase-modal, ux, aead, aes-256-gcm, rolling-cache, concurrent-backup-guard, pre-restore-confirmation, watchdog-pause, safe-storage, keychain, lazy-safeStorage, settings-dialog-fix, backup-path-revert-fix]
 description: "Authoritative audit of every persistence surface in Vision and its backup/restore coverage status. Phase 1+2 implements .visionbak bundle format with optional AES-256-GCM encryption (v2, 2026-04-28; the AES-256-CBC v1 format was retired and is refused since 2026-10-19, ADR-219), schema-safe restore, and localStorage hydration. Phase 7 (May 2026) hardens restore with user confirmation, concurrent-backup guard, and health watchdog pause. safeStorage is now accessed lazily to avoid macOS Keychain prompts for users without a stored passphrase. 2026-06-11: fixes \"backup path keeps reverting to default\" — settings dialog now loads backup settings on open; Electron IPC handlers correctly unwrap the response envelope."
 aliases: [backup audit, coverage audit, backup coverage, visionbak, bundle format]
@@ -363,7 +363,7 @@ and [[docs/architecture/electron|Electron architecture]].
 - Path validation (v2 security enhancement): `decryptBackupFileToTemp()` and `backup:restore` IPC handler validate:
   - `filePath` is a string
   - `filePath` was returned by prior `backup:select-file` dialog (stored in `ALLOWED_RESTORE_PATHS` set)
-  - The file dialog offers `.visionbak`, `.visionbak.enc`, `.sqlite3`, and `.enc`; `.visionbak` and `.visionbak.enc` go to the bundle restore and any other file to `runRestore()`, which accepts only a SQLite database file (decrypted first when encrypted) and refuses anything else with `BACKUP_UNRECOGNIZED`
+  - The file dialog offers `.visionbak`, `.visionbak.enc`, `.sqlite3`, and `.enc`; `.visionbak` and `.visionbak.enc` go to the bundle restore and any other file to `runRestore()`, which accepts only a SQLite database file (decrypted first when encrypted) and refuses anything else with `BACKUP_UNRECOGNIZED`. A database file with a non-empty `-wal` or `-journal` beside it is refused with `BACKUP_DATABASE_IN_USE`: only the file itself is copied, so the changes beside it would be lost
   - `filePath` exists on disk
   - `filePath` does not escape `attachments` directory via `path.resolve()` + `fs.realpath()`
   - Prevents XSS-in-renderer from passing arbitrary paths
