@@ -16,9 +16,8 @@ import Testing
         #expect(harness.toolCommands == [["migrate", harness.layout.database]])
         #expect(sqliteUserVersion(try harness.fileSystem.readFile(harness.layout.database)) == Harness.packagedSchemaVersion)
 
-        // ADR-272: no backend process (no PID record) and no HTTP.
+        // ADR-272: no backend process (no PID record).
         #expect(!harness.fileSystem.exists(harness.layout.pid))
-        #expect(harness.http.requests.isEmpty)
 
         let state = try #require(harness.fileSystem.json(harness.layout.state))
         #expect(state["activeRuntime"] == .string("native"))
@@ -310,11 +309,12 @@ import Testing
         #expect(harness.toolCommands.isEmpty)
     }
 
-    @Test func databaseStatsReadTheHeaderAndSidecars() async throws {
+    @Test func databaseStatsReadTheHeaderAndSidecars() throws {
         let harness = try Harness()
         let data = harness.installDatabase(userVersion: 2)
         harness.fileSystem.addFile("\(harness.layout.database)-wal", Data(count: 512))
-        let stats = try await harness.makeRuntime().getDatabaseStats()
+        let stats = try DatabaseStatistics.readFileStats(
+            harness.layout.database, fileSystem: harness.fileSystem)
         #expect(stats.exists)
         #expect(stats.bytes == data.count)
         #expect(stats.walBytes == 512)

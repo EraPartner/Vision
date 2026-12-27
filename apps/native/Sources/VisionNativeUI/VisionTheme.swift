@@ -6,10 +6,14 @@ public import VisionNativeCore
 public struct VisionTheme: Equatable, Sendable {
     public var selection: ThemeSelection
     public let isPrintReport: Bool
+    /// macOS asks for more contrast (System Settings › Accessibility › Display): the chosen theme
+    /// keeps its colours, with the labels and edges of the High contrast one.
+    public let isHighContrast: Bool
 
-    public init(selection: ThemeSelection, isPrintReport: Bool = false) {
+    public init(selection: ThemeSelection, isPrintReport: Bool = false, isHighContrast: Bool = false) {
         self.selection = selection
         self.isPrintReport = isPrintReport
+        self.isHighContrast = isHighContrast
     }
 
     public static let fallback = VisionTheme(selection: ThemeSelection(appearance: .light))
@@ -21,17 +25,27 @@ public struct VisionTheme: Equatable, Sendable {
     private var foregroundToken: HSLColor {
         isPrintReport ? HSLColor(hue: 210, saturation: 12, lightness: 10) : palette.foreground
     }
+    private func alpha(_ role: KeyPath<ThemePalette, Double>) -> Double {
+        guard isHighContrast else { return palette[keyPath: role] }
+        var strong = selection
+        strong.variant = .highContrast
+        return max(palette[keyPath: role], strong.palette[keyPath: role])
+    }
     public var background: Color { isPrintReport ? .white : Color(token: palette.background) }
     public var foreground: Color { Color(token: foregroundToken) }
     /// `text-label-secondary`.
-    public var secondaryLabel: Color { Color(token: foregroundToken, opacity: palette.labelSecondaryAlpha) }
+    public var secondaryLabel: Color { Color(token: foregroundToken, opacity: alpha(\.labelSecondaryAlpha)) }
     /// `text-label-tertiary`.
-    public var tertiaryLabel: Color { Color(token: foregroundToken, opacity: palette.labelTertiaryAlpha) }
+    public var tertiaryLabel: Color { Color(token: foregroundToken, opacity: alpha(\.labelTertiaryAlpha)) }
     /// An unchecked or unfocused control's edge at 3:1 against the card (WCAG non-text contrast).
-    public var controlBoundary: Color { Color(token: foregroundToken, opacity: palette.controlBoundaryAlpha) }
+    public var controlBoundary: Color { Color(token: foregroundToken, opacity: alpha(\.controlBoundaryAlpha)) }
     public var card: Color { isPrintReport ? .white : Color(token: palette.card) }
     public var border: Color {
-        Color(token: isPrintReport ? HSLColor(hue: 210, saturation: 10, lightness: 76) : palette.border)
+        isPrintReport ? Color(token: HSLColor(hue: 210, saturation: 10, lightness: 76)) : edge(palette.border)
+    }
+    private func edge(_ token: HSLColor) -> Color {
+        isHighContrast
+            ? Color(token: foregroundToken, opacity: DesignTokens.Glass.highContrastBorderAlpha) : Color(token: token)
     }
     public var primary: Color { Color(token: selection.primary) }
     public var primaryForeground: Color { Color(token: selection.primaryForeground) }
@@ -62,7 +76,7 @@ public struct VisionTheme: Equatable, Sendable {
         }
     }
     /// `--input`: the border of form controls (`border-input`).
-    public var input: Color { Color(token: palette.input) }
+    public var input: Color { edge(palette.input) }
     /// `--popover` and `--popover-foreground`.
     public var popover: Color { Color(token: palette.popover) }
     public var popoverForeground: Color { Color(token: palette.popoverForeground) }

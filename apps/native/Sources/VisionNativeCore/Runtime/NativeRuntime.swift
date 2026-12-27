@@ -174,16 +174,6 @@ public actor NativeRuntime: DemoSeedingRuntime, BackupRuntime {
         }
     }
 
-    /// `importApplicationEnv`: copies the market-data keys of `values` into `runtime.env`.
-    /// Returns the imported keys.
-    @discardableResult
-    public func importApplicationEnvironment(_ values: [String: String]) async throws -> [String] {
-        let additions = try RuntimeEnvFile.validateApplicationEnvironment(values)
-        let contents = try readRuntimeEnv() ?? RuntimeEnvFile.header
-        try fileSystem.writeText(layout.env, RuntimeEnvFile.importing(additions, into: contents), mode: 0o600)
-        return additions.map(\.0)
-    }
-
     /// `discover`: verifies the payload manifest (a full hash once per installed payload, a
     /// size check afterwards, ADR-235) off the actor, and that it ships its migrations.
     public func discover() async throws {
@@ -416,11 +406,6 @@ public actor NativeRuntime: DemoSeedingRuntime, BackupRuntime {
             .create(PathUtilities.normalize(destination), seedSQL: seedSQL.map(PathUtilities.normalize)))
     }
 
-    /// `getDatabaseStats`: file statistics of the live database, read without the backend.
-    public func getDatabaseStats() async throws -> DatabaseFileStats {
-        try DatabaseStatistics.readFileStats(layout.database, fileSystem: fileSystem)
-    }
-
     /// `getLocalMigrationVersion`: the newest migration in the payload's `db/migrations`;
     /// 0 when it has none or the directory cannot be read.
     public func packagedMigrationVersion() async -> Int {
@@ -585,7 +570,11 @@ public actor NativeRuntime: DemoSeedingRuntime, BackupRuntime {
             do {
                 try fileSystem.move(previous, live)
             } catch {
-                if liveDirectoryExists { try? fileSystem.move(failed, live) }
+                if liveDirectoryExists {
+                    DiagnosticLog.shared.attempt("database rollback: put the live folder back") {
+                        try fileSystem.move(failed, live)
+                    }
+                }
                 throw error
             }
             fileSystem.syncDirectory(layout.userDataDirectory)

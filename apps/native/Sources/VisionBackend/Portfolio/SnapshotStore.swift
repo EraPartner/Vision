@@ -51,7 +51,7 @@ extension SnapshotBuilder {
                 return []
             }
 
-            let includeFxNeutral = hasFxNeutralColumn(session)
+            let includeFxNeutral = try hasFxNeutralColumn(session)
             let columns = decimalColumns.filter { includeFxNeutral || $0.name != "value_fx_neutral" }
             let names = columns.map(\.name).joined(separator: ", ")
 
@@ -111,12 +111,12 @@ extension SnapshotBuilder {
 
     /// `hasFxNeutralColumn`: migrations are user-applied, so the writer degrades gracefully
     /// on databases that haven't run 0039 yet — the FX-neutral series is not persisted.
-    static func hasFxNeutralColumn(_ session: BackendSession) -> Bool {
-        ((try? session.rows(
+    static func hasFxNeutralColumn(_ session: BackendSession) throws -> Bool {
+        try session.row(
             """
             SELECT 1 FROM pragma_table_info('portfolio_performance_snapshots') \
             WHERE name = 'value_fx_neutral' LIMIT 1
-            """)) ?? []).isEmpty == false
+            """) != nil
     }
 
     // MARK: - The spike sanitiser (`sanitizeSnapshotSpikes`)
@@ -412,12 +412,7 @@ extension SnapshotBuilder {
         let year = parts.count > 0 ? parts[0] : 0
         let month = parts.count > 1 ? parts[1] : 1
         let day = parts.count > 2 ? parts[2] : 1
-        let y = month <= 2 ? year - 1 : year
-        let era = (y >= 0 ? y : y - 399) / 400
-        let yoe = y - era * 400
-        let doy = (153 * (month + (month > 2 ? -3 : 9)) + 2) / 5 + day - 1
-        let doe = yoe * 365 + yoe / 4 - yoe / 100 + doy
-        return era * 146_097 + doe - 719_468
+        return CivilCalendar.dayNumber(year: year, month: month, day: day)
     }
 
     /// The 'YYYY-MM-DD' day of a days-from-epoch number.

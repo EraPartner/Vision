@@ -81,8 +81,7 @@ public struct ResearchCompareView: View {
             }
             ForEach(Array(model.state.symbols.enumerated()), id: \.element) { index, symbol in
                 HStack(spacing: 6) {
-                    Circle().fill(ResearchCompareStyle.color(index, palette: theme.palette)).frame(width: 8, height: 8)
-                        .accessibilityHidden(true)
+                    ResearchCompareSwatch(index: index)
                     Text(symbol).font(.visionCallout.monospaced())
                     Button {
                         replace(model.removeSymbol(symbol))

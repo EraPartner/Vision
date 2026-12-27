@@ -35,7 +35,7 @@ enum ResearchDossiersArea {
         .string,
         [
             .format("Invalid string: must match pattern /^\\d{4}-\\d{2}-\\d{2}$/") { text in
-                Self.dayPattern(text)
+                TransactionsArea.isYmdShape(text)
             },
             .refine("Invalid calendar date") { value in
                 guard let text = value?.stringValue else { return true }
@@ -189,12 +189,6 @@ enum ResearchDossiersArea {
         "Invalid option: expected one of " + values.map { "\"\($0)\"" }.joined(separator: "|")
     }
 
-    static func dayPattern(_ text: String) -> Bool {
-        let bytes = Array(text.utf8)
-        guard bytes.count == 10, bytes[4] == 45, bytes[7] == 45 else { return false }
-        return [0, 1, 2, 3, 5, 6, 8, 9].allSatisfy { (48...57).contains(bytes[$0]) }
-    }
-
     static func isOffsetDatetime(_ text: String) -> Bool {
         let bytes = Array(text.utf8)
         func digits(_ range: ClosedRange<Int>) -> Bool {
@@ -203,7 +197,7 @@ enum ResearchDossiersArea {
         // Two digits read as a number, within zod's ranges: an hour 0-23, a minute or second
         // 0-59, so `25:61` is not a time (Astra audit-102 #80).
         func number(_ at: Int) -> Int { Int(bytes[at] - 48) * 10 + Int(bytes[at + 1] - 48) }
-        guard bytes.count >= 17, dayPattern(String(decoding: bytes[0...9], as: UTF8.self)),
+        guard bytes.count >= 17, TransactionsArea.isYmdShape(String(decoding: bytes[0...9], as: UTF8.self)),
             bytes[10] == 84, digits(11...12), bytes[13] == 58, digits(14...15),
             number(11) <= 23, number(14) <= 59,
             (try? CalendarDays.epochDay(String(decoding: bytes[0...9], as: UTF8.self))) != nil

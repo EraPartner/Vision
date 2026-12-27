@@ -1,4 +1,5 @@
 public import Foundation
+import Synchronization
 
 /// The web app's number and date formatting (apps/frontend/src/utils/currency.ts and
 /// lib/dateUtils.ts) for native screens. JavaScript's `Intl` and Foundation both use ICU
@@ -61,8 +62,7 @@ public enum VisionFormat {
     /// inputs.
     private static let currencyStyles = CurrencyStyles()
 
-    // lint:allow unchecked-sendable cache guarded by an NSLock
-    private final class CurrencyStyles: @unchecked Sendable {
+    private final class CurrencyStyles: Sendable {
         private struct Key: Hashable {
             let code: String
             let localeIdentifier: String
@@ -70,8 +70,7 @@ public enum VisionFormat {
             let signed: Bool
         }
         private static let capacity = 256
-        private let lock = NSLock()
-        private var styles: [Key: Decimal.FormatStyle.Currency] = [:]
+        private let styles = Mutex<[Key: Decimal.FormatStyle.Currency]>([:])
 
         func style(code: CurrencyCode, locale: Locale, fractionDigits: Int, signed: Bool)
             -> Decimal.FormatStyle.Currency
@@ -79,16 +78,16 @@ public enum VisionFormat {
             let key = Key(
                 code: code.rawValue, localeIdentifier: locale.identifier, fractionDigits: fractionDigits,
                 signed: signed)
-            lock.lock()
-            defer { lock.unlock() }
-            if let cached = styles[key] { return cached }
-            var made = Decimal.FormatStyle.Currency(code: code.rawValue, locale: locale)
-                .precision(.fractionLength(fractionDigits))
-                .rounded(rule: .toNearestOrAwayFromZero)
-            if signed { made = made.sign(strategy: .always(showZero: false)) }
-            if styles.count >= Self.capacity { styles.removeAll(keepingCapacity: true) }
-            styles[key] = made
-            return made
+            return styles.withLock { styles in
+                if let cached = styles[key] { return cached }
+                var made = Decimal.FormatStyle.Currency(code: code.rawValue, locale: locale)
+                    .precision(.fractionLength(fractionDigits))
+                    .rounded(rule: .toNearestOrAwayFromZero)
+                if signed { made = made.sign(strategy: .always(showZero: false)) }
+                if styles.count >= Self.capacity { styles.removeAll(keepingCapacity: true) }
+                styles[key] = made
+                return made
+            }
         }
     }
 
@@ -102,9 +101,9 @@ public enum VisionFormat {
 
     /// `formatDateWithAppSettings` for calendar parts.
     public static func appDate(year: Int, month: Int, day: Int, format: AppDateFormat) -> String {
-        let yyyy = pad(year, 4)
-        let mm = pad(month, 2)
-        let dd = pad(day, 2)
+        let yyyy = zeroPadded(year, 4)
+        let mm = zeroPadded(month, 2)
+        let dd = zeroPadded(day, 2)
         switch format {
         case .dayMonthYearSlash: return "\(dd)/\(mm)/\(yyyy)"
         case .monthDayYearSlash: return "\(mm)/\(dd)/\(yyyy)"
@@ -142,8 +141,8 @@ public enum VisionFormat {
         guard parts.count >= 2, parts[0].count == 4, parts[1].count == 2, let year = Int(parts[0]),
             let month = Int(parts[1]), (1...12).contains(month)
         else { return period }
-        let yyyy = pad(year, 4)
-        let mm = pad(month, 2)
+        let yyyy = zeroPadded(year, 4)
+        let mm = zeroPadded(month, 2)
         switch format {
         case .dayMonthYearSlash, .monthDayYearSlash: return "\(mm)/\(yyyy)"
         case .isoDate: return "\(yyyy)-\(mm)"
@@ -272,10 +271,5 @@ public enum VisionFormat {
             let year = Int(pieces[0]), let month = Int(pieces[1]), let day = Int(pieces[2])
         else { return nil }
         return (year, month, day)
-    }
-
-    private static func pad(_ value: Int, _ width: Int) -> String {
-        let text = String(value)
-        return text.count >= width ? text : String(repeating: "0", count: width - text.count) + text
     }
 }

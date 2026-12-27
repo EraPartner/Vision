@@ -119,6 +119,7 @@ actor FakePickerService: PickerDataService {
     private(set) var recipientSearches: [String?] = []
     private(set) var recipientLookups: [RecipientID] = []
     private(set) var accountLoads = 0
+    private var accountsFail = false
     private(set) var tagLoads = 0
     private(set) var createdTags: [String] = []
     private var recipientList: [OpenAPI.Recipient]
@@ -144,6 +145,8 @@ actor FakePickerService: PickerDataService {
         return recipientList.filter { $0.name.lowercased().contains(search.lowercased()) }
     }
 
+    func failAccounts(_ on: Bool) { accountsFail = on }
+
     func recipient(id: RecipientID) async throws -> OpenAPI.Recipient {
         recipientLookups.append(id)
         guard let found = recipientList.first(where: { $0.id == id }) else { throw APIError.network("missing") }
@@ -152,6 +155,7 @@ actor FakePickerService: PickerDataService {
 
     func accounts() async throws -> [OpenAPI.Account] {
         accountLoads += 1
+        if accountsFail { throw APIError.network("offline") }
         return accountList
     }
 
@@ -978,13 +982,6 @@ enum EditingFixture {
         recurring.dismiss(2)
         await recurring.settle()
         #expect(await editing.savedValues.count == 2)
-        // The reset clears both copies.
-        recurring.resetDismissals()
-        #expect(recurring.dismissed.isEmpty)
-        #expect(store.read() == "[]")
-        await recurring.settle()
-        #expect(await editing.savedValues.last == .array([]))
-        #expect(recurring.visiblePatterns.map { $0.recipientId } == [1, 3])
     }
 
     @Test func aMissingSettingIsCreatedAndAnUnreadableOneIsNotWritten() async {
@@ -1131,6 +1128,18 @@ enum EditingFixture {
                 EditingFixture.category(6, ["Old"], active: false),
             ],
             tags: [EditingFixture.tag(1, "sport"), EditingFixture.tag(2, "health")])
+    }
+
+    /// One failed list is read again at the next visit; the others show at once.
+    @Test func aFailedListIsReadAgain() async {
+        let service = Self.service()
+        await service.failAccounts(true)
+        let model = PickerDataModel(service: service)
+        await model.load()
+        #expect(!model.isLoaded && model.accounts.isEmpty && model.baseRecipients.count == 2)
+        await service.failAccounts(false)
+        await model.load()
+        #expect(model.isLoaded && model.accounts.count == 2)
     }
 
     @Test func theListsLoadOnceAndLabelTheSelection() async {

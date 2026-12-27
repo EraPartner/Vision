@@ -567,7 +567,7 @@ struct OllamaClient: Sendable {
     /// flow to `onToken` in order, and tool calls dedupe by their signature.
     func chatStream(
         model: String, messages: [WireValue], tools: [WireValue]?, options: WireObject?,
-        keepAlive: KeepAlive?, chat: String? = nil, onToken: ((String) async throws -> Void)? = nil
+        keepAlive: KeepAlive?, chat: String? = nil, onToken: ((String) async -> Void)? = nil
     ) async throws -> ChatResult {
         guard !messages.isEmpty else {
             throw OllamaError("chatStream requires a non-empty messages array", code: "INVALID_INPUT")
@@ -605,7 +605,7 @@ struct OllamaClient: Sendable {
             let delta = content(chunkMessage)
             if !delta.isEmpty {
                 accumulated += delta
-                try? await onToken?(delta)
+                await onToken?(delta)
             }
             for call in toolCalls(chunkMessage) {
                 let signature = WireValue.array([

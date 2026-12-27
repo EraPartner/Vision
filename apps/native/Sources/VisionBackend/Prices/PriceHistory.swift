@@ -1,4 +1,5 @@
 import Foundation
+import VisionNativeCore
 
 /// One daily price: epoch milliseconds and a price in the investment's currency.
 struct PricePoint: Equatable, Sendable {
@@ -34,13 +35,9 @@ enum PriceHistory {
         guard timestampMs.isFinite else { return nil }
         guard abs(timestampMs) <= 8.64e15 else { throw OutOfRange() }
         let days = Int((timestampMs.rounded(.towardZero) / dayMs).rounded(.down))
-        let civil = XLSXWorkbook.civil(fromDays: days)
-        func pad(_ value: Int, _ width: Int) -> String {
-            let digits = String(value)
-            return String(repeating: "0", count: max(0, width - digits.count)) + digits
-        }
-        if (0...9999).contains(civil.year) { return "\(pad(civil.year, 4))-\(pad(civil.month, 2))-\(pad(civil.day, 2))" }
-        return "\(civil.year < 0 ? "-" : "+")\(pad(abs(civil.year), 6))-\(pad(civil.month, 2))"
+        let civil = CivilCalendar.date(ofDay: days)
+        if (0...9999).contains(civil.year) { return "\(zeroPadded(civil.year, 4))-\(zeroPadded(civil.month, 2))-\(zeroPadded(civil.day, 2))" }
+        return "\(civil.year < 0 ? "-" : "+")\(zeroPadded(abs(civil.year), 6))-\(zeroPadded(civil.month, 2))"
     }
 
     /// `dateOnlyToTimestampMs(text)`: UTC noon of the day the trimmed text starts with
@@ -58,7 +55,7 @@ enum PriceHistory {
         let leap = year % 4 == 0 && (year % 100 != 0 || year % 400 == 0)
         let lengths = [31, leap ? 29 : 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31]
         guard (1...12).contains(month), day >= 1, day <= lengths[month - 1] else { return .nan }
-        return Double(XLSXWorkbook.days(fromCivil: year, month, day)) * dayMs + 12 * 3_600_000
+        return Double(CivilCalendar.dayNumber(year: year, month: month, day: day)) * dayMs + 12 * 3_600_000
     }
 
     /// `a.localeCompare(b)` for day keys: the collation puts `-` before `+` before the digits.

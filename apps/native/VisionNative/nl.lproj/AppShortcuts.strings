@@ -1,0 +1,14 @@
+/* What Siri and Spotlight listen for (VisionShortcuts). */
+"Add a transaction in ${applicationName}" = "Voeg een transactie toe in ${applicationName}";
+"New transaction in ${applicationName}" = "Nieuwe transactie in ${applicationName}";
+"Open ${page} in ${applicationName}" = "Open ${page} in ${applicationName}";
+"Show ${page} in ${applicationName}" = "Toon ${page} in ${applicationName}";
+"Get my balance in ${applicationName}" = "Vraag mijn saldo op in ${applicationName}";
+"What is the balance of ${account} in ${applicationName}" = "Wat is het saldo van ${account} in ${applicationName}";
+"Back up ${applicationName}" = "Maak een reservekopie van ${applicationName}";
+"Record an expense in ${applicationName}" = "Noteer een uitgave in ${applicationName}";
+"Record a transaction in ${applicationName}" = "Noteer een transactie in ${applicationName}";
+"How much did I spend this month in ${applicationName}" = "Hoeveel heb ik deze maand uitgegeven in ${applicationName}";
+"Get my spending in ${applicationName}" = "Vraag mijn uitgaven op in ${applicationName}";
+"What is due in ${applicationName}" = "Wat moet ik betalen in ${applicationName}";
+"Get my upcoming payments in ${applicationName}" = "Vraag mijn aankomende betalingen op in ${applicationName}";

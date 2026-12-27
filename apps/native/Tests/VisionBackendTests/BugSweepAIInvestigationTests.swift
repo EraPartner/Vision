@@ -237,6 +237,13 @@ import VisionNativeCore
         try await database.run { session in try AiChatRepository.getMessages(session, conversationId: chat) }
     }
 
+    static func onlyChat(_ database: BackendDatabase) async throws -> String {
+        try await database.run { session in
+            let page = PageParams(limit: IntegralDouble(value: 5), offset: IntegralDouble(value: 0))
+            return try #require(try AiChatRepository.listConversations(session, page: page).items.first).text("id")
+        }
+    }
+
     @Test func anEmptyAnswerFailsAndACutOneSaysSo() async throws {
         let database = try Tools.database([Tools.setting("app_settings", #"{"language":"nl"}"#)])
         let ollama = Ollama([
@@ -244,8 +251,7 @@ import VisionNativeCore
         ])
         let service = AiChatService(database: database, stack: AiChatStack(fetcher: ollama))
         await #expect(throws: AiChatService.Failure.self) { try await Tools.turn(service, "Explain") }
-        let chat = try #require(try await service.listConversations(PageParams(
-            limit: IntegralDouble(value: 5), offset: IntegralDouble(value: 0))).items.first).text("id")
+        let chat = try await Self.onlyChat(database)
         #expect(try await Self.messages(database, chat).map(\.role) == ["user"])
         let turn = try await Tools.turn(service, "Explain", chat: chat, retry: true)
         #expect(turn.assistantMessage.content == "Boodschappen kosten\n\n" + AiChatService.cutOffNote(dutch: true))
@@ -258,8 +264,7 @@ import VisionNativeCore
         ])
         let service = AiChatService(database: database, stack: AiChatStack(fetcher: ollama))
         await #expect(throws: AiChatService.Failure.self) { try await Tools.turn(service, "My balances?") }
-        let chat = try #require(try await service.listConversations(PageParams(
-            limit: IntegralDouble(value: 5), offset: IntegralDouble(value: 0))).items.first).text("id")
+        let chat = try await Self.onlyChat(database)
         #expect(try await Self.messages(database, chat).map(\.role) == ["user", "tool"])
         _ = try await Tools.turn(service, "My balances?", chat: chat, retry: true)
         #expect(try await Self.messages(database, chat).map(\.role) == ["user", "tool", "assistant"])

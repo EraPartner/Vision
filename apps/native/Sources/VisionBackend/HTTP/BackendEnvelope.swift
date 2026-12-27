@@ -113,6 +113,12 @@ public struct HandlerResult: Sendable {
         self.answer = answer
     }
 
+    /// The `items` of a list answer.
+    func items() throws -> JSONValue {
+        guard let items = data["items"] else { throw DomainError.internal("a list answer lost its items") }
+        return items
+    }
+
     /// `res.status(204).send()`: no envelope and no body.
     public static let noContent = HandlerResult(status: 204, data: .null)
 

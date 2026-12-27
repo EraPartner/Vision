@@ -91,6 +91,8 @@ struct TransactionSplitSheet: View {
                         strings.t(.splitDialogExceedsTotal, ["remaining": money(form.remainingCapacity)]),
                         symbol: "exclamationmark.triangle", tint: theme.destructive)
                 }
+            } else if form.existingFailed {
+                OwesErrorCard(strings: strings) { await form.load() }
             }
             VisionSegmentedControl(
                 selection: Binding(get: { form.splitType }, set: { form.setSplitType($0) }),
@@ -239,7 +241,7 @@ struct TransactionSplitSheet: View {
                 }
                 .buttonStyle(.vision(.ghost, size: .iconSm))
                 .foregroundStyle(theme.secondaryLabel)
-                .visionTooltip(strings.t(.ariaRemoveEntry))
+                .help(strings.t(.ariaRemoveEntry))
                 .accessibilityLabel("\(strings.t(.ariaRemoveEntry)) \(number)")
             } else {
                 Image(systemName: "trash")

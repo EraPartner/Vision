@@ -51,7 +51,8 @@ swift run --package-path apps/native/Tools vision-native-lint
 ```
 
 The ban-list lint (ratchet in `apps/native/lint-baseline.txt`, also run by the pre-commit hook and
-CI) covers every Swift source, including the formerly generated files that Swift now owns; annotate a justified exception with `// lint:allow <rule> <reason>`.
+CI) covers every Swift file: sources, app target, tests and tools. Annotate a justified exception with
+`// lint:allow <rule> <reason>`. [AGENTS.md](AGENTS.md) lists the rules for changing this app, enforced or not.
 The `any-view` ratchet rule keeps `AnyView` out of the UI: `LocalDataColumn` takes a typed
 `@ViewBuilder` cell and erases once inside the table's storage, so the only baseline hits are the
 dynamic shadow-layer folds and the tooltip's reusable `NSHostingView<AnyView>` panel.
@@ -144,9 +145,10 @@ storage. The window hosts SwiftUI screens, and the backend is reached over HTTP.
   `raw-state.json` in the runtime directory (`NativeRawStateStore`). A missing file is an empty
   store and the app starts on defaults; nothing is imported from browser storage. A file that
   cannot be read shows the unavailable state and is never overwritten.
-- The menu bar, dock menu, dock badge, window frame (`windowBounds` in `settings.json`), hide on
-  close, full screen and vibrancy follow `packaging/electron/main.ts`. Menu labels come from
-  `i18n/source/{en,nl}.json`, copied to `Contents/Resources/i18n/` by a build phase.
+- The window frame (`windowBounds` in `settings.json`), hide on close and vibrancy follow
+  `packaging/electron/main.ts`. The menu bar, toolbar, Settings window, Undo, notifications,
+  Shortcuts, Spotlight and Services follow
+  [ADR-294](../../docs/adr/294-mac-app-behaviour.md). Their texts come from the String Catalog.
 - The launch screen uses the splash palette and shows the runtime status, or the error with Open
   logs.
 

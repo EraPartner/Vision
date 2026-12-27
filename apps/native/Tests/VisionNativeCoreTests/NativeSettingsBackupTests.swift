@@ -62,6 +62,11 @@ struct NativeSettingsBackupTests {
         await model.flushSettings()
         #expect(host.savedSettings.suffix(2).map(\.backupOnQuit) == [true, false])
         #expect(host.savedSettings.last?.backupDir == "/synthetic/chosen")
+        model.setBackupDaily(true)
+        await model.flushSettings()
+        #expect(
+            host.savedSettings.last
+                == .init(backupDir: "/synthetic/chosen", backupOnQuit: false, backupDaily: true))
         host.filePick = "/synthetic/kept.visionbak"
         await model.selectRestoreFile()
         host.filePick = nil
@@ -106,6 +111,7 @@ struct NativeSettingsBackupTests {
         host.captureFails = true
         await model.runBackup()
         #expect(host.backupCalls.last?.state == nil)
+        #expect(model.notices.contains { $0.key == "settings.backup.displayStateFailed" })
         #expect(!model.backupRunning)
     }
     @Test func encryptionStatusPrecedenceAndRawPassphraseSaveClearAndReminderMatchSource() async throws {
@@ -202,6 +208,17 @@ struct NativeSettingsBackupTests {
         await model.confirmRestore()
         #expect(host.probedFiles.isEmpty && host.restoreCalls.isEmpty)
         #expect(model.restoreFile == "/synthetic/picked.enc")
+    }
+    @Test func aRestoreWhoseDisplaySettingsFailSaysSo() async {
+        let host = BackupDesktopFixture()
+        host.applyFails = true
+        host.restoreReceipts = [
+            .object(["success": .bool(true), "frontendState": .object(["keys": .object([:])])])
+        ]
+        let model = NativeSettingsBackupModel(service: host)
+        await model.load()
+        await model.startRestore(file: "/synthetic/plain.zip")
+        #expect(model.notices.map(\.key) == ["settings.restore.displayStateFailed", "settings.restore.success"])
     }
     @Test func encryptedRestorePromptsRetriesInvalidPasswordAndAppliesSourceStateBeforeDelayedReload() async throws {
         let host = BackupDesktopFixture()
@@ -315,13 +332,9 @@ struct NativeSettingsBackupTests {
     @Test func aboutUsesSourceIdentityLinksAndRestartReloadSurvivesClosingSettings() async throws {
         let host = BackupDesktopFixture()
         let model = NativeSettingsAboutModel(service: host, version: "synthetic.1", reloadDelay: .milliseconds(1))
-        var urls: [URL] = []
-        model.onOpenExternal = { urls.append($0) }
-        model.openSource()
-        model.openDocumentation()
         #expect(model.appName == "Vision" && model.license == "AGPL-3.0-only")
         #expect(
-            urls.map(\.absoluteString) == [
+            [NativeSettingsAboutModel.repositoryURL, NativeSettingsAboutModel.documentationURL].map(\.absoluteString) == [
                 "https://github.com/EraPartner/Vision", "https://github.com/EraPartner/Vision/tree/main/docs",
             ])
         var restartCalls = 0
@@ -368,6 +381,7 @@ private struct BackupFixtureStrings: Localizing {
     var restoreReceipts: [JSONValue?] = []
     var restoreCalls: [(file: String, passphrase: String?)] = []
     var appliedStates: [JSONValue] = []
+    var applyFails = false
     var reloads = 0
     var events: [String] = []
     var reminderDismissed = false
@@ -471,6 +485,7 @@ private struct BackupFixtureStrings: Localizing {
         return receipt
     }
     func applyRestoredFrontendState(_ state: JSONValue) async throws {
+        if applyFails { throw APIError.network("Synthetic apply failure") }
         appliedStates.append(state)
         events.append("apply")
     }

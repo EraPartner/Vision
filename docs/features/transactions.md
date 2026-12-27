@@ -377,6 +377,10 @@ Code links: [[apps/frontend/src/features/transactions/components/TransactionInsp
 
 ---
 
+### Receipts in Add transaction (Swift app)
+
+The sheet takes pictures and PDFs up to 10 MB: Add a receipt…, a drop, Paste, a scan with an iPhone, File › Open…, Services in Finder, or the shortcut New Transaction from Receipt. Vision reads the text on the Mac and fills in the fields that are still empty: the amount to pay with its currency, the date, and the payee with their usual category. The sheet names the fields it filled in, and Quick Look shows the file beside them. Nothing is added before Add is pressed. The files become attachments of the new transaction, and Undo takes both back. See [[docs/adr/295-mac-app-second-pass|ADR-295]].
+
 ### Toolbar, columns and View menu
 
 `TransactionsToolbar` (ADR-181) replaced `TableActions`. It sits above the list as a `toolbar` of filter chips; every chip writes the same URL params as the deep links and search suggestions, so `FilterBanner` and the export buttons keep describing the active set.

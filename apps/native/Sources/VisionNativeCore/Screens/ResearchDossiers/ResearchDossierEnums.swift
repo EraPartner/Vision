@@ -1,16 +1,13 @@
 import Foundation
 
 /// How a piece of evidence relates to the thesis. The dossier decoder rejects `.unknown`, as it always rejected other values.
-public enum ResearchDossierStance: Codable, Hashable, Sendable, CaseIterable, RawRepresentable {
+public enum ResearchDossierStance: OpenStringEnum, Sendable {
     case support
     case oppose
     case context
     case unknown(String)
 
-    public static var allCases: [ResearchDossierStance] { [.support, .oppose, .context] }
-
-    private static let known: [String: Self] = ["support": .support, "oppose": .oppose, "context": .context]
-    public init(rawValue: String) { self = Self.known[rawValue] ?? .unknown(rawValue) }
+    public static let allKnownCases: [Self] = [.support, .oppose, .context]
 
     public var rawValue: String {
         switch self {
@@ -20,27 +17,15 @@ public enum ResearchDossierStance: Codable, Hashable, Sendable, CaseIterable, Ra
         case .unknown(let value): return value
         }
     }
-
-    public init(from decoder: any Decoder) throws {
-        self.init(rawValue: try decoder.singleValueContainer().decode(String.self))
-    }
-
-    public func encode(to encoder: any Encoder) throws {
-        var container = encoder.singleValueContainer()
-        try container.encode(rawValue)
-    }
 }
 
 /// Who wrote a piece of evidence. The dossier decoder rejects `.unknown`, as it always rejected other values.
-public enum ResearchDossierOrigin: Codable, Hashable, Sendable, CaseIterable, RawRepresentable {
+public enum ResearchDossierOrigin: OpenStringEnum, Sendable {
     case user
     case aiDraft
     case unknown(String)
 
-    public static var allCases: [ResearchDossierOrigin] { [.user, .aiDraft] }
-
-    private static let known: [String: Self] = ["user": .user, "ai-draft": .aiDraft]
-    public init(rawValue: String) { self = Self.known[rawValue] ?? .unknown(rawValue) }
+    public static let allKnownCases: [Self] = [.user, .aiDraft]
 
     public var rawValue: String {
         switch self {
@@ -49,28 +34,16 @@ public enum ResearchDossierOrigin: Codable, Hashable, Sendable, CaseIterable, Ra
         case .unknown(let value): return value
         }
     }
-
-    public init(from decoder: any Decoder) throws {
-        self.init(rawValue: try decoder.singleValueContainer().decode(String.self))
-    }
-
-    public func encode(to encoder: any Encoder) throws {
-        var container = encoder.singleValueContainer()
-        try container.encode(rawValue)
-    }
 }
 
 /// What a dossier link points at. The dossier decoder rejects `.unknown`, as it always rejected other values.
-public enum ResearchDossierLinkKind: Codable, Hashable, Sendable, CaseIterable, RawRepresentable {
+public enum ResearchDossierLinkKind: OpenStringEnum, Sendable {
     case category
     case investment
     case savedAnalysis
     case unknown(String)
 
-    public static var allCases: [ResearchDossierLinkKind] { [.category, .investment, .savedAnalysis] }
-
-    private static let known: [String: Self] = ["category": .category, "investment": .investment, "saved-analysis": .savedAnalysis]
-    public init(rawValue: String) { self = Self.known[rawValue] ?? .unknown(rawValue) }
+    public static let allKnownCases: [Self] = [.category, .investment, .savedAnalysis]
 
     public var rawValue: String {
         switch self {
@@ -80,27 +53,15 @@ public enum ResearchDossierLinkKind: Codable, Hashable, Sendable, CaseIterable, 
         case .unknown(let value): return value
         }
     }
-
-    public init(from decoder: any Decoder) throws {
-        self.init(rawValue: try decoder.singleValueContainer().decode(String.self))
-    }
-
-    public func encode(to encoder: any Encoder) throws {
-        var container = encoder.singleValueContainer()
-        try container.encode(rawValue)
-    }
 }
 
 /// Whether a dossier link still resolves. The dossier decoder rejects `.unknown`, as it always rejected other values.
-public enum ResearchDossierLinkStatus: Codable, Hashable, Sendable, CaseIterable, RawRepresentable {
+public enum ResearchDossierLinkStatus: OpenStringEnum, Sendable {
     case live
     case deleted
     case unknown(String)
 
-    public static var allCases: [ResearchDossierLinkStatus] { [.live, .deleted] }
-
-    private static let known: [String: Self] = ["live": .live, "deleted": .deleted]
-    public init(rawValue: String) { self = Self.known[rawValue] ?? .unknown(rawValue) }
+    public static let allKnownCases: [Self] = [.live, .deleted]
 
     public var rawValue: String {
         switch self {
@@ -108,14 +69,5 @@ public enum ResearchDossierLinkStatus: Codable, Hashable, Sendable, CaseIterable
         case .deleted: return "deleted"
         case .unknown(let value): return value
         }
-    }
-
-    public init(from decoder: any Decoder) throws {
-        self.init(rawValue: try decoder.singleValueContainer().decode(String.self))
-    }
-
-    public func encode(to encoder: any Encoder) throws {
-        var container = encoder.singleValueContainer()
-        try container.encode(rawValue)
     }
 }

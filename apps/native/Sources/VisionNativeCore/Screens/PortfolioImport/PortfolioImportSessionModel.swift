@@ -453,9 +453,12 @@ public final class PortfolioImportSessionModel {
                 config.transferDestinationAccountId = item.transferDestinationAccountId
                 config.transferOriginAccountId = item.transferOriginAccountId
                 if detected.source == .kinesis { config.yieldBasisPolicy = "zero" }
-                let staged = try await service.importStream(
-                    file: file, config: config, adapterName: config.format?.rawValue ?? "portfolio_generic"
-                ) { [weak self] progress in await self?.receiveProgress(progress, id: item.id) }
+                let submitted = config
+                let staged = try await keepingAwake("Import") {
+                    try await service.importStream(
+                        file: file, config: submitted, adapterName: submitted.format?.rawValue ?? "portfolio_generic"
+                    ) { [weak self] progress in await self?.receiveProgress(progress, id: item.id) }
+                }
                 guard staged.requiresReview, staged.imported == 0, staged.batchId.rawValue > 0 else {
                     throw PortfolioImportFailure.unverified("portfolioImport.session.stageUnverified")
                 }
@@ -474,7 +477,7 @@ public final class PortfolioImportSessionModel {
                 stopRequested = true
                 if statements[index].batchId == nil {
                     outcomeUncertain = true
-                    _ = try? await service.importBatches(limit: 50, offset: 0)
+                    _ = try? await service.importBatches(limit: 50, offset: 0)  // lint:allow discarded-error a read-back; the write already reported its error
                 }
             }
         }
@@ -585,8 +588,8 @@ public final class PortfolioImportSessionModel {
         return (400..<500).contains(failure.status)
     }
     private func reconcileUnknownWrite(batchIds: [PortfolioImportBatchNumericID]) async {
-        _ = try? await service.importBatches(limit: 200, offset: 0)
-        for batchId in batchIds { _ = try? await service.importPreview(batchId: batchId) }
+        _ = try? await service.importBatches(limit: 200, offset: 0)  // lint:allow discarded-error a read-back; the write already reported its error
+        for batchId in batchIds { _ = try? await service.importPreview(batchId: batchId) }  // lint:allow discarded-error a read-back; the write already reported its error
     }
     public func acknowledgeUncertainOutcome() {
         guard operation == .idle else { return }

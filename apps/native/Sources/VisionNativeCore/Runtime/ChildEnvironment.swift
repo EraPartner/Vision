@@ -25,11 +25,6 @@ public enum ChildEnvironment {
         return environment
     }
 
-    /// `withoutRetiredEnv`: the runtime environment minus the settings of removed features.
-    public static func withoutRetired(_ environment: [String: String]) -> [String: String] {
-        environment.filter { !RuntimeConstants.retiredEnvironmentKeys.contains($0.key) }
-    }
-
     /// `systemTimeZone`: the Mac's IANA zone for the backend's time zone (ADR-264), so
     /// the backend's "today" is the same calendar day as the app's. `nil` when the host
     /// reports no usable zone, so the backend keeps its own default.

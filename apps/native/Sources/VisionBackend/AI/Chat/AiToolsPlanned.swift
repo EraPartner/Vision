@@ -51,7 +51,7 @@ enum AiToolsPlanned {
             row["date"] = .string(due.occurrence.date)
             row["amount"] = due.euros.map { WireValue.number(AiToolSupport.cents($0)) } ?? .null
             let currency = AccountsArea.storedCurrencyCode(due.plan.currency)
-            if currency != "EUR" {  // lint:allow string-literal-compare the tools' reporting currency
+            if currency != "EUR" {
                 row["originalAmount"] = .number(AiToolSupport.cents(AiToolSupport.dec(due.occurrence.amount)))
                 row["originalCurrency"] = .string(currency)
             }
@@ -348,8 +348,6 @@ enum AiToolsPlanned {
 /// The tax tools of `services/aiChat/tools/tax.ts`: Vision has no dedicated tax schema, so
 /// every result composes pragmatic approximations and carries the disclaimer in meta.
 enum AiToolsTax {
-    static let tools: [AiChatTools.Tool] = [taxableIncomeSummary, capitalGainsForYear, deductibles]
-
     /// `DEDUCTION_TYPES` of the deduction classifier.
     static let deductionTypes = [
         "professional_costs", "property_income_costs", "innovation_deduction",

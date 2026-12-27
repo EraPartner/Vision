@@ -134,7 +134,7 @@ public final class AccountsModel {
     @ObservationIgnored private var plannedInFlight: (id: AccountID, task: Task<Void, Never>)?
 
     public init(
-        service: any AccountsService, rates: ExchangeRatesModel? = nil, calendar: Calendar = PlannedDates.local,
+        service: any AccountsService, rates: ExchangeRatesModel? = nil, calendar: Calendar = PlannedDates.autoupdating,
         now: @escaping @Sendable () -> Date = { Date() },
         makeKey: @escaping @Sendable () -> String = { UUID().uuidString.lowercased() }
     ) {
@@ -629,19 +629,20 @@ public final class AccountsModel {
         isFetchingMoreLedger = true
         let version = ledgerVersion
         defer { if ledgerVersion == version { isFetchingMoreLedger = false } }
-        guard
-            let page = try? await service.ledger(accountId: id, offset: rows.count, limit: Self.ledgerPageSize),
-            ledgerVersion == version
-        else { return }
+        let page: AccountLedgerPage
+        do {
+            page = try await service.ledger(accountId: id, offset: rows.count, limit: Self.ledgerPageSize)
+        } catch {
+            if ledgerVersion == version, !(error is CancellationError) {
+                post(.error, "txPage.loadMoreFailed", detail: errorText(error))
+            }
+            return
+        }
+        guard ledgerVersion == version else { return }
         let existing = Set((ledger ?? []).map(\.id))
         let added = page.rows.filter { !existing.contains($0.id) }
         ledger = (ledger ?? []) + added
         ledgerTotal = page.total
-    }
-
-    /// The sparkline: up to 100 running balances in the account currency, oldest first.
-    public func sparkPoints(_ account: OpenAPI.Account) -> [Decimal] {
-        datedSparkPoints(account).map(\.amount)
     }
 
     public func datedSparkPoints(_ account: OpenAPI.Account) -> [(date: String, amount: Decimal)] {

@@ -87,7 +87,7 @@ public struct OwesView: View {
             .accessibilityLabel(strings.t(.commonLoading))
         } else {
             if model.summaryError != nil {
-                OwesErrorCard(strings: strings) { Task { await model.loadSummary(force: true) } }
+                OwesErrorCard(strings: strings) { await model.loadSummary(force: true) }
             }
             if model.showsTotalCard {
                 AdminCard(padding: VisionPageLayout.padding) {
@@ -223,7 +223,7 @@ public struct OwesView: View {
 /// `PageError`: `common.loadFailedRetry` with Retry.
 struct OwesErrorCard: View {
     let strings: any Localizing
-    let retry: () -> Void
+    let retry: @MainActor () async -> Void
     @Environment(\.visionTheme) private var theme
 
     var body: some View {
@@ -234,7 +234,7 @@ struct OwesErrorCard: View {
                     .accessibilityHidden(true)
                 Text(strings.t(.commonLoadFailedRetry))
                 Spacer()
-                Button(strings.t(.commonRetry), action: retry)
+                Button(strings.t(.commonRetry)) { Task { await retry() } }
                     .buttonStyle(.visionOutline)
                     .controlSize(.small)
             }
@@ -283,7 +283,7 @@ struct OwesPersonDetail: View {
                         Image(systemName: "ellipsis")
                     }
                     .visionMoreActionsMenu()
-                    .visionTooltip(strings.t(.owesPageMenu))
+                    .help(strings.t(.owesPageMenu))
                     .accessibilityLabel(strings.t(.owesPageMenu))
                     Button(strings.t(model.isSettlingAll ? "owesPage.settleAll.loading" : "owesPage.settleAll.button")) {
                         model.requestSettleAll()
@@ -300,7 +300,7 @@ struct OwesPersonDetail: View {
     @ViewBuilder
     private var content: some View {
         if model.splitsError != nil && model.splits == nil {
-            OwesErrorCard(strings: strings) { Task { await model.loadSplits(force: true) } }
+            OwesErrorCard(strings: strings) { await model.loadSplits(force: true) }
         } else if model.isLoadingSplits {
             AdminCard {
                 VStack(spacing: 10) {
@@ -313,7 +313,7 @@ struct OwesPersonDetail: View {
             .accessibilityLabel(strings.t(.commonLoading))
         } else {
             if model.splitsError != nil {
-                OwesErrorCard(strings: strings) { Task { await model.loadSplits(force: true) } }
+                OwesErrorCard(strings: strings) { await model.loadSplits(force: true) }
             }
             if items.isEmpty {
                 AdminCard {
@@ -362,6 +362,11 @@ struct OwesPersonDetail: View {
         .padding(.trailing, 8)
         .padding(.vertical, 10)
         .frame(minHeight: 44)
+        .contentShape(Rectangle())
+        .contextMenu {
+            Button(strings.t(.owesPageRecordPayment), systemImage: "banknote") { model.openPayment(split) }
+            splitMenuItems(split)
+        }
     }
 
     private func splitDetails(_ split: OpenAPI.SplitOwedDetail) -> some View {
@@ -424,21 +429,27 @@ struct OwesPersonDetail: View {
         splitMenu(split, context: context)
     }
 
+    /// The row's actions, in its ••• menu and on a right click.
+    @ViewBuilder
+    private func splitMenuItems(_ split: OpenAPI.SplitOwedDetail) -> some View {
+        Button {
+            Task { await model.settle(split.id) }
+        } label: {
+            Label(strings.t(.owesPageMarkSettled), systemImage: "checkmark")
+        }
+        .disabled(model.settlePending)
+        Divider()
+        Button(role: .destructive) {
+            model.requestDeleteSplit(split.id)
+        } label: {
+            Label(strings.t(.owesPageDeleteSplit), systemImage: "trash")
+        }
+        .disabled(model.deletePending)
+    }
+
     private func splitMenu(_ split: OpenAPI.SplitOwedDetail, context: String) -> some View {
         Menu {
-            Button {
-                Task { await model.settle(split.id) }
-            } label: {
-                Label(strings.t(.owesPageMarkSettled), systemImage: "checkmark")
-            }
-            .disabled(model.settlePending)
-            Divider()
-            Button(role: .destructive) {
-                model.requestDeleteSplit(split.id)
-            } label: {
-                Label(strings.t(.owesPageDeleteSplit), systemImage: "trash")
-            }
-            .disabled(model.deletePending)
+            splitMenuItems(split)
         } label: {
             Image(systemName: "ellipsis")
         }
@@ -517,7 +528,7 @@ struct OwesRecentTransactions: View {
                     }
                 }
             } else if model.recentError != nil && model.recent.isEmpty {
-                OwesErrorCard(strings: strings) { Task { await model.loadRecent(force: true) } }
+                OwesErrorCard(strings: strings) { await model.loadRecent(force: true) }
             } else if model.recent.isEmpty {
                 AdminCard {
                     VStack(alignment: .leading, spacing: 12) {
@@ -536,7 +547,7 @@ struct OwesRecentTransactions: View {
                         subtitle: strings.t(.owesPageRecentTransactionsSubtitle, ["name": person.name]),
                         columns: columns, rows: model.recentRows, totalCount: model.recent.count,
                         query: Binding(get: { model.recentQuery }, set: { model.recentQuery = $0 }),
-                        filterValues: { key in model.recentFilterValues(key) }, strings: strings,
+                        filterValues: { key in model.recentFilterValues(key) }, strings: strings, savesWidthsAs: "owesRecent",
                         serverTotal: model.recentTotal, isFetchingMore: model.isFetchingMoreRecent,
                         hasMore: model.recentHasMore
                     ) {
@@ -546,6 +557,7 @@ struct OwesRecentTransactions: View {
                     .rowAppeared { id in Task { await model.recentRowAppeared(id) } }
                     // `RecentRecipientTransactionsTable`: `VirtualDataTable maxHeight={320}`.
                     .bodyMaxHeight(320)
+                    .selectableRows { row, key in row.rawValue(key) }
                     .task(id: model.recentQuery) { await model.fillNarrowedRecent() }
                 }
             }

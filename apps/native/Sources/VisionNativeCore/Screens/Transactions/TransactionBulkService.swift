@@ -13,6 +13,10 @@ public protocol TransactionBulkService: Sendable {
     func bulkTag(ids: [TransactionID], add: [String], remove: [String]) async throws -> OpenAPI.BulkTagResult
     /// `markTransfer(aId, bId)`: `POST /api/transactions/transfers`.
     func markTransfer(_ first: TransactionID, _ second: TransactionID) async throws
+    /// Add transaction's transfer: both legs and their link in one write, so a failure leaves
+    /// neither. Answers the ids of both.
+    func createTransfer(outflow: OpenAPI.TransactionCreate, inflow: OpenAPI.TransactionCreate) async throws
+        -> (outflow: TransactionID, inflow: TransactionID)
     /// `createRecipient({ name })`: the existing payee when the name is taken.
     func createRecipient(name: String) async throws -> CreatedRecipient
 }
@@ -57,6 +61,14 @@ extension APIClient: TransactionBulkService {
 
     public func markTransfer(_ first: TransactionID, _ second: TransactionID) async throws {
         _ = try await send(OpenAPIOperations.MarkTransfer(body: .init(aId: first, bId: second)))
+    }
+
+    /// No route writes a transfer as one operation, and three requests could leave half of one.
+    /// The app's own service is `BackendTransactionsService`; this client serves the print previews.
+    public func createTransfer(
+        outflow: OpenAPI.TransactionCreate, inflow: OpenAPI.TransactionCreate
+    ) async throws -> (outflow: TransactionID, inflow: TransactionID) {
+        throw APIError.backendUnavailable
     }
 
     public func createRecipient(name: String) async throws -> CreatedRecipient {
@@ -166,6 +178,13 @@ public struct BulkUpdateFields: Equatable, Sendable {
         self.categoryId = categoryId
         self.recipientId = recipientId
         self.isActive = isActive
+    }
+
+    /// What Edit › Undo calls the update.
+    var undoName: NativeTextKey {
+        if categoryId != nil { return .undoChangeCategory }
+        if recipientId != nil { return .undoChangePayee }
+        return isActive == false ? .undoExcludeTransaction : .undoIncludeTransaction
     }
 
     enum Keys: String, CodingKey {

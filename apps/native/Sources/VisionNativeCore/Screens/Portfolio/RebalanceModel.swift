@@ -107,7 +107,7 @@ public final class RebalanceModel {
             return
         }
         if ratesToEur[from] == nil || ratesToEur[target] == nil {
-            let rates = (try? await service.ratesToEur()) ?? [:]
+            let rates = (try? await service.ratesToEur()) ?? [:]  // lint:allow hidden-read-failure the service logs it, and the amounts are emptied as documented above
             guard draftCurrency == from, currency == target else { return }
             ratesToEur = rates
         }
@@ -299,7 +299,9 @@ public final class RebalanceModel {
         deletingPlan = plan
     }
     public func deletePlan() async {
-        guard !isSaving, let plan = deletingPlan, let setting else { return }
+        guard let plan = deletingPlan else { return }
+        deletingPlan = nil
+        guard !isSaving, let setting else { return }
         isSaving = true
         actionError = nil
         errorKey = nil
@@ -311,7 +313,6 @@ public final class RebalanceModel {
             self.setting = saved
             plans = try decodePlans(saved.value)
             plansTime = now()
-            deletingPlan = nil
             selectSource("model:sixty_forty")
             noticeKey = "rebalance.plan.deleted"
         } catch {
@@ -395,9 +396,9 @@ public final class RebalanceModel {
                 plans = try decodePlans(value.value)
                 setting = value
                 if plans.contains(where: { $0.cashCapCurrency.map { $0 != currency } ?? false }) {
-                    let rates = (try? await service.ratesToEur()) ?? [:]
+                    let rates = await DiagnosticLog.shared.attempt("rebalance rates") { try await service.ratesToEur() }
                     guard token == plansRevision, !Task.isCancelled else { return }
-                    ratesToEur = rates
+                    ratesToEur = rates ?? ratesToEur
                 }
                 plansError = nil
                 plansTime = now()

@@ -75,6 +75,9 @@ public final class SplitDialogModel {
     /// `useSplitsByTransaction`.
     public private(set) var existing: [OpenAPI.Split] = []
     public private(set) var isLoadingExisting = true
+    /// The existing splits could not be read. The sheet then offers a retry instead of "not
+    /// split yet", and Split waits: a second split of the same amount must not go through unseen.
+    public private(set) var existingFailed = false
     public internal(set) var isPending = false
 
     @ObservationIgnored private var nextEntryId = 2
@@ -87,7 +90,8 @@ public final class SplitDialogModel {
         entries = [SplitEntry(id: 1)]
     }
 
-    /// The transaction's existing splits, once; a second caller awaits the first.
+    /// The transaction's existing splits, once; a second caller awaits the first, and a call
+    /// after a failure tries again.
     public func load() async {
         if let loading {
             await loading.value
@@ -97,12 +101,18 @@ public final class SplitDialogModel {
         let service = service
         let id = row.id
         let task = Task { [weak self] in
-            let found = (try? await service.splits(transactionId: id)) ?? []
-            self?.existing = found
-            self?.isLoadingExisting = false
+            do {
+                let found = try await service.splits(transactionId: id)
+                self?.existing = found
+                self?.isLoadingExisting = false
+                self?.existingFailed = false
+            } catch {
+                self?.existingFailed = !(error is CancellationError)
+            }
         }
         loading = task
         await task.value
+        loading = nil
     }
 
     // MARK: Editing
@@ -228,6 +238,7 @@ public final class SplitDialogModel {
     /// The Split button's state.
     public func canSubmit(format: NumberFormat) -> Bool {
         !validEntries.isEmpty && !hasNonPositiveShare(format: format) && !exceedsTotal(format: format) && !isPending
+            && !existingFailed
     }
 
     /// The batch the Split button sends: one share per chosen person; `nil` while there is

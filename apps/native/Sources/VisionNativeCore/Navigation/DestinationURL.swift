@@ -10,7 +10,7 @@ public enum DestinationURL {
     public static let maximumLength = 2048
     /// Chart Builder shares allow a 20,000-character payload plus the path and other values.
     public static let chartBuilderMaximumLength = 32_768
-    /// The Settings dialog's sections, in the dialog's order.
+    /// The sections of the Settings window, in its order.
     public static let settingsSections = [
         "general", "appearance", "statistics", "behavior", "ai", "privacy", "backup", "about",
     ]
@@ -21,7 +21,8 @@ public enum DestinationURL {
     /// an open report, so the two are independent (older links spelled both in the query).
     public struct Link: Equatable, Sendable {
         public var destination: Destination
-        /// The Settings dialog's section, one of `settingsSections`; `nil` when closed.
+        /// The section the link opens the Settings window on, one of `settingsSections`; `nil` when
+        /// it does not. The shell takes it out of the link before the visit is recorded.
         public var settingsSection: String?
         /// The print report, for a destination that `hasReport`.
         public var showsReport: Bool

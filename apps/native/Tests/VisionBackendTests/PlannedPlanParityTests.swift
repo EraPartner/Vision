@@ -50,9 +50,6 @@ import VisionNativeCore
                 return .bool(Recurrence.isValidPattern(op[safe: 1]))
             case "next":
                 return try Recurrence.nextOccurrenceYmd(text(1) ?? "", text(2)).map(WireValue.string) ?? .null
-            case "fastForward":
-                return .string(
-                    try Recurrence.fastForward(text(1) ?? "", text(2), text(3) ?? ""))
             case "factor":
                 guard let factor = try Recurrence.monthlyOccurrenceFactor(text(1)) else { return .null }
                 return .string(factor.toFixed)

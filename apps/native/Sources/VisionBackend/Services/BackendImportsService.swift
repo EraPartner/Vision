@@ -235,7 +235,7 @@ public struct BackendImportsService: Sendable, ImportService, ImportExportServic
 
     public func allAccounts() async throws -> [OpenAPI.Account] {
         try await call { session in
-            return try AccountsArea.list(session, active: QueryInput.activeOrAll("all"), page: nil).value.items
+            try AccountsArea.list(session, active: QueryInput.activeOrAll("all"), page: nil).value.items
         }
     }
 

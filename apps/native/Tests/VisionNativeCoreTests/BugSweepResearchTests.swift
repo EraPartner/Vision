@@ -154,7 +154,9 @@ import Testing
         let model = ResearchWatchlistAddModel(service: api.service)
         model.begin(numberFormat: .us)
         model.updateSearch("AAPL")
-        for _ in 0..<500 where !model.searchFailed { try await Task.sleep(for: .milliseconds(10)) }
+        for _ in 0..<500 where !model.searchFailed {
+            try await Task.sleep(for: .milliseconds(10))  // lint:allow test-sleep polls until the debounced search has failed
+        }
         #expect(model.searchFailed && !model.isSearching)
         model.updateSearch("A")
         #expect(!model.searchFailed)

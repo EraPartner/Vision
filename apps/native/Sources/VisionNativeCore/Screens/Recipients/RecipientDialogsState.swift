@@ -261,6 +261,8 @@ public struct MatchRulesState: Equatable, Sendable {
     public let recipientName: String
     /// The rules; `nil` while loading.
     public internal(set) var patterns: [OpenAPI.RecipientPattern]?
+    /// The last read of the rules failed.
+    public internal(set) var loadFailed = false
     /// The form, while adding or editing.
     public internal(set) var form: MatchRuleForm?
     /// The rule in the form (its row is highlighted).

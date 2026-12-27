@@ -244,11 +244,7 @@ import VisionNativeCore
             "type": .string("buy"), "date": .string("2025-12-20"), "amount": .string("100"), "units": .string("10"),
         ])
         _ = try await service.portfolioCreateTransaction(investmentId: InvestmentID(1), payload: payload)
-        var stored = try await Self.history(database)
-        for _ in 0..<200 where stored.isEmpty {
-            try await Task.sleep(for: .milliseconds(100))
-            stored = try await Self.history(database)
-        }
+        let stored = try await polled({ try await Self.history(database) }, until: { !$0.isEmpty })
         #expect(stored["EUR 2025-12-20"] == "100.000000")
         #expect(stored["EUR 2026-01-10"] == "100.000000")
     }

@@ -22,12 +22,12 @@ final class ShellController: NSObject, NSWindowDelegate {
     private(set) var strings: ShellStrings
     private var palette: LaunchPalette
     private let launchModel: LaunchModel
-    private let menuController = MenuController()
+    let menuController = MenuController()
     private let settingsTransport: APISettingsTransport
     private var settingsWriter: SettingsWriter
     private let backupService: BackupService
     /// The typed API client of native screens (`client.ts`).
-    private lazy var apiClient = makeAPIClient()
+    private(set) lazy var apiClient = makeAPIClient()
     private var dataSession = NativeDataSession()
     private var localStateSession = NativeLocalStateSession()
     /// The raw-state store behind the shell's per-device storage; `nil` until the backend is ready.
@@ -48,10 +48,18 @@ final class ShellController: NSObject, NSWindowDelegate {
     private var manualReloadTask: Task<Bool, Never>?
     private var isPrintingCurrentPage = false
     /// The sidebar, route and settings state of the native navigation shell.
-    private lazy var shellModel = makeShellModel()
+    private(set) lazy var shellModel = makeShellModel()
     /// `ALLOWED_RESTORE_PATHS`: only paths the restore picker returned may be restored.
     private(set) var restorePathAllowList = RestorePathAllowList()
     private(set) var window: NSWindow?
+    var narrowSidebar = NarrowWindowSidebar()
+    private let settingsWindow = SettingsWindowController()
+    /// Edit › Undo of the main window, shared by its text fields and the data on its pages.
+    private let undoHistory: WindowUndoHistory
+    /// Has nothing to undo: a locked window changes no data.
+    private let lockedUndoManager = UndoManager()
+    /// The admin choice the Go menu was built with.
+    private var menuShowsAdmin = false
     private var container: NSView?
     private var effectView: NSVisualEffectView?
     private var launchView: NSHostingView<LaunchStateView>?
@@ -60,7 +68,6 @@ final class ShellController: NSObject, NSWindowDelegate {
     /// The shell replaced the launch view. The host also stays hidden while the window is locked.
     private var isShellRevealed = false
     private var appLock: AppLockController?
-    var hidesBalances: Bool { shellModel.settings.hideBalances }
     /// The backend base URL native requests use; `nil` until the runtime is ready.
     private(set) var appURL: URL?
     private var hasMadeShellModel = false
@@ -80,10 +87,21 @@ final class ShellController: NSObject, NSWindowDelegate {
     private var launchTask: Task<Void, Never>?
     private var startTask: Task<Void, Never>?
     /// Electron's `notify`, for the launch and quit notices.
-    private lazy var notifier = SystemNotifier(appName: Self.appName, logger: logger)
+    private(set) lazy var notifier = SystemNotifier(appName: Self.appName, logger: logger)
+    private(set) lazy var spotlight = SpotlightIndexer(
+        service: Self.pickerService(client: apiClient), logger: logger)
+    private(set) lazy var macSettings = MacSystemSettings(logger: logger)
+    let menuBarItem = MenuBarItemController()
+    let windowToolbar = WindowToolbarController()
+    private let dayWatch = DayWatch()
+    private let dailyBackup = DailyBackupScheduler()
+    /// When a daily backup last failed, so a missing folder is reported once a day.
+    private var dailyBackupFailure: Date?
+    var reminderUpdate: Task<Void, Never>?
+    /// The settings the reminders and Spotlight were last updated with.
+    var systemSettings: NativeAppSettings?
     /// Set when a launch or Retry reaches the backend; the reveal that follows posts
     /// `app.running`, as `pollAndLoad` does once the application has loaded.
-    private var announceRunning = false
     private var frameSaveTask: Task<Void, Never>?
     private var languageRequest = 0
     private var accentObserver: NSObjectProtocol?
@@ -110,7 +128,7 @@ final class ShellController: NSObject, NSWindowDelegate {
 
     /// The native shell service (ADR-275 phase 1): the shell's notifications and sidebar
     /// badges read through the in-process areas.
-    private static func shellService() -> BackendShellService {
+    static func shellService() -> BackendShellService {
         BackendShellService(dependencies: AppRuntime.appBackend)
     }
 
@@ -169,14 +187,17 @@ final class ShellController: NSObject, NSWindowDelegate {
 
     /// The native reports service (ADR-275 phase 1): report documents come from the
     /// in-process reports area, behind its concurrency slots.
-    private static func reportsService() -> BackendReportsService {
+    private static func reportsService(
+        language: @escaping @MainActor @Sendable () -> NativeLanguage
+    ) -> BackendReportsService {
         BackendReportsService(
-            dependencies: AppRuntime.appBackend, render: { try await NativeReportHTMLPrinter.pdf(for: $0) })
+            dependencies: AppRuntime.appBackend,
+            render: { try await NativeReportPDF.data(for: $0, language: language()) })
     }
 
     /// The native home service (ADR-275 phase 1): the Home screen reads through the
     /// in-process aggregation, forecast, figures, planned, transactions and settings areas.
-    private static func homeService() -> BackendHomeService {
+    static func homeService() -> BackendHomeService {
         BackendHomeService(dependencies: AppRuntime.appBackend)
     }
 
@@ -213,7 +234,7 @@ final class ShellController: NSObject, NSWindowDelegate {
 
     /// The picker lists (ADR-275 phase 1): tags load and create through the native in-process
     /// service; the other lists still go through the generated client until their areas move.
-    private static func pickerService(client: APIClient) -> any PickerDataService {
+    static func pickerService(client: APIClient) -> any PickerDataService {
         ShellPickerService(client: client, tags: NativeTagsService(database: AppRuntime.backendDatabase))
     }
 
@@ -223,6 +244,8 @@ final class ShellController: NSObject, NSWindowDelegate {
         let settingsGeneration = UUID()
         nativeSettingsGeneration = settingsGeneration
         let nativeSettings = NativeSettingsModel(service: Self.settingsService())
+        nativeSettings.appDefaults = NativeSettingsDefaults.app(
+            for: .autoupdatingCurrent, preferredLanguages: Locale.preferredLanguages)
         let settingsAI = NativeSettingsAIModel(service: client)
         let desktopSettings = makeNativeSettingsDesktopCallbacks(generation: settingsGeneration)
         let settingsBackup = NativeSettingsBackupModel(service: desktopSettings, historyService: backupService)
@@ -280,7 +303,7 @@ final class ShellController: NSObject, NSWindowDelegate {
         }
         let reportNoticeSource = UUID()
         let reports = NativeReportModel(
-            service: Self.reportsService(),
+            service: Self.reportsService(language: { [weak self] in self?.strings.language ?? .en }),
             callbacks: NativeReportCallbacks(
                 preferences: { [weak nativeSettings] in
                     guard let nativeSettings else { return .init() }
@@ -339,7 +362,9 @@ final class ShellController: NSObject, NSWindowDelegate {
         // No keep-services callbacks: the Swift app runs no services to keep after quit
         // (ADR-272), so Settings hides the toggle.
         nativeSettings.clearRecurringLocalState = { [weak self] in
-            _ = try? await self?.writeNativeText(nil, field: .recurringDismissals, generation: settingsGeneration)
+            await DiagnosticLog.shared.attempt("clear the dismissed recurring payments") {
+                try await self?.writeNativeText(nil, field: .recurringDismissals, generation: settingsGeneration)
+            }
         }
         nativeSettings.didChangeApp = { [weak self, weak settingsAI, weak commandPalette] raw in
             guard let self, self.nativeSettingsGeneration == settingsGeneration,
@@ -348,6 +373,7 @@ final class ShellController: NSObject, NSWindowDelegate {
             let settings = NativeAppSettings.migrate(projected)
             self.shellModel.apply(settings: settings)
             self.applyAppLock(settings.appLock)
+            self.systemSettingsDidChange(settings)
             settingsAI?.configure(appRaw: raw)
             commandPalette?.configure(settings: settings)
             self.resolveNativeSettingsAppearance()
@@ -367,7 +393,6 @@ final class ShellController: NSObject, NSWindowDelegate {
             guard let self, self.nativeSettingsGeneration == settingsGeneration else { return }
             await self.shellModel.nativePreferencesDidReset()
         }
-        settingsAbout.onOpenExternal = { url in NSWorkspace.shared.open(url) }
         settingsAbout.onRestartOnboarding = { [weak self, weak nativeSettings] in
             guard let self, let nativeSettings, self.nativeSettingsGeneration == settingsGeneration else {
                 throw APIError.backendUnavailable
@@ -375,6 +400,7 @@ final class ShellController: NSObject, NSWindowDelegate {
             _ = try await nativeSettings.persistence.save(.onboardingComplete, value: .bool(false))
             try await self.writeNativeText(nil, field: .onboardingDraft, generation: settingsGeneration)
             self.shellModel.closeSettings()
+            self.showWindow()
         }
         let systemIsDark = NSApp.effectiveAppearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
         // The rates page and the planned payments page share one rates cache, like the web's
@@ -399,6 +425,7 @@ final class ShellController: NSObject, NSWindowDelegate {
             guard let self else { return false }
             return try await self.saveExport(data, suggestedName: name)
         }
+        transactions.readText = { await ReceiptTextReader.lines(in: $0) }
         // `/owes`' Export CSV.
         transactions.owes.save = { [weak self] data, name in
             guard let self else { return false }
@@ -580,7 +607,7 @@ final class ShellController: NSObject, NSWindowDelegate {
             onboarding: onboarding,
             reports: reports,
             // The typed section history owns navigation (ADR-278).
-            nativeNavigation: NativeNavigationHistory(initial: initialLink),
+            initialLink: initialLink,
             nativeIntents: nativeIntents,
             hiddenSections: Self.loadHiddenSections(),
             loadSettings: {
@@ -595,12 +622,17 @@ final class ShellController: NSObject, NSWindowDelegate {
                 NSPasteboard.general.clearContents()
                 return NSPasteboard.general.setString(value, forType: .string)
             },
-            onSidebarVisibilityChange: { visible in
+            onSidebarVisibilityChange: { [weak self] visible in
                 UserDefaults.standard.set(!visible, forKey: Self.sidebarCollapsedKey)
+                if visible { self?.makeRoomForSidebar() }
             })
         // `vision.sidebar.collapsed`: the sidebar comes back as it was left.
         if UserDefaults.standard.bool(forKey: Self.sidebarCollapsedKey) { model.setSidebarVisible(false) }
+        narrowSidebar = NarrowWindowSidebar()
+        fitSidebar(of: model)
         model.reloadPage = { [weak self] in self?.run(.reload) }
+        model.openFiles = { [weak self] files in self?.openFiles(files) }
+        model.system = macSettings
         model.sidebarBadges = NativeSidebarBadgesModel(service: Self.shellService())
         model.updates = makeUpdateModel(notices: model.notices)
         model.serviceCalls = serviceCalls
@@ -610,8 +642,10 @@ final class ShellController: NSObject, NSWindowDelegate {
         // The document start publishes readiness only after verifying this graph's generation.
         model.setPageZoom(currentPageZoom)
         model.home?.useSharedUpcoming()
-        notifications.upcoming.didLoadUpcoming = { [weak model] rows in
+        notifications.upcoming.didLoadUpcoming = { [weak self, weak model] rows in
             model?.home?.applySharedUpcoming(rows)
+            guard let self, self.nativeSettingsGeneration == settingsGeneration else { return }
+            self.updatePaymentReminders()
         }
         notifications.upcoming.didChangeDismissals = { [weak model] keys in
             model?.home?.applyUpcomingDismissals(keys)
@@ -635,9 +669,16 @@ final class ShellController: NSObject, NSWindowDelegate {
         onboarding.requestDashboardArrival = { [weak self] in
             guard let self, self.nativeSettingsGeneration == settingsGeneration else { return }
             Task { [weak self] in
-                try? await self?.clearDashboardArrival(generation: settingsGeneration)
+                await DiagnosticLog.shared.attempt("clear the dashboard arrival") {
+                    try await self?.clearDashboardArrival(generation: settingsGeneration)
+                }
             }
         }
+        // The steps of the graph this one replaces went with its models.
+        undoHistory.removeAll()
+        model.notices.undoRecorder = undoHistory
+        model.notices.setHeld(.away, !NSApp.isActive)
+        model.didFinishWork = { [weak self] in self?.workDidFinish($0) }
         observeNativeSettingsSession(model: model, generation: settingsGeneration)
         return model
     }
@@ -826,7 +867,9 @@ final class ShellController: NSObject, NSWindowDelegate {
             throw CancellationError()
         }
         // The source's draft clear is best effort after the acknowledged completion.
-        try? await writeNativeText(nil, field: .onboardingDraft, generation: currentGeneration, allowRestored: true)
+        await DiagnosticLog.shared.attempt("clear the onboarding draft") {
+            try await writeNativeText(nil, field: .onboardingDraft, generation: currentGeneration, allowRestored: true)
+        }
         onboardingRestoreIntent = nil
     }
 
@@ -988,7 +1031,9 @@ final class ShellController: NSObject, NSWindowDelegate {
                 applyPalette()
                 let supervisor = supervisor
                 Task {
-                    _ = try? await supervisor.updateSettings { $0[LaunchAppearance.splashThemeKey] = splash.jsonValue }
+                    await DiagnosticLog.shared.attempt("save the launch colours") {
+                        try await supervisor.updateSettings { $0[LaunchAppearance.splashThemeKey] = splash.jsonValue }
+                    }
                 }
             }
         }
@@ -1101,6 +1146,7 @@ final class ShellController: NSObject, NSWindowDelegate {
         // replaying navigation or starting route loads before document readiness.
         let model = makeShellModel(initialLink: old.link)
         holdNativeGraphInput(model)
+        model.setFocusHidesBalances(old.isFocusHidingBalances)
         shellModel = model
         installShellHost(for: model, hidden: shellHost != nil && !isShellRevealed)
         if restoredNativeGeneration == expectedGeneration { restoredNativeGeneration = nil }
@@ -1191,20 +1237,18 @@ final class ShellController: NSObject, NSWindowDelegate {
         return result
     }
 
-    private static var localeDirectory: String? {
-        Bundle.main.resourceURL?.appendingPathComponent("i18n", isDirectory: true).path
-    }
-
     override init() {
         let settings = ShellController.readSettingsFile(AppRuntime.supervisor.settingsPath)
         let language = ShellStrings.resolveLanguage(
             requested: settings["nativeLanguage"], preferredLanguages: Locale.preferredLanguages)
-        let strings = ShellStrings.load(language: language, directory: ShellController.localeDirectory)
+        let catalog = CatalogStrings(language: language)
+        let strings = catalog.shell
         let palette = LaunchAppearance.palette(theme: LaunchAppearance.theme(fromSettings: settings))
         let transport = APISettingsTransport(transport: ShellController.routingTransport())
         initialSettings = settings
         currentPageZoom = PageZoom.persisted(settings[PageZoom.settingsKey])
         self.strings = strings
+        undoHistory = WindowUndoHistory(strings: catalog)
         self.palette = palette
         launchModel = LaunchModel(appName: ShellController.appName, strings: strings, palette: palette)
         settingsTransport = transport
@@ -1227,7 +1271,9 @@ final class ShellController: NSObject, NSWindowDelegate {
             logger: OSLogRuntimeLog(logger: AppRuntime.shellLogger))
         super.init()
         launchModel.onRetry = { [weak self] in self?.launch() }
-        launchModel.onOpenLogs = { [weak self] in _ = try? self?.openLogs() }
+        launchModel.onOpenLogs = { [weak self] in
+            DiagnosticLog.shared.attempt("open the logs") { try self?.openLogs() }
+        }
     }
 
     /// `readSavedWindowBounds`: a synchronous read before the window exists.
@@ -1246,9 +1292,18 @@ final class ShellController: NSObject, NSWindowDelegate {
         NSWindow.allowsAutomaticWindowTabbing = false
         AppLock.shared.start(
             mode: initialSettings[AppLock.settingsKey]?.stringValue.flatMap(AppLockMode.init(rawValue:)) ?? .off)
+        notifier.showPlannedPayments = { [weak self] in
+            self?.openLink(DestinationURL.encode(.init(.plannedPayments(showAll: false))))
+        }
+        notifier.open = { [weak self] in self?.openLink($0) }
+        notifier.start()
         createWindow()
         installMenus()
+        NSApp.servicesProvider = self
+        menuBarItem.shell = self
         observeAccentColor()
+        observeDay()
+        dailyBackup.start { [weak self] in await self?.runDailyBackup() }
         launch()
     }
 
@@ -1293,6 +1348,7 @@ final class ShellController: NSObject, NSWindowDelegate {
 
     private func updateShellVisibility() {
         shellHost?.isHidden = !isShellRevealed || AppLock.shared.isLocked
+        settingsWindow.setContentHidden(AppLock.shared.isLocked)
     }
 
     /// The saved lock setting, mirrored to `settings.json` so that the next launch starts locked.
@@ -1314,15 +1370,6 @@ final class ShellController: NSObject, NSWindowDelegate {
         isShellRevealed = true
         updateShellVisibility()
         launchView?.isHidden = true
-        if announceRunning {
-            announceRunning = false
-            post(strings.t("app.running", fallback: "Vision is running."))
-        }
-    }
-
-    private func post(_ body: String) {
-        let notifier = notifier
-        Task { await notifier.post(body) }
     }
 
     /// Stops the debounced frame save and writes the current frame, drains the debounced
@@ -1373,16 +1420,32 @@ final class ShellController: NSObject, NSWindowDelegate {
     /// resolved with the iCloud Drive default. Skipped when the runtime never became ready.
     private func runQuitBackup() async -> QuitBackupOutcome? {
         guard await supervisor.backupRuntime() != nil else { return nil }
-        let supervisor = self.supervisor
-        let raw = await BackupSettings.rawForQuit(
-            baseURL: appURL, transport: settingsTransport, fallback: { await supervisor.currentSettings() })
-        return await backupService.runQuitBackup(rawSettings: raw)
+        return await backupService.runQuitBackup(rawSettings: rawBackupSettings())
     }
 
-    /// The last of the quit sequence (`app.stopped`), awaited so the request reaches the
-    /// notification center before the process exits. Quit never waits on a permission prompt.
-    func announceStopped() async {
-        await notifier.post(strings.t("app.stopped", fallback: "Vision has been stopped."), askIfNeeded: false)
+    private func rawBackupSettings() async -> JSONValue {
+        let supervisor = self.supervisor
+        return await BackupSettings.rawForQuit(
+            baseURL: appURL, transport: settingsTransport, fallback: { await supervisor.currentSettings() })
+    }
+
+    /// The backup of an app that stays open. It waits while the shell is busy or a page holds
+    /// unsaved work; the next quiet moment looks again. A folder that stays out of reach is
+    /// reported once a day.
+    private func runDailyBackup() async {
+        guard acceptsCommands, !shellModel.hasGuardedUnsavedChanges, await supervisor.backupRuntime() != nil else {
+            return
+        }
+        guard let outcome = await backupService.runDailyBackup(rawSettings: rawBackupSettings()) else { return }
+        await shellModel.settingsBackup?.refreshHistory()
+        switch outcome {
+        case .saved: dailyBackupFailure = nil
+        case .failed:
+            if let dailyBackupFailure, PlannedDates.local.isDateInToday(dailyBackupFailure) { return }
+            dailyBackupFailure = Date()
+            await notifier.post(
+                strings.t("backup.failed", fallback: "Backup failed. Check the backup folder."), askIfNeeded: false)
+        }
     }
 
     // MARK: - Window
@@ -1393,8 +1456,7 @@ final class ShellController: NSObject, NSWindowDelegate {
             styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView],
             backing: .buffered, defer: false)
         window.title = Self.appName
-        // `titleBarStyle: "hiddenInset"`: the shell draws its own topbar under the traffic
-        // lights and insets it.
+        // The page runs up under the toolbar and draws its own title there (`NativeTopbar`).
         window.titleVisibility = .hidden
         window.titlebarAppearsTransparent = true
         window.minSize = WindowFrame.minimumSize
@@ -1406,8 +1468,12 @@ final class ShellController: NSObject, NSWindowDelegate {
         window.isReleasedWhenClosed = false
         window.backgroundColor = .hsl(palette.base)
         window.delegate = self
+        windowToolbar.shell = self
+        windowToolbar.attach(to: window)
 
-        let container = NSView(frame: NSRect(origin: .zero, size: WindowFrame.defaultSize))
+        let container = PageSwipeView(frame: NSRect(origin: .zero, size: WindowFrame.defaultSize))
+        container.canGo = { [weak self] side in self?.canTurnPage(side) ?? false }
+        container.go = { [weak self] side in self?.run(side.command) }
         container.autoresizingMask = [.width, .height]
         // Electron's `setVibrancy("under-window")`, shown only on the "enhanced" visual-effects tier.
         let effectView = NSVisualEffectView(frame: container.bounds)
@@ -1444,8 +1510,8 @@ final class ShellController: NSObject, NSWindowDelegate {
             self?.updateShellVisibility()
         }
         self.appLock = appLock
-        Self.layoutTrafficLights(window)
         window.makeKeyAndOrderFront(nil)
+        fitSidebar(of: shellModel)
         appLock.attach(window: window, container: container)
         NSApp.activate()
     }
@@ -1470,7 +1536,6 @@ final class ShellController: NSObject, NSWindowDelegate {
             if self.shellHost == nil { self.installShellHost(for: self.shellModel, hidden: true) }
             self.isShellRevealed = false
             self.updateShellVisibility()
-            self.announceRunning = true
             self.nativeDocumentReady()
             self.logger.log("[shell] document ready")
         }
@@ -1486,14 +1551,16 @@ final class ShellController: NSObject, NSWindowDelegate {
         shellHost?.removeFromSuperview()
         let host = ShellHostingView(rootView: ShellRootView(model: model))
         host.sizingOptions = []
-        // The window keeps its own title and has no toolbar; SwiftUI must not add either.
+        // The window has its own title and toolbar; SwiftUI must not add either.
         host.sceneBridgingOptions = []
+        host.onSplitView = { [weak self] split in self?.windowToolbar.show(beside: split) }
         host.frame = container?.bounds ?? .zero
         host.autoresizingMask = [.width, .height]
         isShellRevealed = !hidden
         host.isHidden = hidden || AppLock.shared.isLocked
         container?.addSubview(host, positioned: .below, relativeTo: launchView)
         shellHost = host
+        settingsWindow.attach(model)
         window?.recalculateKeyViewLoop()
     }
 
@@ -1569,7 +1636,11 @@ final class ShellController: NSObject, NSWindowDelegate {
             self.applyNativeStartup(&startup, model: model)
             model.nativeIntentReadinessDidChange()
             self.persistNativeNavigation(model: model, generation: generation)
+            self.adminModeDidChange(model.settings.adminMode)
             self.trackNativeNavigation(model: model, generation: generation)
+            self.trackUnsavedChanges(model: model, generation: generation)
+            self.updateShownPage()
+            self.updateSystemIntegration()
         }
         revealShell()
     }
@@ -1604,7 +1675,8 @@ final class ShellController: NSObject, NSWindowDelegate {
     }
 
     func windowDidResize(_ notification: Notification) {
-        if let window { Self.layoutTrafficLights(window) }
+        // Not while the window is being made: the shell model is built on first use.
+        if window != nil { fitSidebar(of: shellModel) }
         scheduleFrameSave()
     }
 
@@ -1622,41 +1694,11 @@ final class ShellController: NSObject, NSWindowDelegate {
     }
 
     func windowDidExitFullScreen(_ notification: Notification) {
-        if let window { Self.layoutTrafficLights(window) }
         scheduleFrameSave()
     }
 
     func windowDidBecomeKey(_ notification: Notification) {
-        if let window { Self.layoutTrafficLights(window) }
-    }
-
-    /// Electron's `trafficLightPosition: { x: 20, y: 20 }` (packaging/electron/main.ts): the
-    /// close button's top-left corner 20 pt in from the window's left and top edges, so the
-    /// buttons sit on the 56 pt topbar's centre line beside the sidebar trigger. AppKit lays the
-    /// titlebar out again on resize, key changes and full-screen exit, so this runs after each.
-    /// The titlebar container grows to hold them; the content layout (safe area) is unchanged.
-    static func layoutTrafficLights(_ window: NSWindow) {
-        guard !window.styleMask.contains(.fullScreen),
-            let close = window.standardWindowButton(.closeButton),
-            let titlebar = close.superview, let container = titlebar.superview
-        else { return }
-        let inset = CGPoint(x: 20, y: 20)
-        let buttonHeight = close.frame.height
-        let height = buttonHeight + inset.y * 2
-        var frame = container.frame
-        frame.size.height = height
-        frame.origin.y = window.frame.height - height
-        container.frame = frame
-        titlebar.frame = container.bounds
-        // AppKit's own spacing between the buttons is kept.
-        let spacing =
-            (window.standardWindowButton(.miniaturizeButton)?.frame.minX ?? close.frame.maxX + 6) - close.frame.minX
-        let buttons: [NSWindow.ButtonType] = [.closeButton, .miniaturizeButton, .zoomButton]
-        for (index, type) in buttons.enumerated() {
-            guard let button = window.standardWindowButton(type) else { continue }
-            button.setFrameOrigin(
-                NSPoint(x: inset.x + CGFloat(index) * spacing, y: inset.y))
-        }
+        shellModel.isSettingsFrontmost = false
     }
 
     private func scheduleFrameSave() {
@@ -1703,9 +1745,11 @@ final class ShellController: NSObject, NSWindowDelegate {
         let route = DestinationURL.encode(model.link)
         let section = model.settingsLoaded ? model.settings.startupSection.rawValue : nil
         Task { [weak self] in
-            try? await self?.writeNativeText(route, field: .lastDestination, generation: generation)
-            if let section {
-                try? await self?.writeNativeText(section, field: .startupSection, generation: generation)
+            await DiagnosticLog.shared.attempt("save the last page") {
+                try await self?.writeNativeText(route, field: .lastDestination, generation: generation)
+                if let section {
+                    try await self?.writeNativeText(section, field: .startupSection, generation: generation)
+                }
             }
         }
     }
@@ -1718,36 +1762,91 @@ final class ShellController: NSObject, NSWindowDelegate {
             Task { @MainActor in
                 guard let self, let model, generation == self.nativeSettingsGeneration else { return }
                 self.persistNativeNavigation(model: model, generation: generation)
+                self.updateShownPage()
+                self.adminModeDidChange(model.settings.adminMode)
                 self.trackNativeNavigation(model: model, generation: generation)
             }
         }
     }
 
-    // MARK: - CSV handoff
+    /// The dot in the close button, as in a document window with unsaved work.
+    private func trackUnsavedChanges(model: NativeShellModel, generation: UUID) {
+        let isEdited = withObservationTracking {
+            model.hasGuardedUnsavedChanges
+        } onChange: { [weak self, weak model] in
+            Task { @MainActor in
+                guard let self, let model, generation == self.nativeSettingsGeneration else { return }
+                self.trackUnsavedChanges(model: model, generation: generation)
+            }
+        }
+        window?.isDocumentEdited = isEdited
+    }
 
-    /// Finder "Open With" and dock drops of a CSV. The native import card gets the file
-    /// (pre-filled, not started) once the document, settings and onboarding are ready, and the
-    /// shell moves to `/import`, so a cold launch does not lose it. The card takes one file: the
-    /// first that can be read, and a notice names the others.
+    // MARK: - Opening files
+
+    /// Files from Finder's Open With, a drop on the Dock icon, File › Open… and Open Recent. Each
+    /// goes to its page once the shell is ready, so a cold launch does not lose it, and nothing is
+    /// imported or restored before the user confirms it there.
+    /// The import card takes one CSV: the first that can be read, and a notice names the others.
     func openFiles(_ urls: [URL]) {
         Task { [weak self] in
-            var file: ImportFile?
+            var opened: String?
             var waiting: [String] = []
             var refused: [String] = []
             for url in urls {
                 let name = url.lastPathComponent
-                if file != nil {
+                let kind = OpenedFileKind(path: url.path)
+                if kind == .bankExport, opened != nil {
                     waiting.append(name)
-                } else if let data = await ShellController.readCSV(url) {
-                    file = ImportFile(name: name, data: data, mimeType: "text/csv")
-                } else {
-                    refused.append(name)
+                    continue
                 }
+                guard let self else { return }
+                guard let kind, await self.open(url, as: kind) else {
+                    refused.append(name)
+                    continue
+                }
+                if kind == .bankExport { opened = name }
+                NSDocumentController.shared.noteNewRecentDocumentURL(url)
             }
-            guard let self, !urls.isEmpty else { return }
-            self.showWindow()
-            if let file { _ = self.shellModel.openImportFile(file) }
-            self.shellModel.reportUnopenedFiles(opened: file?.name, waiting: waiting, refused: refused)
+            guard let self else { return }
+            if !refused.isEmpty { self.showWindow() }
+            self.shellModel.reportUnopenedFiles(opened: opened, waiting: waiting, refused: refused)
+        }
+    }
+
+    private func open(_ url: URL, as kind: OpenedFileKind) async -> Bool {
+        switch kind {
+        case .bankExport:
+            guard let data = await ShellController.readCSV(url) else { return false }
+            showWindow()
+            return shellModel.openImportFile(
+                ImportFile(name: url.lastPathComponent, data: data, mimeType: "text/csv"))
+        case .statement:
+            guard let file = await PortfolioImportFile.read(url) else { return false }
+            showWindow()
+            return shellModel.openStatement(file)
+        case .backup:
+            guard FileManager.default.isReadableFile(atPath: url.path) else { return false }
+            showWindow()
+            return shellModel.openBackup(path: restorePathAllowList.add(url.path))
+        case .receipt:
+            let files = await AttachmentIntake.readAll([url])
+            guard !files.isEmpty else { return false }
+            showWindow()
+            return shellModel.newTransaction(from: files)
+        }
+    }
+
+    /// File › Open….
+    private func openDocument() {
+        let panel = NSOpenPanel()
+        panel.canChooseDirectories = false
+        panel.allowsMultipleSelection = true
+        panel.message = strings.t(.menuOpenMessage)
+        panel.allowedContentTypes = OpenedFileKind.fileExtensions.compactMap { UTType(filenameExtension: $0) }
+        Task { [weak self] in
+            guard let self, await self.runPanel(panel) == .OK else { return }
+            self.openFiles(panel.urls)
         }
     }
 
@@ -1781,7 +1880,33 @@ final class ShellController: NSObject, NSWindowDelegate {
         menuController.shell = self
         NSApp.mainMenu = menuController.makeMenu(
             title: "Main Menu",
-            entries: ApplicationMenu.build(appName: Self.appName, strings: strings))
+            entries: ApplicationMenu.build(appName: Self.appName, strings: strings, adminMode: menuShowsAdmin))
+    }
+
+    /// The Go menu lists the Admin pages in admin mode only, as the sidebar does.
+    private func adminModeDidChange(_ adminMode: Bool) {
+        guard adminMode != menuShowsAdmin else { return }
+        menuShowsAdmin = adminMode
+        installMenus()
+    }
+
+    /// What the menu bar can do right now.
+    var menuContext: MenuContext {
+        shellModel.menuContext(
+            acceptsInput: acceptsCommands,
+            openDialogs: VisionModalRegistry.shared.openCount + (window?.attachedSheet == nil ? 0 : 1),
+            isEditingText: NSApp.keyWindow?.firstResponder is NSText, canPrint: canPrintCurrentPage)
+    }
+
+    /// No launch, reload or restore holds the shell.
+    private var acceptsCommands: Bool {
+        isDocumentReady && !restoreFenceEntered && pendingRestoreReload == nil && restoredNativeGeneration == nil
+            && !shellModel.isReloadingGraph && shellModel.nativeSettings?.isSuspendedForRestore != true
+    }
+
+    /// The window's responders, its text fields included, undo through the app's history.
+    func windowWillReturnUndoManager(_ window: NSWindow) -> UndoManager? {
+        AppLock.shared.isLocked ? lockedUndoManager : undoHistory.manager
     }
 
     func dockMenu() -> NSMenu {
@@ -1931,11 +2056,38 @@ final class ShellController: NSObject, NSWindowDelegate {
     }
 
     func run(_ command: MenuCommand) {
+        if command == .showApp { return showWindow() }
         guard !shellModel.isReloadingGraph, !AppLock.shared.isLocked else { return }
         switch command {
         case .print:
             printCurrentPage()
+        case .transaction(let action):
+            Task { [shellModel] in
+                await shellModel.transactions.perform(action) { text in
+                    NSPasteboard.general.clearContents()
+                    NSPasteboard.general.setString(text, forType: .string)
+                }
+            }
+        case .back:
+            shellModel.sectionBack()
+        case .forward:
+            shellModel.goForward()
+        case .find:
+            shellModel.frontmostCommands.find(level: VisionModalRegistry.shared.openCount)
+        case .open:
+            openDocument()
+        case .createReport:
+            shellModel.createReport()
+        case .backUpNow:
+            Task { [shellModel] in await shellModel.backUpNow() }
+        case .checkForUpdates:
+            Task { [shellModel] in await shellModel.updates?.checkNow() }
         case .action(let action):
+            // The page answers these, also when they are chosen from the Settings window, the Dock
+            // or the menu bar icon while the main window is closed.
+            if action.action.showsPage, shellModel.isSettingsFrontmost || window?.isVisible != true {
+                showWindow()
+            }
             // Native owners take every menu action; navigation goes through the shell, so a
             // native screen's unsaved-changes guard can hold it.
             if !shellModel.acceptNativeMenuAction(action) {
@@ -1954,7 +2106,7 @@ final class ShellController: NSObject, NSWindowDelegate {
         case .zoomOut:
             applyPageZoom(PageZoom.zoomedOut(from: shellModel.pageZoom))
         default:
-            // Role items use AppKit's standard actions (MenuController).
+            // Standard items use AppKit's own actions (MenuController).
             break
         }
     }
@@ -1973,7 +2125,7 @@ final class ShellController: NSObject, NSWindowDelegate {
 
     private func showAboutPanel() {
         let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? ""
-        let year = Calendar.current.component(.year, from: Date())
+        let year = PlannedDates.local.component(.year, from: Date())
         NSApp.orderFrontStandardAboutPanel(options: [
             .applicationName: Self.appName,
             .applicationVersion: version,
@@ -1993,6 +2145,17 @@ final class ShellController: NSObject, NSWindowDelegate {
     /// The vibrancy follows the shell theme, not the macOS appearance.
     private static func vibrancyAppearance(_ palette: LaunchPalette) -> NSAppearance? {
         NSAppearance(named: palette.isLight ? .aqua : .darkAqua)
+    }
+
+    /// What is due, late or spent "today" follows the clock while the app stays open.
+    private func observeDay() {
+        dayWatch.start { [weak self] in
+            guard let self else { return }
+            Task {
+                await self.shellModel.dayDidChange()
+                self.updateSystemIntegration()
+            }
+        }
     }
 
     private func observeAccentColor() {
@@ -2025,20 +2188,26 @@ final class ShellController: NSObject, NSWindowDelegate {
         languageRequest += 1
         let request = languageRequest
         if strings.language == language { return }
-        let directory = Self.localeDirectory
-        let loaded = await Task.detached { ShellStrings.load(language: language, directory: directory) }.value
-        guard request == languageRequest else { return }
-        strings = loaded
-        launchModel.strings = loaded
-        shellModel.strings = CatalogStrings(language: language)
+        let catalog = CatalogStrings(language: language)
+        strings = catalog.shell
+        launchModel.strings = strings
+        shellModel.strings = catalog
         shellModel.onboarding?.strings = shellModel.strings
+        undoHistory.strings = catalog
         do {
             try await supervisor.updateSettings { $0["nativeLanguage"] = .string(language.rawValue) }
         } catch {
             logger.warning("nativeLanguage save failed (non-fatal): \(error.localizedDescription, privacy: .public)")
         }
         guard request == languageRequest else { return }
+        // macOS draws the Open and Save panels, the Services menu and the like in the language the
+        // app started with, so they follow at the next start.
+        UserDefaults.standard.set(
+            ShellStrings.preferredLanguages(Locale.preferredLanguages, first: language), forKey: "AppleLanguages")
         installMenus()
+        windowToolbar.reload()
+        updateShownPage()
+        updateSystemIntegration()
     }
 
     /// The window's material shows through only on the "enhanced" visual-effects tier.
@@ -2061,6 +2230,7 @@ final class ShellController: NSObject, NSWindowDelegate {
                 try await supervisor.updateSettings {
                     $0["backupDir"] = .string(value.backupDir)
                     $0["backupOnQuit"] = .bool(value.backupOnQuit)
+                    $0["backupDaily"] = .bool(value.backupDaily)
                 }
             })
     }
@@ -2070,9 +2240,12 @@ final class ShellController: NSObject, NSWindowDelegate {
         return await BackupSettings.load(
             baseURL: appURL, transport: settingsTransport, writer: settingsWriter,
             mirror: { value in
-                _ = try? await supervisor.updateSettings {
-                    $0["backupDir"] = .string(value.backupDir)
-                    $0["backupOnQuit"] = .bool(value.backupOnQuit)
+                await DiagnosticLog.shared.attempt("mirror the backup settings") {
+                    try await supervisor.updateSettings {
+                        $0["backupDir"] = .string(value.backupDir)
+                        $0["backupOnQuit"] = .bool(value.backupOnQuit)
+                        $0["backupDaily"] = .bool(value.backupDaily)
+                    }
                 }
             },
             fallback: { await supervisor.currentSettings() },
@@ -2088,8 +2261,8 @@ final class ShellController: NSObject, NSWindowDelegate {
     /// `backup:select-dir`: a folder picker starting in iCloud Drive (else Documents).
     func selectBackupDirectory() async -> String? {
         let panel = NSOpenPanel()
-        panel.title = "Select Backup Directory"
-        panel.prompt = "Choose"
+        panel.message = strings.t(.panelBackupFolderMessage)
+        panel.prompt = strings.t(.panelBackupFolderPrompt)
         panel.canChooseDirectories = true
         panel.canChooseFiles = false
         panel.canCreateDirectories = true
@@ -2105,14 +2278,14 @@ final class ShellController: NSObject, NSWindowDelegate {
     /// `backup:select-file`: the chosen file joins the restore allow-list.
     func selectRestoreFile() async -> String? {
         let panel = NSOpenPanel()
-        panel.title = "Select Backup File to Restore"
-        panel.prompt = "Restore"
+        // The Restore button of the question that follows restores; this one only picks the file.
+        panel.message = strings.t(.panelRestoreFileMessage)
+        panel.prompt = strings.t(.panelRestoreFilePrompt)
         panel.canChooseDirectories = false
         panel.canChooseFiles = true
         panel.allowsMultipleSelection = false
-        // Electron's filters, "Vision Backup" (visionbak, visionbak.enc, sqlite3, enc) and
-        // "All Files", as a pop-up in the accessory view; NSOpenPanel has no filter menu of its
-        // own. A UTType takes the last extension only, so `enc` covers `visionbak.enc`.
+        // Vision backups (visionbak, visionbak.enc, sqlite3, enc) or all files, as a pop-up in the
+        // accessory view; NSOpenPanel has no filter menu of its own. A UTType takes the last extension only, so `enc` covers `visionbak.enc`.
         panel.allowedContentTypes = RestorePathAllowList.allowedExtensions
             .filter { !$0.contains(".") }.compactMap { UTType(filenameExtension: $0) }
         panel.accessoryView = allFilesAccessory(for: panel)
@@ -2121,11 +2294,11 @@ final class ShellController: NSObject, NSWindowDelegate {
         return restorePathAllowList.add(url.path)
     }
 
-    /// A "Show: Vision Backup / All Files" pop-up, Electron's two file filters.
+    /// A "Show: Vision backups / All files" pop-up.
     private func allFilesAccessory(for panel: NSOpenPanel) -> NSView {
-        let label = NSTextField(labelWithString: "Show:")
+        let label = NSTextField(labelWithString: strings.t(.panelFileFilterLabel))
         let popUp = NSPopUpButton(frame: .zero, pullsDown: false)
-        popUp.addItems(withTitles: ["Vision Backup", "All Files"])
+        popUp.addItems(withTitles: [strings.t(.panelFileFilterBackups), strings.t(.panelFileFilterAll)])
         let types = panel.allowedContentTypes
         popUp.target = FileTypeFilterTarget.shared
         popUp.action = #selector(FileTypeFilterTarget.changed(_:))
@@ -2139,10 +2312,12 @@ final class ShellController: NSObject, NSWindowDelegate {
 
     /// A sheet on the window when it is visible, else an app-modal panel.
     private func runPanel(_ panel: NSSavePanel) async -> NSApplication.ModalResponse {
-        guard let window, window.isVisible else { return panel.runModal() }
+        // Settings › Backup picks its folder and file from the Settings window.
+        let front = shellModel.isSettingsFrontmost ? settingsWindow.window : window
+        guard let front, front.isVisible else { return panel.runModal() }
         return await withCheckedContinuation {
             (continuation: CheckedContinuation<NSApplication.ModalResponse, Never>) in
-            panel.beginSheetModal(for: window) { response in continuation.resume(returning: response) }
+            panel.beginSheetModal(for: front) { response in continuation.resume(returning: response) }
         }
     }
 

@@ -146,10 +146,10 @@ struct ResearchMarketMappingSheet: View {
                 Button(strings.t(.commonCancel)) { model.close() }.buttonStyle(.visionOutline)
                 Button(strings.t(.researchMappingConfirm, ["n": String(model.selectedCount)])) {
                     Task { await model.save() }
-                }.buttonStyle(.visionPrimary).disabled(
+                }.buttonStyle(.visionPrimary).keyboardShortcut(.defaultAction).disabled(
                     model.selectedCount == 0 || model.isSaving || model.isResolving)
             }
-        }.visionDialogPadding().frame(width: 672).frame(maxHeight: 760)
+        }.visionDialogPadding().frame(idealWidth: 672, maxWidth: 672).frame(maxHeight: 760)
     }
     /// Why a provider gave no price in the audit.
     private func missingPrice(_ quote: TaxValue) -> String {

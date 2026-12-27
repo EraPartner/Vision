@@ -2,21 +2,18 @@ import CryptoKit
 import Darwin
 public import Foundation
 import Security
+import Synchronization
 
 /// A value guarded by a lock, for state shared with Foundation callbacks.
-// lint:allow unchecked-sendable state guarded by an NSLock or confined to one callback
-final class LockedValue<Value>: @unchecked Sendable {
-    private let lock = NSLock()
-    private var value: Value
+final class LockedValue<Value: Sendable>: Sendable {
+    private let value: Mutex<Value>
 
     init(_ value: Value) {
-        self.value = value
+        self.value = Mutex(value)
     }
 
-    func withLock<Result>(_ body: (inout Value) -> Result) -> Result {
-        lock.lock()
-        defer { lock.unlock() }
-        return body(&value)
+    func withLock<Result: Sendable>(_ body: (inout Value) -> Result) -> Result {
+        value.withLock { body(&$0) }
     }
 }
 
@@ -32,17 +29,18 @@ final class UncheckedBox<Value>: @unchecked Sendable {
 }
 
 /// Waits for a `Process` termination without racing the termination handler.
-// lint:allow unchecked-sendable state guarded by an NSLock or confined to one callback
-private final class ExitWaiter: @unchecked Sendable {
-    private let lock = NSLock()
-    private var status: Int32?
-    private var continuation: CheckedContinuation<Int32, Never>?
+private final class ExitWaiter: Sendable {
+    private struct State {
+        var status: Int32?
+        var continuation: CheckedContinuation<Int32, Never>?
+    }
+    private let state = Mutex(State())
 
     func finish(_ value: Int32) {
-        let waiting = lock.withLock { () -> CheckedContinuation<Int32, Never>? in
-            status = value
-            let waiting = continuation
-            continuation = nil
+        let waiting = state.withLock { state -> CheckedContinuation<Int32, Never>? in
+            state.status = value
+            let waiting = state.continuation
+            state.continuation = nil
             return waiting
         }
         waiting?.resume(returning: value)
@@ -50,9 +48,9 @@ private final class ExitWaiter: @unchecked Sendable {
 
     func wait() async -> Int32 {
         await withCheckedContinuation { (continuation: CheckedContinuation<Int32, Never>) in
-            let finished = lock.withLock { () -> Int32? in
-                if let status { return status }
-                self.continuation = continuation
+            let finished = state.withLock { state -> Int32? in
+                if let status = state.status { return status }
+                state.continuation = continuation
                 return nil
             }
             if let finished { continuation.resume(returning: finished) }
@@ -257,27 +255,6 @@ public struct LoopbackPortProbe: PortProbing {
     }
 }
 
-/// `GET` over an ephemeral `URLSession` (no cookies or cache shared with the web view).
-public struct URLSessionHTTPClient: HTTPGetting {
-    private let session: URLSession
-
-    public init(session: URLSession = URLSession(configuration: .ephemeral)) {
-        self.session = session
-    }
-
-    public func get(_ url: URL, timeout: TimeInterval) async throws -> HTTPResponse {
-        var request = URLRequest(url: url)
-        request.httpMethod = "GET"
-        request.timeoutInterval = timeout
-        request.cachePolicy = .reloadIgnoringLocalCacheData
-        let (data, response) = try await session.data(for: request)
-        guard let http = response as? HTTPURLResponse else {
-            throw URLError(.badServerResponse)
-        }
-        return HTTPResponse(status: http.statusCode, body: data)
-    }
-}
-
 public struct SystemClock: RuntimeClock {
     public init() {}
 
@@ -430,29 +407,6 @@ public struct LocalFileSystem: RuntimeFileSystem {
         }
     }
 
-    public func isExecutable(_ path: String) -> Bool {
-        !path.isEmpty && Darwin.access(path, X_OK) == 0
-    }
-
-    public func realPath(_ path: String) -> String? {
-        guard let resolved = Darwin.realpath(path, nil) else { return nil }
-        defer { free(resolved) }
-        return String(cString: resolved)
-    }
-
-    public func makeTemporaryDirectory(prefix: String) throws -> String {
-        let base = NSTemporaryDirectory()
-        let separator = base.hasSuffix("/") ? "" : "/"
-        var template = Array("\(base)\(separator)\(prefix)XXXXXX".utf8CString)
-        let created = template.withUnsafeMutableBufferPointer { buffer -> Bool in
-            buffer.baseAddress.map { Darwin.mkdtemp($0) != nil } ?? false
-        }
-        guard created else {
-            throw FileSystemError.failed(base, String(cString: strerror(errno)))
-        }
-        return String(decoding: template.prefix { $0 != 0 }.map { UInt8(bitPattern: $0) }, as: UTF8.self)
-    }
-
     public func sha256(_ path: String) throws -> (bytes: Int, hex: String) {
         guard info(path) != nil else { throw FileSystemError.notFound(path) }
         let handle: FileHandle
@@ -557,12 +511,7 @@ extension LocalFileSystem {
         Darwin.close(descriptor)
     }
 
-    public func modificationDate(_ path: String) -> Date? {
-        var status = stat()
-        guard Darwin.lstat(path, &status) == 0 else { return nil }
-        let spec = status.st_mtimespec
-        return Date(timeIntervalSince1970: Double(spec.tv_sec) + Double(spec.tv_nsec) / 1_000_000_000)
-    }
+    public func modificationDate(_ path: String) -> Date? { BackupFiles.modificationDate(path) }
 }
 
 extension RuntimeDependencies {
@@ -573,7 +522,6 @@ extension RuntimeDependencies {
             runner: FoundationProcessRunner(),
             processes: DarwinProcessControl(),
             ports: LoopbackPortProbe(),
-            http: URLSessionHTTPClient(),
             clock: SystemClock(),
             random: SecureRandomSource()
         )

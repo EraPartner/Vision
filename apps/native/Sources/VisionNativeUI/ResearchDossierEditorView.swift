@@ -73,9 +73,9 @@ struct ResearchDossierEditorView: View {
             area("dossiers.field.conclusion", \.conclusion, height: 120)
             ResearchDossierField(label: strings.t(.dossiersFieldReviewDate)) {
                 VisionDateField(
-                    day: PlannedDay(ymd: model.draft?.reviewDate, calendar: .current), placeholder: strings.t(.dossiersFieldReviewDate),
+                    day: PlannedDay(ymd: model.draft?.reviewDate, calendar: PlannedDates.local), placeholder: strings.t(.dossiersFieldReviewDate),
                     allowClear: true,
-                    settings: shell.settings, strings: strings, calendar: .current
+                    settings: shell.settings, strings: strings, calendar: PlannedDates.local
                 ) { model.draft?.reviewDate = $0?.ymd }.submitScope()
             }.frame(maxWidth: 280)
         }

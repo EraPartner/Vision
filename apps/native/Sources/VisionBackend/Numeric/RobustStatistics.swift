@@ -51,10 +51,4 @@ enum RobustStatistics {
         guard let value, !value.isNaN else { return 0 }
         return value
     }
-
-    /// `nonZeroOr(value, fallback)`: `fallback` for 0, NaN and a missing value.
-    static func nonZero(_ value: Double?, or fallback: Double) -> Double {
-        guard let value, value != 0, !value.isNaN else { return fallback }
-        return value
-    }
 }

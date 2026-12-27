@@ -247,8 +247,8 @@ enum AnalysisWorkbook {
         guard let value, !value.isNull else { return put("\"/>") }
         if type == "date", case .string(let text) = value, let day = InterchangeCalendar.realDate(text) {
             let days =
-                InterchangeCalendar.daysFromCivil(year: day.year, month: day.month, day: day.day)
-                - InterchangeCalendar.daysFromCivil(year: 1899, month: 12, day: 30)
+                CivilCalendar.dayNumber(year: day.year, month: day.month, day: day.day)
+                - CivilCalendar.dayNumber(year: 1899, month: 12, day: 30)
             let serial = days < 61 ? days - 1 : days
             return put("\" s=\"1\"><v>\(serial)</v></c>")
         }

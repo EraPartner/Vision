@@ -74,17 +74,18 @@ public final class SavedChartsModel {
         revision = token
         isLoading = charts.isEmpty
         do {
+            let log = DiagnosticLog.shared
             async let charts = service.savedCharts()
-            async let recipients = service.customChartRecipients()
-            async let tags = service.customChartTags()
+            async let recipients = log.attempt("chart recipients") { try await service.customChartRecipients() }
+            async let tags = log.attempt("chart tags") { try await service.customChartTags() }
             let loaded = try await charts
-            let loadedRecipients = (try? await recipients) ?? []
-            let loadedTags = (try? await tags) ?? []
+            let loadedRecipients = await recipients
+            let loadedTags = await tags
             guard token == revision, !Task.isCancelled else { return }
             self.charts = loaded
             error = nil
-            self.recipients = loadedRecipients
-            self.tags = loadedTags
+            self.recipients = loadedRecipients ?? self.recipients
+            self.tags = loadedTags ?? self.tags
             // Charts over the same ids, dates and bucket share one answer.
             let pivots = SharedPivots()
             for chart in loaded {
@@ -239,7 +240,9 @@ public final class SavedChartsModel {
         if let snapshot, let strings { await appear(snapshot: snapshot, currency: currency, strings: strings) }
     }
     public func confirmDelete() async {
-        guard let chart = pendingDelete, !isSaving else { return }
+        guard let chart = pendingDelete else { return }
+        pendingDelete = nil
+        guard !isSaving else { return }
         revision = UUID()
         isLoading = false
         isSaving = true
@@ -250,7 +253,6 @@ public final class SavedChartsModel {
             charts.removeAll { $0.id == chart.id }
             datasets.removeValue(forKey: chart.id)
             errors.removeValue(forKey: chart.id)
-            pendingDelete = nil
             post(.success, "charts.deleted")
         } catch {
             mutationError = error.localizedDescription

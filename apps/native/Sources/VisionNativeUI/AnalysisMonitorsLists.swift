@@ -6,6 +6,22 @@ struct AnalysisMonitorsRulesView: View {
     let strings: any Localizing
     @State private var replacement: PendingReplacement?
     @Environment(\.visionTheme) private var theme
+    /// The row's actions, in its ••• menu and on a right click.
+    @ViewBuilder
+    private func rowActions(_ rule: AnalysisMonitorRule) -> some View {
+        Button(strings.t(.monitorsCheckNow), systemImage: "checklist") {
+            Task { await model.check(rule) }
+        }.disabled(model.isBusy)
+        Button(
+            strings.t(rule.enabled ? "monitors.disable" : "monitors.enable"),
+            systemImage: rule.enabled ? "pause" : "play"
+        ) { Task { await model.toggle(rule) } }
+        Divider()
+        Button(strings.t(.monitorsDelete), role: .destructive) {
+            model.deletingRule = rule
+        }
+    }
+
     var body: some View {
         if model.rulesLoading || model.rulesError != nil || model.rules?.items.isEmpty == false || model.rulesOffset > 0
         {
@@ -39,17 +55,7 @@ struct AnalysisMonitorsRulesView: View {
                                 }.buttonStyle(.plain).foregroundStyle(
                                     rule.id == model.selectedId ? theme.primary : theme.foreground)
                                 Menu {
-                                    Button(strings.t(.monitorsCheckNow), systemImage: "checklist") {
-                                        Task { await model.check(rule) }
-                                    }.disabled(model.isBusy)
-                                    Button(
-                                        strings.t(rule.enabled ? "monitors.disable" : "monitors.enable"),
-                                        systemImage: rule.enabled ? "pause" : "play"
-                                    ) { Task { await model.toggle(rule) } }
-                                    Divider()
-                                    Button(strings.t(.monitorsDelete), role: .destructive) {
-                                        model.deletingRule = rule
-                                    }
+                                    rowActions(rule)
                                 } label: {
                                     Image(systemName: "ellipsis")
                                 }
@@ -57,6 +63,8 @@ struct AnalysisMonitorsRulesView: View {
                                 .menuStyle(.borderlessButton).frame(width: 24).disabled(model.isBusy)
                                 .accessibilityLabel(strings.t(.monitorsRowMenu, ["name": rule.title]))
                             }.padding(.vertical, 8)
+                                .contentShape(Rectangle())
+                                .contextMenu { rowActions(rule).disabled(model.isBusy) }
                             Divider()
                         }
                         if model.rulesError == nil && (page.total > 200 || model.rulesOffset > 0) {

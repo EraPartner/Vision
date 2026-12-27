@@ -26,27 +26,10 @@ enum ReportData {
         }
     }
 
-    /// The envelope value as the renderers read it.
-    static func toWireValue(_ value: JSONValue) -> WireValue {
-        switch value {
-        case .null: return .null
-        case .bool(let flag): return .bool(flag)
-        // lint:allow double-money a JSON number the renderers read, not Money
-        case .int(let number): return .number(Double(number))
-        case .double(let number): return .number(number)
-        case .string(let text): return .string(text)
-        case .array(let items): return .array(items.map(toWireValue))
-        case .object(let object):
-            var out = WireObject()
-            for (key, item) in object { out[key] = toWireValue(item) }
-            return .object(out)
-        }
-    }
-
     /// The `data` of an aggregation route's `{ data, meta }` envelope.
     static func envelopeData(_ result: some BackendAnswer) throws -> WireValue {
         guard case .object(let object) = try result.data, let data = object["data"] else { return .null }
-        return toWireValue(data)
+        return WireValue(data)
     }
 
     /// A NUMERIC column's text (`dbNumeric`), whatever storage class SQLite kept it in.
@@ -266,6 +249,7 @@ enum ReportData {
         }
         var ordered = totals.keys.sorted().compactMap { totals[$0] }
         if let uncategorised { ordered.append(uncategorised) }
+        // The section says what was spent: a category that brought money in has no place in it.
         let sorted = ReportFormat.sorted(ordered) { a, b in Double(b.count - a.count) }
         var data = WireObject()
         data["categories"] = .array(
@@ -432,7 +416,7 @@ enum ReportData {
             let live = try PortfolioSummaryResponse.build(session, target: currency, figuresOnly: true)
             // Every holding, the ones without a value marked, so the sections can name them.
             breakdown = try zip(live.summaries, InfoFiguresArea.breakdown(live.summaries)).compactMap { summary, row in
-                guard var object = toWireValue(try JSONValue.wire(row)).objectValue else { return nil }
+                guard var object = WireValue(try JSONValue.wire(row)).objectValue else { return nil }
                 if summary.valuationUnavailable { object["valuationUnavailable"] = .bool(true) }
                 return normalizedBreakdown(object)
             }
@@ -711,37 +695,40 @@ enum ReportData {
 
     /// `periodToTaxContext(period)`: the tax year whose tables apply, the bounds, and a note
     /// when the period spans years.
-    static func taxContext(_ period: WireValue?, today: String) -> (taxYear: Double, startDate: String, endDate: String, note: String?) {
+    static func taxContext(_ period: WireValue?, today: String) -> (
+        taxYear: Double, startDate: String, endDate: String, note: WireValue
+    ) {
         let currentYear = Double(Int(today.prefix(4)) ?? 1970)
         let current = NumberText.text(currentYear)
         switch period["kind"]?.stringValue {
         case "ytd":  // lint:allow string-literal-compare the request period kinds
-            return (currentYear, "\(current)-01-01", today, nil)
+            return (currentYear, "\(current)-01-01", today, .null)
         case "year":  // lint:allow string-literal-compare the request period kinds
             let year = NumberText.text(period["year"].n)
-            return (period["year"].n, "\(year)-01-01", "\(year)-12-31", nil)
+            return (period["year"].n, "\(year)-01-01", "\(year)-12-31", .null)
         case "rolling":  // lint:allow string-literal-compare the request period kinds
             let months = period["months"].n
             let startDate = BelgianTaxArea.firstOfMonthYmd(today, -(Int(months) - 1))
             let startYear = Double(Int(startDate.prefix(4)) ?? 1970)
-            let note =
-                startYear != currentYear
-                ? "Rolling \(NumberText.text(months))-month window spans \(NumberText.text(startYear))–\(current); brackets use \(current) rates."
-                : nil
+            let note = startYear != currentYear ? spanNote(from: startYear, to: currentYear, ratesOf: currentYear, months: months) : .null
             return (currentYear, startDate, today, note)
         case "custom":  // lint:allow string-literal-compare the request period kinds
             let from = period["from"].s
             let to = period["to"].s
             let fromYear = NumberText.fromString(String(from.prefix(4)))
             let toYear = NumberText.fromString(String(to.prefix(4)))
-            let note =
-                fromYear != toYear
-                ? "Custom date range spans \(NumberText.text(fromYear))–\(NumberText.text(toYear)); brackets use \(NumberText.text(fromYear)) rates."
-                : nil
+            let note = fromYear != toYear ? spanNote(from: fromYear, to: toYear, ratesOf: fromYear) : .null
             return (fromYear, from, to, note)
         default:
-            return (currentYear, "\(current)-01-01", "\(current)-12-31", nil)
+            return (currentYear, "\(current)-01-01", "\(current)-12-31", .null)
         }
+    }
+
+    /// A period over two tax years, and the year whose rates it uses. `months` for a rolling one.
+    private static func spanNote(from: Double, to: Double, ratesOf year: Double, months: Double? = nil) -> WireValue {
+        var note = WireObject([("from", .number(from)), ("to", .number(to)), ("year", .number(year))])
+        if let months { note["months"] = .number(months) }
+        return .object(note)
     }
 
     /// `getTaxTable(year)` of `services/reports/belgianTaxTables.ts`: the year's reference
@@ -785,7 +772,7 @@ enum ReportData {
         data["endDate"] = .string(context.endDate)
         data["currency"] = .string(currency)
         data["period"] = period ?? .null
-        data["periodNote"] = context.note.map(WireValue.string) ?? .null
+        data["periodNote"] = context.note
         data["taxTables"] = taxTable(context.taxYear)
         for key in ["taxProfile", "precomputedPIT", "household", "precomputedHousehold"] {
             if annualTaxApplies, let value = body[key] { data[key] = value }
@@ -1044,15 +1031,14 @@ enum ReportData {
     }
 
     /// `investmentRepository.getLatestPriceUpdatedAt()`: the newest provider price update of an
-    /// active investment, as an ISO instant; nil when there is none or the read fails.
-    static func pricesAsOf(_ session: BackendSession) -> String? {
+    /// active investment, as an ISO instant; nil when there is none.
+    static func pricesAsOf(_ session: BackendSession) throws -> String? {
         guard
-            let row = (try? session.rows(
+            let text = try session.row(
                 """
                 SELECT max(price_updated_at) AS latest FROM investments
                  WHERE is_active = true AND price_provider IS NOT NULL AND price_provider <> 'manual'
-                """))?.first,
-            let text = (try? row.optionalText("latest")) ?? nil
+                """)?.optionalText("latest")
         else { return nil }
         return SQLRow.isoMilliseconds(fromCanonical: text) ?? text
     }

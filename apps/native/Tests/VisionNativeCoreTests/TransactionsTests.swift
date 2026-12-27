@@ -37,8 +37,6 @@ actor FakeTransactionsService: TransactionsService, TransactionAttachmentsServic
     private var nextId = 1000
     private var createConflicts = false
     private var createFails = false
-    /// Creates beyond this many recorded ones fail.
-    private var createLimit: Int?
     private var runningBalances = false
 
     init(rows: [OpenAPI.Transaction] = []) {
@@ -56,7 +54,6 @@ actor FakeTransactionsService: TransactionsService, TransactionAttachmentsServic
     /// A create without `allow_duplicate` answers 409.
     func conflictCreates(_ conflict: Bool) { createConflicts = conflict }
     func failCreates(_ fail: Bool) { createFails = fail }
-    func failCreates(after count: Int) { createLimit = count }
     func computeRunningBalances(_ on: Bool) { runningBalances = on }
     func setRecipients(_ list: [OpenAPI.Recipient]) {
         recipients = Dictionary(uniqueKeysWithValues: list.map { recipient in (recipient.id, recipient) })
@@ -108,6 +105,10 @@ actor FakeTransactionsService: TransactionsService, TransactionAttachmentsServic
         }.count
     }
 
+    func transactions(withIds ids: [TransactionID]) async throws -> [OpenAPI.Transaction] {
+        rows.filter { ids.contains($0.id) }
+    }
+
     func updateTransaction(id: TransactionID, patch: TransactionPatch) async throws -> OpenAPI.Transaction {
         patches.append(patch)
         if let updateGate { await updateGate.wait() }
@@ -136,7 +137,6 @@ actor FakeTransactionsService: TransactionsService, TransactionAttachmentsServic
     func createTransaction(_ body: OpenAPI.TransactionCreate) async throws -> OpenAPI.Transaction {
         created.append(body)
         if createFails { throw APIError.network("offline") }
-        if let createLimit, created.count > createLimit { throw APIError.network("offline") }
         if createConflicts && body.allowDuplicate != true {
             throw APIError.client(APIClientError(status: 409, code: .conflict, message: "Duplicate"))
         }
@@ -228,11 +228,14 @@ actor FakeTransactionsService: TransactionsService, TransactionAttachmentsServic
     }
 
     func downloadAttachment(id: AttachmentID) async throws -> Data {
+        if attachmentDownloadsFail { throw APIError.network("offline") }
         attachmentDownloads.append(id)
         return Data("%PDF-1.7".utf8)
     }
 
     private(set) var attachmentDownloads: [AttachmentID] = []
+    private var attachmentDownloadsFail = false
+    func failAttachmentDownloads(_ on: Bool) { attachmentDownloadsFail = on }
 
     func deleteAttachment(id: AttachmentID) async throws {
         attachmentDeletes.append(id)
@@ -897,6 +900,19 @@ extension TransactionPatch {
         #expect(await service.created.isEmpty)
     }
 
+    /// Existing splits that could not be read are not "not split yet": Split waits for a retry.
+    @Test func aSplitWaitsUntilTheExistingSplitsAreRead() async throws {
+        let service = FakeSplitsService()
+        await service.fail(true)
+        let form = SplitDialogModel(row: TransactionRow(TxFixture.wire(id: 1, amount: -10)), service: service)
+        form.setRecipient(form.entries[0].id, to: 1)
+        await form.load()
+        #expect(form.existingFailed && form.isLoadingExisting && !form.canSubmit(format: .eu))
+        await service.fail(false)
+        await form.load()
+        #expect(!form.existingFailed && !form.isLoadingExisting && form.canSubmit(format: .eu))
+    }
+
     @Test func splitPreviewMatchesSubmittedCentsAcrossEmptyCardsAndModes() throws {
         let form = SplitDialogModel(row: TransactionRow(TxFixture.wire(id: 1, amount: -10)), service: FakeSplitsService())
         form.addEntry()
@@ -950,7 +966,8 @@ extension TransactionPatch {
         _ = model.handleRowKey(.quickLook, from: 3)
         #expect(model.quickLookId == nil)
         #expect(model.focusRequest == 3)
-        model.focusRestored()
+        model.rowFocused(3)
+        #expect(model.focusRequest == nil)
         _ = model.handleRowKey(.close, from: 3)
         #expect(model.selectedId == nil)
         #expect(model.focusRequest == 3)
@@ -1142,15 +1159,21 @@ extension TransactionPatch {
         #expect(attachments.isLoading)
         await attachments.load()
         #expect(attachments.items?.map(\.id) == ["41"])
-        await attachments.upload(AttachmentUpload(name: "photo.png", contentType: "image/png", data: Data([1])))
+        await attachments.upload([AttachmentUpload(name: "photo.png", contentType: "image/png", data: Data([1]))])
         #expect(await service.uploads == ["photo.png"])
         // A refused file keeps the reason until the next upload (A01-9).
         await service.refuseUploads(.network("refused"))
-        await attachments.upload(AttachmentUpload(name: "scan.bmp", contentType: "image/bmp", data: Data([1])))
+        await attachments.upload([AttachmentUpload(name: "scan.bmp", contentType: "image/bmp", data: Data([1]))])
         #expect(attachments.uploadError == .network("refused"))
         await service.refuseUploads(nil)
         #expect(attachments.items?.count == 2)
         let receipt = try #require(attachments.items?.first)
+        await service.failAttachmentDownloads(true)
+        await attachments.preview(receipt)
+        model.reportAttachmentDownloadFailure()
+        #expect(model.notice?.key == "txPage.downloadAttachmentError")
+        #expect(attachments.previewURL == nil && attachments.downloadError == nil)
+        await service.failAttachmentDownloads(false)
         await attachments.preview(receipt)
         let url = try #require(attachments.previewURL)
         #expect(url.lastPathComponent == "receipt.pdf")
@@ -1159,11 +1182,11 @@ extension TransactionPatch {
         // A second look reuses the copy; a changed or missing one is written again.
         await attachments.preview(receipt)
         #expect(attachments.previewURL == url)
-        #expect(await service.attachmentDownloads == ["41"])
+        #expect(await service.attachmentDownloads.filter { $0 == "41" }.count == 1)
         attachments.closePreview()
         try Data("edited".utf8).write(to: url)
         await attachments.preview(receipt)
-        #expect(await service.attachmentDownloads == ["41", "41"])
+        #expect(await service.attachmentDownloads.filter { $0 == "41" }.count == 2)
         #expect(try Data(contentsOf: url) == Data("%PDF-1.7".utf8))
         attachments.closePreview()
         await service.failAttachmentDeletes(true)
@@ -1179,6 +1202,31 @@ extension TransactionPatch {
         #expect(attachments.items?.map(\.filename) == ["photo.png"])
         #expect(TransactionAttachmentsModel.size(2048) == "2.0 KB")
         #expect(TransactionAttachmentsModel.safeName("a/b:c") == "a_b_c")
+    }
+
+    @Test func severalFilesUploadAndQuickLookGoesThroughAll() async throws {
+        let service = FakeTransactionsService(rows: TxFixture.rows(1))
+        let (model, shell) = try await TxFixture.opened(service)
+        defer { withExtendedLifetime(shell) {} }
+        model.select(1)
+        let attachments = try #require(model.inspector?.attachments)
+        await attachments.load()
+        let files = ["a.pdf", "b.png"].map {
+            AttachmentUpload(name: $0, contentType: "application/pdf", data: Data([1, 2]))
+        }
+        await attachments.upload(files)
+        #expect(await service.uploads == ["a.pdf", "b.png"])
+        let items = try #require(attachments.items)
+        #expect(items.map(\.filename) == ["a.pdf", "b.png"] && !attachments.uploadFailed)
+        attachments.refuseFiles()
+        #expect(attachments.uploadFailed)
+        await attachments.preview(items[1])
+        #expect(attachments.previewURLs.map(\.lastPathComponent) == ["a.pdf", "b.png"])
+        #expect(attachments.previewURL?.lastPathComponent == "b.png")
+        attachments.showPreview(attachments.previewURLs[0])
+        #expect(attachments.previewURL?.lastPathComponent == "a.pdf")
+        attachments.showPreview(nil)
+        #expect(attachments.previewURL == nil && attachments.previewURLs.isEmpty)
     }
 
     /// Consolidated-95 #56: only the small copy of each image stays, fetched once.

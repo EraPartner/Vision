@@ -42,19 +42,6 @@ extension NumberText {
         return (numerator * two + denominator) / (denominator * two)
     }
 
-    /// `floor(log10(magnitude))`, exactly.
-    private static func decimalExponent(_ magnitude: Double) -> Int {
-        let (numerator, denominator) = fraction(magnitude)
-        // numerator / denominator >= 10^k
-        func reaches(_ k: Int) -> Bool {
-            k >= 0 ? !(numerator < denominator.timesPow10(k)) : !(numerator.timesPow10(-k) < denominator)
-        }
-        var exponent = Int(log10(magnitude).rounded(.down))
-        while !reaches(exponent) { exponent -= 1 }
-        while reaches(exponent + 1) { exponent += 1 }
-        return exponent
-    }
-
     private static func zeros(_ count: Int) -> String { String(repeating: "0", count: Swift.max(0, count)) }
 
     /// `number.toFixed(digits)`, for `digits` in 0...100.
@@ -68,31 +55,5 @@ extension NumberText {
             body = body[..<point] + "." + body[point...]
         }
         return (number < 0 ? "-" : "") + body
-    }
-
-    /// `number.toPrecision(precision)`, for `precision` in 1...100.
-    static func toPrecision(_ number: Double, _ precision: Int) -> String {
-        guard number.isFinite else { return text(number) }
-        guard number != 0 else { return precision > 1 ? "0." + zeros(precision - 1) : "0" }
-        var exponent = decimalExponent(number.magnitude)
-        var digits = scaled(number.magnitude, byTenTo: precision - 1 - exponent).magnitudeDigits
-        if digits.count > precision {
-            // Rounded up to the next power of ten.
-            digits.removeLast()
-            exponent += 1
-        }
-        let sign = number < 0 ? "-" : ""
-        if exponent < -6 || exponent >= precision {
-            let first = digits.prefix(1)
-            let rest = digits.dropFirst()
-            let mantissa = rest.isEmpty ? String(first) : first + "." + rest
-            return sign + mantissa + "e" + (exponent < 0 ? "-" : "+") + String(exponent.magnitude)
-        }
-        if exponent == precision - 1 { return sign + digits }
-        if exponent >= 0 {
-            let point = digits.index(digits.startIndex, offsetBy: exponent + 1)
-            return sign + digits[..<point] + "." + digits[point...]
-        }
-        return sign + "0." + zeros(-(exponent + 1)) + digits
     }
 }

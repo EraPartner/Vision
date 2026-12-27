@@ -43,6 +43,13 @@ struct ChartRangeCompareLayer: View {
     @Environment(\.visionTheme) private var theme
     @Environment(\.visionFullEffects) private var fullEffects
 
+    private static let minimumTickSpacing: CGFloat = 6
+    /// How far apart the points under the pointer are drawn.
+    private var pointSpacing: CGFloat {
+        guard let head = scrub.head, let here = xOf(head), let next = xOf(head + 1) ?? xOf(head - 1) else { return 0 }
+        return abs(next - here)
+    }
+
     var body: some View {
         ZStack(alignment: .topLeading) {
             if let view { band(view).offset(x: plot.minX, y: plot.minY).allowsHitTesting(false) }
@@ -90,6 +97,11 @@ struct ChartRangeCompareLayer: View {
                             ignoringPress = false
                         })
             if let view, view.isRange { readout(view) }
+        }
+        // A trackpad ticks at each point the dragged end of the range passes, as Mac apps do when a
+        // drag lines up. A long series has a point per pixel or so and would only buzz.
+        .sensoryFeedback(.alignment, trigger: scrub.head) { _, head in
+            pressing && scrub.tracking && head != nil && pointSpacing >= Self.minimumTickSpacing
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
     }

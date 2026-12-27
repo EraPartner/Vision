@@ -284,6 +284,13 @@ public enum PlannedDates {
         return calendar
     }
 
+    /// The same calendar for a model that lives on: it follows a change of the Mac's time zone.
+    public static var autoupdating: Calendar {
+        var calendar = local
+        calendar.timeZone = .autoupdatingCurrent
+        return calendar
+    }
+
     /// `new Date(year, month - 1, day)`: overflowing months and days roll over.
     static func localDate(year: Int, month: Int, day: Int, calendar: Calendar) -> Date? {
         guard let january = calendar.date(from: DateComponents(year: year, month: 1, day: 1)),

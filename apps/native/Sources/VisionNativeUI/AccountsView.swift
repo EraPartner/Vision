@@ -285,6 +285,8 @@ struct AccountHubRow: View {
         .padding(.vertical, 10)
         .frame(minHeight: 44)
         .opacity(account.isActive ? 1 : 0.6)
+        .contentShape(Rectangle())
+        .contextMenu { rowActions }
     }
 
     private var titleLine: some View {
@@ -399,7 +401,7 @@ struct AccountHubRow: View {
         } else if let balance = account.computedBalance {
             MoneyText(amount: balance, currency: account.currency, settings: settings, signed: false, colored: false)
                 .font(.visionBody.weight(.medium))
-                .visionTooltip(strings.t(.accountsBalanceTooltip))
+                .help(strings.t(.accountsBalanceTooltip))
         }
     }
 
@@ -409,27 +411,33 @@ struct AccountHubRow: View {
         return theme.secondaryLabel
     }
 
-    private var rowMenu: some View {
-        VisionMenu {
+    /// The row's actions, in its ••• menu and on a right click.
+    @ViewBuilder
+    private var rowActions: some View {
+        Button {
+            model.openDetail(account)
+        } label: {
+            Label(strings.t(.accountsViewDetails), systemImage: "sidebar.right")
+        }
+        if AccountKinds.canViewTransactions(account) {
             Button {
-                model.openDetail(account)
+                model.openTransactions(account)
             } label: {
-                Label(strings.t(.accountsViewDetails), systemImage: "sidebar.right")
+                Label(strings.t(.accountsOpenTransactions), systemImage: "list.bullet.rectangle")
             }
-            if AccountKinds.canViewTransactions(account) {
-                Button {
-                    model.openTransactions(account)
-                } label: {
-                    Label(strings.t(.accountsOpenTransactions), systemImage: "list.bullet.rectangle")
-                }
+        }
+        if model.canReconcile(account) {
+            Button {
+                model.openReconcile(account)
+            } label: {
+                Label(strings.t(.accountsReconcileOpen), systemImage: "scalemass")
             }
-            if model.canReconcile(account) {
-                Button {
-                    model.openReconcile(account)
-                } label: {
-                    Label(strings.t(.accountsReconcileOpen), systemImage: "scalemass")
-                }
-            }
+        }
+    }
+
+    private var rowMenu: some View {
+        Menu {
+            rowActions
         } label: {
             Image(systemName: "ellipsis")
         }
@@ -438,7 +446,7 @@ struct AccountHubRow: View {
         .buttonStyle(.vision(.ghost, size: .iconSm))
         .menuIndicator(.hidden)
         .fixedSize()
-        .visionTooltip(strings.t(.accountsRowMenu, ["name": label]))
+        .help(strings.t(.accountsRowMenu, ["name": label]))
         .accessibilityLabel(strings.t(.accountsRowMenu, ["name": label]))
     }
 }
@@ -457,7 +465,7 @@ struct AccountDriftChip: View {
             VisionBadge(text: showsDateElsewhere ? drift.amountLabel : drift.label, tone: drift.stale ? .warning : .destructive)
         }
         .buttonStyle(.plain)
-        .visionTooltip(strings.t(drift.tooltipKey))
+        .help(strings.t(drift.tooltipKey))
         .accessibilityLabel(strings.t(.accountsReconcileOpen))
         .accessibilityValue(drift.label)
     }

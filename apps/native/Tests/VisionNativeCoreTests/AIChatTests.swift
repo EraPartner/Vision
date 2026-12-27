@@ -115,6 +115,8 @@ struct AIChatTests {
     @Test func newerTurnSurvivesPreviousCompleteThenLateEofAndStopRetainsPartial() async throws {
         let service = ChatFixtureService()
         let store = AIChatStreamStore(service: service)
+        var answered: [AiConversationID] = []
+        store.didAnswer = { answered.append($0) }
         store.cache(try chatDetail("a"))
         let first = Task { await store.send(.init(conversationID: "a", message: "first")) }
         await service.waitForStream("a")
@@ -129,7 +131,7 @@ struct AIChatTests {
         await waitUntil { store.snapshot(id: "a").assistantDraft == "retained partial" }
         store.stop(id: "a")
         await second.value
-        #expect(store.snapshot(id: "a").status == .stopped)
+        #expect(store.snapshot(id: "a").status == .stopped && answered == ["a"])
         #expect(store.snapshot(id: "a").assistantDraft == "retained partial")
         #expect(store.snapshot(id: "a").lastRequest?.message == "second")
     }
@@ -339,22 +341,6 @@ struct AIChatTests {
         #expect(model.draft.isEmpty)
         screens.investigation.question = "Another"
         #expect(screens.leaveGuard.hasUnsavedChanges())
-    }
-    @Test func coordinatorOfflineStillReadsThisMacAndRetiresRefresh() async throws {
-        let transport = ChatWireTransport()
-        let screens = AIChatScreens(
-            client: APIClient(baseURL: { URL(string: "http://synthetic.invalid") }, transport: transport)
-        )
-        screens.isOnline = false
-        await screens.load(route: DestinationURL.Link(path: "/ai-chat"))
-        let requests = await transport.recorded
-        #expect(
-            Set(requests.map(\.url.path)).isSuperset(of: [
-                "/api/ai-research/documents", "/api/ai/status", "/api/ai/conversations",
-            ]))
-        screens.didDisappear()
-        await screens.refresh(route: DestinationURL.Link(path: "/ai-chat"))
-        #expect(await transport.recorded.count == requests.count)
     }
     @Test func cancelledCoordinatorEntryDoesNotStartLatePageReadsOrReactivateChildren() async throws {
         let transport = ChatWireTransport()

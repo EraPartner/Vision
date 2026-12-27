@@ -46,6 +46,17 @@ public struct BackendTransactionsService: Sendable, TransactionsService, Transac
         }
     }
 
+    public func transactions(withIds ids: [TransactionID]) async throws -> [OpenAPI.Transaction] {
+        guard !ids.isEmpty else { return [] }
+        return try await call { session in
+            var query = TransactionsArea.ListQuery()
+            query.filters.transactionIds = ids
+            query.limit = IntegralDouble(value: Double(ids.count))
+            return try TransactionsArea.attachTags(session, TransactionsArea.page(session, query))
+                .map { try $0.screenValue() }
+        }
+    }
+
     public func updateTransaction(id: TransactionID, patch: TransactionPatch) async throws -> OpenAPI.Transaction {
         let updated = try await call { session in
             let fields = try TransactionsArea.patchFields(WireValue(try JSONValue(encoding: patch)))
@@ -147,22 +158,13 @@ public struct BackendTransactionsService: Sendable, TransactionsService, Transac
 
     public func setting(key: SettingKey) async throws -> OpenAPI.Setting {
         try await call { session in
-            try SettingsArea.screenRecord(try SettingsArea.get(session, key: key.rawValue))
+            try SettingsArea.record(session, key: key.rawValue)
         }
     }
 
     public func saveSetting(key: SettingKey, value: JSONValue, expected: JSONValue) async throws -> OpenAPI.Setting {
         try await call { session in
-            try SettingsArea.checkWriteKey(key.rawValue)
-            let valueJSON = WireValue(value)
-            let expectedJSON = WireValue(expected)
-            guard let baseline = SettingsArea.Expectation(expectedJSON)
-            else { throw DomainError.validation("Missing or invalid expected setting baseline") }
-            let validated = try SettingsArea.validate(key: key.rawValue, value: valueJSON)
-            // One write: a second `replace` with the same baseline would conflict with the first
-            // and report a failure for a save that landed (Astra report 9 #6).
-            let saved = try SettingsArea.replace(session, key: key.rawValue, value: validated, expected: baseline)
-            return try SettingsArea.screenRecord(saved)
+            try SettingsArea.save(session, key: key.rawValue, value: value, expected: expected)
         }
     }
 
@@ -218,6 +220,25 @@ public struct BackendTransactionsService: Sendable, TransactionsService, Transac
             _ = try TransfersArea.mark(session, aId: first, bId: second)
         }
         followUps.scheduleReconcile()
+    }
+
+    public func createTransfer(
+        outflow: OpenAPI.TransactionCreate, inflow: OpenAPI.TransactionCreate
+    ) async throws -> (outflow: TransactionID, inflow: TransactionID) {
+        let created = try await call { session -> (outflow: TransactionID, inflow: TransactionID) in
+            let legs = try [outflow, inflow].map {
+                try TransactionsArea.createFields(WireValue(try JSONValue(encoding: $0)))
+            }
+            return try session.transaction {
+                let ids = try legs.map { fields in
+                    try TransactionsArea.create(session, fields: fields).value.id
+                }
+                _ = try TransfersArea.mark(session, aId: ids[0], bId: ids[1])
+                return (outflow: ids[0], inflow: ids[1])
+            }
+        }
+        followUps.scheduleReconcile()
+        return created
     }
 
     public func createRecipient(name: String) async throws -> CreatedRecipient {

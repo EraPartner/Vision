@@ -350,6 +350,7 @@ private func zip64ExtraFields(_ raw: [UInt8]) throws -> (uncompressed: Int, comp
     @Test(arguments: [false, true])
     func pythonsZipfileReadsABundle(forceZip64: Bool) throws {
         guard FileManager.default.isExecutableFile(atPath: Self.python) else {
+            // lint:allow disabled-test shows in the results that the system has no python3
             withKnownIssue("/usr/bin/python3 is not installed; the zipfile interop check did not run") {
                 Issue.record("python3 missing")
             }

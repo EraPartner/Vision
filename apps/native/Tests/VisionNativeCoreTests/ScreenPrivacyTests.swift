@@ -80,18 +80,24 @@ import Testing
     }
 
     @Test func theViewMenuTogglesBalances() {
+        let hide = MenuCommand.action(.toggleBalances)
+        #expect(ApplicationMenu.state(of: hide, in: MenuContext(isReady: true, hidesBalances: true)).isChecked)
+        #expect(!ApplicationMenu.state(of: hide, in: MenuContext()).isEnabled)
         let items = ApplicationMenu.keyEquivalents(
             ApplicationMenu.build(appName: "Vision", strings: ApplicationMenuTests.english))
         #expect(items.contains { $0.key == KeyEquivalent("h", [.command, .shift]) })
     }
 
-    /// The menu bar and the lock screen read the shell's own table, `i18n/source`.
-    @Test func theShellTableHasTheMenuAndLockTexts() {
+    /// The menu bar and the lock screen read the app's own string table.
+    @Test func theShellTableHasTheMenuAndLockTexts() throws {
         var root = URL(fileURLWithPath: #filePath)
-        for _ in 0..<5 { root.deleteLastPathComponent() }
+        for _ in 0..<3 { root.deleteLastPathComponent() }
+        let folder = root.appendingPathComponent("Sources/VisionNativeUI/Resources/Strings")
         for language in [NativeLanguage.en, .nl] {
-            let strings = ShellStrings.load(
-                language: language, directory: root.appendingPathComponent("i18n/source").path)
+            let table = try JSONDecoder().decode(
+                [String: String].self,
+                from: Data(contentsOf: folder.appendingPathComponent(language.rawValue + ".json")))
+            let strings = ShellStrings(language: language, table: table)
             for key in ["menu.hideBalances", "app.lockTitle", "app.lockUnlock", "app.lockReason"] {
                 #expect(strings.t(key) != key, "\(language.rawValue) \(key)")
             }

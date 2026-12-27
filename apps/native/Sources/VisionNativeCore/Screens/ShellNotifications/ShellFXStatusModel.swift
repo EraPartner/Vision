@@ -123,7 +123,7 @@ import Observation
     }
 
     private func loadRates(force: Bool) async {
-        guard active, isOnline else { return }
+        guard active else { return }
         if force { invalidate() }
         let lifetime = revision
         if let readTask {
@@ -179,7 +179,7 @@ import Observation
         let storage = storage
         writeTask = Task {
             await previous?.value
-            try? await storage.write(.fxDismissedAt, timestamp)
+            try? await storage.write(.fxDismissedAt, timestamp)  // lint:allow discarded-error the notice only comes back at the next start
         }
     }
     public func flushStorage() async { await writeTask?.value }

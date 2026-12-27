@@ -48,11 +48,11 @@ public struct SettingsWriteError: Error, Equatable, LocalizedError, Sendable {
         do {
             _ = try await previous?.value
         } catch APIError.backendUnavailable {
-            // lint:allow discarded-error the caller of that write got the error
+            // The caller of that write got the error
         } catch DomainError.validation {
-            // lint:allow discarded-error the caller of that write got the error
+            // The caller of that write got the error
         } catch APIError.client(let refusal) where refusal.code == .validationError {
-            // lint:allow discarded-error the caller of that write got the error
+            // The caller of that write got the error
         }
     }
 }
@@ -121,7 +121,7 @@ public actor SettingsWriter {
     public func suspendAndDrain() async {
         guard lifetime != .retired else { return }
         lifetime = .suspended
-        for task in Array(pending.values) { _ = try? await task.value }
+        for task in Array(pending.values) { _ = try? await task.value }  // lint:allow discarded-error each write reports its own failure
     }
 
     public func resumeAfterFailedRestore() {
@@ -181,52 +181,24 @@ public actor SettingsWriter {
     }
 }
 
-/// `services:load-settings` and `services:save-settings`: the database is the source of
-/// truth and `settings.json` keeps a mirror for the quit path, which may run after the
-/// backend stopped answering.
-public enum ServicesSettings {
-    public static let key = SettingKey.servicesSettings
-
-    /// The stored value when the database answered with an object, else the mirror.
-    public static func load(
-        baseURL: URL?, transport: any SettingsTransport, writer: SettingsWriter,
-        mirror: @Sendable (Bool) async -> Void, fallback: @Sendable () async -> Bool
-    ) async -> Bool {
-        if let baseURL, let response = try? await transport.get(SettingsWriter.url(baseURL: baseURL, key: key)) {
-            let body = SettingsResponse(body: try? JSONValue.parse(response.body))
-            if body.ok { await writer.loaded(key, data: body.data) }
-            if let stored = body.stored, stored.objectValue != nil || stored.arrayValue != nil {
-                let keep = stored["keepServicesOnQuit"] == .bool(true)
-                await mirror(keep)
-                return keep
-            }
-        }
-        return await fallback()
-    }
-
-    public static func save(
-        keepServicesOnQuit: Bool, baseURL: URL?, writer: SettingsWriter, mirror: @Sendable (Bool) async throws -> Void
-    ) async throws {
-        guard let baseURL else { throw SettingsWriteError("The Vision backend is not running.") }
-        _ = try await writer.save(
-            key, value: .object(["keepServicesOnQuit": .bool(keepServicesOnQuit)]), baseURL: baseURL)
-        try await mirror(keepServicesOnQuit)
-    }
-}
-
 /// `{ backupDir, backupOnQuit }`, the value of `backup:load-settings` and
 /// `backup:save-settings`.
 public struct BackupSettingsValue: Equatable, Sendable {
     public var backupDir: String
     public var backupOnQuit: Bool
+    /// Once a day while the app stays open. A setting saved before it existed follows `backupOnQuit`.
+    public var backupDaily: Bool
 
-    public init(backupDir: String, backupOnQuit: Bool) {
+    public init(backupDir: String, backupOnQuit: Bool, backupDaily: Bool? = nil) {
         self.backupDir = backupDir
         self.backupOnQuit = backupOnQuit
+        self.backupDaily = backupDaily ?? backupOnQuit
     }
 
     public var jsonValue: JSONValue {
-        .object(["backupDir": .string(backupDir), "backupOnQuit": .bool(backupOnQuit)])
+        .object([
+            "backupDir": .string(backupDir), "backupOnQuit": .bool(backupOnQuit), "backupDaily": .bool(backupDaily),
+        ])
     }
 }
 
@@ -242,7 +214,8 @@ public enum BackupSettings {
         let configured = raw?["backupDir"]?.stringValue?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
         let directory = configured.isEmpty ? defaultDirectory : configured
         let onQuit = configured.isEmpty ? !defaultDirectory.isEmpty : raw?["backupOnQuit"] == .bool(true)
-        return BackupSettingsValue(backupDir: directory, backupOnQuit: onQuit)
+        return BackupSettingsValue(
+            backupDir: directory, backupOnQuit: onQuit, backupDaily: raw?["backupDaily"]?.boolValue)
     }
 
     /// The `will-quit` handler's `resolveBackupSettings`: the stored database value when the
@@ -271,7 +244,8 @@ public enum BackupSettings {
                 await mirror(
                     BackupSettingsValue(
                         backupDir: stored["backupDir"]?.stringValue ?? "",
-                        backupOnQuit: stored["backupOnQuit"] == .bool(true)))
+                        backupOnQuit: stored["backupOnQuit"] == .bool(true),
+                        backupDaily: stored["backupDaily"]?.boolValue))
                 return resolved(stored, defaultDirectory: defaultDirectory)
             }
         }

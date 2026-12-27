@@ -21,11 +21,6 @@ public enum Nullable<Value: Sendable>: Sendable {
         return nil
     }
 
-    public var isAbsent: Bool {
-        if case .absent = self { return true }
-        return false
-    }
-
     public var isNull: Bool {
         if case .null = self { return true }
         return false

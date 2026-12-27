@@ -32,18 +32,20 @@ extension SnapshotBuilder {
     /// the charts have their figures as soon as the choice is saved. A failure leaves it to the
     /// next run.
     static func refreshHistoryForNewCurrency(database: BackendDatabase) async {
-        let isMissing = try? await database.run { session in
-            try session.row(
-                "SELECT 1 AS found FROM portfolio_performance_snapshots WHERE currency = ? LIMIT 1",
-                [.text(AiToolSupport.displayCurrency(nil, session))]) == nil
+        await DiagnosticLog.shared.attempt("history in a new currency") {
+            let isMissing = try await database.run { session in
+                try session.row(
+                    "SELECT 1 AS found FROM portfolio_performance_snapshots WHERE currency = ? LIMIT 1",
+                    [.text(AiToolSupport.displayCurrency(nil, session))]) == nil
+            }
+            if isMissing { try await refreshHistory(database: database) }
         }
-        if isMissing == true { try? await refreshHistory(database: database) }
     }
 
     /// `__storeCurrentBrokerSnapshot`: today's portfolio value per broker account. Only today's
     /// rows are replaced, so a later change of account or name never rewrites an earlier day.
     static func storeBrokerSplit(
-        _ currency: String, _ session: BackendSession  // lint:allow raw-currency the target currency, as `computeAndStoreSnapshots` takes it
+        _ currency: String, _ session: BackendSession
     ) throws {
         let summary = try PortfolioSummaryResponse.build(session, target: currency, figuresOnly: true)
         // Both sides unrounded: rounded holdings and rounded accounts can differ by some cents.
@@ -54,7 +56,7 @@ extension SnapshotBuilder {
         }
 
         struct Part {
-            let account: Int64?  // lint:allow raw-id `accounts.id`, copied into the row
+            let account: Int64?
             var value = PrecisionDecimal.zero
             var invested = PrecisionDecimal.zero
             var gainLoss = PrecisionDecimal.zero

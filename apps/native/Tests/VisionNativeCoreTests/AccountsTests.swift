@@ -89,8 +89,12 @@ actor FakeAccountsService: AccountsService {
         return totals
     }
 
+    private var ledgerFailure: APIError?
+    func set(ledgerFailure: APIError?) { self.ledgerFailure = ledgerFailure }
+
     func ledger(accountId: AccountID, offset: Int, limit: Int) async throws -> AccountLedgerPage {
         ledgerRequests.append("\(accountId):\(offset):\(limit)")
+        if let ledgerFailure { throw ledgerFailure }
         let end = min(ledgerRows.count, offset + limit)
         let rows = offset < end ? Array(ledgerRows[offset..<end]) : []
         return AccountLedgerPage(rows: rows, total: ledgerRows.count)
@@ -1022,7 +1026,7 @@ enum AccountsFixture {
         defer { withExtendedLifetime(shell) {} }
         await model.openClose(broker)
         let draft = try #require(model.close)
-        #expect(draft.showsLotChoice)
+        #expect((draft.lotPreview?.value?.eligibleCount ?? 0) > 0)
         #expect(draft.destinations.map { $0.id } == [4])
         #expect(draft.residualParts == [AccountResidual(currency: "EUR", balance: 12)])
         #expect(draft.balanceHandling == .adjustment)
@@ -1194,13 +1198,18 @@ enum AccountsFixture {
         #expect(model.ledgerTotal == 150)
         #expect(model.ledger?.first?.runningBalance == 1000)
         #expect(model.ledgerHasMore)
+        await service.set(ledgerFailure: .network("offline"))
+        await model.loadMoreLedger()
+        #expect(model.notice?.key == "txPage.loadMoreFailed")
+        #expect(model.ledger?.count == 100 && model.ledgerHasMore)
+        await service.set(ledgerFailure: nil)
         await model.loadMoreLedger()
         #expect(model.ledger?.count == 150)
         #expect(!model.ledgerHasMore)
-        #expect(await service.ledgerRequests == ["2:0:100", "2:100:100"])
-        let points = model.sparkPoints(account)
-        #expect(points.count == 100)
+        #expect(await service.ledgerRequests == ["2:0:100", "2:100:100", "2:100:100"])
         let samples = model.datedSparkPoints(account)
+        let points = samples.map(\.amount)
+        #expect(points.count == 100)
         #expect(samples.first?.date == "2026-09-13")
         #expect(samples.last?.date == "2026-10-28")
         #expect(points.first == 901)

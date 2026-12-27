@@ -421,7 +421,7 @@ enum BankImportText {
         let d = Int(day)
         let leap = (y % 4 == 0 && y % 100 != 0) || y % 400 == 0
         guard d <= [31, leap ? 29 : 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31][m - 1] else { return nil }
-        let number = ImportInterop.daysFromCivil(year: y, month: m, day: d)
+        let number = CivilCalendar.dayNumber(year: y, month: m, day: d)
         return number.magnitude <= 100_000_000 ? number : nil
     }
 
@@ -452,7 +452,7 @@ enum BankImportText {
         guard (1...12).contains(month), day >= 1,
             day <= [31, leap ? 29 : 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31][month - 1]
         else { return nil }
-        return ImportInterop.daysFromCivil(year: year, month: month, day: day)
+        return CivilCalendar.dayNumber(year: year, month: month, day: day)
     }
 
     static let supportedDateFormats = ["%Y-%m-%d", "%d/%m/%Y", "%m/%d/%Y", "%d-%m-%Y", "%Y-%m-%d %H:%M:%S"]

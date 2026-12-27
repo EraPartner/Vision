@@ -70,7 +70,7 @@ public struct BackendPortfolioService: Sendable, PortfolioService, PortfolioEdit
                 for index in events.indices { events[index].accountId = nil }
             }
             let replay = try PortfolioCustody.projectAssetTransferPartitions(
-                events, method: PortfolioSummaryService.costBasisMethod(session), includeOpenLots: true)
+                events, method: try PortfolioSummaryService.costBasisMethod(session), includeOpenLots: true)
             var remaining: [PortfolioOpenLot] = []
             for entry in replay.openLots {
                 guard let units = Decimal(string: entry.lot.units.description, locale: Locale(identifier: "en_US_POSIX"))
@@ -90,7 +90,7 @@ public struct BackendPortfolioService: Sendable, PortfolioService, PortfolioEdit
 
     public func portfolioAccounts() async throws -> [OpenAPI.Account] {
         try await call { session in
-            return try AccountsArea.list(session, active: QueryInput.activeOrAll("all"), page: nil, caches: caches).value.items
+            try AccountsArea.list(session, active: QueryInput.activeOrAll("all"), page: nil, caches: caches).value.items
         }
     }
 
@@ -163,7 +163,7 @@ public struct BackendPortfolioService: Sendable, PortfolioService, PortfolioEdit
             guard case .object(let fields)? = body else {
                 throw UnhandledJSError("Cannot destructure property 'name' of 'body' as it is undefined.")
             }
-            guard InvestmentWrites.isTruthy(fields["name"]), InvestmentWrites.isTruthy(fields["asset_class"]) else {
+            guard fields["name"].isTruthy, fields["asset_class"].isTruthy else {
                 throw BackendHTTPError.validation("name and asset_class are required")
             }
             try InvestmentWrites.validateProviderUrls(fields)
@@ -272,7 +272,7 @@ public struct BackendPortfolioService: Sendable, PortfolioService, PortfolioEdit
 
     public func portfolioEditingAccounts() async throws -> [OpenAPI.Account] {
         try await call { session in
-            return try AccountsArea.list(session, active: QueryInput.activeOrAll("true"), page: nil, caches: caches).value.items
+            try AccountsArea.list(session, active: QueryInput.activeOrAll("true"), page: nil, caches: caches).value.items
         }
     }
 
@@ -464,7 +464,7 @@ public struct BackendPortfolioService: Sendable, PortfolioService, PortfolioEdit
     /// `GET /api/settings/:key`, as the widget and plan readers see it.
     private func readTaxWidgets(key: String) async throws -> OpenAPI.Setting {
         try await run { session in
-            try SettingsArea.screenRecord(try SettingsArea.get(session, key: key))
+            try SettingsArea.record(session, key: key)
         }
     }
 
@@ -473,13 +473,7 @@ public struct BackendPortfolioService: Sendable, PortfolioService, PortfolioEdit
         -> OpenAPI.Setting
     {
         try await run { session in
-            try SettingsArea.checkWriteKey(key)
-            let body = OpenAPIOperations.SaveSetting.Body(
-                value: value, expected: try OpenAPI.SettingBaseline(json: expected))
-            let (value, baseline) = try SettingsArea.putBody(WireValue(try JSONValue(encoding: body)))
-            let validated = try SettingsArea.validate(key: key, value: value)
-            return try SettingsArea.screenRecord(
-                try SettingsArea.replace(session, key: key, value: validated, expected: baseline))
+            try SettingsArea.save(session, key: key, value: value, expected: expected)
         }
     }
 

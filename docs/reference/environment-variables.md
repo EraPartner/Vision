@@ -2,8 +2,8 @@
 title: Environment Variables Reference
 type: reference
 status: active
-date: 2026-12-24
-updated: 2026-12-09
+date: 2026-12-26
+updated: 2026-12-26
 tags:
   [
     reference,
@@ -148,8 +148,9 @@ keyed — Yahoo needs no key). See
 > [!info] Desktop app (Vision.app)
 > Normal packaged Vision uses the native runtime file at
 > `<userData>/native/vision/runtime.env` (macOS:
-> `~/Library/Application Support/Vision/native/vision/runtime.env`). Fresh native launch imports
-> supported provider keys from the launch environment. Existing values persist across launches.
+> `~/Library/Application Support/Vision/native/vision/runtime.env`). A fresh launch of
+> the Electron app imports supported provider keys from the launch environment; the Swift app only
+> reads the file, and takes new keys in Settings. Existing values persist across launches.
 > The runtime file is mode `0600`; do not share or commit it.
 
 | Variable                | Default | Required | Description                                                                                                                                                                 | Code                                                                         |

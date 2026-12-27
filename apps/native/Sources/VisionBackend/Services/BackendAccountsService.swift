@@ -25,7 +25,7 @@ public struct BackendAccountsService: AccountsService, Sendable {
 
     public func accounts(active: String) async throws -> [OpenAPI.Account] {
         try await call { session in
-            return try AccountsArea.list(session, active: QueryInput.activeOrAll(active), page: nil, caches: caches).value.items
+            try AccountsArea.list(session, active: QueryInput.activeOrAll(active), page: nil, caches: caches).value.items
         }
     }
 

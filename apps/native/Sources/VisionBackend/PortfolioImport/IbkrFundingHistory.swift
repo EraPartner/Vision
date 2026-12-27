@@ -219,9 +219,9 @@ enum IbkrFundingHistory {
                 ).jsonText
                 guard rawData.utf8.count <= 100_000 else { throw fail("contains a row exceeding the retained size limit") }
                 let units = Array(facts.day.utf8).map { Int($0) - 0x30 }
-                let day = XLSXWorkbook.days(
-                    fromCivil: units[0] * 1000 + units[1] * 100 + units[2] * 10 + units[3], units[5] * 10 + units[6],
-                    units[8] * 10 + units[9])
+                let day = CivilCalendar.dayNumber(
+                    year: units[0] * 1000 + units[1] * 100 + units[2] * 10 + units[3],
+                    month: units[5] * 10 + units[6], day: units[8] * 10 + units[9])
                 parsed.rows.append(
                     ParsedPortfolioRow(
                         day: day, typeRaw: source.name, amount: NumberText.fromString(facts.amount),

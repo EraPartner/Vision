@@ -197,10 +197,10 @@ import VisionNativeCore
         let live = try Live(today: "2026-12-22", [R4.transaction(id: 1, date: "2026-12-01", amount: "-10")])
         func actual() async throws -> [Double?] {
             try await live.database.run { session in
-                let digest = try CashflowForecast.compute(session, includeTransfers: false)
-                let (month, source, _) = try CashflowForecast.computeMonth(session, options: .init())
-                #expect(source == "cache")
-                return [digest, month].map { $0["actual"]?.arrayValue?[21].objectValue?["cumulative"]?.wireNumber }
+                let (first, source, _) = try CashflowForecast.computeMonth(session, options: .init())
+                let (again, sourceAgain, _) = try CashflowForecast.computeMonth(session, options: .init())
+                #expect(source == "live" && sourceAgain == "cache")
+                return [first, again].map { $0["actual"]?.arrayValue?[21].objectValue?["cumulative"]?.wireNumber }
             }
         }
         #expect(try await actual() == [-10, -10])
@@ -212,7 +212,7 @@ import VisionNativeCore
 
     // MARK: - The forecast methods (A05-12, A05-15, A05-16)
 
-    private static func method(_ id: String, of payload: WireObject) throws -> WireObject {  // lint:allow raw-id the forecast method's id text, not a database id
+    private static func method(_ id: String, of payload: WireObject) throws -> WireObject {
         try #require(payload["methods"]?.arrayValue?.first { $0.objectValue?["id"]?.stringValue == id }?.objectValue)
     }
 

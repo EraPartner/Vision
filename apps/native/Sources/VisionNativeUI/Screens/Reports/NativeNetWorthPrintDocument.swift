@@ -244,7 +244,7 @@ private struct NativeNetWorthPrintTablePartView: View {
         case .historyFooter:
             VStack(alignment: .leading, spacing: 6) {
                 if snapshot.tableFetchingMore { Text(strings.t(.tableLoadingMore)).font(.visionFootnote) }
-                Text(historyFooter).font(.visionFootnote).foregroundStyle(theme.secondaryLabel)
+                Text(snapshot.tableFooter).font(.visionFootnote).foregroundStyle(theme.secondaryLabel)
                 if let error = snapshot.tableError { Text(verbatim: error).foregroundStyle(theme.destructive) }
             }
         }
@@ -271,18 +271,6 @@ private struct NativeNetWorthPrintTablePartView: View {
     private func historyColor(_ row: NetWorthTableRow?, column: NetWorthColumn) -> Color {
         guard column == .change, let change = row?.change else { return theme.foreground }
         return change < 0 ? theme.loss : theme.gain
-    }
-
-    private var historyFooter: String {
-        var text =
-            snapshot.tableRows.count != snapshot.tableLoadedCount
-            ? strings.t(
-                "table.shownOfFiltered",
-                ["shown": String(snapshot.tableRows.count), "total": String(snapshot.tableTotal)])
-            : strings.t(
-                "table.loadedOf", ["loaded": String(snapshot.tableLoadedCount), "total": String(snapshot.tableTotal)])
-        if snapshot.tableHasMore { text += " · " + strings.t(.tableScrollForMore) }
-        return text
     }
 }
 
@@ -593,24 +581,13 @@ public struct NativeNetWorthPrintSectionView: View {
                     Divider()
                 }
                 if snapshot.tableFetchingMore { Text(strings.t(.tableLoadingMore)).font(.visionFootnote) }
-                Text(tableFooter).font(.visionFootnote).foregroundStyle(theme.secondaryLabel)
+                Text(snapshot.tableFooter).font(.visionFootnote).foregroundStyle(theme.secondaryLabel)
             }
             if let error = snapshot.tableError { Text(verbatim: error).foregroundStyle(theme.destructive) }
         }
     }
     private func tableValue(_ row: NetWorthTableRow, column: NetWorthColumn) -> String {
         NativeNetWorthPrintTableLayout.historyValue(row, column: column, presentation: presentation)
-    }
-    private var tableFooter: String {
-        var text =
-            snapshot.tableRows.count != snapshot.tableLoadedCount
-            ? strings.t(
-                "table.shownOfFiltered",
-                ["shown": String(snapshot.tableRows.count), "total": String(snapshot.tableTotal)])
-            : strings.t(
-                "table.loadedOf", ["loaded": String(snapshot.tableLoadedCount), "total": String(snapshot.tableTotal)])
-        if snapshot.tableHasMore { text += " · " + strings.t(.tableScrollForMore) }
-        return text
     }
     private func tableColor(_ row: NetWorthTableRow, column: NetWorthColumn) -> Color {
         guard column == .change, let change = row.change else { return theme.foreground }

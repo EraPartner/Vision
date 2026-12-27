@@ -65,7 +65,6 @@ final class FakeFileSystem: RuntimeFileSystem, @unchecked Sendable {
 
     private let lock = NSLock()
     private var nodes: [String: Node] = ["/": .directory(0o755)]
-    private var temporaryCounter = 0
 
     private func locked<Result>(_ body: (inout [String: Node]) throws -> Result) rethrows -> Result {
         lock.lock()
@@ -219,26 +218,6 @@ final class FakeFileSystem: RuntimeFileSystem, @unchecked Sendable {
             return nodes.keys.filter { $0.hasPrefix(prefix) && $0 != path && !$0.dropFirst(prefix.count).contains("/") }
                 .map { String($0.dropFirst(prefix.count)) }.sorted()
         }
-    }
-
-    func isExecutable(_ path: String) -> Bool {
-        if case .file(_, let mode)? = node(path) { return mode & 0o111 != 0 }
-        return false
-    }
-
-    func realPath(_ path: String) -> String? {
-        node(path) == nil ? nil : path
-    }
-
-    func makeTemporaryDirectory(prefix: String) throws -> String {
-        let path = locked { nodes -> String in
-            temporaryCounter += 1
-            let path = "/tmp/\(prefix)\(temporaryCounter)"
-            Self.makeParents(path, &nodes, mode: 0o755)
-            nodes[path] = .directory(0o700)
-            return path
-        }
-        return path
     }
 
     func sha256(_ path: String) throws -> (bytes: Int, hex: String) {
@@ -409,29 +388,6 @@ final class FakePorts: PortProbing, @unchecked Sendable {
     }
 }
 
-final class FakeHTTP: HTTPGetting, @unchecked Sendable {
-    private let lock = NSLock()
-    private var recorded: [URL] = []
-    var handler: @Sendable (URL) throws -> HTTPResponse = { url in
-        if url.path.hasSuffix("/health/detailed") {
-            return HTTPResponse(status: 200, body: Data(#"{"status":"ready","database":{"connected":true}}"#.utf8))
-        }
-        if url.path.hasSuffix("/health") { return HTTPResponse(status: 200, body: Data(#"{"status":"ok"}"#.utf8)) }
-        return HTTPResponse(status: 404)
-    }
-
-    var requests: [URL] {
-        lock.lock()
-        defer { lock.unlock() }
-        return recorded
-    }
-
-    func get(_ url: URL, timeout: TimeInterval) async throws -> HTTPResponse {
-        lock.withLock { recorded.append(url) }
-        return try handler(url)
-    }
-}
-
 /// Virtual time: `sleep` advances the clock instead of waiting.
 final class FakeClock: RuntimeClock, @unchecked Sendable {
     private let lock = NSLock()
@@ -543,7 +499,6 @@ final class Harness: @unchecked Sendable {
     let runner = FakeRunner()
     let processes = FakeProcesses()
     let ports = FakePorts()
-    let http = FakeHTTP()
     let clock = FakeClock()
     let random = FakeRandom()
     let layout: RuntimeLayout
@@ -579,7 +534,7 @@ final class Harness: @unchecked Sendable {
 
     var dependencies: RuntimeDependencies {
         RuntimeDependencies(
-            fileSystem: fileSystem, runner: runner, processes: processes, ports: ports, http: http,
+            fileSystem: fileSystem, runner: runner, processes: processes, ports: ports,
             clock: clock, random: random)
     }
 

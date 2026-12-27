@@ -103,6 +103,18 @@ struct NativeShellNotificationsTests {
         #expect(center.entries.last?.notice.key == "exchangeRates.refreshSuccess")
     }
 
+    /// The database is on this Mac: without internet the payments and the stored rates still load.
+    @Test func theListsLoadWithoutInternet() async {
+        let service = BannerService()
+        let clock = BannerClock()
+        await service.setUpcoming([payment(1, "2026-03-29")])
+        let model = NativeShellNotificationsModel(
+            service: service, timeZone: TimeZone(identifier: "Europe/Brussels")!, now: { clock.date })
+        model.isOnline = false
+        await model.load()
+        #expect(model.upcoming.upcoming?.count == 1 && model.fx.data != nil)
+    }
+
     @Test func acceptedFXRefreshSurvivesShellRetirementButStartsNoRetiredRead() async {
         let service = BannerService()
         await service.pauseNextRefresh()

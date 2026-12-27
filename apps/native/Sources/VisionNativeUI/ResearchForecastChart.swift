@@ -51,7 +51,7 @@ struct ResearchForecastChart: View {
     private var tickMonths: Int {
         guard let first = points.first.flatMap({ date($0.date) }), let last = points.last.flatMap({ date($0.date) })
         else { return 6 }
-        let span = Calendar.current.dateComponents([.month], from: first, to: last).month ?? 0
+        let span = PlannedDates.local.dateComponents([.month], from: first, to: last).month ?? 0
         return [1, 3, 6, 12, 24, 60].first { span / $0 <= 8 } ?? 60
     }
 
@@ -155,10 +155,25 @@ struct ResearchForecastChart: View {
                     ChartAccessibility.series(
                         strings, kind: .line, categoryCount: points.count, seriesLabels: series.map(label))
                 }
+                .chartAudioGraph {
+                    ChartAudioGraph(
+                        title: shell.strings.t(.researchForecastChartTitle),
+                        categories: points.map { fullDate($0.date) },
+                        series: series.map { line in
+                            ChartAudioGraph.Series(
+                                name: label(line),
+                                points: points.enumerated().map { position, point in
+                                    let value = point[keyPath: line.value]
+                                    return ChartAudioGraph.Point(
+                                        position: position, value: coordinate(value), text: money(value))
+                                })
+                        })
+                }
             }
         }
         .onChange(of: points) { _, _ in selected = nil }
         .onChange(of: scrubTimeline, initial: true) { _, timeline in scrub.sync(timeline: timeline) }
+        .chartImageActions(title: shell.strings.t(.researchForecastChartTitle), isEnabled: !points.isEmpty)
     }
     /// Everything the marks and axes show, for `SteadyChart`.
     private nonisolated struct PlotKey: Equatable, Sendable {

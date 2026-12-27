@@ -1,0 +1,5 @@
+/* The document types in project.yml. */
+"Bank export" = "Bankexport";
+"Excel statement" = "Excel-afschrift";
+"Vision backup" = "Vision-reservekopie";
+"Receipt" = "Bon";

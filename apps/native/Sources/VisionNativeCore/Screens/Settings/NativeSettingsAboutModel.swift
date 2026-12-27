@@ -10,7 +10,6 @@ import Observation
     public private(set) var restartingOnboarding = false
     public private(set) var notices: [ScreenNotice] = []
     public var onRestartOnboarding: (@MainActor () async throws -> Void)?
-    public var onOpenExternal: (@MainActor (URL) -> Void)?
     public var didNotice: (@MainActor (ScreenNotice) -> Void)?
     public var usesExternalNotices: Bool { didNotice != nil }
     @ObservationIgnored private let service: any NativeSettingsDesktopService
@@ -25,8 +24,6 @@ import Observation
         self.appName = appName
         self.reloadDelay = reloadDelay
     }
-    public func openSource() { onOpenExternal?(Self.repositoryURL) }
-    public func openDocumentation() { onOpenExternal?(Self.documentationURL) }
     public func restartOnboarding() async {
         guard !restartingOnboarding else { return }
         restartingOnboarding = true
@@ -37,10 +34,10 @@ import Observation
             enqueue("settings.app.onboardingRestarted")
             // Closing Settings is part of restart; the delayed reload must survive that close.
             Task { [service, reloadDelay] in
-                do {
+                await DiagnosticLog.shared.attempt("reload the app") {
                     try await Task.sleep(for: reloadDelay)
                     try await service.reloadFrontend()
-                } catch {}
+                }
             }
         } catch { enqueue("onboarding.persist.failed", kind: .error, detail: error.localizedDescription) }
     }

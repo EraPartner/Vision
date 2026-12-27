@@ -135,7 +135,7 @@ struct AiChatService {
             let task: Task<T, any Error> = tails.withLock { tails in
                 let previous = tails[conversationId]
                 let task = Task<T, any Error> {
-                    _ = try? await previous?.value
+                    _ = try? await previous?.value  // lint:allow discarded-error the previous turn reports its own failure
                     return try await body()
                 }
                 tails[conversationId] = Task { _ = try await task.value }
@@ -164,32 +164,6 @@ struct AiChatService {
         self.stack = stack
         self.research = research
         self.market = market
-    }
-
-    // MARK: - The thin wrappers of the route
-
-    /// `listConversations`.
-    func listConversations(_ page: PageParams) async throws -> (items: [SQLRow], total: Int) {
-        try await database.run { session in
-            try AiChatRepository.listConversations(session, page: page)
-        }
-    }
-
-    /// `renameConversation`.
-    func renameConversation(id: String, title: String) async throws -> SQLRow? {
-        try await database.run { session in
-            try AiChatRepository.renameConversation(
-                session, id: id, title: AiChatArea.truncateTitle(title))
-        }
-    }
-
-    /// `deleteConversation`.
-    func deleteConversation(id: String) async throws -> Bool {
-        let deleted = try await database.run { session in
-            try AiChatRepository.deleteConversation(session, id: id)
-        }
-        if deleted { AppleHelperPool.shared.forget(chat: id) }
-        return deleted
     }
 
     // MARK: - runChatTurn

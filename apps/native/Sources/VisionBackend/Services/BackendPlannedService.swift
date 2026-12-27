@@ -187,22 +187,13 @@ public struct BackendPlannedService: Sendable, PlannedPaymentsService, PlannedEd
 
     public func setting(key: SettingKey) async throws -> OpenAPI.Setting {
         try await call { session in
-            try SettingsArea.screenRecord(try SettingsArea.get(session, key: key.rawValue))
+            try SettingsArea.record(session, key: key.rawValue)
         }
     }
 
     public func saveSetting(key: SettingKey, value: JSONValue, expected: JSONValue) async throws -> OpenAPI.Setting {
         try await call { session in
-            try SettingsArea.checkWriteKey(key.rawValue)
-            let valueJSON = WireValue(value)
-            let expectedJSON = WireValue(expected)
-            guard let baseline = SettingsArea.Expectation(expectedJSON)
-            else { throw DomainError.validation("Missing or invalid expected setting baseline") }
-            let validated = try SettingsArea.validate(key: key.rawValue, value: valueJSON)
-            // One write: a second `replace` with the same baseline would conflict with the first
-            // and report a failure for a save that landed (Astra report 9 #6).
-            let saved = try SettingsArea.replace(session, key: key.rawValue, value: validated, expected: baseline)
-            return try SettingsArea.screenRecord(saved)
+            try SettingsArea.save(session, key: key.rawValue, value: value, expected: expected)
         }
     }
 
