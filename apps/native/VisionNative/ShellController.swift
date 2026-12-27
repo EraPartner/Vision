@@ -81,18 +81,7 @@ final class ShellController: NSObject, NSWindowDelegate {
     private let dayWatch = DayWatch()
     private let dailyBackup = DailyBackupScheduler()
     /// Outlives the screens: "Decide later" holds through a reload.
-    private lazy var backupQuestion = BackupQuestionModel(
-        actions: BackupQuestionActions(
-            question: { [weak self] in
-                guard let self else { return nil }
-                return await self.backupService.plainBackupQuestion(stored: await self.storedBackupSettings())
-            },
-            setPassphrase: { [backupService] in await backupService.setPassphrase($0) },
-            saveSettings: { [weak self] value in
-                guard let self else { throw DomainError.notReady }
-                try await self.saveBackupSettings(value)
-            },
-            recordChoice: { [backupService] in try await backupService.recordPlainBackupChoice(made: true) }))
+    private lazy var backupQuestion = makeBackupQuestion()
     /// When a daily backup last failed, so a missing folder is reported once a day.
     private var dailyBackupFailure: Date?
     var reminderUpdate: Task<Void, Never>?
@@ -1832,6 +1821,21 @@ final class ShellController: NSObject, NSWindowDelegate {
         return AccentColor.hex(
             red: Double(color.redComponent), green: Double(color.greenComponent), blue: Double(color.blueComponent),
             alpha: Double(color.alphaComponent))
+    }
+
+    private func makeBackupQuestion() -> BackupQuestionModel {
+        BackupQuestionModel(
+            actions: BackupQuestionActions(
+                question: { [weak self] in
+                    guard let self else { return nil }
+                    return await self.backupService.plainBackupQuestion(stored: await self.storedBackupSettings())
+                },
+                setPassphrase: { [backupService] in await backupService.setPassphrase($0) },
+                saveSettings: { [weak self] value in
+                    guard let self else { throw DomainError.notReady }
+                    try await self.saveBackupSettings(value)
+                },
+                recordChoice: { [backupService] in try await backupService.recordPlainBackupChoice(made: true) }))
     }
 
     func saveBackupSettings(_ settings: BackupSettingsValue) async throws {
