@@ -1,4 +1,3 @@
-import AppKit
 import SwiftUI
 import VisionNativeCore
 
@@ -84,20 +83,17 @@ struct NativeNoticeHost: View {
         .focusable().focused($focused)
         // Pointer or focus on the stack holds every deadline, so Undo and Retry stay reachable.
         .onHover { inside in if hovered != inside { hovered = inside } }
-        .onChange(of: hovered || focused) { _, held in center.setHeld(held) }
-        .onDisappear { center.setHeld(false) }
+        .onChange(of: hovered || focused) { _, held in center.setHeld(.reached, held) }
+        .onDisappear { center.setHeld(.reached, false) }
         .onChange(of: center.focusRevision) { _, _ in
             if announcementsEnabled, !center.visibleEntries.isEmpty { focused = true }
         }
+        // ⌘Z is Edit › Undo: an offered Undo is in the window's undo history (`WindowUndoHistory`).
         .background {
-            Group {
-                Button("", action: undoShortcut)
-                    .keyboardShortcut("z", modifiers: .command)
-                    .disabled(!announcementsEnabled || !center.hasUndo)
-                Button("", action: center.requestFocus)
-                    .keyboardShortcut("t", modifiers: .option)
-                    .disabled(!announcementsEnabled || center.visibleEntries.isEmpty)
-            }.opacity(0).frame(width: 0, height: 0).accessibilityHidden(true)
+            Button("", action: center.requestFocus)
+                .keyboardShortcut("t", modifiers: .option)
+                .disabled(!announcementsEnabled || center.visibleEntries.isEmpty)
+                .opacity(0).frame(width: 0, height: 0).accessibilityHidden(true)
         }
     }
 
@@ -105,14 +101,6 @@ struct NativeNoticeHost: View {
     /// an offered action (Undo, Retry) is named last, so it is heard before it expires.
     static func announcement(_ title: String, detail: String?, action: String? = nil) -> String {
         [title, detail, action].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: ". ")
-    }
-
-    private func undoShortcut() {
-        if let editor = NSApp.keyWindow?.firstResponder as? NSTextView, editor.isEditable {
-            NSApp.sendAction(Selector(("undo:")), to: nil, from: nil)
-            return
-        }
-        Task { await center.consumeUndo() }
     }
 
     /// The localized title, then the title suffix when there is one.

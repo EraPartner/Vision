@@ -27,15 +27,11 @@ extension SaxoStatement {
         guard !time.isNaN else { throw StatementImportError.failed("Invalid Date") }
         let days = Int((time / 86_400_000).rounded(.down))
         let milliseconds = Int(time - Double(days) * 86_400_000)
-        let civil = XLSXWorkbook.civil(fromDays: days)
-        func pad(_ value: Int, _ width: Int) -> String {
-            let digits = String(value)
-            return String(repeating: "0", count: max(0, width - digits.count)) + digits
-        }
+        let civil = CivilCalendar.date(ofDay: days)
         let year =
-            (0...9999).contains(civil.year) ? pad(civil.year, 4) : (civil.year < 0 ? "-" : "+") + pad(abs(civil.year), 6)
-        return "\(year)-\(pad(civil.month, 2))-\(pad(civil.day, 2))T\(pad(milliseconds / 3_600_000, 2)):"
-            + "\(pad(milliseconds / 60_000 % 60, 2)):\(pad(milliseconds / 1000 % 60, 2)).\(pad(milliseconds % 1000, 3))Z"
+            (0...9999).contains(civil.year) ? zeroPadded(civil.year, 4) : (civil.year < 0 ? "-" : "+") + zeroPadded(abs(civil.year), 6)
+        return "\(year)-\(zeroPadded(civil.month, 2))-\(zeroPadded(civil.day, 2))T\(zeroPadded(milliseconds / 3_600_000, 2)):"
+            + "\(zeroPadded(milliseconds / 60_000 % 60, 2)):\(zeroPadded(milliseconds / 1000 % 60, 2)).\(zeroPadded(milliseconds % 1000, 3))Z"
     }
 
     private static func json(_ cell: XLSXCell?, dateAsText: Bool) throws -> WireValue {

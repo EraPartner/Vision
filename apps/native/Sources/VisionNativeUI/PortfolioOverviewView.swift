@@ -47,11 +47,11 @@ public struct PortfolioOverviewView: View {
                             }
                         }.buttonStyle(.vision(.outline, size: .iconSm))
                             .accessibilityLabel(strings.t(.portfolioRefreshPrices))
-                            .visionTooltip(
+                            .help(
                                 strings.t(model.isOnline ? "portfolio.refreshPrices" : "portfolio.refreshPricesOffline")
                             )
                             .disabled(model.isRefreshingPrices || !model.isOnline)
-                        VisionMenu {
+                        Menu {
                             Button(strings.t(.portfolioMenuExportPdf), systemImage: "arrow.down.doc") {
                                 shell.openPortfolioReport()
                             }
@@ -159,6 +159,12 @@ public struct PortfolioOverviewView: View {
             MoneyText(
                 amount: summary.totals.totalPortfolioValue, currency: currency, settings: shell.settings,
                 signed: false, colored: false, rolling: true, display: .largeTitle)
+            let leftOut = summary.summaries.count { $0.valuationUnavailable }
+            if leftOut > 0 {
+                Text(strings.tc("portfolio.hero.leftOut", leftOut))
+                    .font(.visionFootnote).foregroundStyle(theme.warning)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
             if let gain = periodGain(summary) {
                 HStack(spacing: 6) {
                     Text(money(gain.amount, signed: true)).fontWeight(.medium).foregroundStyle(amountTone(gain.amount))
@@ -428,7 +434,7 @@ public struct PortfolioOverviewView: View {
                                     strings.t(.portfolioOversoldLabel),
                                     systemImage: "exclamationmark.triangle"
                                 )
-                                .font(.visionCaption).foregroundStyle(theme.warning).visionTooltip(
+                                .font(.visionCaption).foregroundStyle(theme.warning).help(
                                     strings.t(.portfolioOversoldDescription))
                             }
                         }
@@ -442,22 +448,31 @@ public struct PortfolioOverviewView: View {
                     }
                     Spacer()
                     VStack(alignment: .trailing, spacing: 5) {
-                        MoneyText(
-                            amount: metrics.currentValue, currency: currency, settings: shell.settings,
-                            signed: false,
-                            colored: false)
-                        HStack(spacing: 5) {
-                            MoneyText(amount: metrics.gainLoss, currency: currency, settings: shell.settings)
-                            let percent = model.brokerFilter.isAll ? holding.gainLossPercent : metrics.returnPercent
-                            Text(signedPercent(percent)).monospacedDigit().foregroundStyle(percentTone(percent))
-                        }.font(.visionCaption)
+                        if holding.valuationUnavailable {
+                            Text(strings.t(holding.missingValueText)).foregroundStyle(theme.secondaryLabel)
+                        } else {
+                            MoneyText(
+                                amount: metrics.currentValue, currency: currency, settings: shell.settings,
+                                signed: false,
+                                colored: false)
+                            HStack(spacing: 5) {
+                                MoneyText(amount: metrics.gainLoss, currency: currency, settings: shell.settings)
+                                let percent = model.brokerFilter.isAll ? holding.gainLossPercent : metrics.returnPercent
+                                Text(signedPercent(percent)).monospacedDigit().foregroundStyle(percentTone(percent))
+                            }.font(.visionCaption)
+                        }
                     }
                 }
             }
             .buttonStyle(.plain).frame(maxWidth: .infinity, alignment: .leading)
             .accessibilityLabel(strings.t(.invDetailTrigger) + ": " + holding.name)
-            PortfolioHoldingActionsMenu(holding: holding, model: model, editing: editing, shell: shell)
+            PortfolioHoldingActionsMenu(actions: actions(holding))
         }.padding(.horizontal, 16).padding(.vertical, 10)
+            .contentShape(Rectangle())
+            .contextMenu { actions(holding) }
+    }
+    private func actions(_ holding: PortfolioHolding) -> PortfolioHoldingActions {
+        PortfolioHoldingActions(holding: holding, model: model, editing: editing, shell: shell)
     }
     private struct AllocationSlice {
         let key: String
@@ -638,7 +653,7 @@ private struct PortfolioFigureInfo: View {
         } label: {
             Image(systemName: symbol).font(.visionCaption)
         }
-        .buttonStyle(.plain).visionTooltip(text).accessibilityLabel(title)
+        .buttonStyle(.plain).help(text).accessibilityLabel(title)
         .popover(isPresented: $open) { Text(text).font(.visionCallout).padding(16).frame(maxWidth: 340) }
     }
 }

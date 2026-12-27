@@ -314,15 +314,18 @@ enum PortfolioImportBatchesArea {
             throw BackendHTTPError.validation("Cannot rollback a batch that is still in progress")
         }
         let outcome = try rollbackOutcome(session, id)
-        // `rollbackBatch`'s tail: the transfer reconcile after an IBKR cash correction was undone
-        // (Astra consolidated C13).
-        if outcome.cashScope { followUps?.scheduleReconcile() }
+        // The same tail as a bank import's rollback. Swift only for removed cash: a broker cash row
+        // can be one leg of a transfer, and its bank row is a payment again once it is gone.
+        if followUps != nil {
+            LedgerFollowUps.afterImportRollback(session, changed: outcome.deletedCash > 0 || outcome.cashScope)
+        }
         return outcome
     }
 
     /// What a rollback removed, for the route's follow-up work.
     struct RollbackOutcome: Sendable {
         var deleted: Int
+        var deletedCash: Int
         /// The batch held an active IBKR cash-correction receipt (`cashScope` in TypeScript).
         var cashScope: Bool
     }
@@ -446,6 +449,7 @@ enum PortfolioImportBatchesArea {
                     .map(Int64.init))
             }
             let uniqueCashIds = Array(Set(cashIds)).sorted()
+            var deletedCash = 0
             if !uniqueCashIds.isEmpty {
                 // `lockAccountsForLedgerMutation` and `protectPlannedExecutions`: no closed
                 // account's balance moves and no planned-payment execution is erased by the
@@ -460,6 +464,7 @@ enum PortfolioImportBatchesArea {
                     """,
                     [.text(idsJSON)])
                 deleted += ledger.count
+                deletedCash = ledger.count
             }
             for row in portfolioRows where !bulkDeletedIds.contains(String(row.id)) {
                 if try session.row(
@@ -484,7 +489,7 @@ enum PortfolioImportBatchesArea {
             try session.rows(
                 "UPDATE portfolio_import_batches SET status = 'aborted' WHERE id = ?",
                 [.integer(Int64(id))])
-            return RollbackOutcome(deleted: deleted, cashScope: cashScope)
+            return RollbackOutcome(deleted: deleted, deletedCash: deletedCash, cashScope: cashScope)
         }
     }
 

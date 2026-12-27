@@ -173,9 +173,12 @@ public struct ExactInteger: Sendable, Hashable, Comparable, CustomStringConverti
     public var magnitudeDigits: String {
         switch form {
         case .small(let value):
-            // The 64-bit text is much cheaper than the 128-bit one.
-            guard let short = UInt64(exactly: value.magnitude) else { return String(value.magnitude) }
-            return String(short)
+            // The 64-bit text is much cheaper than the 128-bit one, and two of them hold any small value.
+            if let short = UInt64(exactly: value.magnitude) { return String(short) }
+            let unit = Self.powersOfTen[18].magnitude
+            let (high, low) = value.magnitude.quotientAndRemainder(dividingBy: unit)
+            // The leading one keeps the low part's zeros.
+            return String(UInt64(high)) + String(UInt64(unit + low)).dropFirst()
         case .large(let limbs, _):
             var digits = Array(repeating: UInt8(ascii: "0"), count: digitCount)
             var end = digits.count

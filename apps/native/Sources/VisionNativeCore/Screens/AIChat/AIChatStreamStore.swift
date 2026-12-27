@@ -11,6 +11,8 @@ import Observation
     public private(set) var messageAdditions: [AiConversationID: [AIChatMessage]] = [:]
     public var didInvalidate: (@MainActor (AiConversationID) async -> Void)?
     public var didError: (@MainActor (any Error) -> Void)?
+    /// A turn ended with an answer.
+    @ObservationIgnored public var didAnswer: (@MainActor (AiConversationID) -> Void)?
     @ObservationIgnored private let service: any AIChatService
     @ObservationIgnored private let now: @Sendable () -> Date
     @ObservationIgnored private var tasks: [AiConversationID: Task<AIChatComplete, any Error>] = [:]
@@ -148,6 +150,13 @@ import Observation
         flushDrafts()
         generations[id] = generation
         tasks[id]?.cancel()
+        // The backend drops the tool results of the attempt before, which this one makes again.
+        if request.retryLastTurn, let detail = details[id],
+            let question = detail.messages.lastIndex(where: { $0.role == .user })
+        {
+            let kept = detail.messages.enumerated().filter { $0.offset <= question || $0.element.role != .tool }
+            cache(.init(conversation: detail.conversation, messages: kept.map(\.element)), date: detailDates[id])
+        }
         var initial = AIChatStreamSnapshot()
         initial.begin()
         initial.lastRequest = request
@@ -239,6 +248,7 @@ import Observation
             snapshots[id] = nil
             synchronizeActiveIDs()
             Task { await didInvalidate?(id) }
+            didAnswer?(id)
             return
         }
         snapshots[id] = current

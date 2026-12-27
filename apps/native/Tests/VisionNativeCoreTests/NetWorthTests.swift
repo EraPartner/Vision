@@ -38,6 +38,19 @@ struct NetWorthTests {
         #expect(model.tableSnapshots.isEmpty)
         #expect(!model.hasMore)
     }
+    /// The page reads the window six times per render; it is selected once per history and period.
+    @Test func theWindowIsSelectedOnceUntilTheHistoryOrThePeriodChanges() async throws {
+        let model = NetWorthModel(service: NetWorthFake())
+        await model.load(currency: "EUR", pageSize: 2, period: .year)
+        let before = model.windowBuilds
+        #expect(model.displaySnapshots.count == 4)
+        #expect(model.peak == max(try #require(model.data).current.netWorth, model.snapshots.map(\.netWorth).max() ?? 0))
+        #expect(model.trough == min(try #require(model.data).current.netWorth, model.snapshots.map(\.netWorth).min() ?? 0))
+        #expect(model.windowBuilds == before + 1)
+        model.period = .all
+        #expect(model.displaySnapshots == model.snapshots)
+        #expect(model.windowBuilds == before + 2)
+    }
     @Test func anOlderCurrencyRequestCannotReplaceNewerHistoryOrAccountValues() async throws {
         let service = NetWorthFake()
         await service.pauseEuroHistory()

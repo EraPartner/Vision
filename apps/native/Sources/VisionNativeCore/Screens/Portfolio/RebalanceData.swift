@@ -222,10 +222,14 @@ public enum RebalanceForm {
         return result
     }
     public static func cap(_ input: String, available: Decimal, format: NumberFormat) -> Decimal? {
+        enteredCap(input, format: format).map { max(0, min($0, available)) }
+    }
+    /// The cap as typed, for a saved plan: what is available today must not lower it for good.
+    public static func enteredCap(_ input: String, format: NumberFormat) -> Decimal? {
         guard !input.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
             let number = LocaleNumber.parse(input, format: format)
         else { return nil }
-        return max(0, min(number, available))
+        return max(0, number)
     }
     public static func rows(_ weights: [(String, Decimal)], format: NumberFormat) -> [RebalanceDraftRow] {
         let rows = weights.map { RebalanceDraftRow(sleeve: $0.0, pct: percentage($0.1, format: format)) }

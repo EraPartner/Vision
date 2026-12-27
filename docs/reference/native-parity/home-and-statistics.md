@@ -2,7 +2,7 @@
 title: "Native parity inventory: Home, Statistics and reports"
 type: reference
 status: active
-date: 2026-12-21
+date: 2026-12-24
 updated: 2026-12-21
 tags:
   [
@@ -181,8 +181,8 @@ link with its amount for keyboard and VoiceOver use (`StatisticsFlowTable`, UI a
 
 **Phase 3p continuation.** `export=pdf` opens `NativeReportSheet` through the shared shell overlay.
 `NativeReportModel` retains a same-page draft, preserves the source period/sections/currency and
-exclusion inputs, uses the server's fiscal figures, and prints the `ReportDocument` the report routes now answer
-(ADR-234; `NativeReportsAPIService` hands its HTML to `NativeReportHTMLPrinter`) to the PDF it saves. Closing removes only `export` with replace, retaining the native tab/window. The report
+exclusion inputs, uses the backend's fiscal figures, and saves the PDF that `NativeReportPDF` draws from the
+`NativeReportDocument` (ADR-295). Closing removes only `export` with replace, retaining the native tab/window. The report
 rows below now map to that native sheet/model, not the retired React handoff. File Print/Cmd-P is a
 separate workflow: `NativeStatisticsPrintSnapshot` freezes the currently loaded tab, filters,
 widgets, selections and cached failures. `NativeStatisticsPrintDocument.printBlocks` supplies inert

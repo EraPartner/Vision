@@ -83,7 +83,12 @@ extension TransactionsModel {
         }
         guard let body = form.transactionBody(format: format, allowDuplicate: allowDuplicate) else { return }
         do {
-            await finishAdd(try await service.createTransaction(body).id)
+            let created = try await service.createTransaction(body)
+            recordCreation(
+                .undoAddTransaction, [TransactionRow(created)],
+                files: form.files, stored: await attach(form.files, to: created.id),
+                again: form.transactionBody(format: format, allowDuplicate: true))
+            await finishAdd(created.id)
         } catch {
             if case .conflict = error as? DomainError {
                 form.markDuplicate()
@@ -97,7 +102,12 @@ extension TransactionsModel {
     private func submitTransfer(_ form: AddTransactionModel, format: NumberFormat) async {
         guard let transfer = form.transfer(format: format) else { return }
         do {
-            await finishAdd(try await bulkService.createTransfer(transfer))
+            let created = try await bulkService.createTransfer(transfer)
+            // The undo needs both legs as they were stored.
+            let legs = try? await service.transactions(withIds: [created.outflow, created.inflow])
+            let stored = await attach(form.files, to: created.outflow)
+            if let legs, legs.count == 2 { recordCreation(.undoAddTransfer, legs.map(TransactionRow.init), stored: stored) }
+            await finishAdd(created.outflow)
         } catch {
             post(.error, "transactions.createFailedTitle", detail: error.localizedDescription)
         }
@@ -179,10 +189,12 @@ extension TransactionsModel {
 
     /// Select all {n} matching filter: every loaded row is checked and more match.
     public var canSelectAllMatching: Bool {
-        selection.mode == .ids && selection.ids.count == (rows?.count ?? 0) && total > (rows?.count ?? 0)
+        // The server's filter knows nothing of the column filters (A17-5).
+        columnFilters.isEmpty && selection.mode == .ids && selection.ids.count == (rows?.count ?? 0) && total > (rows?.count ?? 0)
     }
 
     public func selectAllMatching() {
+        guard columnFilters.isEmpty else { return }
         selection.selectAllMatching()
     }
 
@@ -192,7 +204,7 @@ extension TransactionsModel {
     /// `buildSelector`.
     public var bulkSelector: BulkSelector {
         if selection.mode == .filter {
-            return .filter(BulkFilterSelection(filters: filters, search: search, active: !showAll), expectedCount: total)
+            return .filter(BulkFilterSelection(filters: filters, search: search, active: !listsExcluded), expectedCount: total)
         }
         return .ids(selection.ids.sorted())
     }
@@ -242,6 +254,7 @@ extension TransactionsModel {
         default: break
         }
         bulkDialog = nil
+        releaseCommandSelection()
     }
 
     /// The tag dialog's Cancel: resets and closes.
@@ -249,6 +262,7 @@ extension TransactionsModel {
         bulkDrafts.tagsToAdd = []
         bulkDrafts.tagsToRemove = []
         bulkDialog = nil
+        releaseCommandSelection()
     }
 
     public func setBulkCategory(_ id: CategoryID?) { bulkDrafts.categoryId = id }
@@ -299,7 +313,7 @@ extension TransactionsModel {
         case .markTransfer(let first, let second)?:
             return (
                 strings.t(.txPageBulkConfirmTransferTitle),
-                strings.t(.txPageBulkConfirmTransferBody, Self.transferVariables(first, second)),
+                strings.t(.txPageBulkConfirmTransferBody, Self.transferVariables(first, second, settings: settings)),
                 strings.t(.txPageBulkMarkTransfer)
             )
         case nil:
@@ -308,15 +322,19 @@ extension TransactionsModel {
     }
 
     /// `confirmTransferBody`'s values: id, account (the bank string, else the account id),
-    /// date, amount and currency of each record.
-    nonisolated static func transferVariables(_ first: TransactionRow, _ second: TransactionRow) -> [String: String] {
+    /// date, amount and currency of each record, in the user's formats.
+    nonisolated static func transferVariables(
+        _ first: TransactionRow, _ second: TransactionRow, settings: NativeAppSettings
+    ) -> [String: String] {
         var variables: [String: String] = [:]
         for (prefix, leg) in [("first", first), ("second", second)] {
             let bank = leg.bank.flatMap { $0.isEmpty ? nil : $0 } ?? leg.accountId.map { String($0.rawValue) } ?? ""
             variables["\(prefix)Id"] = String(leg.id.rawValue)
             variables["\(prefix)Account"] = bank
-            variables["\(prefix)Date"] = leg.date
-            variables["\(prefix)Amount"] = VisionFormat.plain(leg.amount)
+            variables["\(prefix)Date"] = VisionFormat.appDate(leg.date, format: settings.dateFormat)
+            variables["\(prefix)Amount"] = BalancePrivacy.amount(
+                VisionFormat.decimal(
+                    leg.amount, fractionDigits: settings.showDecimalPlaces, locale: settings.numberFormat.locale))
             variables["\(prefix)Currency"] = leg.currency?.rawValue ?? ""
         }
         return variables
@@ -368,10 +386,12 @@ extension TransactionsModel {
         guard !bulkBusy else { return }
         bulkBusy = true
         defer { bulkBusy = false }
+        let before = bulkRowsBefore
         do {
             let result = try await bulkService.bulkUpdate(bulkSelector, fields: fields)
             let toast = Self.bulkUpdatedNotice(result, language: strings.language)
             post(.success, toast.key, toast.variables)
+            await recordBulkUndo(fields.undoName, before: before)
             if let dialog, bulkDialog == dialog { closeBulkDialog() }
             selection.clear()
             await reloadAfterBulk()
@@ -436,7 +456,7 @@ extension TransactionsModel {
         let format = bulkDrafts.exportFormat
         do {
             let file = try await bulkService.bulkExport(selector, format: format)
-            if bulkDialog == .export { bulkDialog = nil }
+            if bulkDialog == .export { closeBulkDialog() }
             let fallback: Int
             if case .ids(let ids) = selector { fallback = ids.count } else { fallback = 0 }
             let count = file.exportedCount ?? fallback
@@ -456,13 +476,15 @@ extension TransactionsModel {
         guard !bulkBusy, !bulkIdsOnly, !bulkDrafts.tagsEmpty else { return }
         let add = bulkDrafts.tagsToAdd
         let remove = bulkDrafts.tagsToRemove
-        bulkDrafts.tagsToAdd = []
-        bulkDrafts.tagsToRemove = []
         bulkBusy = true
         defer { bulkBusy = false }
+        let before = bulkRowsBefore
         do {
             _ = try await bulkService.bulkTag(ids: selection.ids.sorted(), add: add, remove: remove)
+            bulkDrafts.tagsToAdd = []
+            bulkDrafts.tagsToRemove = []
             post(.success, "tags.bulkApplied")
+            await recordBulkUndo(.undoChangeTags, before: before)
             if bulkDialog == .tag { bulkDialog = nil }
             selection.clear()
             await reloadAfterBulk()

@@ -163,7 +163,7 @@ struct ResearchCompareFundamentalsView: View {
                                         ? nil : snapshot?.data?.scorecard.flags.first { $0.metric == metric.id }
                                     let value =
                                         unavailable ? nil : snapshot?.data?.fundamentals[metric.id]?.decimalValue
-                                    Text(display(value, metric: metric, currency: model.priceCurrency(symbol)))
+                                    Text(display(value, metric: metric, currency: model.currency(symbol, of: metric)))
                                         .monospacedDigit()
                                         .foregroundStyle(tone(flag?.severity))
                                         .fontWeight(model.state.sort == metric.id ? .medium : .regular)
@@ -171,7 +171,7 @@ struct ResearchCompareFundamentalsView: View {
                                         .background(
                                             model.state.sort == metric.id ? theme.foreground.opacity(0.04) : .clear
                                         )
-                                        .visionTooltip(flag?.reason ?? "")
+                                        .help(flag?.reason ?? "")
                                 }
                             }
                         }
@@ -207,8 +207,11 @@ struct ResearchCompareFundamentalsView: View {
     private func display(_ value: Decimal?, metric: ResearchCompareMetric, currency: String?) -> String {
         switch metric.format {
         case "pct": return ResearchCompareStyle.percent(value, settings: shell.settings)
-        case "largeNum":
-            let text = ResearchCompareStyle.compact(value)
+        case ResearchCompareMetric.moneyFormat, ResearchCompareMetric.perShareFormat:
+            let text =
+                metric.format == ResearchCompareMetric.moneyFormat
+                ? ResearchCompareStyle.compact(value)
+                : ResearchCompareStyle.fixed(value, locale: shell.settings.numberFormat.locale)
             guard value != nil, let currency else { return text }
             return text + " " + currency
         default: return ResearchCompareStyle.fixed(value, locale: shell.settings.numberFormat.locale)
@@ -218,12 +221,21 @@ struct ResearchCompareFundamentalsView: View {
 struct ResearchCompareSymbolLabel: View {
     let symbol: String
     let index: Int
-    @Environment(\.visionTheme) private var theme
     var body: some View {
         HStack(spacing: 7) {
-            Circle().fill(ResearchCompareStyle.color(index, palette: theme.palette)).frame(width: 8, height: 8)
-                .accessibilityHidden(true)
+            ResearchCompareSwatch(index: index)
             Text(symbol).font(.visionCallout.monospaced()).fixedSize()
         }
+    }
+}
+/// The look of a symbol's line in the compare chart, beside its name.
+struct ResearchCompareSwatch: View {
+    let index: Int
+    @Environment(\.visionTheme) private var theme
+    @Environment(\.accessibilityDifferentiateWithoutColor) private var withoutColor
+    var body: some View {
+        ChartSeriesSwatch(
+            color: ResearchCompareStyle.color(index, palette: theme.palette),
+            pattern: withoutColor ? .line(index) : nil, diameter: 8)
     }
 }

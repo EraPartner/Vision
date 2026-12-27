@@ -38,6 +38,9 @@ enum AiToolsPortfolio {
         var totalSellProceeds: Double
         var realizedGain: Double
         var unrealizedGain: Double
+        /// Held, but without a price or an exchange rate: its value is unknown, not zero, and no
+        /// total holds it (A13-24).
+        var isUnvalued: Bool
 
         init(_ json: [String: JSONValue]) {
             func number(_ key: String) -> Double {
@@ -66,6 +69,8 @@ enum AiToolsPortfolio {
             totalSellProceeds = number("totalSellProceeds")
             realizedGain = number("realizedGain")
             unrealizedGain = number("unrealizedGain")
+            isUnvalued = json["valuationUnavailable"] == .bool(true)
+                && (totalUnits > 0 || number("nativeCurrentValue") != 0)
         }
     }
 
@@ -94,6 +99,17 @@ enum AiToolsPortfolio {
         }
         let investments = result.summaries.map { Investment($0.json) }
         return (result.currency, investments, result.totalPortfolioValue, result.totals)
+    }
+
+    /// `meta`, naming the holdings whose value is unknown.
+    private static func meta(_ fields: [(String, WireValue)], unvalued: [Investment]) -> WireValue {
+        var meta = WireObject(fields)
+        if !unvalued.isEmpty {
+            meta["unavailableCount"] = .int(unvalued.count)
+            meta["unavailableHoldings"] = .array(unvalued.map { .string($0.name) })
+            meta["note"] = .string("These holdings have no price or exchange rate, so no total or percentage holds them.")
+        }
+        return .object(meta)
     }
 
     /// `previousDay`: the day before an inclusive range's start.
@@ -148,11 +164,13 @@ enum AiToolsPortfolio {
             let summary = try canonicalSummary(context.cache, session)
             let allowed = Set(context.scope?.investmentIds ?? [])
             var shaped: [WireValue] = []
+            var unvalued: [Investment] = []
             for item in summary.summaries {
                 guard allowed.isEmpty || allowed.contains(item.id) else { continue }
                 if let assetClass, item.assetClass != assetClass { continue }
-                guard AiToolSupport.dec(item.currentValue).gt(.zero) else { continue }
-                shaped.append(.object(WireObject([
+                if item.isUnvalued { unvalued.append(item) }
+                guard item.isUnvalued || AiToolSupport.dec(item.currentValue).gt(.zero) else { continue }
+                var holding = WireObject([
                     ("id", .int(item.id)),
                     ("name", .string(item.name)),
                     ("symbol", item.symbol.map(WireValue.string) ?? .null),
@@ -160,19 +178,22 @@ enum AiToolsPortfolio {
                     ("currency", .string(summary.currency)),
                     ("originalCurrency", .string(item.originalCurrency)),
                     ("units", .number(item.totalUnits)),
-                    ("currentPrice", .number(item.currentPrice)),
-                    ("marketValue", .number(item.currentValue)),
-                ])))
+                    ("currentPrice", item.isUnvalued ? .null : .number(item.currentPrice)),
+                    ("marketValue", item.isUnvalued ? .null : .number(item.currentValue)),
+                ])
+                if item.isUnvalued { holding["valuationUnavailable"] = .bool(true) }
+                shaped.append(.object(holding))
             }
-            shaped.sort {
-                ($0.objectValue?["marketValue"]?.wireNumber ?? 0)
-                    > ($1.objectValue?["marketValue"]?.wireNumber ?? 0)
+            func value(_ holding: WireValue) -> Double {
+                guard case .number(let value)? = holding.objectValue?["marketValue"] else { return 0 }
+                return value
             }
+            shaped.sort { value($0) > value($1) }
 
             return .object(WireObject([
                 ("ok", .bool(true)),
                 ("data", .array(Array(shaped.prefix(maxRows(context))))),
-                ("meta", .object(WireObject([
+                ("meta", meta([
                     ("assetClass", assetClass.map(WireValue.string) ?? .string("all")),
                     ("totalPositions", .int(shaped.count)),
                     ("scopedInvestmentIds", .array((context.scope?.investmentIds ?? []).map { .int($0) })),
@@ -180,7 +201,7 @@ enum AiToolsPortfolio {
                     ("renderAs", .string("pie")),
                     ("labelField", .string("name")),
                     ("valueField", .string("marketValue")),
-                ]))),
+                ], unvalued: unvalued)),
             ]))
         }
     }
@@ -360,14 +381,14 @@ enum AiToolsPortfolio {
             return .object(WireObject([
                 ("ok", .bool(true)),
                 ("data", .array(Array(rows.prefix(maxRows(context))))),
-                ("meta", .object(WireObject([
+                ("meta", meta([
                     ("grandTotal", .number(total)),
                     ("classCount", .int(rows.count)),
                     ("currency", .string(summary.currency)),
                     ("renderAs", .string("pie")),
                     ("labelField", .string("assetClass")),
                     ("valueField", .string("marketValue")),
-                ]))),
+                ], unvalued: summary.summaries.filter(\.isUnvalued))),
             ]))
         }
     }
@@ -394,6 +415,9 @@ enum AiToolsPortfolio {
         return try await AiToolSupport.withSession(context) { session in
             let summary = try canonicalSummary(context.cache, session)
             var rows: [WireValue] = []
+            let unvalued = summary.summaries.filter {
+                $0.isUnvalued && (assetClass == nil || $0.assetClass == assetClass)
+            }
             for item in summary.summaries {
                 if let assetClass, item.assetClass != assetClass { continue }
                 guard AiToolSupport.dec(item.currentValue).gt(.zero) else { continue }
@@ -429,14 +453,14 @@ enum AiToolsPortfolio {
             return .object(WireObject([
                 ("ok", .bool(true)),
                 ("data", .array(Array(rows.prefix(maxRows(context))))),
-                ("meta", .object(WireObject([
+                ("meta", meta([
                     ("assetClass", assetClass.map(WireValue.string) ?? .string("all")),
                     ("positionsCount", .int(rows.count)),
                     ("currency", .string(summary.currency)),
                     ("renderAs", .string("bar")),
                     ("xField", .string("name")),
                     ("yField", .string("unrealizedGain")),
-                ]))),
+                ], unvalued: unvalued)),
             ]))
         }
     }

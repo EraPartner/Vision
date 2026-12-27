@@ -90,14 +90,6 @@ enum PortfolioCore {
             case .null: return .zero
             }
         }
-
-        /// `isNonZeroNumber` of `lib/numeric.ts`.
-        var isNonZeroNumber: Bool {
-            if case .number(let value) = self {
-                return value.isFinite && value != 0
-            }
-            return false
-        }
     }
 
     /// One row the engines replay: a stored transaction or a custody leg.
@@ -200,12 +192,6 @@ enum PortfolioCore {
         var defaultFxMultiplier: Numeric? = .number(1)
     }
 
-    struct Args: Sendable {
-        var inv: Investment
-        var txns: [Txn]
-        var opts: Options = Options()
-    }
-
     // MARK: JS-shaped helpers
 
     static func coercedNumber(_ value: PrecisionDecimal) -> Double { value.toNumber }
@@ -251,6 +237,10 @@ enum PortfolioCore {
             return left.offset < right.offset
         }.map(\.element)
     }
+
+    /// The id of an event that is checked before it is stored: it comes after every stored event
+    /// of its day, as the id it gets from the sequence will (`Number.MAX_SAFE_INTEGER`).
+    static let candidateId: Double = 9_007_199_254_740_991
 
     /// The date-then-`Number(id ?? 0)` sort, stable on the original index.
     static func stableDateIdSort(_ txns: [Txn]) -> [Txn] {

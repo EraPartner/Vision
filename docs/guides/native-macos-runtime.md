@@ -2,7 +2,7 @@
 title: Native macOS Runtime Guide
 type: guide
 status: active
-date: 2026-12-23
+date: 2026-12-27
 tags: [guide, native-runtime, macos, swift, sqlite, backup, restore, demo]
 description: Where the Swift app keeps its data, how it starts, how to diagnose it, and how to copy data from the archived Electron app.
 aliases: [native Vision, macOS runtime]
@@ -27,12 +27,13 @@ Everything is below `~/Library/Application Support/Vision Native/` (`<userData>`
 | `<userData>/database/vision.sqlite3-wal`, `-shm` | SQLite's write-ahead log and shared-memory files |
 | `<userData>/database/pre-migration-backups/` | Copies written before a migration of a database that holds data; the newest three are kept |
 | `<userData>/database.previous-*` | Earlier database directories kept after a restore; the newest three are kept |
+| `<userData>/database.failed-*`, `native/<runtime id>/attachments.failed-*` | What a failed restore had put in place. The app keeps the newest of each and removes older ones once the database in use passes its check |
 | `<userData>/pre-update-backups/` | Backups made by **Install update** |
 | `<userData>/logs/main.log` | App log |
 | `<userData>/native/<runtime id>/runtime.env` | Provider keys and settings, mode `0600` |
 | `<userData>/native/<runtime id>/runtime-state.json` | Runtime state, including the journal of an unfinished database switch |
 | `<userData>/native/<runtime id>/attachments/` | Receipt attachments |
-| `<userData>/native/<runtime id>/logs/backend.log` | Backend log |
+| `<userData>/native/<runtime id>/logs/backend.log` | Backend log of the archived Electron app |
 
 The whole `database/` directory is one generation: its files move together when a restore swaps
 generations, so a write-ahead log never ends up beside the wrong database.
@@ -98,7 +99,7 @@ $NATIVE_DATA demo-reset --execute                   # Vision Native Demo generat
 
 ## Diagnosing a failed launch
 
-The window shows the reason and an **Open logs** button. Read `backend.log` and `logs/main.log`. Do not
+The window shows the reason and an **Open logs** button. Read `logs/main.log`. Do not
 reset the database because a launch failed: look at the logs, `runtime-state.json` and the payload first.
 See [[docs/troubleshooting|Troubleshooting]].
 

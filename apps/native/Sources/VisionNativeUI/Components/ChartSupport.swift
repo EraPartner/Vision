@@ -14,6 +14,8 @@ struct ChartLegendItem: Identifiable, Equatable {
     let label: String
     let color: Color
     var dashed = false
+    /// What tells the series apart besides its colour, while macOS asks for it.
+    var pattern: ChartPattern?
 }
 
 /// Where a chart's legend sits. The web `ChartCard` renders it under the plot; statistics and
@@ -62,7 +64,7 @@ struct ChartLegendRow: View {
             .frame(width: 16, height: 2)
             .accessibilityHidden(true)
         } else {
-            Circle().fill(item.color).frame(width: 10, height: 10).accessibilityHidden(true)
+            ChartSeriesSwatch(color: item.color, pattern: item.pattern)
         }
     }
 }
@@ -330,6 +332,25 @@ struct ChartHoverRule<Key: Hashable>: View {
                 .allowsHitTesting(false)
                 .accessibilityHidden(true)
         }
+    }
+}
+
+/// A vertical rule over the plot at `x`, in the overlay's coordinates: the hovered point's
+/// `RuleMark(x:)`, drawn outside the marks.
+struct ChartPlotRule: View {
+    let x: CGFloat
+    let plot: CGRect
+    let color: Color
+    var dash: [CGFloat] = []
+
+    var body: some View {
+        Path { path in
+            path.move(to: CGPoint(x: x, y: plot.minY))
+            path.addLine(to: CGPoint(x: x, y: plot.maxY))
+        }
+        .stroke(color, style: StrokeStyle(lineWidth: 1, dash: dash))
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
     }
 }
 

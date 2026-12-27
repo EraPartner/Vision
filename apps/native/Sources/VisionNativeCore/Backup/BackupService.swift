@@ -256,7 +256,7 @@ public actor BackupService {
     ) async throws(BackupFailure) -> BackupReceipt {
         guard backupTask == nil else { throw BackupFailure("A backup is already in progress") }
         guard !restoreInFlight else { throw BackupFailure("A restore is in progress") }
-        let task = Task { await backup() }
+        let task = Task { await keepingAwake("Backup") { await backup() } }
         backupTask = task
         let result = await task.value
         backupTask = nil
@@ -456,6 +456,31 @@ public actor BackupService {
         }
     }
 
+    /// A day's backup counts for this long, so one made a little earlier every day still comes daily.
+    static let dailyInterval: TimeInterval = 20 * 3600
+
+    /// The backup of an app that stays open for days, where quitting never makes one: when the
+    /// effective settings ask for it and the newest one in the folder is about a day old. `nil`
+    /// means nothing was due.
+    public func runDailyBackup(stored: BackupSettingsValue?) async -> QuitBackupOutcome? {
+        let effective = BackupSettings.resolved(stored, defaultDirectory: defaultICloudBackupDirectory)
+        guard effective.backupDaily, !effective.backupDir.isEmpty, !restoreInFlight, backupTask == nil else {
+            return nil
+        }
+        let last = await backupHistory(directory: effective.backupDir).file?.completed
+        // A clock that was ahead must not hold the next backup back.
+        if let last, (0..<Self.dailyInterval).contains(now().timeIntervalSince(last)) { return nil }
+        guard !restoreInFlight, backupTask == nil else { return nil }
+        do {
+            let receipt = try await runBackup(destination: effective.backupDir, localState: nil)
+            logger.log("log", "[backup] daily backup saved: \(receipt.file)")
+            return .saved
+        } catch {
+            logger.log("error", "[backup] Daily backup failed: \(error.message)")
+            return .failed
+        }
+    }
+
     // MARK: - Restore
 
     public nonisolated func isEncrypted(_ path: String) async -> Bool {
@@ -491,27 +516,59 @@ public actor BackupService {
         let lower = path.lowercased()
         let isBundle = lower.hasSuffix(".visionbak") || lower.hasSuffix(".visionbak.enc")
         do {
-            if isBundle { return try await restoreBundle(path, passphrase: passphrase, willReplace: willReplace) }
-            return try await restoreDatabase(path, passphrase: passphrase, willReplace: willReplace)
+            return try await keepingAwake("Restore") {
+                isBundle
+                    ? try await restoreBundle(path, passphrase: passphrase, willReplace: willReplace)
+                    : try await restoreDatabase(path, passphrase: passphrase, willReplace: willReplace)
+            }
         } catch {
             logger.log("error", "[backup] restore failed: \(backupErrorMessage(error))")
             throw BackupFailure(wrapping: error)
         }
     }
 
+    /// The texts to try for a typed passphrase: as typed, then trimmed as `setPassphrase` stores it.
+    static func passphraseCandidates(_ typed: String) -> [String] {
+        let trimmed = trimPassphrase(typed)
+        return trimmed.isEmpty || trimmed == typed ? [typed] : [typed, trimmed]
+    }
+
+    /// The requested passphrase's candidates, else the stored passphrase.
+    private func restorePassphrases(_ requested: String?) async throws -> [String] {
+        if let requested, !requested.isEmpty { return Self.passphraseCandidates(requested) }
+        guard let stored = await passphrase() else { throw BackupPassphrase.required }
+        return [stored]
+    }
+
+    /// `body` with each passphrase until one opens the backup.
+    private static func trying<Value: Sendable>(
+        _ passphrases: [String], _ body: @escaping @Sendable (String) throws -> Value
+    ) async throws -> Value {
+        for passphrase in passphrases.dropLast() {
+            do {
+                return try await runBlocking { try body(passphrase) }
+            } catch let failure as BackupFailure where failure.reason == .passphraseInvalid {
+                continue
+            }
+        }
+        guard let last = passphrases.last else { throw BackupPassphrase.required }
+        return try await runBlocking { try body(last) }
+    }
+
     private func restoreBundle(
         _ bundlePath: String, passphrase requested: String?, willReplace: @Sendable () async -> Void
     ) async throws -> RestoredBackup {
         let encrypted = BackupBundle.isEncrypted(bundlePath)
-        var effective: String?
-        if encrypted {
-            if let requested, !requested.isEmpty { effective = requested } else { effective = await passphrase() }
-            guard effective != nil else { throw BackupPassphrase.required }
-        }
-        let secret = effective
         let parent = context.temporaryDirectory
-        let opened = try await runBlocking {
-            try BackupBundle.open(bundlePath, passphrase: secret, temporaryParent: parent)
+        let opened: OpenedBundle
+        if encrypted {
+            opened = try await Self.trying(try await restorePassphrases(requested)) {
+                try BackupBundle.open(bundlePath, passphrase: $0, temporaryParent: parent)
+            }
+        } else {
+            opened = try await runBlocking {
+                try BackupBundle.open(bundlePath, passphrase: nil, temporaryParent: parent)
+            }
         }
         defer { opened.cleanup() }
         let runtime = try await requireRuntime()
@@ -542,18 +599,16 @@ public actor BackupService {
         var temporary: String?
         defer { if let temporary { BackupFiles.remove(temporary) } }
         if EncryptedBackupFile.isEncrypted(filePath) {
-            var candidate: String?
-            if let requested, !requested.isEmpty { candidate = requested } else { candidate = await passphrase() }
-            guard let effective = candidate else { throw BackupPassphrase.required }
+            let secrets = try await restorePassphrases(requested)
             let directory = try BackupFiles.makeTemporaryDirectory(
                 prefix: "vision_restore_", in: context.temporaryDirectory)
             temporary = directory
             let destination = PathUtilities.join(
                 directory,
                 "vision_restore_\(epochMilliseconds(now()))_\(ProcessInfo.processInfo.processIdentifier).sqlite3")
-            try await runBlocking {
+            try await Self.trying(secrets) {
                 try EncryptedFile.decrypt(
-                    encryptedPath: filePath, destinationPath: destination, passphrase: effective,
+                    encryptedPath: filePath, destinationPath: destination, passphrase: $0,
                     format: EncryptedBackupFile.format)
             }
             source = destination

@@ -39,6 +39,42 @@ struct NativeSettingsModelTests {
         #expect(requests.first?.url.query == "withBaselines=true")
         #expect(requests.contains { $0.url.path == "/api/recipients" && $0.url.query == "limit=1000" })
     }
+    @Test func aFirstStartTakesTheMacsRegionOnce() async throws {
+        let dutch = NativeSettingsDefaults.app(for: Locale(identifier: "nl_NL"), preferredLanguages: ["nl-NL", "en"])
+        let transport = NativeSettingsFixture()
+        let model = settingsModel(transport)
+        model.appDefaults = dutch
+        var languages: [String?] = []
+        model.didChangeApp = { languages.append($0["language"]?.stringValue) }
+        await model.load()
+        #expect(languages == ["nl"])
+        #expect(model.appString("dateFormat", fallback: "") == "DD-MM-YYYY")
+        await model.flush()
+        #expect(await transport.value("app_settings") == dutch)
+        // An older database without settings keeps the values it always showed.
+        let older = NativeSettingsFixture(values: ["onboarding_complete": .bool(true)])
+        let kept = settingsModel(older)
+        kept.appDefaults = dutch
+        await kept.load()
+        #expect(kept.appRaw == NativeSettingsDefaults.app)
+        await kept.flush()
+        #expect(await older.writes.isEmpty)
+    }
+    @Test(arguments: [
+        ("nl_BE", "EUR", "DD/MM/YYYY", "eu", "monday"), ("nl_NL", "EUR", "DD-MM-YYYY", "eu", "monday"),
+        ("en_US", "USD", "MM/DD/YYYY", "us", "sunday"), ("en_GB", "GBP", "DD/MM/YYYY", "us", "monday"),
+        ("de_CH", "CHF", "DD.MM.YYYY", "ch", "monday"), ("fi_FI", "EUR", "DD.MM.YYYY", "eu", "monday"),
+        ("sv_SE", "SEK", "YYYY-MM-DD", "eu", "monday"), ("en_IN", "INR", "DD/MM/YYYY", "in", "sunday"),
+    ])
+    func aRegionGivesTheFormats(_ id: String, _ currency: String, _ date: String, _ number: String, _ week: String) {
+        let app = NativeSettingsDefaults.app(for: Locale(identifier: id), preferredLanguages: ["en"])
+        #expect(app["defaultCurrency"]?.stringValue == currency)
+        #expect(app["dateFormat"]?.stringValue == date)
+        #expect(app["numberFormat"]?.stringValue == number)
+        #expect(app["startOfWeek"]?.stringValue == week)
+        // The rest are the app's own defaults.
+        #expect(app.objectValue?.count == NativeSettingsDefaults.app.objectValue?.count)
+    }
     @Test func editableMigrationRepairsKnownFieldsButKeepsRawCASAndOptionalAbsence() async throws {
         let raw: TaxValue = .object([
             "showDecimalPlaces": .number(-1), "analysisBenchmark": .string(" msft "),
@@ -105,6 +141,20 @@ struct NativeSettingsModelTests {
         #expect(writes.count == 2)
         #expect(writes[1].expected["value"] == writes[0].value)
         #expect(writes[1].value["language"] == .string("nl") && writes[1].value["defaultCurrency"] == .string("USD"))
+    }
+    /// A23-1: a value the backend refused was not stored, so the next change is saved.
+    @Test func aRefusedValueDoesNotBlockTheNextSave() async throws {
+        for refusal: any Error in [
+            DomainError.validation("must be HH:MM"),
+            DomainError.unavailable("The disk is full"),
+        ] {
+            let service = RefusingSettingsService(refusal: refusal)
+            let writer = NativeSettingsPersistence(service: service)
+            _ = try await writer.readAll()
+            await #expect(throws: (any Error).self) { try await writer.save(.themeSettings, value: .string("bad")) }
+            _ = try await writer.save(.themeSettings, value: .string("good"))
+            #expect(await service.saved == [.string("good")])
+        }
     }
     @Test func aFailedWriteIsNotRebasedByABackgroundRead() async throws {
         let transport = NativeSettingsFixture(values: ["app_settings": .object(["language": .string("en")])])
@@ -781,4 +831,27 @@ private actor NativeSettingsFixture: APITransport {
 @MainActor private final class NativeSettingsFixtureClock {
     var value: Date
     init(_ value: Date) { self.value = value }
+}
+
+/// Refuses the first save as invalid and stores the next ones.
+private actor RefusingSettingsService: NativeSettingsService {
+    private(set) var saved: [TaxValue] = []
+    private var refusal: (any Error)?
+    init(refusal: any Error) { self.refusal = refusal }
+    func readNativeSettings() async throws -> NativeSettingsSnapshot {
+        try JSONDecoder().decode(NativeSettingsSnapshot.self, from: Data(#"{"settings":{},"expected":{}}"#.utf8))
+    }
+    func readNativeSetting(_ key: SettingKey) async throws -> NativeSettingsRecord {
+        throw DomainError.validation("Not read in this fixture")
+    }
+    func saveNativeSetting(_ key: SettingKey, value: TaxValue, expected: TaxValue) async throws -> NativeSettingsRecord {
+        if let refusal {
+            self.refusal = nil
+            throw refusal
+        }
+        saved.append(value)
+        return NativeSettingsRecord(key: key.rawValue, value: value, expected: .object(["exists": .bool(true), "value": value]))
+    }
+    func nativeSettingsCategories() async throws -> [OpenAPI.CategoryNode] { [] }
+    func nativeSettingsRecipients() async throws -> [OpenAPI.Recipient] { [] }
 }

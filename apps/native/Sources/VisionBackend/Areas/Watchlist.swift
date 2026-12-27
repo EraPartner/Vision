@@ -335,13 +335,13 @@ enum WatchlistArea {
     /// affinity, so a double binds the text SQLite 3.53 stores for it, whatever the system
     /// SQLite renders.
     static func sqlValue(_ value: WireValue) throws -> SQLValue {
-        SQLiteRealText.textAffinity(try PlannedArea.looseSQL(value))
+        SQLiteRealText.textAffinity(try SQLArguments.loose(value))
     }
 
     /// `decimalParam` of the repositories: a number binds as its decimal text, anything
     /// else raw — then `vision_numeric`'s scale rounding, as the write plugin does.
     static func decimalParam(_ value: WireValue) throws -> SQLValue {
-        try PlannedArea.decimalSQL(value)
+        try SQLArguments.looseDecimal(value)
     }
 
     // MARK: - PATCH /api/watchlist/:id

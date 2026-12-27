@@ -23,7 +23,6 @@ struct ImportDropSurface: ViewModifier {
                 style: StrokeStyle(lineWidth: targeted ? 2 : 1, dash: [6, 4])))
             .contentShape(shape)
             .onHover { hovering = $0 }
-            .pointerStyle(.link)
     }
 }
 
@@ -34,7 +33,7 @@ struct CSVDropzone: View {
     let strings: any Localizing
     let choose: @MainActor @Sendable (ImportFile) -> Void
     /// A dropped or picked file could not be read.
-    let unreadable: @MainActor @Sendable () -> Void
+    let unreadable: @MainActor @Sendable (ImportFile.ReadFailure) -> Void
     let remove: () -> Void
     @State private var isTargeted = false
     @State private var isPickerPresented = false
@@ -104,11 +103,10 @@ struct CSVDropzone: View {
         .dropDestination(for: URL.self) { urls, _ in
             guard let url = urls.first, url.isFileURL else { return false }
             Task {
-                guard let file = await ImportFile.read(url) else {
-                    unreadable()
-                    return
+                switch await ImportFile.read(url) {
+                case .success(let file): choose(file)
+                case .failure(let failure): unreadable(failure)
                 }
-                choose(file)
             }
             return true
         } isTargeted: { targeted in
@@ -117,11 +115,10 @@ struct CSVDropzone: View {
         .fileImporter(isPresented: $isPickerPresented, allowedContentTypes: [.commaSeparatedText]) { result in
             guard case .success(let url) = result else { return }
             Task {
-                guard let file = await ImportFile.read(url) else {
-                    unreadable()
-                    return
+                switch await ImportFile.read(url) {
+                case .success(let file): choose(file)
+                case .failure(let failure): unreadable(failure)
                 }
-                choose(file)
             }
         }
     }
@@ -534,7 +531,7 @@ struct ImportHistoryCard: View {
                     .buttonStyle(.vision(.ghost, size: .iconSm))
                     .disabled(model.isHistoryFetching)
                     .accessibilityLabel(strings.t(.commonRefresh))
-                    .visionTooltip(strings.t(.commonRefresh))
+                    .help(strings.t(.commonRefresh))
                 }
                 content
             }
@@ -547,6 +544,15 @@ struct ImportHistoryCard: View {
             ProgressView()
                 .controlSize(.small)
                 .frame(maxWidth: .infinity, minHeight: 80)
+        } else if model.historyFailed {
+            VisionEmptyState(
+                symbol: "exclamationmark.triangle", title: strings.t(.importHistoryLoadFailed), compact: true
+            ) {
+                Button(strings.t(.commonRetry)) {
+                    Task { await model.refreshHistory() }  // lint:allow fire-and-forget-task the model shows the result
+                }
+                    .buttonStyle(.visionOutline)
+            }
         } else if model.historyBatches.isEmpty {
             VisionEmptyState(
                 symbol: "clock.arrow.circlepath", title: strings.t(.importHistoryEmpty), compact: true

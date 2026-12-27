@@ -41,6 +41,22 @@ struct TaxProfileDraftTests {
         draft.removeActivity(partner: .a, index: 0)
         #expect(draft.get(["partners", "0", "activities"])?.arrayValue?.count == 1)
     }
+    /// Contributions belong to the self-employed kinds: they stay between those, and leave with them
+    /// (A12-17).
+    @Test func paidContributionsStayWithSelfEmployedActivities() throws {
+        var draft = TaxProfileDraft(value: try profileHousehold())
+        let paid = ["partners", "0", "activities", "0", "socialContributionsPaid"]
+        #expect(
+            TaxActivityKind.allCases.filter(\.paysOwnContributions) == [
+                .selfEmployedProfits, .selfEmployedFees, .helpingSpouse,
+            ])
+        draft.setActivityKind(partner: .a, index: 0, kind: .selfEmployedProfits)
+        draft.set(paid, .number(12_000))
+        draft.setActivityKind(partner: .a, index: 0, kind: .selfEmployedFees)
+        #expect(draft.get(paid) == .number(12_000))
+        draft.setActivityKind(partner: .a, index: 0, kind: .employee)
+        #expect(draft.get(paid) == nil)
+    }
     @Test func activityAndEventIdentifiersStayUnique() throws {
         var draft = TaxProfileDraft(value: try profileHousehold())
         draft.addActivity(partner: .a)
@@ -107,6 +123,58 @@ struct TaxProfileModelTests {
                 == .number(precise))
         #expect(patch.expected[TaxYearMutation.householdKey] == source.records.first?.expected.json)
         #expect(patch.settings[TaxYearMutation.householdKey]?["profileConfigured"] == .bool(false))
+    }
+    /// A21-4: a past year without a saved profile is estimated from the live one; the form edits that
+    /// live profile, so it follows the live year's lock and says which year it changes.
+    @Test func editingAnEstimatedYearEditsTheLiveYearUnderItsOwnLock() async throws {
+        let source = try profileOverview(year: 2024, snapshot: false, filedLive: true)
+        let service = ProfileFixtureService(source: source)
+        let model = TaxProfileModel(service: service, settings: service, overview: TaxOverviewModel(service: service))
+        model.begin(overview: source)
+        #expect(model.year == 2025 && model.estimatedYear == 2024 && !model.editingHistorical)
+        #expect(model.isLocked)
+        model.edit { $0.set(["partners", "0", "unionDues"], .number(5)) }
+        #expect(!model.hasPendingChanges)
+    }
+    @Test func aSavedHistoricalYearStillEditsItsOwnProfile() async throws {
+        let source = try profileOverview(year: 2024, filedLive: true)
+        let service = ProfileFixtureService(source: source)
+        let model = TaxProfileModel(service: service, settings: service, overview: TaxOverviewModel(service: service))
+        model.begin(overview: source)
+        #expect(model.year == 2024 && model.estimatedYear == nil && model.editingHistorical && !model.isLocked)
+    }
+    /// A21-11: a surcharge above 9 percent is named at once and never sent; the form can be left.
+    @Test func aNumberOutsideItsLimitsNamesTheFieldAndTheFormCanBeLeft() async throws {
+        let source = try profileOverview()
+        let service = ProfileFixtureService(source: source)
+        let model = TaxProfileModel(service: service, settings: service, overview: TaxOverviewModel(service: service))
+        model.begin(overview: source)
+        model.edit { $0.set(["communalSurchargePercent"], .number(12)) }
+        #expect(model.validationErrorKey == "tax.profile.validation.surchargeRange")
+        #expect(!(await model.close()))
+        #expect(model.isPresented && model.error == nil)
+        #expect(model.validationErrorKey == "tax.profile.validation.surchargeRange")
+        #expect(await service.writes.isEmpty)
+        #expect(model.canCloseWithoutSaving)
+        model.closeWithoutSaving()
+        #expect(!model.isPresented && !model.hasPendingChanges)
+        #expect(await service.writes.isEmpty)
+        model.begin(overview: source)
+        model.edit { $0.set(["partners", "0", "unionDues"], .number(-3)) }
+        #expect(model.validationErrorKey == "tax.profile.validation.amountRange")
+        model.edit { $0.set(["partners", "0", "unionDues"], .number(3)) }
+        #expect(model.validationErrorKey == nil)
+        #expect(await model.close())
+    }
+    /// A21-8.
+    @Test func choosingTheSameRegionKeepsTheMunicipalSurcharge() throws {
+        var draft = TaxProfileDraft(value: try profileHousehold())
+        draft.set(["communalSurchargePercent"], .number(Decimal(string: "8.5")!))
+        let before = draft
+        draft.setRegion(.flanders)
+        #expect(draft == before)
+        draft.setRegion(.wallonia)
+        #expect(draft.get(["communalSurchargePercent"]) == .number(Decimal(string: "7.5")!))
     }
     @Test func failedWriteKeepsDraftOpenAndDoesNotRebaseOntoNewerValues() async throws {
         let source = try profileOverview()
@@ -253,13 +321,16 @@ private func profileHousehold(year: Int = 2025) throws -> TaxValue {
              "futureField":"preserve me"}
             """.utf8))
 }
-private func profileOverview(year: Int = 2025, filed: Bool = false, invalidLive: Bool = false) throws
+private func profileOverview(
+    year: Int = 2025, filed: Bool = false, invalidLive: Bool = false, snapshot: Bool = true, filedLive: Bool = false
+) throws
     -> OpenAPI.BelgianTaxOverview
 {
     let live = try profileHousehold()
     let selected = try profileHousehold(year: year)
     let historical = year != 2025
-    let snapshots: TaxValue = historical ? .object([String(year): selected]) : .object([:])
+    let saved = historical && snapshot
+    let snapshots: TaxValue = saved ? .object([String(year): selected]) : .object([:])
     var metadata: TaxValue = .object(["unrelatedYear": .object(["futureMeta": .string("retain")])])
     if filed {
         metadata[String(year)] = .object([
@@ -268,6 +339,7 @@ private func profileOverview(year: Int = 2025, filed: Bool = false, invalidLive:
             "history": .array(Array(repeating: .object(["kind": .string("created")]), count: 200)),
         ])
     }
+    if filedLive { metadata["2025"] = .object(["filing": .object(["filedAt": .string("2026-07-01T00:00:00Z")])]) }
     let settings = [
         TaxYearMutation.householdKey: invalidLive ? .string("bad old value") : live,
         TaxYearMutation.snapshotsKey: snapshots, TaxYearMutation.metadataKey: metadata,
@@ -292,11 +364,11 @@ private func profileOverview(year: Int = 2025, filed: Bool = false, invalidLive:
         csss: .init(scale: .single, base: 0, total: 0),
         propertyTaxEstimate: 0, totals: totals, issues: [])
     return .init(
-        year: year, liveYear: 2025, isHistorical: historical, hasSnapshot: historical, hasProfile: true,
+        year: year, liveYear: 2025, isHistorical: historical, hasSnapshot: saved, hasProfile: true,
         householdMigrationNeeded: false, snapshotsMigrationNeeded: false, storedValueInvalid: invalidLive,
         household: try selected.decode(OpenAPI.BelgianTaxHouseholdInput.self),
         liveHousehold: try live.decode(OpenAPI.BelgianTaxHouseholdInput.self),
-        householdSnapshots: historical
+        householdSnapshots: saved
             ? [String(year): try selected.decode(OpenAPI.BelgianTaxHouseholdInput.self)] : [:], snapshotMetas: [:],
         metadata: .object([:]),
         calculation: .init(totalPIT: 123), result: result, calculationSource: filed ? .frozen : .computed,

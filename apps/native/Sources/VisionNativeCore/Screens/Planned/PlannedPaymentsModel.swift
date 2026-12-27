@@ -30,7 +30,7 @@ public protocol PlannedPaymentsService: Sendable {
 /// The in-process service captures contributions during the same read as the totals.
 /// An absent receipt is distinct from an empty set of commitments.
 public struct PlannedCalculation: Sendable {
-    public struct Line: Identifiable, Sendable {
+    public struct Line: Equatable, Identifiable, Sendable {
         public let id: PlannedTransactionID
         public let dates: [String]
         public let amount: Decimal?
@@ -243,7 +243,7 @@ public final class PlannedPaymentsModel {
     public init(
         service: any PlannedPaymentsService, editing: any PlannedEditingService, pickers: any PickerDataService,
         rates: ExchangeRatesModel? = nil, dismissals: PlannedDismissalStore = .userDefaults,
-        calendar: Calendar = PlannedDates.local, now: @escaping @Sendable () -> Date = { Date() },
+        calendar: Calendar = PlannedDates.autoupdating, now: @escaping @Sendable () -> Date = { Date() },
         retryDelay: Duration = .seconds(1)
     ) {
         self.service = service
@@ -307,6 +307,7 @@ public final class PlannedPaymentsModel {
     /// Planned mutations invalidate the totals through the upcoming prefix.
     private func invalidateTotals() {
         totalsRead.expire()
+        suggestionsRead.expire()
         totalsRefresh = Task { [weak self] in await self?.loadTotals() }
     }
 
@@ -403,6 +404,7 @@ public final class PlannedPaymentsModel {
     public func invalidate() {
         expireLists()
         totalsRead.expire()
+        suggestionsRead.expire()
         pickers.reset()
         recurring.invalidate()
     }
@@ -427,14 +429,16 @@ public final class PlannedPaymentsModel {
 
     /// The Next 7 days strip from today.
     public var strip: PlannedStrip {
-        let input = StripInput(payments: payments, day: calendar.startOfDay(for: now()), calendar: calendar)
+        let input = StripInput(
+            payments: payments, due: calculation?.window, day: calendar.startOfDay(for: now()), calendar: calendar)
         return stripMemo.output(for: input) {
-            PlannedStrip(payments: input.payments, today: input.day, calendar: input.calendar)
+            PlannedStrip(payments: input.payments, due: input.due, today: input.day, calendar: input.calendar)
         }
     }
     /// Everything the strip reads: a new day, calendar or time zone rebuilds it.
     private struct StripInput: Equatable {
         let payments: [PlannedPayment]
+        let due: [PlannedCalculation.Line]?
         let day: Date
         let calendar: Calendar
     }
@@ -476,10 +480,12 @@ public final class PlannedPaymentsModel {
     /// One filtered array per input, so the row memo compares it in O(1).
     @ObservationIgnored private let tablePaymentsMemo = ChartDerivedMemo<TableInput, [PlannedPayment]>()
 
+    /// How the table writes its values, for its filters; the view sets it from the settings.
+    public var tableDisplay: TableValueDisplay?
     /// The rows the table shows: filtered, searched and sorted on the raw fields.
     public var visibleRows: [PlannedPayment] {
         let payments = tablePayments
-        let query = table
+        let query = tableDisplay.map(table.displayed) ?? table
         return visibleRowsMemo.rows(source: payments, context: 0, query: query) {
             query.apply(payments, keys: PlannedColumn.allCases.map(\.rawValue)) { payment, key in
                 payment.rawValue(key)
@@ -492,7 +498,9 @@ public final class PlannedPaymentsModel {
 
     /// The distinct values the column filter lists.
     public func filterValues(_ column: PlannedColumn) -> [String] {
-        LocalTableQuery.uniqueValues(tablePayments, key: column.rawValue) { payment, key in payment.rawValue(key) }
+        LocalTableQuery.uniqueValues(
+            tablePayments, key: column.rawValue, display: tableDisplay
+        ) { payment, key in payment.rawValue(key) }
     }
 
     /// What an empty table says.
@@ -535,17 +543,79 @@ public final class PlannedPaymentsModel {
                 let updated = try await editing.updatePlannedPayment(id: initial.id, patch: submission.patch)
                 replace(updated, in: key)
                 post(.success, "plannedPage.toast.updated", ["name": submission.name])
+                recordEdit(of: initial, from: form.savedPatch, to: submission.patch)
             } else {
                 let created = try await editing.createPlannedPayment(submission.create)
                 append(created, in: key)
                 post(.success, "plannedPage.toast.created", ["name": submission.name])
+                recordCreation(of: created, from: submission.create)
             }
             if editor === form { dismissEditor() }
+            suggestionsRefresh = Task { [weak self] in await self?.loadSuggestions(force: true) }
         } catch {
             post(
                 .error, "plannedPage.saveFailed",
                 ["msg": error.localizedDescription])
         }
+    }
+
+    /// Edit › Undo Edit Planned Payment. New loan terms rebuild the installments on the server, so a
+    /// save that touched them is not a step.
+    private func recordEdit(
+        of payment: PlannedPayment, from old: PlannedPaymentPatch?, to new: PlannedPaymentPatch
+    ) {
+        guard new.isLoan == (payment.isLoan ? nil : false) else { return }
+        let id = payment.id
+        notices.recordEdit(.undoEditPlannedPayment, from: old, to: new) { [weak self] patch in
+            guard let self else { return false }
+            let key = showAll
+            do {
+                replace(try await editing.updatePlannedPayment(id: id, patch: patch), in: key)
+                post(.success, "plannedPage.toast.updated", ["name": patch.memo ?? payment.name])
+                return true
+            } catch {
+                post(.error, "undo.failed")
+                return false
+            }
+        }
+    }
+
+    /// Edit › Undo Add Planned Payment deletes the new payment, unless it changed since or was paid.
+    private func recordCreation(of created: OpenAPI.PlannedTransaction, from body: OpenAPI.PlannedTransactionCreate) {
+        let creation = NativeCreation(PlannedPayment(created, defaultCurrency: defaultCurrency))
+        notices.recordUndo(
+            NativeUndoStep(name: .undoAddPlannedPayment) { [weak self] in
+                guard let self else { return false }
+                let key = showAll
+                let current = creation.made
+                let shown = payments.first { $0.id == current.id }
+                guard shown == nil || shown == current else {
+                    post(.error, "undo.failed")
+                    return false
+                }
+                do {
+                    try await service.deletePlannedPayment(id: current.id)
+                    remove(id: current.id, in: key)
+                    post(.success, "plannedPage.toast.deleted", ["name": current.name])
+                    return true
+                } catch {
+                    post(.error, "undo.failed")
+                    return false
+                }
+            } redo: { [weak self] in
+                guard let self else { return false }
+                let key = showAll
+                do {
+                    let created = try await editing.createPlannedPayment(body)
+                    append(created, in: key)
+                    creation.made = PlannedPayment(created, defaultCurrency: defaultCurrency)
+                    post(.success, "plannedPage.toast.created", ["name": creation.made.name])
+                    return true
+                } catch {
+                    post(.error, "undo.failed")
+                    return false
+                }
+            })
     }
 
     /// `useUnsavedChanges(open && dirty)`: while the sheet holds edits, the shell asks before
@@ -558,9 +628,12 @@ public final class PlannedPaymentsModel {
     }
 
     /// Mark as paid (and the match suggestions' Review).
-    public func openLinkDialog(for payment: PlannedPayment) {
+    public func openLinkDialog(
+        for payment: PlannedPayment, numberFormat: NumberFormat = NativeAppSettings.defaults.numberFormat
+    ) {
         linkRequest = payment
-        link = PlannedLinkModel(payment: payment, service: editing, pickers: pickerService, calendar: calendar)
+        link = PlannedLinkModel(
+            payment: payment, service: editing, pickers: pickerService, calendar: calendar, numberFormat: numberFormat)
     }
 
     /// Cancel, the close button or Escape: selection and search go with the dialog.
@@ -584,7 +657,9 @@ public final class PlannedPaymentsModel {
             replace(updated, in: key)
             post(.success, "plannedPage.toast.executed", ["name": dialog.payment.name])
             if link === dialog { dismissLinkDialog() }
-            suggestionsRefresh = Task { [weak self] in await self?.loadSuggestions(force: true) }
+            suggestionsRefresh = Task { [weak self] in  // lint:allow fire-and-forget-task one read, ends by itself
+                await self?.loadSuggestions(force: true)
+            }
         } catch {
             post(
                 .error, "plannedPage.link.executeFailed",
@@ -638,6 +713,9 @@ public final class PlannedPaymentsModel {
         !actionLoading && payment.isActive
     }
 
+    /// No app took the calendar file of a payment.
+    public func calendarDidFail() { post(.error, "plannedPage.addToCalendarFailed") }
+
     /// Pause or Resume: flips `is_active` of the cached row at once, then offers Undo for
     /// eight seconds. The notice names the action the row showed when it was chosen.
     public func toggleActive(_ payment: PlannedPayment) async {
@@ -653,7 +731,11 @@ public final class PlannedPaymentsModel {
             undo = PlannedUndo(noticeID: notice.id, paymentID: payment.id, restoreActive: cached.isActive)
             let id = payment.id
             let restore = cached.isActive
-            notices.offerAction(for: notice, titleKey: "common.undo", lifetime: 8, isUndo: true) { [weak self] in
+            notices.offerAction(
+                for: notice, titleKey: "common.undo", lifetime: 8, isUndo: true,
+                undoName: restore ? .undoPause : .undoResume,
+                redo: { [weak self] in await self?.restoreStatus(id: id, active: !restore) ?? false }
+            ) { [weak self] in
                 await self?.restoreStatus(id: id, active: restore)
             }
         } catch {
@@ -669,13 +751,16 @@ public final class PlannedPaymentsModel {
         await restoreStatus(id: undo.paymentID, active: undo.restoreActive)
     }
 
-    private func restoreStatus(id: PlannedTransactionID, active: Bool) async {
+    @discardableResult
+    private func restoreStatus(id: PlannedTransactionID, active: Bool) async -> Bool {
         let key = showAll
         do {
             let updated = try await service.setPlannedPaymentActive(id: id, isActive: active)
             replace(updated, in: key)
+            return true
         } catch {
             post(.error, "plannedPage.toggleFailed")
+            return false
         }
     }
 

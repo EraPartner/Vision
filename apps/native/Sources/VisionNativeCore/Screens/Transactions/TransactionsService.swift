@@ -8,12 +8,15 @@ public protocol TransactionsService: Sendable {
     /// `getTransactions({ uncategorised: true, active: true, limit: 1, recipient_id? })`: the
     /// `total` the Needs category chip and the inspector's tip show.
     func uncategorisedCount(recipientId: RecipientID?) async throws -> Int
+    /// The rows with these ids as they are now, excluded ones too; a deleted row is left out.
+    func transactions(withIds ids: [TransactionID]) async throws -> [OpenAPI.Transaction]
     /// `updateTransaction(id, data)` with explicit nulls.
     func updateTransaction(id: TransactionID, patch: TransactionPatch) async throws -> OpenAPI.Transaction
-    /// `createTransaction(data)`: Duplicate and the delete Undo.
+    /// `createTransaction(data)`: Add and Duplicate.
     func createTransaction(_ body: OpenAPI.TransactionCreate) async throws -> OpenAPI.Transaction
-    /// `deleteTransaction(id)`.
-    func deleteTransaction(id: TransactionID) async throws
+    /// `deleteTransaction(id)`: answers what its Undo runs.
+    @discardableResult
+    func deleteTransaction(id: TransactionID) async throws -> TransactionRestore
     /// `bulkUpdateTransactions({ filter: { recipient_id, uncategorised, active }, expected_count,
     /// fields: { category_id } })`: the inspector's Use for all.
     func categorizeUncategorised(recipientId: RecipientID, categoryId: CategoryID, expectedCount: Int) async throws
@@ -31,6 +34,10 @@ public protocol TransactionsService: Sendable {
     /// `saveSetting(key, value)` against the baseline of the last read.
     func saveSetting(key: SettingKey, value: JSONValue, expected: JSONValue) async throws -> OpenAPI.Setting
 }
+
+/// Puts a deleted transaction back as it was, under its own id: its bank balance, its import and
+/// its exclusion too. Attachments, splits and links to planned payments went with the delete.
+public typealias TransactionRestore = @Sendable () async throws -> Void
 
 /// The Attachments panel's calls (apps/frontend/src/lib/api/attachments.ts).
 public protocol TransactionAttachmentsService: Sendable {
@@ -70,6 +77,18 @@ extension APIClient: TransactionsService {
         ).total
     }
 
+    public func transactions(withIds ids: [TransactionID]) async throws -> [OpenAPI.Transaction] {
+        var found: [OpenAPI.Transaction] = []
+        for id in ids {
+            do {
+                found.append(try await send(OpenAPIOperations.GetTransaction(id: id)))
+            } catch {
+                guard case .client(let failure)? = error as? APIError, failure.status == 404 else { throw error }
+            }
+        }
+        return found
+    }
+
     public func updateTransaction(id: TransactionID, patch: TransactionPatch) async throws -> OpenAPI.Transaction {
         try await send(TransactionPatchRequest(id: id, patch: patch))
     }
@@ -78,8 +97,9 @@ extension APIClient: TransactionsService {
         try await send(OpenAPIOperations.CreateTransaction(body: body))
     }
 
-    public func deleteTransaction(id: TransactionID) async throws {
+    public func deleteTransaction(id: TransactionID) async throws -> TransactionRestore {
         _ = try await send(OpenAPIOperations.DeleteTransaction(id: id))
+        return { throw APIError.backendUnavailable }
     }
 
     public func categorizeUncategorised(recipientId: RecipientID, categoryId: CategoryID, expectedCount: Int) async throws

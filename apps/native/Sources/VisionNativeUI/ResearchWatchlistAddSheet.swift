@@ -125,6 +125,7 @@ public struct ResearchWatchlistAddSheet: View {
                         text: Binding(get: { model.query }, set: { value in model.updateSearch(value) }),
                         items: model.searchResults,
                         isOpen: model.query.count >= 2, isFetching: model.isSearching,
+                        isError: model.searchFailed,
                         placeholder: strings.t(.addWatchlistSearchPlaceholder), autoFocus: true,
                         onEscape: model.close, shell: shell,
                         onSelect: model.select)

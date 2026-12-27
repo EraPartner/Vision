@@ -275,8 +275,7 @@ enum AnalysisMonitorChecks {
         let sorted = evidence.sorted { left, right in
             utf16Less(evidenceId(left), evidenceId(right))
         }
-        return SHA256.hash(data: Data(canonical(.array(sorted)).jsonText.utf8))
-            .map { String(format: "%02x", $0) }.joined()
+        return FixedText.hex(SHA256.hash(data: Data(canonical(.array(sorted)).jsonText.utf8)))
     }
 
     /// The cooldown the monitor's last notification leaves, `now.getTime() - new
@@ -510,22 +509,7 @@ enum AnalysisMonitorChecks {
 
     /// The JSON text a stored jsonb document carries.
     private static func canonicalJSON(_ value: JSONValue) -> String {
-        toWireValue(value).jsonText
-    }
-
-    private static func toWireValue(_ value: JSONValue) -> WireValue {
-        switch value {
-        case .null: return .null
-        case .bool(let flag): return .bool(flag)
-        case .int(let number): return .number(Double(number))
-        case .double(let number): return .number(number)
-        case .string(let text): return .string(text)
-        case .array(let items): return .array(items.map(toWireValue))
-        case .object(let object):
-            var out = WireObject()
-            for (key, item) in object { out[key] = toWireValue(item) }
-            return .object(out)
-        }
+        WireValue(value).jsonText
     }
 
     /// A plain invariant break, the 500 the production handler answers generically.

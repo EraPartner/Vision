@@ -66,6 +66,11 @@ enum SavedAnalysisRuns {
             } else {
                 result["declaredColumns"] = .array(request.declaredColumns.map(WireValue.object))
             }
+            // As a direct run answers it. Swift only.
+            result["generatedSql"] = .string(request.sql)
+            if request.financialPlan == nil, request.isVisual, !request.values.isEmpty {
+                result["generatedSqlValues"] = .array(request.values)
+            }
             let (finalized, complete) = try finalize(result, parameters)
             let window = finalized["window"]?.objectValue
             let hasMore =
@@ -106,6 +111,29 @@ enum SavedAnalysisRuns {
         return (updated, runId)
     }
 
+    static let interruptedMessage = "Vision closed while this analysis was running. Run it again."
+
+    /// Runs a crash or a force quit cut off, settled once per start. A run is one unit of work on the
+    /// database actor, so a running status that another unit of work can read belongs to a run that
+    /// never came back. Swift only: such an analysis said "Running" until someone refreshed it.
+    static func settleInterrupted(_ session: BackendSession) {
+        let error = WireValue.object(WireObject([
+            ("code", .string("execution-failed")), ("message", .string(interruptedMessage)),
+        ])).jsonText
+        do {
+            try session.transaction {
+                try session.write(
+                    "UPDATE saved_analysis_runs SET status = 'failed', error_json = vision_jsonb(?), completed_at = now() WHERE status = 'running'",
+                    [.text(error)])
+                try session.write(
+                    "UPDATE saved_analyses SET refresh_status = 'failed', last_error_json = vision_jsonb(?) WHERE refresh_status = 'running'",
+                    [.text(error)])
+            }
+        } catch {
+            DiagnosticLog.shared.failure("interrupted analyses", error)
+        }
+    }
+
     /// The financial plan a saved analysis runs, read before the run so its benchmark chart
     /// can be fetched outside the database session (Astra audit-102 #51).
     static func financialPlan(_ session: BackendSession, id: String) -> WireObject? {
@@ -138,6 +166,8 @@ enum SavedAnalysisRuns {
         var values: [WireValue]
         var datasetIds: [String]
         var limit: Int?
+        /// Compiled from a visual plan, not the user's own SQL.
+        var isVisual = true
     }
 
     /// `runtimeRequest(saved)`: the definition's source as the executor's SQL or the
@@ -159,7 +189,7 @@ enum SavedAnalysisRuns {
                 sql: source["text"]?.stringValue ?? "",
                 values: parameters["sqlValues"]?.arrayValue ?? [],
                 datasetIds: (source["datasetIds"]?.arrayValue ?? []).compactMap(\.stringValue),
-                limit: nil)
+                limit: nil, isVisual: false)
         }
         let select = source["select"]?.arrayValue?.compactMap(\.objectValue) ?? []
         var fields: [String] = []
@@ -207,8 +237,7 @@ enum SavedAnalysisRuns {
         plan["orderBy"] = .array(orderBy)
         plan["limit"] = source["limit"] ?? .null
         if let financialPlan = parameters["financialPlan"]?.objectValue {
-            for key in ["reportingCurrency", "from", "to", "symbol", "range", "costBasisMethod"]
-            where financialPlan[key] != nil {
+            for key in SavedAnalysesArea.financialPlanKeys where financialPlan[key] != nil {
                 plan[key] = financialPlan[key]
             }
         }
@@ -234,23 +263,8 @@ enum SavedAnalysisRuns {
     /// A compiled spec's columns as the route's JSON carries them.
     private static func compiledColumns(_ columns: [JSONValue]) -> [WireObject] {
         columns.map { column in
-            guard let object = toWireValue(column).objectValue else { return WireObject() }
+            guard let object = WireValue(column).objectValue else { return WireObject() }
             return object
-        }
-    }
-
-    private static func toWireValue(_ value: JSONValue) -> WireValue {
-        switch value {
-        case .null: return .null
-        case .bool(let flag): return .bool(flag)
-        case .int(let number): return .number(Double(number))
-        case .double(let number): return .number(number)
-        case .string(let text): return .string(text)
-        case .array(let items): return .array(items.map(toWireValue))
-        case .object(let object):
-            var out = WireObject()
-            for (key, item) in object { out[key] = toWireValue(item) }
-            return .object(out)
         }
     }
 

@@ -16,6 +16,13 @@ struct AiChatService {
     static let iterationCapMessage =
         "I wasn't able to finish answering — I hit the tool-call iteration limit. Try rephrasing your question."
 
+    /// The line under an answer that ended at the length limit (A13-25).
+    static func cutOffNote(dutch: Bool) -> String {
+        dutch
+            ? "_Het antwoord is afgebroken omdat het te lang werd._"
+            : "_The answer was cut off because it became too long._"
+    }
+
     /// `AiChatServiceError` of the TypeScript service, as the routes' `BackendHTTPError`.
     struct Failure: Error, Sendable {
         let status: Int
@@ -147,29 +154,16 @@ struct AiChatService {
     let database: BackendDatabase
     let stack: AiChatStack
     let research: ResearchStack?
+    let market: MarketLookupService?
     let queue = TurnQueue()
 
-    init(database: BackendDatabase, stack: AiChatStack, research: ResearchStack? = nil) {
+    init(
+        database: BackendDatabase, stack: AiChatStack, research: ResearchStack? = nil, market: MarketLookupService? = nil
+    ) {
         self.database = database
         self.stack = stack
         self.research = research
-    }
-
-    // MARK: - The thin wrappers of the route
-
-    /// `listConversations`.
-    func listConversations(_ page: PageParams) async throws -> (items: [SQLRow], total: Int) {
-        try await database.run { session in
-            try AiChatRepository.listConversations(session, page: page)
-        }
-    }
-
-    /// `renameConversation`.
-    func renameConversation(id: String, title: String) async throws -> SQLRow? {
-        try await database.run { session in
-            try AiChatRepository.renameConversation(
-                session, id: id, title: AiChatArea.truncateTitle(title))
-        }
+        self.market = market
     }
 
     // MARK: - runChatTurn
@@ -270,12 +264,15 @@ struct AiChatService {
     ) async throws -> Turn {
         let activeModel = model ?? (conversation.model.isEmpty ? AiSettings.defaultModel : conversation.model)
 
-        let history = try await database.run { session in
-            // A retry drops the rows after the question, so it cannot tell its window yet.
-            try retryLastTurn
-                ? AiChatRepository.getMessages(session, conversationId: conversation.id)
-                : AiChatRepository.getTurnHistory(
-                    session, conversationId: conversation.id, window: AiSettings.maxHistoryMessages)
+        let (today, history) = try await database.run { session in
+            // A retry drops the rows after the question below, so it cannot tell its window yet.
+            (
+                session.today(),
+                try retryLastTurn
+                    ? AiChatRepository.getMessages(session, conversationId: conversation.id)
+                    : AiChatRepository.getTurnHistory(
+                        session, conversationId: conversation.id, window: AiSettings.maxHistoryMessages)
+            )
         }
         var historyBeforeTurn = history
         var effectiveMessage = message
@@ -292,6 +289,11 @@ struct AiChatService {
             if history[(lastUserIndex + 1)...].contains(where: { $0.role == "assistant" }) {  // lint:allow string-literal-compare the repository role literal
                 throw Failure(
                     "The latest turn is already complete", code: "TURN_ALREADY_COMPLETE", status: 409)
+            }
+            // The tables of the stopped attempt go: this one makes its own (A13-19).
+            try await database.run { session in
+                try AiChatRepository.deleteToolMessages(
+                    session, conversationId: conversation.id, ids: history[(lastUserIndex + 1)...].map(\.id))
             }
             userMessage = lastUser
             effectiveMessage = userMessage.content ?? ""
@@ -316,6 +318,7 @@ struct AiChatService {
         let budget = await AiChatPlan.historyBudgetChars(activeModel, tools: toolSchemas, tuner: stack.tuner)
         var baseMessages = AiChatPrompts.buildChatMessages(
             toolNames: toolNames,
+            today: today,
             history: historyBeforeTurn,
             userInput: effectiveMessage,
             maxHistoryMessages: AiSettings.maxHistoryMessages,
@@ -331,6 +334,7 @@ struct AiChatService {
         lastUsage["totalDurationMs"] = .null
 
         let toolCache = AiChatTools.ToolCache()
+        var question = baseMessages.count - 1
 
         // ADR-110 §4: the server-side pre-call, its result injected before the model turn.
         if let preCallTool {
@@ -343,9 +347,16 @@ struct AiChatService {
 
         while iterations < Self.maxToolIterations {
             iterations += 1
-            let plan = try await AiChatPlan.planModelCall(
+            var plan = try await AiChatPlan.planModelCall(
                 activeModel, messages: baseMessages.map(\.json), tools: toolSchemas,
                 tuner: stack.tuner)
+            if plan.context.overflow, !AiChatPlan.isAppleModel(activeModel) {
+                AiChatPlan.shorten(
+                    &baseMessages, question: &question, tools: toolSchemas, window: plan.context.numCtx)
+                plan = try await AiChatPlan.planModelCall(
+                    activeModel, messages: baseMessages.map(\.json), tools: toolSchemas,
+                    tuner: stack.tuner)
+            }
             let response: OllamaClient.ChatResult
             do {
                 if streaming {
@@ -383,9 +394,19 @@ struct AiChatService {
             lastUsage = usage
 
             if response.toolCalls.isEmpty {
+                // A model can use all its room to think and say nothing. That is no answer, and as a
+                // failed turn it can be tried again (A13-25).
+                guard !TextWhitespace.trim(response.content).isEmpty else {
+                    throw Failure("The AI model gave an empty answer", code: "EMPTY_ANSWER", status: 502)
+                }
+                var answer = response.content
+                if response.doneReason == "length" {  // lint:allow string-literal-compare Ollama's own reason for an answer that hit the limit
+                    let dutch = try await database.run { session in try AiToolSupport.usesDutch(session) }
+                    answer += "\n\n" + Self.cutOffNote(dutch: dutch)
+                }
                 let assistant = try await appendMessage(
                     conversationId: conversation.id, role: "assistant",
-                    content: response.content.isEmpty ? "" : response.content)
+                    content: answer)
                 return Turn(
                     conversation: conversation,
                     userMessage: userMessage,
@@ -422,7 +443,7 @@ struct AiChatService {
                     name, rawArgs,
                     AiChatTools.Context(
                         database: database, maxRows: AiSettings.maxToolRows, cache: toolCache,
-                        stack: stack, research: research))
+                        stack: stack, research: research, market: market))
                 let toolRow = try await appendMessage(
                     conversationId: conversation.id, role: "tool", toolName: name,
                     toolArgs: dispatched.args, toolResult: dispatched.result)
@@ -462,7 +483,7 @@ struct AiChatService {
                 tool, .object(WireObject()),
                 AiChatTools.Context(
                     database: database, maxRows: AiSettings.maxToolRows, cache: cache,
-                    stack: stack, research: research))
+                    stack: stack, research: research, market: market))
             let toolRow = try await appendMessage(
                 conversationId: conversation.id, role: "tool", toolName: tool,
                 toolArgs: dispatched.args, toolResult: dispatched.result)

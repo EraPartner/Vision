@@ -10,7 +10,7 @@ public enum NativeShellDetail: Equatable, Sendable {
 }
 
 public enum NativeShellOverlayKind: String, Identifiable, Sendable {
-    case palette, shortcuts, settings, report, onboarding
+    case palette, shortcuts, report, onboarding
     public var id: String { rawValue }
 }
 
@@ -66,10 +66,23 @@ public final class NativeShellModel {
     public private(set) var hiddenSections: [NavSectionID: Bool]
     /// Native history: the route authority.
     public private(set) var nativeNavigation: NativeNavigationHistory
+    /// The page titles of visits to one account, batch or other item, for the history menus.
+    @ObservationIgnored private var visitTitles: [UUID: String] = [:]
+    /// A Focus filter hides the balances while its Focus is on.
+    public private(set) var isFocusHidingBalances = false
+    /// `hideBalances` as the user set it, without the Focus.
+    @ObservationIgnored private var savedHideBalances = false
     public var canGoBack: Bool { nativeNavigation.canGoBack }
     public var canGoForward: Bool { nativeNavigation.canGoForward }
     public let exchangeRates: ExchangeRatesModel
     public let notices: NativeNoticeCenter
+    /// What the page on screen offers the menu bar.
+    public let commands = NativeCommandTargets()
+    /// What the Settings window offers it.
+    public let settingsCommands = NativeCommandTargets()
+    /// The Settings window has the keyboard, so the menu bar leaves the page alone and notices show
+    /// there. The host keeps it.
+    public var isSettingsFrontmost = false
     /// `/admin`, `/admin/db`, `/admin/db/:table`, `/admin/providers` and `/admin/endpoints`.
     public let admin: AdminScreens
     /// `/planned`.
@@ -145,16 +158,29 @@ public final class NativeShellModel {
     @ObservationIgnored private let onSidebarVisibilityChange: @MainActor (Bool) -> Void
     @ObservationIgnored private var settingsTask: Task<Void, Never>?
     @ObservationIgnored private var shortcuts = NativeShortcuts()
-    @ObservationIgnored private var leaveGuard: NativeLeaveGuard?
+    /// Observed: the window's close button shows a dot while the guard reports unsaved changes.
+    private var leaveGuard: NativeLeaveGuard?
     @ObservationIgnored private let priceNoticeSource = UUID()
     @ObservationIgnored private let nativeIntents: NativeShellIntentCoordinator
     @ObservationIgnored private var nativeIntentLease: NativeShellIntentCoordinator.Lease
+    /// The section the Settings window shows, one of `DestinationURL.settingsSections`; `nil` while
+    /// it is closed (ADR-294).
+    public private(set) var settingsSection: String?
+    /// The host's Settings window: `true` on every request to show it, also when it is open behind
+    /// another window, and `false` when it closes.
+    @ObservationIgnored public var onSettingsPresentation: @MainActor (Bool) -> Void = { _ in }
+    /// Files dropped on the window go where File › Open… sends them.
+    @ObservationIgnored public var openFiles: @MainActor ([URL]) -> Void = { _ in }
+    /// Work the user may have turned away from ended.
+    @ObservationIgnored public var didFinishWork: @MainActor (FinishedWork) -> Void = { _ in }
+    /// What macOS keeps about the app, for Settings; `nil` without a host app.
+    @ObservationIgnored public weak var system: (any SystemSettingsBridge)?
     @ObservationIgnored private var nativeIntentConsumer: NativeScreen?
     @ObservationIgnored private var dataFollower: ShellDataFollower?
 
     /// - Parameters:
     ///   - hiddenSections: the stored section choices; `nil` uses the `defaultHidden` flags.
-    ///   - nativeNavigation: the history to start from; `nil` starts at `initialLink`.
+    ///   - initialLink: where a new history starts. A history kept by `nativeIntents` goes first.
     ///   - nativeIntents: the session's intent coordinator, kept across graph rebuilds; `nil`
     ///     gives this graph its own.
     ///   - onSidebarVisibilityChange: the sidebar was shown or hidden.
@@ -191,7 +217,6 @@ public final class NativeShellModel {
         onboarding: NativeOnboardingModel? = nil,
         reports: NativeReportModel? = nil,
         initialLink: DestinationURL.Link = NativeNavigationHistory.home,
-        nativeNavigation: NativeNavigationHistory? = nil,
         nativeIntents: NativeShellIntentCoordinator? = nil,
         hiddenSections: [NavSectionID: Bool]? = nil,
         loadSettings: @escaping @Sendable () async throws -> NativeAppSettings,
@@ -231,12 +256,14 @@ public final class NativeShellModel {
         self.onboarding = onboarding
         self.reports = reports
         let coordinator = nativeIntents ?? NativeShellIntentCoordinator()
-        let attachment = coordinator.attach(
-            initialHistory: nativeNavigation ?? NativeNavigationHistory(initial: initialLink))
+        var initial = initialLink
+        initial.settingsSection = nil
+        let attachment = coordinator.attach(initialHistory: NativeNavigationHistory(initial: initial))
         self.nativeIntents = coordinator
         self.nativeIntentLease = attachment.lease
         self.nativeNavigation = attachment.history
         self.link = attachment.history.link
+        self.settingsSection = attachment.settingsSection ?? initialLink.settingsSection
         self.hiddenSections = hiddenSections ?? Self.defaultHiddenSections
         self.loadSettings = loadSettings
         self.saveHiddenSections = saveHiddenSections
@@ -257,6 +284,10 @@ public final class NativeShellModel {
         }
         onboarding?.didMutateImports = { [weak self] in await self?.bankImportDidMutate() }
         imports.didMutateData = { [weak self] in await self?.bankImportDidMutate() }
+        imports.didEndImport = { [weak self] in self?.nativeIntentReadinessDidChange() }
+        imports.didFinishImport = { [weak self] in self?.didFinishWork(.statementImport) }
+        aiChat?.chat.streams.didAnswer = { [weak self] in self?.didFinishWork(.answer($0)) }
+        aiChat?.investigation.didEnd = { [weak self] in self?.didFinishWork(.investigation) }
         transactions.attach(self)
         accounts.attach(self)
         categories.attach(self)
@@ -305,8 +336,7 @@ public final class NativeShellModel {
     public var detail: NativeShellDetail {
         guard nativeDocumentState != .failed, !initialSettingsLoadFailed else { return .unavailable }
         guard nativeDocumentState == .ready, settingsLoaded, !isReloadingGraph else { return .loading }
-        guard settingsSection == nil || nativeSettings != nil, !isPresentingReportLink || reports != nil
-        else { return .unavailable }
+        guard !isPresentingReportLink || reports != nil else { return .unavailable }
         return nativeScreenDetail(destination.screen)
     }
 
@@ -366,10 +396,9 @@ public final class NativeShellModel {
         NavigationRegistry.matchItem(path: path)?.url
     }
 
-    /// Settings and global overlays cover the native view of the route they are shown over.
+    /// Global overlays cover the native view of the route they are shown over.
     public func isTemporarilyCovered(_ path: String) -> Bool {
-        self.path == path
-            && (isPresentingNativeOverlay || settingsSection != nil)
+        self.path == path && isPresentingNativeOverlay
     }
 
     private func applyRouteChange(_ nextLink: DestinationURL.Link) {
@@ -472,7 +501,7 @@ public final class NativeShellModel {
         }
     }
 
-    private func presentReportLink() {
+    func presentReportLink() {
         var next = link
         next.showsReport = true
         requestNativeNavigation(.replace(next))
@@ -480,6 +509,30 @@ public final class NativeShellModel {
 
     public func goBack() { requestNativeNavigation(.traverse(-1)) }
     public func goForward() { requestNativeNavigation(.traverse(1)) }
+
+    /// Back or Forward to a visit chosen from a history menu.
+    public func goToVisit(_ delta: Int) { requestNativeNavigation(.traverse(delta)) }
+
+    /// The page on screen shows this title. A page of the sidebar keeps its own name in the menus.
+    public func pageTitleDidChange(_ title: String?) {
+        let known = Set(nativeNavigation.visitIDs)
+        visitTitles = visitTitles.filter { known.contains($0.key) }
+        visitTitles[nativeNavigation.entryID] = title.flatMap { $0.isEmpty ? nil : $0 }
+    }
+
+    /// The menu of the Back or Forward button, the nearest visit first.
+    public func historyItems(_ direction: NativeNavigationHistory.Direction) -> [NativeHistoryItem] {
+        nativeNavigation.visits(direction).prefix(Self.historyMenuLimit).map { visit in
+            let path = DestinationURL.path(of: visit.link.destination)
+            let item = NavigationRegistry.matchItem(path: path)
+            let ownTitle = item?.url == path ? nil : visitTitles[visit.id]
+            return NativeHistoryItem(
+                delta: visit.delta, title: ownTitle ?? item.map { strings.t($0.titleKey) } ?? path,
+                symbol: item?.symbol)
+        }
+    }
+
+    private static let historyMenuLimit = 15
 
     /// The detail column's navigation stack path: the drill-down shown over its section root.
     public var drilldownPath: [Destination.Drilldown] { destination.drilldown.map { [$0] } ?? [] }
@@ -504,11 +557,34 @@ public final class NativeShellModel {
 
     private var nativeAdminMode: Bool? { settingsLoaded ? settings.adminMode : nil }
 
-    private func requestNativeNavigation(_ intent: NativeNavigationHistory.Intent) {
+    private func requestNativeNavigation(_ request: NativeNavigationHistory.Intent) {
+        let (intent, section) = Self.withoutSettings(request)
+        if let section {
+            openNativeSettings(section: section)
+            // A link to a section of the page on screen only opens the window.
+            if case .push(link) = intent { return }
+        }
         var history = nativeNavigation
         let outcome = history.request(intent, adminMode: nativeAdminMode, hasUnsavedChanges: hasGuardedUnsavedChanges)
         nativeNavigation = history
         applyNativeNavigation(outcome)
+    }
+
+    /// Settings is a window beside the page, so a link that names a section is two requests.
+    private static func withoutSettings(
+        _ intent: NativeNavigationHistory.Intent
+    ) -> (intent: NativeNavigationHistory.Intent, section: String?) {
+        switch intent {
+        case .push(var next):
+            let section = next.settingsSection
+            next.settingsSection = nil
+            return (.push(next), section)
+        case .replace(var next):
+            let section = next.settingsSection
+            next.settingsSection = nil
+            return (.replace(next), section)
+        case .traverse: return (intent, nil)
+        }
     }
 
     private func applyNativeNavigation(_ outcome: NativeNavigationHistory.Outcome) {
@@ -526,12 +602,14 @@ public final class NativeShellModel {
         }
     }
 
-    private func openNativeSettings(section: String) {
-        var history = nativeNavigation
-        let outcome = history.openSettings(
-            section: section, adminMode: nativeAdminMode, hasUnsavedChanges: hasGuardedUnsavedChanges)
-        nativeNavigation = history
-        applyNativeNavigation(outcome)
+    func openNativeSettings(section: String) {
+        setSettingsSection(DestinationURL.settingsSections.contains(section) ? section : "general")
+        onSettingsPresentation(true)
+    }
+
+    private func setSettingsSection(_ section: String?) {
+        if settingsSection != section { settingsSection = section }
+        nativeIntents.checkpoint(settingsSection: section, for: nativeIntentLease)
     }
 
     /// A CSV opened from Finder or the dock, or dropped on a native screen: the native import
@@ -542,11 +620,55 @@ public final class NativeShellModel {
         enqueueNativeIntent(.openCSV(file))
     }
 
+    /// Names the files a Finder or Dock open did not bring to the import card: those after the
+    /// first, and those that are no readable CSV file.
+    public func reportUnopenedFiles(opened: String?, waiting: [String], refused: [String]) {
+        if let opened, !waiting.isEmpty {
+            notices.publish(
+                .init(
+                    id: 0, kind: .info, key: "importPage.toast.oneFile",
+                    variables: ["file": opened, "others": waiting.joined(separator: ", ")]),
+                source: UUID())
+        }
+        if !refused.isEmpty {
+            notices.publish(
+                .init(
+                    id: 0, kind: .error, key: "importPage.toast.cannotOpen",
+                    variables: ["files": refused.joined(separator: ", ")]),
+                source: UUID())
+        }
+    }
+
+    /// An Excel statement opened from Finder or File › Open…: the portfolio import gets it once
+    /// the shell is there. Returns `false` when this graph has been replaced.
+    public func openStatement(_ file: PortfolioImportFile) -> Bool {
+        enqueueNativeIntent(.openStatement(file))
+    }
+
+    /// A backup opened from Finder or File › Open…: Settings › Backup with the file chosen.
+    /// Nothing is restored until Restore there is confirmed.
+    public func openBackup(path: String) -> Bool {
+        guard let settingsBackup, settingsBackup.isAvailable else { return false }
+        settingsBackup.chooseRestoreFile(path)
+        return enqueueNativeIntent(.openSettings(section: "backup"))
+    }
+
     /// ⌘N, the dock menu's New transaction and the `N` shortcut: the Add transaction sheet
     /// opens on the native `/transactions` screen, at once when it is already shown, otherwise
     /// once the shell arrives there. Returns `false` when this graph has been replaced.
     public func newTransaction() -> Bool {
         enqueueNativeIntent(.newTransaction)
+    }
+
+    /// Receipts opened from Finder, dropped on the window, pasted or scanned: Add transaction
+    /// opens with them, or takes them when it is already open. Returns `false` when this graph has
+    /// been replaced.
+    @discardableResult
+    public func newTransaction(from receipts: [AttachmentUpload]) -> Bool {
+        guard transactions.isAddPresented else { return enqueueNativeIntent(.newTransactionFrom(receipts)) }
+        // lint:allow fire-and-forget-task ends with the reading; the form keeps the files
+        Task { await transactions.addReceipts(receipts) }
+        return true
     }
 
     /// Menu admission: each menu or dock action runs through its native owner. Invalid
@@ -579,7 +701,7 @@ public final class NativeShellModel {
         case .toggleSidebar: intent = .toggleSidebar
         case .toggleBalances:
             guard let nativeSettings, nativeSettings.isLoaded else { return false }
-            nativeSettings.updateApp(["hideBalances": .bool(!settings.hideBalances)])
+            setBalancesHidden(!settings.hideBalances)
             return true
         case .openPalette:
             guard commandPalette != nil else { return false }
@@ -617,7 +739,8 @@ public final class NativeShellModel {
         nativeIntents.drain(for: nativeIntentLease, readiness: readiness) { [self] intent in
             switch intent {
             case .openCSV: navigate(to: .importExport)
-            case .newTransaction: navigate(to: .transactions(.init()))
+            case .openStatement: navigate(to: .portfolioImport)
+            case .newTransaction, .newTransactionFrom: navigate(to: .transactions(.init()))
             case .navigate(let next, let replace):
                 requestNativeNavigation(replace ? .replace(next) : .push(next))
             case .openSettings(let section): openNativeSettings(section: section)
@@ -629,10 +752,13 @@ public final class NativeShellModel {
             case .traverse(let delta): requestNativeNavigation(.traverse(delta))
             }
             switch intent {
-            case .openCSV, .newTransaction:
+            case .openCSV, .openStatement:
                 if let pending = nativeNavigation.pending {
-                    nativeIntents.preserveBlockedColdNavigation(
-                        pending, newTransaction: intent == .newTransaction, for: nativeIntentLease)
+                    nativeIntents.preserveBlockedColdNavigation(pending, newTransaction: false, for: nativeIntentLease)
+                }
+            case .newTransaction, .newTransactionFrom:
+                if let pending = nativeNavigation.pending {
+                    nativeIntents.preserveBlockedColdNavigation(pending, newTransaction: true, for: nativeIntentLease)
                 }
             default: break
             }
@@ -640,15 +766,26 @@ public final class NativeShellModel {
         guard readiness.isReady, nativeIntents.isCurrent(nativeIntentLease), let nativeIntentConsumer,
             detail == .native(nativeIntentConsumer), !isPresentingNativeOverlay
         else { return }
-        if nativeIntentConsumer == .importExport, !imports.isImporting,
+        if nativeIntentConsumer == .importExport, imports.isImporting {
+            nativeIntents.holdCSV(for: nativeIntentLease)
+        } else if nativeIntentConsumer == .importExport,
             let file = nativeIntents.consumeCSV(for: nativeIntentLease, consumerReady: true)
         {
             imports.chooseFile(file)
         }
+        if nativeIntentConsumer == .portfolioImport, let session = portfolioImports?.session {
+            let files = nativeIntents.consumeStatements(for: nativeIntentLease, consumerReady: true)
+            // The page may still be reading its saved statements, which come first.
+            // lint:allow fire-and-forget-task the import session outlives the page and keeps the files
+            if !files.isEmpty { Task { await session.load(); await session.addFiles(files) } }
+        }
         if nativeIntentConsumer == .transactions,
             nativeIntents.consumeNewTransaction(for: nativeIntentLease, consumerReady: true)
         {
-            transactions.requestAdd()
+            let receipts = nativeIntents.consumeReceipts(for: nativeIntentLease)
+            transactions.requestAdd(isFresh: !receipts.isEmpty)
+            // lint:allow fire-and-forget-task ends with the reading; the form keeps the files
+            if !receipts.isEmpty { Task { await transactions.addReceipts(receipts) } }
         }
     }
 
@@ -792,6 +929,20 @@ public final class NativeShellModel {
         await readScreenInFront()
     }
 
+    /// Midnight passed, also while the Mac slept, or the clock or the time zone changed: what
+    /// counts from today is read again. An open form keeps what was typed in it.
+    public func dayDidChange() async {
+        home?.invalidate()
+        statistics?.model.invalidate()
+        planned.invalidate()
+        // The menu bar icon, the Dock badge and Home's reminder show this list.
+        await shellNotifications?.load()
+        switch detail {
+        case .native(.home), .native(.statistics), .native(.plannedPayments): await readScreenInFront()
+        default: break
+        }
+    }
+
     /// Reads the screen in front again. Open editors keep what the user typed, and lists keep their
     /// place: the models merge the fresh answer under them.
     private func readScreenInFront() async {
@@ -863,25 +1014,20 @@ public final class NativeShellModel {
         openNativeSettings(section: "general")
     }
 
-    public var settingsSection: String? {
-        link.settingsSection
-    }
     public var isPresentingNativeSettings: Bool { nativeSettings != nil && settingsSection != nil }
     public func selectSettingsSection(_ section: String) {
         guard isPresentingNativeSettings, DestinationURL.settingsSections.contains(section) else { return }
-        openNativeSettings(section: section)
+        setSettingsSection(section)
     }
     public func closeSettings() {
-        var history = nativeNavigation
-        let outcome = history.closeSettings(adminMode: nativeAdminMode, hasUnsavedChanges: hasGuardedUnsavedChanges)
-        nativeNavigation = history
-        applyNativeNavigation(outcome)
+        guard settingsSection != nil else { return }
+        setSettingsSection(nil)
+        onSettingsPresentation(false)
     }
 
     public var nativeOverlayKind: NativeShellOverlayKind? {
         if commandPalette?.isOpen == true { return .palette }
         if isPresentingShortcuts { return .shortcuts }
-        if isPresentingNativeSettings { return .settings }
         if reports?.isPresented == true { return .report }
         if onboarding?.isPresented == true { return .onboarding }
         return nil
@@ -911,7 +1057,6 @@ public final class NativeShellModel {
         switch nativeOverlayKind {
         case .palette: closePalette()
         case .shortcuts: closeShortcuts()
-        case .settings: closeSettings()
         case .report: reports?.close()
         case .onboarding: await onboarding?.finish()
         case nil: break
@@ -945,12 +1090,15 @@ public final class NativeShellModel {
     /// ⌘[ and ⌘]: Back and Forward through the section history.
     private static let historyKeys: [String: Int] = ["[": -1, "]": 1]
 
-    /// A key press on a native screen. Returns `false` when the key is not a shortcut.
+    /// A key press on a native screen. Returns `false` when the key is not a shortcut. While a
+    /// dialog is open, the shortcuts that leave the page do nothing: they would drop what was
+    /// typed in it.
     public func handleKey(
         _ key: String, command: Bool = false, control: Bool = false, option: Bool = false, shift: Bool = false,
-        typing: Bool = false, now: Date = Date()
+        typing: Bool = false, dialogOpen: Bool = VisionModalRegistry.shared.isOpen, now: Date = Date()
     ) -> Bool {
         guard !isReloadingGraph else { return true }
+        if dialogOpen, Self.historyKeys[key] != nil || (!command && !control) { return false }
         if command, !control, !option, !shift, let delta = Self.historyKeys[key] {
             if delta < 0 { sectionBack() } else { goForward() }
             return true
@@ -990,6 +1138,10 @@ public final class NativeShellModel {
         onSidebarVisibilityChange(visible)
     }
 
+    /// The window became too narrow for the sidebar, or wide enough again: not the user's choice,
+    /// so it is not saved.
+    public func fitSidebar(visible: Bool) { isSidebarVisible = visible }
+
     // MARK: Sections
 
     /// A collapsible section is open unless hidden, and always while it holds the active page.
@@ -1007,7 +1159,10 @@ public final class NativeShellModel {
     // MARK: Settings
 
     /// Applies `app_settings`: formats, admin mode and the colorblind skin.
-    public func apply(settings next: NativeAppSettings) {
+    public func apply(settings loaded: NativeAppSettings) {
+        savedHideBalances = loaded.hideBalances
+        var next = loaded
+        next.hideBalances = loaded.hideBalances || isFocusHidingBalances
         let firstSettingsLoad = !settingsLoaded
         // Display formats and language do not change financial query data. Retire
         // currency-dependent snapshots only when their data dependency changes.
@@ -1039,6 +1194,28 @@ public final class NativeShellModel {
         // BelgianTaxProfileProvider wraps the whole web app, so the live tax year advances
         // after startup whichever page opens first.
         if firstSettingsLoad, let tax { Task { await tax.advanceLiveYearIfNeeded() } }
+    }
+
+    /// View › Hide Balances, its toolbar button and its shortcut: the user's own choice, which also
+    /// ends what a Focus asked for.
+    public func setBalancesHidden(_ hidden: Bool) {
+        if !hidden { isFocusHidingBalances = false }
+        nativeSettings?.updateApp(["hideBalances": .bool(hidden)])
+        updateHiddenBalances()
+    }
+
+    /// A Focus with Vision's filter went on or off (ADR-294). The saved setting stays as it is, so
+    /// the end of the Focus gives back what the user had.
+    public func setFocusHidesBalances(_ hides: Bool) {
+        isFocusHidingBalances = hides
+        updateHiddenBalances()
+    }
+
+    private func updateHiddenBalances() {
+        let hidden = savedHideBalances || isFocusHidingBalances
+        guard settings.hideBalances != hidden else { return }
+        BalancePrivacy.setHidden(hidden)
+        settings.hideBalances = hidden
     }
 
     /// Reads `app_settings` again; another page may have changed them. A newer request

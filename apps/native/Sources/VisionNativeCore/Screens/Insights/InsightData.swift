@@ -11,7 +11,7 @@ public struct InsightMonth: Decodable, Equatable, Sendable, Identifiable {
     public let total_income: Decimal
     public let net_amount: Decimal
     public let transaction_count: Int
-    public var id: String { String(format: "%04d-%02d", year, month) }
+    public var id: String { FixedText.month(year, month) }
 }
 
 public struct InsightMonthlySummary: Decodable, Equatable, Sendable {
@@ -244,6 +244,25 @@ public struct InsightWidgetVisibility: Equatable, Sendable {
     }
     public mutating func reset(page: String) { pages.removeValue(forKey: page) }
     public var json: JSONValue { .object(pages) }
+    /// Saves `value`, which already holds `change`. All pages share this one setting, so another
+    /// page may have written it since `expected` was read: then the change goes onto the stored
+    /// value and is saved once more.
+    @MainActor static func save(
+        _ value: InsightWidgetVisibility, change: (inout InsightWidgetVisibility) -> Void, expected: JSONValue,
+        read: () async throws -> OpenAPI.Setting,
+        write: (_ value: JSONValue, _ expected: JSONValue) async throws -> OpenAPI.Setting
+    ) async throws -> OpenAPI.Setting {
+        do {
+            return try await write(value.json, expected)
+        } catch {
+            guard case .conflict? = error as? DomainError else { throw error }
+            let current = try await read()
+            guard isValidSetting(current.value), current.expected.json != expected else { throw error }
+            var merged = InsightWidgetVisibility(current.value)
+            change(&merged)
+            return try await write(merged.json, current.expected.json)
+        }
+    }
     /// useWidgetVisibility's read check: absent, or pages of boolean flags. Anything else is
     /// unknown saved data that must neither load nor be overwritten.
     public static func isValidSetting(_ raw: JSONValue) -> Bool {
@@ -278,15 +297,19 @@ public enum InsightsRoutes {
         return .transactions(.init(filters: filters))
     }
 
+    /// `month` alone gives that month; with `through`, the span from `month` to `through`. A list
+    /// without months can take plain `dates`.
     public static func drill(
-        month: InsightMonth? = nil, type: String? = nil,
+        month: InsightMonth? = nil, through last: InsightMonth? = nil, type: String? = nil,
         categoryIds: [CategoryID] = [], uncategorised: Bool = false, recipientId: RecipientID? = nil,
-        label: String? = nil
+        label: String? = nil, dates: (startDate: String?, endDate: String?) = (nil, nil)
     ) -> Destination {
         var filters = TransactionFilters()
+        filters.startDate = dates.startDate.flatMap { CalendarDay($0) }
+        filters.endDate = dates.endDate.flatMap { CalendarDay($0) }
         if let month {
             filters.startDate = CalendarDay(String(month.period_start.prefix(10)))
-            filters.endDate = CalendarDay(String(month.period_end.prefix(10)))
+            filters.endDate = CalendarDay(String((last ?? month).period_end.prefix(10)))
         }
         filters.transactionType = type.flatMap(TransactionTypeFilter.init(rawValue:))
         if categoryIds.count == 1 {

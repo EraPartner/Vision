@@ -266,7 +266,11 @@ public enum WarmupAdapters {
             hydrateResearchKeys: { try await services.keys.hydrate() },
             matchTransfers: { try await matchTransfers(database) },
             pruneOldImportBatches: {
-                _ = try? await database.run { InterruptedImports.settle($0); ImportBatchPruning.prune($0) }
+                _ = try? await database.run {
+                    InterruptedImports.settle($0)
+                    SavedAnalysisRuns.settleInterrupted($0)
+                    ImportBatchPruning.prune($0)
+                }
             },
             isInternetReachable: { await internetReachable(database: database) },
             getNetworkPolicy: { await networkPolicy(database: database) },

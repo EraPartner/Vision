@@ -153,7 +153,7 @@ struct NativeOnboardingImportView: View {
             } else {
                 CSVDropzone(
                     file: model.file, compact: true, strings: strings,
-                    choose: { model.setFile($0) }, unreadable: { model.unreadableFile() },
+                    choose: { model.setFile($0) }, unreadable: { model.unreadableFile($0) },
                     remove: { model.setFile(nil) })
                 if model.file != nil {
                     Button {

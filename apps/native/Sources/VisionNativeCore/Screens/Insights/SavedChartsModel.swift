@@ -4,7 +4,21 @@ import Observation
 @MainActor
 @Observable
 public final class SavedChartsModel {
-    public var printLocalState = NativeStatisticsPrintLocalState()
+    /// The highlighted points of the saved charts, by chart id, each observed on its own.
+    public let points = ChartPoints()
+    /// What a print repeats of the page's view state.
+    public var printLocalState: NativeStatisticsPrintLocalState {
+        get {
+            var state = NativeStatisticsPrintLocalState()
+            state.selection = points.selections
+            state.rangeStart = points.rangeStarts
+            return state
+        }
+        set {
+            points.selections = newValue.selection
+            points.rangeStarts = newValue.rangeStart
+        }
+    }
     public private(set) var charts: [OpenAPI.SavedChart] = []
     public private(set) var datasets: [SavedChartID: CustomChartDataset] = [:]
     public private(set) var errors: [SavedChartID: String] = [:]
@@ -92,6 +106,12 @@ public final class SavedChartsModel {
         !isLoading && self.snapshot == snapshot && self.currency == currency
             && charts.allSatisfy { datasets[$0.id] != nil || errors[$0.id] != nil }
     }
+    /// The name of a chosen payee, category or tag that the picker no longer offers (merged,
+    /// switched off, or without rows in the page's window), as the chart itself has it.
+    public func seriesName(_ id: String) -> String? {
+        let saved = editingId.flatMap { datasets[$0] }
+        return [preview, saved].compactMap { $0?.entities.first { $0.id == id }?.name }.first { !$0.isEmpty }
+    }
     public func begin(chart: OpenAPI.SavedChart? = nil) {
         guard !isSaving else { return }
         previewPivots = SharedPivots()
@@ -145,6 +165,7 @@ public final class SavedChartsModel {
             /// `nil` asks for every recipient or tag.
             let ids: [Int]?
         }
+        var categories: [Key: StatisticsCategoryPivot] = [:]
         var recipients: [Key: CustomRecipientPivot] = [:]
         var tags: [Key: CustomTagPivot] = [:]
 
@@ -153,6 +174,15 @@ public final class SavedChartsModel {
                 currency: currency, bucket: draft.timeBucket, start: draft.dateRangeStart, end: draft.dateRangeEnd,
                 ids: ids)
         }
+    }
+    /// The chart picks its categories itself, so they follow its dates only, as payees and tags do.
+    private func categoryPivot(_ draft: CustomChartDraft, pivots: SharedPivots) async throws -> StatisticsCategoryPivot? {
+        guard draft.allCategories || !draft.categoryIds.isEmpty else { return nil }
+        let key = SharedPivots.key(draft, currency: currency, ids: nil)
+        if let known = pivots.categories[key] { return known }
+        let answer = try await service.customCategoryPivot(currency: key.currency, draft: draft)
+        pivots.categories[key] = answer
+        return answer
     }
     private func recipientPivot(_ draft: CustomChartDraft, pivots: SharedPivots) async throws -> CustomRecipientPivot? {
         guard draft.allRecipients || !draft.recipientIds.isEmpty else { return nil }
@@ -174,10 +204,12 @@ public final class SavedChartsModel {
     }
     private func dataset(draft: CustomChartDraft, pivots: SharedPivots) async throws -> CustomChartDataset {
         guard let snapshot else { throw DomainError.notReady }
+        async let categories = categoryPivot(draft, pivots: pivots)
         async let recipients = recipientPivot(draft, pivots: pivots)
         async let tags = tagPivot(draft, pivots: pivots)
+        let statistics = try await categories.map { snapshot.with(pivot: $0) } ?? snapshot
         return try await CustomChartDataset(
-            configuration: draft, statistics: snapshot, recipients: recipients, tags: tags, otherLabel: otherLabel)
+            configuration: draft, statistics: statistics, recipients: recipients, tags: tags, otherLabel: otherLabel)
     }
     public func save() async {
         guard let draft, draft.canSave, !isSaving else { return }
@@ -207,7 +239,9 @@ public final class SavedChartsModel {
         if let snapshot, let strings { await appear(snapshot: snapshot, currency: currency, strings: strings) }
     }
     public func confirmDelete() async {
-        guard let chart = pendingDelete, !isSaving else { return }
+        guard let chart = pendingDelete else { return }
+        pendingDelete = nil
+        guard !isSaving else { return }
         revision = UUID()
         isLoading = false
         isSaving = true
@@ -218,7 +252,6 @@ public final class SavedChartsModel {
             charts.removeAll { $0.id == chart.id }
             datasets.removeValue(forKey: chart.id)
             errors.removeValue(forKey: chart.id)
-            pendingDelete = nil
             post(.success, "charts.deleted")
         } catch {
             mutationError = error.localizedDescription

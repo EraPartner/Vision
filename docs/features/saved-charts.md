@@ -2,7 +2,7 @@
 title: Saved Charts Feature
 type: feature
 status: active
-date: 2026-10-19
+date: 2026-12-25
 tags:
   [
     feature,
@@ -188,6 +188,9 @@ See [[docs/api/aggregations|Aggregations API]] for the full `tag-pivot` contract
    - `line` → `LineChart`
 6. Period labels honor `time_bucket`: yearly → "2026", monthly → "Apr 26". (Not shown for ranked charts.)
 7. Shows edit/delete button row when `onEdit`/`onDelete` callbacks provided.
+
+In the Swift app every series of a chart (categories, payees and tags) covers the chart's own date
+range. The window and the exclusions of the Statistics page do not change it.
 
 > [!info] Ranked variant behaviour
 > `chart_variant: 'ranked'` aggregates the **entire** date range into a single total per entity. It ignores `time_bucket` and does not render a time axis. Invalid combinations `line:ranked` and `area:ranked` are rejected by the backend with 400.

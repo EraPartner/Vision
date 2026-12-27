@@ -84,7 +84,7 @@ struct ResearchWatchlistChartSheet: View {
                 Button(ResearchWatchlistUI.money(item.targetPrice, currency: item.currency, shell: shell)) {
                     model.beginTargetEdit(numberFormat: shell.settings.numberFormat)
                 }.buttonStyle(.visionLink).font(.title2.weight(.semibold)).monospacedDigit()
-                    .visionTooltip(editLabel(item)).accessibilityLabel(
+                    .help(editLabel(item)).accessibilityLabel(
                         editLabel(item) + ", "
                             + ResearchWatchlistUI.money(item.targetPrice, currency: item.currency, shell: shell)
                     )
@@ -133,8 +133,11 @@ struct ResearchWatchlistChartSheet: View {
                     )
                     .font(.visionCaption).foregroundStyle(signed > 0 ? theme.loss : theme.gain)
                 }
-            } else {
+            } else if model.isChartQuoteLoading {
                 ProgressView().frame(height: 30)
+            } else {
+                Text(strings.t(.researchUnavailable)).font(.visionCallout).foregroundStyle(theme.secondaryLabel)
+                    .frame(height: 30)
             }
         }
     }
@@ -165,22 +168,17 @@ private struct ResearchWatchlistPriceChart: View {
     var body: some View {
         let plot = plotCache.plot(for: points)
         VStack(alignment: .leading, spacing: 10) {
-            marks(plot)
-                .chartXAxis {
-                    AxisMarks(values: .automatic(desiredCount: 5)) { value in
-                        AxisTick()
-                        AxisValueLabel {
-                            if let date = value.as(Date.self) {
-                                Text(VisionFormat.appDate(date, format: shell.settings.dateFormat, timeZone: .current))
-                                    .font(ChartTickText.font).foregroundStyle(theme.secondaryLabel)
-                            }
-                        }
-                    }
-                }
-                .visionChartYAxis(domain: yDomain(plot)) { value in money(Decimal(value)) }
+            SteadyChart(key: plotKey) { marks(plot) }
+                .equatable()
                 .chartOverlay { proxy in
                     GeometryReader { geometry in
                         let marks = plot.closeMarks
+                        if scrub.range == nil, let selected, marks.indices.contains(selected),
+                            let frame = proxy.plotFrame.map({ geometry[$0] }),
+                            let x = proxy.position(forX: marks[selected].time)
+                        {
+                            ChartPlotRule(x: frame.minX + x, plot: frame, color: theme.secondaryLabel.opacity(0.5))
+                        }
                         ChartRangeCompareLayer(
                             scrub: $scrub, plot: proxy.plotFrame.map { geometry[$0] } ?? .zero,
                             view: ChartScrubView(
@@ -242,6 +240,24 @@ private struct ResearchWatchlistPriceChart: View {
                         strings, kind: .area, categoryCount: points.count,
                         seriesLabels: [strings.t(.watchlistChartPriceLabel)])
                 }
+                .chartAudioGraph {
+                    ChartAudioGraph(
+                        title: item.name,
+                        categories: plot.closeMarks.map {
+                            VisionFormat.appDate($0.time, format: shell.settings.dateFormat, timeZone: .current)
+                        },
+                        series: [
+                            ChartAudioGraph.Series(
+                                name: shell.strings.t(.watchlistChartPriceLabel),
+                                points: plot.closeMarks.enumerated().map { position, mark in
+                                    ChartAudioGraph.Point(
+                                        position: position, value: mark.close,
+                                        text: points[mark.offset].close.map {
+                                            ResearchWatchlistUI.money($0, currency: item.currency, shell: shell)
+                                        } ?? "")
+                                })
+                        ])
+                }
                 .onKeyPress(phases: .down) { press in
                     // A range claims Escape ahead of the dialog, so the next Escape closes it.
                     if press.key == .escape, !scrub.scrubbing {
@@ -276,12 +292,32 @@ private struct ResearchWatchlistPriceChart: View {
         let settings = shell.settings
         return "\(settings.dateFormat)|\(settings.numberFormat.locale.identifier)|\(unit)|\(settings.showDecimalPlaces)"
     }
-    @ViewBuilder private func marks(_ plot: ChartLinePlot) -> some View {
-        let baseline = yDomain(plot).lowerBound
+    /// Everything the marks and axes show, for `SteadyChart`.
+    private nonisolated struct PlotKey: Equatable, Sendable {
+        let points: [ResearchChartPoint]
+        let unit: String
+        let currency: CurrencyCode
+        let targetPrice: Decimal
+        let metrics: ResearchWatchlistChartMetrics?
+        let language: NativeLanguage
+        let look: ChartLook
+    }
+
+    private var plotKey: PlotKey {
+        PlotKey(
+            points: points, unit: unit, currency: item.currency, targetPrice: item.targetPrice, metrics: metrics,
+            language: shell.strings.language, look: ChartLook(theme, shell.settings))
+    }
+
+    /// The marks and axes. They read nothing the pointer changes: `plotKey` decides when they are
+    /// built again.
+    private func marks(_ plot: ChartLinePlot) -> some View {
+        let domain = yDomain(plot)
+        let baseline = domain.lowerBound
         let dateTitle = shell.strings.t(.networthDate)
         let priceTitle = shell.strings.t(.watchlistChartPriceLabel)
         let context = labelContext
-        Chart {
+        return Chart {
             ForEach(plot.marks, id: \.offset) { mark in
                 AreaMark(
                     x: .value(dateTitle, mark.time),
@@ -325,11 +361,19 @@ private struct ResearchWatchlistPriceChart: View {
                         ).font(.caption2)
                     }
             }
-            if scrub.range == nil, let selected, plot.closeMarks.indices.contains(selected) {
-                RuleMark(x: .value(dateTitle, plot.closeMarks[selected].time)).foregroundStyle(
-                    theme.secondaryLabel.opacity(0.5))
+        }
+        .chartXAxis {
+            AxisMarks(values: .automatic(desiredCount: 5)) { value in
+                AxisTick()
+                AxisValueLabel {
+                    if let date = value.as(Date.self) {
+                        Text(VisionFormat.appDate(date, format: shell.settings.dateFormat, timeZone: .current))
+                            .font(ChartTickText.font).foregroundStyle(theme.secondaryLabel)
+                    }
+                }
             }
         }
+        .visionChartYAxis(domain: domain) { value in money(Decimal(value)) }
     }
     private func money(_ value: Decimal) -> String {
         ResearchMarketDisplay.money(value, currency: unit, shell: shell)

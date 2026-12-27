@@ -167,7 +167,7 @@ struct ImportCommitReceiptCard: View {
             }
             .buttonStyle(.vision(.ghost, size: .iconSm))
             .accessibilityLabel(strings.t(.importPageDismissCommitReceipt))
-            .visionTooltip(strings.t(.importPageDismissCommitReceipt))
+            .help(strings.t(.importPageDismissCommitReceipt))
         }
         .padding(24)
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -209,7 +209,7 @@ struct ImportBankCard: View {
                 }
                 CSVDropzone(
                     file: model.file, label: strings.t(.importPageCsvFile), strings: strings,
-                    choose: { model.chooseFile($0) }, unreadable: { model.fileUnreadable() },
+                    choose: { model.chooseFile($0) }, unreadable: { model.fileUnreadable($0) },
                     remove: { model.removeFile() })
                 bankSource
                 if model.isCustomLike {

@@ -57,7 +57,7 @@ struct NativeShellNotificationsTests {
         #expect(model.shouldShow && model.readError != nil && model.notice == nil)
     }
 
-    @Test func fxDismissalTTLIsOnlyEvaluatedWhenTheShellLoadsAndStorageFailureKeepsSessionDismissal() async {
+    @Test func fxDismissalLastsAnHourAndStorageFailureKeepsSessionDismissal() async {
         let clock = BannerClock()
         let storage = BannerStorage()
         storage.values[.fxDismissedAt] = String(clock.date.timeIntervalSince1970 * 1000 - 3_599_999)
@@ -71,7 +71,7 @@ struct NativeShellNotificationsTests {
         #expect(!boundaryShell.dismissed)
         clock.advance(3_600)
         await model.load(force: true)
-        #expect(model.dismissed && storage.reads.count == 2)
+        #expect(!model.dismissed && storage.reads.count == 2)
         let nextShell = ShellFXStatusModel(service: BannerService(), storage: storage.callbacks, now: { clock.date })
         await nextShell.load()
         #expect(!nextShell.dismissed && nextShell.shouldShow)
@@ -101,6 +101,18 @@ struct NativeShellNotificationsTests {
         #expect(await service.fxReads == 1)
         #expect(invalidations == 1)
         #expect(center.entries.last?.notice.key == "exchangeRates.refreshSuccess")
+    }
+
+    /// The database is on this Mac: without internet the payments and the stored rates still load.
+    @Test func theListsLoadWithoutInternet() async {
+        let service = BannerService()
+        let clock = BannerClock()
+        await service.setUpcoming([payment(1, "2026-03-29")])
+        let model = NativeShellNotificationsModel(
+            service: service, timeZone: TimeZone(identifier: "Europe/Brussels")!, now: { clock.date })
+        model.isOnline = false
+        await model.load()
+        #expect(model.upcoming.upcoming?.count == 1 && model.fx.data != nil)
     }
 
     @Test func acceptedFXRefreshSurvivesShellRetirementButStartsNoRetiredRead() async {

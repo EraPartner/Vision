@@ -106,7 +106,7 @@ enum NexoStatement {
         guard (0...99).contains(year), (1...12).contains(month), day >= 1 else { return nil }
         let leap = (year % 4 == 0 && year % 100 != 0) || year % 400 == 0
         guard day <= [31, leap ? 29 : 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31][month - 1] else { return nil }
-        return ImportInterop.daysFromCivil(year: year, month: month, day: day)
+        return CivilCalendar.dayNumber(year: year, month: month, day: day)
     }
 
     private static let tolerance = try? PrecisionDecimal("0.00000001")
@@ -685,7 +685,7 @@ enum SaxoStatement {
         let local = (time / 1000).rounded(.down) + Double(offset)
         let days = Int((local / 86_400).rounded(.down))
         let seconds = Int(local - Double(days) * 86_400)
-        let civil = XLSXWorkbook.civil(fromDays: days)
+        let civil = CivilCalendar.date(ofDay: days)
         let weekday = ["Thu", "Fri", "Sat", "Sun", "Mon", "Tue", "Wed"][((days % 7) + 7) % 7]
         let month = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"][civil.month - 1]
         func pad(_ value: Int, _ width: Int = 2) -> String {
@@ -825,9 +825,9 @@ enum SaxoStatement {
             guard !time.isNaN else { return nil }
             let days = Int((time / 86_400_000).rounded(.down))
             // `Date.UTC` reads a year from 0 to 99 as 1900 to 1999.
-            let civil = XLSXWorkbook.civil(fromDays: days)
+            let civil = CivilCalendar.date(ofDay: days)
             guard (0...99).contains(civil.year) else { return days }
-            return XLSXWorkbook.days(fromCivil: civil.year + 1900, civil.month, 1) + civil.day - 1
+            return CivilCalendar.dayNumber(year: civil.year + 1900, month: civil.month, day: 1) + civil.day - 1
         }
         let date = Text.text(Text.units(clean(record, "Transactiedatum")).map { $0 == 0x2F ? 0x2D : $0 })
         return Text.day(date, format: "%Y-%m-%d")

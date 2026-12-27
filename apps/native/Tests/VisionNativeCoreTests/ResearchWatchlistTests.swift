@@ -19,7 +19,7 @@ import Testing
 
     @Test func preservesAPIOrderAndConsumesAuthoritativeMetricsWithoutCurrencyConversion() async throws {
         let transport = WatchlistTransport()
-        let model = ResearchWatchlistModel(service: client(transport))
+        let model = ResearchWatchlistModel(service: client(transport), cache: .stopped())
         await model.load()
         #expect(model.page?.items.map(\.id) == [2, 1])
         #expect(model.page?.items.first?.currency == "EUR")
@@ -38,7 +38,7 @@ import Testing
 
     @Test func validLocaleTargetPatchRetainsSnapshotAndRefreshesOpenChart() async throws {
         let transport = WatchlistTransport()
-        let model = ResearchWatchlistModel(service: client(transport))
+        let model = ResearchWatchlistModel(service: client(transport), cache: .stopped())
         await model.load()
         await model.openChart(id: 1)
         model.beginTargetEdit(numberFormat: .eu)
@@ -53,7 +53,7 @@ import Testing
 
     @Test func invalidTargetsNeverWriteAndCancelDoesNotWrite() async throws {
         let transport = WatchlistTransport()
-        let model = ResearchWatchlistModel(service: client(transport))
+        let model = ResearchWatchlistModel(service: client(transport), cache: .stopped())
         await model.load()
         await model.openChart(id: 1)
         for raw in ["0", "-1", "1e999", "999999999999,01", "letters"] {
@@ -69,7 +69,7 @@ import Testing
     /// Astra report 11 #9: a USD quote is compared with a EUR target in euros (0.8 per dollar).
     @Test func quotesAreComparedInTheTargetsCurrency() async throws {
         let transport = WatchlistTransport()
-        let model = ResearchWatchlistModel(service: client(transport))
+        let model = ResearchWatchlistModel(service: client(transport), cache: .stopped())
         await model.load()
         let entries = await transport.lastBatch?["entries"]?.arrayValue ?? []
         let prices = Dictionary(
@@ -84,7 +84,7 @@ import Testing
 
     @Test func failedQuoteRefreshRetainsCacheAndOfflinePollDoesNothing() async throws {
         let transport = WatchlistTransport()
-        let model = ResearchWatchlistModel(service: client(transport))
+        let model = ResearchWatchlistModel(service: client(transport), cache: .stopped())
         await model.load()
         let before = model.quotes
         let metrics = model.metrics
@@ -99,7 +99,7 @@ import Testing
 
     @Test func failedListIsNotEmptyAndRetryKeepsCachedRows() async throws {
         let transport = WatchlistTransport()
-        let model = ResearchWatchlistModel(service: client(transport))
+        let model = ResearchWatchlistModel(service: client(transport), cache: .stopped())
         await transport.failList(true)
         await model.load()
         #expect(model.error != nil && model.page == nil)
@@ -222,7 +222,7 @@ import Testing
 
     @Test func oldChartRangeAndSelectionCannotReplaceNewRange() async throws {
         let transport = WatchlistTransport()
-        let model = ResearchWatchlistModel(service: client(transport))
+        let model = ResearchWatchlistModel(service: client(transport), cache: .stopped())
         await model.load()
         let gate = WatchlistGate()
         await transport.setChartGate(gate)
@@ -239,7 +239,7 @@ import Testing
 
     @Test func readStartedDuringWriteCannotReplacePostCommitAuthority() async throws {
         let transport = WatchlistTransport()
-        let model = ResearchWatchlistModel(service: client(transport))
+        let model = ResearchWatchlistModel(service: client(transport), cache: .stopped())
         await model.load()
         await model.openChart(id: 1)
         model.beginTargetEdit(numberFormat: .us)
@@ -262,7 +262,7 @@ import Testing
 
     @Test func leavingDuringTargetWriteStillReadsAuthorityWithoutRestartingHiddenQuotes() async throws {
         let transport = WatchlistTransport()
-        let model = ResearchWatchlistModel(service: client(transport))
+        let model = ResearchWatchlistModel(service: client(transport), cache: .stopped())
         var callbacks = 0
         model.didMutate = { callbacks += 1 }
         await model.load()
@@ -289,7 +289,7 @@ import Testing
 
     @Test func targetWriteAndListRetryReuseSameSymbolQuotesWhilePollAndNewScopeFetch() async throws {
         let transport = WatchlistTransport()
-        let model = ResearchWatchlistModel(service: client(transport))
+        let model = ResearchWatchlistModel(service: client(transport), cache: .stopped())
         await model.load()
         await model.openChart(id: 1)
         let before = await transport.requests.filter { $0.url.path == "/api/market/quote" }.count
@@ -309,7 +309,7 @@ import Testing
 
     @Test func newerFullReadRejectsPriorQuotesFromDifferentSymbolScope() async throws {
         let transport = WatchlistTransport()
-        let model = ResearchWatchlistModel(service: client(transport))
+        let model = ResearchWatchlistModel(service: client(transport), cache: .stopped())
         await model.load()
         let gate = WatchlistGate()
         await transport.setQuoteGate(gate)
@@ -325,7 +325,7 @@ import Testing
 
     @Test func restartedVisitDuringAReadStillShowsTheList() async throws {
         let transport = WatchlistTransport()
-        let model = ResearchWatchlistModel(service: client(transport))
+        let model = ResearchWatchlistModel(service: client(transport), cache: .stopped())
         let gate = WatchlistGate()
         await transport.setListGate(gate)
         let first = Task { await model.load() }
@@ -339,7 +339,7 @@ import Testing
 
     @Test func restartedVisitDuringAQuoteReadStillShowsTheQuotes() async throws {
         let transport = WatchlistTransport()
-        let model = ResearchWatchlistModel(service: client(transport))
+        let model = ResearchWatchlistModel(service: client(transport), cache: .stopped())
         let gate = WatchlistGate()
         await transport.setQuoteGate(gate)
         let first = Task { await model.load() }
@@ -354,7 +354,7 @@ import Testing
 
     @Test func failedFirstQuoteFetchIsRetriedByTheNextLoadOfTheSameSymbols() async throws {
         let transport = WatchlistTransport()
-        let model = ResearchWatchlistModel(service: client(transport))
+        let model = ResearchWatchlistModel(service: client(transport), cache: .stopped())
         await transport.failQuotes(true)
         await model.load()
         #expect(model.quotes.isEmpty && model.quotesError != nil)
@@ -365,7 +365,7 @@ import Testing
 
     @Test func deletingSelectedItemClosesChartAndCallsMutationCallback() async throws {
         let transport = WatchlistTransport()
-        let model = ResearchWatchlistModel(service: client(transport))
+        let model = ResearchWatchlistModel(service: client(transport), cache: .stopped())
         var count = 0
         model.didMutate = { count += 1 }
         await model.load()

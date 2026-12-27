@@ -205,11 +205,15 @@ enum InfoFiguresArea {
             nowMs: session.currentInstant().ms, stamp: session.changeStamp(), build)
     }
 
-    /// `getBreakdownSummary`: the narrow per-investment shape of the live portfolio summary.
-    static func breakdownSummary(_ live: PortfolioSummaryResponse.Result) -> [JSONValue] {
-        live.summaries.map { summary in
+    /// `getBreakdownSummary`: the narrow per-investment shape of the live portfolio summary. A
+    /// holding without a quote or an exchange rate has no value or return: it is left out, or
+    /// marked for a reader that names it.
+    static func breakdownSummary(
+        _ live: PortfolioSummaryResponse.Result, markingUnvalued: Bool = false
+    ) -> [JSONValue] {
+        live.summaries.filter { markingUnvalued || !$0.valuationUnavailable }.map { summary in
             let s = summary.json
-            return .object([
+            var row: [String: JSONValue] = [
                 "id": .int(summary.id),
                 "name": s["name"] ?? .null,
                 "symbol": s["symbol"] ?? .null,
@@ -223,7 +227,9 @@ enum InfoFiguresArea {
                 "fxGain": number(summary.fxGain),
                 "nativeCurrentValue": number(summary.nativeCurrentValue),
                 "usedFallbackRate": .bool(summary.usedFallbackRate),
-            ])
+            ]
+            if summary.valuationUnavailable { row["valuationUnavailable"] = .bool(true) }
+            return .object(row)
         }
     }
 
@@ -254,15 +260,7 @@ enum InfoFiguresArea {
     static func dayNumber(_ ymd: String) -> Int {
         let parts = ymd.prefix(10).split(separator: "-").compactMap { Int($0) }
         guard parts.count == 3 else { return 0 }
-        var year = parts[0]
-        let month = parts[1]
-        let day = parts[2]
-        year -= month <= 2 ? 1 : 0
-        let era = (year >= 0 ? year : year - 399) / 400
-        let yoe = year - era * 400
-        let doy = (153 * (month + (month > 2 ? -3 : 9)) + 2) / 5 + day - 1
-        let doe = yoe * 365 + yoe / 4 - yoe / 100 + doy
-        return era * 146_097 + doe - 719_468
+        return CivilCalendar.dayNumber(year: parts[0], month: parts[1], day: parts[2])
     }
 
     /// `computeMetrics` of `portfolioMath.ts`, in JavaScript numbers.

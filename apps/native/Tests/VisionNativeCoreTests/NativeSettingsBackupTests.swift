@@ -45,7 +45,8 @@ struct NativeSettingsBackupTests {
         host.directoryPick = "/synthetic/chosen"
         await model.browseDirectory()
         await model.flushSettings()
-        #expect(host.savedSettings.last == .init(backupDir: "/synthetic/chosen", backupOnQuit: false))
+        #expect(
+            host.savedSettings.last == .init(backupDir: "/synthetic/chosen", backupOnQuit: false, backupDaily: false))
         host.pauseSave = true
         model.setBackupOnQuit(true)
         await host.waitForSave()
@@ -54,6 +55,11 @@ struct NativeSettingsBackupTests {
         await model.flushSettings()
         #expect(host.savedSettings.suffix(2).map(\.backupOnQuit) == [true, false])
         #expect(host.savedSettings.last?.backupDir == "/synthetic/chosen")
+        model.setBackupDaily(true)
+        await model.flushSettings()
+        #expect(
+            host.savedSettings.last
+                == .init(backupDir: "/synthetic/chosen", backupOnQuit: false, backupDaily: true))
         host.filePick = "/synthetic/kept.visionbak"
         await model.selectRestoreFile()
         host.filePick = nil
@@ -114,6 +120,23 @@ struct NativeSettingsBackupTests {
         await model.clearPassphrase()
         #expect(host.passphrases.last == "")
         #expect(model.notices.last?.key == "settings.backup.passphrase.cleared")
+    }
+    /// A23-6: the button asks first and offers nothing when no passphrase is saved.
+    @Test func clearingTheSavedPassphraseAsksFirst() async throws {
+        let host = BackupDesktopFixture()
+        host.encryption = .init(hasEnvPassphrase: false, hasStoredPassphrase: true, secureStorageAvailable: true)
+        let model = NativeSettingsBackupModel(service: host)
+        await model.load()
+        #expect(model.canClearPassphrase)
+        model.requestClearPassphrase()
+        #expect(model.isClearPassphrasePresented)
+        #expect(host.passphrases.isEmpty)
+        model.didDisappear()
+        #expect(!model.isClearPassphrasePresented)
+        host.encryption = .init(hasEnvPassphrase: false, hasStoredPassphrase: false, secureStorageAvailable: true)
+        await model.load()
+        model.requestClearPassphrase()
+        #expect(!model.canClearPassphrase && !model.isClearPassphrasePresented)
     }
     @Test func sourceEcmascriptTrimClassifiesBomAndNelWithoutChangingPasswordBytes() async throws {
         let host = BackupDesktopFixture()
@@ -259,13 +282,9 @@ struct NativeSettingsBackupTests {
     @Test func aboutUsesSourceIdentityLinksAndRestartReloadSurvivesClosingSettings() async throws {
         let host = BackupDesktopFixture()
         let model = NativeSettingsAboutModel(service: host, version: "synthetic.1", reloadDelay: .milliseconds(1))
-        var urls: [URL] = []
-        model.onOpenExternal = { urls.append($0) }
-        model.openSource()
-        model.openDocumentation()
         #expect(model.appName == "Vision" && model.license == "AGPL-3.0-only")
         #expect(
-            urls.map(\.absoluteString) == [
+            [NativeSettingsAboutModel.repositoryURL, NativeSettingsAboutModel.documentationURL].map(\.absoluteString) == [
                 "https://github.com/EraPartner/Vision", "https://github.com/EraPartner/Vision/tree/main/docs",
             ])
         var restartCalls = 0

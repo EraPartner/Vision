@@ -23,6 +23,7 @@ struct PortfolioSeriesChart: View {
     @State private var scrub = ChartScrub()
     @FocusState private var focused: Bool
     @Environment(\.visionTheme) private var theme
+    @Environment(\.accessibilityDifferentiateWithoutColor) private var withoutColor
     /// The sorted keys and their positions, the thinned lines and the value coordinates,
     /// rebuilt only when the series change.
     @State private var plotCache = ChartSeriesPlotCache()
@@ -39,29 +40,9 @@ struct PortfolioSeriesChart: View {
         // the requested ticks. A String-keyed (categorical) axis drew a grid line and a label
         // for every day of a long series.
         let index = plot.layout.index
-        // The web AreaChart's fitted domain: the data range plus an 8 % margin, niced, not
-        // zero-based, so a slowly growing portfolio fills the plot instead of a flat line at
-        // the top. It spans the full series, not only the drawn points.
-        let domain = ChartAxisTicks.fittedDomain(plot.values)
-        let context = labelContext
         VStack(alignment: .leading, spacing: 10) {
-            Chart {
-                lineMarks(plot, index: index, domain: domain, context: context)
-            }
-            .chartXScale(domain: 0...max(keys.count - 1, 1))
-            .chartEntrance(.sweep)
-            .chartLegend(.hidden)
-            .chartXAxis {
-                AxisMarks(values: ChartAxisTicks.evenlySpaced(Array(keys.indices), count: 7)) { value in
-                    AxisValueLabel {
-                        if let position = value.as(Int.self), keys.indices.contains(position) {
-                            Text(dateLabel(keys[position], pattern: dayTicks ? "d MMM" : "MMM yy"))
-                                .font(ChartTickText.font).foregroundStyle(theme.secondaryLabel)
-                        }
-                    }
-                }
-            }
-            .visionChartYAxis(domain: domain) { format(Decimal($0), axis: true) }
+            SteadyChart(key: plotKey) { marks(plot) }
+            .equatable()
             .chartOverlay { proxy in
                 GeometryReader { geometry in hoverLayer(plot, index: index, proxy: proxy, geometry: geometry) }
             }
@@ -71,6 +52,20 @@ struct PortfolioSeriesChart: View {
             .accessibilityValue(
                 ChartAccessibility.series(
                     shell.strings, kind: .area, categoryCount: keys.count, seriesLabels: series.map(\.label)))
+            .chartAudioGraph {
+                ChartAudioGraph(
+                    title: title, categories: keys.map(pointDate),
+                    series: plot.drawn.map { line in
+                        ChartAudioGraph.Series(
+                            name: line.label,
+                            points: line.points.compactMap { point in
+                                index[point.key].map {
+                                    ChartAudioGraph.Point(
+                                        position: $0, value: coordinate(point.value), text: format(point.value))
+                                }
+                            })
+                    })
+            }
             .onKeyPress(phases: .down, action: moveSelection)
             .onChange(of: plot.scrubTimeline, initial: true) { _, timeline in scrub.sync(timeline: timeline) }
             .onChange(of: series) { _, _ in hover.key = nil }
@@ -84,10 +79,60 @@ struct PortfolioSeriesChart: View {
                 items: series.enumerated().map { index, line in
                     ChartLegendItem(
                         id: line.id, label: line.label,
-                        color: colors[line.id] ?? Color(token: palette[index % palette.count]), dashed: line.dashed)
+                        color: colors[line.id] ?? Color(token: palette[index % palette.count]), dashed: line.dashed,
+                        pattern: pattern(line))
                 })
         }
+        .chartImageActions(title: title)
     }
+    /// Everything the marks and axes show, for `SteadyChart`.
+    private nonisolated struct PlotKey: Equatable, Sendable {
+        let series: [InsightChartSeries]
+        let title: String
+        let currency: CurrencyCode
+        let percent: Bool
+        let area: Bool
+        let dayTicks: Bool
+        let colors: [String: Color]
+        let language: NativeLanguage
+        let withoutColor: Bool
+        let look: ChartLook
+    }
+
+    private var plotKey: PlotKey {
+        PlotKey(
+            series: series, title: title, currency: currency, percent: percent, area: area, dayTicks: dayTicks,
+            colors: colors, language: shell.strings.language, withoutColor: withoutColor,
+            look: ChartLook(theme, shell.settings))
+    }
+
+    /// The marks and axes. They read nothing the pointer changes: `plotKey` decides when they are
+    /// built again.
+    private func marks(_ plot: ChartSeriesPlot) -> some View {
+        let keys = plot.layout.keys
+        // The web AreaChart's fitted domain: the data range plus an 8 % margin, niced, not
+        // zero-based, so a slowly growing portfolio fills the plot instead of a flat line at
+        // the top. It spans the full series, not only the drawn points.
+        let domain = ChartAxisTicks.fittedDomain(plot.values)
+        return Chart {
+            lineMarks(plot, index: plot.layout.index, domain: domain, context: labelContext)
+        }
+        .chartXScale(domain: 0...max(keys.count - 1, 1))
+        .chartEntrance(.sweep)
+        .chartLegend(.hidden)
+        .chartXAxis {
+            AxisMarks(values: ChartAxisTicks.evenlySpaced(Array(keys.indices), count: 7)) { value in
+                AxisValueLabel {
+                    if let position = value.as(Int.self), keys.indices.contains(position) {
+                        Text(dateLabel(keys[position], pattern: dayTicks ? "d MMM" : "MMM yy"))
+                            .font(ChartTickText.font).foregroundStyle(theme.secondaryLabel)
+                    }
+                }
+            }
+        }
+        .visionChartYAxis(domain: domain) { format(Decimal($0), axis: true) }
+    }
+
     /// The lines and areas, built outside `body` so the type checker handles them on their own.
     @ChartContentBuilder
     private func lineMarks(
@@ -95,6 +140,7 @@ struct PortfolioSeriesChart: View {
     ) -> some ChartContent {
         ForEach(plot.drawn) { line in
             let color = lineColor(line)
+            let dash: [CGFloat] = line.dashed ? [4, 4] : pattern(line)?.dash ?? []
             let marks = markLabels.marks(for: line, context: context) { point -> ChartMarkLabelCache.Mark in
                 let label = "\(line.label). \(pointDate(point.key))"
                 return ChartMarkLabelCache.Mark(label: label, value: format(point.value))
@@ -120,7 +166,7 @@ struct PortfolioSeriesChart: View {
                     .lineStyle(
                         StrokeStyle(
                             lineWidth: line.dashed ? 1.5 : 2.5, lineCap: .round, lineJoin: .round,
-                            dash: line.dashed ? [4, 4] : [])
+                            dash: dash)
                     )
                     .interpolationMethod(.monotone)
                     .accessibilityLabel(marks[position].label)
@@ -179,6 +225,11 @@ struct PortfolioSeriesChart: View {
     private func lineColor(_ line: InsightChartSeries) -> Color {
         let position = series.firstIndex { $0.id == line.id } ?? 0
         return colors[line.id] ?? Color(token: palette[position % palette.count])
+    }
+    /// A dashed line is told apart already, and a lone line has nothing beside it.
+    private func pattern(_ line: InsightChartSeries) -> ChartPattern? {
+        guard withoutColor, series.count > 1, !line.dashed else { return nil }
+        return series.firstIndex { $0.id == line.id }.map(ChartPattern.line)
     }
     private var palette: [HSLColor] {
         [
@@ -341,7 +392,7 @@ struct PortfolioInlineDisclosure: View {
     let explanation: String
     @State private var open = false
     var body: some View {
-        Button(label) { open = true }.buttonStyle(.plain).visionTooltip(explanation)
+        Button(label) { open = true }.buttonStyle(.plain).help(explanation)
             .accessibilityLabel(label == "ⓘ" ? explanation : label + ". " + explanation)
             .popover(isPresented: $open) { Text(explanation).padding(16).frame(maxWidth: 320) }
     }

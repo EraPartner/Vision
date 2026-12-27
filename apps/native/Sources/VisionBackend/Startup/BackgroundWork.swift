@@ -91,8 +91,7 @@ public actor BackgroundWork {
             let ids = try await services.database.run { session in
                 try AiInvestigationRepository.listRecoverableJobIds(session)
             }
-            let investigations = services.investigations
-            for id in ids where !investigations.isRunning(id: id) { investigations.start(id: id) }
+            for id in ids { await services.investigations.start(id: id) }
         } catch {
             DiagnosticLog.shared.failure("investigation recovery", error)
         }

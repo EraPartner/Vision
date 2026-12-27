@@ -2,7 +2,7 @@
 title: Feature - Portfolio & Investments
 type: feature
 status: active
-date: 2026-12-23
+date: 2026-12-25
 last_modified: 2026-12-23
 updated: 2026-12-23
 tags: [feature, portfolio, investments, stocks, crypto, metals, phase-1, phase-3.5, phase-3.6, phase-9, phase-8, phase-14, pdf-export, offline-resilience, stale-prices, online-status-detection, graceful-degradation, portfolio-summary, realtime-totals, decimal-precision, monetary-math, snapshot-valuation-parity, fixed-income-accrual, real-estate-appreciation, net-worth-reconciliation, historical-fx, snapshot-fx, loading-states, error-states, page-error, skeleton, portfolio-unit-math, shared-utils, splits-event, return-of-capital, banker-rounding, fx-attribution, asset-gain, fx-gain, purchase-date-rates, value-fx-neutral, adr-074, adr-091, adr-100, per-account, move-holding, close-account, brokerage-fanout, rebalancing, saved-plans, cash-aware, cross-workspace, adr-098, portfolio-ticker, marquee, live-quotes, ticker-manager, show-in-ticker, migration-0061, fx-aware-pnl, unified-detail-dialog, useFxAwarePnl]
@@ -1443,7 +1443,7 @@ Stocks, Crypto, Metals, Real estate and Savings share `features/portfolio/assetP
 
 ### Investment form feedback and transfer recovery
 
-Edit investment shows the class fields and the notes of the holding too (Swift app, December 2026): interest rate and maturity date for savings and bonds; location, municipality, cadastral income and municipality tax rate for property. An emptied field is cleared. The interest rate applies to the whole period since the last interest payment.
+Edit investment shows the class fields and the notes of the holding too (Swift app, December 2026): interest rate and maturity date for savings and bonds; location, municipality, cadastral income and municipality tax rate for property. An emptied field is cleared, a manual price included. The interest rate applies to the whole period since the last interest payment.
 
 Add and Edit investment show linked inline errors for malformed numeric text and focus the first invalid field before any save request. Optional zero values keep their existing meaning. The initial purchase form asks for total cost and, for unit-based assets, units; price per unit is calculated and is not an editable third input. Hidden asset-specific numeric fields and manual prices under another provider are not submitted by Add investment.
 

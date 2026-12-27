@@ -2,8 +2,8 @@
 title: PDF Report Export
 type: feature
 status: active
-date: 2026-12-23
-updated: 2026-12-23
+date: 2026-12-24
+updated: 2026-12-24
 tags:
   [
     feature,
@@ -48,6 +48,9 @@ aliases:
     footer,
   ]
 related_code:
+  - apps/native/Sources/VisionBackend/Reports/
+  - apps/native/Sources/VisionNativeCore/Screens/Reports/
+  - apps/native/Sources/VisionNativeUI/NativeReportPDF.swift
   - apps/node-backend/src/services/reports/
   - apps/node-backend/src/routes/reports.ts
   - apps/frontend/src/lib/api/reports.ts
@@ -59,6 +62,12 @@ related_code:
 ---
 
 # PDF Financial Report Export
+
+> [!info] 2026-12-24: drawn by the Mac app
+> The Swift app makes and draws its reports itself, in English or Dutch as the app is, with page numbers,
+> an outline and tags ([[docs/adr/295-mac-app-second-pass|ADR-295]],
+> [[docs/architecture/native-app#Shell overlays and reports (phase 3p)|how it works]]). The phases below
+> describe the TypeScript renderer.
 
 > [!abstract] Overview
 > Phase 3: Comprehensive PDF financial report generation with modular section architecture, theme-aware styling, and period filtering.
@@ -923,6 +932,9 @@ and [[docs/adr/208-bounded-report-pipeline|ADR-208]].
 - **Parallel loading**: Selected sources fetch concurrently, including only needed portfolio datasets
 - **Source failures**: A requested source failure aborts the report rather than presenting incomplete totals
 - **Missing exchange rates**: A dividend or recorded tax without a stored rate is left out, never added 1:1, and the section says so with an "Incomplete" warning
+- **Holdings without a price or exchange rate**: The portfolio sections leave them out of every total and name them in the same "Incomplete" warning; Top Holdings prints "Unavailable" for them, never a 1:1 amount or a -100% loss
+- **Taxes on a sale**: Split as on the Portfolio tax page (ADR-240): up to the statutory TOB it is TOB, the rest is capital gains tax from 2026 and another tax before
+- **Savings, bonds & property**: The snapshots hold these classes as one value; the money put in is the snapshot's total minus the other classes
 - **Electron printing**: the desktop app's own Chromium prints the document; no second browser is bundled or launched
 - **No streaming chunking**: Entire document buffered; suitable for typical reports (< 20 pages)
 

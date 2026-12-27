@@ -284,6 +284,13 @@ public enum PlannedDates {
         return calendar
     }
 
+    /// The same calendar for a model that lives on: it follows a change of the Mac's time zone.
+    public static var autoupdating: Calendar {
+        var calendar = local
+        calendar.timeZone = .autoupdatingCurrent
+        return calendar
+    }
+
     /// `new Date(year, month - 1, day)`: overflowing months and days roll over.
     static func localDate(year: Int, month: Int, day: Int, calendar: Calendar) -> Date? {
         guard let january = calendar.date(from: DateComponents(year: year, month: 1, day: 1)),
@@ -339,6 +346,9 @@ public struct PlannedDayBucket: Equatable, Sendable, Identifiable {
     public var isToday: Bool { offset == 0 }
     /// The two items a tile shows.
     public var shown: [PlannedPayment] { Array(items.prefix(2)) }
+    /// The payments still to be made that day: a one-time payment marked as paid stays on its
+    /// tile, checked, but is not due.
+    public var dueCount: Int { items.count { !$0.isExecuted } }
     /// The `+{n} more` count.
     public var overflow: Int { items.count - shown.count }
 }
@@ -356,14 +366,26 @@ public struct PlannedStrip: Equatable, Sendable {
     public let to: PlannedDay
 
     /// `bucketNextSevenDays`: active rows with a readable due date between today and today+7.
-    public init(payments: [PlannedPayment], today: Date, calendar: Calendar) {
+    /// `due` holds the dates the window total counts (`PlannedCalculation.window`), so a payment
+    /// that repeats inside the week stands on each of its days; without it, and for a payment
+    /// already marked as paid, the stored due date counts.
+    public init(
+        payments: [PlannedPayment], due: [PlannedCalculation.Line]? = nil, today: Date, calendar: Calendar
+    ) {
         let start = calendar.startOfDay(for: today)
+        let dates = due.map { lines in
+            Dictionary(lines.map { ($0.id, $0.dates) }, uniquingKeysWith: { first, _ in first })
+        }
         var grouped = Array(repeating: [PlannedPayment](), count: Self.windowDays)
         for payment in payments where payment.isActive {
-            guard case .date(let due) = PlannedDueDate.parse(payment.dueDate, calendar: calendar) else { continue }
-            let days = PlannedDates.calendarDays(from: start, to: due, calendar: calendar)
-            guard days >= 0, days < Self.windowDays else { continue }
-            grouped[days].append(payment)
+            let dueDates: [String] =
+                payment.isExecuted ? [payment.dueDate] : dates.map { $0[payment.id] ?? [] } ?? [payment.dueDate]
+            for text in dueDates {
+                guard case .date(let date) = PlannedDueDate.parse(text, calendar: calendar) else { continue }
+                let days = PlannedDates.calendarDays(from: start, to: date, calendar: calendar)
+                guard days >= 0, days < Self.windowDays else { continue }
+                grouped[days].append(payment)
+            }
         }
         var buckets: [PlannedDayBucket] = []
         for offset in 0..<Self.windowDays {
@@ -378,7 +400,7 @@ public struct PlannedStrip: Equatable, Sendable {
                     offset: offset, date: date, day: PlannedDates.day(date, calendar: calendar).day, items: sorted))
         }
         self.buckets = buckets
-        dueCount = buckets.reduce(0) { $0 + $1.items.count }
+        dueCount = buckets.reduce(0) { $0 + $1.dueCount }
         from = PlannedDates.day(buckets.first?.date ?? start, calendar: calendar)
         to = PlannedDates.day(buckets.last?.date ?? start, calendar: calendar)
     }

@@ -2,8 +2,8 @@
 title: Environment Variables Reference
 type: reference
 status: active
-date: 2026-12-23
-updated: 2026-12-23
+date: 2026-12-27
+updated: 2026-12-27
 tags:
   [
     reference,
@@ -77,7 +77,6 @@ scheme. Finder and the Dock do not pass shell variables.
 | `AI_CHAT_CONTEXT_BUDGET_CHARS`  | `24000`       | Characters kept for earlier messages                                     |
 | `AI_CHAT_MAX_TOOL_RESULT_CHARS` | `6000`        | Characters of one tool result replayed to the model                      |
 | `AI_CHAT_MAX_TOOL_ROWS`         | `500`         | Rows a tool call returns                                                 |
-| `AI_WEB_RESEARCH_ENABLED`       | `false`       | Public web search in investigations                                      |
 | `AI_WEB_RESEARCH_MAX_SEARCHES`  | `3`           | Searches in one investigation                                            |
 | `AI_WEB_RESEARCH_MAX_PAGES`     | `5`           | Pages in one investigation                                               |
 | `KINESIS_BASE_URL`              | Kinesis API   | Base URL of the Kinesis price provider                                   |

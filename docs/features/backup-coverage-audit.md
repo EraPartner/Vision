@@ -2,7 +2,7 @@
 title: Backup Coverage Audit
 type: feature
 status: active
-date: 2026-12-23
+date: 2026-12-24
 updated: 2026-12-23
 last_modified: 2026-12-23
 tags: [feature, backup, restore, database, filesystem, localStorage, bundle, encryption, schema-migration, phase-1, phase-2, phase-7, passphrase-modal, ux, aead, aes-256-gcm, rolling-cache, concurrent-backup-guard, pre-restore-confirmation, watchdog-pause, safe-storage, keychain, lazy-safeStorage, settings-dialog-fix, backup-path-revert-fix]
@@ -190,7 +190,7 @@ backend through `ATTACHMENTS_DIR`.
 
 **Restore safety:** Files extracted to a staging directory (`$ATTACHMENTS_DIR.staging/`) and atomically swapped on success. Rolled back on failure — original files preserved until swap completes.
 
-**Supported types:** Images (PNG, JPEG, GIF, WEBP) and PDF (enforced by `attachmentService.ts` magic-byte sniff).
+**Supported types:** Images (PNG, JPEG, GIF, WEBP) and PDF (enforced by `attachmentService.ts` magic-byte sniff). The Swift app also takes HEIC, HEIF and TIFF photos.
 
 ---
 

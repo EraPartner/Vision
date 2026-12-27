@@ -30,14 +30,22 @@ extension SnapshotBuilder {
     ///
     /// Only the days whose stored values differ are written: at launch that is normally today's.
     /// Without a change nothing is written, and the answers cached under the write stamp stay.
+    ///
+    /// The walk runs beside the database, which answers the screens meanwhile. Rows that changed
+    /// before the walk ended are walked again, then without letting anything in between.
     public static func computeAndStoreSnapshots(
         _ targetCurrency: String = "EUR", database: BackendDatabase  // lint:allow raw-currency the target currency the service's parameter names
     ) async throws -> [Row] {
-        try await database.run { session in
-            // Without a holding there are no rows: the history of holdings that are gone must not
-            // stay in the charts.
-            let snapshots = try computeDailySnapshots(targetCurrency, session)
+        @Sendable func version(_ session: BackendSession) -> (connection: UInt64, writes: [Int]) {
+            (session.connection.serial, Source.tables.map(session.connection.writes(to:)))
+        }
+        let (read, readVersion) = try await database.run { session in (try source(session), version(session)) }
+        let walked = try read.map { try computeDailySnapshots(targetCurrency, $0) } ?? []
+        return try await database.run { session in
+            let snapshots = version(session) == readVersion ? walked : try computeDailySnapshots(targetCurrency, session)
             guard let first = snapshots.first?.snapshotDate, let last = snapshots.last?.snapshotDate else {
+                // Without a holding there are no rows: the history of holdings that are gone must not
+                // stay in the charts.
                 _ = try session.write(
                     "DELETE FROM portfolio_performance_snapshots WHERE currency = ?", [.text(targetCurrency)])
                 return []
@@ -404,12 +412,7 @@ extension SnapshotBuilder {
         let year = parts.count > 0 ? parts[0] : 0
         let month = parts.count > 1 ? parts[1] : 1
         let day = parts.count > 2 ? parts[2] : 1
-        let y = month <= 2 ? year - 1 : year
-        let era = (y >= 0 ? y : y - 399) / 400
-        let yoe = y - era * 400
-        let doy = (153 * (month + (month > 2 ? -3 : 9)) + 2) / 5 + day - 1
-        let doe = yoe * 365 + yoe / 4 - yoe / 100 + doy
-        return era * 146_097 + doe - 719_468
+        return CivilCalendar.dayNumber(year: year, month: month, day: day)
     }
 
     /// The 'YYYY-MM-DD' day of a days-from-epoch number.

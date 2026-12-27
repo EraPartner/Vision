@@ -71,7 +71,12 @@ public struct ResearchMarketLookupState: Equatable, Sendable {
     public var isResolvingProvider: Bool { state.rawInvestmentId != nil && !holdingsLoaded }
     public var existingHolding: PortfolioHolding? {
         guard let symbol = quote?.symbol else { return nil }
-        return holdings.first { $0.symbol?.lowercased() == symbol.lowercased() }
+        // The closest match wins: the holding that is priced from this very instrument.
+        return holdings.enumerated().compactMap { offset, holding in
+            ResearchHeldSymbol.match(
+                symbol, symbol: holding.symbol, provider: holding.priceProvider, source: holding.priceProviderId
+            ).map { (rank: $0.rawValue, offset: offset, holding: holding) }
+        }.min { ($0.rank, $0.offset) < ($1.rank, $1.offset) }?.holding
     }
     @ObservationIgnored private let service: any ResearchService
     @ObservationIgnored private let cache: ResearchReadCache

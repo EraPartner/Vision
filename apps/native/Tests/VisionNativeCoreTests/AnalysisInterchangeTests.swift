@@ -591,8 +591,8 @@ struct AnalysisInterchangeTests {
         #expect(InterchangeCalendar.realDate("2026-1-01") == nil)
         #expect(InterchangeCalendar.isoDatePrefix(milliseconds: -2_209_161_600_000) == "1899-12-30")
         #expect(InterchangeCalendar.isoDatePrefix(milliseconds: .nan) == nil)
-        #expect(InterchangeCalendar.daysFromCivil(year: 1970, month: 1, day: 1) == 0)
-        let civil = InterchangeCalendar.civilFromDays(-25_569)
+        #expect(CivilCalendar.dayNumber(year: 1970, month: 1, day: 1) == 0)
+        let civil = CivilCalendar.date(ofDay: -25_569)
         #expect(civil.year == 1899 && civil.month == 12 && civil.day == 30)
     }
 }

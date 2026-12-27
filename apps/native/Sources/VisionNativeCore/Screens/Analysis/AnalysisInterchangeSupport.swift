@@ -437,34 +437,6 @@ enum JSNumber {
 
 /// Calendar helpers on the proleptic Gregorian calendar, in days since 1970-01-01 UTC.
 enum InterchangeCalendar {
-    static func daysFromCivil(year: Int, month: Int, day: Int) -> Int {
-        let y = month <= 2 ? year - 1 : year
-        let era = (y >= 0 ? y : y - 399) / 400
-        let yoe = y - era * 400
-        let mp = (month + 9) % 12
-        let doy = (153 * mp + 2) / 5 + day - 1
-        let doe = yoe * 365 + yoe / 4 - yoe / 100 + doy
-        return era * 146_097 + doe - 719_468
-    }
-    static func civilFromDays(_ days: Int) -> (year: Int, month: Int, day: Int) {
-        let z = days + 719_468
-        let era = (z >= 0 ? z : z - 146_096) / 146_097
-        let doe = z - era * 146_097
-        let yoe = (doe - doe / 1460 + doe / 36_524 - doe / 146_096) / 365
-        let y = yoe + era * 400
-        let doy = doe - (365 * yoe + yoe / 4 - yoe / 100)
-        let mp = (5 * doy + 2) / 153
-        let day = doy - (153 * mp + 2) / 5 + 1
-        let month = mp < 10 ? mp + 3 : mp - 9
-        return (month <= 2 ? y + 1 : y, month, day)
-    }
-    static func daysInMonth(year: Int, month: Int) -> Int {
-        switch month {
-        case 1, 3, 5, 7, 8, 10, 12: return 31
-        case 4, 6, 9, 11: return 30
-        default: return (year % 4 == 0 && year % 100 != 0) || year % 400 == 0 ? 29 : 28
-        }
-    }
     /// `^\d{4}-\d{2}-\d{2}$` (ASCII digits) naming a real calendar day, the check
     /// `new Date(`${v}T00:00:00Z`).toISOString().slice(0, 10) === v` performs.
     static func realDate(_ text: String) -> (year: Int, month: Int, day: Int)? {
@@ -480,7 +452,7 @@ enum InterchangeCalendar {
             numbers.append(value)
         }
         let (year, month, day) = (numbers[0], numbers[1], numbers[2])
-        guard (1...12).contains(month), day >= 1, day <= daysInMonth(year: year, month: month) else { return nil }
+        guard (1...12).contains(month), day >= 1, day <= CalendarDay.daysInMonth(year: year, month: month) else { return nil }
         return (year, month, day)
     }
     /// `^\d{4}-\d{2}-\d{2}$` without the calendar check.
@@ -500,7 +472,7 @@ enum InterchangeCalendar {
     static func isoDatePrefix(milliseconds: Double) -> String? {
         guard milliseconds.isFinite, abs(milliseconds) <= 8.64e15 else { return nil }
         let days = Int((milliseconds.rounded(.towardZero) / 86_400_000).rounded(.down))
-        let (year, month, day) = civilFromDays(days)
+        let (year, month, day) = CivilCalendar.date(ofDay: days)
         let tail = String(format: "-%02d-%02d", month, day)
         if (0...9999).contains(year) { return String(format: "%04d", year) + tail }
         let sign = year < 0 ? "-" : "+"

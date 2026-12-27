@@ -105,7 +105,7 @@ public struct BackendPortfolioImportService: PortfolioImportService {
     }
 
     public func importDeleteParser(id: PortfolioParserConfigID) async throws {
-        try await call { _ = try ImportParsersArea.portfolioDelete($0, id: id.rawValue) }
+        try await call { _ = try ImportParsersArea.delete($0, id: id.rawValue) }
     }
 
     // MARK: - The pickers
@@ -113,7 +113,7 @@ public struct BackendPortfolioImportService: PortfolioImportService {
     public func importAccounts() async throws -> [OpenAPI.Account] {
         try await call { session in
             let page = try AccountsArea.list(session, active: true, page: nil, caches: caches)
-            return try BackendAccountsService.items(of: page).decode([OpenAPI.Account].self)
+            return try page.items().decode([OpenAPI.Account].self)
         }
     }
 
@@ -169,12 +169,11 @@ public struct BackendPortfolioImportService: PortfolioImportService {
         batchId: PortfolioImportBatchNumericID, accountId: AccountID?
     ) async throws -> PortfolioImportCommitResult {
         let result = try await call { session in
-            try PortfolioImportCommitArea.commit(session, batchId.rawValue, accountId: accountId?.rawValue)
-                .decode(PortfolioImportCommitResult.self)
+            try PortfolioImportCommitArea.commit(
+                session, batchId.rawValue, accountId: accountId?.rawValue, followUps: followUps
+            ).decode(PortfolioImportCommitResult.self)
         }
         snapshots.schedule()
-        // The statement's cash rows are ledger rows: their other half may be in the bank's.
-        followUps.scheduleReconcile()
         return result
     }
 
@@ -201,12 +200,12 @@ public struct BackendPortfolioImportService: PortfolioImportService {
         scope: PortfolioImportReconciliationScope
     ) async throws -> PortfolioImportReconciliationResult {
         let result = try await call { session in
-            try PortfolioImportCommitArea.commitReviewedPortfolioImports(
-                session, PortfolioImportReconciliationArea.scope(scope)
-            ).json.decode(PortfolioImportReconciliationResult.self)
+            let result = try PortfolioImportCommitArea.commitReviewedPortfolioImports(
+                session, PortfolioImportReconciliationArea.scope(scope))
+            PortfolioImportCommitArea.afterCommit(session, followUps, written: result.imported + result.adopted)
+            return try result.json.decode(PortfolioImportReconciliationResult.self)
         }
         snapshots.schedule()
-        followUps.scheduleReconcile()
         return result
     }
 }

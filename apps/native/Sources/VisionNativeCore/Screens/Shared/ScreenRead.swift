@@ -24,6 +24,8 @@ final class ScreenRead<Key: Equatable & Sendable> {
         answered = nil
     }
 
+    var isReading: Bool { running != nil }
+
     func isFresh(_ key: Key) -> Bool {
         guard let answered, answered.key == key else { return false }
         return now().timeIntervalSince(answered.at) < lifetime

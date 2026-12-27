@@ -1004,13 +1004,14 @@
         "ok": true,
         "data": {
           "total_processed": 2,
-          "imported": 2,
+          "imported": 0,
           "skipped": 0,
-          "errors": 0,
+          "errors": 2,
           "bank_account_errors": 0,
-          "status": "completed"
+          "status": "completed_with_errors"
         }
-      }
+      },
+      "swift_divergence": "2026-12 bug sweep, A04-18: a payee whose category is not known counts as an error; the old answer dropped the category without a word."
     },
     {
       "operationId": "importRecipients",
@@ -1997,13 +1998,14 @@
         "ok": true,
         "data": {
           "total_processed": 2,
-          "imported": 2,
+          "imported": 1,
           "skipped": 0,
-          "errors": 0,
+          "errors": 1,
           "bank_account_errors": 0,
-          "status": "completed"
+          "status": "completed_with_errors"
         }
-      }
+      },
+      "swift_divergence": "2026-12 bug sweep, A04-18: a payee whose category is not known counts as an error; the old answer dropped the category without a word."
     },
     {
       "operationId": "importRecipients",
@@ -2033,12 +2035,13 @@
         "data": {
           "total_processed": 3,
           "imported": 0,
-          "skipped": 2,
-          "errors": 1,
+          "skipped": 1,
+          "errors": 2,
           "bank_account_errors": 0,
           "status": "completed_with_errors"
         }
-      }
+      },
+      "swift_divergence": "2026-12 bug sweep, A04-18: a payee whose category is not known counts as an error; the old answer dropped the category without a word."
     },
     {
       "operationId": "importCsvCustom",
@@ -5454,12 +5457,13 @@
         "data": {
           "total_processed": 3,
           "imported": 0,
-          "skipped": 2,
-          "errors": 1,
+          "skipped": 0,
+          "errors": 3,
           "bank_account_errors": 0,
           "status": "completed_with_errors"
         }
-      }
+      },
+      "swift_divergence": "2026-12 bug sweep, A04-18: a payee whose category is not known counts as an error; the old answer dropped the category without a word."
     },
     {
       "operationId": "importCategories",
@@ -6690,12 +6694,13 @@
         "data": {
           "total_processed": 2,
           "imported": 0,
-          "skipped": 2,
-          "errors": 0,
+          "skipped": 0,
+          "errors": 2,
           "bank_account_errors": 0,
-          "status": "completed"
+          "status": "completed_with_errors"
         }
-      }
+      },
+      "swift_divergence": "2026-12 bug sweep, A04-18: a payee whose category is not known counts as an error; the old answer dropped the category without a word."
     },
     {
       "operationId": "importCsv",
@@ -7941,12 +7946,13 @@
         "data": {
           "total_processed": 2,
           "imported": 0,
-          "skipped": 1,
-          "errors": 1,
+          "skipped": 0,
+          "errors": 2,
           "bank_account_errors": 0,
           "status": "completed_with_errors"
         }
-      }
+      },
+      "swift_divergence": "2026-12 bug sweep, A04-18: a payee whose category is not known counts as an error; the old answer dropped the category without a word."
     },
     {
       "operationId": "importCategories",
@@ -9636,12 +9642,13 @@
         "data": {
           "total_processed": 2,
           "imported": 0,
-          "skipped": 2,
-          "errors": 0,
+          "skipped": 1,
+          "errors": 1,
           "bank_account_errors": 0,
-          "status": "completed"
+          "status": "completed_with_errors"
         }
-      }
+      },
+      "swift_divergence": "2026-12 bug sweep, A04-18: a payee whose category is not known counts as an error; the old answer dropped the category without a word."
     },
     {
       "operationId": "importCsv",
@@ -11406,12 +11413,13 @@
         "data": {
           "total_processed": 2,
           "imported": 0,
-          "skipped": 1,
-          "errors": 1,
+          "skipped": 0,
+          "errors": 2,
           "bank_account_errors": 0,
           "status": "completed_with_errors"
         }
-      }
+      },
+      "swift_divergence": "2026-12 bug sweep, A04-18: a payee whose category is not known counts as an error; the old answer dropped the category without a word."
     },
     {
       "operationId": "importCsv",
@@ -11608,12 +11616,13 @@
         "data": {
           "total_processed": 2,
           "imported": 0,
-          "skipped": 2,
-          "errors": 0,
+          "skipped": 1,
+          "errors": 1,
           "bank_account_errors": 0,
-          "status": "completed"
+          "status": "completed_with_errors"
         }
-      }
+      },
+      "swift_divergence": "2026-12 bug sweep, A04-18: a payee whose category is not known counts as an error; the old answer dropped the category without a word."
     },
     {
       "operationId": "importRecipients",
@@ -11824,12 +11833,13 @@
         "data": {
           "total_processed": 3,
           "imported": 1,
-          "skipped": 2,
-          "errors": 0,
+          "skipped": 1,
+          "errors": 1,
           "bank_account_errors": 0,
-          "status": "completed"
+          "status": "completed_with_errors"
         }
-      }
+      },
+      "swift_divergence": "2026-12 bug sweep, A04-18: a payee whose category is not known counts as an error; the old answer dropped the category without a word."
     },
     {
       "operationId": "importRecipients",
@@ -12493,12 +12503,13 @@
         "data": {
           "total_processed": 2,
           "imported": 0,
-          "skipped": 2,
-          "errors": 0,
+          "skipped": 1,
+          "errors": 1,
           "bank_account_errors": 0,
-          "status": "completed"
+          "status": "completed_with_errors"
         }
-      }
+      },
+      "swift_divergence": "2026-12 bug sweep, A04-18: a payee whose category is not known counts as an error; the old answer dropped the category without a word."
     },
     {
       "operationId": "importCategories",
@@ -13195,12 +13206,13 @@
         "data": {
           "total_processed": 2,
           "imported": 0,
-          "skipped": 2,
-          "errors": 0,
+          "skipped": 0,
+          "errors": 2,
           "bank_account_errors": 0,
-          "status": "completed"
+          "status": "completed_with_errors"
         }
-      }
+      },
+      "swift_divergence": "2026-12 bug sweep, A04-18: a payee whose category is not known counts as an error; the old answer dropped the category without a word."
     },
     {
       "operationId": "importCategories",
@@ -16011,13 +16023,13 @@
         "data": {
           "total_processed": 2,
           "imported": 0,
-          "skipped": 2,
-          "errors": 0,
+          "skipped": 1,
+          "errors": 1,
           "bank_account_errors": 1,
-          "status": "completed"
+          "status": "completed_with_errors"
         }
       },
-      "swift_divergence": "Astra report 11 #21: Swift counts a bank account number another payee owns as not saved; Bun counted it as saved."
+      "swift_divergence": "Astra report 11 #21: Swift counts a bank account number another payee owns as not saved; Bun counted it as saved. 2026-12 bug sweep, A04-18: a payee whose category is not known counts as an error; the old answer dropped the category without a word."
     },
     {
       "operationId": "importCsv",

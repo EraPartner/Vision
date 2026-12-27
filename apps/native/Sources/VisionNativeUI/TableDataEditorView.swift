@@ -11,7 +11,6 @@ public struct TableDataEditorView: View {
     @Environment(\.visionTheme) private var theme
     /// The cell whose inline editor has focus; losing it commits the edit (blur).
     @FocusState private var focusedEditor: TableDataEditorModel.Cell?
-    @State private var hoveredSortColumn: String?
 
     /// 3rem and 11rem at the web's 16 pt rem.
     static let actionColumnWidth: CGFloat = 48
@@ -114,7 +113,7 @@ public struct TableDataEditorView: View {
         .menuIndicator(.hidden)
         .fixedSize()
         .accessibilityLabel(strings.t(.adminMoreActions))
-        .visionTooltip(strings.t(.adminMoreActions))
+        .help(strings.t(.adminMoreActions))
     }
 
     private var warning: some View {
@@ -231,49 +230,47 @@ public struct TableDataEditorView: View {
         HStack(spacing: 0) {
             Color.clear.frame(width: Self.actionColumnWidth, height: 1)
             ForEach(model.columns, id: \.name) { column in
-                let active = model.sort?.column == column.name ? model.sort : nil
-                Button {
-                    Task { await model.toggleSort(column.name) }
-                } label: {
-                    HStack(spacing: 6) {
-                        if model.primaryKey.contains(column.name) {
-                            Image(systemName: "key.fill")
-                                .foregroundStyle(theme.warning)
-                                .accessibilityLabel(Text(verbatim: "PK"))
-                        }
-                        Text(column.name)
-                            .font(.visionFootnote.monospaced())
-                            .multilineTextAlignment(.leading)
-                        if let active {
-                            Image(systemName: active.direction == .asc ? "chevron.up" : "chevron.down")
-                                .foregroundStyle(theme.primary)
-                                .accessibilityHidden(true)
-                        } else {
-                            Image(systemName: "chevron.up.chevron.down")
-                                .foregroundStyle(theme.tertiaryLabel)
-                                .opacity(hoveredSortColumn == column.name && !pending ? 1 : 0)
-                                .accessibilityHidden(true)
-                        }
-                    }
-                    .imageScale(.small)
-                    .foregroundStyle(theme.secondaryLabel)
-                    .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-                .disabled(pending)
-                .onHover { inside in
-                    if inside {
-                        hoveredSortColumn = column.name
-                    } else if hoveredSortColumn == column.name {
-                        hoveredSortColumn = nil
-                    }
-                }
+                // The hover lives in the title, so a pointer moving over the header draws no rows.
+                HoverTracking { hovered in sortButton(column, hovered: hovered, pending: pending) }
                 .padding(.horizontal, 12)
                 .padding(.top, 8)
                 .frame(width: Self.dataColumnWidth, alignment: .leading)
             }
         }
         .background(theme.foreground.opacity(0.015))
+    }
+
+    private func sortButton(_ column: OpenAPI.DbEditorColumn, hovered: Bool, pending: Bool) -> some View {
+        let active = model.sort?.column == column.name ? model.sort : nil
+        return Button {
+            Task { await model.toggleSort(column.name) }
+        } label: {
+            HStack(spacing: 6) {
+                if model.primaryKey.contains(column.name) {
+                    Image(systemName: "key.fill")
+                        .foregroundStyle(theme.warning)
+                        .accessibilityLabel(Text(verbatim: "PK"))
+                }
+                Text(column.name)
+                    .font(.visionFootnote.monospaced())
+                    .multilineTextAlignment(.leading)
+                if let active {
+                    Image(systemName: active.direction == .asc ? "chevron.up" : "chevron.down")
+                        .foregroundStyle(theme.primary)
+                        .accessibilityHidden(true)
+                } else {
+                    Image(systemName: "chevron.up.chevron.down")
+                        .foregroundStyle(theme.tertiaryLabel)
+                        .opacity(hovered && !pending ? 1 : 0)
+                        .accessibilityHidden(true)
+                }
+            }
+            .imageScale(.small)
+            .foregroundStyle(theme.secondaryLabel)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .disabled(pending)
     }
 
     /// Row 2 of the header: a filter input per column; Enter applies the filters.
@@ -286,11 +283,15 @@ public struct TableDataEditorView: View {
                         .imageScale(.small)
                         .foregroundStyle(theme.tertiaryLabel)
                         .accessibilityHidden(true)
-                    TextField(strings.t(.dbEditorFilterPlaceholder), text: filterBinding(column.name))
-                        .textFieldStyle(.plain)
-                        .font(.visionFootnote.monospaced())
-                        .onSubmit { Task { await model.applyFilters() } }
-                        .accessibilityLabel(Text(verbatim: "\(strings.t(.dbEditorFilterPlaceholder)) \(column.name)"))
+                    // A scope of its own: a typed character redraws the fields and not the rows.
+                    ObservationScope {
+                        TextField(strings.t(.dbEditorFilterPlaceholder), text: filterBinding(column.name))
+                            .textFieldStyle(.plain)
+                            .font(.visionFootnote.monospaced())
+                            .onSubmit { Task { await model.applyFilters() } }
+                            .accessibilityLabel(
+                                Text(verbatim: "\(strings.t(.dbEditorFilterPlaceholder)) \(column.name)"))
+                    }
                 }
                 .padding(.horizontal, 8)
                 .padding(.vertical, 5)
@@ -441,18 +442,20 @@ public struct TableDataEditorView: View {
 
     /// Enter commits, Escape reverts the cell, and leaving the field commits changed text (blur).
     private func inlineEditor(_ cell: TableDataEditorModel.Cell, label: String) -> some View {
-        TextField(label, text: editingText)
-            .textFieldStyle(.vision)
-            .font(.visionFootnote.monospaced())
-            .labelsHidden()
-            .accessibilityLabel(label)
-            .focused($focusedEditor, equals: cell)
-            .onSubmit { model.submitEditing() }
-            .onKeyPress(.escape) {
-                model.cancelEditing()
-                return .handled
-            }
-            .onAppear { focusedEditor = cell }
+        ObservationScope {
+            TextField(label, text: editingText)
+                .textFieldStyle(.vision)
+                .font(.visionFootnote.monospaced())
+                .labelsHidden()
+                .accessibilityLabel(label)
+                .focused($focusedEditor, equals: cell)
+                .onSubmit { model.submitEditing() }
+                .onKeyPress(.escape) {
+                    model.cancelEditing()
+                    return .handled
+                }
+                .onAppear { focusedEditor = cell }
+        }
     }
 
     private func textCell(
@@ -477,7 +480,7 @@ public struct TableDataEditorView: View {
                 }
                 .buttonStyle(.vision(.ghost, size: .iconXs))
                 .foregroundStyle(theme.tertiaryLabel)
-                .visionTooltip(strings.t(.dbEditorSetNull))
+                .help(strings.t(.dbEditorSetNull))
                 .accessibilityLabel(strings.t(.dbEditorSetNull))
             }
         }
@@ -508,7 +511,7 @@ public struct TableDataEditorView: View {
         }
         .buttonStyle(.vision(.ghost, size: .iconXs))
         .foregroundStyle(theme.warning)
-        .visionTooltip(strings.t(.dbEditorRevertCell))
+        .help(strings.t(.dbEditorRevertCell))
         .accessibilityLabel(strings.t(.dbEditorRevertCell))
     }
 
@@ -526,7 +529,7 @@ public struct TableDataEditorView: View {
             .buttonStyle(.visionOutline)
             .disabled(!model.canGoToPreviousPage)
             .accessibilityLabel(strings.t(.dbEditorPrevPage))
-            .visionTooltip(strings.t(.dbEditorPrevPage))
+            .help(strings.t(.dbEditorPrevPage))
             Text(strings.t(.dbEditorPageNumber, ["page": String(model.pageNumber)]))
                 .monospacedDigit()
             Button {
@@ -537,7 +540,7 @@ public struct TableDataEditorView: View {
             .buttonStyle(.visionOutline)
             .disabled(!model.canGoToNextPage)
             .accessibilityLabel(strings.t(.dbEditorNextPage))
-            .visionTooltip(strings.t(.dbEditorNextPage))
+            .help(strings.t(.dbEditorNextPage))
         }
         .font(.visionFootnote)
         .foregroundStyle(theme.secondaryLabel)
@@ -557,7 +560,7 @@ private struct RowMenuStyle: ViewModifier {
             .menuIndicator(.hidden)
             .fixedSize()
             .accessibilityLabel(label)
-            .visionTooltip(label)
+            .help(label)
             .frame(width: TableDataEditorView.actionColumnWidth)
     }
 }
@@ -639,7 +642,7 @@ struct ReviewChangesSheet: View {
             }
         }
         .visionDialogPadding()
-        .frame(width: 720)
+        .frame(idealWidth: 720, maxWidth: 720)
         .foregroundStyle(theme.foreground)
     }
 }

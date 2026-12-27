@@ -56,10 +56,12 @@ public final class NetWorthModel {
             }
         }
     }
+    /// How the table writes its values, for its filters; the view sets it from the settings.
+    public var tableDisplay: TableValueDisplay?
     /// The rows searched, filtered and sorted by `tableQuery`; the table asks for them on every
     /// render, so they are kept until the snapshots or the query change.
     public var tableRows: [NetWorthTableRow] {
-        let query = tableQuery
+        let query = tableDisplay.map(tableQuery.displayed) ?? tableQuery
         let all = allTableRows
         let keys = tableKeys
         return visibleRowsMemo.rows(source: tableSnapshots, context: 0, query: query) {
@@ -68,18 +70,38 @@ public final class NetWorthModel {
     }
     @ObservationIgnored private let allRowsMemo = LocalTableMemo<[OpenAPI.NetWorthSnapshot], Int, NetWorthTableRow>()
     @ObservationIgnored private let visibleRowsMemo = LocalTableMemo<[OpenAPI.NetWorthSnapshot], Int, NetWorthTableRow>()
-    /// How often the visible table rows were rebuilt, for tests.
-    public var visibleRowBuilds: Int { visibleRowsMemo.builds }
     public func tableFilterValues(_ key: String) -> [String] {
-        LocalTableQuery.uniqueValues(allTableRows, key: key) { $0.rawValue($1) }
+        LocalTableQuery.uniqueValues(allTableRows, key: key, display: tableDisplay) { $0.rawValue($1) }
     }
     public private(set) var snapshots: [OpenAPI.NetWorthSnapshot] = []
-    public var displaySnapshots: [OpenAPI.NetWorthSnapshot] { period.filter(snapshots) }
+    /// The snapshots of the period with their extremes, kept until either changes: the page reads
+    /// them six times per render, and a daily history is thousands of snapshots.
+    private var window: Window {
+        let input = WindowInput(snapshots: snapshots, period: period)
+        return windowMemo.output(for: input) {
+            let shown = input.period.filter(input.snapshots)
+            return Window(
+                snapshots: shown, highest: shown.lazy.map(\.netWorth).max(), lowest: shown.lazy.map(\.netWorth).min())
+        }
+    }
+    private struct WindowInput: Equatable {
+        let snapshots: [OpenAPI.NetWorthSnapshot]
+        let period: NetWorthPeriod
+    }
+    private struct Window {
+        let snapshots: [OpenAPI.NetWorthSnapshot]
+        let highest: Decimal?
+        let lowest: Decimal?
+    }
+    @ObservationIgnored private let windowMemo = ChartDerivedMemo<WindowInput, Window>()
+    /// How often the period's snapshots were selected, for tests.
+    public var windowBuilds: Int { windowMemo.builds }
+    public var displaySnapshots: [OpenAPI.NetWorthSnapshot] { window.snapshots }
     public var peak: Decimal? {
-        data.map { max($0.current.netWorth, displaySnapshots.map(\.netWorth).max() ?? $0.current.netWorth) }
+        data.map { max($0.current.netWorth, window.highest ?? $0.current.netWorth) }
     }
     public var trough: Decimal? {
-        data.map { min($0.current.netWorth, displaySnapshots.map(\.netWorth).min() ?? $0.current.netWorth) }
+        data.map { min($0.current.netWorth, window.lowest ?? $0.current.netWorth) }
     }
     public var allTimeChange: Decimal? { data.map { $0.current.netWorth - (snapshots.first?.netWorth ?? 0) } }
     public var allTimePercent: Decimal? {

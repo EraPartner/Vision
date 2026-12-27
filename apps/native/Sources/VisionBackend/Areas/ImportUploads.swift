@@ -576,48 +576,50 @@ enum ImportUploadsArea {
         followUps: LedgerFollowUps? = nil, onProgress: ((PipelineProgress) -> Void)? = nil
     ) throws -> PipelineResult {
         try Task.checkCancellation()
-        let batchId = try createBatch(
-            session, adapterName: adapterName, filename: filename, sizeBytes: size,
-            customConfig: customConfig)
-        do {
-            let prepared = try prepareImport(
-                session, batchId: batchId, file: file, adapterName: adapterName,
-                customConfig: customConfig, onProgress: onProgress)
-            if prepared.requiresReview {
+        return try session.flushingOnce {
+            let batchId = try createBatch(
+                session, adapterName: adapterName, filename: filename, sizeBytes: size,
+                customConfig: customConfig)
+            do {
+                let prepared = try prepareImport(
+                    session, batchId: batchId, file: file, adapterName: adapterName,
+                    customConfig: customConfig, onProgress: onProgress)
+                if prepared.requiresReview {
+                    return PipelineResult(
+                        batchId: batchId, total: prepared.rowsTotal, requiresReview: true,
+                        imported: nil, duplicates: nil, errors: nil,
+                        matchSourceCounts: prepared.matchSourceCounts,
+                        autoLinkedCount: nil, validateErrors: prepared.validateErrors)
+                }
+                let committed = try ImportCommitArea.commitBatch(session, batch: batchId)
+                _ = try session.row(
+                    "UPDATE import_batches SET status = 'complete', completed_at = NOW() WHERE id = ? RETURNING id",
+                    [.integer(Int64(batchId))])
+                LedgerFollowUps.afterImportCommit(session, imported: committed.imported, followUps: followUps)
+                let totalErrors = prepared.validateErrors + committed.errors
+                _ = try session.row(
+                    "UPDATE import_batches SET rows_error = ? WHERE id = ? RETURNING id",
+                    [.integer(Int64(totalErrors)), .integer(Int64(batchId))])
                 return PipelineResult(
-                    batchId: batchId, total: prepared.rowsTotal, requiresReview: true,
-                    imported: nil, duplicates: nil, errors: nil,
-                    matchSourceCounts: prepared.matchSourceCounts,
-                    autoLinkedCount: nil, validateErrors: prepared.validateErrors)
+                    batchId: batchId, total: prepared.rowsTotal, requiresReview: false,
+                    imported: committed.imported, duplicates: committed.duplicates,
+                    errors: totalErrors, matchSourceCounts: prepared.matchSourceCounts,
+                    autoLinkedCount: committed.autoLinked, validateErrors: prepared.validateErrors)
+            } catch is CancellationError {
+                // Discarded as a parked batch is, with the payees it created.
+                _ = try? session.row(
+                    "UPDATE import_batches SET status = 'failed' WHERE id = ? RETURNING id", [.integer(Int64(batchId))])
+                _ = try? ImportBatchesArea.delete(session, id: batchId, root: nil)
+                throw CancellationError()
+            } catch let error {
+                // The failing batch keeps the pipeline's summary, its message truncated to 2000.
+                let summary = String(errorMessage(error).prefix(2000))
+                _ = try? session.row(
+                    "UPDATE import_batches SET status = 'failed', completed_at = NOW(), error_summary = ? " +
+                        "WHERE id = ? RETURNING id",
+                    [.text(summary), .integer(Int64(batchId))])
+                throw error
             }
-            let committed = try ImportCommitArea.commitBatch(session, batch: batchId)
-            _ = try session.row(
-                "UPDATE import_batches SET status = 'complete', completed_at = NOW() WHERE id = ? RETURNING id",
-                [.integer(Int64(batchId))])
-            LedgerFollowUps.afterImportCommit(session, imported: committed.imported, followUps: followUps)
-            let totalErrors = prepared.validateErrors + committed.errors
-            _ = try session.row(
-                "UPDATE import_batches SET rows_error = ? WHERE id = ? RETURNING id",
-                [.integer(Int64(totalErrors)), .integer(Int64(batchId))])
-            return PipelineResult(
-                batchId: batchId, total: prepared.rowsTotal, requiresReview: false,
-                imported: committed.imported, duplicates: committed.duplicates,
-                errors: totalErrors, matchSourceCounts: prepared.matchSourceCounts,
-                autoLinkedCount: committed.autoLinked, validateErrors: prepared.validateErrors)
-        } catch is CancellationError {
-            // Discarded as a parked batch is, with the payees it created.
-            _ = try? session.row(
-                "UPDATE import_batches SET status = 'failed' WHERE id = ? RETURNING id", [.integer(Int64(batchId))])
-            _ = try? ImportBatchesArea.delete(session, id: batchId, root: nil)
-            throw CancellationError()
-        } catch let error {
-            // The failing batch keeps the pipeline's summary, its message truncated to 2000.
-            let summary = String(errorMessage(error).prefix(2000))
-            _ = try? session.row(
-                "UPDATE import_batches SET status = 'failed', completed_at = NOW(), error_summary = ? " +
-                    "WHERE id = ? RETURNING id",
-                [.text(summary), .integer(Int64(batchId))])
-            throw error
         }
     }
 
@@ -824,19 +826,18 @@ enum ImportUploadsArea {
             "recipient_raw, memo, amount, currency, balance, recipient_account, recipient_address, " +
             "recipient_bank_name, comment, raw_data, source_transaction_id, source_account_identity, " +
             "bank_sequence) VALUES "
+        // `amount` and `balance` are the two DECIMAL_TEXT(20, 4) columns the write
+        // plugin rounded with `canonicalDecimal` (`canonicalDecimal`: a number is its
+        // `String(n)` text, then the scale rounding of `vision_numeric(?)` — the CHECK
+        // refuses a raw REAL).
+        var placeholders: [String] = Array(repeating: "?", count: columns)
+        placeholders[7] = "vision_numeric(?, 20, 4)"
+        placeholders[9] = "vision_numeric(?, 20, 4)"
+        let tuple = "(" + placeholders.joined(separator: ", ") + ")"
+        sql += Array(repeating: tuple, count: rows.count).joined(separator: ", ")
         var arguments: [SQLValue] = []
-        var first = true
+        arguments.reserveCapacity(rows.count * columns)
         for (index, row) in rows.enumerated() {
-            if !first { sql += ", " }
-            first = false
-            // `amount` and `balance` are the two DECIMAL_TEXT(20, 4) columns the write
-            // plugin rounded with `canonicalDecimal` (`canonicalDecimal`: a number is its
-            // `String(n)` text, then the scale rounding of `vision_numeric(?)` — the CHECK
-            // refuses a raw REAL).
-            var placeholders: [String] = Array(repeating: "?", count: columns)
-            placeholders[7] = "vision_numeric(?, 20, 4)"
-            placeholders[9] = "vision_numeric(?, 20, 4)"
-            sql += "(" + placeholders.joined(separator: ", ") + ")"
             arguments.append(.integer(Int64(batchId)))
             arguments.append(.integer(Int64(startIndex + index)))
             arguments.append(.text("pending"))
@@ -862,8 +863,7 @@ enum ImportUploadsArea {
 
     /// `parsedDateToYmd` of an adapter's day (a UTC-midnight `Date` in TS).
     static func ymd(day: Int) -> String {
-        let utc = SQLTimestamps(timeZone: TimeZone(secondsFromGMT: 0) ?? .current)
-        return SQLTimestamps.formatDate(utc.localDate(of: SQLTimestamps.Instant(ms: Int64(day) * 86_400_000)))
+        SQLTimestamps.formatDate(SQLTimestamps.civilFromDays(Int64(day)))
     }
 
     /// `r.sourceId || null`.
@@ -1208,7 +1208,7 @@ enum ImportUploadsArea {
     }
 
     /// `loadActivePatterns` + `applyPatterns` (`recipientPatternService.ts`): the first
-    /// matching pattern wins, evaluated against the uppercase trimmed raw value.
+    /// matching pattern wins (`matches`).
     static func applyPatterns(_ session: BackendSession, _ distinctRaw: [String]) throws -> [String: PatternMatch] {
         var result: [String: PatternMatch] = [:]
         guard !distinctRaw.isEmpty else { return result }
@@ -1229,12 +1229,19 @@ enum ImportUploadsArea {
         guard !compiled.isEmpty else { return result }
         for raw in distinctRaw {
             guard !raw.isEmpty else { continue }
-            let upper = UnicodeCase.uppercased(TextWhitespace.trim(raw))
-            if let pattern = compiled.first(where: { $0.1.matches(upper) })?.0 {
+            if let pattern = compiled.first(where: { matches($0.0, $0.1, raw: raw) })?.0 {
                 result[raw] = PatternMatch(recipientId: pattern.recipientId, patternId: pattern.id)
             }
         }
         return result
+    }
+
+    /// Whether a pattern matches a bank's payee text: the trimmed text in capitals, and for a
+    /// case-sensitive pattern also the text as the bank writes it, or one with a small letter in it
+    /// would never match. Swift only.
+    static func matches(_ pattern: ActivePattern, _ regex: RecipientPatternRegex, raw: String) -> Bool {
+        let trimmed = TextWhitespace.trim(raw)
+        return regex.matches(UnicodeCase.uppercased(trimmed)) || (pattern.caseSensitive && regex.matches(trimmed))
     }
 
     /// `buildPatternRegExp`: the kind's source (`RecipientText.patternSource`) compiled with
@@ -1274,7 +1281,7 @@ enum ImportUploadsArea {
         // The first row wins, as in the scan this replaces.
         let exactIds = Dictionary(recipients.map { ($0.name, $0.id) }, uniquingKeysWith: { first, _ in first })
         // Each recipient's trigrams once, however many names are matched (consolidated-95 #23).
-        lazy var candidates = recipients.map { (id: $0.id, trigrams: SQLText.trigrams($0.name)) }
+        lazy var candidates = recipients.map { (id: $0.id, trigrams: SQLText.TrigramSet($0.name)) }
         let threshold = SQLText.float4Value(0.7)
         for raw in normalizedByRaw.keys.sorted() {
             guard let norm = normalizedByRaw[raw] else { continue }
@@ -1283,14 +1290,16 @@ enum ImportUploadsArea {
                 continue
             }
             var best: (id: Int64, similarity: Double)? = nil
-            let wanted = SQLText.trigrams(norm)
+            let wanted = SQLText.TrigramSet(norm)
             for (id, trigrams) in candidates {
                 // `similarity` is at most the smaller set over the larger one.
                 let sizes = (small: min(wanted.count, trigrams.count), large: max(wanted.count, trigrams.count))
                 guard sizes.small > 0, Double(sizes.small) >= 0.69 * Double(sizes.large) else { continue }
-                let common = wanted.intersection(trigrams).count
-                let similarity = SQLText.float4Value(
-                    Double(common) / Double(wanted.count + trigrams.count - common))
+                let common = SQLText.sharedTrigrams(wanted, trigrams)
+                let ratio = Double(common) / Double(wanted.count + trigrams.count - common)
+                // Rounding to a float4 moves a ratio by far less than a hundredth.
+                guard ratio >= 0.69 else { continue }
+                let similarity = SQLText.float4Value(ratio)
                 guard similarity >= threshold else { continue }
                 if let current = best {
                     if similarity > current.similarity || (similarity == current.similarity && id < current.id) {
@@ -1505,6 +1514,19 @@ enum ImportUploadsArea {
         return resolved
     }
 
+    /// The top-level categories a file names without a colon. Such a text creates none: it can as
+    /// well be a subcategory without its parent. Swift only.
+    static func findRootCategories(
+        _ session: BackendSession, _ pairs: [CategoryPair]
+    ) throws -> [String: (id: Int64, created: Bool)] {
+        var found: [String: (id: Int64, created: Bool)] = [:]
+        for pair in pairs {
+            let row = try session.row("SELECT \(CategoriesArea.rootMatch(general: "?1")) AS id", [.text(pair.general)])
+            if let id = try row?.optionalInt64("id") { found[categoryKey(pair.general, pair.detail)] = (id, false) }
+        }
+        return found
+    }
+
     static func categoryKey(_ general: String, _ detail: String) -> String {
         "\(general)\u{0}\(detail)"
     }
@@ -1574,7 +1596,7 @@ enum ImportUploadsArea {
             }
             if !row.categoryStr.isEmpty {
                 let pair = parseCategoryPair(row.categoryStr)
-                if !pair.general.isEmpty && !pair.detail.isEmpty {
+                if !pair.general.isEmpty {
                     let key = categoryKey(pair.general, pair.detail)
                     if distinctPairs[key] == nil {
                         distinctPairs[key] = pair
@@ -1585,7 +1607,12 @@ enum ImportUploadsArea {
         }
         // The resolve phases run in one transaction, as `withTransaction` wraps them.
         let (recipients, categories) = try session.transaction {
-            (try resolveRecipients(session, orderedNames), try resolveCategories(session, orderedPairs))
+            let subcategories = try resolveCategories(session, orderedPairs.filter { !$0.detail.isEmpty })
+            let roots = try findRootCategories(session, orderedPairs.filter { $0.detail.isEmpty })
+            return (
+                try resolveRecipients(session, orderedNames),
+                subcategories.merging(roots) { subcategory, _ in subcategory }
+            )
         }
         try importRecipientRowsFold(session, rows, recipients, categories, &results)
     }
@@ -1620,16 +1647,14 @@ enum ImportUploadsArea {
             }
             if !row.categoryStr.isEmpty {
                 let pair = parseCategoryPair(row.categoryStr)
-                if !pair.general.isEmpty && !pair.detail.isEmpty {
-                    guard let category = resolvedCategories[categoryKey(pair.general, pair.detail)] else {
-                        outcomes[index] = .error
-                        continue
-                    }
-                    if recipient.defaultCategoryId == nil {
-                        categoryUpdates.append((index, recipient.id, category.id))
-                        recipient.defaultCategoryId = category.id
-                        recipients[normalized] = recipient
-                    }
+                guard let category = resolvedCategories[categoryKey(pair.general, pair.detail)] else {
+                    outcomes[index] = .error
+                    continue
+                }
+                if recipient.defaultCategoryId == nil {
+                    categoryUpdates.append((index, recipient.id, category.id))
+                    recipient.defaultCategoryId = category.id
+                    recipients[normalized] = recipient
                 }
             }
             let firstOccurrence = !counted.contains(recipient.id)
@@ -1650,8 +1675,8 @@ enum ImportUploadsArea {
                 """,
                 [.text(updates)])
         }
+        // Also those of a row whose category is unknown: its payee is there.
         for account in bankAccounts {
-            guard outcomes[account.rowIndex] != .error else { continue }
             do {
                 try createOrGetBankAccount(session, recipientId: account.id, accountNumber: account.accountNumber)
             } catch {
@@ -1809,15 +1834,7 @@ struct ImportCsvStreamRequest: APIOperation {
 
 /// JavaScript truthiness of a `WireValue`.
 extension WireValue {
-    var isFalsy: Bool {
-        switch self {
-        case .null: return true
-        case .bool(let flag): return !flag
-        case .number(let value): return value == 0 || value.isNaN
-        case .string(let text): return text.isEmpty
-        case .array, .object: return false
-        }
-    }
+    var isFalsy: Bool { !isTruthy }
 
     var isNull: Bool {
         if case .null = self { return true }
@@ -1839,11 +1856,12 @@ enum ImportIdentity {
 
     /// sha256 hex of the utf-8 text.
     static func sha256Hex(_ text: String) -> String {
-        SHA256.hash(data: Data(text.utf8)).map { String(format: "%02x", $0) }.joined()
+        FixedText.hex(SHA256.hash(data: Data(text.utf8)))
     }
 
     /// `normalizeIdentityText`: NFKC, JS trim, collapsed whitespace, upper case.
     static func normalizeIdentityText(_ text: String) -> String {
+        if let plain = plainIdentityText(text) { return plain }
         let normalized = TextWhitespace.trim(text.precomposedStringWithCompatibilityMapping)
         var collapsed = ""
         var inRun = false
@@ -1857,6 +1875,25 @@ enum ImportIdentity {
             }
         }
         return UnicodeCase.uppercased(collapsed)
+    }
+
+    /// `normalizeIdentityText` of ASCII text, which NFKC leaves as it is, in one pass over the
+    /// bytes; `nil` for any other text. An import asks this five times per row.
+    private static func plainIdentityText(_ text: String) -> String? {
+        var bytes: [UInt8] = []
+        bytes.reserveCapacity(text.utf8.count)
+        var pendingSpace = false
+        for byte in text.utf8 {
+            guard byte < 0x80 else { return nil }
+            if byte == 0x20 || (0x09...0x0D).contains(byte) {
+                pendingSpace = !bytes.isEmpty
+                continue
+            }
+            if pendingSpace { bytes.append(0x20) }
+            pendingSpace = false
+            bytes.append((0x61...0x7A).contains(byte) ? byte - 0x20 : byte)
+        }
+        return String(decoding: bytes, as: UTF8.self)
     }
 
     /// `normalizeIdentityDecimal`: the canonical decimal form, or the source text.

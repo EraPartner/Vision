@@ -2,8 +2,8 @@
 title: Info & Analytics API
 type: endpoint
 status: active
-date: 2026-12-23
-updated: 2026-12-23
+date: 2026-12-24
+updated: 2026-12-24
 tags: [api, analytics, statistics, dashboard, phase-g-deprecation, ing, bnp, supported-adapters]
 description: API endpoints for statistics, analytics, and dashboard data. Phase G removed 6 overlapping endpoints; see aggregations API for their replacements. May 2026: Added ING and BNP Paribas Fortis adapters (8 total banks supported).
 aliases: [info-api, analytics-api, statistics-api, dashboard-api]
@@ -814,7 +814,7 @@ Notes:
   - `years`: Array of year keys
   - `data`: Nested object `{year: {month: percent}}`; `null` for missing months
   - `maxAbsPct`: Max absolute percentage (for chart color scaling)
-- `breakdownSummary`: Per-investment summary with pre-converted currency values
+- `breakdownSummary`: Per-investment summary with pre-converted currency values. A holding without a quote or an exchange rate is left out: it has no value or return
   - All monetary fields (`currentValue`, `totalInvested`, `gainLoss`) are in target currency
   - `gainLossPercent`: Per-investment return percentage
 

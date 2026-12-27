@@ -217,7 +217,7 @@ public struct BackendImportsService: Sendable, ImportService, ImportExportServic
     public func allAccounts() async throws -> [OpenAPI.Account] {
         try await call { session in
             let page = try AccountsArea.list(session, active: QueryInput.activeOrAll("all"), page: nil)
-            return try Self.items(of: page).decode([OpenAPI.Account].self)
+            return try page.items().decode([OpenAPI.Account].self)
         }
     }
 
@@ -238,12 +238,5 @@ public struct BackendImportsService: Sendable, ImportService, ImportExportServic
                     total: result.total, imported: imported, duplicates: duplicates, errors: errors, batchId: batchId)),
             ImportProgress(phase: .complete, imported: imported, duplicates: duplicates, errors: errors, percent: 100)
         )
-    }
-
-    private static func items(of page: HandlerResult) throws -> JSONValue {
-        guard let items = page.data.objectValue?["items"] else {
-            throw DomainError.internal("the accounts page lost its shape")
-        }
-        return items
     }
 }

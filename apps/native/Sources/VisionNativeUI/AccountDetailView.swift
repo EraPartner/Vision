@@ -110,7 +110,7 @@ struct AccountDetailContent: View {
     // MARK: Header menu
 
     private var actionsMenu: some View {
-        VisionMenu {
+        Menu {
             ForEach(Array(model.menuItems(account).enumerated()), id: \.offset) { _, item in
                 menuRow(item)
             }
@@ -119,7 +119,7 @@ struct AccountDetailContent: View {
                 .labelStyle(.iconOnly)
         }
         .visionMoreActionsMenu()
-        .visionTooltip(strings.t(.accountsActionsMenu))
+        .help(strings.t(.accountsActionsMenu))
         .accessibilityLabel(strings.t(.accountsActionsMenu))
     }
 
@@ -212,7 +212,7 @@ struct AccountDetailContent: View {
                                 amount: balance, currency: account.currency, settings: settings, signed: false,
                                 colored: false, display: .largeTitle
                             )
-                            .visionTooltip(strings.t(.accountsBalanceTooltip))
+                            .help(strings.t(.accountsBalanceTooltip))
                             if let provenance = model.provenance(account) {
                                 Text(provenance)
                                     .font(.visionFootnote)
@@ -282,7 +282,7 @@ struct AccountDetailContent: View {
                         .accessibilityAddTraits(.isHeader)
                     if metrics?.oversold == true {
                         VisionBadge(text: strings.t(.portfolioOversoldLabel), tone: .warning, small: true)
-                            .visionTooltip(strings.t(.portfolioOversoldDescription))
+                            .help(strings.t(.portfolioOversoldDescription))
                             .accessibilityLabel(
                                 "\(strings.t(.portfolioOversoldLabel)). \(strings.t(.portfolioOversoldDescription))")
                     }
@@ -472,7 +472,7 @@ struct AccountLedgerCard: View {
                                 .imageScale(.small)
                         }
                         .buttonStyle(.vision(.ghost, size: .iconXs))
-                        .visionTooltip(strings.t(.ariaClearFilter))
+                        .help(strings.t(.ariaClearFilter))
                         .accessibilityLabel(strings.t(.ariaClearFilter))
                     }
                     .padding(.horizontal, 10)

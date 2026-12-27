@@ -452,9 +452,12 @@ public final class PortfolioImportSessionModel {
                 config.transferDestinationAccountId = item.transferDestinationAccountId
                 config.transferOriginAccountId = item.transferOriginAccountId
                 if detected.source == .kinesis { config.yieldBasisPolicy = "zero" }
-                let staged = try await service.importStream(
-                    file: file, config: config, adapterName: config.format?.rawValue ?? "portfolio_generic"
-                ) { [weak self] progress in await self?.receiveProgress(progress, id: item.id) }
+                let submitted = config
+                let staged = try await keepingAwake("Import") {
+                    try await service.importStream(
+                        file: file, config: submitted, adapterName: submitted.format?.rawValue ?? "portfolio_generic"
+                    ) { [weak self] progress in await self?.receiveProgress(progress, id: item.id) }
+                }
                 guard staged.requiresReview, staged.imported == 0, staged.batchId.rawValue > 0 else {
                     throw DomainError.defect("Staging returned no batch to review")
                 }

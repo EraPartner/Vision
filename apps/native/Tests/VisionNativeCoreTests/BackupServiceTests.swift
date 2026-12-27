@@ -1,4 +1,5 @@
 import Foundation
+import Synchronization
 import Testing
 @testable import VisionNativeCore
 
@@ -166,12 +167,19 @@ actor FakeBackupRuntime: BackupRuntime {
     }
 }
 
+final class BackupClock: Sendable {
+    private let time = Mutex(Date(timeIntervalSince1970: 1_760_000_000.125))
+    var now: Date { time.withLock { $0 } }
+    func advance(hours: Double) { time.withLock { $0 += hours * 3600 } }
+}
+
 struct BackupServiceFixture {
     let directory: String
     let runtime: FakeBackupRuntime
     let settings: FakeBackupSettings
     let store: InMemoryPassphraseStore
     let log: RecordingLog
+    let clock = BackupClock()
     let service: BackupService
 
     init(
@@ -198,7 +206,7 @@ struct BackupServiceFixture {
             runtimeProvider: { provided },
             passphraseStoreFactory: { _ in store },
             logger: log,
-            now: { Date(timeIntervalSince1970: 1_760_000_000.125) },
+            now: { [clock] in clock.now },
             maintenance: maintenance)
     }
 
@@ -542,6 +550,20 @@ struct BackupServiceFixture {
         let written = try FileManager.default.contentsOfDirectory(atPath: fixture.backups)
         #expect(written.count == 1)
         #expect(fixture.log.lines.contains { $0.contains("quit backup saved") })
+    }
+
+    @Test func aDailyBackupWaitsUntilTheLastOneIsADayOld() async throws {
+        let fixture = try BackupServiceFixture()
+        defer { fixture.remove() }
+        let on = BackupSettingsValue(backupDir: fixture.backups, backupOnQuit: false, backupDaily: true)
+        let off = BackupSettingsValue(backupDir: fixture.backups, backupOnQuit: true, backupDaily: false)
+        #expect(await fixture.service.runDailyBackup(stored: off) == nil)
+        #expect(await fixture.service.runDailyBackup(stored: on) == .saved)
+        fixture.clock.advance(hours: 6)
+        #expect(await fixture.service.runDailyBackup(stored: on) == nil)
+        fixture.clock.advance(hours: 15)
+        #expect(await fixture.service.runDailyBackup(stored: on) == .saved)
+        #expect(try FileManager.default.contentsOfDirectory(atPath: fixture.backups).count == 2)
     }
 
     @Test func thePassphraseChannelsUseTheStore() async throws {

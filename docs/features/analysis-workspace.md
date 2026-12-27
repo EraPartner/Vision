@@ -2,8 +2,8 @@
 title: Analysis Workspace
 type: feature
 status: active
-date: 2026-11-03
-updated: 2026-11-03
+date: 2026-12-24
+updated: 2026-12-24
 tags:
   [
     feature,
@@ -113,7 +113,9 @@ Import and export run in the browser with shared TypeScript under
 `packages/shared-utils/src/analysis/`; there is no server interchange operation
 (see [[docs/api/analysis#CSV and workbook interchange|the Analysis API]]). Exports consume the
 captured result/context without rerunning Analysis. Import keeps the 10,000,000-byte parser cap,
-1,000-row/32-column attachment bounds and the five-attachment cap.
+1,000-row/32-column attachment bounds and the five-attachment cap. A workbook column whose name is no
+valid input identifier, such as `account.institution`, gets one (`account_institution`) and keeps its
+name as the label. A currency column of a result can be joined to a text column with currency codes.
 
 
 XLSX exports Results, typed Assumptions, Provenance, Formula definitions and Summary results.
@@ -241,8 +243,13 @@ its private versions and runs.
 
 Definition versions also snapshot their formula model, scenario values, chart bindings, source
 references, and refresh mode. Restoring an older version creates a new version, so undo never erases
-history. A local model can propose a typed edit against the current version. The UI shows the exact
+history. The result of an older version stays visible after an edit or a restore that changes the
+query, its period, scenario values, preparation or formulas, with the **Results need updating** line
+and without drill-through, until the next refresh or run. A rename or another chart keeps it current.
+A local model can propose a typed edit against the current version. The UI shows the exact
 before/after document; applying it requires a separate action and a stale base version is rejected.
+An edit that sets the charts or formulas to null or removes them leaves an empty list; an added or
+replaced field needs a value.
 Users can continue editing and saving with AI unavailable.
 
 Opening a saved analysis restores its chart kind, X binding and selected series. Missing or stale

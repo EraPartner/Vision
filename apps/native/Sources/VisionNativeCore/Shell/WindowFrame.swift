@@ -7,7 +7,8 @@ public import Foundation
 /// display, y growing downwards. AppKit frames have their origin at the bottom left.
 public enum WindowFrame {
     public static let settingsKey = "windowBounds"
-    public static let minimumSize = CGSize(width: 800, height: 600)
+    /// Half of the smallest MacBook screen, so the window can be tiled beside another one.
+    public static let minimumSize = CGSize(width: 640, height: 600)
     public static let defaultSize = CGSize(width: 1280, height: 800)
     public static let saveDebounce: Duration = .milliseconds(500)
 

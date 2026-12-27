@@ -32,7 +32,7 @@ struct AnalysisAssumptionsView: View {
                 VStack(alignment: .leading, spacing: 12) {
                     AnalysisWorkbenchTextField(key: "id", value: text(index, "id"), shell: shell)
                     AnalysisWorkbenchTextField(key: "label", value: text(index, "label"), shell: shell)
-                    AnalysisWorkbenchTextField(
+                    AnalysisWorkbenchNumberField(
                         key: "value",
                         value: Binding(
                             get: {
@@ -106,8 +106,9 @@ struct AnalysisScenariosView: View {
                         let label = assumption["label"]?.stringValue ?? ""
                         VStack(alignment: .leading, spacing: 4) {
                             Text(label.isEmpty ? id : label).font(.visionCallout)
-                            TextField(label.isEmpty ? id : label, text: scenarioValue(index, id: id)).textFieldStyle(
-                                .vision)
+                            AnalysisNumberField(
+                                title: label.isEmpty ? id : label, value: scenarioValue(index, id: id),
+                                format: shell.settings.numberFormat)
                         }
                     }
                     Button(t("remove"), role: .destructive) { model.draft.scenarios.remove(at: index) }

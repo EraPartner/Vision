@@ -1806,14 +1806,15 @@
       "body": {
         "name": "shop two"
       },
-      "status": 500,
+      "status": 409,
       "response": {
         "ok": false,
         "error": {
-          "code": "INTERNAL_SERVER_ERROR",
-          "message": "An internal server error occurred. Please try again later."
+          "code": "CONFLICT",
+          "message": "Another payee already has this name. Merge the two instead."
         }
-      }
+      },
+      "swift_divergence": "2026-12 bug sweep, A04-13: a name that another payee has is a conflict, not a server error."
     },
     {
       "operationId": "mergeRecipient",
@@ -2726,10 +2727,14 @@
       "response": {
         "ok": true,
         "data": {
-          "matchCount": 0,
-          "recipientIds": []
+          "matchCount": 2,
+          "recipientIds": [
+            5,
+            6
+          ]
         }
-      }
+      },
+      "swift_divergence": "2026-12 bug sweep, A04-16: a case-sensitive preview matches the text as it is written."
     },
     {
       "operationId": "previewRecipientPattern",
@@ -2889,11 +2894,14 @@
       "response": {
         "ok": true,
         "data": {
-          "matchCount": 0,
-          "recipientIds": [],
+          "matchCount": 1,
+          "recipientIds": [
+            2
+          ],
           "truncated": false
         }
-      }
+      },
+      "swift_divergence": "2026-12 bug sweep, A04-16: a case-sensitive preview matches the text as it is written."
     },
     {
       "operationId": "previewRecipientPattern",

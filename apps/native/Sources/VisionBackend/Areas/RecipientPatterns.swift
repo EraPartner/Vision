@@ -132,6 +132,8 @@ enum RecipientPatterns {
 
     /// `previewPatternMatches`: the active recipients whose upper-cased name matches. Regex
     /// patterns match with `RecipientPatternRegex` over at most 10,000 rows; the others as SQL AREs.
+    /// Always without case: the names are stored in capitals, so a case-sensitive pattern as the
+    /// bank writes it would match none.
     static func preview(_ session: BackendSession, pattern: String, kind: String, caseSensitive: Bool) throws
         -> Preview
     {
@@ -142,14 +144,14 @@ enum RecipientPatterns {
             let truncated = rows.count > previewScanCap
             let scanned = Array(rows.prefix(previewScanCap))
             let names = try scanned.map { try $0.text("name") }
-            let matches = RecipientPatternRegex.test(pattern, ignoresCase: !caseSensitive, names, upperCased: true)
+            let matches = RecipientPatternRegex.test(pattern, ignoresCase: true, names, upperCased: true)
             var ids: [Int] = []
             for (row, matched) in zip(scanned, matches) where matched { ids.append(try row.integerId("id")) }
             return Preview(ids: ids, truncated: truncated)
         }
         let source = RecipientText.patternSource(pattern, kind: kind)
-        let match = caseSensitive ? "UPPER(name) REGEXP ?" : "regexp_i(UPPER(name), ?)"
-        let rows = try session.rows("SELECT id FROM recipients WHERE is_active = 1 AND \(match)", [.text(source)])
+        let rows = try session.rows(
+            "SELECT id FROM recipients WHERE is_active = 1 AND regexp_i(UPPER(name), ?)", [.text(source)])
         return Preview(ids: try rows.map { try $0.integerId("id") }, truncated: nil)
     }
 
@@ -256,20 +258,22 @@ enum RecipientPatterns {
     static func create(_ session: BackendSession, _ recipient: RecipientID, _ input: CreateInput) throws -> HandlerResult {
         try validate(pattern: input.pattern, kind: input.kind.rawValue, caseSensitive: input.caseSensitive)
         let priority = SQLValue.integer(input.priority.map(Int64.init) ?? 100)
-        guard
-            let row = try session.row(
-                """
-                INSERT INTO recipient_match_patterns (recipient_id, pattern, pattern_kind, case_sensitive, priority,
-                  source, notes) VALUES (?, ?, ?, ?, ?, 'user', ?) RETURNING id
-                """,
-                [
-                    recipient.sqlValue, .text(input.pattern), .text(input.kind.rawValue),
-                    .integer(input.caseSensitive ? 1 : 0), priority,
-                    input.notes.map(SQLValue.text) ?? .null,
-                ])
-        else { throw SQLRowDecodingError(column: "id", problem: "recipient pattern insert returned no row") }
-        try RecipientPatternReview.markChecked(session, patternId: try row.int64("id"))
-        return HandlerResult(status: 201, data: .object(["id": .int(try row.integerId("id"))]))
+        return try session.transaction {
+            guard
+                let row = try session.row(
+                    """
+                    INSERT INTO recipient_match_patterns (recipient_id, pattern, pattern_kind, case_sensitive, priority,
+                      source, notes) VALUES (?, ?, ?, ?, ?, 'user', ?) RETURNING id
+                    """,
+                    [
+                        recipient.sqlValue, .text(input.pattern), .text(input.kind.rawValue),
+                        .integer(input.caseSensitive ? 1 : 0), priority,
+                        input.notes.map(SQLValue.text) ?? .null,
+                    ])
+            else { throw SQLRowDecodingError(column: "id", problem: "recipient pattern insert returned no row") }
+            try RecipientPatternReview.markChecked(session, patternId: try row.int64("id"))
+            return HandlerResult(status: 201, data: .object(["id": .int(try row.integerId("id"))]))
+        }
     }
 
     /// The wire-parsed object, as the route reads it (the parity path).
@@ -305,11 +309,13 @@ enum RecipientPatterns {
         if let isActive = input.isActive { changes.append(("is_active", .integer(isActive ? 1 : 0))) }
         if let notes = input.notes { changes.append(("notes", notes.map(SQLValue.text) ?? .null)) }
         if changes.isEmpty { return }
-        _ = try session.rows(
-            "UPDATE recipient_match_patterns SET \(changes.map { "\($0.0) = ?" }.joined(separator: ", ")), updated_at = now() WHERE id = ?",
-            changes.map(\.1) + [patternId.sqlValue])
-        if input.pattern != nil || input.kind != nil || input.caseSensitive != nil {
-            try RecipientPatternReview.markChecked(session, patternId: Int64(patternId.rawValue))
+        try session.transaction {
+            _ = try session.rows(
+                "UPDATE recipient_match_patterns SET \(changes.map { "\($0.0) = ?" }.joined(separator: ", ")), updated_at = now() WHERE id = ?",
+                changes.map(\.1) + [patternId.sqlValue])
+            if input.pattern != nil || input.kind != nil || input.caseSensitive != nil {
+                try RecipientPatternReview.markChecked(session, patternId: Int64(patternId.rawValue))
+            }
         }
     }
 

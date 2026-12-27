@@ -50,7 +50,7 @@ struct LocalDataColumn<Row>: Identifiable {
 /// handles (drag, or the arrow keys by 10 pt), the rows and the count footer. With a server
 /// total it pages like `VirtualDataTable`'s server mode: drawn rows near the end ask for the
 /// next page, "Loading more…" shows while it loads, and the footer counts the server total.
-struct LocalDataTable<Row: Identifiable, Empty: View>: View {
+struct LocalDataTable<Row: Identifiable, Empty: View>: View where Row.ID: Sendable {
     let title: String
     let subtitle: String
     let columns: [LocalDataColumn<Row>]
@@ -76,8 +76,18 @@ struct LocalDataTable<Row: Identifiable, Empty: View>: View {
     var isMinimal = false
     /// `maxHeight` of `VirtualDataTable`: the rows scroll inside the table below the header.
     var maxBodyHeight: CGFloat?
+    /// A right click on a row; the same actions as the row's own menu.
+    var rowMenu: ((Row) -> AnyView)?  // lint:allow any-view the menu of a row, erased like its cells
+    /// The value of a row under a column's key. With it, rows are chosen and copied.
+    var rowValue: ((Row, String) -> TableRawValue)?
+    var isSelectable: (Row) -> Bool = { _ in true }
+    /// ⌫ on the chosen row.
+    var onRowDelete: ((Row) -> Void)?
+    /// Scrolls the page to a row, for a table whose rows scroll with it.
+    var revealOnPage: ((Row.ID) -> Void)?
+    @State private var selection = ListSelection<Row.ID>()
     @State private var openFilter: String?
-    @State private var widths: [String: CGFloat] = [:]
+    @State private var widths: ColumnWidths
     /// The filter button keyboard focus is on: it shows like a hovered one (Transactions does
     /// the same), so a Tab onto it never lands on an invisible control.
     @FocusState private var focusedFilter: String?
@@ -88,7 +98,7 @@ struct LocalDataTable<Row: Identifiable, Empty: View>: View {
     init(
         title: String, subtitle: String, columns: [LocalDataColumn<Row>], rows: [Row], totalCount: Int,
         query: Binding<LocalTableQuery>, filterValues: @escaping (String) -> [String], strings: any Localizing,
-        serverTotal: Int? = nil, isFetchingMore: Bool = false, hasMore: Bool = false,
+        savesWidthsAs name: String? = nil, serverTotal: Int? = nil, isFetchingMore: Bool = false, hasMore: Bool = false,
         @ViewBuilder empty: @escaping () -> Empty
     ) {
         self.serverTotal = serverTotal
@@ -103,6 +113,7 @@ struct LocalDataTable<Row: Identifiable, Empty: View>: View {
         self.filterValues = filterValues
         self.strings = strings
         self.empty = empty
+        _widths = State(initialValue: ColumnWidths(name: name))
     }
 
     /// The infinite scroll's trigger: called as each row is drawn.
@@ -116,6 +127,40 @@ struct LocalDataTable<Row: Identifiable, Empty: View>: View {
     func rowDoubleClicked(_ action: @escaping (Row) -> Void) -> Self {
         var copy = self
         copy.onRowDoubleClick = action
+        return copy
+    }
+
+    /// The menu a right click on a row opens.
+    func rowContextMenu<Items: View>(@ViewBuilder _ menu: @escaping (Row) -> Items) -> Self {
+        var copy = self
+        copy.rowMenu = { AnyView(menu($0)) }  // lint:allow any-view the menu of a row, erased like its cells
+        return copy
+    }
+
+    /// Rows are chosen by a click or the arrow keys, and ⌘C copies them with the column titles.
+    /// - Parameters:
+    ///   - isSelectable: false for a row that is being edited, whose clicks belong to its fields.
+    ///   - value: what a column of a row holds, for the copy.
+    func selectableRows(
+        where isSelectable: @escaping (Row) -> Bool = { _ in true }, value: @escaping (Row, String) -> TableRawValue
+    ) -> Self {
+        var copy = self
+        copy.rowValue = value
+        copy.isSelectable = isSelectable
+        return copy
+    }
+
+    /// ⌫, or Edit › Delete, on the chosen row.
+    func rowDeleted(_ action: @escaping (Row) -> Void) -> Self {
+        var copy = self
+        copy.onRowDelete = action
+        return copy
+    }
+
+    /// The page scrolls the rows, so it also scrolls to the one the keyboard moved to.
+    func revealsRows(_ reveal: @escaping (Row.ID) -> Void) -> Self {
+        var copy = self
+        copy.revealOnPage = reveal
         return copy
     }
 
@@ -153,10 +198,22 @@ struct LocalDataTable<Row: Identifiable, Empty: View>: View {
                     headerRow
                     Divider()
                     if let maxBodyHeight {
-                        ScrollView(.vertical) { bodyRows }
-                            .frame(maxHeight: maxBodyHeight)
+                        ScrollViewReader { proxy in
+                            keyboardList {
+                                proxy.scrollTo($0)
+                            } content: {
+                                ScrollView(.vertical) { bodyRows }
+                            }
+                        }
+                        .frame(maxHeight: maxBodyHeight)
+                        .overlay { ListFocusRing(selection: selection) }
                     } else {
-                        bodyRows
+                        keyboardList {
+                            revealOnPage?($0)
+                        } content: {
+                            bodyRows
+                        }
+                        .overlay { ListFocusRing(selection: selection) }
                     }
                 }
                 .containerRelativeFrame(.horizontal, alignment: .leading) { length, _ in
@@ -168,6 +225,20 @@ struct LocalDataTable<Row: Identifiable, Empty: View>: View {
                 Divider()
                 footer
             }
+        }
+    }
+
+    /// The rows as one keyboard stop. It goes around their own scroll view, so giving it the keyboard
+    /// never scrolls them.
+    @ViewBuilder private func keyboardList<Rows: View>(
+        reveal: @escaping (Row.ID) -> Void, @ViewBuilder content: () -> Rows
+    ) -> some View {
+        if rowValue == nil {
+            content()
+        } else {
+            SelectableRows(
+                rows: rows, selection: selection, text: copiedText, open: onRowDoubleClick, delete: onRowDelete,
+                reveal: reveal, content: content)
         }
     }
 
@@ -207,6 +278,13 @@ struct LocalDataTable<Row: Identifiable, Empty: View>: View {
         }
     }
 
+    private func copiedText(_ rows: [Row]) -> String {
+        let shown = columns.filter(\.isTitled)
+        return TransactionTable.text(
+            titles: shown.map(\.title),
+            rows: rows.map { row in shown.map { rowValue?(row, $0.key) ?? .none } })
+    }
+
     // MARK: Heading and toolbar
 
     private var heading: some View {
@@ -234,6 +312,7 @@ struct LocalDataTable<Row: Identifiable, Empty: View>: View {
                 TextField(prompt, text: $query.search, prompt: Text(prompt).visionPlaceholder(theme: theme))
                     .textFieldStyle(.plain)
                     .focused($searchFocused)
+                    .findTarget($searchFocused)
                     .accessibilityLabel(prompt)
                 if !query.search.isEmpty {
                     Button {
@@ -326,6 +405,18 @@ struct LocalDataTable<Row: Identifiable, Empty: View>: View {
             set: { widths[column.key] = min(LocalDataTableMetrics.maximumWidth, max(column.minWidth, $0)) })
     }
 
+    /// A double click on a divider: the column takes the width of its widest cell or its heading.
+    private func fit(_ column: LocalDataColumn<Row>) {
+        let cells = ColumnWidths.fitting(
+            Group {
+                Text(column.title).font(.visionCallout.weight(.medium)).padding(.trailing, LocalDataTableMetrics.headerControls)
+                ForEach(rows.prefix(ColumnWidths.measuredRows)) { column.cell($0).padding(.trailing, 8) }
+            }
+            .environment(\.visionTheme, theme))
+        widthBinding(column).wrappedValue = cells
+        widths.save()
+    }
+
     private var headerRow: some View {
         HStack(spacing: 0) {
             ForEach(columns) { column in
@@ -368,7 +459,9 @@ struct LocalDataTable<Row: Identifiable, Empty: View>: View {
                         filterButton(column, hovered: hovered)
                         Spacer(minLength: 0)
                     }
-                    ColumnResizeHandle(label: column.title, width: widthBinding(column))
+                    ColumnResizeHandle(
+                        label: column.title, width: widthBinding(column), save: { widths.save() }, fit: { fit(column) }
+                    )
                         .padding(.leading, column.alignment.horizontal == .trailing ? -4 : 0)
                 }
             }
@@ -459,9 +552,20 @@ struct LocalDataTable<Row: Identifiable, Empty: View>: View {
 
     // MARK: Rows
 
+    @ViewBuilder
     private func rowView(_ row: Row) -> some View {
         // `TableRow`'s `hover:bg-foreground/[0.03]`; only the band redraws under the pointer.
-        RowHoverBand { rowContent(row) }
+        let band = RowHoverBand { rowContent(row) }.modifier(RowSelectionFill(id: row.id, selection: selection))
+        if let rowMenu {
+            band.contextMenu { rowMenu(row) }
+        } else {
+            band
+        }
+    }
+
+    private func click(_ row: Row) {
+        guard isSelectable(row) else { return }
+        selection.click(row.id, in: rows.map(\.id))
     }
 
     private func rowContent(_ row: Row) -> some View {
@@ -483,6 +587,7 @@ struct LocalDataTable<Row: Identifiable, Empty: View>: View {
             TapGesture(count: 2).onEnded { onRowDoubleClick?(row) },
             including: onRowDoubleClick == nil ? .subviews : .all
         )
+        .gesture(TapGesture().onEnded { click(row) }, including: rowValue == nil ? .subviews : .all)
         .accessibilityElement(children: .contain)
     }
 
@@ -562,11 +667,14 @@ struct HoverTracking<Content: View>: View {
     }
 }
 
-/// The resize separator at a header's trailing edge: drag it, or focus it and press the left
-/// or right arrow.
+/// The resize separator at a header's trailing edge: drag it, double-click it to fit the column to
+/// its contents, or focus it and press the left or right arrow.
 struct ColumnResizeHandle: View {
     let label: String
     @Binding var width: CGFloat
+    /// The width is final: a drag ended or a key was pressed.
+    let save: () -> Void
+    let fit: () -> Void
     @State private var dragStart: CGFloat?
     @State private var hovering = false
     @FocusState private var focused: Bool
@@ -576,9 +684,16 @@ struct ColumnResizeHandle: View {
     private var strong: Bool { focused || hovering || dragStart != nil }
 
     /// `width` clamps to the column's minimum and `MAX_COLUMN_WIDTH` itself.
-    init(label: String, width: Binding<CGFloat>) {
+    init(label: String, width: Binding<CGFloat>, save: @escaping () -> Void, fit: @escaping () -> Void) {
         self.label = label
         _width = width
+        self.save = save
+        self.fit = fit
+    }
+
+    private func step(_ change: CGFloat) {
+        width += change
+        save()
     }
 
     var body: some View {
@@ -598,17 +713,21 @@ struct ColumnResizeHandle: View {
                         if dragStart == nil { dragStart = start }
                         width = start + drag.translation.width
                     }
-                    .onEnded { _ in dragStart = nil }
+                    .onEnded { _ in
+                        dragStart = nil
+                        save()
+                    }
             )
+            .simultaneousGesture(TapGesture(count: 2).onEnded(fit))
             .focusable()
             .focusEffectDisabled()
             .focused($focused)
             .onKeyPress(.leftArrow) {
-                width -= LocalDataTableMetrics.resizeStep
+                step(-LocalDataTableMetrics.resizeStep)
                 return .handled
             }
             .onKeyPress(.rightArrow) {
-                width += LocalDataTableMetrics.resizeStep
+                step(LocalDataTableMetrics.resizeStep)
                 return .handled
             }
             .accessibilityElement()
@@ -616,8 +735,8 @@ struct ColumnResizeHandle: View {
             .accessibilityValue(Text(verbatim: String(Int(width))))
             .accessibilityAdjustableAction { direction in
                 switch direction {
-                case .increment: width += LocalDataTableMetrics.resizeStep
-                case .decrement: width -= LocalDataTableMetrics.resizeStep
+                case .increment: step(LocalDataTableMetrics.resizeStep)
+                case .decrement: step(-LocalDataTableMetrics.resizeStep)
                 @unknown default: break
                 }
             }
@@ -627,6 +746,8 @@ struct ColumnResizeHandle: View {
 enum LocalDataTableMetrics {
     /// The arrow-key step of a focused resize handle (`handleResizeKeyDown`).
     static let resizeStep: CGFloat = 10
+    /// The sort arrow, the filter button and the divider beside a heading.
+    static let headerControls: CGFloat = 52
     /// `MAX_COLUMN_WIDTH`.
     static let maximumWidth: CGFloat = 2000
 

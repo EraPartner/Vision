@@ -26,27 +26,10 @@ enum ReportData {
         }
     }
 
-    /// The envelope value as the renderers read it.
-    static func toWireValue(_ value: JSONValue) -> WireValue {
-        switch value {
-        case .null: return .null
-        case .bool(let flag): return .bool(flag)
-        // lint:allow double-money a JSON number the renderers read, not Money
-        case .int(let number): return .number(Double(number))
-        case .double(let number): return .number(number)
-        case .string(let text): return .string(text)
-        case .array(let items): return .array(items.map(toWireValue))
-        case .object(let object):
-            var out = WireObject()
-            for (key, item) in object { out[key] = toWireValue(item) }
-            return .object(out)
-        }
-    }
-
     /// The `data` of an aggregation route's `{ data, meta }` envelope.
     static func envelopeData(_ result: HandlerResult) -> WireValue {
         guard case .object(let object) = result.data, let data = object["data"] else { return .null }
-        return toWireValue(data)
+        return WireValue(data)
     }
 
     /// A NUMERIC column's text (`dbNumeric`), whatever storage class SQLite kept it in.
@@ -125,6 +108,18 @@ enum ReportData {
                 queryItems: [URLQueryItem(name: "currency", value: currency)], headers: [:], body: nil)
         }
 
+        // Month-over-Month compares this month so far with the same days of last month: a period
+        // without all of those days would compare unequal windows.
+        let today = session.today()
+        let hasBothMonths = try startDate <= CalendarDays.firstOfMonth(today, monthOffset: -1) && endDate >= today
+        func recipients(categoryIds: [Int], recipientIds: [Int]) throws -> WireValue {
+            var insights = try AggregationsArea.recipientInsightsData(
+                session, target: currency, excludedCategoryIds: categoryIds, excludedRecipientIds: recipientIds,
+                startDate: startDate, endDate: endDate)
+            if !hasBothMonths { insights["monthOverMonth"] = .array([]) }
+            return .object(insights)
+        }
+
         var data = WireObject()
         data["monthly"] =
             want("monthly")
@@ -148,11 +143,7 @@ enum ReportData {
                     session, target: currency, startDate: startDate, endDate: endDate, excludedCategoryIds: [],
                     excludedRecipientIds: [])) : .null
         data["recipients"] =
-            want("recipients")
-            ? .object(
-                try AggregationsArea.recipientInsightsData(
-                    session, target: currency, excludedCategoryIds: [], excludedRecipientIds: [],
-                    startDate: startDate, endDate: endDate)) : .null
+            want("recipients") ? try recipients(categoryIds: [], recipientIds: []) : .null
         data["filteredCategories"] =
             hasExclusions && want("categories")
             ? .object(
@@ -161,10 +152,7 @@ enum ReportData {
                     excludedCategoryIds: excludedCategoryIds, excludedRecipientIds: excludedRecipientIds)) : .null
         data["filteredRecipients"] =
             hasExclusions && want("recipients")
-            ? .object(
-                try AggregationsArea.recipientInsightsData(
-                    session, target: currency, excludedCategoryIds: excludedCategoryIds,
-                    excludedRecipientIds: excludedRecipientIds, startDate: startDate, endDate: endDate)) : .null
+            ? try recipients(categoryIds: excludedCategoryIds, recipientIds: excludedRecipientIds) : .null
         data["banks"] =
             want("banks")
             ? envelopeData(try AggregationsArea.bankBalances(
@@ -182,7 +170,7 @@ enum ReportData {
         return .object(data)
     }
 
-    /// `computeCategoryBreakdown` (`getCategoryBreakdown`'s live path): category totals in the
+    /// `computeCategoryBreakdown` (`getCategoryBreakdown`'s live path): what each category spent, in the
     /// target currency, each amount converted at the rate of its own day, so the categories add up
     /// to the summary beside them (A10-10). The
     /// report always passes its period's bounds, so the materialized-view fast path and the
@@ -215,7 +203,8 @@ enum ReportData {
             LEFT JOIN recipients r ON t.recipient_id = r.id
             LEFT JOIN recipients pr ON r.primary_recipient_id = pr.id
             LEFT JOIN categories c ON COALESCE(t.category_id, r.default_category_id, pr.default_category_id) = c.id
-            WHERE t.is_active = true
+            WHERE \(LedgerScan.active)
+              AND dec_lt(t.amount, 0)
               \(includeTransfers ? "" : "AND t.is_transfer = false")
               \(exclusion.whereClause) \(dateClauses)
             GROUP BY COALESCE(c.id, -1),
@@ -260,6 +249,7 @@ enum ReportData {
         }
         var ordered = totals.keys.sorted().compactMap { totals[$0] }
         if let uncategorised { ordered.append(uncategorised) }
+        // The section says what was spent: a category that brought money in has no place in it.
         let sorted = ReportFormat.sorted(ordered) { a, b in Double(b.count - a.count) }
         var data = WireObject()
         data["categories"] = .array(
@@ -424,7 +414,8 @@ enum ReportData {
         var breakdown: [WireObject]?
         if needs("portfolioExecutiveSummary", "portfolioAllocation", "topHoldings", "assetClassDetail") {
             let live = try PortfolioSummaryResponse.build(session, target: currency, figuresOnly: true)
-            breakdown = InfoFiguresArea.breakdownSummary(live).compactMap { toWireValue($0).objectValue }.map(normalizedBreakdown)
+            breakdown = InfoFiguresArea.breakdownSummary(live, markingUnvalued: true)
+                .compactMap { WireValue($0).objectValue }.map(normalizedBreakdown)
         }
         var dividends: WireObject?
         if needs("portfolioExecutiveSummary", "dividendIncome") {
@@ -436,7 +427,18 @@ enum ReportData {
         data["breakdown"] = breakdown.map { .array($0.map(WireValue.object)) } ?? .null
         data["dividends"] = dividends.map(WireValue.object) ?? .null
         data["performanceTrend"] = performanceTrend(snapshots)
-        data["executiveSummary"] = executiveSummary(breakdown, snapshots, dividends)
+        // A currency the history is never kept in, so the section can name the ones that work.
+        if let snapshots, snapshots.isEmpty {
+            let kept = try SnapshotBuilder.historyCurrencies(session)
+            if !kept.contains(currency) { data["historyCurrencies"] = .array(kept.map(WireValue.string)) }
+        }
+        // Today's snapshot values a share without a quote at its last trade, and the page and the
+        // note above the figures leave it out: a current report then adds up its holdings.
+        let fromHoldings =
+            endDate >= session.today()
+            && (breakdown ?? []).contains { WireValue.object($0)["valuationUnavailable"].isTruthy }
+        data["totalsFromHoldings"] = .bool(fromHoldings)
+        data["executiveSummary"] = executiveSummary(breakdown, fromHoldings ? nil : snapshots, dividends)
         data["period"] = period ?? .null
         data["currency"] = .string(currency)
         return .object(data)
@@ -516,7 +518,9 @@ enum ReportData {
         let holdings = (breakdown ?? []).map(WireValue.object)
         if holdings.isEmpty && (snapshots ?? []).isEmpty { return .null }
         let latest = snapshots?.last.map(WireValue.object)
-        func sum(_ key: String) -> Double { PortfolioSummaryResponse.addAll(holdings.map { $0[key].n }).toNumber }
+        // A holding without a price or an exchange rate has no value to add or to rank.
+        let valued = holdings.filter { !$0["valuationUnavailable"].isTruthy }
+        func sum(_ key: String) -> Double { PortfolioSummaryResponse.addAll(valued.map { $0[key].n }).toNumber }
         let totalValue = latest.map { $0["value"].n } ?? sum("currentValue")
         let totalInvested = latest.map { $0["invested"].n } ?? sum("totalInvested")
         let totalGainLoss =
@@ -526,7 +530,7 @@ enum ReportData {
         let returnPct =
             latest.map { $0["return_pct"].n } ?? (totalInvested > 0 ? (totalGainLoss / totalInvested) * 100 : 0)
         let dividendMonths = WireValue.object(dividends ?? WireObject())["byMonth"].items
-        let topHoldings = ReportFormat.sorted(holdings) { left, right in
+        let topHoldings = ReportFormat.sorted(valued) { left, right in
             Double(PortfolioSummaryResponse.decimal(right["currentValue"].n)
                 .compared(to: PortfolioSummaryResponse.decimal(left["currentValue"].n)))
         }.prefix(5)
@@ -687,37 +691,40 @@ enum ReportData {
 
     /// `periodToTaxContext(period)`: the tax year whose tables apply, the bounds, and a note
     /// when the period spans years.
-    static func taxContext(_ period: WireValue?, today: String) -> (taxYear: Double, startDate: String, endDate: String, note: String?) {
+    static func taxContext(_ period: WireValue?, today: String) -> (
+        taxYear: Double, startDate: String, endDate: String, note: WireValue
+    ) {
         let currentYear = Double(Int(today.prefix(4)) ?? 1970)
         let current = NumberText.text(currentYear)
         switch period["kind"]?.stringValue {
         case "ytd":  // lint:allow string-literal-compare the request period kinds
-            return (currentYear, "\(current)-01-01", today, nil)
+            return (currentYear, "\(current)-01-01", today, .null)
         case "year":  // lint:allow string-literal-compare the request period kinds
             let year = NumberText.text(period["year"].n)
-            return (period["year"].n, "\(year)-01-01", "\(year)-12-31", nil)
+            return (period["year"].n, "\(year)-01-01", "\(year)-12-31", .null)
         case "rolling":  // lint:allow string-literal-compare the request period kinds
             let months = period["months"].n
             let startDate = BelgianTaxArea.firstOfMonthYmd(today, -(Int(months) - 1))
             let startYear = Double(Int(startDate.prefix(4)) ?? 1970)
-            let note =
-                startYear != currentYear
-                ? "Rolling \(NumberText.text(months))-month window spans \(NumberText.text(startYear))–\(current); brackets use \(current) rates."
-                : nil
+            let note = startYear != currentYear ? spanNote(from: startYear, to: currentYear, ratesOf: currentYear, months: months) : .null
             return (currentYear, startDate, today, note)
         case "custom":  // lint:allow string-literal-compare the request period kinds
             let from = period["from"].s
             let to = period["to"].s
             let fromYear = NumberText.fromString(String(from.prefix(4)))
             let toYear = NumberText.fromString(String(to.prefix(4)))
-            let note =
-                fromYear != toYear
-                ? "Custom date range spans \(NumberText.text(fromYear))–\(NumberText.text(toYear)); brackets use \(NumberText.text(fromYear)) rates."
-                : nil
+            let note = fromYear != toYear ? spanNote(from: fromYear, to: toYear, ratesOf: fromYear) : .null
             return (fromYear, from, to, note)
         default:
-            return (currentYear, "\(current)-01-01", "\(current)-12-31", nil)
+            return (currentYear, "\(current)-01-01", "\(current)-12-31", .null)
         }
+    }
+
+    /// A period over two tax years, and the year whose rates it uses. `months` for a rolling one.
+    private static func spanNote(from: Double, to: Double, ratesOf year: Double, months: Double? = nil) -> WireValue {
+        var note = WireObject([("from", .number(from)), ("to", .number(to)), ("year", .number(year))])
+        if let months { note["months"] = .number(months) }
+        return .object(note)
     }
 
     /// `getTaxTable(year)` of `services/reports/belgianTaxTables.ts`: the year's reference
@@ -761,13 +768,31 @@ enum ReportData {
         data["endDate"] = .string(context.endDate)
         data["currency"] = .string(currency)
         data["period"] = period ?? .null
-        data["periodNote"] = context.note.map(WireValue.string) ?? .null
+        data["periodNote"] = context.note
         data["taxTables"] = taxTable(context.taxYear)
         for key in ["taxProfile", "precomputedPIT", "household", "precomputedHousehold"] {
             if annualTaxApplies, let value = body[key] { data[key] = value }
         }
         for (key, value) in txns.entries { data[key] = value }
         return .object(data)
+    }
+
+    /// The part of a sale's recorded taxes that is exchange tax, by the Portfolio tax page's rule
+    /// (ADR-240): what the broker withheld above the statutory exchange tax is capital gains tax
+    /// once that applies, and another tax before. The amounts are in the report's currency, in
+    /// which one euro is `euro`.
+    private static func sellSplit(
+        assetClass: String, classification: WireValue?, year: Double, amount: Double, taxes: Double, euro: Double
+    ) throws -> (exchangeTax: Double, gainsTax: Double, other: Double) {
+        let table = BelgianTaxTable.table(for: year)
+        let gainsTaxActive = table.capitalGainsTaxRate > 0
+        var investment = WireObject([("assetClass", .string(assetClass))])
+        investment["etfStructure"] = classification["etfStructure"]
+        let sale = WireObject([("type", .string("sell")), ("amount", .number(amount)), ("taxes", .number(taxes))])
+        let exchangeTax = try PortfolioTaxDashboard.recordedSellExchangeTax(
+            investment, sale, table, { value, _ in value }, gainsTaxActive: gainsTaxActive, euro: euro)
+        let rest = addMoney(taxes, -exchangeTax)
+        return gainsTaxActive ? (exchangeTax, rest, 0) : (exchangeTax, 0, rest)
     }
 
     /// `fetchTaxTransactions`: the period's taxes and fees by kind, month, asset class and
@@ -832,6 +857,8 @@ enum ReportData {
         var investments: [Int: Investment] = [:]  // lint:allow raw-id investment ids
         var investmentOrder: [Int] = []  // lint:allow raw-id investment ids
         var tally = AggregationsArea.UnconvertedTally()
+        let classifications = try BelgianTaxArea.settingsWithBaselines(session)
+            .settings["portfolio_tax_classifications_v1"]
 
         for row in rows {
             let cur = currencyKey(try row.text("currency"))
@@ -856,10 +883,16 @@ enum ReportData {
             }
             var fees = feeColumn
             var tobAmount = 0.0, whtAmount = 0.0, otherAmount = 0.0
-            let sellAmount = 0.0
+            var sellAmount = 0.0
             switch try row.text("type") {
-            case "buy", "sell":  // lint:allow string-literal-compare the stored portfolio transaction types
+            case "buy":  // lint:allow string-literal-compare the stored portfolio transaction types
                 tobAmount = taxes
+            case "sell":  // lint:allow string-literal-compare the stored portfolio transaction types
+                let investment = NumberText.text(Double(try row.integerId("investment_id")))
+                (tobAmount, sellAmount, otherAmount) = try sellSplit(
+                    assetClass: try row.text("asset_class"), classification: classifications[investment],
+                    year: try row.double("year"), amount: amount, taxes: taxes,
+                    euro: CrossWorkspaceArea.convertWithRates(1, "EUR", toCur, rowRates) ?? 1)
             case "dividend":  // lint:allow string-literal-compare the stored portfolio transaction types
                 if try row.optionalText("income_recognition_role") == "included_in_units" {  // lint:allow string-literal-compare the stored income recognition role
                     totalInKindIncome = addMoney(totalInKindIncome, amount)

@@ -24,7 +24,7 @@ struct NativeSettingsAIView: View {
                                 Button(strings.t(.aiChatBannerRetry), systemImage: "arrow.clockwise") {
                                     retrying = true
                                 }.buttonStyle(.visionOutline)
-                                    .disabled(retrying || !model.isOnline || model.statusPollInterval == nil)
+                                    .disabled(retrying || model.statusPollInterval == nil)
                             }
                             OllamaConnectionDetails(status: status, strings: strings)
                         }
@@ -102,6 +102,7 @@ struct NativeSettingsAIView: View {
                             text: Binding(get: { model.benchmarkDraft }, set: { model.updateBenchmarkDraft($0) })
                         )
                         .textFieldStyle(.vision).focused($benchmarkFocused)
+                        .onSubmit { model.commitBenchmark { settings.setAppValue("analysisBenchmark", $0) } }
                         .onChange(of: benchmarkFocused) { wasFocused, focused in
                             if wasFocused && !focused {
                                 model.commitBenchmark { settings.setAppValue("analysisBenchmark", $0) }

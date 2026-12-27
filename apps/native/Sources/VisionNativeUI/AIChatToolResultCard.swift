@@ -48,8 +48,8 @@ struct AIChatToolResultCard: View {
                                 ForEach(Array(data.columns.enumerated()), id: \.offset) { _, key in
                                     let value = AIChatToolPresentation.value(data.rows[index], key: key)
                                     Text(
-                                        verbatim: AIChatToolDisplay.cell(
-                                            value, locale: shell.settings.numberFormat.locale)
+                                        verbatim: AIChatText.cell(
+                                            value, column: key, locale: shell.settings.numberFormat.locale)
                                     )
                                     .textSelection(.enabled).font(.visionCaption).monospacedDigit()
                                     .frame(width: 150, alignment: value?.decimalValue != nil ? .trailing : .leading)
@@ -82,7 +82,7 @@ struct AIChatToolResultCard: View {
     }
     private func json(_ value: TaxValue) -> some View {
         ScrollView([.horizontal, .vertical]) {
-            Text(verbatim: AIChatToolDisplay.json(value, pretty: true)).font(.visionFootnote.monospaced()).textSelection(
+            Text(verbatim: AIChatText.json(value, pretty: true)).font(.visionFootnote.monospaced()).textSelection(
                 .enabled
             )
             .foregroundStyle(theme.foreground.opacity(0.8))
@@ -164,26 +164,6 @@ struct AIChatToolPresentation: Equatable {
 }
 
 enum AIChatToolDisplay {
-    static func cell(_ value: TaxValue?, locale: Locale) -> String {
-        guard let value, value != .null else { return "—" }
-        switch value {
-        case .number(let number):
-            return BalancePrivacy.amount(
-                number.formatted(
-                    Decimal.FormatStyle(locale: locale).precision(.fractionLength(0...2)).rounded(
-                        rule: .toNearestOrAwayFromZero)))
-        case .string(let string): return string
-        case .bool(let flag): return flag ? "true" : "false"
-        default: return json(value, pretty: false)
-        }
-    }
-    static func json(_ value: TaxValue, pretty: Bool) -> String {
-        let encoder = JSONEncoder()
-        encoder.outputFormatting =
-            pretty ? [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes] : [.sortedKeys, .withoutEscapingSlashes]
-        guard let data = try? encoder.encode(value) else { return "—" }
-        return String(decoding: data, as: UTF8.self)
-    }
     static func axis(_ value: TaxValue?) -> String {
         guard let value, value != .null else { return "" }
         return AIChatText.javascriptString(value)
@@ -191,17 +171,14 @@ enum AIChatToolDisplay {
 }
 
 /// `AiToolPresentation.renderAs`; a value this client does not know falls back to the JSON view.
-internal enum AIChatToolRender: Codable, Hashable, Sendable, CaseIterable, RawRepresentable {
+nonisolated enum AIChatToolRender: OpenStringEnum {
     case table
     case line
     case bar
     case pie
     case unknown(String)
 
-    internal static var allCases: [AIChatToolRender] { [.table, .line, .bar, .pie] }
-
-    private static let known: [String: Self] = ["table": .table, "line": .line, "bar": .bar, "pie": .pie]
-    internal init(rawValue: String) { self = Self.known[rawValue] ?? .unknown(rawValue) }
+    internal static let allKnownCases: [Self] = [.table, .line, .bar, .pie]
 
     internal var rawValue: String {
         switch self {
@@ -211,14 +188,5 @@ internal enum AIChatToolRender: Codable, Hashable, Sendable, CaseIterable, RawRe
         case .pie: return "pie"
         case .unknown(let value): return value
         }
-    }
-
-    internal init(from decoder: any Decoder) throws {
-        self.init(rawValue: try decoder.singleValueContainer().decode(String.self))
-    }
-
-    internal func encode(to encoder: any Encoder) throws {
-        var container = encoder.singleValueContainer()
-        try container.encode(rawValue)
     }
 }

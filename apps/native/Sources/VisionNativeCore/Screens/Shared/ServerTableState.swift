@@ -27,7 +27,7 @@ extension LocalTableSort {
 }
 
 /// The client column filters of a server-mode table: a case-insensitive substring of a
-/// row's raw value, over the loaded rows only (never sent to the server).
+/// row's raw value or of what the table shows for it, over the loaded rows only (never sent to the server).
 public struct ServerColumnFilters: Equatable, Sendable {
     /// In the order they were first set (the chips' order).
     public private(set) var filters: [TableColumnFilter] = []
@@ -58,12 +58,15 @@ public struct ServerColumnFilters: Equatable, Sendable {
         filters = []
     }
 
-    /// The rows whose raw value under every filtered key contains the filter text.
-    public func apply<Row>(_ rows: [Row], value: (Row, String) -> TableRawValue) -> [Row] {
+    /// The rows whose value under every filtered key contains the filter text.
+    public func apply<Row>(
+        _ rows: [Row], display: TableValueDisplay? = nil, value: (Row, String) -> TableRawValue
+    ) -> [Row] {
         guard !filters.isEmpty else { return rows }
+        let needles = filters.map { (key: $0.key, text: $0.value.lowercased()) }
         return rows.filter { row in
-            filters.allSatisfy { filter in
-                value(row, filter.key).string?.lowercased().contains(filter.value.lowercased()) ?? false
+            needles.allSatisfy { needle in
+                value(row, needle.key).contains(needle.text, display: display)
             }
         }
     }
@@ -118,6 +121,27 @@ public struct ServerTableSelection<ID: Hashable & Sendable>: Equatable, Sendable
         for index in range { ids.insert(order[index]) }
     }
 
+    /// Shift with an arrow key, from the focused row to the next one: the range that starts at the
+    /// anchor now ends at `target`, so walking back unchecks what was checked on the way.
+    public mutating func stretch(from id: ID, to target: ID, in order: [ID]) {
+        if mode == .filter || !ids.contains(id) || anchor == nil {
+            mode = .ids
+            anchor = id
+            ids.insert(id)
+        }
+        guard let start = anchor.flatMap(order.firstIndex(of:)), let last = order.firstIndex(of: id),
+            let end = order.firstIndex(of: target)
+        else { return }
+        for index in min(start, last)...max(start, last) { ids.remove(order[index]) }
+        for index in min(start, end)...max(start, end) { ids.insert(order[index]) }
+    }
+
+    /// Edit › Select All: every loaded row is checked.
+    public mutating func selectAll(_ order: [ID]) {
+        guard mode == .ids else { return }
+        ids.formUnion(order)
+    }
+
     /// Every loaded row is checked.
     public func allSelected(_ order: [ID]) -> Bool {
         mode == .filter || (!order.isEmpty && order.allSatisfy { ids.contains($0) })
@@ -153,10 +177,17 @@ public struct ServerTableSelection<ID: Hashable & Sendable>: Equatable, Sendable
         mode = .filter
     }
 
-    /// The selection of rows no longer loaded is dropped (a filter change clears it all).
+    /// The selection of rows no longer loaded, or hidden by a column filter, is dropped (a
+    /// filter change clears it all).
     public mutating func keep(only loaded: Set<ID>) {
         ids = ids.intersection(loaded)
         if let anchor, !loaded.contains(anchor) { self.anchor = nil }
+    }
+
+    /// "Select all matching" goes back to the checked ids: a column filter narrows the loaded
+    /// rows only, so the server's filter names more rows than the table shows (A17-5).
+    public mutating func leaveFilterMode() {
+        mode = .ids
     }
 
     public mutating func clear() {

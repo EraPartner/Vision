@@ -44,6 +44,17 @@ public struct BackendTransactionsService: Sendable, TransactionsService, Transac
         }
     }
 
+    public func transactions(withIds ids: [TransactionID]) async throws -> [OpenAPI.Transaction] {
+        guard !ids.isEmpty else { return [] }
+        return try await call { session in
+            var query = TransactionsArea.ListQuery()
+            query.filters.transactionIds = ids
+            query.limit = IntegralDouble(value: Double(ids.count))
+            return try TransactionsArea.attachTags(session, TransactionsArea.page(session, query))
+                .map { try $0.json.decode(OpenAPI.Transaction.self) }
+        }
+    }
+
     public func updateTransaction(id: TransactionID, patch: TransactionPatch) async throws -> OpenAPI.Transaction {
         let updated = try await call { session in
             let fields = try TransactionsArea.patchFields(WireValue(try JSONValue(encoding: patch)))
@@ -62,11 +73,22 @@ public struct BackendTransactionsService: Sendable, TransactionsService, Transac
         return created
     }
 
-    public func deleteTransaction(id: TransactionID) async throws {
+    public func deleteTransaction(id: TransactionID) async throws -> TransactionRestore {
         let root = await awaitSelfAttachmentsRoot()
-        try await call { session in
+        let deleted = try await call { session in
+            let row = try TransactionsArea.deletedRow(session, id: id)
             _ = try TransactionsArea.delete(session, id: id, root: root)
+            return row
         }
+        followUps.scheduleReconcile()
+        return {
+            guard let deleted else { return }
+            try await restoreTransaction(deleted)
+        }
+    }
+
+    private func restoreTransaction(_ deleted: TransactionsArea.DeletedRow) async throws {
+        try await call { session in try TransactionsArea.restore(session, deleted) }
         followUps.scheduleReconcile()
     }
 
@@ -130,27 +152,13 @@ public struct BackendTransactionsService: Sendable, TransactionsService, Transac
 
     public func setting(key: SettingKey) async throws -> OpenAPI.Setting {
         try await call { session in
-            guard try SettingsArea.get(session, key: key.rawValue).objectValue != nil else {
-                throw DomainError.internal("the setting record lost its shape")
-            }
-            return try SettingsArea.get(session, key: key.rawValue).envelopeValue.decode(OpenAPI.Setting.self)
+            try SettingsArea.record(session, key: key.rawValue)
         }
     }
 
     public func saveSetting(key: SettingKey, value: JSONValue, expected: JSONValue) async throws -> OpenAPI.Setting {
         try await call { session in
-            try SettingsArea.checkWriteKey(key.rawValue)
-            let valueJSON = WireValue(value)
-            let expectedJSON = WireValue(expected)
-            guard let baseline = SettingsArea.Expectation(expectedJSON)
-            else { throw DomainError.validation("Missing or invalid expected setting baseline") }
-            let validated = try SettingsArea.validate(key: key.rawValue, value: valueJSON)
-            // One write: a second `replace` with the same baseline would conflict with the first
-            // and report a failure for a save that landed (Astra report 9 #6).
-            let saved = try SettingsArea.replace(session, key: key.rawValue, value: validated, expected: baseline)
-            guard saved.objectValue != nil
-            else { throw DomainError.internal("the saved setting record lost its shape") }
-            return try saved.envelopeValue.decode(OpenAPI.Setting.self)
+            try SettingsArea.save(session, key: key.rawValue, value: value, expected: expected)
         }
     }
 
@@ -216,23 +224,24 @@ public struct BackendTransactionsService: Sendable, TransactionsService, Transac
         try await call { session in try Self.payee(session, name: name) }
     }
 
-    public func createTransfer(_ transfer: NewTransfer) async throws -> TransactionID {
-        let outflow = try await call { session in
+    public func createTransfer(_ transfer: NewTransfer) async throws -> TransferLegs {
+        let legs = try await call { session in
             try session.transaction {
                 let toPayee = try Self.payee(session, name: transfer.to.accountName).id
                 let fromPayee = try Self.payee(session, name: transfer.from.accountName).id
                 let outflow = try Self.create(session, transfer.outflow(payee: toPayee)).id
                 let inflow = try Self.create(session, transfer.inflow(payee: fromPayee)).id
                 _ = try TransfersArea.mark(session, aId: outflow, bId: inflow)
-                return outflow
+                return TransferLegs(outflow: outflow, inflow: inflow)
             }
         }
         followUps.scheduleReconcile()
-        return outflow
+        return legs
     }
 
     private static func payee(_ session: BackendSession, name: String) throws -> CreatedRecipient {
         guard !name.isEmpty else { throw DomainError.validation("Missing required field") }
+        try RecipientsArea.assertNamed(name)
         return try RecipientsArea.create(session, RecipientsArea.CreateInput(name: name)).data
             .decode(CreatedRecipient.self)
     }

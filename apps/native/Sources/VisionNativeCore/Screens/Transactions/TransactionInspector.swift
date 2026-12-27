@@ -43,6 +43,7 @@ public final class TransactionInspectorModel: Identifiable {
     public func submitRule(_ write: @escaping @MainActor (CategoryID?) async -> Void) {
         guard ruleWrite == nil, rulePayee != nil else { return }
         ruleFailed = false
+        // lint:allow fire-and-forget-task a submitted write must finish; `ruleWrite` holds it
         ruleWrite = Task { [ruleCategory] in
             defer { ruleWrite = nil }
             await write(ruleCategory)
@@ -57,6 +58,8 @@ public final class TransactionInspectorModel: Identifiable {
     public var editingAccountId: AccountID?
     /// `addTxn.invalidAmount` under the amount field.
     public private(set) var amountError = false
+    /// The currency being edited is not a code (`validation.currencyCode`).
+    public private(set) var currencyError = false
     public internal(set) var isSaving = false
     /// The chips shown, ahead of the row while a tag change is saved.
     public internal(set) var tagSlugs: [String]
@@ -162,6 +165,7 @@ public final class TransactionInspectorModel: Identifiable {
     /// The pencil: the field switches to an editor with the row's value.
     public func startEdit(_ field: TransactionDetailField, row: TransactionRow, format: NumberFormat) {
         amountError = false
+        currencyError = false
         editingField = field
         editingAccountId = field == .bank ? row.accountId : nil
         editingDate = nil
@@ -180,6 +184,7 @@ public final class TransactionInspectorModel: Identifiable {
     /// Cancel: the field leaves edit mode.
     public func cancelEdit() {
         amountError = false
+        currencyError = false
         editingField = nil
         editingValue = ""
         editingDate = nil
@@ -206,12 +211,13 @@ public final class TransactionInspectorModel: Identifiable {
         case .memo:
             patch.memo = .some(trimmed.isEmpty ? nil : trimmed)
         case .currency:
-            // currency is NOT NULL: a blank entry changes nothing.
-            if !trimmed.isEmpty {
-                // Like the web's `isCurrencyCode`: anything but three capitals changes nothing.
-                guard let code = CurrencyCode(rawValue: trimmed) else { return nil }
-                patch.currency = code
+            // The currency is required, and read as in the Add form (A17-11).
+            guard let code = CurrencyCode(rawValue: trimmed.uppercased()) else {
+                currencyError = true
+                return nil
             }
+            currencyError = false
+            patch.currency = code
         case .bank:
             if trimmed.isEmpty {
                 patch.accountId = .some(nil)
@@ -232,9 +238,9 @@ public final class TransactionInspectorModel: Identifiable {
     }
 }
 
-/// `AttachmentPanel`: the transaction's files, Upload (images and PDFs, one at a time),
-/// Quick Look over a downloaded copy, Download through the Save panel and Delete behind a
-/// confirmation.
+/// `AttachmentPanel`: the transaction's files. Images and PDFs come in from the Open panel, a
+/// drop, Paste or an iPhone; they go out through Quick Look, a drag, the share menu and the Save
+/// panel. Delete asks first.
 @MainActor
 @Observable
 public final class TransactionAttachmentsModel {
@@ -244,8 +250,10 @@ public final class TransactionAttachmentsModel {
     /// `txPage.attachmentsError`.
     public private(set) var loadFailed = false
     public private(set) var isUploading = false
-    /// `txPage.uploadError` until the next upload.
-    public private(set) var uploadFailed = false
+    /// `txPage.uploadError` with the reason, until the next upload.
+    public private(set) var uploadError: String?
+    private var hasRefusedFiles = false
+    public var uploadFailed: Bool { uploadError != nil || hasRefusedFiles }
     /// The attachment the Delete attachment alert asks about.
     public private(set) var pendingDelete: OpenAPI.Attachment?
     public private(set) var deletingId: AttachmentID?
@@ -257,6 +265,8 @@ public final class TransactionAttachmentsModel {
     public private(set) var downloadingId: AttachmentID?
     /// The local copy Quick Look shows.
     public private(set) var previewURL: URL?
+    /// The local copies the Quick Look arrows go through, in the panel's order.
+    public private(set) var previewURLs: [URL] = []
     /// Small image bytes for the thumbnails, by attachment id.
     public private(set) var thumbnails: [AttachmentID: Data] = [:]
 
@@ -316,21 +326,37 @@ public final class TransactionAttachmentsModel {
         return String(format: "%.1f MB", kilobytes / 1024)
     }
 
-    /// Upload: the file goes up, then the list refetches. A failure shows
-    /// `txPage.uploadError` until the next upload.
-    public func upload(_ file: AttachmentUpload) async {
-        guard !isUploading else { return }
+    /// Upload: the files go up one after the other, then the list refetches. A file that fails
+    /// does not stop the rest; it shows `txPage.uploadError` and why until the next upload.
+    public func upload(_ files: [AttachmentUpload]) async {
+        guard !isUploading, !files.isEmpty else { return }
         isUploading = true
-        uploadFailed = false
+        uploadError = nil
         defer { isUploading = false }
-        do {
-            _ = try await service.uploadAttachment(transactionId: transactionId, file: file)
-            await load(force: true)
-        } catch is CancellationError {
-            return
-        } catch {
-            uploadFailed = true
+        hasRefusedFiles = false
+        var stored = false
+        for file in files {
+            do {
+                _ = try await service.uploadAttachment(transactionId: transactionId, file: file)
+                stored = true
+            } catch is CancellationError {
+                break
+            } catch {
+                uploadError = error.localizedDescription
+            }
         }
+        if stored { await load(force: true) }
+    }
+
+    /// The transaction already has this file, by name and size.
+    public func holds(_ file: AttachmentUpload) -> Bool {
+        (items ?? []).contains { $0.filename == file.name && $0.sizeBytes == file.data.count }
+    }
+
+    /// Files that cannot be attached (another type, or unreadable) count as a failed upload.
+    public func refuseFiles() {
+        guard !isUploading else { return }
+        hasRefusedFiles = true
     }
 
     /// The thumbnail bytes of the image attachments, each fetched once and one after the
@@ -366,31 +392,57 @@ public final class TransactionAttachmentsModel {
         }
     }
 
-    /// The file name or thumbnail: Quick Look over a copy in the temporary folder (the web
-    /// opens the download URL in a new tab).
+    /// The attachment as a file in the temporary folder, for Quick Look, a drag and the share
+    /// menu. A copy that was not touched since is used again.
+    public func localCopy(_ attachment: OpenAPI.Attachment) async throws -> URL {
+        if let copy = previewCopies[attachment.id], copy.isUnchanged { return copy.url }
+        let data = try await service.downloadAttachment(id: attachment.id)
+        let folder = try HandedOutFiles.folder(Self.previewFolder(attachment.id))
+        let file = folder.appendingPathComponent(Self.safeName(attachment.filename))
+        try data.write(to: file, options: .atomic)
+        previewCopies[attachment.id] = PreviewCopy(file)
+        return file
+    }
+
+    /// The file name or thumbnail: Quick Look over a local copy. The other files follow, so its
+    /// arrows go through all of them.
     public func preview(_ attachment: OpenAPI.Attachment) async {
-        if let copy = previewCopies[attachment.id], copy.isUnchanged {
-            previewURL = copy.url
+        guard let file = try? await localCopy(attachment) else {
+            closePreview()
             return
         }
-        guard let data = try? await service.downloadAttachment(id: attachment.id) else { return }
-        let folder = FileManager.default.temporaryDirectory
-            .appendingPathComponent("VisionAttachments", isDirectory: true)
-            .appendingPathComponent(attachment.id.rawValue, isDirectory: true)
-        do {
-            try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-            let file = folder.appendingPathComponent(Self.safeName(attachment.filename))
-            try data.write(to: file, options: .atomic)
-            previewCopies[attachment.id] = PreviewCopy(file)
-            previewURL = file
-        } catch {
-            previewURL = nil
+        previewURLs = [file]
+        previewURL = file
+        var copies = [attachment.id: file]
+        for other in items ?? [] where other.id != attachment.id {
+            guard let copy = try? await localCopy(other) else { continue }
+            // Quick Look closed, or shows another opening of the panel.
+            guard previewURL != nil, previewURLs.contains(file) else { return }
+            copies[other.id] = copy
+            previewURLs = (items ?? []).compactMap { copies[$0.id] }
         }
+    }
+
+    /// Quick Look closed (`nil`) or went to another of the files.
+    public func showPreview(_ url: URL?) {
+        guard let url else { return closePreview() }
+        if previewURLs.contains(url) { previewURL = url }
+    }
+
+    private nonisolated static func previewFolder(_ id: AttachmentID? = nil) -> String {
+        "attachments" + (id.map { "/" + $0.rawValue } ?? "")
+    }
+
+    /// Removes the copies of one attachment, or all of them (on quit): a receipt that was looked
+    /// at must not stay behind in the temporary folder (A17-14).
+    public nonisolated static func removePreviewCopies(of id: AttachmentID? = nil) {
+        HandedOutFiles.remove(folder: previewFolder(id))
     }
 
     /// Quick Look closed.
     public func closePreview() {
         previewURL = nil
+        previewURLs = []
     }
 
     /// Download: the file's bytes, saved where the Save panel says under its own name. A
@@ -440,6 +492,9 @@ public final class TransactionAttachmentsModel {
         do {
             try await service.deleteAttachment(id: attachment.id)
             thumbnails[attachment.id] = nil
+            previewCopies[attachment.id] = nil
+            previewURL = nil
+            Self.removePreviewCopies(of: attachment.id)
             await load(force: true)
         } catch is CancellationError {
             return

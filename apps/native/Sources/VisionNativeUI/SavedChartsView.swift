@@ -87,6 +87,13 @@ struct SavedChartsView: View {
             ForEach(model.charts, id: \.id) { chart in chartCard(chart) }
         }
     }
+    /// The row's actions, in its ••• menu and on a right click.
+    @ViewBuilder
+    private func chartActions(_ chart: OpenAPI.SavedChart) -> some View {
+        Button(strings.t(.commonEdit)) { model.begin(chart: chart) }
+        Button(strings.t(.commonDelete), role: .destructive) { model.pendingDelete = chart }
+    }
+
     private func chartCard(_ chart: OpenAPI.SavedChart) -> some View {
         AdminCard(padding: VisionPageLayout.padding) {
             VStack(alignment: .leading, spacing: 14) {
@@ -94,8 +101,7 @@ struct SavedChartsView: View {
                     Text(chart.name).font(Font.visionTitle3).lineLimit(1)
                     Spacer()
                     Menu {
-                        Button(strings.t(.commonEdit)) { model.begin(chart: chart) }
-                        Button(strings.t(.commonDelete), role: .destructive) { model.pendingDelete = chart }
+                        chartActions(chart)
                     } label: {
                         Image(systemName: "ellipsis")
                     }
@@ -103,15 +109,15 @@ struct SavedChartsView: View {
                     .accessibilityLabel(strings.t(.customChartMenu, ["name": chart.name]))
                 }
                 if let dataset = model.datasets[chart.id] {
-                    CustomChartPlot(
-                        dataset: dataset, kind: CustomChartDraft(chart: chart).kind, settings: settings,
-                        strings: strings,
-                        selection: Binding(
-                            get: { model.printLocalState.selection[String(chart.id.rawValue)] },
-                            set: { model.printLocalState.selection[String(chart.id.rawValue)] = $0 }),
-                        range: Binding(
-                            get: { model.printLocalState.rangeStart[String(chart.id.rawValue)] },
-                            set: { model.printLocalState.rangeStart[String(chart.id.rawValue)] = $0 }))
+                    let point = model.points[String(chart.id.rawValue)]
+                    // The hovered point is read in a scope of its own: a hover keeps the other charts.
+                    ObservationScope {
+                        CustomChartPlot(
+                            dataset: dataset, kind: CustomChartDraft(chart: chart).kind, settings: settings,
+                            strings: strings,
+                            selection: Binding(get: { point.selection }, set: { point.selection = $0 }),
+                            range: Binding(get: { point.rangeStart }, set: { point.rangeStart = $0 }))
+                    }
                 } else if let error = model.errors[chart.id] {
                     Text(error).foregroundStyle(theme.destructive)
                 } else {
@@ -119,6 +125,7 @@ struct SavedChartsView: View {
                 }
             }
         }
+        .contextMenu { chartActions(chart) }
     }
 }
 
@@ -281,16 +288,19 @@ struct CustomChartBuilderSheet: View {
                         entitySection(
                             title: "customChart.categoriesLabel", allKey: "customChart.allCategories",
                             addKey: "customChart.addCategory",
-                            all: binding(\.allCategories), selected: binding(\.categoryIds), options: categoryOptions)
+                            all: binding(\.allCategories), selected: binding(\.categoryIds), options: categoryOptions,
+                            fallbackName: { model.seriesName("cat:\($0.rawValue)") })
                         entitySection(
                             title: "customChart.recipientsLabel", allKey: "customChart.allRecipients",
                             addKey: "customChart.addRecipient",
                             all: binding(\.allRecipients), selected: binding(\.recipientIds),
-                            options: model.recipients.map { ChartPickerOption(id: $0.id, name: $0.name) })
+                            options: model.recipients.map { ChartPickerOption(id: $0.id, name: $0.name) },
+                            fallbackName: { model.seriesName("rec:\($0.rawValue)") })
                         entitySection(
                             title: "customChart.tagsLabel", allKey: "customChart.allTags", addKey: "customChart.addTag",
                             all: binding(\.allTags), selected: binding(\.tagIds),
-                            options: model.tags.map { ChartPickerOption(id: $0.id, name: "#" + $0.slug) })
+                            options: model.tags.map { ChartPickerOption(id: $0.id, name: "#" + $0.slug) },
+                            fallbackName: { model.seriesName("tag:\($0.rawValue)") })
                     }.padding(.horizontal, 1).padding(.trailing, 8)
                 }.frame(maxWidth: .infinity)
                 VStack(alignment: .leading, spacing: 8) {
@@ -343,7 +353,7 @@ struct CustomChartBuilderSheet: View {
     }
     private func entitySection<ID: Hashable>(
         title: String, allKey: String, addKey: String, all: Binding<Bool>, selected: Binding<[ID]>,
-        options: [ChartPickerOption<ID>]
+        options: [ChartPickerOption<ID>], fallbackName: @escaping (ID) -> String?
     ) -> some View {
         VStack(alignment: .leading, spacing: 8) {
             HStack {
@@ -359,7 +369,8 @@ struct CustomChartBuilderSheet: View {
                 ScrollView(.horizontal) {
                     HStack {
                         ForEach(selected.wrappedValue, id: \.self) { id in
-                            let name = options.first { $0.id == id }?.name ?? String(describing: id)
+                            let name = options.first { $0.id == id }?.name
+                                ?? fallbackName(id) ?? strings.t(.txPageFieldUnknown)
                             Button {
                                 selected.wrappedValue.removeAll { $0 == id }
                             } label: {

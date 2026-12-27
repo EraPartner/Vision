@@ -73,15 +73,23 @@ extension AccountsModel {
     }
 
     private func saveEdit(_ draft: AccountFormDraft, id: AccountID) async {
+        guard await write(draft.patch, to: id) else { return }
+        notices.recordEdit(.undoEditAccount, from: draft.savedPatch, to: draft.patch) { [weak self] patch in
+            await self?.write(patch, to: id) ?? false
+        }
+        if form?.mode == .edit(id: id) { closeForm() }
+    }
+
+    private func write(_ patch: AccountPatch, to id: AccountID) async -> Bool {
         do {
-            try await service.updateAccount(id: id, patch: draft.patch)
+            try await service.updateAccount(id: id, patch: patch)
         } catch {
             post(.error, "accounts.updateFailedTitle", detail: error.localizedDescription)
-            return
+            return false
         }
         post(.success, "accounts.updated")
         await refreshAfterWrite()
-        if form?.mode == .edit(id: id) { closeForm() }
+        return true
     }
 
     /// `setOpeningBalance` with the saved / warning / failed notice.
@@ -331,6 +339,8 @@ extension AccountsModel {
                     "accounts.mergedReceipt",
                     ["transactions": String(counts.transactions), "planned": String(counts.planned)]))
             merge = nil
+            // The page of the merged account would say "not found" (A18-11).
+            if case .detail(draft.source.id) = visible { navigate(to: .accountDetail(target, since: nil)) }
             await refreshAfterWrite()
         } catch {
             merge?.isMerging = false

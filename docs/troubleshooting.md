@@ -2,7 +2,7 @@
 title: Troubleshooting & FAQ
 type: reference
 status: active
-date: 2026-12-23
+date: 2026-12-27
 tags: [troubleshooting, faq, native-runtime, swift, sqlite, migrations, backup, keychain]
 description: Recovery steps for startup, database, migration, data and Keychain problems of the Swift app.
 aliases: [troubleshooting, FAQ, common issues, errors, debugging, problems]
@@ -17,8 +17,8 @@ aliases: [troubleshooting, FAQ, common issues, errors, debugging, problems]
 Vision has no database server. The backend opens `<userData>/database/vision.sqlite3` itself
 ([[docs/adr/263-sqlite-replaces-postgresql|ADR-263]]).
 
-1. Open logs from the recovery screen and inspect `backend.log`
-   (`native/<runtime id>/logs/backend.log`).
+1. Open logs from the recovery screen and inspect `main.log`
+   (`<userData>/logs/main.log`).
 2. If payload verification fails, reinstall the same Vision release. Runtime data and attachments
    live outside the app and must not be deleted.
 
@@ -35,14 +35,14 @@ anything, a database that holds tables but no migration ledger, a database a new
 and a migration whose checksum changed after it was applied. Before it migrates a database that
 holds data, the app writes a copy to `database/pre-migration-backups/`; if that copy fails,
 the launch dialog shows `PRE_MIGRATION_BACKUP_FAILED` and nothing is migrated. If the app
-stays on "Almost ready…" or shows "Failed to start Vision.", read `backend.log`.
+stays on "Almost ready…" or shows "Failed to start Vision.", read `main.log`.
 See [[docs/guides/migrations|Database Migration Guide]].
 
 ## Data
 
 ### Import fails on a large file
 
-Look at the import batch and `backend.log`. Check the adapter, delimiter and encoding. Do not log account
+Look at the import batch and `main.log`. Check the adapter, delimiter and encoding. Do not log account
 numbers or transaction contents.
 
 ### Price data is stale

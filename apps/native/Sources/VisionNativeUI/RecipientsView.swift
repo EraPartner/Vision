@@ -105,7 +105,7 @@ public struct RecipientsView: View {
 
     /// More actions: Merge payees.
     private var moreMenu: some View {
-        VisionMenu {
+        Menu {
             Button {
                 Task { await model.openMerge() }
             } label: {
@@ -115,7 +115,7 @@ public struct RecipientsView: View {
             Image(systemName: "ellipsis")
         }
         .visionMoreActionsMenu()
-        .visionTooltip(strings.t(.recipientsPageMenu))
+        .help(strings.t(.recipientsPageMenu))
         .accessibilityLabel(strings.t(.recipientsPageMenu))
     }
 
@@ -183,7 +183,7 @@ public struct RecipientsView: View {
     private func table(viewportHeight: CGFloat) -> some View {
         LocalDataTable(
             title: "", subtitle: "", columns: columns, rows: model.shownRows, totalCount: model.rows?.count ?? 0,
-            query: queryBinding, filterValues: { model.filterValues($0) }, strings: strings,
+            query: queryBinding, filterValues: { model.filterValues($0) }, strings: strings, savesWidthsAs: "payees",
             serverTotal: model.total, isFetchingMore: model.isFetchingMore, hasMore: model.hasMore
         ) {
             VisionEmptyState(
@@ -195,7 +195,14 @@ public struct RecipientsView: View {
         }
         .rowAppeared { id in Task { await model.rowAppeared(id) } }
         .rowDoubleClicked { payee in
-            if model.editing?.id != payee.id { model.startEditing(payee) }
+            if model.editingId != payee.id { model.startEditing(payee) }
+        }
+        .rowContextMenu { payee in if !isEditing(payee) { rowActions(payee) } }
+        .rowDeleted { payee in if !model.isDeleting { model.requestDelete(payee) } }
+        .selectableRows(where: { !isEditing($0) }) { payee, key in
+            key == PayeeColumns.status
+                ? .text(strings.t(payee.isActive ? .recipientsPageStatusActive : .recipientsPageStatusInactive))
+                : PayeeColumns.value(payee, key: key, none: "")
         }
         .searchPlaceholder(strings.t(.recipientsPageSearch))
         // Reserve room for the page heading, controls and column header above the scrolling rows.
@@ -268,25 +275,27 @@ public struct RecipientsView: View {
             return column
         }
         let primary = leading.filter { !secondary.contains($0.key) }
-        guard showSecondaryColumns || model.editing != nil else { return primary }
+        guard showSecondaryColumns || model.editingId != nil else { return primary }
         return primary + leading.filter { secondary.contains($0.key) }
     }
 
     private func isEditing(_ payee: OpenAPI.Recipient) -> Bool {
-        model.editing?.id == payee.id
+        model.editingId == payee.id
     }
 
     @ViewBuilder
     private func nameCell(_ payee: OpenAPI.Recipient) -> some View {
         if isEditing(payee) {
-            TextField(
-                strings.t(.recipientsPageColRecipient),
-                text: Binding(get: { model.editing?.name ?? "" }, set: { model.editing?.name = $0 })
-            )
-            .textFieldStyle(.vision)
-            .onSubmit { Task { await model.saveEditing() } }
-            .onExitCommand { model.cancelEditing() }
-            .accessibilityLabel("\(strings.t(.recipientsPageColRecipient)): \(payee.name)")
+            ObservationScope {
+                TextField(
+                    strings.t(.recipientsPageColRecipient),
+                    text: Binding(get: { model.editing?.name ?? "" }, set: { model.editing?.name = $0 })
+                )
+                .textFieldStyle(.vision)
+                .onSubmit { Task { await model.saveEditing() } }
+                .onExitCommand { model.cancelEditing() }
+                .accessibilityLabel("\(strings.t(.recipientsPageColRecipient)): \(payee.name)")
+            }
         } else {
             HStack(spacing: 6) {
                 PayeeMonogram(name: payee.name)
@@ -302,7 +311,7 @@ public struct RecipientsView: View {
                 }
                 .buttonStyle(.plain)
                 .pointerStyle(.link)
-                .visionTooltip(payee.name)
+                .help(payee.name)
                 .accessibilityAddTraits(.isLink)
                 if let count = payee.aliasCount, count > 0 {
                     HStack(spacing: 3) {
@@ -316,7 +325,7 @@ public struct RecipientsView: View {
                 }
                 if payee.primaryRecipientId != nil {
                     VisionBadge(text: "→ \(payee.primaryRecipientName ?? "")", tone: .outline, small: true)
-                        .visionTooltip(payee.primaryRecipientName ?? "")
+                        .help(payee.primaryRecipientName ?? "")
                         .layoutPriority(-1)
                 }
             }
@@ -355,14 +364,16 @@ public struct RecipientsView: View {
     @ViewBuilder
     private func notesCell(_ payee: OpenAPI.Recipient) -> some View {
         if isEditing(payee) {
-            TextField(
-                strings.t(.recipientsPageColNotes),
-                text: Binding(get: { model.editing?.notes ?? "" }, set: { model.editing?.notes = $0 })
-            )
-            .textFieldStyle(.vision)
-            .onSubmit { Task { await model.saveEditing() } }
-            .onExitCommand { model.cancelEditing() }
-            .accessibilityLabel("\(strings.t(.recipientsPageColNotes)): \(payee.name)")
+            ObservationScope {
+                TextField(
+                    strings.t(.recipientsPageColNotes),
+                    text: Binding(get: { model.editing?.notes ?? "" }, set: { model.editing?.notes = $0 })
+                )
+                .textFieldStyle(.vision)
+                .onSubmit { Task { await model.saveEditing() } }
+                .onExitCommand { model.cancelEditing() }
+                .accessibilityLabel("\(strings.t(.recipientsPageColNotes)): \(payee.name)")
+            }
         } else {
             let notes = payee.notes ?? ""
             Text(notes.isEmpty ? "—" : notes)
@@ -371,7 +382,7 @@ public struct RecipientsView: View {
                 .strikethrough(!payee.isActive)
                 .lineLimit(1)
                 .truncationMode(.tail)
-                .visionTooltip(notes)
+                .help(notes)
         }
     }
 
@@ -386,7 +397,7 @@ public struct RecipientsView: View {
                 }
                 .buttonStyle(.vision(.ghost, size: .iconXs))
                 .foregroundStyle(theme.primary)
-                .visionTooltip(strings.t(.ariaSave))
+                .help(strings.t(.ariaSave))
                 .accessibilityLabel(strings.t(.ariaSave))
                 Button {
                     model.cancelEditing()
@@ -395,7 +406,7 @@ public struct RecipientsView: View {
                 }
                 .buttonStyle(.vision(.ghost, size: .iconXs))
                 .foregroundStyle(theme.secondaryLabel)
-                .visionTooltip(strings.t(.ariaCancel))
+                .help(strings.t(.ariaCancel))
                 .accessibilityLabel(strings.t(.ariaCancel))
             }
         } else {
@@ -403,43 +414,49 @@ public struct RecipientsView: View {
         }
     }
 
+    /// The row's actions, in its ••• menu and on a right click.
+    @ViewBuilder
+    private func rowActions(_ payee: OpenAPI.Recipient) -> some View {
+        Button {
+            model.startEditing(payee)
+        } label: {
+            Label(strings.t(.commonEdit), systemImage: "pencil")
+        }
+        Divider()
+        Button {
+            Task { await model.openRules(payee) }
+        } label: {
+            Label(strings.t(.recipientPatternsTitle), systemImage: "text.magnifyingglass")
+        }
+        if payee.primaryRecipientId != nil {
+            Button {
+                Task { await model.unmerge(payee) }
+            } label: {
+                Label(strings.t(.recipientsPageUnmerge), systemImage: "arrow.triangle.branch")
+            }
+            .disabled(model.isUnmerging)
+        }
+        Button {
+            Task { await model.toggleStatus(payee) }
+        } label: {
+            Label(
+                strings.t(payee.isActive ? "recipientsPage.markInactive" : "recipientsPage.markActive"),
+                systemImage: payee.isActive ? "eye.slash" : "eye")
+        }
+        .disabled(model.isTogglingStatus)
+        Divider()
+        Button(role: .destructive) {
+            model.requestDelete(payee)
+        } label: {
+            Label(strings.t(.commonDelete), systemImage: "trash")
+        }
+        .disabled(model.isDeleting)
+    }
+
     /// The ••• menu: Edit, Match rules, Unlink (aliases), Mark inactive / active, Delete.
     private func rowMenu(_ payee: OpenAPI.Recipient) -> some View {
-        VisionMenu {
-            Button {
-                model.startEditing(payee)
-            } label: {
-                Label(strings.t(.commonEdit), systemImage: "pencil")
-            }
-            Divider()
-            Button {
-                Task { await model.openRules(payee) }
-            } label: {
-                Label(strings.t(.recipientPatternsTitle), systemImage: "text.magnifyingglass")
-            }
-            if payee.primaryRecipientId != nil {
-                Button {
-                    Task { await model.unmerge(payee) }
-                } label: {
-                    Label(strings.t(.recipientsPageUnmerge), systemImage: "arrow.triangle.branch")
-                }
-                .disabled(model.isUnmerging)
-            }
-            Button {
-                Task { await model.toggleStatus(payee) }
-            } label: {
-                Label(
-                    strings.t(payee.isActive ? "recipientsPage.markInactive" : "recipientsPage.markActive"),
-                    systemImage: payee.isActive ? "eye.slash" : "eye")
-            }
-            .disabled(model.isTogglingStatus)
-            Divider()
-            Button(role: .destructive) {
-                model.requestDelete(payee)
-            } label: {
-                Label(strings.t(.commonDelete), systemImage: "trash")
-            }
-            .disabled(model.isDeleting)
+        Menu {
+            rowActions(payee)
         } label: {
             Image(systemName: "ellipsis")
         }
@@ -447,7 +464,7 @@ public struct RecipientsView: View {
         .buttonStyle(.vision(.ghost, size: .iconXs))
         .menuIndicator(.hidden)
         .fixedSize()
-        .visionTooltip(strings.t(.recipientsPageRowMenu, ["name": payee.name]))
+        .help(strings.t(.recipientsPageRowMenu, ["name": payee.name]))
         .accessibilityLabel(strings.t(.recipientsPageRowMenu, ["name": payee.name]))
     }
 }
@@ -634,8 +651,9 @@ struct PayeeMergeSheet: View {
                     Text(merge.confirmTitle(strings))
                 }
             }
+            // No Return shortcut: a merge cannot be undone in full, and Return in a search field
+            // picks a payee (A18-3).
             .buttonStyle(.visionPrimary)
-            .keyboardShortcut(.defaultAction)
             .disabled(!merge.canMerge)
         }
         .frame(minHeight: 420)
@@ -665,7 +683,7 @@ struct PayeeMergeSheet: View {
                 }
                 .buttonStyle(.vision(.ghost, size: .iconXs))
                 .foregroundStyle(theme.secondaryLabel)
-                .visionTooltip(strings.t(.ariaClearSelection))
+                .help(strings.t(.ariaClearSelection))
                 .accessibilityLabel(strings.t(.ariaClearSelection))
             }
             .padding(10)
@@ -736,6 +754,13 @@ struct PayeeSearchList: View {
                     .accessibilityHidden(true)
                 TextField(placeholder, text: $search)
                     .textFieldStyle(.plain)
+                    // Return picks the one payee left by the search.
+                    .onSubmit {
+                        guard !search.isEmpty, payees.count == 1, let only = payees.first,
+                            isChecked?(only) != true
+                        else { return }
+                        select(only)
+                    }
                     .accessibilityLabel(placeholder)
             }
             .padding(8)
@@ -877,7 +902,7 @@ struct MatchRulesSheet: View {
                     VisionBadge(text: kindLabel, tone: .outline, small: true)
                     if rule.caseSensitive {
                         VisionBadge(text: "Aa", tone: .outline, small: true)
-                            .visionTooltip(strings.t(.recipientPatternsCaseSensitive))
+                            .help(strings.t(.recipientPatternsCaseSensitive))
                             .accessibilityLabel(strings.t(.recipientPatternsCaseSensitive))
                     }
                     if rule.source != .user {
@@ -885,7 +910,7 @@ struct MatchRulesSheet: View {
                     }
                     if rule.needsReview == true {
                         VisionBadge(text: strings.t(.recipientPatternsNeedsReview), tone: .warning, small: true)
-                            .visionTooltip(strings.t(.recipientPatternsNeedsReviewHint))
+                            .help(strings.t(.recipientPatternsNeedsReviewHint))
                             .accessibilityLabel(strings.t(.recipientPatternsNeedsReviewHint))
                     }
                 }
@@ -904,7 +929,7 @@ struct MatchRulesSheet: View {
             .labelsHidden()
             .disabled(state.isSaving)
             .accessibilityLabel(strings.t(.recipientPatternsActiveFor, ["pattern": rule.pattern]))
-            VisionMenu {
+            Menu {
                 Button {
                     model.editRule(rule)
                 } label: {
@@ -924,7 +949,7 @@ struct MatchRulesSheet: View {
             .buttonStyle(.vision(.ghost, size: .iconXs))
             .menuIndicator(.hidden)
             .fixedSize()
-            .visionTooltip(strings.t(.recipientPatternsRowMenu, ["pattern": rule.pattern]))
+            .help(strings.t(.recipientPatternsRowMenu, ["pattern": rule.pattern]))
             .accessibilityLabel(strings.t(.recipientPatternsRowMenu, ["pattern": rule.pattern]))
         }
         .padding(.horizontal, 12)

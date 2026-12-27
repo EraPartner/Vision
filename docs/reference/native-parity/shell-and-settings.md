@@ -2,8 +2,8 @@
 title: "Native parity inventory: App shell, navigation, settings and onboarding"
 type: reference
 status: active
-date: 2026-12-21
-updated: 2026-12-21
+date: 2026-12-26
+updated: 2026-12-26
 tags:
   [
     reference,
@@ -19,6 +19,11 @@ aliases: [native parity shell and settings]
 ---
 
 # Native parity inventory: App shell, navigation, settings and onboarding
+
+> [!note] Since ADR-294
+> These rows compare the Swift app with the React app as the parity phase left it. Since
+> [[docs/adr/294-mac-app-behaviour|ADR-294]] the Swift app uses the system's menus, pop-up menus, help
+> tags, alerts and window toolbar, and Settings is a window of its own.
 
 > [!abstract] Scope
 > Routes: every route (the shell wraps all of them), `?settings=<section>`, `*` (NotFound). Source: `apps/frontend/src/App.tsx`, `apps/frontend/src/components/layout/`, `apps/frontend/src/components/shared/` (shell parts), `apps/frontend/src/components/notifications/`, `apps/frontend/src/components/auth/`, `apps/frontend/src/lib/navigation.ts`, `apps/frontend/src/lib/routePreload.ts`, `apps/frontend/src/features/settings/`, `apps/frontend/src/features/onboarding/`, `apps/frontend/src/pages/NotFound.tsx`, `packaging/electron/main.ts`, `packaging/electron/preload.ts`, `packaging/electron/electron-api.d.ts`, `packaging/electron/runtime/ipc-schemas.ts`. Part of [[docs/reference/native-parity/index|the native parity inventory]] for [[docs/adr/204-vision-native-swift-app-target|ADR-204]].
@@ -186,7 +191,7 @@ Component: `packaging/electron/assets/error.html` with `packaging/electron/asset
 | 1   | Error page | Retry button            | click   | `electronRecovery.retry()` → main re-polls backend and reloads the app | `packaging/electron/assets/error.js:22`, `packaging/electron/main.ts:2393` | native |
 | 2   | Error page | Open logs folder button | click   | `electronRecovery.openLogs()` → opens the logs folder in Finder        | `packaging/electron/assets/error.js:25`, `packaging/electron/main.ts:2398` | native |
 
-Native mapping: `apps/native/VisionNative/LaunchStateView.swift` shows the error state with Open logs and Try again; `ShellController` wires them to `openLogs()` (opens the supervisor logs directory) and `launch()`.
+Native mapping: `apps/native/VisionNative/LaunchStateView.swift` shows the error state with Open logs and Try again; `ShellController` wires them to `openLogs()` (opens `<userData>/logs`, where `main.log` is) and `launch()`.
 
 ## Dialogs and overlays
 
@@ -321,7 +326,7 @@ Fields:
 | 7   | `settings.dashboard.excludedRecipients` "Excluded payees"     | `settings.dashboard.searchRecipients` "Search payees…" input                                                                                          | type    | Filters by name                                                                                | `apps/frontend/src/features/settings/sections/StatisticsSection.tsx:409` | native |
 | 8   | Excluded payees                                               | Payee checkbox                                                                                                                                        | toggle  | Adds/removes the id in `excludedRecipientIds`                                                  | `apps/frontend/src/features/settings/sections/StatisticsSection.tsx:436` | native |
 
-Native phase 3o: `apps/native/Sources/VisionNativeUI/Screens/Settings/NativeSettingsInsightsView.swift` is mounted by the seven-section Settings window. `NativeSettingsModel` retains raw CAS authority and applies these scoped edits; section-only options keep the source first-1000 payees and 60-second successful-read cache. Eight Foundation filtering/picker tests passed. Automated macOS compilation and rendered keyboard/accessibility validation remain pending.
+Native phase 3o: `apps/native/Sources/VisionNativeUI/Screens/Settings/NativeSettingsInsightsView.swift` is mounted by the seven-section Settings window. `NativeSettingsModel` retains raw CAS authority and applies these scoped edits; section-only options keep the 60-second successful-read cache and offer every payee (the source stopped at the first 1,000). Eight Foundation filtering/picker tests passed. Automated macOS compilation and rendered keyboard/accessibility validation remain pending.
 
 ##### Section: Behavior (`BehaviorSection`)
 

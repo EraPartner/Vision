@@ -34,6 +34,8 @@ actor FakePlannedEditingService: PlannedEditingService {
     func setPatterns(_ answer: Result<[PlannedRecurringPattern], DomainError>) { patternAnswer = answer }
     func setCandidates(_ list: [OpenAPI.Transaction]) { candidateAnswer = list }
     func setSetting(_ answer: Result<OpenAPI.Setting, DomainError>) { settingAnswer = answer }
+    private var candidatesFail = false
+    func failCandidates(_ fail: Bool) { candidatesFail = fail }
     func holdCandidates(_ gate: CallGate?) { candidateGate = gate }
     func holdPatterns(_ gate: CallGate?) { patternGate = gate }
     func holdSuggestions(_ gate: CallGate?) { suggestionGate = gate }
@@ -95,6 +97,7 @@ actor FakePlannedEditingService: PlannedEditingService {
     func linkCandidates(_ query: PlannedLinkQuery) async throws -> [OpenAPI.Transaction] {
         candidateQueries.append(query)
         if let candidateGate { await candidateGate.wait() }
+        if candidatesFail { throw DomainError.unavailable("Synthetic candidate failure") }
         return candidateAnswer
     }
 
@@ -132,6 +135,8 @@ actor FakePickerService: PickerDataService {
         categoryList = categories
         tagList = tags
     }
+
+    func setRecipients(_ list: [OpenAPI.Recipient]) { recipientList = list }
 
     func recipients(search: String?, limit: Int) async throws -> [OpenAPI.Recipient] {
         recipientSearches.append(search)
@@ -973,13 +978,6 @@ enum EditingFixture {
         recurring.dismiss(2)
         await recurring.settle()
         #expect(await editing.savedValues.count == 2)
-        // The reset clears both copies.
-        recurring.resetDismissals()
-        #expect(recurring.dismissed.isEmpty)
-        #expect(store.read() == "[]")
-        await recurring.settle()
-        #expect(await editing.savedValues.last == .array([]))
-        #expect(recurring.visiblePatterns.map { $0.recipientId } == [1, 3])
     }
 
     @Test func aMissingSettingIsCreatedAndAnUnreadableOneIsNotWritten() async {

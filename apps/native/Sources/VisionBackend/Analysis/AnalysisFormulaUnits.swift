@@ -91,8 +91,8 @@ struct FormulaUnit: Equatable, Sendable {
             }
         case .object(let object)?:
             var resolved = FormulaUnit(fields: object)
-            if let parameter = object[Field.currencyParameterId.rawValue], FormulaSemantics.truthy(parameter),
-                let value = assumptions[parameter.wireString], FormulaSemantics.truthy(value)
+            if let parameter = object[Field.currencyParameterId.rawValue], parameter.isTruthy,
+                let value = assumptions[parameter.wireString], value.isTruthy
             {
                 resolved[.currencyParameterId] = nil
                 resolved[.currency] = value

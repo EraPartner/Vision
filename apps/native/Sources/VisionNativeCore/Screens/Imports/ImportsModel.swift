@@ -104,6 +104,10 @@ public final class ImportsModel {
 
     /// An import or a rollback changed data that other screens show.
     @ObservationIgnored public var didMutateData: (@MainActor () async -> Void)?
+    /// An import is done, waits for a review, or failed; not when the user cancelled it.
+    @ObservationIgnored public var didFinishImport: (@MainActor () -> Void)?
+    /// An import ended: the shell brings a file that was opened meanwhile.
+    @ObservationIgnored public var didEndImport: (@MainActor () -> Void)?
 
     @ObservationIgnored private let service: any ImportService
     @ObservationIgnored private let now: @Sendable () -> Date
@@ -230,6 +234,7 @@ public final class ImportsModel {
     /// The import ended on the screen: a file handed off meanwhile pre-fills the card now.
     private func importDidEnd() {
         if isVisible && !isImporting { consumeHandoff() }
+        didEndImport?()
     }
 
     /// `consumePendingImportFile`.
@@ -253,9 +258,9 @@ public final class ImportsModel {
     }
 
     /// A dropped or picked file that could not be read (a folder, unreadable, or above
-    /// `CSVHandoff.maximumBytes`): refused like a file that is not a CSV.
-    public func fileUnreadable() {
-        post(.error, "importPage.toast.noFile")
+    /// `CSVHandoff.maximumBytes`): refused with the reason.
+    public func fileUnreadable(_ failure: ImportFile.ReadFailure) {
+        post(.error, failure.messageKey, failure.messageValues)
     }
 
     /// The dropzone's Remove: the file goes without opening the picker.
@@ -602,23 +607,23 @@ public final class ImportsModel {
         let service = service
         let custom = isCustomLike
         let setup = config
+        let selected = selection
         do {
-            let outcome: ImportOutcome
-            if custom {
-                outcome = try await service.importCustom(file: file, bankName: bank, config: setup)
-            } else {
-                let task = Task {
-                    try await service.importStream(file: file, bankName: bank) { progress in
+            let task = Task {
+                try await keepingAwake("Import") {
+                    if custom { return try await service.importCustom(file: file, bankName: bank, config: setup) }
+                    return try await service.importStream(file: file, bankName: bank) { progress in
                         await self.receive(progress, generation: generation)
                     }
                 }
-                streamTask = task
-                outcome = try await task.value
             }
+            streamTask = task
+            let outcome = try await task.value
             // Also after Cancel: an import that was already booking ran to its end.
             streamTask = nil
             isImporting = false
             isCancelling = false
+            didFinishImport?()
             switch outcome {
             case .reviewRequired(let batchId):
                 requestReview(batchId)
@@ -631,7 +636,7 @@ public final class ImportsModel {
                 post(
                     .success, "importPage.toast.importSuccess",
                     ["n": String(result.imported), "dups": String(result.duplicates), "total": String(result.total)])
-                resetCard(keepingProgress: true)
+                finishCard(imported: file, selection: selected, setup: setup)
                 importDidEnd()
                 await didMutateData?()
                 await refreshHistory()
@@ -649,6 +654,7 @@ public final class ImportsModel {
             streamTask = nil
             isImporting = false
             isCancelling = false
+            didFinishImport?()
             post(.error, "importPage.toast.serverError", detail: error.localizedDescription)
             if progress != nil { progress?.phase = .error }
             importDidEnd()
@@ -661,12 +667,20 @@ public final class ImportsModel {
     }
 
     /// Cancel (while importing): asks the import to stop. It stops until it starts booking the
-    /// rows; `startImport` then says what happened, canceled or the finished import. A custom
-    /// import is one request with nothing to abort, as on the web.
+    /// rows; `startImport` then says what happened, canceled or the finished import.
     public func cancelImport() {
         guard let task = streamTask, !isCancelling else { return }
         isCancelling = true
         task.cancel()
+    }
+
+    /// The card after an import. A file chosen while it ran stays for the next import, with the bank
+    /// source if that was chosen for it too.
+    private func finishCard(imported: ImportFile, selection selected: ImportSource, setup: CSVParserConfig) {
+        guard let next = file, next != imported else { return resetCard(keepingProgress: true) }
+        guard selection == selected, config == setup else { return }
+        resetCard(keepingProgress: true)
+        setFile(next)
     }
 
     /// The card after an import, a discard or leaving: no file, no source, a blank setup.
@@ -732,8 +746,11 @@ public final class ImportsModel {
 
     public var historyBatches: [OpenAPI.ImportBatch] { historyPage?.items ?? [] }
 
+    /// No page could be loaded: the card says so and offers Retry.
+    public var historyFailed: Bool { historyPage == nil && historyError != nil && !isHistoryFetching }
+
     /// The section loader shows until the first answer.
-    public var isHistoryLoading: Bool { historyPage == nil && historyError == nil }
+    public var isHistoryLoading: Bool { historyPage == nil && !historyFailed }
 
     public var historyTotalPages: Int {
         let total = historyPage?.total ?? 0

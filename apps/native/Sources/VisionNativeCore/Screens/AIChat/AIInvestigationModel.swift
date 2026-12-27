@@ -16,6 +16,8 @@ import Observation
     public private(set) var documents: [AIResearchDocument] = []
     public private(set) var busy = false
     public private(set) var error: String?
+    /// The investigation that ran is done, or waits for an answer.
+    @ObservationIgnored public var didEnd: (@MainActor () -> Void)?
     public var pickDocument: (@MainActor () async throws -> AIResearchDocumentFile?)?
     @ObservationIgnored private let service: any AIInvestigationService
     @ObservationIgnored private let pollDelay: Duration
@@ -27,8 +29,7 @@ import Observation
     @ObservationIgnored private var busyCount = 0
     @ObservationIgnored private var pollTask: Task<Void, Never>?
     @ObservationIgnored private var loadTask: Task<Void, Never>?
-    /// The investigation that was on screen when the page was left. Its run goes on without the
-    /// page, so the next visit shows it again.
+    /// The unfinished job of the last visit: it went on without the screen.
     @ObservationIgnored private var leftJob: AiInvestigationID?
 
     public init(service: any AIInvestigationService, pollDelay: Duration = .milliseconds(1200)) {
@@ -43,22 +44,25 @@ import Observation
     }
     public var resolvedBenchmark: String? {
         guard let raw = settings.analysisBenchmark else { return nil }
-        let value = trim(raw).uppercased()
+        let value = NativeSettingsAIText.trim(raw).uppercased()
         return value.range(of: #"^[A-Z0-9][A-Z0-9._:-]{0,31}$"#, options: .regularExpression) != nil
             ? value : nil
     }
     public var language: AIInvestigationLanguage {
         settings.language == .nl ? .nl : .en
     }
-    /// Whether the job runs, or waits for its turn to run. One question at a time: a second run
-    /// would take the first one's place on screen while both use the local model.
-    public var isInvestigating: Bool { job.map { Self.runs($0.state) } ?? false }
-    public var runDisabled: Bool {
-        busy || isInvestigating || trim(question).isEmpty
-            || (researchMode == .publicWeb && trim(publicWebQuery).isEmpty)
-            || (researchMode == .publicProviders && trim(publicSymbols).isEmpty)
+    /// The model of the settings, as the chat uses it; nil leaves the choice to the backend.
+    public var selectedModel: String? {
+        settings.aiDefaultModel.map(NativeSettingsAIText.trim).flatMap { $0.isEmpty ? nil : $0 }
     }
-    public var canClarify: Bool { !trim(clarification).isEmpty }
+    /// The job is being worked on: its state is followed, and another one cannot start beside it.
+    public var isInvestigating: Bool { job.map { [.queued, .running].contains($0.state) } ?? false }
+    public var runDisabled: Bool {
+        busy || isInvestigating || NativeSettingsAIText.trim(question).isEmpty
+            || (researchMode == .publicWeb && NativeSettingsAIText.trim(publicWebQuery).isEmpty)
+            || (researchMode == .publicProviders && NativeSettingsAIText.trim(publicSymbols).isEmpty)
+    }
+    public var canClarify: Bool { !NativeSettingsAIText.trim(clarification).isEmpty }
     public var canCancel: Bool {
         job.map { ![.completed, .failed, .cancelled, .partial].contains($0.state) } ?? false
     }
@@ -70,6 +74,15 @@ import Observation
                 ? "aiResearch.localOnly"
                 : researchMode == .publicWeb ? "aiResearch.publicWeb" : "aiResearch.publicProviders",
         ]
+    }
+    /// A question, or the answer to a question back, that was typed and not sent.
+    public var hasUnsentQuestion: Bool {
+        guard let job else { return !busy && !NativeSettingsAIText.trim(question).isEmpty }
+        return job.state == .waiting && !NativeSettingsAIText.trim(clarification).isEmpty
+    }
+    public func discardQuestion() {
+        question = ""
+        clarification = ""
     }
     public func configure(settings: NativeAppSettings) {
         self.settings = settings
@@ -85,32 +98,34 @@ import Observation
         let documentsScope = documentRevision
         let task = Task { [weak self] in
             guard let self, active, visit == scope, !Task.isCancelled else { return }
-            async let left: Void = showLeftJob(visit: scope)
             let newDocuments = await readDocuments(visit: scope)
-            if active, visit == scope, let newDocuments, documentRevision == documentsScope {
-                documents = newDocuments
-            }
-            await left
+            guard active, visit == scope else { return }
+            if let newDocuments, documentRevision == documentsScope { documents = newDocuments }
+            await returnToLeftJob(visit: scope)
         }
         loadTask = task
         await task.value
         if active, visit == scope { loadTask = nil }
     }
-    private func showLeftJob(visit scope: UUID) async {
-        guard let id = leftJob, job == nil else { return }
-        let revision = jobRevision
-        guard let value = try? await service.investigationGet(id: id), active, visit == scope,
-            jobRevision == revision, !busy
-        else { return }
-        if question.isEmpty { question = value.question }
-        setJob(value)
-    }
     private func readDocuments(visit scope: UUID) async -> [AIResearchDocument]? {
         guard active, visit == scope, !Task.isCancelled else { return nil }
         return try? await service.investigationDocuments()
     }
+    private func returnToLeftJob(visit scope: UUID) async {
+        guard let id = leftJob else { return }
+        leftJob = nil
+        do {
+            let value = try await service.investigationGet(id: id)
+            guard active, visit == scope, job == nil else { return }
+            if question.isEmpty { question = value.question }
+            setJob(value)
+        } catch {
+            // The visit ended first, or a restored backup has no such job.
+            if !active || visit != scope { leftJob = id }
+        }
+    }
     public func didDisappear() {
-        leftJob = job?.id ?? leftJob
+        if active { leftJob = canCancel ? job?.id : leftJob }
         active = false
         visit = UUID()
         jobRevision = UUID()
@@ -136,15 +151,15 @@ import Observation
     /// Identical source scope fields; the route is always the local Ollama endpoint.
     public func input() -> TaxValue {
         .object([
-            "question": .string(trim(question)), "route": .string(AIInvestigationRoute.local.rawValue),
+            "question": .string(NativeSettingsAIText.trim(question)), "route": .string(AIInvestigationRoute.local.rawValue),
             "researchMode": .string(researchMode.rawValue),
-            "publicWebQuery": optional(researchMode == .publicWeb ? trim(publicWebQuery) : nil),
+            "publicWebQuery": optional(researchMode == .publicWeb ? NativeSettingsAIText.trim(publicWebQuery) : nil),
             "publicSymbols": .array(
                 researchMode == .publicProviders
                     ? publicSymbols.split(separator: ",", omittingEmptySubsequences: false).map {
-                        trim(String($0)).uppercased()
+                        NativeSettingsAIText.trim(String($0)).uppercased()
                     }.filter { !$0.isEmpty }.prefix(3).map { .string($0) } : []),
-            "publicMacroQueries": .array([]), "clarification": .null, "model": .null,
+            "publicMacroQueries": .array([]), "clarification": .null, "model": optional(selectedModel),
             "depth": .string(depth.rawValue), "language": .string(language.rawValue), "scope": scope(),
             "savedAnalysisId": .null,
         ])
@@ -204,19 +219,22 @@ import Observation
             if active, visit == scope { documents.removeAll { $0.id == id } }
         } catch { if active, visit == scope { self.error = error.localizedDescription } }
     }
-    /// The answer is the job at its end; a read of the job on its way is older.
+    /// A running job ends when its run notices the request, which the poll reads. One that waits for
+    /// an answer has no poll and has ended here (A13-6).
     public func cancel() async {
         guard active, let job, canCancel else { return }
         let scope = visit
         do {
-            let ended = try await service.investigationCancel(id: job.id)
-            guard active, visit == scope, self.job?.id == job.id else { return }
-            setJob(ended)
-        } catch { if active, visit == scope { self.error = error.localizedDescription } }
+            let cancelled = try await service.investigationCancel(id: job.id)
+            guard active, visit == scope, self.job?.id == job.id, self.job?.state == .waiting else { return }
+            setJob(cancelled)
+        } catch {
+            if active, visit == scope { self.error = error.localizedDescription }
+        }
     }
     public func resume(clarification supplied: String? = nil) async {
         guard active, let job else { return }
-        let text = supplied ?? (job.state == .waiting ? trim(clarification) : "Refresh local evidence")
+        let text = supplied ?? (job.state == .waiting ? NativeSettingsAIText.trim(clarification) : "Refresh local evidence")
         guard !text.isEmpty else { return }
         let scope = visit
         let id = job.id
@@ -249,7 +267,6 @@ import Observation
         do {
             try await service.investigationDelete(id: job.id)
             if active, visit == scope, jobRevision == revision, self.job?.id == job.id { self.job = nil }
-            if leftJob == job.id { leftJob = nil }
         } catch {
             if active, visit == scope, jobRevision == revision, self.job?.id == job.id {
                 self.error = error.localizedDescription
@@ -262,13 +279,12 @@ import Observation
         job = value
         startPolling()
     }
-    private static func runs(_ state: AIInvestigationState) -> Bool {
-        ![.completed, .failed, .cancelled, .partial, .waiting].contains(state)
-    }
+    /// The states in which nothing changes until the user acts.
+    private static let settled: [AIInvestigationState] = [.completed, .failed, .cancelled, .partial, .waiting]
     private func startPolling() {
         pollTask?.cancel()
         pollTask = nil
-        guard active, let job, Self.runs(job.state) else { return }
+        guard active, let job, !Self.settled.contains(job.state) else { return }
         let scope = visit
         let revision = jobRevision
         let id = job.id
@@ -289,6 +305,7 @@ import Observation
             // React's job dependency restarts its interval on each published snapshot.
             // Prior interval reads lose authority; a slow read does not postpone the next tick.
             setJob(value)
+            if Self.settled.contains(value.state) { didEnd?() }
         } catch {
             // Source polling failures are silent; independent interval ticks continue.
         }
@@ -301,13 +318,6 @@ import Observation
         guard visit == scope else { return }
         busyCount = max(0, busyCount - 1)
         busy = busyCount > 0
-    }
-    private func trim(_ value: String) -> String {
-        value.trimmingCharacters(
-            in: CharacterSet(
-                charactersIn:
-                    "\u{0009}\u{000A}\u{000B}\u{000C}\u{000D} \u{00A0}\u{1680}\u{2000}\u{2001}\u{2002}\u{2003}\u{2004}\u{2005}\u{2006}\u{2007}\u{2008}\u{2009}\u{200A}\u{2028}\u{2029}\u{202F}\u{205F}\u{3000}\u{FEFF}"
-            ))
     }
     private func optional(_ value: String?) -> TaxValue { value.map { .string($0) } ?? .null }
 }

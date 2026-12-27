@@ -16,8 +16,19 @@ public protocol TransactionBulkService: Sendable {
     /// `createRecipient({ name })`: the existing payee when the name is taken.
     func createRecipient(name: String) async throws -> CreatedRecipient
     /// Records a transfer in one step: the payees named after the accounts (reused when they
-    /// exist), the outflow, the inflow and the link between them. Returns the outflow.
-    func createTransfer(_ transfer: NewTransfer) async throws -> TransactionID
+    /// exist), the outflow, the inflow and the link between them.
+    func createTransfer(_ transfer: NewTransfer) async throws -> TransferLegs
+}
+
+/// The two transactions of a recorded transfer.
+public struct TransferLegs: Equatable, Sendable {
+    public let outflow: TransactionID
+    public let inflow: TransactionID
+
+    public init(outflow: TransactionID, inflow: TransactionID) {
+        self.outflow = outflow
+        self.inflow = inflow
+    }
 }
 
 /// Money moved between two accounts of the user.
@@ -112,13 +123,13 @@ extension APIClient: TransactionBulkService {
         try await send(OpenAPIOperations.CreateRecipient(body: OpenAPI.RecipientCreate(name: name)))
     }
 
-    public func createTransfer(_ transfer: NewTransfer) async throws -> TransactionID {
+    public func createTransfer(_ transfer: NewTransfer) async throws -> TransferLegs {
         let toPayee = try await createRecipient(name: transfer.to.accountName).id
         let fromPayee = try await createRecipient(name: transfer.from.accountName).id
         let outflow = try await createTransaction(transfer.outflow(payee: toPayee)).id
         let inflow = try await createTransaction(transfer.inflow(payee: fromPayee)).id
         try await markTransfer(outflow, inflow)
-        return outflow
+        return TransferLegs(outflow: outflow, inflow: inflow)
     }
 }
 
@@ -224,6 +235,13 @@ public struct BulkUpdateFields: Equatable, Sendable {
         self.categoryId = categoryId
         self.recipientId = recipientId
         self.isActive = isActive
+    }
+
+    /// What Edit › Undo calls the update.
+    var undoName: NativeTextKey {
+        if categoryId != nil { return .undoChangeCategory }
+        if recipientId != nil { return .undoChangePayee }
+        return isActive == false ? .undoExcludeTransaction : .undoIncludeTransaction
     }
 
     enum Keys: String, CodingKey {

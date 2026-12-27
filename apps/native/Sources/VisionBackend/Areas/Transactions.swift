@@ -370,9 +370,11 @@ enum TransactionsArea {
                      \(categoryName) AS category_name
         """
 
+    private static let dateColumn = "t.date"
+
     /// `TRANSACTION_SORT_COLUMNS`.
     static let sortColumns: [String: String] = [
-        "date": "t.date", "amount": "dec_key(t.amount)", "memo": "t.memo", "recipient": recipientName,
+        "date": dateColumn, "amount": "dec_key(t.amount)", "memo": "t.memo", "recipient": recipientName,
         "category": categoryName, "bank": "acct.name", "currency": "t.currency",
     ]
 
@@ -459,8 +461,10 @@ enum TransactionsArea {
     /// One page of rows, without their tags or the filtered count.
     static func page(_ session: BackendSession, _ query: ListQuery) throws -> [TransactionRow] {
         let clause = query.filters.clause
+        // An index holds the rows by day; any other order looks at every row.
+        let sortsByDay = query.sortBy.flatMap { sortColumns[$0] }.map { $0 == dateColumn } ?? true
         let (pageSQL, arguments) = enrichedPage(
-            clause, sortBy: query.sortBy, sortDir: query.sortDir,
+            sortsByDay ? clause : query.filters.ledgerClause, sortBy: query.sortBy, sortDir: query.sortDir,
             limit: query.limit.sqlValue, offset: query.offset.sqlValue)
         let rows = try session.rows(pageSQL, arguments).map(TransactionRow.init)
         guard query.includeBalance else { return rows }
@@ -472,7 +476,7 @@ enum TransactionsArea {
     static func allWithCount(
         _ session: BackendSession, _ query: ListQuery, counts: ResponseMemo<Int>? = nil
     ) throws -> ([TransactionRow], Int) {
-        let clause = query.filters.clause
+        let clause = query.filters.filtersAmounts ? query.filters.ledgerClause : query.filters.clause
         let rows = try page(session, query)
         func count() throws -> Int {
             let row = try session.row(
@@ -619,25 +623,6 @@ enum TransactionsArea {
 
     // MARK: - POST / (create, port 11)
 
-    /// The SQL a raw body value binds, as `toSqlParam` over node:sqlite writes it: every
-    /// number a double, a boolean its 1/0 double, arrays and objects their `JSON.stringify`
-    /// text, and NaN a raised TypeError.
-    static func looseSQL(_ value: WireValue?) throws -> SQLValue {
-        switch value {
-        case nil, .null?:
-            return .null
-        case .bool(let flag)?:
-            return .real(flag ? 1 : 0)
-        case .number(let number)?:
-            if number.isNaN { throw UnhandledJSError("NaN cannot be bound to SQLite") }
-            return .real(number)
-        case .string(let text)?:
-            return .text(text)
-        case .array?, .object?:
-            return .text(value?.jsonText ?? "null")
-        }
-    }
-
     /// `assertCurrency`: null and "" clear; anything else must read as ISO (upper-cased).
     static func currencyCode(_ value: WireValue?, issues: inout [String]) -> String? {
         guard let value, value != .null, value != .string("") else { return nil }
@@ -712,7 +697,7 @@ enum TransactionsArea {
         let txDate = orNull(object["transaction_date"]) ?? orNull(object["date"])
         let recipient = object["recipient_id"]
         let amount = object["amount"]
-        if txDate == nil || account == nil || recipient == nil || !truthy(recipient ?? .null)
+        if txDate == nil || account == nil || recipient == nil || !recipient.isTruthy
             || amount == nil || amount == .null
         {
             issues.append("Missing required fields: date, account_id, recipient_id, amount")
@@ -730,20 +715,9 @@ enum TransactionsArea {
         return object
     }
 
-    /// JavaScript truthiness, the `data.x || data.y` of the route's date pick.
-    static func truthy(_ value: WireValue) -> Bool {
-        switch value {
-        case .null: return false
-        case .bool(let flag): return flag
-        case .number(let number): return number != 0 && !number.isNaN
-        case .string(let text): return !text.isEmpty
-        default: return true
-        }
-    }
-
     /// `x || undefined`: falsy reads as nil.
     static func orNull(_ value: WireValue?) -> WireValue? {
-        (value.map(truthy) ?? false) ? value : nil
+        value.isTruthy ? value : nil
     }
 
     /// `manualAmountIdentity`: the NUMERIC(18,4) value as decimal.js prints it, ties
@@ -803,7 +777,7 @@ enum TransactionsArea {
         let currency = manualCurrencyIdentity(data)
         let recipientParam: SQLValue
         if let recipient = data["recipient_id"], recipient != .null {
-            recipientParam = try looseSQL(recipient)
+            recipientParam = try SQLArguments.loose(recipient)
         } else {
             recipientParam = .null
         }
@@ -883,14 +857,14 @@ enum TransactionsArea {
                 VALUES (?, ?, ?, vision_numeric(?, 18, 4), ?, ?, ?, ?, 1) RETURNING id
                 """,
                 try [
-                    looseSQL(.string(txDate)),
+                    SQLArguments.loose(.string(txDate)),
                     .integer(Int64(account)),
-                    looseSQL(data["recipient_id"]),
-                    decimalText(data["amount"]),
+                    SQLArguments.loose(data["recipient_id"]),
+                    SQLArguments.looseDecimal(data["amount"]),
                     textSQL(try uppercasedText(data["memo"]) ?? .null),
-                    looseSQL(orNull(data["currency"]).map { .string($0.wireString.uppercased()) }
+                    SQLArguments.loose(orNull(data["currency"]).map { .string($0.wireString.uppercased()) }
                         ?? .string("EUR")),
-                    looseSQL(data["category_id"]),
+                    SQLArguments.loose(data["category_id"]),
                     textSQL(data["comment"]),
                 ])
             guard let inserted else { throw UnhandledJSError("Transaction insert did not return a row") }
@@ -927,26 +901,22 @@ enum TransactionsArea {
     /// A truthy string body value, upper-cased; `toUpperCase` raised a TypeError on
     /// anything else, which surfaced as the sanitized 500.
     static func uppercasedText(_ value: WireValue?) throws -> WireValue? {
-        guard let value, truthy(value) else { return value }
+        guard let value, value.isTruthy else { return value }
         guard case .string(let text) = value else {
             throw UnhandledJSError("value.toUpperCase is not a function")
         }
         return .string(text.uppercased())
     }
 
-    /// `decimalParam`: a number binds as its decimal text, anything else raw.
-    static func decimalText(_ value: WireValue?) throws -> SQLValue {
-        if case .number(let number)? = value { return .text(SQLArguments.wireText(number)) }
-        return try looseSQL(value)
-    }
-
-    /// `setTransactionTags`: replace the attached tags with the active slugs given.
+    /// `setTransactionTags`: replace the attached tags with the slugs given. A new tag must be
+    /// active; an archived one the transaction already carries stays when it is sent (A17-7).
     static func setTransactionTags(_ session: BackendSession, _ id: TransactionID, _ slugs: [WireValue]) throws {
-        try session.rows("DELETE FROM transaction_tags WHERE transaction_id = ?", [id.sqlValue])
         let resolved = try session.rows(
             """
-            SELECT id FROM tags WHERE slug IN (SELECT value FROM json_each(?)) AND is_active = 1
-            """, [.text(WireValue.array(slugs).jsonText)])
+            SELECT id FROM tags WHERE slug IN (SELECT value FROM json_each(?)) \
+            AND (is_active = 1 OR id IN (SELECT tag_id FROM transaction_tags WHERE transaction_id = ?))
+            """, [.text(WireValue.array(slugs).jsonText), id.sqlValue])
+        try session.rows("DELETE FROM transaction_tags WHERE transaction_id = ?", [id.sqlValue])
         guard !resolved.isEmpty else { return }
         let ids = try WireValue.array(resolved.map { try .int($0.integerId("id")) })
         try session.rows(
@@ -962,10 +932,10 @@ enum TransactionsArea {
     /// The updatable columns of TEXT affinity that bind the raw value.
     static let textColumns: Set<String> = ["memo", "currency", "comment"]
 
-    /// `looseSQL` for a column of TEXT affinity: a double binds the text SQLite 3.53 stores for
+    /// `SQLArguments.loose` for a column of TEXT affinity: a double binds the text SQLite 3.53 stores for
     /// it, so the stored text does not depend on the system SQLite version.
     static func textSQL(_ value: WireValue?) throws -> SQLValue {
-        SQLiteRealText.textAffinity(try looseSQL(value))
+        SQLiteRealText.textAffinity(try SQLArguments.loose(value))
     }
 
     /// The columns `sanitizeUpdateFields("transactions", …)` allows.
@@ -1001,11 +971,11 @@ enum TransactionsArea {
         }
         // transaction_date: guardField — falsy clears, then `assertYmd`'s own message.
         if let value = object["transaction_date"] {
-            if !truthy(value) {
+            if !value.isTruthy {
                 issues.append("transaction_date: transaction_date cannot be cleared")
             } else {
                 var dateIssues: [String] = []
-                if truthy(value) { _ = ymd(value, "transaction_date", &dateIssues) }
+                if value.isTruthy { _ = ymd(value, "transaction_date", &dateIssues) }
                 if dateIssues.isEmpty, !isJSString(value) {
                     dateIssues.append("transaction_date: transaction_date must be in YYYY-MM-DD format")
                 }
@@ -1204,7 +1174,7 @@ enum TransactionsArea {
             for (key, value) in sanitized {
                 let column = key == "transaction_date" ? "date" : key  // lint:allow string-literal-compare the column key is a TypeScript literal
                 if key == "amount" {  // lint:allow string-literal-compare the column key is a TypeScript literal
-                    changes.append((column, try decimalText(value)))
+                    changes.append((column, try SQLArguments.looseDecimal(value)))
                 } else if key == "is_active" {  // lint:allow string-literal-compare the column key is a TypeScript literal
                     if let flag = try SQLBooleanInput.read(value) {
                         changes.append((column, .integer(flag ? 1 : 0)))
@@ -1218,7 +1188,7 @@ enum TransactionsArea {
                         changes.append((column, try textSQL(value)))
                     }
                 } else {
-                    changes.append((column, try textColumns.contains(column) ? textSQL(value) : looseSQL(value)))
+                    changes.append((column, try textColumns.contains(column) ? textSQL(value) : SQLArguments.loose(value)))
                 }
             }
             if !changes.isEmpty {
@@ -1393,5 +1363,124 @@ enum TransactionsArea {
         AttachmentsArea.removeStoredFiles(
             try paths.compactMap { try $0.optionalText("stored_path") }, root: root)
         return HandlerResult.noContent
+    }
+
+    // MARK: - Undo of a delete
+
+    /// A deleted row as it was stored, with its tags and the rows of other tables that go with it.
+    struct DeletedRow: Sendable {
+        let row: SQLRow
+        let tags: [SQLRow]
+        let carried: [CarriedRow]
+    }
+
+    struct CarriedRow: Sendable {
+        let table: Carried
+        let row: SQLRow
+    }
+
+    /// What a delete takes along or unlinks besides the tags, in the order an undo needs: the parts
+    /// friends owe before their repayments. The attachments stay gone, for their files are.
+    enum Carried: String, CaseIterable {
+        case splits = "transaction_splits"
+        case repayments = "split_payments"
+        case dismissedTransfers = "transfer_dismissals"
+        case manualEntries = "manual_transaction_dedup_claims"
+        case sourceLinks = "transaction_source_links"
+
+        var ofTransaction: String {
+            switch self {
+            case .splits, .manualEntries, .sourceLinks: "transaction_id = ?1"
+            case .repayments: "split_id IN (SELECT id FROM transaction_splits WHERE transaction_id = ?1)"
+            case .dismissedTransfers: "?1 IN (txn_a_id, txn_b_id)"
+            }
+        }
+
+        /// The key of a row that only lost its link to the transaction; nil for a deleted one.
+        var unlinkedKey: String? {
+            switch self {
+            case .manualEntries: "deduplication_hash"
+            case .sourceLinks: "id"
+            case .splits, .repayments, .dismissedTransfers: nil
+            }
+        }
+    }
+
+    static func deletedRow(_ session: BackendSession, id: TransactionID) throws -> DeletedRow? {
+        guard let row = try session.row("SELECT * FROM transactions WHERE id = ?", [id.sqlValue]) else { return nil }
+        let tags = try session.rows(
+            "SELECT tag_id, created_at FROM transaction_tags WHERE transaction_id = ?", [id.sqlValue])
+        let carried = try Carried.allCases.flatMap { table in
+            try session.rows("SELECT * FROM \(table.rawValue) WHERE \(table.ofTransaction)", [id.sqlValue])
+                .map { CarriedRow(table: table, row: $0) }
+        }
+        return DeletedRow(row: row, tags: tags, carried: carried)
+    }
+
+    /// Puts a deleted row back under its own id with every column, so the bank's balance and
+    /// sequence, the import it came from and its exclusion return with it. A new row without them
+    /// counts on top of the bank balances of its day (A01-12). The other leg of a transfer is
+    /// linked again while it is still free; the reconcile releases a leg left alone. Swift only.
+    static func restore(_ session: BackendSession, _ deleted: DeletedRow) throws {
+        let id = try deleted.row.value("id")
+        let source = try deleted.row.value("transfer_source")
+        try session.transaction {
+            let peer = try session.row(
+                """
+                SELECT id FROM transactions
+                 WHERE id = ? AND transfer_peer_id IS NULL AND (transfer_source IS NULL OR transfer_source = ?)
+                """, [deleted.row.value("transfer_peer_id"), source])
+            let names = deleted.row.columns.names
+            var values = deleted.row.values
+            if peer == nil, let index = names.firstIndex(of: "transfer_peer_id") { values[index] = .null }
+            try session.write(
+                """
+                INSERT INTO transactions (\(names.joined(separator: ", "))) \
+                VALUES (\(names.map { _ in "?" }.joined(separator: ", ")))
+                """, values)
+            if let peer {
+                try session.write(
+                    "UPDATE transactions SET is_transfer = 1, transfer_peer_id = ?, transfer_source = ? WHERE id = ?",
+                    [id, source, peer.value("id")])
+            }
+            for tag in deleted.tags {
+                try session.write(
+                    """
+                    INSERT INTO transaction_tags (transaction_id, tag_id, created_at) \
+                    SELECT ?, id, ? FROM tags WHERE id = ?
+                    """, [id, tag.value("created_at"), tag.value("tag_id")])
+            }
+            for carried in deleted.carried { try restore(session, carried, id: id) }
+            // A closed account's ledger stays as it is.
+            try TransactionBulkArea.lockAccounts(session, [deleted.row.integerId("id")])
+        }
+    }
+
+    /// A row whose payee or other transaction is gone since the delete stays away.
+    private static func restore(_ session: BackendSession, _ carried: CarriedRow, id: SQLValue) throws {
+        let table = carried.table.rawValue
+        if let key = carried.table.unlinkedKey {
+            try session.write(
+                "UPDATE \(table) SET transaction_id = ? WHERE \(key) = ? AND transaction_id IS NULL",
+                [id, carried.row.value(key)])
+            return
+        }
+        let present =
+            switch carried.table {
+            case .splits: try session.row("SELECT 1 FROM recipients WHERE id = ?", [carried.row.value("recipient_id")])
+            case .repayments: try session.row("SELECT 1 FROM transaction_splits WHERE id = ?", [carried.row.value("split_id")])
+            case .dismissedTransfers:
+                try session.row(
+                    "SELECT 1 FROM transactions a JOIN transactions b WHERE a.id = ? AND b.id = ?",
+                    [carried.row.value("txn_a_id"), carried.row.value("txn_b_id")])
+            case .manualEntries, .sourceLinks: nil as SQLRow?
+            }
+        guard present != nil else { return }
+        let names = carried.row.columns.names
+        try session.write(
+            """
+            INSERT INTO \(table) (\(names.joined(separator: ", "))) \
+            VALUES (\(names.map { _ in "?" }.joined(separator: ", ")))
+            """, carried.row.values)
     }
 }

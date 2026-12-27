@@ -37,7 +37,7 @@ public struct ResearchHomeView: View {
                     VisionResponsiveColumns(weights: [2, 1]) {
                         watchlist
                         ResearchNewsCard(
-                            articles: model.news, isLoading: model.isNewsLoading, error: model.errors["news"],
+                            articles: model.news, reads: model.newsReads, isLoading: model.isNewsLoading, error: model.errors["news"],
                             isOnline: model.isOnline, shell: shell)
                     }
                 }.visionPageContent(maxWidth: VisionPageLayout.dashboardWidth)

@@ -58,10 +58,6 @@ enum AiInvestigationRepository {
             updatedAt = try row.instant("updatedAt").text
         }
 
-        /// Whether no run is left to change the job, unless someone resumes it.
-        var hasEnded: Bool { ["completed", "partial", "failed", "cancelled"].contains(state) }
-        /// Whether a resume makes the job run again.
-        var isIdle: Bool { ["waiting", "partial", "failed"].contains(state) }
 
         /// The row as `res.ok(job)` writes it: the columns in `COLUMNS` order, the stored
         /// jsonb text's own key order, the timestamps as the recorder's ISO form.
@@ -105,14 +101,6 @@ enum AiInvestigationRepository {
         var attempt: Int
         var result: WireValue?
         var error: WireValue?
-
-        init(_ row: SQLRow) throws {
-            stepId = try row.text("stepId")
-            state = try row.text("state")
-            attempt = Int(try row.int64("attempt"))
-            result = try row.optionalText("result").flatMap(WireValue.parse)
-            error = try row.optionalText("error").flatMap(WireValue.parse)
-        }
 
         /// The row's own columns as the `steps` array of a GET answer writes them
         /// (`aiInvestigationStepRowSchema`), without the timestamps `stepsJSON` appends.
@@ -211,18 +199,6 @@ enum AiInvestigationRepository {
             RETURNING \(columns)
             """,
             [plan.map { SQLValue.text($0.jsonText) } ?? .null, .text(id)]).map(Job.init)
-    }
-
-    /// Puts a resumed job back in line for its next run. Its last answer stays until the run ends.
-    static func requeue(_ session: BackendSession, id: String) throws -> Job? {
-        try session.row(
-            """
-            UPDATE ai_investigation_jobs
-            SET state = 'queued', error_json = NULL, completed_at = NULL, updated_at = now()
-            WHERE id = ? AND state IN ('queued', 'partial', 'failed') AND cancel_requested_at IS NULL
-            RETURNING \(columns)
-            """,
-            [.text(id)]).map(Job.init)
     }
 
     /// `setWaiting`: the ambiguous job parked with its baseline plan.
@@ -348,25 +324,30 @@ enum AiInvestigationRepository {
             [.text(result.jsonText), .text(id)]) != nil
     }
 
-    /// `clearProviderResult`.
-    static func clearProviderResult(_ session: BackendSession, id: String) throws {
-        _ = try session.write(
+    /// The job of a resume that runs again: queued without its old answer, so the caller waits for
+    /// the new one instead of showing the old (A13-5).
+    static func requeue(_ session: BackendSession, id: String) throws -> Job? {
+        try session.row(
             """
             UPDATE ai_investigation_jobs
-            SET checkpoint_json = vision_jsonb(json_remove(checkpoint_json, '$.providerResult')),
+            SET state = 'queued', result_json = NULL, error_json = NULL, cancel_requested_at = NULL,
+              completed_at = NULL,
+              checkpoint_json = vision_jsonb(json_remove(checkpoint_json, '$.providerResult')),
               updated_at = now()
-            WHERE id = ?
+            WHERE id = ? AND state IN ('partial','failed')
+            RETURNING \(columns)
             """,
-            [.text(id)])
+            [.text(id)]).map(Job.init)
     }
 
-    /// `requestCancel`: a queued job flips to cancelled, the checkpoint loses its result.
+    /// `requestCancel`: a queued job flips to cancelled, the checkpoint loses its result. So does
+    /// one that waits for a clarification: no run is there to notice the request (A13-6).
     static func requestCancel(_ session: BackendSession, id: String) throws -> Job? {
         try session.row(
             """
             UPDATE ai_investigation_jobs
             SET cancel_requested_at = now(),
-              state = CASE WHEN state = 'queued' THEN 'cancelled' ELSE state END,
+              state = CASE WHEN state IN ('queued','waiting') THEN 'cancelled' ELSE state END,
               checkpoint_json = vision_jsonb(json_remove(checkpoint_json, '$.providerResult')),
               updated_at = now()
             WHERE id = ? AND state NOT IN ('completed','failed','cancelled')
@@ -378,5 +359,15 @@ enum AiInvestigationRepository {
     /// `deleteJob`.
     static func deleteJob(_ session: BackendSession, id: String) throws -> Bool {
         try session.row("DELETE FROM ai_investigation_jobs WHERE id = ? RETURNING id", [.text(id)]) != nil
+    }
+}
+
+extension AiInvestigationRepository.Step {
+    init(_ row: SQLRow) throws {
+        stepId = try row.text("stepId")
+        state = try row.text("state")
+        attempt = Int(try row.int64("attempt"))
+        result = try row.optionalText("result").flatMap(WireValue.parse)
+        error = try row.optionalText("error").flatMap(WireValue.parse)
     }
 }

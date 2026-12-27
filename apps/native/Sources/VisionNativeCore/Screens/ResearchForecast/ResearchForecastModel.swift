@@ -38,7 +38,6 @@ import Observation
         }
         return .object(fields)
     }
-    public var isOnline = true { didSet { if !isOnline { cancelReads() } } }
     @ObservationIgnored private let service: any ForecastService
     @ObservationIgnored private let cache: ResearchReadCache
     @ObservationIgnored private let debounceNanoseconds: UInt64
@@ -108,13 +107,6 @@ import Observation
             return
         }
         let key = Self.cacheKey(input)
-        if !isOnline {
-            if let cached = cache.cached(key: key, as: ResearchSnapshot<ResearchForecastData>.self) {
-                result = cached
-                resultInput = input
-            }
-            return
-        }
         let token = UUID()
         generation = token
         readTask?.cancel()

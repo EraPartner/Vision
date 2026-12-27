@@ -28,22 +28,29 @@ struct NativeSettingsBackupView: View {
                 restoreGroup
             }
         }
-        // The web `useConfirmDialog` AlertDialog: description plus the file name in mono.
-        .sheet(isPresented: $confirmingRestore) {
-            NativeSettingsConfirmSheet(
-                title: strings.t(.settingsRestoreConfirmTitle),
-                message: strings.t(.settingsRestoreConfirmDesc),
-                detail: model.pendingConfirmationFile.map { URL(fileURLWithPath: $0).lastPathComponent },
-                confirmLabel: strings.t(.settingsRestoreConfirmButton),
-                cancelLabel: strings.t(.settingsRestoreCancelButton),
-                onConfirm: {
-                    confirmingRestore = false
-                    Task { await model.confirmRestore() }
-                },
-                onCancel: {
-                    confirmingRestore = false
-                    model.cancelRestoreConfirmation()
-                })
+        .visionConfirmationDialog(
+            title: strings.t(.settingsRestoreConfirmTitle),
+            message: VisionAlertContent.message(
+                strings.t(.settingsRestoreConfirmDesc), file: model.pendingConfirmationFile),
+            isPresented: $confirmingRestore
+        ) {
+            VisionDialogAction(strings.t(.settingsRestoreCancelButton), role: .cancel) {
+                model.cancelRestoreConfirmation()
+            }
+            VisionDialogAction(strings.t(.settingsRestoreConfirmButton), role: .destructive) {
+                Task { await model.confirmRestore() }
+            }
+        }
+        .visionConfirmationDialog(
+            title: strings.t(.settingsBackupPassphraseClearConfirmTitle),
+            message: strings.t(.settingsBackupPassphraseClearConfirmDescription),
+            isPresented: $model.isClearPassphrasePresented
+        ) {
+            VisionDialogAction(strings.t(.commonCancel), role: .cancel) { model.isClearPassphrasePresented = false }
+            VisionDialogAction(strings.t(.settingsBackupPassphraseClear), role: .destructive) {
+                model.isClearPassphrasePresented = false
+                Task { await model.clearPassphrase() }  // lint:allow fire-and-forget-task the model posts the result
+            }
         }
         .sheet(
             isPresented: Binding(
@@ -96,6 +103,17 @@ struct NativeSettingsBackupView: View {
                 Toggle(
                     strings.t(.settingsBackupBackupOnQuit),
                     isOn: Binding(get: { model.backupOnQuit }, set: { value in model.setBackupOnQuit(value) })
+                )
+                .labelsHidden().toggleStyle(.visionSwitchLabelless).disabled(model.backupDir.isEmpty)
+            }
+            Divider()
+            NativeSettingsRow(
+                title: strings.t(.settingsBackupBackupDaily),
+                description: strings.t(.settingsBackupBackupDailyHint)
+            ) {
+                Toggle(
+                    strings.t(.settingsBackupBackupDaily),
+                    isOn: Binding(get: { model.backupDaily }, set: { value in model.setBackupDaily(value) })
                 )
                 .labelsHidden().toggleStyle(.visionSwitchLabelless).disabled(model.backupDir.isEmpty)
             }
@@ -211,8 +229,9 @@ struct NativeSettingsBackupView: View {
                             Text(strings.t(.settingsBackupPassphraseSave))
                         }
                     }.buttonStyle(.visionOutline)
-                    Button(strings.t(.settingsBackupPassphraseClear)) { Task { await model.clearPassphrase() } }
+                    Button(strings.t(.settingsBackupPassphraseClear)) { model.requestClearPassphrase() }
                         .buttonStyle(NativeSettingsGhostButtonStyle())
+                        .disabled(!model.canClearPassphrase)
                 }.disabled(model.passphraseControlsDisabled)
                 if model.encryptionStatus?.secureStorageAvailable != true {
                     Text(strings.t(.settingsBackupPassphraseUnavailable)).font(.visionCaption).foregroundStyle(

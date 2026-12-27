@@ -35,7 +35,7 @@ import VisionNativeCore
     @Test func aTransferRecordsBothLegsAndLinksThem() async throws {
         let dependencies = try Self.services()
         let service = BackendTransactionsService(dependencies: dependencies)
-        let id = try await service.createTransfer(try Self.transfer(to: 2, named: "Savings"))
+        let created = try await service.createTransfer(try Self.transfer(to: 2, named: "Savings"))
         let legs = try await dependencies.database.run { session in
             try session.rows(
                 """
@@ -49,9 +49,10 @@ import VisionNativeCore
             }
         }
         #expect(legs == ["1 -40.0000 SAVINGS SAVINGS 1 1", "2 40.0000 SAVINGS MAIN 1 -1"])
+        #expect(created.inflow.rawValue == created.outflow.rawValue + 1)
         #expect(
             try await dependencies.database.run {
-                try $0.row("SELECT account_id FROM transactions WHERE id = ?", [.integer(Int64(id.rawValue))])?
+                try $0.row("SELECT account_id FROM transactions WHERE id = ?", [.integer(Int64(created.outflow.rawValue))])?
                     .int64("account_id")
             } == 1)
     }

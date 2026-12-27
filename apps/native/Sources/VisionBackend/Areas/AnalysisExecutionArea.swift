@@ -215,6 +215,8 @@ enum AnalysisExecutionArea {
                 result["declaredColumns"] = .array(fallbackColumns)
             }
             result["generatedSql"] = .string(sql)
+            // The values of its `$1`, `$2`: the SQL alone would compare with nothing. Swift only.
+            if compiled != nil, !values.isEmpty { result["generatedSqlValues"] = .array(values) }
             result = try ScenarioModel.apply(result, scenarioModel)
             result = try workbenchApplied(result, workbench)
             if let formulaModel {
@@ -494,22 +496,7 @@ enum AnalysisExecutionArea {
 
     /// A compiled spec's columns as the result's `declaredColumns` fallback.
     private static func toWireColumns(_ columns: [JSONValue]) -> [WireValue] {
-        columns.map(toWireValue)
-    }
-
-    private static func toWireValue(_ value: JSONValue) -> WireValue {
-        switch value {
-        case .null: return .null
-        case .bool(let flag): return .bool(flag)
-        case .int(let number): return .number(Double(number))
-        case .double(let number): return .number(number)
-        case .string(let text): return .string(text)
-        case .array(let items): return .array(items.map(toWireValue))
-        case .object(let object):
-            var out = WireObject()
-            for (key, item) in object { out[key] = toWireValue(item) }
-            return .object(out)
-        }
+        columns.map { WireValue($0) }
     }
 
     /// The route's `inputError` over a service call's thrown error.

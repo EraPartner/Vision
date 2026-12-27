@@ -46,11 +46,14 @@ public struct PortfolioHoldingsView: View {
     /// RealEstatePage: a property's rent without a stored rate makes the monthly rent unavailable.
     private var missingRentRate: Bool { isRealEstate && totals.monthlyRentRateMissing }
     public var body: some View {
+        ScrollViewReader { proxy in screen { proxy.scrollTo($0) } }
+    }
+    private func screen(reveal: @escaping (PortfolioHolding.ID) -> Void) -> some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 20) {
                 VisionPageHeader(title: strings.t(prefix + ".title"), subtitle: "", symbol: symbol) {
                     if !model.isLoading {
-                        VisionMenu {
+                        Menu {
                             if assetClass != .crypto {
                                 Button(strings.t(.portfolioMenuExportPdf), systemImage: "arrow.down.doc") {
                                     shell.openPortfolioReport()
@@ -93,7 +96,7 @@ public struct PortfolioHoldingsView: View {
                     if isUnitBased { PortfolioStalePricesBanner(model: model, holdings: holdings, shell: shell) }
                     summary
                     if isUnitBased {
-                        holdingsTable
+                        holdingsTable(reveal: reveal)
                     } else {
                         if page == .savings { maturityTimeline }
                         assetCards
@@ -279,10 +282,10 @@ public struct PortfolioHoldingsView: View {
         return MoneyTone(visible).color(theme, neutral: theme.foreground)
     }
 
-    private var holdingsTable: some View {
+    private func holdingsTable(reveal: @escaping (PortfolioHolding.ID) -> Void) -> some View {
         let columns = tableColumns
         let keys = columns.map(\.key)
-        let rows = query.apply(holdings, keys: keys, value: rawValue)
+        let rows = query.displayed(TableValueDisplay(shell.settings)).apply(holdings, keys: keys, value: rawValue)
         return AdminCard(padding: 24) {
             VStack(alignment: .leading, spacing: 12) {
                 HStack {
@@ -328,11 +331,17 @@ public struct PortfolioHoldingsView: View {
                 LocalDataTable(
                     title: "", subtitle: "", columns: columns, rows: rows, totalCount: holdings.count,
                     query: $query,
-                    filterValues: { key in LocalTableQuery.uniqueValues(holdings, key: key, value: rawValue) },
-                    strings: strings
+                    filterValues: { key in
+                        LocalTableQuery.uniqueValues(
+                            holdings, key: key, display: TableValueDisplay(shell.settings), value: rawValue)
+                    },
+                    strings: strings, savesWidthsAs: "holdings"
                 ) {
                     Text(strings.t(.tableNoFilterResults))
                 }.rowDoubleClicked { holding in Task { await model.openDetail(id: holding.id) } }
+                .rowContextMenu { holding in actions(holding) }
+                .selectableRows(value: rawValue)
+                .revealsRows(reveal)
                 // The web `Table` has no search field or count, so a short list drops them too.
                 .minimalChrome(holdings.count <= Self.minimalChromeLimit)
             }
@@ -468,10 +477,12 @@ public struct PortfolioHoldingsView: View {
             LocalDataColumn(
                 key: HoldingColumn.actions.rawValue, title: "", width: 40, minWidth: 40,
                 cell: { h in
-                    PortfolioHoldingActionsMenu(
-                        holding: h, model: model, editing: editing, shell: shell, page: page)
+                    PortfolioHoldingActionsMenu(actions: actions(h))
                 }), at: 0)
         return result
+    }
+    private func actions(_ holding: PortfolioHolding) -> PortfolioHoldingActions {
+        PortfolioHoldingActions(holding: holding, model: model, editing: editing, shell: shell, page: page)
     }
     @ViewBuilder private func unrealizedBadge(_ percent: Decimal?) -> some View {
         if let percent {
@@ -530,7 +541,11 @@ public struct PortfolioHoldingsView: View {
                                             .monospacedDigit().foregroundStyle(theme.secondaryLabel)
                                         Text(bond.name).padding(.vertical, 8)
                                         Spacer()
-                                        Text(money(bond.currentValue, currency: bond.currency)).monospacedDigit()
+                                        if bond.valuationUnavailable {
+                                            Text(strings.t(bond.missingValueText)).foregroundStyle(theme.secondaryLabel)
+                                        } else {
+                                            Text(money(bond.currentValue, currency: bond.currency)).monospacedDigit()
+                                        }
                                     }.contentShape(Rectangle())
                                 }.buttonStyle(.plain)
                             }

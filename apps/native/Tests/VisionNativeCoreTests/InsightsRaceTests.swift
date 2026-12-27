@@ -441,6 +441,9 @@ private actor RaceSavedChartsService: SavedChartsService {
         if failMutations { throw DomainError.internal("Synthetic chart failure") }
         charts.removeAll { $0.id == id }
     }
+    func customCategoryPivot(currency: CurrencyCode, draft: CustomChartDraft) async throws -> StatisticsCategoryPivot {
+        try raceDecode(StatisticsCategoryPivot.self, racePivotJSON)
+    }
     func customRecipientPivot(currency: CurrencyCode, draft: CustomChartDraft) async throws -> CustomRecipientPivot {
         recipientPivots += 1
         return try raceDecode(CustomRecipientPivot.self, #"{"recipientPivot":{}}"#)

@@ -206,12 +206,6 @@ enum TransactionBulkArea {
 
     // MARK: - The shared selector body
 
-    /// The bulk body's raw object (`z.preprocess((body) => body ?? {})` then `z.object`): the
-    /// ids, the filter and `expected_count` read as the TypeScript schema leaves them.
-    static func bulkBody(_ request: InProcessRequest) throws -> (raw: WireObject, ids: WireValue?, filter: WireValue?, expected: WireValue?) {
-        try bulkBody(try RequestBody.parseWire(request.body))
-    }
-
     /// The bulk body's typed crossing (ADR-276): the native service hands the encoded
     /// selector's value to the same read — no JSON text; the parity envelope keeps the byte
     /// parse above.

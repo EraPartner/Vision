@@ -3213,11 +3213,6 @@
           ],
           "monthlyIncomeTax": [
             {
-              "period": "2025-06",
-              "income": 900,
-              "estimatedTax": 0
-            },
-            {
               "period": "2026-01",
               "income": 2000,
               "estimatedTax": 0
@@ -3661,7 +3656,8 @@
           "unconvertedCurrencies": [],
           "incompleteFigures": []
         }
-      }
+      },
+      "swift_divergence": "2026-12 bug sweep, A12-3: the reserve covers the last twelve calendar months, not the last twelve months that have income."
     },
     {
       "operationId": "getBelgianTaxDashboard",
@@ -4466,9 +4462,11 @@
             }
           ],
           "unconvertedCurrencies": [],
-          "incompleteFigures": []
+          "incompleteFigures": [],
+          "tableYear": 2024
         }
-      }
+      },
+      "swift_divergence": "2026-12 bug sweep, A12-12: the answer names the year whose table is used."
     },
     {
       "operationId": "getBelgianTaxDashboard",
@@ -4504,11 +4502,6 @@
             }
           ],
           "monthlyIncomeTax": [
-            {
-              "period": "2025-06",
-              "income": 989.01,
-              "estimatedTax": 0
-            },
             {
               "period": "2026-01",
               "income": 2173.91,
@@ -4953,7 +4946,8 @@
           "unconvertedCurrencies": [],
           "incompleteFigures": []
         }
-      }
+      },
+      "swift_divergence": "2026-12 bug sweep, A12-3: the reserve covers the last twelve calendar months, not the last twelve months that have income."
     },
     {
       "operationId": "getBelgianTaxDashboard",
@@ -4989,11 +4983,6 @@
             }
           ],
           "monthlyIncomeTax": [
-            {
-              "period": "2025-06",
-              "income": 900,
-              "estimatedTax": 0
-            },
             {
               "period": "2026-01",
               "income": 2000,
@@ -5438,7 +5427,8 @@
           "unconvertedCurrencies": [],
           "incompleteFigures": []
         }
-      }
+      },
+      "swift_divergence": "2026-12 bug sweep, A12-3: the reserve covers the last twelve calendar months, not the last twelve months that have income."
     },
     {
       "operationId": "getBelgianTaxDashboard",

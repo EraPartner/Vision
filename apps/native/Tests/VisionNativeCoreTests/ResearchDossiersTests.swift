@@ -269,12 +269,27 @@ struct ResearchDossiersTests {
         model.updateSourceDocument(evidenceId: id, documentId: documentA)
         #expect(model.draft?.evidence[0].source.title == " ")
     }
+    /// A24-8: Return starts a new line; a line that stays blank is not saved.
+    @Test func aNewLineStaysWhileItIsTyped() async throws {
+        let transport = DossiersTransport()
+        let model = dossierModel(transport)
+        await model.load()
+        model.requestNew()
+        model.setLines(.assumptions, raw: "\n")
+        #expect(model.draft?.assumptions.joined(separator: "\n") == "\n" && !model.hasUnsavedChanges)
+        model.setLines(.assumptions, raw: "Rates stay high\n")
+        #expect(model.draft?.assumptions.joined(separator: "\n") == "Rates stay high\n")
+        model.draft?.title = "New"
+        model.draft?.question = "Question"
+        await model.save()
+        #expect(await transport.writes.last?["assumptions"] == .array([.string("Rates stay high")]))
+    }
     @Test func lineFilteringLinkTogglesAndEvidenceLimitAreStructuralOnly() async throws {
         let model = dossierModel(DossiersTransport())
         await model.load()
         model.requestNew()
         model.setLines(.assumptions, raw: " first \n\nsecond\n  ")
-        #expect(model.draft?.assumptions == [" first ", "second"])
+        #expect(model.draft?.withoutBlankLines.assumptions == [" first ", "second"])
         model.toggleLink(category: 7)
         model.toggleLink(category: 7)
         model.toggleLink(investment: 2)
@@ -309,7 +324,7 @@ struct ResearchDossiersTests {
         await model.exportAll()
         #expect(model.error != nil && model.notice == nil)
     }
-    @Test func leavingDuringReadsCannotReopenTheEditorOrStartHiddenReconnectReads() async throws {
+    @Test func leavingDuringReadsCannotReopenTheEditor() async throws {
         let transport = DossiersTransport()
         let model = dossierModel(transport)
         await model.load()
@@ -320,11 +335,6 @@ struct ResearchDossiersTests {
         await transport.release()
         await old.value
         #expect(model.selectedId == nil && model.draft == nil && !model.detailLoading)
-        let count = await transport.requests.count
-        model.isOnline = false
-        model.isOnline = true
-        for _ in 0..<20 { await Task.yield() }
-        #expect(await transport.requests.count == count)
     }
     private func dossierModel(_ transport: DossiersTransport) -> ResearchDossiersModel {
         .init(client: .init(baseURL: { URL(string: "http://127.0.0.1:3002") }, transport: transport))

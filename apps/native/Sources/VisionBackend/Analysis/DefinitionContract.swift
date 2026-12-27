@@ -309,7 +309,9 @@ enum DefinitionContract {
         var issues: [Issue] = []
         guard case .object(let keys) = definition else { return nil }
         if let name = keys["name"]?.stringValue {
-            if name.utf8.count > 200 {
+            // Zod counts UTF-16 units, here and in `validateStringSize`: a name with accents has more
+            // UTF-8 bytes than characters.
+            if name.utf16.count > 200 {
                 issues.append(
                     Issue(
                         origin: "string", code: "too_big", maximum: 200, inclusive: true, path: [.key("name")],
@@ -423,12 +425,12 @@ enum DefinitionContract {
         _ value: JSONValue?, _ path: [Issue.Path], _ lower: Int, _ upper: Int, _ issues: inout [Issue]
     ) {
         guard let text = value?.stringValue else { return }
-        if text.utf8.count > upper {
+        if text.utf16.count > upper {
             issues.append(
                 Issue(
                     origin: "string", code: "too_big", maximum: upper, inclusive: true, path: path,
                     message: "Too big: expected string to have <=\(upper) characters"))
-        } else if text.utf8.count < lower {
+        } else if text.utf16.count < lower {
             issues.append(
                 Issue(
                     origin: "string", code: "too_small", minimum: lower, inclusive: true, path: path,
@@ -491,7 +493,7 @@ enum DefinitionContract {
             if case .bool = value { return true }
             return false
         case "date":  // lint:allow string-literal-compare the TypeScript contract's own identifier, dataset, field and value-type spellings
-            return isCalendarDate(value.stringValue ?? "")
+            return ImportInterop.isCalendarDay(value.stringValue ?? "")
         case "datetime":  // lint:allow string-literal-compare the TypeScript contract's own identifier, dataset, field and value-type spellings
             return isZuluDateTime(value.stringValue ?? "")
         case "currency":  // lint:allow string-literal-compare the TypeScript contract's own identifier, dataset, field and value-type spellings
@@ -502,27 +504,12 @@ enum DefinitionContract {
         }
     }
 
-    /// `z.iso.date()`: a strict `YYYY-MM-DD` calendar day.
-    static func isCalendarDate(_ text: String) -> Bool {
-        let bytes = Array(text.utf8)
-        guard bytes.count == 10, bytes[4] == 45, bytes[7] == 45,
-            [0, 1, 2, 3, 5, 6, 8, 9].allSatisfy({ (48...57).contains(bytes[$0]) })
-        else { return false }
-        let year = 1000 * Int(bytes[0] - 48) + 100 * Int(bytes[1] - 48) + 10 * Int(bytes[2] - 48) + Int(bytes[3] - 48)
-        let month = 10 * Int(bytes[5] - 48) + Int(bytes[6] - 48)
-        let day = 10 * Int(bytes[8] - 48) + Int(bytes[9] - 48)
-        guard (1...12).contains(month), day >= 1 else { return false }
-        let leap = year % 4 == 0 && (year % 100 != 0 || year % 400 == 0)
-        let monthDays = [31, leap ? 29 : 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31]
-        return day <= monthDays[month - 1]
-    }
-
     /// `dateTimeSchema`: an ISO instant that ends in `Z`.
     static func isZuluDateTime(_ text: String) -> Bool {
         guard text.hasSuffix("Z"), text.count >= 20 else { return false }
         let body = String(text.dropLast())
         guard let time = body.firstIndex(of: "T") else { return false }
-        guard isCalendarDate(String(body[..<time])) else { return false }
+        guard ImportInterop.isCalendarDay(String(body[..<time])) else { return false }
         let clock = body[body.index(after: time)...]
         var fields = clock.split(separator: ":", omittingEmptySubsequences: false).map(String.init)
         if let last = fields.last, last.contains(".") {

@@ -23,7 +23,7 @@ public struct BackendAIInvestigationService: AIInvestigationService {
         try await perform {
             let request = try AiInvestigationService.Request.parse(WireValue(input))
             let job = try await investigations.create(request)
-            investigations.start(id: job.id)
+            await investigations.start(id: job.id)
             return try job.json.decode(AIInvestigation.self)
         }
     }
@@ -42,16 +42,17 @@ public struct BackendAIInvestigationService: AIInvestigationService {
             let id = try AiInvestigationsArea.jobId(id.rawValue)
             let input = try AiInvestigationsArea.parseResume(
                 .object(WireObject([("clarification", .string(clarification)), ("scope", WireValue(scope))])))
-            let job = try await investigations.restart(
+            let job = try await investigations.resume(
                 id: id, clarification: input.clarification, scope: input.scope)
             guard let job else { throw AiInvestigationsArea.notFound }
+            await investigations.start(id: id, skipAttemptedExternal: true)
             return try job.json.decode(AIInvestigation.self)
         }
     }
 
     public func investigationCancel(id: AiInvestigationID) async throws -> AIInvestigation {
         try await perform {
-            guard let job = try await investigations.stop(id: AiInvestigationsArea.jobId(id.rawValue)) else {
+            guard let job = try await investigations.cancel(id: AiInvestigationsArea.jobId(id.rawValue)) else {
                 throw AiInvestigationsArea.notActive
             }
             return try job.json.decode(AIInvestigation.self)
@@ -60,7 +61,7 @@ public struct BackendAIInvestigationService: AIInvestigationService {
 
     public func investigationDelete(id: AiInvestigationID) async throws {
         try await perform {
-            guard try await investigations.remove(id: AiInvestigationsArea.jobId(id.rawValue)) else {
+            guard try await investigations.delete(id: AiInvestigationsArea.jobId(id.rawValue)) else {
                 throw AiInvestigationsArea.notFound
             }
         }

@@ -20,6 +20,7 @@ import Observation
     @ObservationIgnored private var historyRevision = UUID()
     @ObservationIgnored private let historyService: BackupService?
     public private(set) var backupOnQuit = false
+    public private(set) var backupDaily = false
     public private(set) var loaded = false
     public private(set) var settingsLoading = false
     public private(set) var encryptionLoading = false
@@ -39,6 +40,8 @@ import Observation
     public var didNotice: (@MainActor (ScreenNotice) -> Void)?
     public var usesExternalNotices: Bool { didNotice != nil }
     public private(set) var settingsError: String?
+    /// The question before the saved passphrase goes.
+    public var isClearPassphrasePresented = false
     public var isAvailable: Bool { service.isAvailable }
     public var backupLoading: Bool { settingsLoading || encryptionLoading }
     public var passphraseControlsDisabled: Bool {
@@ -119,6 +122,7 @@ import Observation
             guard isActive, captured == visit, revision == settingsRevision else { return }
             backupDir = value.backupDir
             backupOnQuit = value.backupOnQuit
+            backupDaily = value.backupDaily
             loaded = true
             settingsError = nil
             await refreshHistory()
@@ -145,7 +149,7 @@ import Observation
             settingsRevision = UUID()
             backupDir = chosen
             loaded = true
-            persist(.init(backupDir: chosen, backupOnQuit: backupOnQuit))
+            persist(.init(backupDir: chosen, backupOnQuit: backupOnQuit, backupDaily: backupDaily))
             await refreshHistory()
         } catch { enqueue("settings.backup.failed", kind: .error, detail: error.localizedDescription) }
     }
@@ -153,7 +157,13 @@ import Observation
         guard loaded || !backupDir.isEmpty else { return }
         settingsRevision = UUID()
         backupOnQuit = value
-        persist(.init(backupDir: backupDir, backupOnQuit: value))
+        persist(.init(backupDir: backupDir, backupOnQuit: value, backupDaily: backupDaily))
+    }
+    public func setBackupDaily(_ value: Bool) {
+        guard loaded || !backupDir.isEmpty else { return }
+        settingsRevision = UUID()
+        backupDaily = value
+        persist(.init(backupDir: backupDir, backupOnQuit: backupOnQuit, backupDaily: value))
     }
     private func persist(_ settings: BackupSettingsValue) {
         let previous = saveTask
@@ -201,6 +211,12 @@ import Observation
         if directory == backupDir { await refreshHistory() }
     }
     public func savePassphrase() async { await setPassphrase(backupPassphrase, showReminder: true) }
+    public var canClearPassphrase: Bool {
+        !passphraseControlsDisabled && encryptionStatus?.hasStoredPassphrase == true
+    }
+    /// Clear saved passphrase: asks first, as older backups still need the passphrase and Vision
+    /// cannot show it again.
+    public func requestClearPassphrase() { if canClearPassphrase { isClearPassphrasePresented = true } }
     public func clearPassphrase() async { await setPassphrase("", showReminder: false) }
     private func setPassphrase(_ value: String, showReminder: Bool) async {
         guard !passphraseControlsDisabled else { return }
@@ -246,6 +262,11 @@ import Observation
                 restoreFile = path
             }
         } catch { enqueue("settings.restore.failed", kind: .error, detail: error.localizedDescription) }
+    }
+    /// A backup the user opened from Finder or File › Open… is chosen like one from the picker.
+    public func chooseRestoreFile(_ path: String) {
+        guard !restoreRunning, !path.isEmpty else { return }
+        restoreFile = path
     }
     public func requestRestoreConfirmation() {
         if !restoreRunning, !restoreFile.isEmpty { pendingConfirmationFile = restoreFile }
@@ -321,6 +342,7 @@ import Observation
     }
     public func didDisappear() {
         isActive = false
+        isClearPassphrasePresented = false
         visit = UUID()
         settingsRevision = UUID()
         workflow = UUID()
@@ -332,6 +354,7 @@ import Observation
         loaded = false
         backupDir = ""
         backupOnQuit = false
+        backupDaily = false
         encryptionStatus = nil
         reminderDismissed = false
         restoreFile = ""

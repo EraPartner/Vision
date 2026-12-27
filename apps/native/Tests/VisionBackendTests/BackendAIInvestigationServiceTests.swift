@@ -43,9 +43,7 @@ import VisionNativeCore
 
         /// The job once its run let go of it.
         func ended(_ id: AiInvestigationID) async throws -> AIInvestigation {
-            while dependencies.investigations.isRunning(id: id.rawValue) {
-                try await Task.sleep(for: .milliseconds(5))
-            }
+            await dependencies.investigations.finishRuns()
             return try await service.investigationGet(id: id)
         }
 
@@ -88,8 +86,8 @@ import VisionNativeCore
         let fixture = try Fixture()
         let started = try await fixture.service.investigationCreate(Self.request("How much do I own?"))
         try await fixture.reachesTheModel()
-        #expect(try await fixture.service.investigationCancel(id: started.id).state == .cancelled)
-        #expect(!fixture.dependencies.investigations.isRunning(id: started.id.rawValue))
+        _ = try await fixture.service.investigationCancel(id: started.id)
+        #expect(try await fixture.ended(started.id).state == .cancelled)
         // A job that ended cannot be cancelled again.
         await #expect(throws: DomainError.self) { try await fixture.service.investigationCancel(id: started.id) }
     }
@@ -131,9 +129,7 @@ import VisionNativeCore
         let started = try await fixture.service.investigationCreate(Self.request("How much do I own?"))
         try await fixture.reachesTheModel()
         try await fixture.service.investigationDelete(id: started.id)
-        while fixture.dependencies.investigations.isRunning(id: started.id.rawValue) {
-            try await Task.sleep(for: .milliseconds(5))
-        }
+        await fixture.dependencies.investigations.finishRuns()
         await #expect(throws: DomainError.self) { try await fixture.service.investigationGet(id: started.id) }
     }
 }

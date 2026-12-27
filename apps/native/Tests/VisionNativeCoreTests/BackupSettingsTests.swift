@@ -84,6 +84,16 @@ private actor MirrorRecorder {
         #expect(loaded == BackupSettingsValue(backupDir: iCloud, backupOnQuit: true))
     }
 
+    /// A setting saved before the daily backup existed.
+    @Test func theDailyBackupFollowsTheOneAtQuitUntilItIsSetByItself() throws {
+        let earlier = BackupSettingsValue(
+            mirror: ["backupDir": .string("/Volumes/B"), "backupOnQuit": .bool(true)])
+        #expect(BackupSettings.resolved(earlier).backupDaily)
+        let chosen = BackupSettingsValue(
+            mirror: ["backupDir": .string("/Volumes/B"), "backupOnQuit": .bool(true), "backupDaily": .bool(false)])
+        #expect(BackupSettings.resolved(chosen).backupOnQuit && !BackupSettings.resolved(chosen).backupDaily)
+    }
+
     @Test func theQuitPathReadsTheDatabaseElseTheCopy() async {
         let stored = await BackupSettings.storedForQuit(
             service: SettingsTable(Self.stored("/Volumes/B", onQuit: true)), mirror: { [:] })
@@ -105,7 +115,11 @@ private actor MirrorRecorder {
         }
         _ = await BackupSettings.load(from: persistence, mirror: { _ in }, fallback: { [:] })
         try await BackupSettings.save(value, to: persistence, mirror: { await mirror.record($0) })
-        #expect(await table.value(.backupSettings) == Self.stored("/Volumes/B", onQuit: false)["backup_settings"])
+        #expect(
+            await table.value(.backupSettings)
+                == .object([
+                    "backupDir": .string("/Volumes/B"), "backupOnQuit": .bool(false), "backupDaily": .bool(false),
+                ]))
         // Another window changed it since: the save is refused and the copy stays.
         let other = NativeSettingsPersistence(service: table)
         _ = try await other.read(.backupSettings)

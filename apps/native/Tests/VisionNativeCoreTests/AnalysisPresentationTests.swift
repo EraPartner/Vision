@@ -33,6 +33,39 @@ struct AnalysisPresentationTests {
                 value: .string("1234.5600"), type: "decimal", id: "total", numberFormat: "eu", mode: .raw)
                 == "1234.5600")
     }
+    @Test func copiedRowsPasteAsATable() throws {
+        let columns = try [("payee", "string"), ("total", "decimal")].map { id, type in
+            try TaxValue.object(["id": .string(id), "type": .string(type)]).decode(AnalysisColumn.self)
+        }
+        let rows: [AnalysisRow] = [
+            ["payee": .string("Bakery\tOost"), "total": .string("-1234.5600")], ["payee": .string("=SUM(A1)"), "total": .null],
+        ]
+        #expect(
+            AnalysisTableText.text(rows, columns: columns, titles: ["Payee", "Total"])
+                == "Payee\tTotal\nBakery Oost\t-1234.5600\n'=SUM(A1)\t")
+        BalancePrivacy.$override.withValue(true) {
+            #expect(AnalysisTableText.value(.number(12), column: columns[1]) == BalancePrivacy.mask)
+        }
+    }
+    @Test func theEditorOffersTheChosenTablesAndColumnsFirst() throws {
+        func dataset(_ id: String, _ relation: String, _ fields: [String]) throws -> AnalysisDataset {
+            try TaxValue.object([
+                "id": .string(id), "label": .string(id), "relation": .string(relation),
+                "fields": .array(fields.map { .object(["id": .string($0), "type": .string("string")]) }),
+                "measures": .array([]), "joins": .array([]),
+            ]).decode(AnalysisDataset.self)
+        }
+        let datasets = try [
+            dataset("cash", "analysis_cash_flows", ["account_name", "as_of"]), dataset("fx", "analysis_rates", ["asset"]),
+        ]
+        func offered(_ typed: String) -> [String] {
+            AnalysisSQLWords.completions(of: typed, datasets: datasets, chosen: ["cash"])
+        }
+        #expect(offered("a").prefix(3) == ["analysis_cash_flows", "account_name", "as_of"])
+        #expect(offered("a").contains("and") && !offered("a").contains("asset"))
+        #expect(offered("ORD") == ["ORDER BY"])
+        #expect(offered("").isEmpty && offered("zz").isEmpty)
+    }
     @Test func formattedValuesUseHalfEvenWithoutDecimalSizeLimit() {
         for (raw, expected) in [
             ("1.225", "1.22"), ("1.235", "1.24"), ("9.995", "10.00"), ("-0.001", "-0.00"), ("1", "1.00"),

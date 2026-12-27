@@ -12,7 +12,6 @@ import Observation
     public private(set) var importing = false
     public private(set) var creatingCategories = false
     public private(set) var notice: ScreenNotice?
-    public var isOnline = true
     public var strings: any Localizing = DictionaryStrings(language: .en, table: [:])
     public let restore: NativeSettingsBackupModel
     public var didComplete: (@MainActor () -> Void)?
@@ -138,7 +137,7 @@ import Observation
         }
     }
     public func loadAdapters() async {
-        guard isPresented, isOnline, !adaptersLoading else { return }
+        guard isPresented, !adaptersLoading else { return }
         let scope = visit
         adaptersLoading = true
         defer { if scope == visit { adaptersLoading = false } }
@@ -174,8 +173,8 @@ import Observation
         if let value, !value.isCSV { return }
         file = value
     }
-    public func unreadableFile() {
-        show(.error, "onboarding.toast.importFailed", ["msg": strings.t(.csvHeadersUnreadable)])
+    public func unreadableFile(_ failure: ImportFile.ReadFailure) {
+        show(.error, failure.messageKey, failure.messageValues)
     }
     public func toggleCategory(_ index: Int) {
         guard isPresented, !isCompleting, NativeOnboardingPreset.categories.indices.contains(index) else { return }

@@ -123,7 +123,7 @@ public final class OwesModel {
     @ObservationIgnored private var isVisible = false
 
     public init(
-        service: any SplitsService, calendar: Calendar = PlannedDates.local,
+        service: any SplitsService, calendar: Calendar = PlannedDates.autoupdating,
         now: @escaping @Sendable () -> Date = { Date() }
     ) {
         self.service = service
@@ -623,7 +623,7 @@ public final class OwesModel {
     /// The rows after the search, column filters and sort.
     public var recentRows: [OwesRecentRow] {
         let all = recentAllRows
-        let query = recentQuery
+        let query = recentQuery.displayed(TableValueDisplay(settings))
         return recentRowsMemo.rows(source: all, context: 0, query: query) {
             query.apply(all, keys: OwesRecentRow.keys) { row, key in row.rawValue(key) }
         }
@@ -631,7 +631,7 @@ public final class OwesModel {
     @ObservationIgnored private let recentRowsMemo = LocalTableMemo<[OwesRecentRow], Int, OwesRecentRow>()
 
     public func recentFilterValues(_ key: String) -> [String] {
-        LocalTableQuery.uniqueValues(recentAllRows, key: key) { row, key in row.rawValue(key) }
+        LocalTableQuery.uniqueValues(recentAllRows, key: key, display: TableValueDisplay(settings)) { row, key in row.rawValue(key) }
     }
 
     // MARK: Notices

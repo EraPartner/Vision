@@ -63,6 +63,8 @@ struct AIInvestigationTests {
         let service = InvestigationFixtureService()
         let model = AIInvestigationModel(service: service, pollDelay: .milliseconds(10))
         defer { model.didDisappear() }
+        var ended = 0
+        model.didEnd = { ended += 1 }
         await model.load()
         model.question = "q"
         await service.pause("get")
@@ -72,26 +74,11 @@ struct AIInvestigationTests {
         await service.release()
         try await waitForPublishedState(model, .waiting)
         #expect(!model.runDisabled)
+        #expect(ended == 1)
         #expect(await service.getReads >= 1)
         model.clarification = " clarify "
         await model.resume()
         #expect(await service.resumes.first?["clarification"] == .string("clarify"))
-    }
-    /// Cancel did nothing on screen for a job that waited for a clarification: no poll follows it.
-    @Test func cancelShowsTheJobAtItsEndAndIgnoresAnOlderRead() async throws {
-        let service = InvestigationFixtureService()
-        let model = AIInvestigationModel(service: service, pollDelay: .milliseconds(1))
-        defer { model.didDisappear() }
-        await model.load()
-        model.question = "q"
-        await service.pause("get")
-        await model.run()
-        await service.waitForPause()
-        await model.cancel()
-        #expect(model.job?.state == .cancelled && !model.canCancel && !model.runDisabled)
-        await service.release()
-        try await Task.sleep(for: .milliseconds(10))
-        #expect(model.job?.state == .cancelled)
     }
     /// The run goes on without the page; its answer was lost once the page was left.
     @Test func theInvestigationLeftBehindIsBackOnTheNextVisit() async throws {
@@ -200,6 +187,47 @@ struct AIInvestigationTests {
         #expect(model.runDisabled && model.input()["publicWebQuery"] == .null)
         model.publicSymbols = "aapl"
         #expect(!model.runDisabled && model.input()["publicSymbols"] == .array([.string("AAPL")]))
+        model.didDisappear()
+    }
+    /// The model of the settings runs the investigation, as it runs the chat (A13-8).
+    @Test func theModelOfTheSettingsRunsTheInvestigation() async throws {
+        let service = InvestigationFixtureService()
+        let model = AIInvestigationModel(service: service, pollDelay: .seconds(60))
+        model.configure(settings: .init(defaultCurrency: "EUR", aiDefaultModel: " apple-foundation "))
+        await model.load()
+        model.question = "q"
+        await model.run()
+        #expect(await service.creates.first?["model"] == .string("apple-foundation"))
+        #expect(model.selectedModel == "apple-foundation")
+        model.didDisappear()
+    }
+    /// A job that waits for an answer has no poll, so the cancelled job itself is shown (A13-6).
+    @Test(.timeLimit(hangGuard(minutes: 2)))
+    func cancelEndsAJobThatWaitsForAnAnswer() async throws {
+        let service = InvestigationFixtureService()
+        let model = AIInvestigationModel(service: service, pollDelay: .milliseconds(10))
+        defer { model.didDisappear() }
+        await model.load()
+        model.question = "q"
+        await model.run()
+        #expect(model.isInvestigating && model.runDisabled)
+        try await waitForPublishedState(model, .waiting)
+        #expect(!model.runDisabled)
+        await model.cancel()
+        #expect(model.job?.state == .cancelled && !model.canCancel)
+    }
+    /// The run goes on without the screen, which finds it again on the next visit (A13-7).
+    @Test func theNextVisitShowsTheJobThatWasLeftRunning() async throws {
+        let service = InvestigationFixtureService()
+        let model = AIInvestigationModel(service: service, pollDelay: .seconds(60))
+        await model.load()
+        model.question = "q"
+        await model.run()
+        #expect(model.job?.state == .running)
+        model.didDisappear()
+        #expect(model.job == nil)
+        await model.load()
+        #expect(model.job?.state == .waiting)
         model.didDisappear()
     }
     @Test func mountReadsDocumentsOnceAndARepeatedLoadDoesNotRefetchThem() async throws {

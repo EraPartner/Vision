@@ -1,26 +1,32 @@
 import Foundation
 
-/// Where backups go and whether quitting makes one.
+/// Where backups go, and whether quitting and each day make one.
 public struct BackupSettingsValue: Equatable, Sendable {
     public var backupDir: String
     public var backupOnQuit: Bool
+    /// Once a day while the app stays open. A setting saved before it existed follows `backupOnQuit`.
+    public var backupDaily: Bool { dailyChoice ?? backupOnQuit }
+    let dailyChoice: Bool?
 
-    public init(backupDir: String, backupOnQuit: Bool) {
+    public init(backupDir: String, backupOnQuit: Bool, backupDaily: Bool? = nil) {
         self.backupDir = backupDir
         self.backupOnQuit = backupOnQuit
+        dailyChoice = backupDaily
     }
 
     /// The stored setting; nil when the database holds none.
     init?(_ stored: TaxValue) {
         guard case .object = stored else { return nil }
         self.init(
-            backupDir: stored["backupDir"]?.stringValue ?? "", backupOnQuit: stored["backupOnQuit"]?.boolValue == true)
+            backupDir: stored["backupDir"]?.stringValue ?? "", backupOnQuit: stored["backupOnQuit"]?.boolValue == true,
+            backupDaily: stored["backupDaily"]?.boolValue)
     }
 
     /// The copy in `settings.json`.
     public init(mirror: [String: JSONValue]) {
         self.init(
-            backupDir: mirror["backupDir"]?.stringValue ?? "", backupOnQuit: mirror["backupOnQuit"] == .bool(true))
+            backupDir: mirror["backupDir"]?.stringValue ?? "", backupOnQuit: mirror["backupOnQuit"] == .bool(true),
+            backupDaily: mirror["backupDaily"]?.boolValue)
     }
 }
 
@@ -36,9 +42,11 @@ public enum BackupSettings {
     public static func resolved(_ stored: BackupSettingsValue?, defaultDirectory: String = "") -> BackupSettingsValue {
         let configured = (stored?.backupDir ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
         guard configured.isEmpty else {
-            return BackupSettingsValue(backupDir: configured, backupOnQuit: stored?.backupOnQuit == true)
+            return BackupSettingsValue(
+                backupDir: configured, backupOnQuit: stored?.backupOnQuit == true, backupDaily: stored?.dailyChoice)
         }
-        return BackupSettingsValue(backupDir: defaultDirectory, backupOnQuit: !defaultDirectory.isEmpty)
+        return BackupSettingsValue(
+            backupDir: defaultDirectory, backupOnQuit: !defaultDirectory.isEmpty, backupDaily: stored?.dailyChoice)
     }
 
     /// The settings a quit backs up with, not resolved: the database's, else the copy.
@@ -70,7 +78,10 @@ public enum BackupSettings {
         guard let persistence else { throw DomainError.notReady }
         _ = try await persistence.save(
             key,
-            value: .object(["backupDir": .string(settings.backupDir), "backupOnQuit": .bool(settings.backupOnQuit)]))
+            value: .object([
+                "backupDir": .string(settings.backupDir), "backupOnQuit": .bool(settings.backupOnQuit),
+                "backupDaily": .bool(settings.backupDaily),
+            ]))
         try await mirror(settings)
     }
 }

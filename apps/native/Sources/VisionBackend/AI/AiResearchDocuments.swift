@@ -77,6 +77,25 @@ enum AiResearchDocuments {
         }
     }
 
+    /// Words that say nothing about a document, in the two languages of the app.
+    private static let fillerWords: Set<String> = [
+        "about", "and", "any", "are", "can", "could", "did", "does", "for", "from", "had", "has", "have", "how",
+        "into", "its", "may", "much", "not", "our", "say", "says", "should", "tell", "than", "that", "the", "their",
+        "them", "then", "there", "these", "they", "this", "was", "were", "what", "when", "where", "which", "who",
+        "why", "will", "with", "would", "you", "your",
+        "als", "bij", "dan", "dat", "deze", "die", "dit", "door", "een", "geen", "had", "heb", "hebben", "heeft",
+        "het", "hoe", "hoeveel", "ik", "kan", "maar", "met", "mij", "mijn", "naar", "niet", "ons", "onze", "ook",
+        "over", "staat", "uit", "van", "voor", "waar", "waarom", "wanneer", "wat", "welk", "welke", "werd", "wie",
+        "worden", "wordt", "zegt", "zijn", "zou",
+    ]
+
+    /// The search for any of the words that carry a question; nil when it has none.
+    static func anyWordSearch(_ question: String) -> String? {
+        let words = question.lowercased().split { !($0.isLetter || $0.isNumber) }.map(String.init)
+            .filter { $0.count >= 3 && !fillerWords.contains($0) }
+        return words.isEmpty ? nil : words.joined(separator: " or ")
+    }
+
     /// `semanticCandidates`: the ready passages with an embedding, newest first.
     static func semanticCandidates(_ session: BackendSession, limit: Int = 200) throws -> [Passage] {
         try session.rows(
@@ -149,7 +168,10 @@ enum AiResearchDocuments {
         var scores: [String: Double] = [:]
         if mode != "semantic" {
             let keyword = try await database.run { session in
-                try keywordSearch(session, search: normalized, limit: boundedLimit * 2)
+                let whole = try keywordSearch(session, search: normalized, limit: boundedLimit * 2)
+                // No passage holds every word of a whole question, so any of its words will do (A13-4).
+                guard whole.isEmpty, let any = anyWordSearch(normalized) else { return whole }
+                return try keywordSearch(session, search: any, limit: boundedLimit * 2)
             }
             for (passage, score) in keyword {
                 if merged[passage.id] == nil { order.append(passage.id) }

@@ -9,6 +9,8 @@ public final class ResearchWatchlistAddModel {
     public private(set) var query = ""
     public private(set) var searchResults: [ResearchSearchItem] = []
     public private(set) var isSearching = false
+    /// The search itself failed, which is not the same as finding nothing.
+    public private(set) var searchFailed = false
     public private(set) var quote: ResearchQuote?
     public private(set) var isQuoteLoading = false
     public private(set) var preview: ResearchWatchlistPreview?
@@ -101,6 +103,7 @@ public final class ResearchWatchlistAddModel {
         searchTask?.cancel()
         searchResults = []
         isSearching = false
+        searchFailed = false
         guard isPresented, selected == nil, value.count >= 2 else { return }
         let revision = searchRevision
         let scope = scope
@@ -119,7 +122,9 @@ public final class ResearchWatchlistAddModel {
             guard self.scope == scope, searchRevision == revision, selected == nil, !Task.isCancelled else { return }
             searchResults = result.items
         } catch {
-            if self.scope == scope && searchRevision == revision { searchResults = [] }
+            guard self.scope == scope, searchRevision == revision else { return }
+            searchResults = []
+            searchFailed = true
         }
     }
 
