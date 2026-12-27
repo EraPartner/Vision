@@ -1357,8 +1357,8 @@ public struct StatisticsView: View, Sendable {
                     width: width),
                 table.block(presentation: presentation, width: width),
             ]
-        case nil, .header?, .rhythm?, .digest?, .monthly?, .netTrend?, .categoryPie?, .categoryTrend?,
-            .yearlyComparison?, .flow?, .customHeader?, .customStatus?, .savedChart?:
+        case .header, .rhythm, .digest, .monthly, .netTrend, .categoryPie, .categoryTrend, .yearlyComparison, .flow,
+            .customHeader, .customStatus, .savedChart:
             return nil
         }
     }

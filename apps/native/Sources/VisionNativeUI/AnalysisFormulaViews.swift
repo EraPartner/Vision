@@ -174,10 +174,11 @@ struct AnalysisFormulaEditorView: View {
                 if !selectedFunction.isEmpty {
                     Text(
                         selectedFunction + ": "
-                            + t(
+                            + shell.strings.t(
                                 ["MEDIAN", "STDEV", "VARIANCE"].contains(selectedFunction)
-                                    ? "statisticsHelp"
-                                    : ["NPV", "PV", "FV", "PMT"].contains(selectedFunction) ? "financialHelp" : "help")
+                                    ? .analysisExtWorkbenchStatisticsHelp
+                                    : ["NPV", "PV", "FV", "PMT"].contains(selectedFunction)
+                                        ? .analysisExtWorkbenchFinancialHelp : .analysisExtWorkbenchHelp)
                     )
                     .font(.visionCaption).foregroundStyle(theme.secondaryLabel)
                 }
