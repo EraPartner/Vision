@@ -20,11 +20,11 @@ import VisionNativeCore
     @Test func aTransferIsTwoLinkedLegs() async throws {
         let live = try R4.Live([R4.recipients, R4.account(1), Self.otherAccount])
         let service = AstraReport12Tests.transactionsService(live)
-        let id = try await service.createTransfer(
+        let ids = try await service.createTransfer(
             outflow: try Self.leg(account: 1, recipient: 1, amount: -25),
             inflow: try Self.leg(account: 2, recipient: 2, amount: 25))
         #expect(try await live.count("SELECT count(*) AS n FROM transactions WHERE is_transfer = 1") == 2)
-        let amount = "SELECT amount AS v FROM transactions WHERE id = \(id.rawValue) AND transfer_peer_id IS NOT NULL"
+        let amount = "SELECT amount AS v FROM transactions WHERE id = \(ids.outflow.rawValue) AND transfer_peer_id IS NOT NULL"
         #expect(try await live.text(amount) == "-25.0000")
     }
 

@@ -74,7 +74,7 @@ public struct DatabaseMaintenanceView: View {
         .menuIndicator(.hidden)
         .fixedSize()
         .accessibilityLabel(strings.t(.adminMoreActions))
-        .visionTooltip(strings.t(.adminMoreActions))
+        .help(strings.t(.adminMoreActions))
     }
 
     // MARK: Summary cards
@@ -203,22 +203,29 @@ public struct DatabaseMaintenanceView: View {
                 .fixedSize()
             rowMenu(row)
         }
+        .contextMenu { rowActions(row) }
+    }
+
+    /// The row's actions, in its ••• menu and on a right click.
+    @ViewBuilder
+    private func rowActions(_ row: DatabaseTableRow) -> some View {
+        Button {
+            shell.navigate(to: row.editorRoute)
+        } label: {
+            Label(strings.t(.dbMaintenanceOpenTable), systemImage: "tablecells")
+        }
+        Button {
+            Task { await model.vacuum(table: row.table, strings: strings) }
+        } label: {
+            Label(strings.t(.dbMaintenanceVacuumTable), systemImage: "bolt")
+        }
+        .disabled(model.isVacuuming)
     }
 
     /// `dbMaintenance.rowMenu`: Browse rows and Run vacuum (disabled while any vacuum runs).
     private func rowMenu(_ row: DatabaseTableRow) -> some View {
-        VisionMenu {
-            Button {
-                shell.navigate(to: row.editorRoute)
-            } label: {
-                Label(strings.t(.dbMaintenanceOpenTable), systemImage: "tablecells")
-            }
-            Button {
-                Task { await model.vacuum(table: row.table, strings: strings) }
-            } label: {
-                Label(strings.t(.dbMaintenanceVacuumTable), systemImage: "bolt")
-            }
-            .disabled(model.isVacuuming)
+        Menu {
+            rowActions(row)
         } label: {
             Image(systemName: "ellipsis")
         }
@@ -227,6 +234,6 @@ public struct DatabaseMaintenanceView: View {
         .menuIndicator(.hidden)
         .fixedSize()
         .accessibilityLabel(strings.t(.dbMaintenanceRowMenu, ["table": row.table]))
-        .visionTooltip(strings.t(.dbMaintenanceRowMenu, ["table": row.table]))
+        .help(strings.t(.dbMaintenanceRowMenu, ["table": row.table]))
     }
 }

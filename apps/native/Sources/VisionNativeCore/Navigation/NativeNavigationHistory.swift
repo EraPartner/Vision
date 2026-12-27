@@ -2,7 +2,8 @@ public import Foundation
 
 /// The typed section history (ADR-278): visited destinations with a cursor, as in Finder and
 /// System Settings. Back and Forward traverse it; the leave guard and the admin gate run here.
-/// Legacy redirects and path canonicalization happen once, in `DestinationURL.decode`.
+/// Legacy redirects and path canonicalization happen once, in `DestinationURL.decode`. Settings is
+/// a window of its own (ADR-294), so it is never a visit.
 public struct NativeNavigationHistory: Sendable {
     public typealias Link = DestinationURL.Link
 
@@ -19,6 +20,15 @@ public struct NativeNavigationHistory: Sendable {
         case unchanged
     }
 
+    public enum Direction: Sendable { case back, forward }
+
+    /// A visit that Back or Forward can return to, `delta` steps from the current one.
+    public struct Visit: Equatable, Sendable {
+        public let id: UUID
+        public let delta: Int
+        public let link: Link
+    }
+
     private struct Entry: Sendable {
         let id: UUID
         var link: Link
@@ -30,8 +40,6 @@ public struct NativeNavigationHistory: Sendable {
     public private(set) var index = 0
     public private(set) var pending: Intent?
     private var pendingNeedsSettings = false
-    private var pendingOpensSettings = false
-    private var settingsEntryID: UUID?
     public var link: Link { entries[index].link }
     public var destination: Destination { link.destination }
     /// The current visit's identity; a replace keeps it, a push creates a new one.
@@ -43,6 +51,18 @@ public struct NativeNavigationHistory: Sendable {
     public var canGoForward: Bool { index + 1 < entries.count }
     /// The destination Back would show, for the stack's own back button.
     public var previousDestination: Destination? { canGoBack ? entries[index - 1].link.destination : nil }
+
+    public var visitIDs: [UUID] { entries.map(\.id) }
+
+    /// The visits on one side of the current one, the nearest first.
+    public func visits(_ direction: Direction) -> [Visit] {
+        let indices: [Int] =
+            switch direction {
+            case .back: (0..<index).reversed()
+            case .forward: Array((index + 1)..<entries.count)
+            }
+        return indices.map { Visit(id: entries[$0].id, delta: $0 - index, link: entries[$0].link) }
+    }
 
     /// Suggestions follow the current history branch and never trigger a quote request.
     public var recentMarketSymbols: [String] {
@@ -66,12 +86,6 @@ public struct NativeNavigationHistory: Sendable {
     /// intent holds its operation as well as its destination so a confirmed Back stays Back.
     @discardableResult
     public mutating func request(_ intent: Intent, adminMode: Bool?, hasUnsavedChanges: Bool) -> Outcome {
-        performRequest(intent, adminMode: adminMode, hasUnsavedChanges: hasUnsavedChanges, opensSettings: false)
-    }
-
-    private mutating func performRequest(
-        _ intent: Intent, adminMode: Bool?, hasUnsavedChanges: Bool, opensSettings: Bool
-    ) -> Outcome {
         guard let proposed = target(of: intent) else {
             cancelPending()
             return .unchanged
@@ -79,13 +93,11 @@ public struct NativeNavigationHistory: Sendable {
         guard let next = Self.resolve(proposed, adminMode: adminMode) else {
             pending = intent
             pendingNeedsSettings = true
-            pendingOpensSettings = opensSettings
             return .waitingForSettings
         }
         if hasUnsavedChanges, !next.destination.isSameScreen(as: destination) {
             pending = intent
             pendingNeedsSettings = false
-            pendingOpensSettings = opensSettings
             return .blocked(next)
         }
         cancelPending()
@@ -102,25 +114,18 @@ public struct NativeNavigationHistory: Sendable {
             // An admin page reached by Back or Forward after admin mode went off is replaced.
             entries[index].link = next
         }
-        if !Self.isSettingsOpen(next) {
-            settingsEntryID = nil
-        } else if opensSettings {
-            settingsEntryID = entries[index].id
-        }
         return .committed(next)
     }
 
     public mutating func cancelPending() {
         pending = nil
         pendingNeedsSettings = false
-        pendingOpensSettings = false
     }
 
     @discardableResult
     public mutating func confirmPending(adminMode: Bool?) -> Outcome {
         guard let pending else { return .unchanged }
-        return performRequest(
-            pending, adminMode: adminMode, hasUnsavedChanges: false, opensSettings: pendingOpensSettings)
+        return request(pending, adminMode: adminMode, hasUnsavedChanges: false)
     }
 
     /// Resolve an initial destination or a settings-mode change without creating an entry.
@@ -128,34 +133,9 @@ public struct NativeNavigationHistory: Sendable {
     @discardableResult
     public mutating func settingsDidLoad(adminMode: Bool, hasUnsavedChanges: Bool) -> Outcome {
         if pendingNeedsSettings, let pending {
-            return performRequest(
-                pending, adminMode: adminMode, hasUnsavedChanges: hasUnsavedChanges, opensSettings: pendingOpensSettings
-            )
+            return request(pending, adminMode: adminMode, hasUnsavedChanges: hasUnsavedChanges)
         }
         guard let next = Self.resolve(link, adminMode: adminMode), next != link else { return .unchanged }
-        return request(.replace(next), adminMode: adminMode, hasUnsavedChanges: hasUnsavedChanges)
-    }
-
-    @discardableResult
-    public mutating func openSettings(section: String = "general", adminMode: Bool?, hasUnsavedChanges: Bool = false)
-        -> Outcome
-    {
-        var next = link
-        next.settingsSection = DestinationURL.settingsSections.contains(section) ? section : "general"
-        let alreadyOpen = Self.isSettingsOpen(link)
-        return performRequest(
-            alreadyOpen ? .replace(next) : .push(next), adminMode: adminMode,
-            hasUnsavedChanges: hasUnsavedChanges, opensSettings: !alreadyOpen)
-    }
-
-    @discardableResult
-    public mutating func closeSettings(adminMode: Bool?, hasUnsavedChanges: Bool = false) -> Outcome {
-        guard Self.isSettingsOpen(link) else { return .unchanged }
-        if settingsEntryID == entries[index].id, canGoBack {
-            return request(.traverse(-1), adminMode: adminMode, hasUnsavedChanges: hasUnsavedChanges)
-        }
-        var next = link
-        next.settingsSection = nil
         return request(.replace(next), adminMode: adminMode, hasUnsavedChanges: hasUnsavedChanges)
     }
 
@@ -169,8 +149,6 @@ public struct NativeNavigationHistory: Sendable {
         }
     }
 
-    private static func isSettingsOpen(_ link: Link) -> Bool { link.settingsSection != nil }
-
     /// The admin gate: an admin destination waits while settings load (`nil`), and opens Home
     /// when admin mode is off.
     public static func resolve(_ link: Link, adminMode: Bool?) -> Link? {
@@ -178,4 +156,12 @@ public struct NativeNavigationHistory: Sendable {
         guard let adminMode else { return nil }
         return adminMode ? link : home
     }
+}
+
+/// A row of the menu under the Back or Forward button.
+public struct NativeHistoryItem: Equatable, Sendable {
+    public let delta: Int
+    public let title: String
+    /// The page's SF Symbol in the sidebar.
+    public let symbol: String?
 }

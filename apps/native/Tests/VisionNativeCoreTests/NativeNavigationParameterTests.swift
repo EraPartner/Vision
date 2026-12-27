@@ -137,7 +137,7 @@ struct NativeNavigationParameterShellTests {
             categories: CategoriesFixture.idleModel(), recipients: RecipientsFixture.idleModel(),
             portfolio: PortfolioScreens(client: client),
             portfolioImports: PortfolioImportScreens(service: PortfolioImportClientService(client: client)),
-            nativeNavigation: NativeNavigationHistory(initial: DestinationURL.decode(initial)!),
+            initialLink: DestinationURL.decode(initial)!,
             loadSettings: { settings })
         shell.setNativeDocumentState(.ready)
         shell.apply(settings: settings)

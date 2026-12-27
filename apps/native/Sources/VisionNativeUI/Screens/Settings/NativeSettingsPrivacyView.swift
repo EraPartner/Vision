@@ -1,8 +1,8 @@
 public import SwiftUI
 public import VisionNativeCore
 
-/// Settings › Privacy (ADR-271, ADR-285): offline mode, the data-source switches, the automatic
-/// price refresh, the update check, hidden balances, the app lock and AI on this Mac only. Every
+/// Settings › Privacy (ADR-271, ADR-285, ADR-294): offline mode, the data-source switches, the automatic
+/// price refresh, the update check, hidden balances, the app lock, Spotlight and AI on this Mac only. Every
 /// field lives in `app_settings`; the Bun backend (`lib/networkPolicy.ts`), the Swift backend (`NetworkPolicyFetcher`) and the shell
 /// (`NetworkAccess`) read them. Swift app only: the Electron app has no pane for them.
 public struct NativeSettingsPrivacyView: View {
@@ -137,6 +137,11 @@ public struct NativeSettingsPrivacyView: View {
                         get: { model.appString("appLock", fallback: AppLockMode.off.rawValue) },
                         set: { model.updateApp(["appLock": .string($0)]) }),
                     options: AppLockMode.allCases.map { .init(value: $0.rawValue, label: lockLabel($0)) })
+            }
+            NativeSettingsGroup {
+                toggleRow(
+                    "spotlightIndex", fallback: false, title: strings.t(.settingsPrivacySpotlight),
+                    description: strings.t(.settingsPrivacySpotlightHint))
             }
             if let palette = shell.commandPalette {
                 NativeSettingsGroup {

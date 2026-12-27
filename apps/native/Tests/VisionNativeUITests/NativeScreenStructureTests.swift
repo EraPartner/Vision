@@ -490,6 +490,10 @@ actor StaticTransactionsService: TransactionsService, TransactionAttachmentsServ
 
     func uncategorisedCount(recipientId: RecipientID?) async throws -> Int { 2 }
 
+    func transactions(withIds ids: [TransactionID]) async throws -> [OpenAPI.Transaction] {
+        rows.filter { ids.contains($0.id) }
+    }
+
     func updateTransaction(id: TransactionID, patch: TransactionPatch) async throws -> OpenAPI.Transaction {
         guard let row = rows.first(where: { candidate in candidate.id == id }) else { throw APIError.network("missing") }
         return row
@@ -602,7 +606,7 @@ actor StaticSplitsService: TransactionBulkService, SplitsService {
 
     func createTransfer(
         outflow: OpenAPI.TransactionCreate, inflow: OpenAPI.TransactionCreate
-    ) async throws -> TransactionID { 1 }
+    ) async throws -> (outflow: TransactionID, inflow: TransactionID) { (1, 2) }
 
     func createRecipient(name: String) async throws -> CreatedRecipient {
         CreatedRecipient(id: 9, name: name, isActive: true, createdAt: fixtureInstant("2026-10-09T00:00:00.000Z"), links: [], created: true)

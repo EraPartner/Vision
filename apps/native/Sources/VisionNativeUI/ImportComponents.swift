@@ -23,7 +23,6 @@ struct ImportDropSurface: ViewModifier {
                 style: StrokeStyle(lineWidth: targeted ? 2 : 1, dash: [6, 4])))
             .contentShape(shape)
             .onHover { hovering = $0 }
-            .pointerStyle(.link)
     }
 }
 
@@ -532,7 +531,7 @@ struct ImportHistoryCard: View {
                     .buttonStyle(.vision(.ghost, size: .iconSm))
                     .disabled(model.isHistoryFetching)
                     .accessibilityLabel(strings.t(.commonRefresh))
-                    .visionTooltip(strings.t(.commonRefresh))
+                    .help(strings.t(.commonRefresh))
                 }
                 content
             }

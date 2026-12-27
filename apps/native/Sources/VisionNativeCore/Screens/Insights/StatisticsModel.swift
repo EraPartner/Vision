@@ -100,7 +100,7 @@ public final class StatisticsModel {
     @ObservationIgnored private var buildsPivotOnMain = false
 
     public init(
-        service: any StatisticsService, calendar: Calendar = PlannedDates.local,
+        service: any StatisticsService, calendar: Calendar = PlannedDates.autoupdating,
         now: @escaping @Sendable () -> Date = { Date() }
     ) {
         self.service = service

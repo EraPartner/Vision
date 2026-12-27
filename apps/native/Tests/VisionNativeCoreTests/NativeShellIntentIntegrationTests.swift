@@ -20,7 +20,7 @@ struct NativeShellIntentIntegrationTests {
             transactions: TransactionsFixture.idleModel(), accounts: AccountsFixture.idleModel(),
             categories: CategoriesFixture.idleModel(), recipients: RecipientsFixture.idleModel(),
             nativeSettings: nativeSettings,
-            nativeNavigation: NativeNavigationHistory(initial: DestinationURL.decode(initial)!),
+            initialLink: DestinationURL.decode(initial)!,
             nativeIntents: session, loadSettings: { .defaults })
         model.setNativeDocumentState(documentReady ? .ready : .loading)
         if loaded { model.apply(settings: .defaults) }
@@ -141,7 +141,7 @@ struct NativeShellIntentIntegrationTests {
         #expect(model.acceptNativeMenuAction(.openSettings))
         #expect(model.acceptNativeMenuAction(.setTheme("dark")))
         #expect(model.acceptNativeMenuAction(.setTheme("neon")))
-        #expect(model.link.value("settings") == nil && settings.themeRaw == nil)
+        #expect(model.settingsSection == nil && settings.themeRaw == nil)
         await settings.load()
         model.nativeIntentReadinessDidChange()
         #expect(model.settingsSection == "general" && model.isPresentingNativeSettings)

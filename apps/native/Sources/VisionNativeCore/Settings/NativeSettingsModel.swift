@@ -10,7 +10,6 @@ public final class NativeSettingsModel {
     public private(set) var isLoading = false
     public private(set) var isLoaded = false
     public private(set) var isSuspendedForRestore = false
-    public var isOnline = true
     public private(set) var loadError: String?
     public private(set) var saveError: String?
     public private(set) var saveErrorNonce = 0
@@ -43,6 +42,9 @@ public final class NativeSettingsModel {
     public var loadKeepServices: (@MainActor () async throws -> Bool)?
     public var saveKeepServices: (@MainActor (Bool) async throws -> Void)?
     public var legacyTheme: TaxValue?
+    /// The app's settings before anything was chosen. The app target makes them this Mac's
+    /// region and language.
+    public var appDefaults = NativeSettingsDefaults.app
     @ObservationIgnored private let service: any NativeSettingsService
     @ObservationIgnored public let persistence: NativeSettingsPersistence
     @ObservationIgnored private let delay: Duration
@@ -211,6 +213,9 @@ public final class NativeSettingsModel {
     public func setExcludedRecipientIds(_ ids: [RecipientID]) {
         updateDashboard(["excludedRecipientIds": .array(ids.map { .number(Decimal($0.rawValue)) })])
     }
+    /// The saved theme mode, as the Appearance menu ticks it.
+    public var themeMode: String { themeString("mode", fallback: "dark") }
+
     public func updateTheme(_ fields: [String: TaxValue]) {
         guard !retired, !isSuspendedForRestore else { return }
         var next = object(themeRaw)
@@ -232,7 +237,7 @@ public final class NativeSettingsModel {
         updateTheme(["schedule": .object(schedule)])
     }
     public func load(force: Bool = false) async {
-        guard !retired, !isSuspendedForRestore, isOnline, !isLoading, force || !isLoaded else { return }
+        guard !retired, !isSuspendedForRestore, !isLoading, force || !isLoaded else { return }
         loadingRevision += 1
         let token = loadingRevision
         let edits = editRevision
@@ -249,7 +254,13 @@ public final class NativeSettingsModel {
             let snapshot = try await persistence.readAll()
             guard token == loadingRevision else { return }
             if editRevision[.appSettings] == edits[.appSettings] && (editRevision[.appSettings] ?? 0) == 0 {
-                appRaw = NativeSettingsDefaults.migrateApp(snapshot.settings[SettingKey.appSettings.rawValue])
+                if Self.isFirstStart(snapshot), appDefaults != NativeSettingsDefaults.app {
+                    // Saved right away: imports and the AI read the currency from the database.
+                    appRaw = appDefaults
+                    changed(.appSettings, appDefaults)
+                } else {
+                    appRaw = NativeSettingsDefaults.migrateApp(snapshot.settings[SettingKey.appSettings.rawValue])
+                }
                 didChangeApp?(appRaw ?? .object([:]))
             }
             if editRevision[.dashboardSettings] == edits[.dashboardSettings]
@@ -290,6 +301,14 @@ public final class NativeSettingsModel {
             cashAcknowledged = record.value
         }
     }
+
+    /// Nothing was ever set, and the welcome steps were not finished: a new database. An older one
+    /// without settings keeps the values it always showed.
+    private static func isFirstStart(_ snapshot: NativeSettingsSnapshot) -> Bool {
+        snapshot.settings[SettingKey.appSettings.rawValue] == nil
+            && snapshot.expected[SettingKey.appSettings.rawValue]?["exists"]?.boolValue != true
+            && snapshot.settings[SettingKey.onboardingComplete.rawValue] != .bool(true)
+    }
     /// These reads belong to their active sections, not global settings hydration.
     public func loadOptions(force: Bool = false) async {
         async let categories: Void = loadCategories(force: force)
@@ -297,7 +316,7 @@ public final class NativeSettingsModel {
         _ = await (categories, recipients)
     }
     public func loadCategories(force: Bool = false) async {
-        guard !retired, !isSuspendedForRestore, isOnline, !categoriesLoading,
+        guard !retired, !isSuspendedForRestore, !categoriesLoading,
             force || categoriesFetchedAt.map({ now().timeIntervalSince($0) >= 60 }) != false
         else { return }
         let lifecycle = lifecycleRevision
@@ -312,7 +331,7 @@ public final class NativeSettingsModel {
         } catch { if lifecycle == lifecycleRevision, !retired { categoriesError = "settings.saveFailed" } }
     }
     public func loadRecipients(force: Bool = false) async {
-        guard !retired, !isSuspendedForRestore, isOnline, !recipientsLoading,
+        guard !retired, !isSuspendedForRestore, !recipientsLoading,
             force || recipientsFetchedAt.map({ now().timeIntervalSince($0) >= 60 }) != false
         else { return }
         let lifecycle = lifecycleRevision
@@ -377,7 +396,7 @@ public final class NativeSettingsModel {
     }
     public func resetPreferences() async {
         guard !retired, !isSuspendedForRestore else { return }
-        let app = NativeSettingsDefaults.resetApp(keepingPrivacyOf: appRaw)
+        let app = NativeSettingsDefaults.resetApp(to: appDefaults, keepingPrivacyOf: appRaw)
         appRaw = app
         dashboardRaw = NativeSettingsDefaults.dashboard
         sessionTierOverride = nil

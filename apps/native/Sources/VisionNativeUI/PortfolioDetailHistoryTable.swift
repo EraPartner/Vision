@@ -69,11 +69,12 @@ struct PortfolioDetailHistoryTable: View {
                         filterValues: { key in
                             LocalTableQuery.uniqueValues(
                                 source, key: key, display: TableValueDisplay(shell.settings), value: rawValue)
-                        }, strings: strings
+                        }, strings: strings, savesWidthsAs: lotsOnly ? "holdingLots" : "holdingHistory"
                     ) {
                         Text(strings.t(.tableNoFilterResults))
                     }
                     .bodyMaxHeight(400)
+                    .selectableRows(value: rawValue)
                 }
             }
         }

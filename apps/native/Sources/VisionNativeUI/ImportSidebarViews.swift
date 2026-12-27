@@ -243,7 +243,7 @@ struct ImportSetupReferenceCard: View {
                     }
                     .buttonStyle(.visionOutline)
                     .accessibilityLabel(strings.t(.importPageToggleSetupReference))
-                    .visionTooltip(strings.t(.importPageToggleSetupReference))
+                    .help(strings.t(.importPageToggleSetupReference))
                 }
                 if model.isSetupReferenceExpanded {
                     VStack(alignment: .leading, spacing: 16) {

@@ -113,7 +113,7 @@ public struct TableDataEditorView: View {
         .menuIndicator(.hidden)
         .fixedSize()
         .accessibilityLabel(strings.t(.adminMoreActions))
-        .visionTooltip(strings.t(.adminMoreActions))
+        .help(strings.t(.adminMoreActions))
     }
 
     /// The warning alert, with the dashboard note on the materialized-view base tables.
@@ -484,7 +484,7 @@ public struct TableDataEditorView: View {
                 }
                 .buttonStyle(.vision(.ghost, size: .iconXs))
                 .foregroundStyle(theme.tertiaryLabel)
-                .visionTooltip(strings.t(.dbEditorSetNull))
+                .help(strings.t(.dbEditorSetNull))
                 .accessibilityLabel(strings.t(.dbEditorSetNull))
             }
         }
@@ -515,7 +515,7 @@ public struct TableDataEditorView: View {
         }
         .buttonStyle(.vision(.ghost, size: .iconXs))
         .foregroundStyle(theme.warning)
-        .visionTooltip(strings.t(.dbEditorRevertCell))
+        .help(strings.t(.dbEditorRevertCell))
         .accessibilityLabel(strings.t(.dbEditorRevertCell))
     }
 
@@ -533,7 +533,7 @@ public struct TableDataEditorView: View {
             .buttonStyle(.visionOutline)
             .disabled(!model.canGoToPreviousPage)
             .accessibilityLabel(strings.t(.dbEditorPrevPage))
-            .visionTooltip(strings.t(.dbEditorPrevPage))
+            .help(strings.t(.dbEditorPrevPage))
             Text(strings.t(.dbEditorPageNumber, ["page": String(model.pageNumber)]))
                 .monospacedDigit()
             Button {
@@ -544,7 +544,7 @@ public struct TableDataEditorView: View {
             .buttonStyle(.visionOutline)
             .disabled(!model.canGoToNextPage)
             .accessibilityLabel(strings.t(.dbEditorNextPage))
-            .visionTooltip(strings.t(.dbEditorNextPage))
+            .help(strings.t(.dbEditorNextPage))
         }
         .font(.visionFootnote)
         .foregroundStyle(theme.secondaryLabel)
@@ -564,7 +564,7 @@ private struct RowMenuStyle: ViewModifier {
             .menuIndicator(.hidden)
             .fixedSize()
             .accessibilityLabel(label)
-            .visionTooltip(label)
+            .help(label)
             .frame(width: TableDataEditorView.actionColumnWidth)
     }
 }
@@ -646,7 +646,7 @@ struct ReviewChangesSheet: View {
             }
         }
         .visionDialogPadding()
-        .frame(width: 720)
+        .frame(idealWidth: 720, maxWidth: 720)
         .foregroundStyle(theme.foreground)
     }
 }

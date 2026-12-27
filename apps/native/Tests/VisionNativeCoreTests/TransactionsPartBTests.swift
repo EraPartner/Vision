@@ -19,8 +19,12 @@ actor FakeTransactionBulkService: TransactionBulkService {
     private var exportedCount: Int? = 3
     private var existing: [String: RecipientID] = [:]
     private var nextRecipient = 300
+    /// Bulk updates of ids are written here too, for tests that read the rows back.
+    private var ledger: FakeTransactionsService?
 
     init() {}
+
+    func write(to ledger: FakeTransactionsService) { self.ledger = ledger }
 
     func fail(_ on: Bool) { failing = on }
     func setExportedCount(_ count: Int?) { exportedCount = count }
@@ -34,6 +38,13 @@ actor FakeTransactionBulkService: TransactionBulkService {
         updateSelectors.append(selector)
         updateFields.append(fields)
         try check()
+        if let ledger, case .ids(let ids) = selector {
+            var patch = TransactionPatch()
+            patch.categoryId = fields.categoryId
+            patch.recipientId = fields.recipientId.map { .some($0) }
+            patch.isActive = fields.isActive
+            for id in ids { _ = try await ledger.updateTransaction(id: id, patch: patch) }
+        }
         return BulkUpdateResult(updated: selector.count, requested: selector.count, matched: selector.count)
     }
 
@@ -63,10 +74,10 @@ actor FakeTransactionBulkService: TransactionBulkService {
 
     func createTransfer(
         outflow: OpenAPI.TransactionCreate, inflow: OpenAPI.TransactionCreate
-    ) async throws -> TransactionID {
+    ) async throws -> (outflow: TransactionID, inflow: TransactionID) {
         createdTransfers.append([outflow, inflow])
         try check()
-        return 1001
+        return (1001, 1002)
     }
 
     func createRecipient(name: String) async throws -> CreatedRecipient {

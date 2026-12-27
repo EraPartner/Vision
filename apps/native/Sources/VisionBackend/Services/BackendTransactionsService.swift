@@ -47,6 +47,17 @@ public struct BackendTransactionsService: Sendable, TransactionsService, Transac
         }
     }
 
+    public func transactions(withIds ids: [TransactionID]) async throws -> [OpenAPI.Transaction] {
+        guard !ids.isEmpty else { return [] }
+        return try await call { session in
+            var query = TransactionsArea.ListQuery()
+            query.filters.transactionIds = ids
+            query.limit = IntegralDouble(value: Double(ids.count))
+            return try TransactionsArea.attachTags(session, TransactionsArea.page(session, query))
+                .map { try $0.json.decode(OpenAPI.Transaction.self) }
+        }
+    }
+
     public func updateTransaction(id: TransactionID, patch: TransactionPatch) async throws -> OpenAPI.Transaction {
         let updated = try await call { session in
             let fields = try TransactionsArea.patchFields(WireValue(try JSONValue(encoding: patch)))
@@ -225,8 +236,8 @@ public struct BackendTransactionsService: Sendable, TransactionsService, Transac
 
     public func createTransfer(
         outflow: OpenAPI.TransactionCreate, inflow: OpenAPI.TransactionCreate
-    ) async throws -> TransactionID {
-        let id = try await call { session in
+    ) async throws -> (outflow: TransactionID, inflow: TransactionID) {
+        let created = try await call { session -> (outflow: TransactionID, inflow: TransactionID) in
             let legs = try [outflow, inflow].map {
                 try TransactionsArea.createFields(WireValue(try JSONValue(encoding: $0)))
             }
@@ -235,11 +246,11 @@ public struct BackendTransactionsService: Sendable, TransactionsService, Transac
                     try TransactionsArea.create(session, fields: fields).data.decode(OpenAPI.Transaction.self).id
                 }
                 _ = try TransfersArea.mark(session, aId: ids[0], bId: ids[1])
-                return ids[0]
+                return (outflow: ids[0], inflow: ids[1])
             }
         }
         followUps.scheduleReconcile()
-        return id
+        return created
     }
 
     public func createRecipient(name: String) async throws -> CreatedRecipient {

@@ -144,18 +144,9 @@ private struct ResearchWatchlistRow: View {
                 .buttonStyle(.vision(.ghost, size: .iconSm)).accessibilityLabel(
                     strings.t(.watchlistOpenChart) + ": " + ResearchWatchlistUI.name(item)
                 )
-                .visionTooltip(strings.t(.watchlistOpenChart))
+                .help(strings.t(.watchlistOpenChart))
                 Menu {
-                    Button(strings.t(.watchlistOpenChart), systemImage: "chart.xyaxis.line") {
-                        Task { await model.openChart(id: item.id) }
-                    }
-                    Button(strings.t(.watchlistOpenLookup), systemImage: "magnifyingglass", action: lookup).disabled(
-                        item.symbol?.isEmpty ?? true)
-                    Divider()
-                    Button(strings.t(.ariaRemoveFromWatchlist), systemImage: "trash", role: .destructive) {
-                        model.deletingItem = item
-                    }
-                    .disabled(model.isMutating)
+                    rowActions
                 } label: {
                     Image(systemName: "ellipsis")
                 }
@@ -164,7 +155,24 @@ private struct ResearchWatchlistRow: View {
                 .accessibilityLabel(strings.t(.watchlistRowMenu, ["name": ResearchWatchlistUI.name(item)]))
             }.padding(.top, 4)
         }.padding(18).background(metric?.isAtOrBelowTarget == true ? theme.success.opacity(0.06) : .clear)
+            .contentShape(Rectangle())
+            .contextMenu { rowActions }
     }
+    /// The row's actions, in its ••• menu and on a right click.
+    @ViewBuilder
+    private var rowActions: some View {
+        Button(strings.t(.watchlistOpenChart), systemImage: "chart.xyaxis.line") {
+            Task { await model.openChart(id: item.id) }
+        }
+        Button(strings.t(.watchlistOpenLookup), systemImage: "magnifyingglass", action: lookup).disabled(
+            item.symbol?.isEmpty ?? true)
+        Divider()
+        Button(strings.t(.ariaRemoveFromWatchlist), systemImage: "trash", role: .destructive) {
+            model.deletingItem = item
+        }
+        .disabled(model.isMutating)
+    }
+
     private var identity: some View {
         VStack(alignment: .leading, spacing: 6) {
             HStack(alignment: .firstTextBaseline, spacing: 8) {
@@ -221,7 +229,7 @@ private struct ResearchWatchlistRow: View {
                     .foregroundStyle(theme.success).padding(.horizontal, 6).padding(.vertical, 1)
                     .background(Capsule().fill(theme.success.opacity(0.15)))
                     .overlay(Capsule().strokeBorder(theme.success.opacity(0.3), lineWidth: 1))
-                    .visionTooltip(strings.t(.watchlistAtTarget))
+                    .help(strings.t(.watchlistAtTarget))
             } else if let percent = metric?.absoluteDistancePercent, let signed = metric?.distancePercent, signed > 0 {
                 DeltaPill(
                     signed,

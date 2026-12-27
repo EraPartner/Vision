@@ -484,7 +484,9 @@ public final class RecipientsModel {
     public func saveEditing() async {
         guard !isUpdating, let edit = editing, let payee = rows?.first(where: { $0.id == edit.id }) else { return }
         guard hasName(edit) else { return }
-        await update(payee.id, PayeePatch(name: edit.name, notes: edit.notes, isActive: payee.isActive))
+        await update(
+            payee.id, PayeePatch(name: edit.name, notes: edit.notes, isActive: payee.isActive),
+            from: PayeePatch(name: payee.name, notes: payee.notes ?? "", isActive: payee.isActive), undoName: .undoEditPayee)
     }
 
     private func hasName(_ edit: PayeeRowEdit) -> Bool {
@@ -497,30 +499,47 @@ public final class RecipientsModel {
     /// with a name or note typed in the same row (A18-2), and edit mode ends.
     public func setDefaultCategory(_ payee: OpenAPI.Recipient, to categoryId: CategoryID?) async {
         var patch = PayeePatch(defaultCategoryId: .some(categoryId))
+        var old = PayeePatch(defaultCategoryId: .some(payee.defaultCategoryId))
         if let edit = editing, edit.id == payee.id {
             guard hasName(edit) else { return }
-            if edit.name != payee.name { patch.name = edit.name }
-            if edit.notes != payee.notes ?? "" { patch.notes = edit.notes }
+            if edit.name != payee.name {
+                patch.name = edit.name
+                old.name = payee.name
+            }
+            if edit.notes != payee.notes ?? "" {
+                patch.notes = edit.notes
+                old.notes = payee.notes ?? ""
+            }
         } else {
             editing = nil
         }
-        await update(payee.id, patch)
+        await update(payee.id, patch, from: old, undoName: .undoChangeCategory)
+    }
+
+    private func update(
+        _ id: RecipientID, _ patch: PayeePatch, from old: PayeePatch, undoName: NativeTextKey
+    ) async {
+        guard await write(patch, to: id) else { return }
+        notices.recordEdit(undoName, from: old, to: patch) { [weak self] patch in
+            await self?.write(patch, to: id) ?? false
+        }
     }
 
     /// The row's edit mode ends once the write succeeded: after a failure the typed text is
     /// still there (A18-7).
-    private func update(_ id: RecipientID, _ patch: PayeePatch) async {
+    private func write(_ patch: PayeePatch, to id: RecipientID) async -> Bool {
         isUpdating = true
         defer { isUpdating = false }
         do {
             try await service.updatePayee(id: id, patch: patch)
         } catch {
             post(.error, "recipients.updateFailedTitle", detail: errorText(error))
-            return
+            return false
         }
         if editing?.id == id { editing = nil }
         post(.success, "recipients.updated")
         await refreshAfterWrite(touchesTransactions: false)
+        return true
     }
 
     /// The row menu's Mark inactive / Mark active: the PATCH at once, then the Undo notice.
@@ -540,7 +559,11 @@ public final class RecipientsModel {
         )
         self.notice = notice
         pendingAction = (notice.id, .undoStatus(payee, restore: !nextActive))
-        notices.offerAction(for: notice, titleKey: "common.undo", lifetime: 8, isUndo: true) { [weak self] in
+        notices.offerAction(
+            for: notice, titleKey: "common.undo", lifetime: 8, isUndo: true,
+            undoName: nextActive ? .undoMarkActive : .undoMarkInactive,
+            redo: { [weak self] in await self?.restoreStatus(id: payee.id, active: nextActive) ?? false }
+        ) { [weak self] in
             await self?.restoreStatus(id: payee.id, active: !nextActive)
         }
         await refreshAfterWrite(touchesTransactions: false)
@@ -844,16 +867,18 @@ public final class RecipientsModel {
         } catch { post(.error, "recipientPatterns.toast.error") }
     }
 
-    private func restoreStatus(id: RecipientID, active: Bool) async {
+    @discardableResult
+    private func restoreStatus(id: RecipientID, active: Bool) async -> Bool {
         isTogglingStatus = true
         defer { isTogglingStatus = false }
         do {
             try await service.updatePayee(id: id, patch: PayeePatch(isActive: active))
         } catch {
             post(.error, "recipientsPage.toggleFailed", detail: errorText(error))
-            return
+            return false
         }
         await refreshAfterWrite(touchesTransactions: false)
+        return true
     }
 
     public func attachNotices(_ center: NativeNoticeCenter) {

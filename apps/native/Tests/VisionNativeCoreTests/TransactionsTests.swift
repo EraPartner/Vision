@@ -105,6 +105,10 @@ actor FakeTransactionsService: TransactionsService, TransactionAttachmentsServic
         }.count
     }
 
+    func transactions(withIds ids: [TransactionID]) async throws -> [OpenAPI.Transaction] {
+        rows.filter { ids.contains($0.id) }
+    }
+
     func updateTransaction(id: TransactionID, patch: TransactionPatch) async throws -> OpenAPI.Transaction {
         patches.append(patch)
         if let updateGate { await updateGate.wait() }
@@ -1155,11 +1159,11 @@ extension TransactionPatch {
         #expect(attachments.isLoading)
         await attachments.load()
         #expect(attachments.items?.map(\.id) == ["41"])
-        await attachments.upload(AttachmentUpload(name: "photo.png", contentType: "image/png", data: Data([1])))
+        await attachments.upload([AttachmentUpload(name: "photo.png", contentType: "image/png", data: Data([1]))])
         #expect(await service.uploads == ["photo.png"])
         // A refused file keeps the reason until the next upload (A01-9).
         await service.refuseUploads(.network("refused"))
-        await attachments.upload(AttachmentUpload(name: "scan.bmp", contentType: "image/bmp", data: Data([1])))
+        await attachments.upload([AttachmentUpload(name: "scan.bmp", contentType: "image/bmp", data: Data([1]))])
         #expect(attachments.uploadError == .network("refused"))
         await service.refuseUploads(nil)
         #expect(attachments.items?.count == 2)
@@ -1178,11 +1182,11 @@ extension TransactionPatch {
         // A second look reuses the copy; a changed or missing one is written again.
         await attachments.preview(receipt)
         #expect(attachments.previewURL == url)
-        #expect(await service.attachmentDownloads == ["41"])
+        #expect(await service.attachmentDownloads.filter { $0 == "41" }.count == 1)
         attachments.closePreview()
         try Data("edited".utf8).write(to: url)
         await attachments.preview(receipt)
-        #expect(await service.attachmentDownloads == ["41", "41"])
+        #expect(await service.attachmentDownloads.filter { $0 == "41" }.count == 2)
         #expect(try Data(contentsOf: url) == Data("%PDF-1.7".utf8))
         attachments.closePreview()
         await service.failAttachmentDeletes(true)
@@ -1198,6 +1202,31 @@ extension TransactionPatch {
         #expect(attachments.items?.map(\.filename) == ["photo.png"])
         #expect(TransactionAttachmentsModel.size(2048) == "2.0 KB")
         #expect(TransactionAttachmentsModel.safeName("a/b:c") == "a_b_c")
+    }
+
+    @Test func severalFilesUploadAndQuickLookGoesThroughAll() async throws {
+        let service = FakeTransactionsService(rows: TxFixture.rows(1))
+        let (model, shell) = try await TxFixture.opened(service)
+        defer { withExtendedLifetime(shell) {} }
+        model.select(1)
+        let attachments = try #require(model.inspector?.attachments)
+        await attachments.load()
+        let files = ["a.pdf", "b.png"].map {
+            AttachmentUpload(name: $0, contentType: "application/pdf", data: Data([1, 2]))
+        }
+        await attachments.upload(files)
+        #expect(await service.uploads == ["a.pdf", "b.png"])
+        let items = try #require(attachments.items)
+        #expect(items.map(\.filename) == ["a.pdf", "b.png"] && !attachments.uploadFailed)
+        attachments.refuseFiles()
+        #expect(attachments.uploadFailed)
+        await attachments.preview(items[1])
+        #expect(attachments.previewURLs.map(\.lastPathComponent) == ["a.pdf", "b.png"])
+        #expect(attachments.previewURL?.lastPathComponent == "b.png")
+        attachments.showPreview(attachments.previewURLs[0])
+        #expect(attachments.previewURL?.lastPathComponent == "a.pdf")
+        attachments.showPreview(nil)
+        #expect(attachments.previewURL == nil && attachments.previewURLs.isEmpty)
     }
 
     /// Consolidated-95 #56: only the small copy of each image stays, fetched once.

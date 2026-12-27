@@ -84,6 +84,10 @@ extension TransactionsModel {
         guard let body = form.transactionBody(format: format, allowDuplicate: allowDuplicate) else { return }
         do {
             let created = try await service.createTransaction(body)
+            recordCreation(
+                .undoAddTransaction, [TransactionRow(created)],
+                files: form.files, stored: await attach(form.files, to: created.id),
+                again: form.transactionBody(format: format, allowDuplicate: true))
             await finishAdd(created.id)
         } catch {
             if case .client(let failure) = APIError.wrapping(error), failure.code == .conflict {
@@ -115,7 +119,14 @@ extension TransactionsModel {
             let inflow = OpenAPI.TransactionCreate(
                 transactionDate: transactionDate, accountId: toId, recipientId: fromRecipient.id, memo: memo,
                 amount: magnitude, currency: currency, comment: comment)
-            await finishAdd(try await bulk.createTransfer(outflow: outflow, inflow: inflow))
+            let ids = try await bulk.createTransfer(outflow: outflow, inflow: inflow)
+            // The rows of both legs, for the undo.
+            let legs = await DiagnosticLog.shared.attempt("transfer undo") {
+                try await service.transactions(withIds: [ids.outflow, ids.inflow])
+            }
+            let stored = await attach(form.files, to: ids.outflow)
+            if let legs, legs.count == 2 { recordCreation(.undoAddTransfer, legs.map(TransactionRow.init), stored: stored) }
+            await finishAdd(ids.outflow)
         } catch {
             post(.error, "transactions.createFailedTitle", detail: errorText(error))
             fetchedAt = nil
@@ -265,6 +276,7 @@ extension TransactionsModel {
         default: break
         }
         bulkDialog = nil
+        releaseCommandSelection()
     }
 
     /// The tag dialog's Cancel: resets and closes.
@@ -272,6 +284,7 @@ extension TransactionsModel {
         bulkDrafts.tagsToAdd = []
         bulkDrafts.tagsToRemove = []
         bulkDialog = nil
+        releaseCommandSelection()
     }
 
     public func setBulkCategory(_ id: CategoryID?) { bulkDrafts.categoryId = id }
@@ -395,10 +408,12 @@ extension TransactionsModel {
         guard !bulkBusy else { return }
         bulkBusy = true
         defer { bulkBusy = false }
+        let before = bulkRowsBefore
         do {
             let result = try await bulkService.bulkUpdate(bulkSelector, fields: fields)
             let toast = Self.bulkUpdatedNotice(result, language: strings.language)
             post(.success, toast.key, toast.variables)
+            await recordBulkUndo(fields.undoName, before: before)
             if let dialog, bulkDialog == dialog { closeBulkDialog() }
             selection.clear()
             await reloadAfterBulk()
@@ -463,7 +478,7 @@ extension TransactionsModel {
         let format = bulkDrafts.exportFormat
         do {
             let file = try await bulkService.bulkExport(selector, format: format)
-            if bulkDialog == .export { bulkDialog = nil }
+            if bulkDialog == .export { closeBulkDialog() }
             let fallback: Int
             if case .ids(let ids) = selector { fallback = ids.count } else { fallback = 0 }
             let count = file.exportedCount ?? fallback
@@ -485,11 +500,13 @@ extension TransactionsModel {
         let remove = bulkDrafts.tagsToRemove
         bulkBusy = true
         defer { bulkBusy = false }
+        let before = bulkRowsBefore
         do {
             _ = try await bulkService.bulkTag(ids: selection.ids.sorted(), add: add, remove: remove)
             bulkDrafts.tagsToAdd = []
             bulkDrafts.tagsToRemove = []
             post(.success, "tags.bulkApplied")
+            await recordBulkUndo(.undoChangeTags, before: before)
             if bulkDialog == .tag { bulkDialog = nil }
             selection.clear()
             await reloadAfterBulk()

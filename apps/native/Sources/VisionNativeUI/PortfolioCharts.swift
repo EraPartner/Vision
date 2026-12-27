@@ -23,6 +23,7 @@ struct PortfolioSeriesChart: View {
     @State private var scrub = ChartScrub()
     @FocusState private var focused: Bool
     @Environment(\.visionTheme) private var theme
+    @Environment(\.accessibilityDifferentiateWithoutColor) private var withoutColor
     /// The sorted keys and their positions, the thinned lines and the value coordinates,
     /// rebuilt only when the series change.
     @State private var plotCache = ChartSeriesPlotCache()
@@ -51,6 +52,20 @@ struct PortfolioSeriesChart: View {
             .accessibilityValue(
                 ChartAccessibility.series(
                     shell.strings, kind: .area, categoryCount: keys.count, seriesLabels: series.map(\.label)))
+            .chartAudioGraph {
+                ChartAudioGraph(
+                    title: title, categories: keys.map(pointDate),
+                    series: plot.drawn.map { line in
+                        ChartAudioGraph.Series(
+                            name: line.label,
+                            points: line.points.compactMap { point in
+                                index[point.key].map {
+                                    ChartAudioGraph.Point(
+                                        position: $0, value: coordinate(point.value), text: format(point.value))
+                                }
+                            })
+                    })
+            }
             .onKeyPress(phases: .down, action: moveSelection)
             .onChange(of: plot.scrubTimeline, initial: true) { _, timeline in scrub.sync(timeline: timeline) }
             .onChange(of: series) { _, _ in hover.key = nil }
@@ -64,9 +79,11 @@ struct PortfolioSeriesChart: View {
                 items: series.enumerated().map { index, line in
                     ChartLegendItem(
                         id: line.id, label: line.label,
-                        color: colors[line.id] ?? Color(token: palette[index % palette.count]), dashed: line.dashed)
+                        color: colors[line.id] ?? Color(token: palette[index % palette.count]), dashed: line.dashed,
+                        pattern: pattern(line))
                 })
         }
+        .chartImageActions(title: title)
     }
     /// Everything the marks and axes show, for `SteadyChart`.
     private nonisolated struct PlotKey: Equatable, Sendable {
@@ -78,13 +95,15 @@ struct PortfolioSeriesChart: View {
         let dayTicks: Bool
         let colors: [String: Color]
         let language: NativeLanguage
+        let withoutColor: Bool
         let look: ChartLook
     }
 
     private var plotKey: PlotKey {
         PlotKey(
             series: series, title: title, currency: currency, percent: percent, area: area, dayTicks: dayTicks,
-            colors: colors, language: shell.strings.language, look: ChartLook(theme, shell.settings))
+            colors: colors, language: shell.strings.language, withoutColor: withoutColor,
+            look: ChartLook(theme, shell.settings))
     }
 
     /// The marks and axes. They read nothing the pointer changes: `plotKey` decides when they are
@@ -121,6 +140,7 @@ struct PortfolioSeriesChart: View {
     ) -> some ChartContent {
         ForEach(plot.drawn) { line in
             let color = lineColor(line)
+            let dash: [CGFloat] = line.dashed ? [4, 4] : pattern(line)?.dash ?? []
             let marks = markLabels.marks(for: line, context: context) { point -> ChartMarkLabelCache.Mark in
                 let label = "\(line.label). \(pointDate(point.key))"
                 return ChartMarkLabelCache.Mark(label: label, value: format(point.value))
@@ -146,7 +166,7 @@ struct PortfolioSeriesChart: View {
                     .lineStyle(
                         StrokeStyle(
                             lineWidth: line.dashed ? 1.5 : 2.5, lineCap: .round, lineJoin: .round,
-                            dash: line.dashed ? [4, 4] : [])
+                            dash: dash)
                     )
                     .interpolationMethod(.monotone)
                     .accessibilityLabel(marks[position].label)
@@ -205,6 +225,11 @@ struct PortfolioSeriesChart: View {
     private func lineColor(_ line: InsightChartSeries) -> Color {
         let position = series.firstIndex { $0.id == line.id } ?? 0
         return colors[line.id] ?? Color(token: palette[position % palette.count])
+    }
+    /// A dashed line is told apart already, and a lone line has nothing beside it.
+    private func pattern(_ line: InsightChartSeries) -> ChartPattern? {
+        guard withoutColor, series.count > 1, !line.dashed else { return nil }
+        return series.firstIndex { $0.id == line.id }.map(ChartPattern.line)
     }
     private var palette: [HSLColor] {
         [
@@ -367,7 +392,7 @@ struct PortfolioInlineDisclosure: View {
     let explanation: String
     @State private var open = false
     var body: some View {
-        Button(label) { open = true }.buttonStyle(.plain).visionTooltip(explanation)
+        Button(label) { open = true }.buttonStyle(.plain).help(explanation)
             .accessibilityLabel(label == "ⓘ" ? explanation : label + ". " + explanation)
             .popover(isPresented: $open) { Text(explanation).padding(16).frame(maxWidth: 320) }
     }

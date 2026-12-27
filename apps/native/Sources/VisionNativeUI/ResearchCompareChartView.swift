@@ -11,9 +11,11 @@ struct ResearchCompareChartView: View {
     @FocusState private var focused: Bool
     @State private var plotCache = ComparePlotCache()
     @Environment(\.visionTheme) private var theme
+    @Environment(\.accessibilityDifferentiateWithoutColor) private var withoutColor
     var body: some View {
         // Converted once per result: a hover re-renders this body for every row it crosses.
         let plot = plotCache.plot(for: data)
+        let rebasedTitle = shell.strings.t(.researchCompareRebased)
         return VStack(alignment: .leading, spacing: 12) {
             SteadyChart(key: plotKey) { marks(plot) }
             .equatable()
@@ -96,19 +98,41 @@ struct ResearchCompareChartView: View {
                 ChartAccessibility.series(
                     strings, kind: .line, categoryCount: data.rows.count, seriesLabels: data.symbols)
             }
+            .chartAudioGraph {
+                ChartAudioGraph(
+                    title: rebasedTitle, categories: data.rows.indices.map(rowTitle),
+                    series: data.symbols.map { symbol in
+                        ChartAudioGraph.Series(
+                            name: symbol,
+                            points: data.rows.enumerated().compactMap { position, row in
+                                row.values[symbol].map {
+                                    ChartAudioGraph.Point(
+                                        position: position, value: NSDecimalNumber(decimal: $0).doubleValue,
+                                        text: ResearchCompareStyle.fixed(
+                                            $0, locale: shell.settings.numberFormat.locale))
+                                }
+                            })
+                    })
+            }
         }
+        .chartImageActions(title: shell.strings.t(.researchCompareRebased))
+    }
+    private func dash(_ symbol: String) -> [CGFloat] {
+        withoutColor ? ChartPattern.line(data.symbols.firstIndex(of: symbol) ?? 0).dash : []
     }
     /// Everything the marks and axes show, for `SteadyChart`.
     private nonisolated struct PlotKey: Equatable, Sendable {
         let rows: [ResearchComparePresentation.Row]
         let symbols: [String]
         let language: NativeLanguage
+        let withoutColor: Bool
         let look: ChartLook
     }
 
     private var plotKey: PlotKey {
         PlotKey(
             rows: data.rows, symbols: data.symbols, language: shell.strings.language,
+            withoutColor: withoutColor,
             look: ChartLook(theme, shell.settings))
     }
 
@@ -121,6 +145,7 @@ struct ResearchCompareChartView: View {
         let symbolTitle = shell.strings.t(.researchCompareSymbol)
         return Chart {
             ForEach(plot.lines, id: \.symbol) { line in
+                let strokes = dash(line.symbol)
                 ForEach(line.marks, id: \.offset) { mark in
                     LineMark(
                         x: .value(dateTitle, mark.time),
@@ -128,7 +153,7 @@ struct ResearchCompareChartView: View {
                         series: .value(symbolTitle, line.symbol)
                     )
                     .foregroundStyle(by: .value(symbolTitle, line.symbol))
-                    .lineStyle(StrokeStyle(lineWidth: 2)).interpolationMethod(.monotone)
+                    .lineStyle(StrokeStyle(lineWidth: 2, dash: strokes)).interpolationMethod(.monotone)
                 }
             }
             RuleMark(y: .value("100", 100.0)).lineStyle(StrokeStyle(lineWidth: 1, dash: [5, 4])).foregroundStyle(

@@ -26,6 +26,8 @@ extension View {
 /// ancestor (a `Button` wrapping the chrome) has focus.
 struct VisionFieldChrome<Content: View>: View {
     var isFocused: Bool?
+    /// Set by a field whose control lies over the chrome and takes the pointer itself.
+    var isHovered: Bool?
     var horizontalPadding: CGFloat = VisionControlMetrics.fieldHorizontalPadding
     var verticalPadding: CGFloat = 0
     var minHeight: CGFloat = VisionControlMetrics.fieldHeight
@@ -35,8 +37,8 @@ struct VisionFieldChrome<Content: View>: View {
     var body: some View {
         content.modifier(
             VisionFieldChromeModifier(
-                isFocused: isFocused, horizontalPadding: horizontalPadding, verticalPadding: verticalPadding,
-                minHeight: minHeight, alignment: alignment))
+                isFocused: isFocused, isHovered: isHovered, horizontalPadding: horizontalPadding,
+                verticalPadding: verticalPadding, minHeight: minHeight, alignment: alignment))
     }
 }
 
@@ -44,6 +46,7 @@ struct VisionFieldChrome<Content: View>: View {
 /// configuration to a view-builder closure without sending it across isolation.
 struct VisionFieldChromeModifier: ViewModifier {
     var isFocused: Bool?
+    var isHovered: Bool?
     var horizontalPadding: CGFloat = VisionControlMetrics.fieldHorizontalPadding
     var verticalPadding: CGFloat = 0
     var minHeight: CGFloat = VisionControlMetrics.fieldHeight
@@ -55,7 +58,8 @@ struct VisionFieldChromeModifier: ViewModifier {
     @Environment(\.visionFieldFocused) private var fieldFocused
     @Environment(\.visionContainerOwnsFocus) private var containerOwnsFocus
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @State private var hovering = false
+    @State private var pointerInside = false
+    private var hovering: Bool { isHovered ?? pointerInside }
 
     func body(content: Content) -> some View {
         // A page or panel container that holds focus itself makes `isFocused` true for every field
@@ -74,7 +78,7 @@ struct VisionFieldChromeModifier: ViewModifier {
             .opacity(isEnabled ? 1 : VisionControlMetrics.disabledOpacity)
             .animation(VisionControlMetrics.fastTransition(reduceMotion: reduceMotion), value: focused)
             .animation(VisionControlMetrics.fastTransition(reduceMotion: reduceMotion), value: hovering)
-            .onHover { hovering = $0 }
+            .onHover { pointerInside = $0 }
     }
 
     /// `hover:border-input`, `focus-visible:border-primary/60`, else `border-input/70`.
