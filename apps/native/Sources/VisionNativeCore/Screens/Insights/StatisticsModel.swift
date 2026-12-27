@@ -110,7 +110,7 @@ public final class StatisticsModel {
     }
     /// Restores only captured values into an isolated, inert presentation model.
     init(printSnapshot value: NativeStatisticsPrintSnapshot) {
-        service = APIClient(baseURL: { nil })
+        service = NativePrintInertServices()
         calendar = .current
         now = { Date() }
         filtered = value.filtered

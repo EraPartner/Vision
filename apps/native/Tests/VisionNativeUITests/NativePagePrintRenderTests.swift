@@ -4,6 +4,7 @@
     import SwiftUI
     import Testing
     import VisionNativeCore
+    import VisionNativeTestSupport
     @testable import VisionNativeUI
 
     /// Measures the production paginator and renders its actual page rectangles to PDF.

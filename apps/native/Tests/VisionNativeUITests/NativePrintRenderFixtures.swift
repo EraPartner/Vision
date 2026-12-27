@@ -1,5 +1,6 @@
 import Foundation
 import VisionNativeCore
+import VisionNativeTestSupport
 
 // Fully synthetic, already-computed endpoint values. These fixtures do not run fiscal formulas.
 enum NativePrintRenderFixtures {

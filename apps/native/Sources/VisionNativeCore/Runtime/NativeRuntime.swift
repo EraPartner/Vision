@@ -59,7 +59,6 @@ public actor NativeRuntime: DemoSeedingRuntime, BackupRuntime {
     /// Receives `runtime.env`'s market-data keys at each start (nil value: unset), as the Bun
     /// child received them in its environment; the app exports them to its own process.
     private let exportEnvironment: (@Sendable ([String: String?]) -> Void)?
-    private let appPort: Int
     private var payloadVerified = false
     private var shuttingDown = false
     /// The staging generation of an activation whose switch plan is not persisted yet.
@@ -74,7 +73,6 @@ public actor NativeRuntime: DemoSeedingRuntime, BackupRuntime {
     public init(
         layout: RuntimeLayout,
         runtimeRoot: String,
-        appPort: Int,
         inheritedEnvironment: [String: String],
         dependencies: RuntimeDependencies,
         recordBootPhase: (@Sendable (String, Int) -> Void)? = nil,
@@ -89,7 +87,6 @@ public actor NativeRuntime: DemoSeedingRuntime, BackupRuntime {
         self.layout = layout
         names = try RuntimeNames(runtimeId: layout.runtimeId)
         self.runtimeRoot = PathUtilities.normalize(runtimeRoot)
-        self.appPort = appPort
         self.inheritedEnvironment = inheritedEnvironment
         self.dependencies = dependencies
     }
@@ -97,7 +94,6 @@ public actor NativeRuntime: DemoSeedingRuntime, BackupRuntime {
     // MARK: - Helpers
 
     private var fileSystem: any RuntimeFileSystem { dependencies.fileSystem }
-    private var host: String { RuntimeConstants.loopbackHost }
 
     private func now() -> Date { dependencies.clock.now() }
 
@@ -122,8 +118,6 @@ public actor NativeRuntime: DemoSeedingRuntime, BackupRuntime {
     private func ensureDiscovered() async throws {
         if !payloadVerified { try await discover() }
     }
-
-    public var currentAppPort: Int { appPort }
 
     /// From now on refuses to spawn the backend and to begin a database switch, so a launch
     /// that is still running cannot start anything behind a quit.

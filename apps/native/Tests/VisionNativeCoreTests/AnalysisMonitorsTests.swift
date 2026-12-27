@@ -1,5 +1,6 @@
 import Foundation
 import Testing
+import VisionNativeTestSupport
 
 @testable import VisionNativeCore
 
@@ -100,7 +101,7 @@ struct AnalysisMonitorsDataTests {
         draft.savedAnalysisId = monitorTargetID
         draft.fieldId = "amount"
         draft.threshold = "1.000"
-        await #expect(throws: APIError.self) { try await client.monitorCreate(draft.createPayload()) }
+        await #expect(throws: DomainError.self) { try await client.monitorCreate(draft.createPayload()) }
         #expect(await transport.requests.count == 1)
         let body = try JSONDecoder().decode(TaxValue.self, from: #require(await transport.requests.first?.body))
         #expect(body["threshold"] == .string("1.000"))

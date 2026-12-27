@@ -32,13 +32,6 @@ public final class TaxScreens {
     /// The calendar year the live household was last checked against.
     @ObservationIgnored private var advancedForYear: Int?
 
-    public convenience init(client: APIClient, now: @escaping @Sendable () -> Date = { Date() }) {
-        self.init(
-            computations: client, dashboard: client, settings: client, widgetService: client,
-            deductionService: client,
-            categories: client, now: now)
-    }
-
     /// The ADR-275 seam: every read and write goes through typed services, the shell wires
     /// to the in-process areas.
     public init(

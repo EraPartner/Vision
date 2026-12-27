@@ -118,16 +118,6 @@ public protocol StatisticsDigestService: Sendable {
     func statisticsDigest() async throws -> StatisticsDigest
     func dismissStatisticsInsight(_ body: JSONValue) async throws
 }
-extension APIClient: StatisticsDigestService {
-    public func statisticsDigest() async throws -> StatisticsDigest {
-        try await send(
-            InsightRequest<OpenAPIOperations.GetInsightsDigest, StatisticsDigest>(
-                OpenAPIOperations.GetInsightsDigest(), query: []))
-    }
-    public func dismissStatisticsInsight(_ body: JSONValue) async throws {
-        _ = try await send(OpenAPIOperations.DismissInsight(body: .unknown(body)))
-    }
-}
 
 @MainActor
 @Observable
@@ -141,7 +131,7 @@ public final class StatisticsDigestModel {
     @ObservationIgnored private let read = ScreenRead<OnlyAnswer>(lifetime: 30, now: { Date() })
     public init(service: any StatisticsDigestService) { self.service = service }
     init(printSnapshot value: NativeStatisticsPrintSnapshot) {
-        service = APIClient(baseURL: { nil })
+        service = NativePrintInertServices()
         data = value.digest
         error = value.digestError
         expanded = value.digestExpanded

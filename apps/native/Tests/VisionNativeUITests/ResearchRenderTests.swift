@@ -2,6 +2,7 @@ import PDFKit
 import SwiftUI
 import Testing
 import VisionNativeCore
+import VisionNativeTestSupport
 @testable import VisionNativeUI
 
 @MainActor struct ResearchRenderTests {

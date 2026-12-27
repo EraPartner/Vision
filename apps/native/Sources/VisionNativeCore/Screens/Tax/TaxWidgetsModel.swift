@@ -6,18 +6,6 @@ public protocol TaxWidgetSettingsService: Sendable {
     func saveTaxWidgets(value: JSONValue, expected: JSONValue) async throws -> OpenAPI.Setting
 }
 
-extension APIClient: TaxWidgetSettingsService {
-    public func readTaxWidgets() async throws -> OpenAPI.Setting {
-        try await send(OpenAPIOperations.GetSetting(key: TaxWidgetsModel.settingsKey))
-    }
-    public func saveTaxWidgets(value: JSONValue, expected: JSONValue) async throws -> OpenAPI.Setting {
-        try await send(
-            OpenAPIOperations.SaveSetting(
-                key: TaxWidgetsModel.settingsKey,
-                body: OpenAPIOperations.SaveSetting.Body(value: value, expected: try OpenAPI.SettingBaseline(json: expected))))
-    }
-}
-
 /// One page's preferences in the shared widget_visibility setting. The server's complete
 /// baseline is forwarded unchanged, and late reads cannot undo a saved user choice.
 @MainActor

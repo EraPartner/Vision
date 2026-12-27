@@ -7,13 +7,6 @@ public import Foundation
     private var active = true
     /// A refresh of the exchange rates waits for the internet; everything else is on this Mac.
     public var isOnline = true { didSet { fx.isOnline = isOnline } }
-    public convenience init(
-        client: APIClient, storage: NativeShellNotificationStorage = .unavailable,
-        timeZone: TimeZone = .autoupdatingCurrent, now: @escaping @Sendable () -> Date = { Date() }
-    ) {
-        self.init(service: client, storage: storage, timeZone: timeZone, now: now)
-    }
-
     /// The ADR-275 seam: the shell's notifications read through a typed service the shell
     /// wires to the in-process areas.
     public init(

@@ -1,5 +1,6 @@
 import Foundation
 import Testing
+import VisionNativeTestSupport
 
 @testable import VisionNativeCore
 
@@ -126,11 +127,11 @@ private struct Probe: APIOperation {
         let client = APIClient(
             baseURL: { URL(string: "http://127.0.0.1:1")! },
             transport: ScriptedTransport { _ in APIResponse(status: 404, body: failure) }, callLog: log)
-        await #expect(throws: APIError.self) { _ = try await client.send(Probe()) }
+        await #expect(throws: DomainError.self) { _ = try await client.send(Probe()) }
         let events = await drain(log, count: 2)
         #expect(events.map(\.operation) == ["probeThing", "probeThing"])
         #expect(events.allSatisfy { $0.source == .clientOperation && $0.service == "APIClient" })
-        #expect(events.last?.outcome == .failure("NOT_FOUND"))
+        #expect(events.last?.outcome == .failure("notFound"))
         #expect(!String(describing: events).contains("1234.56"))
     }
 }

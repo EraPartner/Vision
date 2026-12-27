@@ -70,7 +70,7 @@ aliases: [vision native, native app, swift app]
 | `apps/native/VisionNative/`                        | AppKit entry point, window, menus, `ShellController` (native shell host) and the SwiftUI launch state                                                                                                  |
 | `apps/native/Package.swift`                        | SwiftPM package (Swift 6), libraries `VisionNativeCore`, `VisionNativeUI` and `VisionBackend`, no deps                                                                                                 |
 | `apps/native/Sources/VisionNativeCore/`            | Non-UI logic (runtime, health, API, screens), testable without the Xcode UI                                                                                                                            |
-| `apps/native/Sources/VisionNativeCore/API/`        | The hand-maintained OpenAPI models and operations (ADR-280), `DomainError`, the call log and `APIClient`, which only tests send with ([[docs/adr/289-the-app-has-no-request-client\|ADR-289]])  |
+| `apps/native/Sources/VisionNativeCore/API/`        | The hand-maintained OpenAPI models and operations (ADR-280), `DomainError` and the call log. The client that sends them is test support, `apps/native/Tests/VisionNativeTestSupport/` ([[docs/adr/289-the-app-has-no-request-client\|ADR-289]])  |
 | `apps/native/Sources/VisionNativeCore/Design/`     | Design tokens (hand-maintained), `GlassMaterialSpec` and `ThemeSelection` (variant and appearance)                                                                                                             |
 | `apps/native/Sources/VisionNativeCore/Navigation/` | Sidebar registry (hand-maintained), routes, shortcuts and the `NativeShellModel` (phase 2)                                                                                                                     |
 | `apps/native/Sources/VisionNativeCore/Screens/`    | View models of native screens (Exchange rates, Admin, Planned, Imports, Transactions, Owes, Accounts, Categories, Recipients, Home/Insights, Tax, Portfolio/wealth tools, Analysis/Monitors, Research) |
@@ -125,7 +125,7 @@ files.
 
 ```text
 Vision Native/
-  settings.json             appPort (persisted port of the API base URL; nothing listens), keepServicesOnQuit (unused since ADR-272)
+  settings.json             the shell's own settings; older versions also left appPort and keepServicesOnQuit there (unused)
   vision-native.lock        single-instance lock (flock)
   demo-reset-request.json   optional request to generate a fresh Demo seed on next launch
   logs/main.log             lifecycle log, rotated once at 2 MB
@@ -238,9 +238,8 @@ backend.
 
 1. Take the exclusive lock on `vision-native.lock`. A second instance fails with
    `NATIVE_ALREADY_RUNNING`. Only the instance that holds the lock rotates `main.log`.
-2. Locate the payload and resolve the app port: the persisted `appPort`, otherwise a random free
-   port from 20000 to 59999 (64 tries, then 3002), persisted to `settings.json`. A corrupt
-   `settings.json` is renamed to `settings.json.corrupt-<ms>`.
+2. Locate the payload. A corrupt `settings.json` is renamed to `settings.json.corrupt-<ms>` when
+   the shell first reads it.
 3. Create the private directories and `runtime.env`, and verify the payload.
 4. Recover an interrupted restore (both journals, attachments then database, ADR-207) and prepare
    the Demo seed (see Demo seeding). A Demo whose recorded `generatorVersion` and `schemaVersion`
@@ -267,8 +266,7 @@ backend.
    investigations), without waiting for it. A restore ends that work and starts it again on the
    restored file
    ([[docs/adr/286-one-path-through-the-native-backend|ADR-286]]). Then `ShellController` opens the raw-state store and
-   installs the SwiftUI shell; no page is loaded. The API base URL keeps `http://localhost:<appPort>`
-   so the origin is stable, but nothing listens on it.
+   installs the SwiftUI shell; no page is loaded.
 
 ### Stop sequence
 
@@ -763,9 +761,11 @@ in and out and a typed `DomainError` (`validation`, `notFound`, `conflict`, `una
 `ShellController` hands them to the screens
 ([[docs/adr/275-de-website-the-native-app|ADR-275]], completed by
 [[docs/adr/289-the-app-has-no-request-client|ADR-289]]). There is no request client in the running
-app. `APIClient` and `RoutingAPITransport`, which carry the operations of `openapi.yaml` through the
-ADR-026 envelope, are what the parity replay and older tests send with; a frozen print shell holds a
-client without a backend, because it must never ask for anything.
+app. `APIClient` (`Tests/VisionNativeTestSupport`) and `RoutingAPITransport`
+(`Tests/VisionBackendTests`), which carry the operations of `openapi.yaml` through the ADR-026
+envelope, are what the parity replay and older tests send with. No product links them. A frozen print
+shell holds `NativePrintInertServices`, which refuses every call, because it must never ask for
+anything.
 
 A screen holds that `DomainError` and shows its `localizedDescription`
 ([[docs/adr/298-one-error-for-the-screens|ADR-298]]). `internal` carries a diagnostic: `DomainError.defect`
@@ -2396,7 +2396,7 @@ baseline of its last read. Track creates the planned payment directly. The share
 ([[docs/reference/native-parity/imports|imports parity]], [[docs/api/imports|imports API]]): the
 commit receipt, the bank import card, Import history, the export card, Setup and reference and the
 Review import screen (`ImportRoutes.reviewIsNative`). The export card downloads the raw body through
-`APIClient.download` and hands it to `TransactionExportModel.save`, which the app target implements
+`ImportExportService` and hands it to `TransactionExportModel.save`, which the app target implements
 with an `NSSavePanel`. The review model (`ImportReviewModel`) sends one override request per row
 when a group's payee or category changes, then reloads the preview, which alone says what a group
 shows afterwards; Commit and Discard replace the
@@ -2548,7 +2548,7 @@ reusing the first transaction page. Each card publishes as its own answer lands,
 generation guard; the monthly summary ends the loading state.
 The hero keeps the web's unfiltered month-to-date and stored planned-amount behavior. Financial
 responses decode directly as `Decimal` through `InsightRequest`, which specializes the generated
-OpenAPI operations without bypassing `APIClient`'s envelope or authentication handling. A failed
+OpenAPI operations through typed services. A failed
 refetch for the same currency and exclusion set retains successful data; changed exclusions clear old filtered totals; entering Home invalidates its snapshot so edits on other screens
 are reflected. A replaced currency request cannot publish an older answer.
 
@@ -2912,8 +2912,7 @@ error/unavailable states. Chart Builder and the remaining Research/AI screens
 follow in phases 3m and 3n below.
 
 `ResearchService` reuses existing Research/Market/Watchlist/mapping/investment operations with
-custom lossless DTOs. `APIClient.sendWithMeta` exposes the same validated data plus retained metadata
-so provider/source/request identity is available to the native provenance controls. Provider price
+custom lossless DTOs, which carry the retained metadata, so provider/source/request identity is available to the native provenance controls. Provider price
 leaves remain optional/nullable, decimal values decode directly as `Decimal`, and unknown fields
 remain in raw values. Missing provenance source stays unavailable rather than inventing live data.
 `ResearchReadCache` coalesces current scoped reads, caches successful replies and retains prior usable

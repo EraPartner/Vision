@@ -2,7 +2,7 @@
 title: Swift backend port handoff
 type: guide
 status: active
-date: 2026-12-23
+date: 2026-12-27
 tags: [guide, swift, native, backend, parity, handoff]
 description: State, method and next steps of the ADR-270 Swift backend port, for the agent that continues it on branch claude/project-thread-8yvcm0.
 ---
@@ -64,7 +64,7 @@ Read [[docs/adr/270-swift-backend-in-process|ADR-270]] first, then
 | ----------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Swift backend library                                 | `apps/native/Sources/VisionBackend/`                                                                                                                          |
 | Ported areas                                          | `apps/native/Sources/VisionBackend/Areas/*.swift`                                                                                                             |
-| Ported operation ids + registration                   | `apps/native/Sources/VisionBackend/Routing/RoutingAPITransport.swift` (`PortedOperations.ids`, `InProcessBackend.live`)                                       |
+| Ported operation ids + registration                   | `apps/native/Sources/VisionBackend/Routing/InProcessBackend.swift` (`PortedOperations.ids`, `InProcessBackend.live`)                                          |
 | DB connection, clock, transactions                    | `Database/BackendDatabase.swift` (`BackendDatabase` actor, `BackendSession`)                                                                                  |
 | SQL functions (byte-identical to `functions.ts`)      | `Persistence/*SQLFunctions.swift`                                                                                                                             |
 | 30-digit decimal arithmetic                           | `Numeric/PrecisionDecimal.swift`, `Numeric/PrecisionDecimalMath.swift`                                                                                        |

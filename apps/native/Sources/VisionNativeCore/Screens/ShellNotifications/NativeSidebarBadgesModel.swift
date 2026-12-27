@@ -9,31 +9,6 @@ public protocol NativeSidebarBadgeService: Sendable {
     func sidebarMonitorUnreadCount() async throws -> Int
 }
 
-private struct MonitorUnreadCount: Decodable, Sendable {
-    let unreadCount: Int
-}
-
-extension APIClient: NativeSidebarBadgeService {
-    /// `useNeedsCategoryCount`: the list endpoint's total for a one-row uncategorised page.
-    public func sidebarNeedsCategoryCount() async throws -> Int {
-        try await send(OpenAPIOperations.GetTransactions(limit: 1, active: true, uncategorised: true))
-            .total
-    }
-    public func sidebarInsightsCount() async throws -> OpenAPI.InsightsCountData {
-        try await send(
-            InsightRequest<OpenAPIOperations.GetInsightsCount, OpenAPI.InsightsCountData>(
-                OpenAPIOperations.GetInsightsCount(), query: []),
-            )
-    }
-    /// The persisted unread count is calculated server-side across every inbox page.
-    public func sidebarMonitorUnreadCount() async throws -> Int {
-        let operation = OpenAPIOperations.ListAnalysisMonitorNotifications(offset: 0)
-        let value: MonitorUnreadCount = try await send(
-            InsightRequest(operation, query: operation.queryItems))
-        return value.unreadCount
-    }
-}
-
 /// `NavItemBadge`'s query policies: counts are fresh for 30 seconds (needs-category),
 /// the monitor inbox refetches every 5 minutes and when the app returns (`useMonitorInboxBadge`,
 /// ADR-256 F3; the monitors page keeps its own 60 second poll) and a pending insight projection is

@@ -1,4 +1,5 @@
 import Foundation
+import VisionNativeTestSupport
 
 @testable import VisionNativeCore
 

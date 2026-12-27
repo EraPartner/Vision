@@ -12,17 +12,16 @@ import Foundation
         self.screens = screens
     }
     public static func prepare(_ snapshot: NativeStatisticsPrintSnapshot) -> NativeStatisticsPrintPresentation {
-        let inert = APIClient(baseURL: { nil })
-        let services = NativePrintInertServices()
+        let inert = NativePrintInertServices()
         let rates = ExchangeRatesModel(service: inert)
-        let admin = AdminScreens.make(service: services, database: services)
+        let admin = AdminScreens.make(service: inert, database: inert)
         let shell = NativeShellModel(
             strings: snapshot.strings, theme: snapshot.theme, exchangeRates: rates, admin: admin,
             planned: PlannedPaymentsModel(
                 service: inert, editing: inert, pickers: inert, rates: rates, dismissals: .memory()),
-            imports: ImportsModel(service: services, exports: services, review: inert, pickers: inert),
+            imports: ImportsModel(service: inert, exports: inert, review: inert, pickers: inert),
             transactions: TransactionsModel(
-                service: inert, attachments: services, pickers: inert, bulk: inert, splits: inert),
+                service: inert, attachments: inert, pickers: inert, bulk: inert, splits: inert),
             accounts: AccountsModel(service: inert, rates: rates), categories: CategoriesModel(service: inert),
             recipients: RecipientsModel(service: inert), loadSettings: { snapshot.settings })
         shell.apply(settings: snapshot.settings)

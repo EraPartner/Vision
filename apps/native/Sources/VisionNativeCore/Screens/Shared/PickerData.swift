@@ -25,34 +25,6 @@ public protocol PickerDataService: TagsService {
     func categories() async throws -> [OpenAPI.CategoryNode]
 }
 
-extension APIClient: PickerDataService {
-    public func recipients(search: String?, limit: Int) async throws -> [OpenAPI.Recipient] {
-        try await send(OpenAPIOperations.GetRecipients(limit: limit, search: search, active: false)).items
-    }
-
-    public func recipient(id: RecipientID) async throws -> OpenAPI.Recipient {
-        try await send(OpenAPIOperations.GetRecipient(id: id))
-    }
-
-    public func accounts() async throws -> [OpenAPI.Account] {
-        try await send(OpenAPIOperations.GetAccounts(active: "true")).items
-    }
-
-    public func categories() async throws -> [OpenAPI.CategoryNode] {
-        // The generated `GetCategoryTree` decodes `data` as the whole envelope (see
-        // `CategoryTreeRequest`), so the tree is read through the hand-written request.
-        try await send(CategoryTreeRequest()).items
-    }
-
-    public func tags() async throws -> [OpenAPI.Tag] {
-        try await send(OpenAPIOperations.GetTags(active: "true")).items
-    }
-
-    public func createTag(slug: String, color: String?) async throws {
-        _ = try await send(OpenAPIOperations.CreateTag(body: OpenAPI.TagCreate(slug: slug, color: color)))
-    }
-}
-
 /// The shared picker lists, loaded once per screen visit like their React Query caches: the
 /// first recipients page, server-searched recipient pages, the active accounts, the category
 /// tree and the active tags. A list that fails to load stays empty (`data ?? []`).

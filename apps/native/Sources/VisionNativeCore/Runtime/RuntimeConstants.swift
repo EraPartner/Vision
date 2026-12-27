@@ -7,14 +7,6 @@ public enum RuntimeConstants {
     /// `RUNTIME_VERIFICATION_MARKER`: records the last full payload verification, below the
     /// runtime's `nativeRoot`.
     public static let runtimeVerificationMarker = "runtime-verification.json"
-    public static let loopbackHost = "127.0.0.1"
-    /// `DEFAULT_APP_PORT`: last-resort backend port when no random port is free.
-    public static let defaultAppPort = 3002
-    /// `pickRandomFreePort` in `packaging/electron/main.ts`: 20000–59999, 64 tries.
-    public static let randomAppPortRange = 20000...59999
-    public static let randomAppPortAttempts = 64
-    /// `resolveAppPort`: the persisted `appPort` bounds.
-    public static let persistedAppPortRange = 1024...65535
     /// `DATABASE_DIRECTORY_NAME`: `<userData>/database` holds one database generation (the
     /// file, its `-wal` and `-shm` sidecars and the backend's `pre-migration-backups/`), so
     /// a restore swaps the whole directory and a write-ahead log never sits beside the wrong

@@ -116,9 +116,6 @@ public enum ResearchChartConfirmation: String, Sendable { case new, share }
         self.makeID = makeID
         debounceNanoseconds = UInt64(max(0, debounceMilliseconds)) * 1_000_000
     }
-    public convenience init(client: APIClient, store: any ResearchChartLayoutStore = ResearchChartLayoutMemoryStore()) {
-        self.init(service: client, store: store)
-    }
     private func timestamp() -> String {
         let formatter = ISO8601DateFormatter()
         formatter.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
