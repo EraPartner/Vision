@@ -140,8 +140,7 @@ public struct BackendPlannedService: Sendable, PlannedPaymentsService, PlannedEd
         id: PlannedTransactionID, transactionId: TransactionID
     ) async throws -> OpenAPI.PlannedTransaction {
         try await call { session in
-            try PlannedArea.unlink(session, id: id, transactionId: transactionId)
-                .data.decode(OpenAPI.PlannedTransaction.self)
+            try PlannedArea.unlink(session, id: id, transactionId: transactionId).value
         }
     }
 

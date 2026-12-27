@@ -2151,7 +2151,7 @@ enum PlannedArea {
     /// the tags it got from the plan. Swift only.
     static func unlink(
         _ session: BackendSession, id: PlannedTransactionID, transactionId: TransactionID
-    ) throws -> HandlerResult {
+    ) throws -> Answer<OpenAPI.PlannedTransaction> {
         let plan = try session.transaction { () throws -> PlannedRow? in
             let removed = try session.row(
                 """
@@ -2206,7 +2206,7 @@ enum PlannedArea {
                 fields.map(\.1) + [idValue(id)])
             return try getById(session, id: id)
         }
-        return HandlerResult(data: plan?.json ?? .null)
+        return try written(plan, id: id)
     }
 
     /// `executeBodySchema`: the executed transaction id and the optional execution date.
